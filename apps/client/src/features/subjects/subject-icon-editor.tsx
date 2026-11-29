@@ -19,6 +19,9 @@ import {
   IdentityEditor,
   Input,
   Label,
+  SearchField,
+  Toggle,
+  ToggleGroup,
   toastManager
 } from '@study/ui';
 import { Schema } from 'effect';
@@ -163,26 +166,20 @@ export function SubjectIconDialog({
           <IdentityEditor.Preview>
             <SubjectIdentity name={project.name} icon={valid ? icon : project.icon} size="large" />
             <IdentityEditor.Name>{project.name}</IdentityEditor.Name>
-            <IdentityEditor.Modes label={t('SubjectIconMode')}>
-              {(['symbol', 'emoji', 'monogram'] as const).map((value) => (
-                <Button
-                  key={value}
-                  variant={mode === value ? 'secondary' : 'ghost-muted'}
-                  size="sm"
-                  aria-pressed={mode === value}
-                  disabled={mutation.isPending}
-                  onClick={() => changeMode(value)}
-                >
-                  {t(
-                    value === 'symbol'
-                      ? 'SubjectIconSymbols'
-                      : value === 'emoji'
-                        ? 'SubjectIconEmojis'
-                        : 'SubjectIconMonogram'
-                  )}
-                </Button>
-              ))}
-            </IdentityEditor.Modes>
+            <ToggleGroup
+              aria-label={t('SubjectIconMode')}
+              value={[mode]}
+              disabled={mutation.isPending}
+              onValueChange={(values) => {
+                const next = values[0];
+
+                if (next === 'symbol' || next === 'emoji' || next === 'monogram') changeMode(next);
+              }}
+            >
+              <Toggle value="symbol">{t('SubjectIconSymbols')}</Toggle>
+              <Toggle value="emoji">{t('SubjectIconEmojis')}</Toggle>
+              <Toggle value="monogram">{t('SubjectIconMonogram')}</Toggle>
+            </ToggleGroup>
           </IdentityEditor.Preview>
           <IdentityEditor.Field>
             <Label>{t('SubjectIconColor')}</Label>
@@ -280,7 +277,7 @@ function SymbolChoices({
 
   return (
     <IdentityEditor.Choices>
-      <Input
+      <SearchField
         aria-label={t('SubjectIconSearch')}
         size="lg"
         placeholder={t('SubjectIconSearch')}
@@ -330,26 +327,20 @@ function MonogramChoices({
 
   return (
     <IdentityEditor.Choices>
-      <IdentityEditor.Modes label={t('SubjectIconMonogram')}>
-        <Button
-          variant={automatic ? 'secondary' : 'ghost-muted'}
-          size="sm"
-          aria-pressed={automatic}
-          disabled={disabled}
-          onClick={() => onChange({ kind: 'automatic', color: icon.color })}
-        >
-          {t('SubjectIconAutomatic')}
-        </Button>
-        <Button
-          variant={!automatic ? 'secondary' : 'ghost-muted'}
-          size="sm"
-          aria-pressed={!automatic}
-          disabled={disabled}
-          onClick={() => onChange({ kind: 'monogram', value: letters, color: icon.color })}
-        >
-          {t('SubjectIconCustom')}
-        </Button>
-      </IdentityEditor.Modes>
+      <ToggleGroup
+        aria-label={t('SubjectIconMonogram')}
+        value={[automatic ? 'automatic' : 'custom']}
+        disabled={disabled}
+        onValueChange={(values) => {
+          if (values[0] === 'automatic') onChange({ kind: 'automatic', color: icon.color });
+
+          if (values[0] === 'custom')
+            onChange({ kind: 'monogram', value: letters, color: icon.color });
+        }}
+      >
+        <Toggle value="automatic">{t('SubjectIconAutomatic')}</Toggle>
+        <Toggle value="custom">{t('SubjectIconCustom')}</Toggle>
+      </ToggleGroup>
       {!automatic && (
         <IdentityEditor.Field>
           <Label htmlFor={field + '-letters'}>{t('SubjectIconLetters')}</Label>
