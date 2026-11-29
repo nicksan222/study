@@ -14,7 +14,7 @@
   max-height: min(85dvh, 52rem);
   overflow: hidden;
   border-radius: 1rem;
-  background: var(--popover);
+  background: var(--background);
   color: var(--contrast-popover-foreground);
 }
 .ui-danger-header {

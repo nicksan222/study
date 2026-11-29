@@ -187,8 +187,8 @@ function DialogPopup({
           {showCloseButton && (
             <DialogPrimitive.Close
               aria-label={closeLabel}
-              className="absolute end-2 top-2"
-              render={<Button size="icon" variant="ghost" />}
+              className="absolute end-3 top-4"
+              render={<Button size="icon-sm" variant="ghost" />}
             >
               <CloseIcon />
             </DialogPrimitive.Close>
@@ -203,7 +203,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       className={cn(
-        'flex flex-col gap-2 p-6 in-[[data-slot=dialog-popup]:has([data-slot=dialog-panel])]:pb-3 max-sm:pb-4',
+        'flex flex-col gap-2 p-6 pb-4 max-sm:px-4 max-sm:pt-4 in-[[data-slot=dialog-popup]:has([data-slot=dialog-panel])]:pb-3',
         className
       )}
       data-slot="dialog-header"
@@ -215,7 +215,13 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
 /** Scrollable dialog content keeps shared padding and leaves its heading visible. */
 function DialogBody({ className, ...props }: ComponentProps<'div'>) {
   return (
-    <div {...props} className={cn('min-h-0 space-y-3 overflow-y-auto px-6 pb-6', className)} />
+    <div
+      {...props}
+      className={cn(
+        'min-h-0 space-y-3 overflow-y-auto px-6 pb-6 max-sm:px-4 max-sm:pb-4',
+        className
+      )}
+    />
   );
 }
 
@@ -229,7 +235,7 @@ function DialogFooter({
   return (
     <div
       className={cn(
-        'flex flex-col-reverse gap-2 px-6 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]',
+        'flex flex-col-reverse gap-2 px-6 max-sm:px-4 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]',
         variant === 'default' && 'border-t bg-muted/60 py-3.5',
         variant === 'bare' && 'py-4',
         className
