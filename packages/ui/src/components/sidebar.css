@@ -838,6 +838,23 @@
   width: min(var(--sidebar-width), calc(100% - 2.5rem));
 }
 
+.study-shell > .study-sidebar-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  animation: study-sidebar-scrim-enter 200ms ease both;
+}
+@keyframes study-sidebar-scrim-enter {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-shell > .study-sidebar-scrim {
+    animation: none;
+  }
+}
+
 .study-shell[data-phone-library='true'] > .study-sidebar {
   width: 100%;
 }

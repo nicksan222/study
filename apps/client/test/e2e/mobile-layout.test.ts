@@ -39,17 +39,34 @@ async function capture(context: BrowserContext, name: string, path: string, cont
   });
 }
 
-async function verifyResizeFocus({
+async function verifyDrawerFocus({
   desktopPage: page,
   expect
 }: Pick<test.browser.Context, 'desktopPage' | 'expect'>) {
   const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
   const reveal = page.getByRole('main').getByRole('button', drawerToggle);
   const dismiss = sidebar.getByRole('button', drawerToggle);
+  const noFocusRing = () => expect(page.locator(':focus-visible')).toHaveCount(0);
 
-  await page.setViewportSize({ width: 620, height: 844 });
+  await page.setViewportSize({ width: 900, height: 844 });
   await page.goto('/');
+  await expect(sidebar).toBeVisible();
+  await page.setViewportSize({ width: 620, height: 844 });
+  await expect(sidebar).toBeHidden();
+  await expect(page.locator('body')).toBeFocused();
   await expect(page.locator('html')).toHaveCSS('zoom', '1.25');
+
+  await reveal.click();
+  await dismiss.click();
+  await expect(reveal).toBeFocused();
+  await noFocusRing();
+  await reveal.click();
+  await expect(dismiss).toBeFocused();
+  await page.locator('.study-sidebar-scrim').click({ position: { x: 600, y: 422 } });
+  await expect(sidebar).toBeHidden();
+  await expect(reveal).toBeFocused();
+  await noFocusRing();
+
   await reveal.press('Enter');
   await expect(dismiss).toBeFocused();
   await page.setViewportSize({ width: 660, height: 844 });
@@ -270,6 +287,6 @@ test.browser.stable(
       main.getByRole('heading', { name: otherSubject.name, exact: true })
     ).toBeInViewport();
 
-    await verifyResizeFocus({ desktopPage, expect });
+    await verifyDrawerFocus({ desktopPage, expect });
   }
 );

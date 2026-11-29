@@ -296,6 +296,22 @@ function Main({ className, ...props }: ComponentProps<'main'>) {
   return <main {...props} className={cn('study-content', className)} />;
 }
 
+/**
+ * Dims the page beside the open phone drawer. A tap closes the drawer; keyboard users close
+ * it with the drawer's own toggle, so the scrim stays out of the accessibility tree. Pressing
+ * it keeps focus in the drawer, so closing returns focus to the sidebar toggle.
+ */
+function Scrim({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="study-sidebar-scrim dialog-backdrop"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onDismiss}
+    />
+  );
+}
+
 /** Reports whether content in the header's region has scrolled beneath it. */
 function useScrolledBeneath(header: RefObject<HTMLElement | null>) {
   const [scrolled, setScrolled] = useState(false);
@@ -878,6 +894,7 @@ export const Sidebar = {
   Search: SearchField,
   FormFields,
   Main,
+  Scrim,
   Topbar,
   ScreenReaderHeading
 };

@@ -89,10 +89,26 @@ function usePhoneNavigation(route: string, library: boolean) {
   };
 }
 
+/**
+ * Moves focus to the visible sidebar toggle when the drawer hides or reveals the focused
+ * control. Nothing moves when the person had not focused anything yet, such as when a wide
+ * window narrows: script focus from a fresh page would draw a stray focus ring.
+ */
 function useDrawerFocus(narrow: boolean, visible: boolean) {
   const drawerToggle = useRef<HTMLButtonElement>(null);
   const revealToggle = useRef<HTMLButtonElement>(null);
   const previous = useRef({ narrow, visible });
+  const lastFocused = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      lastFocused.current = event.target instanceof Element ? event.target : null;
+    };
+
+    document.addEventListener('focusin', remember);
+
+    return () => document.removeEventListener('focusin', remember);
+  }, []);
 
   useLayoutEffect(() => {
     const before = previous.current;
@@ -102,9 +118,13 @@ function useDrawerFocus(narrow: boolean, visible: boolean) {
     if (!(narrow || before.narrow) || before.visible === visible) return;
 
     const active = document.activeElement;
+    const lost = lastFocused.current;
+    const displaced =
+      active === document.body
+        ? lost !== null && (!lost.isConnected || lost.closest('[hidden], [inert]') !== null)
+        : active?.closest('[hidden], [inert]');
 
-    if (active === document.body || active?.closest('[hidden], [inert]'))
-      (visible ? drawerToggle : revealToggle).current?.focus({ preventScroll: true });
+    if (displaced) (visible ? drawerToggle : revealToggle).current?.focus({ preventScroll: true });
   }, [narrow, visible]);
 
   return { drawerToggle, revealToggle };
@@ -328,6 +348,9 @@ function ShellContent() {
             onToggle={navigation.toggle}
             toggleRef={drawerToggle}
           />
+          {navigation.phone && navigation.open && !navigation.library && (
+            <SidebarUI.Scrim onDismiss={navigation.toggle} />
+          )}
           <SidebarUI.Main data-section={section} inert={navigation.phone && navigation.open}>
             <ShellHeader
               header={header}
