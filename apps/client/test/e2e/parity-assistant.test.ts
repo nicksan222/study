@@ -115,7 +115,7 @@ test.browser.stable(
     await chat.main
       .getByRole('button', { name: new RegExp(copy.AssistantCallUpdateReviewSettings) })
       .click();
-    const result = chat.main.getByText(copy.AssistantToolOutput, { exact: true });
+    const result = chat.main.getByRole('term').filter({ hasText: copy.AssistantToolOutput });
 
     await expectScreenshot('Assistant', {
       target: 'viewport',
@@ -376,12 +376,17 @@ test.browser.stable(
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
-    ai.failNext(assistant, {
-      input: asked(settingsQuestion),
-      error: new StudyError('transient', 'The provider did not answer')
-    });
+    // The reply activity makes one attempt and three durable retries before it gives up.
+    const attempts = Array.from({ length: 4 }, () =>
+      ai.failNext(assistant, {
+        input: asked(settingsQuestion),
+        error: new StudyError('transient', 'The provider did not answer')
+      })
+    );
+
     await chat.open();
     await chat.ask(settingsQuestion);
+    await attempts.at(-1)!.called;
     const failed = chat.main.getByText(copy.AssistantReplyFailed, { exact: true });
 
     await expectScreenshot('AssistantError', {

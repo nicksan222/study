@@ -42,17 +42,17 @@ test.browser.stable(
     await page.reload();
     await expect(conversation.getByText(firstQuestion, { exact: true })).toBeVisible();
     await expect(firstReply).toBeVisible();
-    const historyToggle = main.getByRole('button', { name: copy.AssistantHistory, exact: true });
-
-    await historyToggle.click();
-    const history = main.getByRole('navigation', { name: copy.AssistantHistory, exact: true });
-    const firstChat = history.getByRole('button', { name: firstQuestion, exact: true });
+    const chats = page.getByRole('navigation', { name: copy.AssistantChats, exact: true });
+    const firstChat = chats.getByRole('button', { name: firstQuestion });
 
     await expectScreenshot('reopened-chat', {
       target: 'viewport',
       ready: () => expect(firstChat).toHaveAttribute('aria-current', 'page')
     });
-    await main.getByRole('button', { name: copy.AssistantNewChat, exact: true }).click();
+    await page.getByRole('button', { name: copy.AssistantDetails, exact: true }).click();
+    await page.getByRole('button', { name: copy.AssistantNewChat, exact: true }).click();
+    // The default zoom leaves the workspace narrow, where Details is a sheet that the action dismisses.
+    await expect(page.getByRole('complementary', { name: copy.AssistantDetails })).toBeHidden();
     await expect(main.getByRole('heading', { name: copy.StudyChatEmptyTitle })).toBeVisible();
     await expect(firstReply).toBeHidden();
     await expect(composer).toBeEmpty();
@@ -62,9 +62,10 @@ test.browser.stable(
 
     await expect(secondReply).toBeVisible();
     await expect(firstReply).toBeHidden();
+    await expect(firstChat).not.toHaveAttribute('aria-current', 'page');
     await firstChat.press('Enter');
-    await expect(history).toBeHidden();
-    await expect(historyToggle).toBeFocused();
+    await expect(firstChat).toHaveAttribute('aria-current', 'page');
+    await expect(firstChat).toBeFocused();
     await expect(firstReply).toBeVisible();
     await expect(secondReply).toBeHidden();
   }

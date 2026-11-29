@@ -167,7 +167,6 @@ export const english = Object.freeze({
   UsageExplanation:
     'Tracks provider-reported usage in Study from now on, including tool steps and retries that report tokens. Interrupted calls without usage are unavailable. Cached tokens are part of input; reasoning is part of output. This is not account-wide usage or a provider billing statement.',
 
-  AssistantHistory: 'Chat history',
   AssistantNewChat: 'New chat',
   AssistantOlderChats: 'Older chats',
   AssistantContextUsage:

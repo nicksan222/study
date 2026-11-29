@@ -174,7 +174,6 @@ export const italian = Object.freeze({
   UsageExplanation:
     'Registra da ora l’utilizzo riportato dai provider in Study, inclusi i passaggi degli strumenti e i tentativi che riportano token. Le chiamate interrotte senza dati non sono disponibili. La cache è inclusa nell’input; il ragionamento nell’output. Non rappresenta l’utilizzo dell’intero account o una fattura del provider.',
 
-  AssistantHistory: 'Cronologia chat',
   AssistantNewChat: 'Nuova chat',
   AssistantOlderChats: 'Chat precedenti',
   AssistantContextUsage:

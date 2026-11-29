@@ -60,6 +60,11 @@ export function usePage() {
     wide,
     cardVisible,
     setCardVisible: setChosen,
+    newChat: () => {
+      if (!wide) setChosen(false);
+
+      note.newChat();
+    },
     suggest: (prompt: string) => {
       note.setDraft(prompt);
       composer.input.current?.focus();
