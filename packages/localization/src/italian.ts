@@ -553,7 +553,12 @@ export const italian = Object.freeze({
   PracticeGenerationStopStatus: 'Arresto non riuscito',
   PracticeGenerationFailed: 'Generazione non riuscita',
   PracticeGenerationFailedDescription:
-    'I tuoi contenuti sono conservati. Riprova la generazione o interrompila per rimuoverla.',
+    'I tuoi contenuti sono conservati. Riprova la generazione o rimuovila.',
+  PracticeGenerationDetailsTitle: '{title} · {kind}',
+  PracticeGenerationKindFlashcards: 'flashcard',
+  PracticeGenerationKindQuiz: 'quiz',
+  PracticeGenerationRetryAction: 'Riprova la generazione',
+  PracticeGenerationDismiss: 'Rimuovi',
   PracticeGenerationRetrying: 'Nuovo tentativo…',
   PracticeGenerationRetryError: 'Impossibile confermare il nuovo tentativo',
   PracticeGenerationRetryErrorDescription:

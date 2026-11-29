@@ -22,8 +22,8 @@ import { useGenerationRetry } from './sidebar-generations.queries';
 type Generation = typeof materialGenerationSnapshotSchema.Type;
 
 const generationKinds = {
-  flashcards: { Icon: FlashcardsIcon, label: 'Flashcards' },
-  quiz: { Icon: QuizIcon, label: 'SidebarQuiz' }
+  flashcards: { Icon: FlashcardsIcon, label: 'Flashcards', kind: 'PracticeGenerationKindFlashcards' },
+  quiz: { Icon: QuizIcon, label: 'SidebarQuiz', kind: 'PracticeGenerationKindQuiz' }
 } as const;
 
 /** Recover background practice work from persisted requests, including after navigation. */
@@ -80,7 +80,12 @@ function GenerationCard({
   const retry = useGenerationRetry(generation.id);
   const failed = generation.errorKind !== null && !retry.isPending;
   const owner = subjects.find((subject) => subject.id === generation.projectId);
-  const { Icon, label } = generationKinds[generation.kind];
+  const { Icon, label, kind } = generationKinds[generation.kind];
+  const stopGeneration = () => void stop.mutate({ requestId: generation.id }).catch(() => {});
+  const retryGeneration = () => {
+    stop.reset();
+    retry.retry();
+  };
   const stopLabel = t('PracticeGenerationStop', { title: generation.title });
   const activity = generationActivity({
     stopping: stop.isPending,
@@ -96,10 +101,7 @@ function GenerationCard({
           variant="ghost-muted"
           size="icon-tiny"
           disabled={stop.isPending}
-          onClick={() => {
-            stop.reset();
-            retry.retry();
-          }}
+          onClick={retryGeneration}
         >
           <RetryIcon aria-hidden="true" />
         </IconButton>
@@ -109,7 +111,7 @@ function GenerationCard({
         variant="ghost-muted"
         size="micro"
         disabled={stop.isPending}
-        onClick={() => void stop.mutate({ requestId: generation.id }).catch(() => {})}
+        onClick={stopGeneration}
       >
         <StopIcon aria-hidden="true" />
         {t('PracticeGenerationStopShort')}
@@ -149,7 +151,7 @@ function GenerationCard({
           </ContextMenuItem>
           <ContextMenuItem
             disabled={stop.isPending}
-            onClick={() => void stop.mutate({ requestId: generation.id }).catch(() => {})}
+            onClick={stopGeneration}
           >
             <StopIcon aria-hidden="true" />
             {t('PracticeGenerationStopAction')}
@@ -158,10 +160,28 @@ function GenerationCard({
       </ContextMenu>
       <AgentActivityDetails
         correlationId={generation.id}
-        title={generation.title}
+        title={t('PracticeGenerationDetailsTitle', { title: generation.title, kind: t(kind) })}
         status={activity.status}
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
+        footer={
+          failed ? (
+            <>
+              <Button variant="outline" disabled={stop.isPending} onClick={stopGeneration}>
+                {t('PracticeGenerationDismiss')}
+              </Button>
+              <Button disabled={stop.isPending} onClick={retryGeneration}>
+                <RetryIcon aria-hidden="true" />
+                {t('PracticeGenerationRetryAction')}
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" disabled={stop.isPending} onClick={stopGeneration}>
+              <StopIcon aria-hidden="true" />
+              {t('PracticeGenerationStopAction')}
+            </Button>
+          )
+        }
       >
         <GenerationFailureDetails failed={failed} retry={retry.isError} stop={stop.isError} />
       </AgentActivityDetails>
@@ -214,7 +234,7 @@ function GenerationFailureDetails({
     <>
       {failed && (
         <ErrorState
-          layout="compact"
+          layout="callout"
           title={t('PracticeGenerationFailed')}
           description={t('PracticeGenerationFailedDescription')}
         />

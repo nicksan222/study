@@ -1,19 +1,10 @@
 import type { agentProgressSchema } from '@study/contracts';
-import { CompletedIcon, ErrorIcon, CancelledIcon, ThinkingIcon } from '@study/icons';
 import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionTitle,
-  AccordionContent,
-  Badge,
+  RunSteps,
   Trace,
   TraceCollapsible,
   TraceCollapsibleTrigger,
   TraceCollapsibleContent,
-  TraceLine,
-  TraceIcon,
-  TraceTitle,
   ToolActivity
 } from '@study/ui';
 import { useState } from 'react';
@@ -28,6 +19,9 @@ type Run = typeof agentProgressSchema.Type;
 
 type Node = { run: Run; index: number; children: Node[] };
 
+/** A listed step; top-level steps list their untooled sub-steps beside them, indented. */
+type Step = { node: Node; nested: boolean; inner: readonly Node[] };
+
 type ExpansionState = {
   expanded: ReadonlyMap<string, boolean>;
   change: (entries: readonly (readonly [string, boolean])[]) => void;
@@ -39,13 +33,6 @@ const labels = {
   failed: 'AgentActivityStepFailed',
   cancelled: 'AgentActivityStepCancelled'
 } as const;
-
-const icons = {
-  running: ThinkingIcon,
-  completed: CompletedIcon,
-  failed: ErrorIcon,
-  cancelled: CancelledIcon
-};
 
 /** Missing parents are expected when persisted history reaches its retention limit. */
 function runTree(runs: readonly Run[]): Node[] {
@@ -73,11 +60,34 @@ function runTree(runs: readonly Run[]): Node[] {
   return roots;
 }
 
+function detachedChildren({ run, children }: Node) {
+  return children.filter(
+    (child) => !run.tools.some((tool) => tool.toolCallId === child.run.trace?.parentToolCallId)
+  );
+}
+
+function listedSteps(nodes: readonly Node[], nested: boolean): Step[] {
+  return nodes.flatMap((node) => {
+    if (nested) return [{ node, nested, inner: detachedChildren(node) }];
+
+    return [
+      { node, nested, inner: [] },
+      ...detachedChildren(node).map((child) => ({
+        node: child,
+        nested: true,
+        inner: detachedChildren(child)
+      }))
+    ];
+  });
+}
+
+const active = (run: Run) => run.status === 'running' || run.status === 'failed';
+
 export function RunHistory({ runs }: { runs: readonly Run[] }) {
   const [expanded, setExpanded] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
   return (
-    <RunNodes
+    <RunStepList
       nodes={runTree(runs)}
       expansion={{
         expanded,
@@ -87,80 +97,93 @@ export function RunHistory({ runs }: { runs: readonly Run[] }) {
   );
 }
 
-function RunNodes({ nodes, expansion }: { nodes: readonly Node[]; expansion: ExpansionState }) {
-  const value = nodes
+function RunStepList({
+  nodes,
+  nested = false,
+  expansion
+}: {
+  nodes: readonly Node[];
+  nested?: boolean;
+  expansion: ExpansionState;
+}) {
+  const steps = listedSteps(nodes, nested);
+  // Work in progress opens at its deepest listed step, so a parent stays a compact summary.
+  const value = steps
     .filter(
-      ({ run }) =>
-        expansion.expanded.get(run.runId) ?? (run.status === 'running' || run.status === 'failed')
+      (step) =>
+        expansion.expanded.get(step.node.run.runId) ??
+        (active(step.node.run) &&
+          (step.nested || !detachedChildren(step.node).some((child) => active(child.run))))
     )
-    .map((node) => node.run.runId);
+    .map(({ node }) => node.run.runId);
 
-  if (!nodes.length) return null;
+  if (!steps.length) return null;
 
   return (
-    <Accordion
-      multiple
+    <RunSteps.List
       value={value}
       onValueChange={(next) =>
         expansion.change(
-          nodes
-            .filter(({ run }) => value.includes(run.runId) !== next.includes(run.runId))
-            .map(({ run }) => [run.runId, next.includes(run.runId)] as const)
+          steps
+            .filter(({ node }) => value.includes(node.run.runId) !== next.includes(node.run.runId))
+            .map(({ node }) => [node.run.runId, next.includes(node.run.runId)] as const)
         )
       }
     >
-      {nodes.map((node) => (
-        <RunNode key={node.run.runId} node={node} expansion={expansion} />
+      {steps.map((step) => (
+        <RunStep key={step.node.run.runId} step={step} expansion={expansion} />
       ))}
-    </Accordion>
+    </RunSteps.List>
   );
 }
 
-function RunNode({ node, expansion }: { node: Node; expansion: ExpansionState }) {
+function RunStep({ step, expansion }: { step: Step; expansion: ExpansionState }) {
   const { t } = useI18n();
+  const { node, nested, inner } = step;
   const { run, children, index } = node;
   const trace = run.trace;
-  const Icon = icons[run.status];
   const title = trace
     ? t(runPurposeLabels[trace.purpose])
     : t('AgentActivityStep', { number: index + 1 });
-  const detached = children.filter(
-    (child) => !run.tools.some((tool) => tool.toolCallId === child.run.trace?.parentToolCallId)
-  );
+  const hasWork = run.tools.length > 0 || inner.length > 0;
 
   return (
-    <AccordionItem value={run.runId}>
-      <AccordionTrigger>
-        <TraceIcon>
-          <Icon />
-        </TraceIcon>
-        <AccordionTitle>{title}</AccordionTitle>{' '}
-        <Badge variant={run.status === 'failed' ? 'destructive' : 'outline'}>
-          {t(labels[run.status])}
-        </Badge>
-      </AccordionTrigger>
-      <AccordionContent>
-        <RunMetadata run={run} />
-        <RunPayload run={run} />
-        <Trace>
-          {run.tools.map((tool) => (
-            <AgentToolCall key={tool.toolCallId} tool={settledAgentTool(tool, run)}>
-              <RunNodes
-                expansion={expansion}
-                nodes={children.filter(
-                  (child) => child.run.trace?.parentToolCallId === tool.toolCallId
-                )}
-              />
-            </AgentToolCall>
-          ))}
-          <RunNodes nodes={detached} expansion={expansion} />
-        </Trace>
-      </AccordionContent>
-    </AccordionItem>
+    <RunSteps.Step value={run.runId} nested={nested}>
+      <RunSteps.Trigger title={title} status={run.status} statusLabel={t(labels[run.status])} />
+      <RunSteps.Details>
+        <TraceCollapsible>
+          <RunSteps.Facts>
+            <RunFacts run={run} />
+            {(hasRunDetails(run) || hasWork) && (
+              <TraceCollapsibleTrigger>{t('AgentRunDetails')}</TraceCollapsibleTrigger>
+            )}
+          </RunSteps.Facts>
+          <TraceCollapsibleContent layout="details">
+            <RunPayload run={run} />
+            {hasWork && (
+              <Trace>
+                {run.tools.map((tool) => (
+                  <AgentToolCall key={tool.toolCallId} tool={settledAgentTool(tool, run)}>
+                    <RunStepList
+                      nested
+                      expansion={expansion}
+                      nodes={children.filter(
+                        (child) => child.run.trace?.parentToolCallId === tool.toolCallId
+                      )}
+                    />
+                  </AgentToolCall>
+                ))}
+                <RunStepList nested nodes={inner} expansion={expansion} />
+              </Trace>
+            )}
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </RunSteps.Details>
+    </RunSteps.Step>
   );
 }
 
-function RunMetadata({ run }: { run: Run }) {
+function RunFacts({ run }: { run: Run }) {
   const { t, number } = useI18n();
   const trace = run.trace;
   const duration =
@@ -171,25 +194,23 @@ function RunMetadata({ run }: { run: Run }) {
         });
 
   return (
-    <ToolActivity.Metadata>
+    <>
       {trace && (
-        <ToolActivity.Note>
-          {t('AgentRunAttempt', { attempt: number(trace.attempt) })}
-        </ToolActivity.Note>
+        <RunSteps.Fact>{t('AgentRunAttempt', { attempt: number(trace.attempt) })}</RunSteps.Fact>
       )}
       {duration !== undefined && (
-        <ToolActivity.Note>{t('AssistantToolElapsed', { seconds: duration })}</ToolActivity.Note>
+        <RunSteps.Fact>{t('AssistantToolElapsed', { seconds: duration })}</RunSteps.Fact>
       )}
       {run.usage && run.usage.requests > 0 && (
-        <ToolActivity.Note>
+        <RunSteps.Fact>
           {t('AgentRunUsage', {
             input: number(run.usage.input),
             output: number(run.usage.output),
             requests: number(run.usage.requests)
           })}
-        </ToolActivity.Note>
+        </RunSteps.Fact>
       )}
-    </ToolActivity.Metadata>
+    </>
   );
 }
 
@@ -222,24 +243,15 @@ function RunPayload({ run }: { run: Run }) {
   const trace = run.trace;
   const output = trace?.output ?? (run.text ? { text: run.text, truncated: false } : undefined);
 
-  if (!hasRunDetails(run)) return null;
-
   return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger>
-        <TraceLine>
-          <TraceTitle>{t('AgentRunDetails')}</TraceTitle>
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent layout="details">
-        <RunDetail label={t('AssistantToolInput')} detail={trace?.input} />
-        <RunDetail label={t('AssistantToolOutput')} detail={output} />
-        {run.failureKind && (
-          <ToolActivity.Note>
-            {t('AssistantToolErrorKind')}: <ToolActivity.Name>{run.failureKind}</ToolActivity.Name>
-          </ToolActivity.Note>
-        )}
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
+    <>
+      <RunDetail label={t('AssistantToolInput')} detail={trace?.input} />
+      <RunDetail label={t('AssistantToolOutput')} detail={output} />
+      {run.failureKind && (
+        <ToolActivity.Note>
+          {t('AssistantToolErrorKind')}: <ToolActivity.Name>{run.failureKind}</ToolActivity.Name>
+        </ToolActivity.Note>
+      )}
+    </>
   );
 }

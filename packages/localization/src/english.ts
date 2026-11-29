@@ -537,7 +537,12 @@ export const english = Object.freeze({
   PracticeGenerationStopStatus: 'Could not stop',
   PracticeGenerationFailed: 'Generation failed',
   PracticeGenerationFailedDescription:
-    'Your inputs are kept. Retry generation, or stop to dismiss it.',
+    'Your inputs are kept. Retry generation, or dismiss it.',
+  PracticeGenerationDetailsTitle: '{title} · {kind}',
+  PracticeGenerationKindFlashcards: 'flashcards',
+  PracticeGenerationKindQuiz: 'quiz',
+  PracticeGenerationRetryAction: 'Retry generation',
+  PracticeGenerationDismiss: 'Dismiss',
   PracticeGenerationRetrying: 'Retrying…',
   PracticeGenerationRetryError: 'Could not confirm the retry',
   PracticeGenerationRetryErrorDescription:
