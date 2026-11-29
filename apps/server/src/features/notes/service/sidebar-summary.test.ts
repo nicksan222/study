@@ -102,7 +102,8 @@ test.server.stable(
             id: note.id,
             generatedPageCount: 1n,
             running: false,
-            activity: 'idle'
+            activity: 'idle',
+            excerpt: null
           });
           yield* library.archive({ id: generated.id, archived: true });
           assert.strictEqual((yield* notes.noteSummaries({})).items[0]?.generatedPageCount, 0n);
@@ -111,6 +112,17 @@ test.server.stable(
             text: 'Question',
             requestReply: false
           });
+
+          assert.strictEqual((yield* notes.noteSummaries({})).items[0]?.excerpt, 'Question');
+          yield* notes.saveBody({
+            noteId: note.id,
+            text: '# Study\n\n| a | b |\n\n- **Glycolysis** splits [glucose](https://example.com).',
+            expectedVersionId: null
+          });
+          assert.strictEqual(
+            (yield* notes.noteSummaries({})).items[0]?.excerpt,
+            'Glycolysis splits glucose.'
+          );
           const request = yield* notes.requestReply({ noteId: note.id });
 
           context.db.orm

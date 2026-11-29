@@ -17,6 +17,7 @@ type Snapshot = {
   backlog?: boolean;
   error?: 'capture' | 'transcribe' | 'empty' | 'insert' | 'interrupted';
   transcriptionFailure?: ErrorKind;
+  recordedSeconds?: number;
 };
 
 type Recording = {
@@ -26,6 +27,7 @@ type Recording = {
   delivered: boolean;
   undelivered: string;
   capture?: MicrophoneCapture;
+  startedAt?: number;
   captureFailed?: boolean;
   backlog?: boolean;
   finishing?: Promise<void>;
@@ -49,7 +51,8 @@ export class DictationSession {
     private readonly transcribe: (
       samples: number[],
       signal: AbortSignal
-    ) => Promise<{ text: string }>
+    ) => Promise<{ text: string }>,
+    private readonly now: () => number = () => performance.now()
   ) {}
 
   snapshot = () => this.state;
@@ -119,6 +122,7 @@ export class DictationSession {
       }
 
       recording.capture = capture;
+      recording.startedAt = this.now();
       this.publish({ phase: 'recording', owner, transcript: '' });
       recording.recognition = this.consume(recording, owner);
     } catch {
@@ -152,7 +156,17 @@ export class DictationSession {
     recording.capture = undefined;
     capture.cancel();
     recording.audio.close();
-    this.publish({ ...this.state, phase: 'transcribing' });
+    this.publish({
+      ...this.state,
+      phase: 'transcribing',
+      recordedSeconds: this.recordedSeconds(recording)
+    });
+  }
+
+  private recordedSeconds(recording: Recording) {
+    if (recording.startedAt === undefined) return undefined;
+
+    return Math.max(0, Math.floor((this.now() - recording.startedAt) / 1000));
   }
 
   async stop(owner: symbol) {
@@ -171,7 +185,12 @@ export class DictationSession {
 
     if (!capture) return Promise.resolve();
 
-    this.publish({ ...this.state, phase: 'transcribing', backlog: recording.backlog });
+    this.publish({
+      ...this.state,
+      phase: 'transcribing',
+      backlog: recording.backlog,
+      recordedSeconds: this.recordedSeconds(recording)
+    });
 
     recording.finishing = Promise.resolve()
       .then(() => capture.stop())

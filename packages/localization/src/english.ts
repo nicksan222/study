@@ -14,6 +14,9 @@ export const english = Object.freeze({
   VoiceRecoveryOptions: 'Dictation recovery options',
   VoiceTranscriptionFailedTitle: 'Transcription failed',
   VoiceTranscriptionFailed: 'Transcription failed. Retry or cancel to discard the recording.',
+  VoiceTranscriptionFailedHelp:
+    'The recording is kept on this device. Retry or cancel to discard it.',
+  VoiceRecordingPending: 'Recording · {duration} · not yet in your note',
   VoiceTranscriptionModelMissing:
     'The speech model was unavailable. Install it to retry this recording.',
   VoiceRecoveredTitle: 'Your dictation is safe',
@@ -843,15 +846,14 @@ export const english = Object.freeze({
   NoteEditLatest: 'Continue editing against latest',
   NoteEditConflictHelp:
     'This note changed. Review the latest saved text below before continuing with your draft. Saving will create a new version.',
-  NoteBackToNotebookShort: 'Back',
   NoteBackToNotebook: 'Back to notebook',
-  NoteDiscardEditsShort: 'Discard',
   NoteDiscardEdits: 'Discard changes',
   NoteContinueEditing: 'Continue editing',
   NoteEditUnsaved: 'Unsaved changes',
   NoteEditUnchanged: 'No changes yet',
   NoteEditBackHelp: 'Your draft is kept while you return to the notebook.',
   NoteEditNote: 'Edit note',
+  NoteMarkdownFormat: 'Markdown',
   NoteMarkdownSource: 'Markdown source',
   NoteReanswer: 'Answer again',
   NoteImprove: 'Improve',
@@ -1703,6 +1705,11 @@ export const english = Object.freeze({
   SearchPlaceholder: 'Search subjects, notes, and files…',
   SearchPrompt: 'Type to search everything: names, messages, and what Study read from your files.',
   SearchNoResults: 'Nothing matches.',
+  SearchNoResultsFor: 'Nothing matches “{query}”',
+  SearchNoResultsHint:
+    'Search looks in notes, materials and practice in {subject}. Check the spelling or try a shorter word.',
+  SearchNoResultsHintGlobal:
+    'Search looks in notes, materials and practice in all your subjects. Check the spelling or try a shorter word.',
   SearchFailed: 'Search is unavailable right now.',
   SearchProjects: 'Subjects',
   SearchNotes: 'Notes',
@@ -1716,6 +1723,7 @@ export const english = Object.freeze({
   SearchKeyDown: '↓',
   SearchKeyEnter: '↵',
   SearchKeyEscape: 'esc',
+  SearchResultsHint: '{results} · ↑↓ to move, Enter to open',
   SearchKindProject: 'Subject',
   SearchKindNote: 'Note',
   SearchKindMaterial: 'Learning material',

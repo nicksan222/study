@@ -1,6 +1,7 @@
 import type { ComponentPropsWithRef } from 'react';
 
 import { ActionGroup } from './action-group';
+import { Button } from './button';
 import { semanticPart as part } from './semantic-part';
 import { Textarea } from './textarea';
 
@@ -50,6 +51,7 @@ export const Notebook = {
   NotesHeading: part('div', 'note-notes-heading'),
   IndexTarget: part('div', 'note-index-target'),
   History: part('section', 'note-history'),
+  HistoryBack: part(Button, 'note-history-back'),
   EmptyCanvas: part('div', 'note-empty-canvas'),
   Entry: part('article', 'note-entry'),
   Prose: part('div', 'note-prose'),

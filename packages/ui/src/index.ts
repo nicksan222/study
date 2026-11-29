@@ -156,7 +156,12 @@ export { Shell } from './components/shell.tsx';
 export { Sidebar } from './components/sidebar.tsx';
 export { SignInActions } from './components/sign-in-actions.tsx';
 export { Spinner } from './components/spinner.tsx';
-export { RecordingControls, RecordingFeedback } from './components/recording-controls.tsx';
+export {
+  RecordingControls,
+  RecordingFeedback,
+  RecordingSummary,
+  recordingTime
+} from './components/recording-controls.tsx';
 export { StateMessage } from './components/state-message.tsx';
 export { StatusMessage } from './components/status-message.tsx';
 export { StructuredEditorContextMenu } from './components/structured-editor-context-menu.tsx';
@@ -259,7 +264,7 @@ export type {
 export { QuizQuestionView } from './components/quiz-question-view.tsx';
 export { QuizResultsView, QuizQuestionReviewView } from './components/quiz-results-view.tsx';
 export { QuizSessionView, QuizFinishView } from './components/quiz-session-view.tsx';
-export { SidebarSearchResults } from './components/sidebar-search-results.tsx';
+export { SidebarSearchEmpty, SidebarSearchResults } from './components/sidebar-search-results.tsx';
 export type { SidebarSearchItem } from './components/sidebar-search-results.tsx';
 export { DelimitedGrid } from './components/lazy-delimited-grid.ts';
 export { SourceContent, SourceReader } from './components/source-content.tsx';

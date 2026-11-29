@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogTitle, Notebook, NotebookEditor, PreviousButton } from '@study/ui';
+import { Button, Dialog, DialogTitle, Notebook, NotebookEditor } from '@study/ui';
 import type { ReactNode } from 'react';
 
 import {
@@ -12,6 +12,7 @@ import { useWorkspacePreferences } from '#client/lib/study-client/workspace-pref
 import { useEditPosition } from './edit-position';
 import type { useMessageActions } from './message-actions.queries';
 import { NoteEditor, NoteSummary } from './note-editor';
+import { messageSectionTitle } from './section-title';
 
 type Model = ReturnType<typeof useMessageActions>;
 
@@ -69,43 +70,34 @@ export function MessageNoteEditor({ model, recovery }: { model: Model; recovery:
         }}
       >
         <NotebookEditor.Header>
-          <PreviousButton
+          <DialogTitle>{t('NoteEditNote')}</DialogTitle>
+          <NotebookEditor.Back
             aria-label={t('NoteBackToNotebook')}
-            label={
-              <NotebookEditor.Label
-                full={t('NoteBackToNotebook')}
-                compact={t('NoteBackToNotebookShort')}
-              />
-            }
-            size="sm"
-            variant="ghost"
+            label={t('NoteBackToNotebook')}
             disabled={!!draft.attempt}
             onClick={pause}
             title={t('NoteEditBackHelp')}
           />
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-pressed={source}
-            data-pressed={source || undefined}
-            disabled={!!draft.attempt || submission.blocked}
-            onClick={() => {
-              if (submission.isBlocked()) return;
-
-              patch({ position: position.switchMode() });
-            }}
+          <NotebookEditor.Subject
+            title={
+              messageSectionTitle(model.message, draft.targetVersionId) ?? (
+                <NoteSummary value={draft.targetText ?? ''} fallback={t('NoteEntryNote')} />
+              )
+            }
           >
-            {t('NoteMarkdownSource')}
-          </Button>
-          <NotebookEditor.Identity>
-            <DialogTitle>{t('NoteEditNote')}</DialogTitle>
-            <NotebookEditor.Subject>
-              <NoteSummary value={draft.targetText ?? ''} fallback={t('NoteEntryNote')} />
-            </NotebookEditor.Subject>
-            <NotebookEditor.Metadata>
-              {t('ReaderVersion')} {String(draft.targetNumber ?? '')}
-            </NotebookEditor.Metadata>
-          </NotebookEditor.Identity>
+            <NotebookEditor.Format
+              pressed={source}
+              aria-label={t('NoteMarkdownSource')}
+              disabled={!!draft.attempt || submission.blocked}
+              onClick={() => {
+                if (submission.isBlocked()) return;
+
+                patch({ position: position.switchMode() });
+              }}
+            >
+              {t('NoteMarkdownFormat')}
+            </NotebookEditor.Format>
+          </NotebookEditor.Subject>
         </NotebookEditor.Header>
         <NotebookEditor.Body
           ref={position.body}
@@ -150,7 +142,6 @@ export function MessageNoteEditor({ model, recovery }: { model: Model; recovery:
               </DictationSubmissionScope>
             )}
             <Button
-              size="sm"
               variant="ghost"
               disabled={!!draft.attempt}
               aria-label={t('NoteDiscardEdits')}
@@ -159,18 +150,14 @@ export function MessageNoteEditor({ model, recovery }: { model: Model; recovery:
                 model.discardEdit();
               }}
             >
-              <NotebookEditor.Label
-                full={t('NoteDiscardEdits')}
-                compact={t('NoteDiscardEditsShort')}
-              />
+              {t('NoteDiscardEdits')}
             </Button>
             <Button
-              size="sm"
               aria-label={t('NoteSaveNote')}
               disabled={model.blocked || submission.blocked || !draft.text.trim()}
               onClick={submit}
             >
-              <NotebookEditor.Label full={t('NoteSaveNote')} compact={t('Save')} />
+              {t('NoteSaveNote')}
             </Button>
           </Notebook.Actions>
           <NotebookEditor.Feedback>{recovery}</NotebookEditor.Feedback>

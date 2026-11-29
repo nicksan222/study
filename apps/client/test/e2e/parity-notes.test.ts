@@ -69,7 +69,9 @@ test.browser.stable(
       ready: () => expect(hit.first()).toBeVisible()
     });
     await search.fill('mitocondria');
-    const empty = sidebar.getByRole('status').filter({ hasText: copy.SearchNoResults });
+    const empty = sidebar
+      .getByRole('status')
+      .filter({ hasText: copy.SearchNoResultsFor.replace('{query}', 'mitocondria') });
 
     await expectScreenshot('SidebarSearchEmpty', {
       target: sidebar,
@@ -157,6 +159,8 @@ test.browser.stable(
 
     await toggle.click();
     await card.getByRole('button', { name: copy.NoteHistory }).click();
+    await toggle.click();
+    await expect(card).toBeVisible();
     const first = page.locator('.chat-message').first();
     const dialog = page.getByRole('dialog', { name: copy.NoteEditNote });
     const source = dialog.getByRole('textbox', { name: copy.NoteEditNote });
@@ -174,6 +178,13 @@ test.browser.stable(
       target: 'viewport',
       ready: () => expect(unsaved).toBeVisible()
     });
+    await source.press('Escape');
+    await expect(dialog).toBeHidden();
+    await toggle.click();
+    await expect(card).toBeHidden();
+    await first.hover();
+    await page.getByRole('button', { name: copy.NoteEditNote }).first().click();
+    await expect(source).toHaveValue(/Payoff phase: 4 ATP made$/);
     await expectScreenshot('NoteEditSourceTablet', {
       target: 'viewport',
       ready: () => expect(unsaved).toBeVisible()
@@ -221,6 +232,7 @@ test.browser.stable(
     const first = page.locator('.chat-message').first();
     const remove = first.getByRole('button', { name: copy.NoteDeleteItem });
 
+    await first.getByRole('heading', { name: 'Mitosis and daughter cells' }).click();
     await first.getByRole('button', { name: copy.NoteItemActions, exact: true }).click();
     await expectScreenshot('NotesItemActionsMobile', {
       target: 'viewport',
@@ -259,11 +271,26 @@ test.browser.stable(
     await expect(card).toBeHidden();
     await expectScreenshot('NotesPagesTablet', {
       target: 'viewport',
-      ready: () => expect(back).toBeVisible()
+      ready: async () => {
+        await first.getByRole('heading', { name: 'Glycolysis overview' }).click();
+        await expect(first.getByRole('group', { name: copy.NoteItemActions })).toHaveCSS(
+          'opacity',
+          '1'
+        );
+        await expect(back).toBeVisible();
+      }
     });
     await expectScreenshot('NotesPagesPhone', {
       target: 'viewport',
-      ready: () => expect(back).toBeVisible()
+      ready: async () => {
+        await first.locator('..').blur();
+        await back.hover();
+        await expect(first.getByRole('group', { name: copy.NoteItemActions })).toHaveCSS(
+          'opacity',
+          '0'
+        );
+        await expect(back).toBeVisible();
+      }
     });
   }
 );

@@ -64,7 +64,9 @@ const plurals = {
     page_one: '{count} page',
     page_other: '{count} pages',
     minute_one: 'About {count} min',
-    minute_other: 'About {count} min'
+    minute_other: 'About {count} min',
+    searchResult_one: '{count} result',
+    searchResult_other: '{count} results'
   },
   it: {
     row_one: '{count} riga',
@@ -102,7 +104,9 @@ const plurals = {
     page_one: '{count} pagina',
     page_other: '{count} pagine',
     minute_one: 'Circa {count} min',
-    minute_other: 'Circa {count} min'
+    minute_other: 'Circa {count} min',
+    searchResult_one: '{count} risultato',
+    searchResult_other: '{count} risultati'
   }
 } as const;
 
