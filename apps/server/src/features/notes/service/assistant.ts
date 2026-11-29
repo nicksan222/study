@@ -22,7 +22,6 @@ import type {
   assistantNoteInputSchema
 } from '@study/contracts';
 import { NoteMode } from '@study/contracts';
-import { text } from '@study/localization';
 import { transaction, publicationTransaction, useStore } from '@study/server';
 import { Effect, Option } from 'effect';
 
@@ -40,13 +39,26 @@ import {
 } from '#server/features/notes/store/assistant-state';
 import { AssistantToolStore } from '#server/features/notes/store/assistant-tools';
 import { NoteStore } from '#server/features/notes/store/index';
+import { Settings } from '#server/features/settings/index';
+
+import { assistantChatTitle, plainPreview } from './assistant-text.ts';
+
+/** A new chat is named in the app language until the first question renames it. */
+const newChatTitle = Settings.use((settings) => settings.language()).pipe(
+  Effect.provide(Settings.layer),
+  Effect.map(assistantChatTitle)
+);
 
 export const makeAssistantNotes = Effect.gen(function* () {
   const scopes = yield* useStore(AssistantScopeStore);
   const states = yield* useStore(AssistantStateStore);
   const compaction = yield* useStore(AssistantCompactionStore);
-  const assistantNote = (input: typeof assistantNoteInputSchema.Type = {}) =>
-    transaction((tx) => {
+  const assistantNote = Effect.fnUntraced(function* (
+    input: typeof assistantNoteInputSchema.Type = {}
+  ) {
+    const title = yield* newChatTitle;
+
+    return yield* transaction((tx) => {
       if (input.id !== undefined) {
         if (tx.store(NoteModeStore).noteMode(input.id) !== NoteMode.Assistant)
           throw new StudyError('invalid_input', 'Assistant chat required');
@@ -58,18 +70,17 @@ export const makeAssistantNotes = Effect.gen(function* () {
 
       return Option.isSome(existing)
         ? tx.store(NoteStore).note(existing.value)
-        : tx.store(NoteStore).createNote({
-            title: text('english', 'Assistant'),
-            titleSource: 'user',
-            mode: NoteMode.Assistant
-          });
+        : tx.store(NoteStore).createNote({ title, titleSource: 'user', mode: NoteMode.Assistant });
     });
+  });
 
   return {
     assistantNote,
     noteAssistantScope: scopes.findAssistantScope,
-    noteAssistant: ({ noteId }: { noteId: NoteId }) =>
-      transaction((tx) => {
+    noteAssistant: Effect.fnUntraced(function* ({ noteId }: { noteId: NoteId }) {
+      const title = yield* newChatTitle;
+
+      return yield* transaction((tx) => {
         if (tx.store(NoteModeStore).noteMode(noteId) !== NoteMode.Notebook)
           throw new StudyError('invalid_input', 'Notebook note required');
 
@@ -78,7 +89,7 @@ export const makeAssistantNotes = Effect.gen(function* () {
         if (Option.isSome(existing)) return tx.store(NoteStore).note(existing.value);
 
         const chat = tx.store(NoteStore).createNote({
-          title: text('english', 'Assistant'),
+          title,
           titleSource: 'user',
           mode: NoteMode.Assistant
         });
@@ -86,20 +97,23 @@ export const makeAssistantNotes = Effect.gen(function* () {
         tx.store(NoteAssistantStore).bind({ noteId, chatId: chat.id });
 
         return chat;
-      }),
+      });
+    }),
     retainAssistantTool: (input: typeof assistantToolIntentSchema.Type) =>
       publicationTransaction((tx) => tx.store(AssistantToolStore).intent(input)),
     completeAssistantTool: (input: typeof assistantToolResultSchema.Type) =>
       publicationTransaction((tx) => tx.store(AssistantToolStore).complete(input)),
     assistantCompactionPlan: compaction.assistantCompaction,
-    newAssistantNote: (input: typeof assistantChatStartSchema.Type) =>
-      transaction((tx) => {
+    newAssistantNote: Effect.fnUntraced(function* (input: typeof assistantChatStartSchema.Type) {
+      const title = yield* newChatTitle;
+
+      return yield* transaction((tx) => {
         const prior = tx.store(AssistantChatStartStore).findAssistantChatStart(input);
 
         if (Option.isSome(prior)) return tx.store(NoteStore).note(prior.value);
 
         const note = tx.store(NoteStore).createNote({
-          title: text('english', 'Assistant'),
+          title,
           titleSource: 'user',
           mode: NoteMode.Assistant
         });
@@ -107,7 +121,8 @@ export const makeAssistantNotes = Effect.gen(function* () {
         tx.store(AssistantChatStartStore).retain({ ...input, noteId: note.id });
 
         return note;
-      }),
+      });
+    }),
     assistantChats: (input: typeof assistantChatsInputSchema.Type) =>
       transaction((tx) => {
         const ids = tx.store(AssistantChatsStore).assistantChats(input);
@@ -120,7 +135,9 @@ export const makeAssistantNotes = Effect.gen(function* () {
         return {
           items: ids.map((id) => ({
             ...tx.store(NoteStore).note(id),
-            preview: Option.getOrNull(tx.store(AssistantChatsStore).assistantChatPreview(id))
+            preview: Option.getOrNull(
+              Option.map(tx.store(AssistantChatsStore).assistantChatPreview(id), plainPreview)
+            )
           })),
           next: more.length ? last! : null
         };

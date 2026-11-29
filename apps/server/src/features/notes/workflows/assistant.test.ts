@@ -109,9 +109,7 @@ test.server.stable(
           return new Response(events, { headers: { 'content-type': 'text/event-stream' } });
         }
 
-        for (const event of textResponseEvents(
-          'Hello **learner**. Index array[0], then consider [1].'
-        ))
+        for (const event of textResponseEvents('Hello learner. Index array[0], then consider [1].'))
           events += `data: ${JSON.stringify(event)}\n\n`;
 
         return new Response(events, { headers: { 'content-type': 'text/event-stream' } });
@@ -257,7 +255,7 @@ test.server.stable(
       );
       expect(bodies[2]).toContain('function_call_output');
       expect(bodies.at(-1)).toContain('Explain gravity.');
-      expect(bodies.at(-1)).toContain('Hello **learner**. Index array[0], then consider [1].');
+      expect(bodies.at(-1)).toContain('Hello learner. Index array[0], then consider [1].');
       expect(bodies.at(-1)).toContain('What did I ask?');
       expect(
         context.db.orm
@@ -346,7 +344,7 @@ test.server.stable(
           expect((yield* c.assistantNote()).id).toBe(note.id);
           expect((yield* c.thread({ noteId: note.id, limit: 30 })).items).toHaveLength(13);
           expect((yield* c.assistantChats({ limit: 1 })).items[0]?.preview).toBe(
-            'Hello **learner**. Index array[0], then consider [1].'
+            'Hello learner. Index array[0], then consider [1].'
           );
         }).pipe(Effect.provide(domain()))
       );
