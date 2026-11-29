@@ -336,6 +336,10 @@ body {
   height: 100%;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 [data-slot='dialog-popup'],
 [data-slot='dialog-backdrop'],
 .study-menu-popup,
