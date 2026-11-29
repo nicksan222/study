@@ -24,7 +24,16 @@ export function toolDetail(
   const input = record(tool.input?.text);
   const output = record(tool.output?.text);
 
-  switch (tool.toolName) {
+  return readDetail(tool.toolName, input, output, count) ?? settingsChange(tool, input, earlier, t);
+}
+
+function readDetail(
+  toolName: string,
+  input: Record<string, unknown> | undefined,
+  output: Record<string, unknown> | undefined,
+  count: Localization['count']
+) {
+  switch (toolName) {
     case 'read_settings':
       return output && count('section', Object.keys(output).length);
     case 'list_subjects':
@@ -36,21 +45,29 @@ export function toolDetail(
       return title(output) ?? title(input);
   }
 
-  if (tool.toolName.startsWith('update_') && tool.toolName.endsWith('_settings') && input) {
-    const previous = previousSettings(tool.toolName, earlier);
-    const changes = Object.entries(input).map(([key, to]) => {
-      const field = key in fieldLabels ? t(fieldLabels[key as keyof typeof fieldLabels]) : key;
-      const from = previous?.[key];
-
-      return from === undefined || from === to
-        ? t('AssistantToolSetting', { field, to: display(to) })
-        : t('AssistantToolSettingChange', { field, from: display(from), to: display(to) });
-    });
-
-    return changes.length ? changes.join(' · ') : undefined;
-  }
-
   return undefined;
+}
+
+/** Each changed field with its value, and its previous value when an earlier read had it. */
+function settingsChange(
+  tool: Tool,
+  input: Record<string, unknown> | undefined,
+  earlier: readonly Tool[],
+  t: Localization['t']
+) {
+  if (!input || !/^update_\w+_settings$/.test(tool.toolName)) return undefined;
+
+  const previous = previousSettings(tool.toolName, earlier);
+  const changes = Object.entries(input).map(([key, to]) => {
+    const field = key in fieldLabels ? t(fieldLabels[key as keyof typeof fieldLabels]) : key;
+    const from = previous?.[key];
+
+    return from === undefined || from === to
+      ? t('AssistantToolSetting', { field, to: display(to) })
+      : t('AssistantToolSettingChange', { field, from: display(from), to: display(to) });
+  });
+
+  return changes.length ? changes.join(' · ') : undefined;
 }
 
 /** A completed change ends its result with the saved confirmation. */
@@ -65,17 +82,10 @@ export function createdPage(tool: Tool) {
   if (tool.toolName !== 'create_page' || tool.status !== 'completed') return undefined;
 
   const output = record(tool.output?.text);
-  const id = output?.id;
-  const name = title(output);
+  const page = pageRef(output);
+  const projectId = (Array.isArray(output?.projectIds) ? output.projectIds : []).find(isId);
 
-  if ((typeof id !== 'string' && typeof id !== 'number') || !name) return undefined;
-
-  const projectIds = Array.isArray(output?.projectIds) ? output.projectIds : [];
-  const projectId = projectIds.find(
-    (value): value is string | number => typeof value === 'string' || typeof value === 'number'
-  );
-
-  return { id: String(id), title: name, projectId: projectId && String(projectId) };
+  return page && { ...page, projectId: projectId === undefined ? undefined : String(projectId) };
 }
 
 const settingsContext = {
@@ -103,13 +113,9 @@ export function toolContext(tool: Tool): ContextItem | undefined {
   if (tool.status !== 'completed') return undefined;
 
   if (tool.toolName === 'read_page') {
-    const output = record(tool.output?.text);
-    const id = output?.id;
-    const name = title(output);
+    const page = pageRef(record(tool.output?.text));
 
-    return (typeof id === 'string' || typeof id === 'number') && name
-      ? { kind: 'page', key: `page:${id}`, id: String(id), title: name }
-      : undefined;
+    return page && { kind: 'page', key: `page:${page.id}`, ...page };
   }
 
   const section = /^update_(\w+)_settings$/.exec(tool.toolName)?.[1];
@@ -121,6 +127,18 @@ export function toolContext(tool: Tool): ContextItem | undefined {
         label: settingsContext[section as keyof typeof settingsContext]
       }
     : undefined;
+}
+
+/** The id and title a page tool returns, when it returned both. */
+function pageRef(output: Record<string, unknown> | undefined) {
+  const id = output?.id;
+  const name = title(output);
+
+  return isId(id) && name ? { id: String(id), title: name } : undefined;
+}
+
+function isId(value: unknown): value is string | number {
+  return typeof value === 'string' || typeof value === 'number';
 }
 
 /** `read_settings` returns every section; `update_review_settings` changes `review`. */

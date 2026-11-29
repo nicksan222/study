@@ -90,22 +90,13 @@ function activityLabel(tools: readonly Tool[]) {
 /** Failed calls open on their bounded input and error so the learner sees what went wrong. */
 function AssistantTool({ tool, earlier }: { tool: Tool; earlier: readonly Tool[] }) {
   const localization = useI18n();
-  const { t, number } = localization;
+  const { t } = localization;
   const [open, setOpen] = useState<boolean>();
   const state = statuses[tool.status];
   const known = Schema.is(assistantToolNameSchema)(tool.toolName);
   const name = known ? toolLabels[tool.toolName] : 'AssistantToolOther';
   const input = tool.input && toolSummary(tool.input.text);
   const output = tool.output && toolSummary(tool.output.text);
-  const elapsed =
-    tool.startedAtMs !== undefined && tool.finishedAtMs !== undefined
-      ? t('AssistantToolElapsed', {
-          seconds: number(Math.max(0, Number(tool.finishedAtMs - tool.startedAtMs) / 1000), {
-            minimumFractionDigits: 1,
-            maximumFractionDigits: 1
-          })
-        })
-      : undefined;
   const failed = tool.status === 'failed';
 
   return (
@@ -119,7 +110,7 @@ function AssistantTool({ tool, earlier }: { tool: Tool; earlier: readonly Tool[]
       }
       status={state.status}
       statusLabel={t(state.label)}
-      time={elapsed}
+      time={toolElapsed(tool, localization)}
       open={open ?? failed}
       onOpenChange={setOpen}
       inputLabel={t('AssistantToolInput')}
@@ -133,6 +124,18 @@ function AssistantTool({ tool, earlier }: { tool: Tool; earlier: readonly Tool[]
       notes={toolNotes(tool).map((note) => t(note))}
     />
   );
+}
+
+/** How long a finished call ran, in tenths of a second. */
+function toolElapsed(tool: Tool, { t, number }: ReturnType<typeof useI18n>) {
+  if (tool.startedAtMs === undefined || tool.finishedAtMs === undefined) return undefined;
+
+  return t('AssistantToolElapsed', {
+    seconds: number(Math.max(0, Number(tool.finishedAtMs - tool.startedAtMs) / 1000), {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    })
+  });
 }
 
 /** Bounded or missing payloads say so instead of presenting a partial value as complete. */
