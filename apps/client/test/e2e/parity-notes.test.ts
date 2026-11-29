@@ -150,6 +150,29 @@ test.browser.stable(
   }
 );
 
+test.browser.stable(
+  'Parity notes sidebar search',
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    await page.goto(await seedBiology({ rpc, study }));
+    const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
+    const search = sidebar.getByRole('searchbox');
+    const hit = sidebar.getByRole('link', { name: /Cellular respiration/ });
+
+    await search.fill('pyruvate');
+    await expectScreenshot('SidebarSearchResults', {
+      target: sidebar,
+      ready: () => expect(hit.first()).toBeVisible()
+    });
+    await search.fill('mitocondria');
+    const empty = sidebar.getByRole('status').filter({ hasText: copy.SearchNoResults });
+
+    await expectScreenshot('SidebarSearchEmpty', {
+      target: sidebar,
+      ready: () => expect(empty).toBeVisible()
+    });
+  }
+);
+
 test.browser.stable('Parity notes empty', async ({ page, rpc, expect, expectScreenshot }) => {
   const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
   const note = await rpc.runPromise(

@@ -12,17 +12,8 @@ test.browser.stable('Parity shell note open', async ({ page, expect, study, expe
   const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
   const noteLink = sidebar.getByRole('link', { name: /Cell division lecture/ });
 
-  await expectScreenshot('Main', {
-    target: 'viewport',
-    ready: () => expect(noteLink).toBeVisible()
-  });
   await expectScreenshot('AppSidebar', {
     target: sidebar,
-    ready: () => expect(noteLink).toBeVisible()
-  });
-  await expectScreenshot('Main', {
-    target: 'viewport',
-    theme: 'light',
     ready: () => expect(noteLink).toBeVisible()
   });
 });

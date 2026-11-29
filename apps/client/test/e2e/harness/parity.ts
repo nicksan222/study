@@ -11,6 +11,9 @@ const componentAreas = new Set(['ui', 'components', 'sections']);
 /** Tablet and phone boards describe touch devices; every other screen is a desktop window. */
 const handheldWidths = new Set([390, 834]);
 
+/** Screen boards narrower than a phone show one desktop panel at the board's height. */
+const panelWidth = Math.min(...handheldWidths);
+
 /** Journeys titled "Parity …" compare captures with design boards. */
 export function parityWorkflow(workflow: string): boolean {
   return workflow.startsWith('parity-');
@@ -29,8 +32,9 @@ function boardCaptureName(board: string, theme: 'dark' | 'light' = 'dark'): stri
 
 /**
  * In parity journeys each screenshot name is a design board. Screen boards set the board's
- * viewport (and touch input for tablets and phones) and capture it; component boards capture
- * their locator target at the current viewport. Boards default to the designs' dark theme.
+ * viewport (and touch input for tablets and phones) and capture it; panel boards set only the
+ * board's height and capture their locator target; component boards capture their locator
+ * target at the current viewport. Boards default to the designs' dark theme.
  */
 export function boardScreenshots(
   page: Page,
@@ -48,7 +52,13 @@ export function boardScreenshots(
     if (component && target === 'viewport')
       throw new Error(`Component board ${board} needs a locator target`);
 
-    if (!component) {
+    if (!component && width < panelWidth) {
+      if (target === 'viewport') throw new Error(`Panel board ${board} needs a locator target`);
+
+      if (touch) throw new Error('Capture desktop boards before handheld boards');
+
+      await page.setViewportSize({ width: page.viewportSize()?.width ?? 1440, height });
+    } else if (!component) {
       if (target !== 'viewport') throw new Error(`Screen board ${board} captures the viewport`);
 
       const handheld = handheldWidths.has(width);
