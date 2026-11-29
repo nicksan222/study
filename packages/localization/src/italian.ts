@@ -2415,6 +2415,8 @@ export const italian = Object.freeze({
     'Nessuna attività. Le attività appariranno qui quando Study inizierà a lavorare.',
   AiActivityOlder: 'Attività precedenti',
   AiActivityRecent: 'Attività più recenti',
+  AiActivityStarted: 'Avviata {time}',
+  AiActivityStopped: 'Interrotta dopo {duration}',
   SettingsAi: 'IA',
   Language: 'Lingua',
   LanguageDescription: 'Scegli la lingua usata in Study.',

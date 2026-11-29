@@ -2360,6 +2360,8 @@ export const english = Object.freeze({
   AiActivityEmpty: 'No activity yet. Runs will appear here when Study starts work.',
   AiActivityOlder: 'Older activity',
   AiActivityRecent: 'Newer activity',
+  AiActivityStarted: 'Started {time}',
+  AiActivityStopped: 'Stopped after {duration}',
   SettingsAi: 'AI',
   Language: 'Language',
   LanguageDescription: 'Choose the language used throughout Study.',

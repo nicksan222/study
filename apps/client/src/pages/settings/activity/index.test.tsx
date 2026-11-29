@@ -41,9 +41,13 @@ test.unit.stable(
     const savedRow = await screen.findByRole('button', { name: 'Create study material' });
 
     expect(within(savedRow).getByText(/Completed/)).toBeVisible();
+    expect(savedRow).toHaveAccessibleDescription(/^Completed 1 second · /);
     expect(
       within(screen.getByRole('button', { name: 'Generate reply' })).getByText(/Cancelled/)
     ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Generate reply' })).toHaveAccessibleDescription(
+      /^Cancelled Stopped after 1 second · /
+    );
     expect(
       within(screen.getByRole('button', { name: 'Review answer' })).getByText(/Failed/)
     ).toBeVisible();

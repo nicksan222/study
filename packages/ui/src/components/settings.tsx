@@ -216,21 +216,26 @@ function Item({
   label,
   description,
   icon,
+  status,
   onClick
 }: {
   label: string;
   description?: string;
   icon: ReactNode;
+  /** A short state shown before the disclosure arrow, such as a badge. */
+  status?: ReactNode;
   onClick: () => void;
 }) {
   const descriptionId = useId();
+  const statusId = useId();
+  const describedBy = [status && statusId, description && descriptionId].filter(Boolean).join(' ');
 
-  // The label names the row; the description is announced as its description instead.
+  // The label names the row; the status and description are announced as its description.
   return (
     <button
       type="button"
       className="settings-drilldown-item"
-      aria-describedby={description ? descriptionId : undefined}
+      aria-describedby={describedBy || undefined}
       onClick={onClick}
     >
       <span className="settings-drilldown-icon" aria-hidden="true">
@@ -244,6 +249,11 @@ function Item({
           </span>
         )}
       </span>
+      {status && (
+        <span id={statusId} className="settings-drilldown-status" aria-hidden="true">
+          {status}
+        </span>
+      )}
       <DisclosureIcon aria-hidden="true" />
     </button>
   );

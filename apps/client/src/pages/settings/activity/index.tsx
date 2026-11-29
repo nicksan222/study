@@ -1,7 +1,8 @@
 import type { executionCursorSchema, executionSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { CancelledIcon, CompletedIcon, ErrorIcon, QueuedIcon, ThinkingIcon } from '@study/icons';
-import { Button, Loading, RetryButton, Settings } from '@study/ui';
+import { CancelledIcon, CompletedIcon, ErrorIcon, QueuedIcon } from '@study/icons';
+import { duration, elapsed, joined } from '@study/localization';
+import { Badge, Button, Loading, RetryButton, Settings, Spinner, useNowMinute } from '@study/ui';
 import { useState } from 'react';
 
 import type { AgentActivityStatus } from '#client/features/agent-progress/index.tsx';
@@ -57,12 +58,9 @@ function ActivityList({
   query: HistoryQuery;
   select: (item: Execution) => void;
 }) {
-  const { t, date } = useI18n();
+  const { t } = useI18n();
+  const description = useRunDescription();
   const items = query.data?.items ?? [];
-  const timestamp = (value: bigint) =>
-    value <= 8_640_000_000_000_000n
-      ? date(value / 1000n, { dateStyle: 'medium', timeStyle: 'short' })
-      : t('workspace.dateUnavailable');
 
   if (query.isPending) return <Loading label={t('AiActivityLoading')} layout="panel" />;
 
@@ -93,14 +91,42 @@ function ActivityList({
           <Settings.Item
             key={item.id}
             label={t(workflowLabel(item.workflow))}
-            description={`${t(executionLabel(item))} · ${timestamp(item.createdAtMs)}`}
+            description={description(item)}
             icon={<Icon />}
+            status={
+              <Badge variant={item.status === 'running' ? 'info' : 'outline'}>
+                {t(executionLabel(item))}
+              </Badge>
+            }
             onClick={() => select(item)}
           />
         );
       })}
     </Settings.Group>
   );
+}
+
+/** When the run happened and, once it ended, how long it took. */
+function useRunDescription() {
+  const { t, locale } = useI18n();
+  const now = useNowMinute();
+
+  return (item: Execution) => {
+    const started = Number(item.createdAtMs);
+    const ended = Number(item.updatedAtMs);
+    const when = (at: number) =>
+      at <= 8_640_000_000_000_000
+        ? elapsed(locale, now - at / 1000)
+        : t('workspace.dateUnavailable');
+    const took = duration(locale, (ended - started) / 1000);
+
+    if (item.status === 'cancelled')
+      return joined([t('AiActivityStopped', { duration: took }), when(ended)]);
+
+    if (item.status === 'completed') return joined([took, when(ended)]);
+
+    return t('AiActivityStarted', { time: when(started) });
+  };
 }
 
 function ActivityNavigation({
@@ -172,8 +198,14 @@ function executionIcon(item: Execution) {
     case 'cancelled':
       return CancelledIcon;
     case 'running':
-      return ThinkingIcon;
+      return RunningIcon;
     default:
       return QueuedIcon;
   }
+}
+
+function RunningIcon() {
+  const { t } = useI18n();
+
+  return <Spinner size="sm" label={t('workspace.state.running')} />;
 }
