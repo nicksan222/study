@@ -219,3 +219,61 @@ test.browser.stable(
     });
   }
 );
+
+test.browser.stable(
+  'Parity subject loading',
+  async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
+    const project = await seedBiology({ rpc });
+
+    liveReads.withhold('projects.project');
+    await page.goto(`/projects?project=${project.id}`);
+    const opening = page.getByText(copy.SubjectOpening.replace('{name}', 'Biology'));
+
+    await expectScreenshot('SubjectLoading', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('SubjectLoading', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('SubjectLoadingTablet', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('SubjectLoadingPhone', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+  }
+);
+
+test.browser.stable(
+  'Parity subject error',
+  async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
+    const project = await seedBiology({ rpc });
+
+    liveReads.redirect('projects.project', { id: '9007199254740000' });
+    await page.goto(`/projects?project=${project.id}`);
+    const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });
+
+    await expectScreenshot('SubjectError', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('SubjectError', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('SubjectErrorTablet', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('SubjectErrorPhone', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+  }
+);

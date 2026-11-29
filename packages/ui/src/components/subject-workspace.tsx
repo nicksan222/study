@@ -1,3 +1,4 @@
+import { Loading } from './loading.tsx';
 import { semanticPart as part } from './semantic-part';
 
 import './subject-workspace.css';
@@ -21,5 +22,31 @@ export const SubjectWorkspace = {
   Content: part('div', 'ui-subject-content'),
   Section: part('section', 'ui-subject-section'),
   SectionTitle: part('h3', 'ui-subject-section-title'),
-  EmptyList: part('p', 'ui-subject-empty-list')
+  EmptyList: part('p', 'ui-subject-empty-list'),
+  Skeleton
 };
+
+/** Placeholder heading and rows shown while a subject's identity is read. */
+function Skeleton({ label }: { label: string }) {
+  return (
+    <div className="ui-subject-skeleton">
+      <div aria-hidden="true" className="ui-subject-skeleton-heading">
+        <span />
+        <span />
+      </div>
+      <ul aria-hidden="true" className="ui-subject-skeleton-rows">
+        {[0, 1, 2, 3].map((row) => (
+          <li key={row}>
+            <span />
+            <span>
+              <span />
+              <span />
+            </span>
+            <span />
+          </li>
+        ))}
+      </ul>
+      <Loading label={label} className="ui-subject-skeleton-status" />
+    </div>
+  );
+}

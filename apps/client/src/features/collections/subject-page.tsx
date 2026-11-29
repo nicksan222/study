@@ -18,7 +18,15 @@ import {
   PaletteIcon,
   DeleteIcon
 } from '@study/icons';
-import { RetryButton, Button, ErrorState, List, Loading, SubjectWorkspace } from '@study/ui';
+import {
+  RetryButton,
+  Button,
+  ErrorState,
+  List,
+  Loading,
+  StateMessage,
+  SubjectWorkspace
+} from '@study/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -43,24 +51,105 @@ export function SubjectPage({ project }: { project: ProjectId }) {
 /** The selected live identity owns pending and failed snapshots within the page. */
 function SubjectSelection({ project }: { project: ProjectId }) {
   const state = rpc.projects.get.useQuery({ id: project });
-  const { t } = useI18n();
 
-  if (state.isPending)
-    return (
-      <SubjectWorkspace.Root>
-        <Loading label={t('LoadingSubjects')} />
-      </SubjectWorkspace.Root>
-    );
+  if (state.isPending) return <SubjectOpening project={project} />;
 
   if (!state.data || state.isError)
-    return (
-      <ErrorState
-        title={t('SubjectsLoadError')}
-        action={<RetryButton onClick={state.retry} label={t('Retry')} />}
-      />
-    );
+    return <SubjectOpenError project={project} onRetry={state.retry} />;
 
   return <SubjectContents project={state.data} />;
+}
+
+/** The subject list already names the subject while its own identity is still being read. */
+function useListedName(project: ProjectId) {
+  const subjects = rpc.projects.list.useQuery({ limit: 100 });
+
+  return subjects.data?.items.find((subject) => subject.id === project)?.name;
+}
+
+function SubjectOpening({ project }: { project: ProjectId }) {
+  const { t } = useI18n();
+  const name = useListedName(project);
+
+  return (
+    <SubjectWorkspace.Root>
+      <SubjectWorkspace.Main>
+        <SubjectWorkspace.Skeleton
+          label={name ? t('SubjectOpening', { name }) : t('LoadingSubjects')}
+        />
+      </SubjectWorkspace.Main>
+      <SubjectActions disabled />
+    </SubjectWorkspace.Root>
+  );
+}
+
+function SubjectOpenError({ project, onRetry }: { project: ProjectId; onRetry: () => void }) {
+  const { t } = useI18n();
+  const name = useListedName(project);
+
+  return (
+    <StateMessage
+      placement="page"
+      tone="error"
+      art="note"
+      title={t('SubjectOpenErrorTitle')}
+      body={name ? t('SubjectOpenErrorBody', { name }) : t('SubjectOpenErrorUnnamed')}
+      fact={t('SubjectNothingChanged')}
+      actions={
+        <>
+          <RetryButton
+            variant="default"
+            size="default"
+            onClick={onRetry}
+            label={t('SubjectTryAgain')}
+          />
+          <Button variant="outline" render={<Link to="/projects" search={{}} />}>
+            {t('AllProjects')}
+          </Button>
+        </>
+      }
+      detail={t('SubjectReadFailed', { id: String(project) })}
+    />
+  );
+}
+
+function SubjectActions({
+  disabled = false,
+  managing = false,
+  onManage,
+  onChooseIcon,
+  onRemove
+}: {
+  disabled?: boolean;
+  managing?: boolean;
+  onManage?: () => void;
+  onChooseIcon?: () => void;
+  onRemove?: () => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <SubjectWorkspace.Aside aria-label={t('SubjectWorkspaceActions')}>
+      <SubjectWorkspace.AsideAction
+        type="button"
+        disabled={disabled}
+        aria-pressed={managing}
+        onClick={onManage}
+      >
+        <OptionsIcon aria-hidden="true" />
+        {t(managing ? 'SubjectWorkspaceContents' : 'SubjectWorkspaceManage')}
+      </SubjectWorkspace.AsideAction>
+      <SubjectWorkspace.AsideAction type="button" disabled={disabled} onClick={onChooseIcon}>
+        <PaletteIcon aria-hidden="true" />
+        {t('SubjectIconTitle')}
+      </SubjectWorkspace.AsideAction>
+      <SubjectWorkspace.AsideSeparator />
+      <SubjectWorkspace.AsideAction type="button" disabled={disabled} onClick={onRemove}>
+        <DeleteIcon aria-hidden="true" />
+        {t('ProjectSettingsDelete')}
+      </SubjectWorkspace.AsideAction>
+    </SubjectWorkspace.Aside>
+  );
 }
 
 function SubjectContents({ project }: { project: Project }) {
@@ -98,25 +187,12 @@ function SubjectContents({ project }: { project: Project }) {
           </SubjectWorkspace.Content>
         )}
       </SubjectWorkspace.Main>
-      <SubjectWorkspace.Aside aria-label={t('SubjectWorkspaceActions')}>
-        <SubjectWorkspace.AsideAction
-          type="button"
-          aria-pressed={managing}
-          onClick={() => setManaging(!managing)}
-        >
-          <OptionsIcon aria-hidden="true" />
-          {t(managing ? 'SubjectWorkspaceContents' : 'SubjectWorkspaceManage')}
-        </SubjectWorkspace.AsideAction>
-        <SubjectWorkspace.AsideAction type="button" onClick={() => setChoosingIcon(true)}>
-          <PaletteIcon aria-hidden="true" />
-          {t('SubjectIconTitle')}
-        </SubjectWorkspace.AsideAction>
-        <SubjectWorkspace.AsideSeparator />
-        <SubjectWorkspace.AsideAction type="button" onClick={() => setRemoving(true)}>
-          <DeleteIcon aria-hidden="true" />
-          {t('ProjectSettingsDelete')}
-        </SubjectWorkspace.AsideAction>
-      </SubjectWorkspace.Aside>
+      <SubjectActions
+        managing={managing}
+        onManage={() => setManaging(!managing)}
+        onChooseIcon={() => setChoosingIcon(true)}
+        onRemove={() => setRemoving(true)}
+      />
       {choosingIcon && <SubjectIconDialog project={project} open onOpenChange={setChoosingIcon} />}
       <SubjectRemovalDialog
         project={project}
