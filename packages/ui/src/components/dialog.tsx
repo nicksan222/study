@@ -125,6 +125,7 @@ const viewports = {
 function DialogPopup({
   className,
   viewportClassName,
+  backdropClassName,
   children,
   showCloseButton = true,
   keepMounted = false,
@@ -134,6 +135,7 @@ function DialogPopup({
   ...props
 }: DialogPrimitive.Popup.Props & {
   viewportClassName?: string;
+  backdropClassName?: string;
   showCloseButton?: boolean;
   keepMounted?: boolean;
   closeLabel: string;
@@ -150,13 +152,11 @@ function DialogPopup({
     <DialogPortal keepMounted={keepMounted}>
       {/* Media opens from inside other overlays (a composer chip, a popover), so it sits above them. */}
       <DialogBackdrop
-        className={
-          variant === 'media'
-            ? 'z-[60]'
-            : variant === 'notebook-editor'
-              ? 'notebook-editor-backdrop'
-              : undefined
-        }
+        className={cn(
+          variant === 'media' && 'z-[60]',
+          variant === 'notebook-editor' && 'notebook-editor-backdrop',
+          backdropClassName
+        )}
         variant={variant === 'media' ? 'media' : 'default'}
       />
       <DialogViewport

@@ -1,5 +1,5 @@
 import { BackIcon, NextIcon, PageIcon, AttachmentIcon } from '@study/icons';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 import { Button } from './button.tsx';
@@ -44,6 +44,8 @@ export function Onboarding({
   onNext: () => void;
   onClose: () => void;
 }) {
+  const popup = useRef<HTMLDivElement>(null);
+
   return (
     <Dialog
       open={open}
@@ -52,7 +54,10 @@ export function Onboarding({
       }}
     >
       <DialogPopup
+        ref={popup}
+        initialFocus={popup}
         className="ui-onboarding"
+        backdropClassName="ui-onboarding-backdrop"
         closeLabel={closeLabel}
         showCloseButton={false}
         bottomStickOnMobile={false}
