@@ -696,6 +696,9 @@
   height: 1rem;
   color: var(--muted-foreground);
 }
+.workspace-desk .note-workspace-context .ui-workspace-card-item > .ui-ai-icon:first-child {
+  margin-inline: -0.125rem;
+}
 .workspace-desk .note-workspace-context .ui-workspace-card-item > svg:last-child:not(:first-child) {
   color: var(--muted-foreground);
 }
@@ -710,6 +713,7 @@
 .workspace-desk .note-context-actions > .ui-action-tooltip {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
 }
 .ui-workspace-card-section {
   display: flex;
@@ -922,6 +926,26 @@
   .note-workspace-header .study-workspace-title {
     flex: 1;
   }
+  .note-workspace-header :is(.study-workspace-parent-name, .study-workspace-kind) {
+    display: none;
+  }
+  .note-workspace-header .ui-workspace-context-toggle {
+    width: auto;
+    height: 1.875rem;
+    padding-inline: 0.625rem;
+    border-color: var(--border);
+    border-radius: 0.5rem;
+  }
+  .note-workspace-header .ui-workspace-context-toggle > [data-compact='hide'] {
+    display: none;
+  }
+  .note-workspace-header .ui-workspace-context-toggle-compact {
+    display: contents;
+  }
+  .note-workspace-header .ui-workspace-context-toggle-compact > svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
   .note-desktop-layout-control {
     display: none;
   }
@@ -958,11 +982,10 @@
     padding: 0 0.25rem 0.5rem;
   }
   .workspace-desk .ui-workspace-card-sheet-handle {
-    flex-basis: 100%;
+    flex: none;
     width: 2.25rem;
-    max-width: 2.25rem;
     height: 0.25rem;
-    margin: 0 auto 0.625rem;
+    margin: 0 calc((100% - 2.25rem) / 2) 0.625rem;
     border-radius: 0.125rem;
     background: var(--border);
   }
@@ -983,7 +1006,6 @@
     background: var(--card);
   }
   .workspace-desk .ui-workspace-card .ui-workspace-card-item {
-    min-height: 2.75rem;
     align-items: center;
   }
   .workspace-desk :is(.note-outline, .note-attachment-section) {

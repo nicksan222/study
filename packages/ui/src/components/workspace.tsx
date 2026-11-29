@@ -60,11 +60,14 @@ function Provider({
 function Toggle({
   label,
   open,
-  onOpenChange
+  onOpenChange,
+  compactIcon
 }: {
   label: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Replaces the outline glyph where the header collapses to a phone layout. */
+  compactIcon?: ReactNode;
 }) {
   const context = useContext(CardContext);
 
@@ -91,7 +94,8 @@ function Toggle({
         setOpen(false);
       }}
     >
-      <DescriptionIcon aria-hidden="true" />
+      <DescriptionIcon aria-hidden="true" data-compact={compactIcon ? 'hide' : undefined} />
+      {compactIcon && <span className="ui-workspace-context-toggle-compact">{compactIcon}</span>}
     </Button>
   );
 }
