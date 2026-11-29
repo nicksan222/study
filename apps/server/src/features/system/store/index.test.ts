@@ -66,6 +66,45 @@ test.server.stable(
 );
 
 test.server.stable(
+  'a note whose body and sections both match is one search result',
+  async ({ databases, expect }) => {
+    const location = await databases();
+    const context = new ServerContext(await location.open());
+
+    try {
+      context.db.orm.run(
+        sql`INSERT INTO notes (id,title,title_source,mode,created_at,updated_at) VALUES (1,'Cellular respiration','user','notebook',1,1)`
+      );
+
+      for (const [id, text] of [
+        [1, 'Glycolysis splits glucose into two pyruvate.'],
+        [2, 'Each pyruvate enters the mitochondrion.']
+      ] as const) {
+        context.db.orm.run(
+          sql`INSERT INTO messages (id,note_id,role,created_at) VALUES (${id},1,'user',${id})`
+        );
+        context.db.orm.run(
+          sql`INSERT INTO message_versions (id,message_id,number,origin,status,text,created_at) VALUES (${id},${id},1,'typed','complete',${text},${id})`
+        );
+        context.db.orm.run(sql`UPDATE messages SET active_version_id=${id} WHERE id=${id}`);
+      }
+
+      const store = Effect.runSync(
+        useStore(SystemStore).pipe(Effect.provideService(Database, { store: context }))
+      );
+      const hits = await Effect.runPromise(
+        store.searches({ query: 'pyruvate', limit: 10, kinds: ['note', 'message'] })
+      );
+
+      expect(hits.map((hit) => hit.target)).toStrictEqual([{ type: 'note', noteId: 1n }]);
+    } finally {
+      context.close();
+      await location.cleanup();
+    }
+  }
+);
+
+test.server.stable(
   'passage search retains anchors and ignores superseded documents',
   async ({ databases, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
