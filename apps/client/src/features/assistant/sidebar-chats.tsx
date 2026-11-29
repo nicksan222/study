@@ -4,13 +4,24 @@ import { Button, ErrorState, Loading, RetryButton, Sidebar, useNowMinute } from 
 
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { useAssistantChats } from './assistant.queries';
 import { useAssistantSelection } from './note';
 
-/** Saved chats, newest first; choosing one opens it in the assistant workspace. */
-export function AssistantSidebarChats({ query = '' }: { query?: string }) {
+/**
+ * Saved chats, newest first; choosing one opens it in the assistant workspace. On a phone the
+ * list sits in the navigation drawer, which `onChosen` closes to reveal the chat.
+ */
+export function AssistantSidebarChats({
+  query = '',
+  onChosen
+}: {
+  query?: string;
+  onChosen?: () => void;
+}) {
   const { t, locale, date } = useI18n();
+  const narrow = useNarrowLayout();
   const now = useNowMinute();
   const preferences = useWorkspacePreferences();
   const { selectedId, select } = useAssistantSelection();
@@ -59,7 +70,11 @@ export function AssistantSidebarChats({ query = '' }: { query?: string }) {
               </time>
             }
             aria-current={selectedId === chat.id ? 'page' : undefined}
-            onClick={() => select(chat.id)}
+            onClick={() => {
+              select(chat.id);
+
+              if (narrow) onChosen?.();
+            }}
           />
         );
       })}

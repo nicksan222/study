@@ -59,6 +59,10 @@ const plurals = {
     question_other: '{count} questions',
     section_one: '{count} section',
     section_other: '{count} sections',
+    subject_one: '{count} subject',
+    subject_other: '{count} subjects',
+    page_one: '{count} page',
+    page_other: '{count} pages',
     minute_one: 'About {count} min',
     minute_other: 'About {count} min'
   },
@@ -93,6 +97,10 @@ const plurals = {
     question_other: '{count} domande',
     section_one: '{count} sezione',
     section_other: '{count} sezioni',
+    subject_one: '{count} materia',
+    subject_other: '{count} materie',
+    page_one: '{count} pagina',
+    page_other: '{count} pagine',
     minute_one: 'Circa {count} min',
     minute_other: 'Circa {count} min'
   }

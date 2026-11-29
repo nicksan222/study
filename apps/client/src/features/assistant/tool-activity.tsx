@@ -1,19 +1,23 @@
-import { assistantToolNameSchema } from '@study/contracts';
+import { assistantToolNameSchema, projectIdSchema } from '@study/contracts';
 import type { ChatMessage, ErrorKind, agentToolProgressSchema } from '@study/contracts';
+import { rpc } from '@study/contracts/react';
 import {
+  BookIcon,
   DocumentSourceIcon,
   PageIcon,
   SearchIcon,
   SettingsIcon,
   WorkActivityIcon
 } from '@study/icons';
-import { Assistant, RetryButton, ToolActivity } from '@study/ui';
-import { Schema } from 'effect';
+import { Assistant, Button, RetryButton, ToolActivity } from '@study/ui';
+import { useNavigate } from '@tanstack/react-router';
+import { Option, Schema } from 'effect';
 import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolLabels } from '../agent-progress';
+import { createdPage, toolDetail, toolResult } from './tool-details';
 import { toolSummary } from './tool-summary';
 import { useToolActivity } from './use-tool-activity';
 
@@ -54,13 +58,24 @@ export function AssistantToolActivity({ message }: { message: ChatMessage }) {
         status={running ? 'running' : 'done'}
         label={t(activityLabel(model.tools), { count: model.tools.length })}
       >
-        {model.tools.map((tool) => (
-          <AssistantTool key={tool.activityId} tool={tool} />
+        {model.tools.map((tool, index) => (
+          <AssistantTool key={tool.activityId} tool={tool} earlier={model.tools.slice(0, index)} />
         ))}
       </Assistant.Activity>
       <ActivityRetry failed={model.error} retry={model.retry} />
     </>
   );
+}
+
+/** Pages the reply created, listed after its text so the learner can open them. */
+export function AssistantCreatedPages({ message }: { message: ChatMessage }) {
+  const model = useToolActivity(message);
+
+  return model.tools.map((tool) => {
+    const page = createdPage(tool);
+
+    return page && <CreatedPage key={tool.activityId} page={page} />;
+  });
 }
 
 /** In-progress calls take precedence over terminal failures and cancellations. */
@@ -73,42 +88,54 @@ function activityLabel(tools: readonly Tool[]) {
 }
 
 /** Failed calls open on their bounded input and error so the learner sees what went wrong. */
-function AssistantTool({ tool }: { tool: Tool }) {
-  const { t, number } = useI18n();
+function AssistantTool({ tool, earlier }: { tool: Tool; earlier: readonly Tool[] }) {
+  const localization = useI18n();
+  const { t } = localization;
   const [open, setOpen] = useState<boolean>();
   const state = statuses[tool.status];
   const known = Schema.is(assistantToolNameSchema)(tool.toolName);
   const name = known ? toolLabels[tool.toolName] : 'AssistantToolOther';
   const input = tool.input && toolSummary(tool.input.text);
   const output = tool.output && toolSummary(tool.output.text);
-  const elapsed =
-    tool.startedAtMs !== undefined && tool.finishedAtMs !== undefined
-      ? t('AssistantToolElapsed', {
-          seconds: number(Math.max(0, Number(tool.finishedAtMs - tool.startedAtMs) / 1000), {
-            minimumFractionDigits: 1,
-            maximumFractionDigits: 1
-          })
-        })
-      : undefined;
   const failed = tool.status === 'failed';
 
   return (
     <Assistant.Tool
       icon={<ToolIcon name={tool.toolName} />}
       label={t(name)}
-      detail={input?.inline ?? (known ? undefined : tool.toolName)}
+      detail={
+        toolDetail(tool, earlier, localization) ??
+        input?.inline ??
+        (known ? undefined : tool.toolName)
+      }
       status={state.status}
       statusLabel={t(state.label)}
-      time={elapsed}
+      time={toolElapsed(tool, localization)}
       open={open ?? failed}
       onOpenChange={setOpen}
       inputLabel={t('AssistantToolInput')}
       input={input?.lines}
       resultLabel={t(failed ? 'AssistantToolErrorLabel' : 'AssistantToolOutput')}
-      result={failed ? t(failures[tool.errorKind ?? 'internal']) : output?.lines}
+      result={
+        failed
+          ? t(failures[tool.errorKind ?? 'internal'])
+          : toolResult(tool, output?.lines, localization)
+      }
       notes={toolNotes(tool).map((note) => t(note))}
     />
   );
+}
+
+/** How long a finished call ran, in tenths of a second. */
+function toolElapsed(tool: Tool, { t, number }: ReturnType<typeof useI18n>) {
+  if (tool.startedAtMs === undefined || tool.finishedAtMs === undefined) return undefined;
+
+  return t('AssistantToolElapsed', {
+    seconds: number(Math.max(0, Number(tool.finishedAtMs - tool.startedAtMs) / 1000), {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    })
+  });
 }
 
 /** Bounded or missing payloads say so instead of presenting a partial value as complete. */
@@ -122,8 +149,40 @@ function toolNotes(tool: Tool) {
   ];
 }
 
+/** The page a reply created, with the subject it was filed under and a way to open it. */
+function CreatedPage({ page }: { page: NonNullable<ReturnType<typeof createdPage>> }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const found = rpc.projects.find.useQuery(
+    page.projectId ? { id: projectIdSchema.make(BigInt(page.projectId)) } : undefined
+  );
+  const subject = found.data && Option.getOrUndefined(found.data);
+
+  return (
+    <Assistant.ResultCard
+      icon={<PageIcon aria-hidden="true" />}
+      title={page.title}
+      description={
+        subject ? t('AssistantResultNewPage', { subject: subject.name }) : t('AssistantResultPage')
+      }
+      action={
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label={t('OpenPage')}
+          onClick={() => void navigate({ to: '/pages/$pageId', params: { pageId: page.id } })}
+        >
+          {t('AssistantResultOpen')}
+        </Button>
+      }
+    />
+  );
+}
+
 function ToolIcon({ name }: { name: string }) {
   if (name.includes('settings')) return <SettingsIcon aria-hidden="true" />;
+
+  if (name.includes('subject')) return <BookIcon aria-hidden="true" />;
 
   if (name.startsWith('list_')) return <SearchIcon aria-hidden="true" />;
 

@@ -4,7 +4,7 @@ import { Assistant, CodeBlockCopyButton, RichNoteContent } from '@study/ui';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AssistantReply } from './reply';
-import { AssistantToolActivity } from './tool-activity';
+import { AssistantCreatedPages, AssistantToolActivity } from './tool-activity';
 
 const roleLabels = { user: 'NoteContextYou', assistant: 'Assistant' } as const;
 
@@ -25,6 +25,7 @@ export function AssistantMessage({
         <Assistant.Reply>
           <AssistantToolActivity message={message} />
           <AssistantBody message={message} requestId={requestId} />
+          <AssistantCreatedPages message={message} />
         </Assistant.Reply>
       ) : (
         <Assistant.UserBubble>{version?.text ?? ''}</Assistant.UserBubble>

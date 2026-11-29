@@ -1,9 +1,10 @@
 import { plainBlock, replyInputSchema, replyOutputSchema, StudyError } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
+import { Stream } from 'effect';
 import type { Schema } from 'effect';
 
-import { biology, studyPage } from './fixtures/biology.ts';
+import { biologyLibrary, studyPage } from './fixtures/biology.ts';
 
 const copy = catalogs.english;
 
@@ -22,13 +23,17 @@ const settingsReply =
 const summaryQuestion =
   'Read the glycolysis part of Lecture 7.pdf and turn it into a short summary page.';
 
+const day = 24 * 60 * 60;
+
 const earlier = [
   {
+    daysAgo: 5,
     title: 'Compare mitosis and meiosis',
     question: 'Compare mitosis and meiosis.',
     answer: 'One division against two'
   },
   {
+    daysAgo: 1,
     title: 'Explain chemiosmosis',
     question: 'Explain chemiosmosis.',
     answer: 'Protons flow back through ATP synthase, and that flow drives the enzyme.'
@@ -37,31 +42,74 @@ const earlier = [
 
 const asked = (content: string) => ({ messages: [{ role: 'user' as const, content }] });
 
-/** Biology with its study page, two earlier chats and the open “ATP yield per glucose” chat. */
+/** Resolves once the reply workflow of an Assistant request has committed its result. */
+function replied(rpc: Context['rpc'], requestId: string) {
+  return rpc.runPromise(
+    rpc.client['workflows.subscribeAgentProgress']({ correlationId: requestId }).pipe(
+      Stream.filter((runs) => runs.some((run) => run.executionStatus === 'completed')),
+      Stream.runHead
+    )
+  );
+}
+
+type Held = { readonly called: Promise<unknown>; readonly release: () => void };
+
+/**
+ * Asks with every scripted tool held, starting tool `i` `starts[i]` seconds before the canonical
+ * wall time, so each recorded duration is the gap to the next start and the last ends at zero.
+ */
+async function timed(
+  rpc: Context['rpc'],
+  ask: () => Promise<unknown>,
+  tools: readonly Held[],
+  starts: readonly number[]
+) {
+  for (const [index, tool] of tools.entries()) {
+    await rpc.ago(starts[index]!, async () => {
+      if (index === 0) await ask();
+      else tools[index - 1]!.release();
+
+      await tool.called;
+    });
+  }
+
+  tools.at(-1)!.release();
+}
+
+/**
+ * The Biology library with its “Lecture 7.pdf” page, two other subjects, two earlier chats answered
+ * one and five days ago, and the open “ATP yield per glucose” chat.
+ */
 async function workspace({ page, rpc, study, ai, expect }: Context) {
-  study.notes.connect();
-  const { project } = await biology(rpc, { sources: false });
-  const lecture = await studyPage(rpc, project.id, 'Cellular respiration', [
+  const { project } = await biologyLibrary(rpc, study.notes);
+  const lecture = await studyPage(rpc, project.id, 'Lecture 7.pdf', [
     'Glycolysis splits glucose into two pyruvate in the cytoplasm.'
   ]);
 
-  for (const chat of earlier) {
-    const note = await rpc.runPromise(
-      rpc.client['notes.newAssistantNote']({ key: crypto.randomUUID() })
-    );
+  for (const name of ['Chemistry', 'Physics'])
+    await rpc.runPromise(rpc.client['projects.createProject']({ name }));
 
-    ai.next(assistant, { input: asked(chat.question), output: chat.answer });
-    await rpc.runPromise(
-      rpc.client['notes.assistantAsk']({
-        noteId: note.id,
-        text: chat.question,
-        intentKey: crypto.randomUUID()
-      })
-    );
-    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title: chat.title }));
-    await rpc.runPromise(
-      rpc.client['projects.addNote']({ projectId: project.id, noteId: note.id })
-    );
+  for (const chat of earlier) {
+    await rpc.ago(chat.daysAgo * day, async () => {
+      const note = await rpc.runPromise(
+        rpc.client['notes.newAssistantNote']({ key: crypto.randomUUID() })
+      );
+
+      ai.next(assistant, { input: asked(chat.question), output: chat.answer });
+      const ask = await rpc.runPromise(
+        rpc.client['notes.assistantAsk']({
+          noteId: note.id,
+          text: chat.question,
+          intentKey: crypto.randomUUID()
+        })
+      );
+
+      await replied(rpc, ask.requestId);
+      await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title: chat.title }));
+      await rpc.runPromise(
+        rpc.client['projects.addNote']({ projectId: project.id, noteId: note.id })
+      );
+    });
   }
 
   const chat = await rpc.runPromise(
@@ -82,7 +130,7 @@ async function workspace({ page, rpc, study, ai, expect }: Context) {
     lecture,
     main,
     open: async () => {
-      await page.goto('/assistant');
+      await page.goto(`/assistant?project=${project.id}`);
       await expect(chats.getByText(earlier[1]!.answer)).toBeVisible();
       await expect(chats.getByText(earlier[0]!.answer)).toBeVisible();
     },
@@ -98,17 +146,18 @@ test.browser.stable(
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
-    ai.next(assistant, {
+    const scripted = ai.next(assistant, {
       input: asked(settingsQuestion),
       output: settingsReply,
       tools: [
-        { name: 'read_settings', params: {} },
-        { name: 'update_review_settings', params: { newCardsPerDay: 20 } },
-        { name: 'list_subjects', params: { limit: 100 } }
+        { name: 'read_settings', params: {}, hold: true },
+        { name: 'update_review_settings', params: { newCardsPerDay: 20 }, hold: true },
+        { name: 'list_subjects', params: { limit: 100 }, hold: true }
       ]
     });
+
     await chat.open();
-    await chat.ask(settingsQuestion);
+    await timed(rpc, () => chat.ask(settingsQuestion), scripted.tools, [0.7, 0.5, 0.1]);
     const reply = chat.main.getByText('No other settings changed.');
 
     await expect(reply).toBeVisible();
@@ -267,16 +316,17 @@ test.browser.stable(
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
-    ai.next(assistant, {
+    const scripted = ai.next(assistant, {
       input: asked(summaryQuestion),
       output: summaryReply,
       tools: [
         { name: 'list_pages', params: { projectId: String(chat.project.id) } },
         ...summaryTools(chat, false)
-      ]
+      ].map((tool) => ({ ...tool, hold: true }))
     });
+
     await chat.open();
-    await chat.ask(summaryQuestion);
+    await timed(rpc, () => chat.ask(summaryQuestion), scripted.tools, [1.9, 1.8, 0.6]);
     const done = chat.main.getByText(summaryReply);
 
     await expectScreenshot('AssistantSources', {
