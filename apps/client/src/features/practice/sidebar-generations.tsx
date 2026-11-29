@@ -9,6 +9,7 @@ import {
   ContextMenuItem,
   ErrorState,
   IconButton,
+  RetryButton,
   Sidebar
 } from '@study/ui';
 import { useState } from 'react';
@@ -22,7 +23,11 @@ import { useGenerationRetry } from './sidebar-generations.queries';
 type Generation = typeof materialGenerationSnapshotSchema.Type;
 
 const generationKinds = {
-  flashcards: { Icon: FlashcardsIcon, label: 'Flashcards', kind: 'PracticeGenerationKindFlashcards' },
+  flashcards: {
+    Icon: FlashcardsIcon,
+    label: 'Flashcards',
+    kind: 'PracticeGenerationKindFlashcards'
+  },
   quiz: { Icon: QuizIcon, label: 'SidebarQuiz', kind: 'PracticeGenerationKindQuiz' }
 } as const;
 
@@ -87,6 +92,8 @@ function GenerationCard({
     retry.retry();
   };
   const stopLabel = t('PracticeGenerationStop', { title: generation.title });
+  // A failed generation has nothing left to stop, so the same action dismisses it.
+  const stopAction = t(failed ? 'PracticeGenerationDismiss' : 'PracticeGenerationStopAction');
   const activity = generationActivity({
     stopping: stop.isPending,
     failed,
@@ -149,10 +156,7 @@ function GenerationCard({
             <WorkActivityIcon aria-hidden="true" />
             {t('AgentActivityDetails')}
           </ContextMenuItem>
-          <ContextMenuItem
-            disabled={stop.isPending}
-            onClick={stopGeneration}
-          >
+          <ContextMenuItem disabled={stop.isPending} onClick={stopGeneration}>
             <StopIcon aria-hidden="true" />
             {t('PracticeGenerationStopAction')}
           </ContextMenuItem>
@@ -165,22 +169,21 @@ function GenerationCard({
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
         footer={
-          failed ? (
-            <>
-              <Button variant="outline" disabled={stop.isPending} onClick={stopGeneration}>
-                {t('PracticeGenerationDismiss')}
-              </Button>
-              <Button disabled={stop.isPending} onClick={retryGeneration}>
-                <RetryIcon aria-hidden="true" />
-                {t('PracticeGenerationRetryAction')}
-              </Button>
-            </>
-          ) : (
+          <>
             <Button variant="outline" disabled={stop.isPending} onClick={stopGeneration}>
-              <StopIcon aria-hidden="true" />
-              {t('PracticeGenerationStopAction')}
+              {!failed && <StopIcon aria-hidden="true" />}
+              {stopAction}
             </Button>
-          )
+            {failed && (
+              <RetryButton
+                variant="default"
+                size="default"
+                label={t('PracticeGenerationRetryAction')}
+                disabled={stop.isPending}
+                onClick={retryGeneration}
+              />
+            )}
+          </>
         }
       >
         <GenerationFailureDetails failed={failed} retry={retry.isError} stop={stop.isError} />

@@ -117,15 +117,17 @@ test.unit.stable(
     react.render(<RunHistory runs={[root, plan, draft, agent]} />);
     const running = `${en['workspace.state.running']}`;
 
-    expect(
-      screen.getByRole('button', { name: `${en.AgentRunQuiz} ${running}` })
-    ).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: `${en.AgentRunQuiz} ${running}` })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
     expect(
       screen.getByRole('button', { name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}` })
     ).toHaveAttribute('aria-expanded', 'false');
-    expect(
-      screen.getByRole('button', { name: `${en.AgentRunDraft} ${running}` })
-    ).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: `${en.AgentRunDraft} ${running}` })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
     expect(
       screen.queryByRole('button', { name: `${en.AgentRunFlashcards} ${running}` })
     ).not.toBeInTheDocument();
