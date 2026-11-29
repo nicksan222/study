@@ -1,0 +1,80 @@
+import { Appearance } from '@study/contracts';
+import type { CDPSession, Page } from 'playwright';
+
+import { designBoards } from './design-boards.ts';
+import type { ExpectScreenshot } from './screenshots.ts';
+import type { JourneySettings } from './stack.ts';
+
+/** Boards that specify a component rather than a whole screen. */
+const componentAreas = new Set(['ui', 'components', 'sections']);
+
+/** Tablet and phone boards describe touch devices; every other screen is a desktop window. */
+const handheldWidths = new Set([390, 834]);
+
+/** Journeys titled "Parity …" compare captures with design boards. */
+export function parityWorkflow(workflow: string): boolean {
+  return workflow.startsWith('parity-');
+}
+
+/** Parity journeys render at the designs' 1:1 scale and follow the emulated system theme. */
+export const paritySettings = {
+  zoomPercent: 100,
+  appearance: Appearance.SYSTEM
+} as const satisfies Partial<JourneySettings>;
+
+/** Baseline name of one board capture: the board itself, with a suffix for the light theme. */
+function boardCaptureName(board: string, theme: 'dark' | 'light' = 'dark'): string {
+  return theme === 'dark' ? board : `${board}-light`;
+}
+
+/**
+ * In parity journeys each screenshot name is a design board. Screen boards set the board's
+ * viewport (and touch input for tablets and phones) and capture it; component boards capture
+ * their locator target at the current viewport. Boards default to the designs' dark theme.
+ */
+export function boardScreenshots(
+  page: Page,
+  expectScreenshot: ExpectScreenshot,
+  themeApplied: (theme: 'dark' | 'light') => Promise<void>
+): ExpectScreenshot {
+  let touch: CDPSession | undefined;
+
+  return async (board, { theme = 'dark', target, ready, ...options }) => {
+    if (!Object.hasOwn(designBoards, board)) throw new Error(`Unknown design board: ${board}`);
+
+    const [area, width, height] = designBoards[board as keyof typeof designBoards];
+    const component = componentAreas.has(area);
+
+    if (component && target === 'viewport')
+      throw new Error(`Component board ${board} needs a locator target`);
+
+    if (!component) {
+      if (target !== 'viewport') throw new Error(`Screen board ${board} captures the viewport`);
+
+      const handheld = handheldWidths.has(width);
+
+      // Chromium keeps coarse-pointer media results after touch emulation ends.
+      if (touch && !handheld) throw new Error('Capture desktop boards before handheld boards');
+
+      if (handheld && !touch) {
+        touch = await page.context().newCDPSession(page);
+        await touch.send('Emulation.setTouchEmulationEnabled', {
+          enabled: true,
+          maxTouchPoints: 5
+        });
+      }
+
+      await page.setViewportSize({ width, height });
+    }
+
+    await page.emulateMedia({ colorScheme: theme });
+    await expectScreenshot(boardCaptureName(board, theme), {
+      ...options,
+      target,
+      ready: async () => {
+        await themeApplied(theme);
+        await ready();
+      }
+    });
+  };
+}

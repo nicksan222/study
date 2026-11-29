@@ -1,4 +1,5 @@
 import { StudyRpc, Appearance, Language, defaultAppearancePreferences } from '@study/contracts';
+import type { appSettingsSchema } from '@study/contracts';
 import { makeStudyClient } from '@study/server/client';
 import { createChatGptReleasePeer, createServerFixture } from '@study/server/testing';
 import { testPolicy } from '@study/testing';
@@ -11,6 +12,18 @@ import { preview } from 'vite-plus';
 import { creationResponse } from './creation-response.ts';
 import { captureTimestampClock } from './profile.ts';
 
+export type JourneySettings = Pick<
+  typeof appSettingsSchema.Type,
+  'language' | 'appearance' | 'zoomPercent'
+>;
+
+/** Journeys start onboarded with these settings unless a file overrides some of them. */
+export const journeySettings: JourneySettings = {
+  language: Language.ENGLISH,
+  appearance: Appearance.DARK,
+  zoomPercent: 125
+};
+
 /** Each test owns a real application, database and preview; disposal follows acquisition order in reverse. */
 export async function openWebStack(
   options: Pick<
@@ -20,6 +33,7 @@ export async function openWebStack(
     chatGptReleases?: Parameters<typeof createChatGptReleasePeer>[0];
     firstRun?: boolean;
     useDefaultNoteAppearance?: boolean;
+    settings?: Partial<JourneySettings>;
   } = {}
 ) {
   const { ai, voice, chatGptReleases } = options;
@@ -64,9 +78,8 @@ export async function openWebStack(
 
       yield* client['settings.saveAppSettings']({
         ...settings,
-        language: Language.ENGLISH,
-        appearance: Appearance.DARK,
-        zoomPercent: 125,
+        ...journeySettings,
+        ...options.settings,
         onboarded: true
       });
 

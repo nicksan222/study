@@ -9,11 +9,12 @@ import type { Locator, Page } from 'playwright';
 import { assertCapturePlatform } from './environment.ts';
 import { workflowName } from './identity.ts';
 import { controlMicrophone } from './microphone.ts';
+import { boardScreenshots, paritySettings, parityWorkflow } from './parity.ts';
 import { captureProfile } from './profile.ts';
 import { screenshotAssertions, updateAllowed } from './screenshots.ts';
 import type { ExpectScreenshot } from './screenshots.ts';
 import { openSourcePeer } from './source-fetch.ts';
-import { openWebStack } from './stack.ts';
+import { journeySettings, openWebStack } from './stack.ts';
 
 type VisualBounds = Partial<Pick<VisualViewport, 'height' | 'width' | 'offsetLeft' | 'offsetTop'>>;
 
@@ -43,6 +44,8 @@ type Fixtures = {
   journey: Journey;
   desktopPage: Page;
   captureWorkflow: string;
+  /** Baseline directory name; `captureWorkflow` overrides the one derived from the title. */
+  workflow: string;
   sourcePeer: ReturnType<typeof openSourcePeer>;
   firstRun: boolean;
   useDefaultNoteAppearance: boolean;
@@ -73,6 +76,8 @@ const testHarness = testBrowser.extend<Fixtures>({
     await provide(resources);
   },
   captureWorkflow: ['', { option: true }],
+  workflow: async ({ captureWorkflow }, provide, info) =>
+    provide(captureWorkflow || workflowName(info.title)),
   sourcePeer: async ({ browserName: _browserName }, provide) => {
     await using peer = openSourcePeer();
 
@@ -88,7 +93,8 @@ const testHarness = testBrowser.extend<Fixtures>({
       firstRun,
       microphoneEnabled,
       modelUpdateNotices,
-      useDefaultNoteAppearance
+      useDefaultNoteAppearance,
+      workflow
     },
     provide
   ) => {
@@ -101,6 +107,7 @@ const testHarness = testBrowser.extend<Fixtures>({
       modelUpdateNotices,
       voice: voice?.runtime,
       useDefaultNoteAppearance,
+      settings: parityWorkflow(workflow) ? paritySettings : {},
       ...chatGpt
     });
 
@@ -124,8 +131,9 @@ const testHarness = testBrowser.extend<Fixtures>({
     await context.clock.setFixedTime(new Date(captureProfile.wallTime));
     await provide(await context.newPage());
   },
-  journey: async ({ page, webStack, captureWorkflow, browser }, provide, info) => {
-    const workflow = captureWorkflow || workflowName(info.title);
+  journey: async ({ page, webStack, workflow, browser }, provide, info) => {
+    const parity = parityWorkflow(workflow);
+    const settings = { ...journeySettings, ...(parity ? paritySettings : {}) };
 
     updateAllowed(workflow, 'preflight');
     const screenshots = screenshotAssertions(
@@ -141,6 +149,22 @@ const testHarness = testBrowser.extend<Fixtures>({
       body: JSON.stringify({ ...captureProfile, workflow, browser: browser.version() }),
       contentType: 'application/json'
     });
+    const expectScreenshot: ExpectScreenshot = (name, options) => {
+      if (options.theme && !parity) throw new Error('Only parity journeys choose a board theme');
+
+      return screenshots.expectScreenshot(name, {
+        ...options,
+        ready: async () => {
+          await expect(page.locator('html')).toHaveCSS(
+            'zoom',
+            String((options.zoomPercent ?? settings.zoomPercent) / 100),
+            { timeout: testPolicy.processStartupTimeout }
+          );
+          await options.ready();
+        }
+      });
+    };
+
     await provide({
       page,
       loseCreationResponse: webStack.loseCreationResponse,
@@ -161,18 +185,11 @@ const testHarness = testBrowser.extend<Fixtures>({
           },
           { bounds, event }
         ),
-      expectScreenshot: (name, options) =>
-        screenshots.expectScreenshot(name, {
-          ...options,
-          ready: async () => {
-            await expect(page.locator('html')).toHaveCSS(
-              'zoom',
-              String((options.zoomPercent ?? 125) / 100),
-              { timeout: testPolicy.processStartupTimeout }
-            );
-            await options.ready();
-          }
-        })
+      expectScreenshot: parity
+        ? boardScreenshots(page, expectScreenshot, (theme) =>
+            expect(page.locator('html')).toHaveCSS('color-scheme', theme)
+          )
+        : expectScreenshot
     });
 
     if (info.status === info.expectedStatus) {
