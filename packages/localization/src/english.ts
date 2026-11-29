@@ -1543,9 +1543,7 @@ export const english = Object.freeze({
   AiSettingsSol: 'Prefer Sol',
   GeneralSettingsTitle: 'General',
   GeneralSettingsLanguage: 'Language',
-  GeneralSettingsLanguageDescription:
-    'Choose the language used throughout Study. Changes apply immediately after saving.',
-  GeneralSettingsLocalPreferences: 'These preferences are saved on this device.',
+  GeneralSettingsLanguageDescription: 'The language used throughout Study, saved on this device.',
   GeneralSettingsError:
     'Could not load or save your preferences. Retry to reload the saved values, then try again.',
   StudySettingsTitle: 'Flashcard reviews',

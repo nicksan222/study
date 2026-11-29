@@ -988,3 +988,114 @@
     width: 100%;
   }
 }
+
+.settings-dialog-viewport {
+  grid-template-rows: 0 minmax(0, 1fr) 0;
+  padding: 0;
+}
+.settings-dialog {
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.settings-dialog .settings-navigation {
+  border-right-color: var(--sidebar-border);
+}
+.settings-dialog .settings-header {
+  min-height: 3rem;
+  height: auto;
+  border-bottom-color: var(--border);
+}
+.settings-dialog .settings-title {
+  font: inherit;
+  color: var(--contrast-muted-foreground);
+}
+.settings-navigation-toggle {
+  display: none;
+  color: var(--contrast-muted-foreground);
+}
+.settings-navigation-toggle:hover {
+  color: var(--contrast-foreground);
+}
+.settings-dialog .settings-close {
+  width: 1.875rem;
+  height: 1.875rem;
+  color: var(--contrast-muted-foreground);
+}
+.settings-dialog .settings-close svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.settings-dialog .settings-body {
+  max-width: 55.5rem;
+  margin: 0;
+  padding: 1.5rem 1.5rem 4rem;
+}
+.settings-dialog .settings-section-header h3 {
+  font-weight: 600;
+}
+.settings-dialog .settings-intro {
+  max-width: 35rem;
+}
+.settings-dialog p {
+  text-wrap: pretty;
+}
+.settings-dialog .settings-row-control [data-slot='input-control'],
+.settings-dialog .settings-row-control .study-select-trigger {
+  width: 11.25rem;
+}
+@media (max-width: 1023px) {
+  .settings-dialog {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-dialog[data-navigation='closed'] .settings-navigation {
+    display: none;
+  }
+  .settings-dialog .settings-navigation {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .settings-dialog .settings-search {
+    display: none;
+  }
+  .settings-dialog .settings-nav,
+  .settings-dialog .settings-nav-group {
+    flex-direction: row;
+    align-items: center;
+    width: max-content;
+  }
+  .settings-dialog .settings-nav-group-title {
+    display: none;
+  }
+  .settings-dialog .settings-nav .settings-navigation-item {
+    width: auto;
+    flex-shrink: 0;
+    height: 2.5rem;
+    gap: 0.5rem;
+    padding: 0 0.75rem;
+  }
+  .settings-dialog .settings-nav .settings-navigation-item[aria-current] {
+    background: var(--accent);
+  }
+  .settings-dialog .settings-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .settings-navigation-toggle {
+    display: inline;
+  }
+}
+@media (max-width: 639px) {
+  .settings-dialog .settings-body {
+    padding: 1rem 1rem 3rem;
+  }
+}
