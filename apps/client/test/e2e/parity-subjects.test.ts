@@ -163,6 +163,14 @@ test.browser.stable('Parity subject overview', async ({ page, rpc, expect, expec
     target: 'viewport',
     ready: () => expect(main.getByRole('link', { name: /Cellular respiration/ })).toBeVisible()
   });
+
+  await main.getByRole('button', { name: copy.SubjectDetails }).click();
+  const details = page.getByRole('dialog', { name: copy.SubjectDetails });
+
+  await expectScreenshot('SubjectOverviewDetailsMobile', {
+    target: 'viewport',
+    ready: () => expect(details.getByRole('link', { name: /Glycolysis/ })).toBeVisible()
+  });
 });
 
 test.browser.stable(

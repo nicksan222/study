@@ -305,9 +305,28 @@
     animation: none;
   }
 }
+.study-topbar-actions > :has(> .ui-subject-details-trigger) {
+  display: none;
+}
 @media (max-width: 1024px) {
   .ui-subject-workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-subject-workspace > .ui-subject-aside {
+    display: none;
+  }
+  .study-topbar-actions > :has(> .ui-subject-details-trigger) {
+    display: inline-flex;
+    margin-inline-start: auto;
+  }
+  .study-content:has(.ui-subject-workspace)
+    > .study-workspace-header
+    :is(.study-workspace-parent, .study-workspace-separator, .study-workspace-kind) {
+    display: none;
+  }
+  .study-content:has(.ui-subject-workspace) > .study-workspace-header > .study-sidebar-toggle {
+    order: -1;
+    margin-inline-start: 0;
   }
 }
 @media (max-width: 640px) {

@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NewSubjectContext, useNewSubjectState } from '#client/features/collections/index.ts';
 import { WrittenExamProvider } from '#client/features/practice/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { TopbarActionsScope, useTopbarActionsSlot } from '#client/lib/topbar-actions.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { DefaultContextMenu } from './default-context-menu';
@@ -148,9 +149,9 @@ function ShellHeader({
 
   if (!notes)
     return (
-      <SidebarUI.Topbar parent={parentTitle ?? t('AppName')} {...identity} title={title}>
+      <ShellTopbar parent={parentTitle ?? t('AppName')} identity={identity} title={title}>
         {toggle}
-      </SidebarUI.Topbar>
+      </ShellTopbar>
     );
 
   return (
@@ -158,6 +159,27 @@ function ShellHeader({
       <SidebarUI.ScreenReaderHeading>{title}</SidebarUI.ScreenReaderHeading>
       {toggle}
     </>
+  );
+}
+
+/** The visible top bar, with the slot where the open page places its own commands. */
+function ShellTopbar({
+  parent,
+  identity,
+  title,
+  children
+}: {
+  parent: string;
+  identity?: { icon: ReactNode; kind: string };
+  title: string;
+  children: ReactNode;
+}) {
+  const actionsRef = useTopbarActionsSlot();
+
+  return (
+    <SidebarUI.Topbar parent={parent} {...identity} title={title} actionsRef={actionsRef}>
+      {children}
+    </SidebarUI.Topbar>
   );
 }
 
@@ -218,7 +240,9 @@ function useNavigation(
 export function Shell() {
   return (
     <WrittenExamProvider>
-      <ShellContent />
+      <TopbarActionsScope>
+        <ShellContent />
+      </TopbarActionsScope>
     </WrittenExamProvider>
   );
 }

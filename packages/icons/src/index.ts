@@ -157,6 +157,7 @@ export {
   Play as StartIcon,
   Square as StopIcon,
   Strikethrough as StrikethroughIcon,
+  PanelRight as SubjectDetailsIcon,
   Subscript as SubscriptIcon,
   CircleCheck as SuccessIcon,
   AlignLeft as SummarizeIcon,

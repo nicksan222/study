@@ -1619,6 +1619,7 @@ export const english = Object.freeze({
   SubjectUpNext: 'Up next',
   SubjectReviewDue: 'Review {cards}',
   SubjectRetry: 'Retry {title}',
+  SubjectDetails: 'Details',
   SubjectReviewDescription: 'Review what you’ve learned.',
   SubjectContinue: 'Continue a note',
   SubjectDeleted: 'Subject deleted.',

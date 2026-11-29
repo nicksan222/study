@@ -1,6 +1,8 @@
 import { mergeProps } from '@base-ui/react/merge-props';
 import { useRender } from '@base-ui/react/use-render';
+import type { ComponentProps } from 'react';
 
+import { IconButton } from './icon-button.tsx';
 import { Loading } from './loading.tsx';
 import { semanticPart as part } from './semantic-part';
 
@@ -19,6 +21,8 @@ export const SubjectWorkspace = {
   AsideAction,
   AsideLabel: part('div', 'ui-subject-aside-label'),
   AsideSeparator: part('hr', 'ui-subject-aside-separator'),
+  DetailsCard: part('div', 'ui-subject-aside'),
+  DetailsTrigger,
   Header: part('header', 'ui-subject-header'),
   Identity: part('div', 'ui-subject-heading'),
   Title: part('h2', 'ui-subject-title'),
@@ -38,6 +42,20 @@ function AsideAction({ render, ...props }: Omit<useRender.ComponentProps<'button
     props: mergeProps<'button'>({ className: 'ui-subject-aside-action' }, props),
     render
   });
+}
+
+/** Opens the side card's commands on layouts too narrow to show it; hidden on wide layouts. */
+function DetailsTrigger(
+  props: Omit<ComponentProps<typeof IconButton>, 'className' | 'size' | 'variant'>
+) {
+  return (
+    <IconButton
+      {...props}
+      className="ui-subject-details-trigger"
+      variant="outline"
+      size="icon-sm"
+    />
+  );
 }
 
 /** Placeholder heading and rows shown while a subject's identity is read. */

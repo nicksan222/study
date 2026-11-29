@@ -134,6 +134,35 @@ test.unit.stable.for(['english', 'italian'] as const)(
   }
 );
 
+test.unit.stable.for(['english', 'italian'] as const)(
+  'opens the subject details from the top bar in %s',
+  async (locale, { page, rpc, expect, screen, within, userEvent }) => {
+    const user = userEvent.setup();
+    const copy = catalogs[locale];
+
+    rpc.given({
+      'projects.project': biology,
+      'learning.studySummary': { dueToday: 3, lastStudiedAt: null, retry: null }
+    });
+    await page.open('/projects?project=9007199254740993', { locale });
+    await screen.findByRole('list', { name: copy.SubjectStatsLabel });
+    await user.click(screen.getByRole('button', { name: copy.SubjectDetails }));
+    const details = within(await screen.findByRole('dialog', { name: copy.SubjectDetails }));
+
+    expect(details.getByRole('button', { name: copy.SubjectWorkspaceManage })).toBeVisible();
+    expect(details.getByRole('button', { name: copy.ProjectSettingsDelete })).toBeVisible();
+    expect(
+      details.getByRole('link', {
+        name: text(locale, 'SubjectReviewDue', { cards: countText(locale, 'dueCard', 3) })
+      })
+    ).toHaveAttribute('href', '/projects/9007199254740993/flashcards');
+
+    await user.click(details.getByRole('button', { name: copy.SubjectIconTitle }));
+    expect(await screen.findByRole('dialog', { name: copy.SubjectIconTitle })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: copy.SubjectDetails })).not.toBeInTheDocument();
+  }
+);
+
 test.unit.stable(
   'leaves out the next steps when nothing is waiting',
   async ({ page, rpc, expect, screen }) => {

@@ -351,6 +351,9 @@
   width: 12px;
   height: 12px;
 }
+.study-topbar-actions {
+  display: contents;
+}
 .study-workspace-icon {
   display: inline-flex;
   flex: none;

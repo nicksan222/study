@@ -17,13 +17,18 @@ import {
   PaletteIcon,
   DeleteIcon,
   FlashcardsIcon,
-  GraduationCapIcon
+  GraduationCapIcon,
+  SubjectDetailsIcon
 } from '@study/icons';
 import type { IconComponent } from '@study/icons';
 import { age } from '@study/localization';
 import {
   RetryButton,
   Button,
+  Dialog,
+  DialogBody,
+  DialogHeading,
+  DialogPopup,
   ErrorState,
   List,
   Loading,
@@ -43,6 +48,7 @@ import {
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceLocation } from '#client/lib/navigation/source-location.ts';
 import { sourceIcons } from '#client/lib/source-icons.ts';
+import { InTopbarActions } from '#client/lib/topbar-actions.tsx';
 
 import { usePageBrowse } from '../pages';
 import { SubjectIconDialog, SubjectIdentity } from '../subjects';
@@ -118,25 +124,71 @@ function SubjectOpenError({ project, onRetry }: { project: ProjectId; onRetry: (
   );
 }
 
-function SubjectActions({
-  disabled = false,
-  managing = false,
-  onManage,
-  onChooseIcon,
-  onRemove,
-  upNext
-}: {
+type SubjectActionProps = {
   disabled?: boolean;
   managing?: boolean;
   onManage?: () => void;
   onChooseIcon?: () => void;
   onRemove?: () => void;
   upNext?: ReactNode;
-}) {
+};
+
+/** The side card on wide layouts; narrow layouts open the same commands from the top bar. */
+function SubjectActions(props: SubjectActionProps) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const closing = (run?: () => void) =>
+    run &&
+    (() => {
+      setOpen(false);
+      run();
+    });
+
+  return (
+    <>
+      <SubjectWorkspace.Aside aria-label={t('SubjectWorkspaceActions')}>
+        <SubjectActionItems {...props} />
+      </SubjectWorkspace.Aside>
+      <InTopbarActions>
+        <SubjectWorkspace.DetailsTrigger
+          label={t('SubjectDetails')}
+          disabled={props.disabled}
+          onClick={() => setOpen(true)}
+        >
+          <SubjectDetailsIcon aria-hidden="true" />
+        </SubjectWorkspace.DetailsTrigger>
+      </InTopbarActions>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogPopup closeLabel={t('Close')}>
+          <DialogHeading title={t('SubjectDetails')} density="compact" />
+          <DialogBody>
+            <SubjectWorkspace.DetailsCard>
+              <SubjectActionItems
+                {...props}
+                onManage={closing(props.onManage)}
+                onChooseIcon={closing(props.onChooseIcon)}
+                onRemove={closing(props.onRemove)}
+              />
+            </SubjectWorkspace.DetailsCard>
+          </DialogBody>
+        </DialogPopup>
+      </Dialog>
+    </>
+  );
+}
+
+function SubjectActionItems({
+  disabled = false,
+  managing = false,
+  onManage,
+  onChooseIcon,
+  onRemove,
+  upNext
+}: SubjectActionProps) {
   const { t } = useI18n();
 
   return (
-    <SubjectWorkspace.Aside aria-label={t('SubjectWorkspaceActions')}>
+    <>
       <SubjectWorkspace.AsideAction
         type="button"
         disabled={disabled}
@@ -156,7 +208,7 @@ function SubjectActions({
         <DeleteIcon aria-hidden="true" />
         {t('ProjectSettingsDelete')}
       </SubjectWorkspace.AsideAction>
-    </SubjectWorkspace.Aside>
+    </>
   );
 }
 

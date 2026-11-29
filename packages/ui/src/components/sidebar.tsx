@@ -1,7 +1,7 @@
 import { useRender } from '@base-ui/react/use-render';
 import { ToggleSidebarIcon, CloseIcon, DisclosureIcon, SwitchSubjectIcon } from '@study/icons';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentProps, CSSProperties, ReactNode, RefObject } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode, Ref, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '../utils.ts';
@@ -327,9 +327,12 @@ function Topbar({
   kind,
   title,
   titleAction,
+  actionsRef,
   children,
   ...props
 }: Omit<ComponentProps<'header'>, 'title'> & {
+  /** Receives the element where a page portals its own top-bar commands. */
+  actionsRef?: Ref<HTMLSpanElement>;
   variant?: 'notebook';
   parent?: ReactNode;
   /** Identity mark shown before the parent, such as the subject's badge. */
@@ -374,6 +377,7 @@ function Topbar({
         <h1>{title}</h1>
       )}
       {kind && <span className="study-workspace-kind">{kind}</span>}
+      {actionsRef && <span ref={actionsRef} className="study-topbar-actions" />}
       {children}
     </header>
   );
