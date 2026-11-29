@@ -578,6 +578,9 @@ test.server.stable(
             2
           );
           yield* settings.saveReviewSettings({ newCardsPerDay: 1 });
+          assert.deepStrictEqual(yield* learning.materialProgress({ materialIds: [material.id] }), [
+            { materialId: material.id, items: 2, lastAttempt: null, dueCards: 2 }
+          ]);
           const cardId = page.items[0]!.snapshot.card_id;
 
           yield* learning.reviewCard({ versionId: version.id, cardId, rating: 'good' });
@@ -593,6 +596,10 @@ test.server.stable(
           assert.strictEqual(
             (yield* learning.dueCards({ projectId: project.id, limit: 10 })).items.length,
             0
+          );
+          assert.strictEqual(
+            (yield* learning.materialProgress({ materialIds: [material.id] }))[0]?.dueCards,
+            1
           );
         }).pipe(
           Effect.provide(

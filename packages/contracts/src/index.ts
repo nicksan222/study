@@ -159,6 +159,8 @@ export {
   attemptInputSchema,
   attemptsInputSchema,
   attemptSummarySchema,
+  materialProgressInputSchema,
+  materialProgressSchema,
   cardInputSchema,
   cardSchema,
   dueCardSchema,

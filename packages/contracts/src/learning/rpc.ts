@@ -96,6 +96,18 @@ const dueCardsPageSchema = Schema.Struct({
   nextCursor: Schema.NullOr(Schema.Struct({ due: Schema.BigInt, cardId: materialCardIdSchema }))
 });
 
+export const materialProgressInputSchema = Schema.Struct({
+  materialIds: Schema.mutable(Schema.Array(materialIdSchema)).check(Schema.isMaxLength(100))
+});
+
+/** Learner progress shown beside a practice material: its size, last score and due cards. */
+export const materialProgressSchema = Schema.Struct({
+  materialId: materialIdSchema,
+  items: Schema.Number,
+  lastAttempt: Schema.NullOr(Schema.Struct({ correct: Schema.Number, total: Schema.Number })),
+  dueCards: Schema.Number
+});
+
 export const attemptSummarySchema = Schema.Struct({
   attempt: quizAttemptRowSchema,
   materialId: materialIdSchema
@@ -310,6 +322,15 @@ export const learningEndpoints = {
     {
       payload: attemptsInputSchema,
       success: attemptsPageSchema,
+      error: failureSchema
+    },
+    { dependencies: allDependencies, refresh: 'database' }
+  ),
+  materialProgress: liveQuery(
+    'learning.materialProgress',
+    {
+      payload: materialProgressInputSchema,
+      success: Schema.Array(materialProgressSchema),
       error: failureSchema
     },
     { dependencies: allDependencies, refresh: 'database' }
