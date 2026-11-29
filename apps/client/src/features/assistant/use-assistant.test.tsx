@@ -137,13 +137,14 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'creates a separate chat and restores the earlier chat draft from the history card',
+  'creates a separate chat and restores the earlier chat draft from the saved chats',
   async ({ screen, waitFor, expect, fireEvent }) => {
     api.chats.mockResolvedValue({
       items: [
         {
           id: 91n,
           title: 'Earlier note',
+          preview: null,
           projectIds: [],
           titleSource: 'user',
           archivedAt: null,
@@ -158,14 +159,14 @@ test.unit.stable(
 
     await waitFor(() => expect(input).toBeEnabled());
     fireEvent.change(input, { target: { value: 'Draft for the earlier chat' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Chat history' }));
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New chat' }));
     await waitFor(() => expect(api.newChat).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(api.note).toHaveBeenCalledWith({ id: 92n }));
     await waitFor(() => expect(input).toBeEnabled());
     expect(input).toHaveValue('');
     fireEvent.change(input, { target: { value: 'Draft for the new chat' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Earlier note' }));
+    fireEvent.click(screen.getByRole('button', { name: /Earlier note/ }));
     await waitFor(() => expect(input).toHaveValue('Draft for the earlier chat'));
     const send = screen.getByRole('button', { name: 'Send message' });
 
@@ -235,8 +236,8 @@ test.unit.stable(
     fireEvent.change(input, { target: { value: 'Same text' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     await waitFor(() => expect(api.ask).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Chat history' }));
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New chat' }));
     await waitFor(() => expect(api.note).toHaveBeenCalledWith({ id: 92n }));
     await waitFor(() => expect(input).toBeEnabled());
     fireEvent.change(input, { target: { value: 'Same text' } });

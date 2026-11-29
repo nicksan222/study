@@ -2,11 +2,18 @@ import {
   assistantAskInputSchema,
   chatMessageSchema,
   askResultSchema,
+  defaultWorkspacePreferences,
   noteSchema
 } from '@study/contracts';
 import type { ChatMessage } from '@study/contracts';
 import { rpcTestTransport } from '@study/contracts/react/testing';
 import type { test } from '@study/testing';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider
+} from '@tanstack/react-router';
 import { render } from '@testing-library/react';
 import { Schema } from 'effect';
 
@@ -110,11 +117,12 @@ export function createAssistantHarness(mock: test.Mock) {
       userVersionId: 1n
     });
   });
-  const views = new Set<ReturnType<typeof render>>();
+  const views = new Set<() => void>();
 
   async function mountAssistant() {
-    const [{ AssistantProvider }, { Page }] = await Promise.all([
+    const [{ AssistantProvider }, { AssistantSidebarChats }, { Page }] = await Promise.all([
       import('#client/features/assistant/note.tsx'),
+      import('#client/features/assistant/sidebar-chats.tsx'),
       import('#client/pages/assistant/page.tsx')
     ]);
     const handlers: Record<string, (input: unknown) => Promise<unknown>> = {
@@ -135,7 +143,8 @@ export function createAssistantHarness(mock: test.Mock) {
       'settings.voiceSettings': async () => ({ filterSilence: true }),
       'voice.transcribe': api.transcribe,
       'projects.projects': async () => ({ items: [], next: null }),
-      'notes.notes': async () => ({ items: [], next: null })
+      'notes.notes': async () => ({ items: [], next: null }),
+      'settings.workspacePreferences': async () => defaultWorkspacePreferences
     };
     const fixture = rpcTestTransport(async (tag, input) => {
       const handler = handlers[tag];
@@ -145,14 +154,23 @@ export function createAssistantHarness(mock: test.Mock) {
       return handler(input);
     });
 
-    const view = render(
-      <AssistantProvider>
-        <Page />
-      </AssistantProvider>,
-      { wrapper: fixture.wrapper }
-    );
+    const router = createRouter({
+      routeTree: createRootRoute({
+        component: () => (
+          <AssistantProvider>
+            <AssistantSidebarChats />
+            <Page />
+          </AssistantProvider>
+        )
+      }),
+      history: createMemoryHistory({ initialEntries: ['/assistant'] })
+    });
+    const view = render(<RouterProvider router={router} />, { wrapper: fixture.wrapper });
 
-    views.add(view);
+    views.add(() => {
+      view.unmount();
+      router.history.destroy();
+    });
 
     return { ...view, notify: fixture.notify };
   }
@@ -162,7 +180,7 @@ export function createAssistantHarness(mock: test.Mock) {
     message,
     mountAssistant,
     close() {
-      for (const view of views) view.unmount();
+      for (const unmount of views) unmount();
 
       views.clear();
     }
