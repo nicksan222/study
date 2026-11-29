@@ -2294,6 +2294,7 @@ export const italian = Object.freeze({
   PracticeUnavailable: 'Per esercitarti serve una versione pubblicata di un quiz o di flashcard.',
   PracticeDescription: 'Domande senza fine dalle tue materie, una alla volta.',
   LoadingPractice: 'Caricamento delle esercitazioni…',
+  PracticeOpening: 'Apertura di “{name}”…',
   PracticeLoadError: 'Impossibile caricare le esercitazioni. Riprova.',
   PracticeNoProjects:
     'Non ci sono ancora materie. Creane una in Materie, aggiungi appunti e file, poi torna per le domande.',

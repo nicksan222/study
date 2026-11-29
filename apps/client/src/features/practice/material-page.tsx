@@ -7,8 +7,8 @@ import type {
 } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { FlashcardsIcon, GraduationCapIcon } from '@study/icons';
-import { Button, ErrorState, Loading, Practice } from '@study/ui';
-import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { Button, ErrorState, Loading, Practice, SubjectWorkspace } from '@study/ui';
+import { Link, useLoaderData, useParams, useSearch } from '@tanstack/react-router';
 import { Schema } from 'effect';
 
 import { materialId } from '#client/features/material-library/index.ts';
@@ -29,8 +29,13 @@ function MaterialPage({ kind }: { kind: Kind }) {
   const { t } = useI18n();
   const subjects = rpc.projects.list.useQuery({ limit: 100 });
   const search = useSearch({ from: '__root__' });
+  // The route loader's one-off read names the material while its live identity is still pending.
+  const preview = useLoaderData({
+    from: kind === 'quiz' ? '/practice/$materialId' : '/flashcards/$materialId'
+  });
+  const material = state.data ?? (state.isPending ? preview : undefined);
 
-  if (!state.data)
+  if (!material)
     return state.isError ? (
       <Unavailable retry={state.retry} />
     ) : (
@@ -38,14 +43,13 @@ function MaterialPage({ kind }: { kind: Kind }) {
     );
 
   const project =
-    state.data.projectIds.find((value) => String(value) === search.project) ??
-    state.data.projectIds[0];
+    material.projectIds.find((value) => String(value) === search.project) ?? material.projectIds[0];
 
   const owner = subjects.data?.items.find((subject) => subject.id === project);
 
   return (
     <PracticeWorkspace
-      title={state.data.title}
+      title={material.title}
       parentMark={owner && <SubjectIdentity name={owner.name} icon={owner.icon} />}
       icon={
         kind === 'quiz' ? (
@@ -60,10 +64,14 @@ function MaterialPage({ kind }: { kind: Kind }) {
           {owner ? owner.name : t('Practice')}
         </Link>
       }
-      actions={<MaterialActions key={String(id)} material={state.data} />}
+      actions={<MaterialActions key={String(id)} material={material} />}
     >
       <Practice.Content>
-        <MaterialContent id={id} kind={kind} material={state.data} project={project} />
+        {state.data ? (
+          <MaterialContent id={id} kind={kind} material={state.data} project={project} />
+        ) : (
+          <SubjectWorkspace.Skeleton label={t('PracticeOpening', { name: material.title })} />
+        )}
       </Practice.Content>
     </PracticeWorkspace>
   );

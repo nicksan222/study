@@ -220,14 +220,15 @@
   padding: 0.5rem 0 1.5rem;
 }
 .ui-subject-skeleton-heading > span:first-child {
-  width: min(18.75rem, 60%);
+  width: 38%;
   height: 1.8125rem;
   border-radius: 0.5rem;
 }
 .ui-subject-skeleton-heading > span:last-child {
-  width: min(27.75rem, 80%);
+  width: 56%;
   height: 0.6875rem;
 }
+/* Placeholder widths are proportions of the column, so phones keep the desktop rhythm. */
 .ui-subject-skeleton-rows {
   display: grid;
   margin: 0;
@@ -255,30 +256,30 @@
   gap: 0.75rem;
 }
 .ui-subject-skeleton-rows > li > span:nth-child(2) > span:first-child {
-  width: min(20.625rem, 70%);
+  width: 48%;
   height: 0.625rem;
 }
 .ui-subject-skeleton-rows > li > span:nth-child(2) > span:last-child {
-  width: min(12.875rem, 45%);
+  width: 30%;
   height: 0.5rem;
 }
 .ui-subject-skeleton-rows > li:nth-child(2) > span:nth-child(2) > span:first-child {
-  width: min(26.5625rem, 80%);
+  width: 62%;
 }
 .ui-subject-skeleton-rows > li:nth-child(2) > span:nth-child(2) > span:last-child {
-  width: min(10.25rem, 40%);
+  width: 24%;
 }
 .ui-subject-skeleton-rows > li:nth-child(3) > span:nth-child(2) > span:first-child {
-  width: min(17.125rem, 60%);
+  width: 40%;
 }
 .ui-subject-skeleton-rows > li:nth-child(3) > span:nth-child(2) > span:last-child {
-  width: min(14.5625rem, 50%);
+  width: 34%;
 }
 .ui-subject-skeleton-rows > li:nth-child(4) > span:nth-child(2) > span:first-child {
-  width: min(23.5625rem, 75%);
+  width: 55%;
 }
 .ui-subject-skeleton-rows > li:nth-child(4) > span:nth-child(2) > span:last-child {
-  width: min(12rem, 45%);
+  width: 28%;
 }
 .ui-subject-skeleton-rows > li > span:last-child {
   width: 3.5rem;
@@ -294,7 +295,8 @@
 .ui-subject-skeleton-rows > li:nth-child(4) span:empty {
   animation-delay: 0.36s;
 }
-.ui-subject-skeleton-status {
+/* Outranks the shared status's inherited size. */
+.ui-subject-skeleton > .ui-subject-skeleton-status {
   justify-self: end;
   margin-top: 2.25rem;
   color: var(--muted-foreground);

@@ -2238,6 +2238,7 @@ export const english = Object.freeze({
     'This material needs a published quiz or flashcard version before you can practise.',
   PracticeDescription: 'Endless questions from your subjects, one at a time.',
   LoadingPractice: 'Loading practice…',
+  PracticeOpening: 'Opening “{name}”…',
   PracticeLoadError: 'Could not load your practice. Try again.',
   PracticeNoProjects:
     'There are no subjects yet. Start one in Subjects, add your notes and files, then come back for questions.',
