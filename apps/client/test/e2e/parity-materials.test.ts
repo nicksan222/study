@@ -166,7 +166,12 @@ test.browser.stable(
     await page.goto(library.path(library.summary));
     await page.getByRole('button', { name: copy.ReaderHistory, exact: true }).click();
     await expectScreenshot('DialogVersionHistory', {
-      target: 'viewport',
+      target: history,
+      ready: () => expect(history.getByText(copy.ReaderCurrent, { exact: true })).toBeVisible()
+    });
+    await expectScreenshot('DialogVersionHistory', {
+      target: history,
+      theme: 'light',
       ready: () => expect(history.getByText(copy.ReaderCurrent, { exact: true })).toBeVisible()
     });
     await expectScreenshot('DialogVersionHistoryPhone', {
