@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router';
 
 import { PracticeSidebarContextMenu } from '#client/features/practice/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import type { materialProgressSchema } from '@study/contracts';
 import type { AppSearch } from '#client/lib/navigation/route-contract.ts';
 import type { Subjects } from '#client/lib/study-client/types.ts';
 
@@ -18,7 +19,8 @@ export function LibraryListView({
   query,
   search,
   reload,
-  selectedMaterial
+  selectedMaterial,
+  progress = []
 }: {
   state:
     | { status: 'pending' }
@@ -30,8 +32,9 @@ export function LibraryListView({
   search: AppSearch;
   reload: () => void;
   selectedMaterial?: string;
+  progress?: readonly (typeof materialProgressSchema.Type)[];
 }) {
-  const { t, locale, date } = useI18n();
+  const { t, locale, date, count } = useI18n();
   const now = useNowMinute();
 
   if (blocked) return null;
@@ -66,6 +69,20 @@ export function LibraryListView({
         const updated = itemTimestamp(item);
         const owner = subjects.find((subject) => subject.id === projectId);
         const active = selectedMaterial === String(item.value.id);
+        const summary = progress.find((entry) => entry.materialId === item.value.id);
+        const meta = summary
+          ? [
+              count(kind === 'flashcards' ? 'card' : 'question', summary.items),
+              summary.lastAttempt &&
+                t('PracticeLastAttempt', {
+                  correct: summary.lastAttempt.correct,
+                  total: summary.lastAttempt.total
+                }),
+              summary.dueCards > 0 && t('PracticeDueCards', { count: summary.dueCards })
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : label;
 
         return (
           <PracticeSidebarContextMenu
@@ -77,8 +94,8 @@ export function LibraryListView({
             <Sidebar.Item
               label={title}
               icon={<Icon aria-hidden="true" />}
-              context={owner?.name ?? t('Projects')}
-              description={label}
+              context={search.project || !owner ? label : owner.name}
+              description={meta}
               timestamp={
                 <time
                   dateTime={new Date(Number(updated) * 1000).toISOString()}

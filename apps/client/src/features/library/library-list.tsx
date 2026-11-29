@@ -37,6 +37,10 @@ export function LibraryList({
     { projectId: project, archived: false, limit: 100, cursor: cursors.at(-1) },
     { enabled: !blocked && ready }
   );
+  const progress = rpc.learning.materialProgress.useQuery(
+    { materialIds: (result.data?.items ?? []).map((material) => material.id) },
+    { enabled: !blocked && ready && !!result.data?.items.length }
+  );
   const reset = useCallback(() => setPagination({ scope, cursors: [] }), [scope]);
 
   useCursorRecovery({ cursor: cursors.at(-1), reset }, result.error);
@@ -70,6 +74,7 @@ export function LibraryList({
       <LibraryListView
         {...{ state, subjects, blocked, query, search }}
         selectedMaterial={params.materialId}
+        progress={progress.data}
         reload={() => {
           result.retry();
         }}

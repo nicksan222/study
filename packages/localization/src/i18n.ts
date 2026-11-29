@@ -50,7 +50,11 @@ const plurals = {
     project_one: '{count} project',
     project_other: '{count} projects',
     result_one: '{count} result ready',
-    result_other: '{count} results ready'
+    result_other: '{count} results ready',
+    question_one: '{count} question',
+    question_other: '{count} questions',
+    section_one: '{count} section',
+    section_other: '{count} sections'
   },
   it: {
     row_one: '{count} riga',
@@ -74,7 +78,11 @@ const plurals = {
     project_one: '{count} progetto',
     project_other: '{count} progetti',
     result_one: '{count} risultato pronto',
-    result_other: '{count} risultati pronti'
+    result_other: '{count} risultati pronti',
+    question_one: '{count} domanda',
+    question_other: '{count} domande',
+    section_one: '{count} sezione',
+    section_other: '{count} sezioni'
   }
 } as const;
 
