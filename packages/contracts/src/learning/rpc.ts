@@ -65,6 +65,15 @@ export const dueCardsInputSchema = Schema.Struct({
   cursor: Schema.optional(Schema.Struct({ due: learningTimeSchema, cardId: materialCardIdSchema }))
 });
 
+export const studySummaryInputSchema = Schema.Struct({ projectId: projectIdSchema });
+
+/** What a subject's overview says about studying it: cards due today, recency and a retry. */
+export const studySummarySchema = Schema.Struct({
+  dueToday: Schema.Int,
+  lastStudiedAt: Schema.NullOr(learningTimeSchema),
+  retry: Schema.NullOr(Schema.Struct({ materialId: materialIdSchema, title: Schema.String }))
+});
+
 export const attemptsInputSchema = Schema.Struct({
   projectId: Schema.optional(projectIdSchema),
   materialId: Schema.optional(materialIdSchema),
@@ -301,6 +310,15 @@ export const learningEndpoints = {
     {
       payload: dueCardsInputSchema,
       success: dueCardsPageSchema,
+      error: failureSchema
+    },
+    { dependencies: allDependencies, refresh: 'database' }
+  ),
+  studySummary: liveQuery(
+    'learning.studySummary',
+    {
+      payload: studySummaryInputSchema,
+      success: studySummarySchema,
       error: failureSchema
     },
     { dependencies: allDependencies, refresh: 'database' }

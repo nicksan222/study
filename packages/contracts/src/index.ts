@@ -178,7 +178,9 @@ export {
   reviewHistoryInputSchema,
   reviewHistoryItemSchema,
   startPracticeInputSchema,
-  startQuizInputSchema
+  startQuizInputSchema,
+  studySummaryInputSchema,
+  studySummarySchema
 } from './learning/rpc.ts';
 export {
   cardReviewSchema,
