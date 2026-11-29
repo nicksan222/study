@@ -30,6 +30,7 @@ import { ExtractionSummary } from './extraction-job-view';
 import { SourceHistory } from './history';
 import { SourceHistoryRetirement } from './history-retirement';
 import { EditSourceButton } from './inline-source-editor';
+import { MaterialAsideProvider } from './material-aside';
 import { OriginalDownload } from './original-download';
 import { isFileOnlyMaterial, SourceAttachmentView } from './source-attachment-view';
 import { useSourceExtraction, useExtractionJob, useSourceCopy } from './source-panel.queries';
@@ -197,7 +198,8 @@ function SourceToolbar({
   onSelect,
   onCopy,
   inMaterials,
-  onDeleted
+  onDeleted,
+  onAside
 }: {
   sourceId: SourceId;
   source: ReturnType<typeof rpc.sources.get.useQuery>;
@@ -209,36 +211,52 @@ function SourceToolbar({
   onCopy: () => void;
   inMaterials: boolean;
   onDeleted: () => void;
+  onAside?: (aside: HTMLElement | null) => void;
 }) {
+  const { t } = useI18n();
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
   const fileOnly = inMaterials && !selected && isFileOnlyMaterial(source.data, extraction.data);
+  const actions = (
+    <SourceReader.Actions ref={setMenuContainer}>
+      <OriginalDownload sourceId={sourceId} revision={downloadRevision} withLabel={fileOnly} />
+      <MaterialEditAction source={source.data} pinned={!!selected} inMaterials={inMaterials} />
+      {extraction.data && source.data && (
+        <CopySourceAction copy={copy} inMaterials={inMaterials} onCopy={onCopy} />
+      )}
+      {!fileOnly && (
+        <SourceHistoryActions
+          sourceId={sourceId}
+          selected={selected}
+          document={extraction.data?.document}
+          inMaterials={inMaterials}
+          onSelect={onSelect}
+        />
+      )}
+      <SourceManagement
+        source={source.error ? undefined : source.data}
+        container={menuContainer}
+        remove={onDeleted}
+        retire={() => onSelect(undefined)}
+      />
+    </SourceReader.Actions>
+  );
+  const title = source.data && <SourceReader.Title>{source.data.name}</SourceReader.Title>;
+
+  if (!onAside)
+    return (
+      <SourceReader.Header>
+        {title}
+        {actions}
+      </SourceReader.Header>
+    );
 
   return (
-    <SourceReader.Header>
-      {source.data && <SourceReader.Title>{source.data.name}</SourceReader.Title>}
-      <SourceReader.Actions ref={setMenuContainer}>
-        <OriginalDownload sourceId={sourceId} revision={downloadRevision} withLabel={fileOnly} />
-        <MaterialEditAction source={source.data} pinned={!!selected} inMaterials={inMaterials} />
-        {extraction.data && source.data && (
-          <CopySourceAction copy={copy} inMaterials={inMaterials} onCopy={onCopy} />
-        )}
-        {!fileOnly && (
-          <SourceHistoryActions
-            sourceId={sourceId}
-            selected={selected}
-            document={extraction.data?.document}
-            inMaterials={inMaterials}
-            onSelect={onSelect}
-          />
-        )}
-        <SourceManagement
-          source={source.error ? undefined : source.data}
-          container={menuContainer}
-          remove={onDeleted}
-          retire={() => onSelect(undefined)}
-        />
-      </SourceReader.Actions>
-    </SourceReader.Header>
+    <>
+      <SourceReader.Header>{title}</SourceReader.Header>
+      <SourceReader.Aside ref={onAside} aria-label={t('MaterialSidePanel')}>
+        {actions}
+      </SourceReader.Aside>
+    </>
   );
 }
 
@@ -354,6 +372,8 @@ export function SourcePanel({
 
   const [deleted, setDeleted] = useState(false);
 
+  const [aside, setAside] = useState<HTMLElement | null>(null);
+
   const source = rpc.sources.get.useQuery(deleted ? undefined : { id: sourceId });
 
   const state = useSourceExtraction(sourceId, selected, !deleted);
@@ -364,9 +384,22 @@ export function SourcePanel({
 
   if (deleted) return <StatusMessage>{t('SourceDeletedNotice')}</StatusMessage>;
 
+  const view = (
+    <SourcePanelView
+      sourceId={sourceId}
+      source={source}
+      extraction={state}
+      inMaterials={inMaterials}
+      pinned={!!selected}
+      copyError={copy.error}
+      onCopy={openCopy}
+    />
+  );
+
   return (
     <SourceReader.Root
       data-materials-reader={inMaterials || undefined}
+      data-materials-aside={inMaterials || undefined}
       data-source-kind={source.data?.kind}
     >
       <SourceToolbar
@@ -383,16 +416,15 @@ export function SourcePanel({
           setDeleted(true);
           onDeleted?.();
         }}
+        onAside={inMaterials ? setAside : undefined}
       />
-      <SourcePanelView
-        sourceId={sourceId}
-        source={source}
-        extraction={state}
-        inMaterials={inMaterials}
-        pinned={!!selected}
-        copyError={copy.error}
-        onCopy={openCopy}
-      />
+      {inMaterials ? (
+        <MaterialAsideProvider value={aside}>
+          <SourceReader.Main>{view}</SourceReader.Main>
+        </MaterialAsideProvider>
+      ) : (
+        view
+      )}
     </SourceReader.Root>
   );
 }

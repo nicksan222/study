@@ -18,6 +18,8 @@ export const SourceReader = {
   Header: part('header', 'source-reader-header'),
   Title: part('h1', 'source-reader-title'),
   Actions: part('div', 'source-reader-actions'),
+  Main: part('div', 'source-reader-main'),
+  Aside: part('aside', 'source-reader-aside'),
   Editor: part('div', 'source-reader-editor'),
   Views: part('div', 'source-reader-views'),
   Original: part('div', 'source-reader-original'),

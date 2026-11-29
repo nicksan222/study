@@ -1396,6 +1396,7 @@ export const english = Object.freeze({
   UploadedMaterialsSize: 'Size',
   MaterialMediaDuration: 'Duration',
   MaterialFileInformation: 'File information',
+  MaterialSidePanel: 'Material details and actions',
   MaterialPageCount: 'Pages',
   UploadedMaterialsFormat: 'Format',
   UploadedMaterialsAdded: 'Added',
