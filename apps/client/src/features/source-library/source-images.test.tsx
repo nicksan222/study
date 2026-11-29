@@ -88,11 +88,7 @@ for (const context of ['current', 'historical', 'materials'] as const)
       try {
         const user = userEvent.setup();
 
-        if (context === 'materials')
-          await user.click(
-            await screen.findByRole('button', { name: catalogs.english.UploadedMaterialsText })
-          );
-
+        // A web material has no original preview, so materials read its extracted text in place.
         await screen.findByRole('img', { name: 'Replacement figure' });
 
         await waitFor(() =>

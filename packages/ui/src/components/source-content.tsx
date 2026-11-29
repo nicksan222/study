@@ -1,6 +1,8 @@
 import { NextVersionIcon, PreviousVersionIcon } from '@study/icons';
 import type { ComponentProps, ReactNode } from 'react';
+import { useId } from 'react';
 
+import { cn } from '../utils';
 import { Button } from './button';
 import { DialogPopup } from './dialog';
 import { IconButton } from './icon-button';
@@ -37,6 +39,18 @@ export const SourceReader = {
   PdfViewport,
   DetailsPopup,
   Notes: part('div', 'source-reader-notes'),
+  Info: part('div', 'source-info'),
+  InfoActions: part('div', 'source-info-actions'),
+  InfoAction: part('button', 'source-info-action'),
+  InfoSection,
+  InfoRow,
+  InfoStatus: part('div', 'source-info-status'),
+  InfoOpen: part('button', 'source-info-open'),
+  InfoFooter: part('div', 'source-info-footer'),
+  TextPanel: part('div', 'source-text-panel'),
+  TextFacts: part('ul', 'source-text-facts'),
+  TextNote: part('p', 'source-text-note'),
+  TextOmitted: part('p', 'source-text-omitted'),
   HistoryBody: part('div', 'source-history-body'),
   Versions: part('ol', 'source-history-versions'),
   Version: part(Button, 'source-history-version'),
@@ -68,6 +82,38 @@ function Details({
 function Detail({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+/** Labelled facts in a material's side card. */
+function InfoSection({ heading, children }: { heading: string; children: ReactNode }) {
+  const id = useId();
+
+  return (
+    <section className="source-info-section" aria-labelledby={id}>
+      <h2 id={id}>{heading}</h2>
+      <dl>{children}</dl>
+    </section>
+  );
+}
+
+function InfoRow({
+  icon,
+  label,
+  value,
+  tone
+}: {
+  icon: ReactNode;
+  label: string;
+  value: ReactNode;
+  tone?: 'ok' | 'working' | 'failed';
+}) {
+  return (
+    <div className="source-info-row" data-tone={tone}>
+      <span className="source-info-icon">{icon}</span>
       <dt>{label}</dt>
       <dd>{value}</dd>
     </div>
@@ -131,6 +177,12 @@ function PdfViewport(props: ComponentProps<'section'>) {
   return <section {...props} tabIndex={0} className="source-reader-pdf-viewport" />;
 }
 
+/** Reader dialogs; the widest gives retained document text a readable measure and more height. */
 function DetailsPopup(props: Omit<ComponentProps<typeof DialogPopup>, 'className'>) {
-  return <DialogPopup {...props} className="source-reader-popup" />;
+  return (
+    <DialogPopup
+      {...props}
+      className={cn('source-reader-popup', props.size === 'xl' && 'source-reader-popup-wide')}
+    />
+  );
 }

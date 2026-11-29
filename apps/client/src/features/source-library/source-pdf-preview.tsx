@@ -1,6 +1,6 @@
 import type { SourceId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { ErrorState, Loading, RetryButton } from '@study/ui';
+import { ErrorState, Loading, LoadingSkeleton, RetryButton } from '@study/ui';
 import { Schema } from 'effect';
 import { lazy, Suspense, useState } from 'react';
 
@@ -11,11 +11,17 @@ const PdfViewer = lazy(() => import('./pdf-viewer'));
 
 const encodeDigest = Schema.encodeSync(Schema.Uint8ArrayFromHex);
 
-export function SourcePdfPreview({ sourceId }: { sourceId: SourceId }) {
+/** A PDF original; a named material says which file is opening while its bytes load. */
+export function SourcePdfPreview({ sourceId, name }: { sourceId: SourceId; name?: string }) {
   const { t } = useI18n();
   const original = rpc.sources.sourceExport.useQuery({ id: sourceId });
   const [loaded, setLoaded] = useState<{ digest: string; file: Blob }>();
-  const loading = <Loading label={t('PdfLoading')} layout="panel" />;
+  const loading =
+    name === undefined ? (
+      <Loading label={t('PdfLoading')} layout="panel" />
+    ) : (
+      <MaterialOpening name={name} />
+    );
 
   if (original.isError)
     return (
@@ -45,4 +51,11 @@ export function SourcePdfPreview({ sourceId }: { sourceId: SourceId }) {
       <PdfViewer file={loaded.file} />
     </Suspense>
   );
+}
+
+/** A material's content placeholder while its original loads. */
+export function MaterialOpening({ name }: { name: string }) {
+  const { t } = useI18n();
+
+  return <LoadingSkeleton label={t('MaterialOpening', { name })} showLabel />;
 }

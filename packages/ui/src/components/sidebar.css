@@ -127,6 +127,15 @@
   overscroll-behavior: contain;
   padding: 0 var(--sidebar-content-inset);
 }
+/* A short window keeps at least one detailed row in the list and scrolls the sidebar around it. */
+@media (max-height: 560px) {
+  .study-sidebar {
+    overflow: hidden auto;
+  }
+  .study-sidebar-scroll {
+    min-height: 7rem;
+  }
+}
 .study-sidebar-footer {
   display: flex;
   flex: none;
@@ -335,8 +344,9 @@
 }
 .study-workspace-parent {
   display: inline-flex;
-  min-width: 0;
-  flex: none;
+  min-width: 20px;
+  /* A crowded top bar shortens the parent before the page's own name. */
+  flex: 0 0.2 auto;
   align-items: center;
   gap: 7px;
 }
@@ -360,8 +370,18 @@
   width: 12px;
   height: 12px;
 }
+/* Page commands end the top bar; menus portalled here keep the trigger's zoomed coordinates. */
 .study-topbar-actions {
-  display: contents;
+  contain: layout;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.study-topbar-actions:empty {
+  display: none;
 }
 .study-workspace-icon {
   display: inline-flex;
@@ -389,6 +409,8 @@
   opacity: 0.6;
 }
 .study-workspace-header h1 {
+  /* Enough to recognise the page's name in a crowded top bar. */
+  min-width: 4.5rem;
   overflow: hidden;
   margin: 0;
   color: var(--contrast-foreground);

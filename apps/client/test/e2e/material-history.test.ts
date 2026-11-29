@@ -126,7 +126,9 @@ test.browser.stable(
     await expect(history).toBeFocused();
     await expect(panel.getByText(oldest.first, { exact: true })).toBeVisible();
 
-    const notes = panel.getByRole('button', { name: copy.ReaderExtractionNotes, exact: true });
+    // Material page actions live in the shell top bar, outside the reader.
+    const topbar = page.locator('.study-workspace-header');
+    const notes = topbar.getByRole('button', { name: copy.ReaderExtractionNotes, exact: true });
 
     await notes.press('Enter');
     const details = page.getByRole('dialog', { name: copy.ReaderExtractionNotes, exact: true });
@@ -139,7 +141,7 @@ test.browser.stable(
     await versions.getByRole('button', { name: copy.ReaderCurrent, exact: true }).click();
     await expect(history).toBeFocused();
 
-    const actions = panel.getByRole('button', { name: copy.MediaActions, exact: true });
+    const actions = topbar.getByRole('button', { name: copy.MediaActions, exact: true });
 
     for (const name of [copy.SourceHistoryPrune, copy.SourceDeleteTitle]) {
       await actions.press('Enter');
