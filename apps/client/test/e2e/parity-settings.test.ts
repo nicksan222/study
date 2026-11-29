@@ -157,6 +157,7 @@ test.browser.stable(
 
     const { dialog, toggle, choose } = await openSettings(page);
     const search = dialog.getByRole('searchbox', { name: copy.SearchSettings, exact: true });
+    let vaultStaged = false;
     const prepare: Partial<Record<string, () => Promise<void>>> = {
       SettingsVoice: () =>
         expect(dialog.getByRole('button', { name: copy.VoiceRemove, exact: true })).toBeVisible(),
@@ -164,10 +165,20 @@ test.browser.stable(
         expect(dialog.getByRole('button', { name: copy.DataPreview, exact: true })).toBeVisible(),
       SettingsAnalytics: () => expect(dialog.getByText('Unable to open document')).toBeVisible(),
       SettingsIntegrations: async () => {
-        await dialog
-          .getByRole('textbox', { name: copy.IntegrationVaultName, exact: true })
-          .fill('Uni vault');
-        await dialog.getByLabel(copy.IntegrationChooseVault, { exact: true }).setInputFiles(vault);
+        const name = dialog.getByRole('textbox', { name: copy.IntegrationVaultName, exact: true });
+        const staged = dialog.getByRole('button', { name: 'Uni vault', exact: true });
+
+        await name.fill('Uni vault');
+
+        // Later viewports reopen the import staged by the first one instead of staging another.
+        if (vaultStaged) await staged.click();
+        else
+          await dialog
+            .getByLabel(copy.IntegrationChooseVault, { exact: true })
+            .setInputFiles(vault);
+
+        vaultStaged = true;
+        await expect(staged).toHaveCount(1);
         await expect(dialog.getByRole('switch')).toHaveCount(2);
         await dialog
           .getByRole('combobox', { name: copy.IntegrationDestination, exact: true })
