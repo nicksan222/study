@@ -14,6 +14,9 @@ const handheldWidths = new Set([390, 834]);
 /** Screen boards narrower than a phone show one desktop panel at the board's height. */
 const panelWidth = Math.min(...handheldWidths);
 
+/** Desktop dialog boards draw their popup centred on a bare canvas over this window. */
+const desktopWindow = { width: 1440, height: 900 };
+
 /** Journeys titled "Parity …" compare captures with design boards. */
 export function parityWorkflow(workflow: string): boolean {
   return workflow.startsWith('parity-');
@@ -33,8 +36,9 @@ function boardCaptureName(board: string, theme: 'dark' | 'light' = 'dark'): stri
 /**
  * In parity journeys each screenshot name is a design board. Screen boards set the board's
  * viewport (and touch input for tablets and phones) and capture it; panel boards set only the
- * board's height and capture their locator target; component boards capture their locator
- * target at the current viewport. Boards default to the designs' dark theme.
+ * board's height and capture their locator target; desktop dialog boards may capture their
+ * popup in a desktop window; component boards capture their locator target at the current
+ * viewport. Boards default to the designs' dark theme.
  */
 export function boardScreenshots(
   page: Page,
@@ -52,9 +56,18 @@ export function boardScreenshots(
   };
 
   const screen = async (board: string, width: number, height: number, viewport: boolean) => {
-    if (!viewport) throw new Error(`Screen board ${board} captures the viewport`);
-
     const handheld = handheldWidths.has(width);
+
+    if (!viewport) {
+      if (handheld || !board.startsWith('Dialog'))
+        throw new Error(`Screen board ${board} captures the viewport`);
+
+      if (touch) throw new Error('Capture desktop boards before handheld boards');
+
+      await page.setViewportSize(desktopWindow);
+
+      return;
+    }
 
     // Chromium keeps coarse-pointer media results after touch emulation ends.
     if (touch && !handheld) throw new Error('Capture desktop boards before handheld boards');
