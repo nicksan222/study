@@ -56,7 +56,7 @@ test.browser.stable(
     const caughtUp = main.getByRole('heading', { name: copy.PracticeNothingDue, exact: true });
     const complete = main.getByRole('heading', { name: copy.PracticeReviewComplete, exact: true });
 
-    await expect(complete.or(caughtUp)).toBeVisible();
+    await expect(complete).toBeVisible();
     await page.reload();
     await expect(caughtUp).toBeVisible();
     const history = await Promise.all(

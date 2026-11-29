@@ -10,6 +10,7 @@ import { SelectControl } from '#ui/components/select-control.tsx';
 import { Textarea } from '#ui/components/textarea.tsx';
 
 import { usePracticePresentation } from './practice-presentation';
+import type { PracticePresentation } from './practice-presentation';
 import type {
   PracticeQuestionModel,
   PracticeAnswer,
@@ -139,6 +140,7 @@ export function QuizQuestionView({
       <QuestionFooter
         previous={previous}
         review={review}
+        hint={choiceHint(question, last || submitted, valid)}
         last={last}
         valid={canContinue}
         pending={pending}
@@ -283,6 +285,7 @@ function questionHint(kind: Question['kind']) {
 function QuestionFooter({
   previous,
   review,
+  hint,
   last,
   valid,
   pending,
@@ -291,13 +294,14 @@ function QuestionFooter({
 }: {
   previous?: () => void;
   review?: () => void;
+  hint?: { choices: number; chosen: boolean };
   last: boolean;
   valid: boolean;
   pending: boolean;
   action: RefObject<HTMLButtonElement | null>;
   next?: () => void;
 }) {
-  const { t } = usePracticePresentation();
+  const { t, pickAnswerHint } = usePracticePresentation();
   const disabled = !valid || pending;
 
   return (
@@ -317,9 +321,7 @@ function QuestionFooter({
             {t('QuizBackToReview')}
           </Button>
         )}
-        <Practice.MutedText>
-          {t(last ? 'PracticeLastQuestion' : 'PracticeAnswerSaved')}
-        </Practice.MutedText>
+        <Practice.MutedText>{footerHint(hint, last, t, pickAnswerHint)}</Practice.MutedText>
       </Practice.FooterContext>
       <Button
         ref={action}
@@ -333,6 +335,23 @@ function QuestionFooter({
       </Button>
     </Practice.StageFooter>
   );
+}
+
+function choiceHint(question: Question, settled: boolean, chosen: boolean) {
+  return !settled && 'choices' in question
+    ? { choices: question.choices.length, chosen }
+    : undefined;
+}
+
+function footerHint(
+  hint: { choices: number; chosen: boolean } | undefined,
+  last: boolean,
+  t: PracticePresentation['t'],
+  pickAnswerHint: PracticePresentation['pickAnswerHint']
+) {
+  if (!hint) return t(last ? 'PracticeLastQuestion' : 'PracticeAnswerSaved');
+
+  return hint.chosen ? t('PracticePressEnterToCheck') : pickAnswerHint(hint.choices);
 }
 
 function actionLabel(pending: boolean, next?: () => void) {

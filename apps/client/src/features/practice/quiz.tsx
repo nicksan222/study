@@ -270,6 +270,7 @@ function AttemptQuestions({
       <QuizSessionView
         heading={heading}
         label={question ? questionNumber(locale, index + 1) : t('PracticeAllAnswered')}
+        position={question ? index + 1 : undefined}
         answered={answered}
         total={attempt.questions.length}
       >

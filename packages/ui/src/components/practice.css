@@ -129,10 +129,6 @@
   flex-direction: column;
 }
 
-.study-practice-question > h2 {
-  max-width: 65ch;
-}
-
 .study-practice-progress-heading {
   display: flex;
   align-items: center;
@@ -180,6 +176,46 @@
   background: var(--primary);
 }
 
+.study-practice-topbar-slot {
+  display: contents;
+}
+.study-practice-topbar-slot:not(:empty) + .ui-workspace-context-toggle {
+  margin-inline-start: 0;
+}
+.study-practice-topbar-progress {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin-inline: auto 4px;
+  color: var(--contrast-muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.study-practice-topbar-progress > .study-practice-progress {
+  width: 96px;
+  margin: 0;
+}
+.study-practice-topbar-progress > .study-practice-progress,
+.study-practice-topbar-progress > .study-practice-progress::-webkit-progress-bar {
+  background: var(--accent);
+}
+.study-practice-topbar-progress-compact {
+  display: none;
+}
+@media (max-width: 639px) {
+  .study-practice-topbar-progress-label {
+    display: none;
+  }
+  .study-practice-topbar-progress-compact {
+    display: inline;
+  }
+  .study-practice-topbar-progress > .study-practice-progress {
+    width: 48px;
+  }
+}
+
 .study-practice-question > h2,
 .study-practice-flashcard > h2 {
   margin: 0.5rem 0 1rem;
@@ -191,6 +227,12 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-wrap: pretty;
+}
+.study-practice-question > h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 2rem;
+  letter-spacing: normal;
 }
 
 .study-practice-prompt:focus {

@@ -18,6 +18,7 @@ import type { App } from '#server/runtime/index';
 
 export function createNoteWorkspace(app: App, ai: ReturnType<typeof createAiMock>) {
   return {
+    connect: () => connectStudyAccount(app),
     seed: async () => {
       connectStudyAccount(app);
 

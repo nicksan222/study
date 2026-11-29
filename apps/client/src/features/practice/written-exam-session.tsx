@@ -188,7 +188,7 @@ function WrittenExamSession({ opening }: { opening: ExamOpening }) {
   return (
     <Practice.ExamPage aria-label={t('WrittenExam')}>
       <Practice.ExamHeader>
-        <IconButton variant="ghost" size="icon" label={t('WrittenExamBack')} onClick={leave}>
+        <IconButton variant="ghost" size="icon" label={t('BackToPractice')} onClick={leave}>
           <BackIcon aria-hidden="true" />
         </IconButton>
         <div>

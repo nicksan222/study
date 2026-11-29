@@ -9,6 +9,7 @@ export type PracticeMessageKey =
   | 'PracticeAllAnswered'
   | 'PracticeAnswerPlaceholder'
   | 'PracticeAnswerSaved'
+  | 'PracticePressEnterToCheck'
   | 'PracticeArchiveExplanation'
   | 'PracticeAttemptCompleted'
   | 'PracticeFalse'
@@ -84,6 +85,9 @@ export interface PracticePresentation {
   t: (key: PracticeMessageKey) => string;
   questionNumber: (index: number) => string;
   reviewProgress: (completed: number, total: number) => string;
+  questionProgress: (index: number, total: number) => string;
+  cardsReviewed: (completed: number, total: number) => string;
+  pickAnswerHint: (choices: number) => string;
   questionCount: (count: number) => string;
   percentage: (score: number) => string;
 }
