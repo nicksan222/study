@@ -21,7 +21,8 @@ import { Sources } from '#server/features/sources/index';
 import { SourceStore } from '#server/features/sources/store/index';
 
 import { archiveNoteInTransaction, attachInTransaction } from './attachments.ts';
-import { currentExtractionInTransaction, extractionInTransaction } from './extraction.ts';
+import { currentExtractionInTransaction } from './current-extraction.ts';
+import { extractionInTransaction } from './extraction.ts';
 
 test.server.stable(
   'an unpinned published source extraction is immutable until its retained identity is released',

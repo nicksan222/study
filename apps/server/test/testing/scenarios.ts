@@ -4,12 +4,26 @@ import { createTestDatabase } from '@study/db/testing';
 import { createTestResources } from '@study/testing/resources';
 import { createTestApi, test as baseTest } from '@study/testing/vitest';
 import { Effect, Exit, Scope } from 'effect';
+import type { Stream } from 'effect';
+import type { Rpc, RpcGroup } from 'effect/rpc';
 
 import { makeStudyClient } from '#server/client/index';
 
 import { createRpcFixture, createServerFixture } from './fixture.ts';
 import { inTestPhase } from './progress.ts';
 import { createVoiceMock } from './voice.ts';
+
+type StudyOperation = RpcGroup.Rpcs<typeof StudyRpc>;
+
+type UnaryTag = {
+  [Operation in StudyOperation as Operation['_tag']]: Rpc.Success<Operation> extends Stream.Stream<
+    any,
+    any,
+    any
+  >
+    ? never
+    : Operation['_tag'];
+}[StudyOperation['_tag']];
 
 const runner = baseTest.unit.stable
   .extend('voice', ({ task: _task }, { onCleanup }) => {
@@ -104,8 +118,22 @@ const runner = baseTest.unit.stable
     const { serve } = await import('#server/runtime/server');
     let endpoint = resources.manage(await serve(server.app));
     let client = await Effect.runPromise(
-      Scope.provide(makeStudyClient(StudyRpc, { baseUrl: () => endpoint.url }), clientScope)
+      Scope.provide(makeStudyClient(StudyRpc, { baseUrl: endpoint.url }), clientScope)
     );
+    const runPromise = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
+      Effect.runPromise(Scope.provide(effect, clientScope));
+
+    function call<Tag extends UnaryTag>(
+      tag: Tag,
+      input: Rpc.PayloadConstructor<Rpc.ExtractTag<StudyOperation, Tag>>
+    ) {
+      // The tag selects both the payload and the result schema for the same method.
+      const invoke = client[tag] as unknown as (
+        payload: typeof input
+      ) => Effect.Effect<Rpc.Success<Rpc.ExtractTag<StudyOperation, Tag>>, unknown, Scope.Scope>;
+
+      return runPromise(invoke(input));
+    }
 
     const close = async () => {
       const closing = createTestResources();
@@ -128,17 +156,15 @@ const runner = baseTest.unit.stable
       get client() {
         return client;
       },
-      runPromise: <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
-        Effect.runPromise(Scope.provide(effect, clientScope)),
+      runPromise,
+      call,
       close,
       reopen: async () => {
         await close();
         await server.reopen();
         endpoint = resources.manage(await serve(server.app));
         clientScope = Scope.makeUnsafe();
-        client = await Effect.runPromise(
-          Scope.provide(makeStudyClient(StudyRpc, { baseUrl: () => endpoint.url }), clientScope)
-        );
+        client = await runPromise(makeStudyClient(StudyRpc, { baseUrl: endpoint.url }));
       },
       fixture: resources
     };

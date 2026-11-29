@@ -28,7 +28,7 @@ import {
   Database
 } from '@study/server';
 import { test } from '@study/testing';
-import { Deferred, Effect, Exit, Fiber, Layer } from 'effect';
+import { Deferred, Effect, Fiber, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Settings } from '#server/features/settings/index';
@@ -55,95 +55,79 @@ const sessionLayer = (request?: ChatGptSession['Service']['request']) =>
 const testSession = sessionLayer();
 
 test.server.stable(
-  'settings RPC exposes typed settings and maps service failures',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  'settings RPC returns usage and preserves valid rules after invalid input',
+  async ({ expect, rpc }) => {
+    expect((await rpc.call('settings.usage', { days: 30 })).totals.requests).toBe(0);
+    expect(await rpc.call('settings.agentRules', {})).toStrictEqual(defaultAgentRules);
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const handlers = SettingsRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provide(Settings.layer),
-      Layer.provide(testSession),
-      Layer.provide(admissionLayer(makeAdmission())),
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+    const rules = {
+      ...defaultAgentRules,
+      pages: 'Keep worked examples.',
+      titles: 'Use descriptive titles.'
+    };
+
+    await rpc.call('settings.saveAgentRules', rules);
+    expect(await rpc.call('settings.agentRules', {})).toStrictEqual(rules);
+
+    await expect(
+      rpc.call('settings.saveAgentRules', { ...rules, pages: 'x'.repeat(8001) })
+    ).rejects.toBeDefined();
+    expect(await rpc.call('settings.agentRules', {})).toStrictEqual(rules);
+  }
+);
+
+test.server.stable(
+  'settings RPC saves workspace, concurrency and quiz preferences',
+  async ({ expect, rpc }) => {
+    expect(await rpc.call('settings.workspacePreferences', {})).toStrictEqual(
+      defaultWorkspacePreferences
     );
+    const workspace = { ...defaultWorkspacePreferences, autosaveIntervalSeconds: 7 };
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* RpcTest.makeClient(SettingsRpc, { flatten: true });
+    await rpc.call('settings.saveWorkspacePreferences', workspace);
+    expect(await rpc.call('settings.workspacePreferences', {})).toStrictEqual(workspace);
 
-            expect((yield* client('settings.usage', { days: 30 })).totals.requests).toBe(0);
+    expect(await rpc.call('settings.concurrencySettings', {})).toStrictEqual({
+      maxConcurrentAi: 2,
+      maxQueuedAi: 16
+    });
 
-            expect(yield* client('settings.agentRules', {})).toStrictEqual(defaultAgentRules);
-            const rules = {
-              ...defaultAgentRules,
-              pages: 'Keep worked examples.',
-              titles: 'Use descriptive titles.'
-            };
+    const concurrency = { maxConcurrentAi: 4, maxQueuedAi: 8 };
 
-            yield* client('settings.saveAgentRules', rules);
-            expect(yield* client('settings.agentRules', {})).toStrictEqual(rules);
-            expect(
-              Exit.isFailure(
-                yield* Effect.exit(
-                  client('settings.saveAgentRules', { ...rules, pages: 'x'.repeat(8001) })
-                )
-              )
-            ).toBe(true);
-            expect(yield* client('settings.agentRules', {})).toStrictEqual(rules);
-            expect(yield* client('settings.workspacePreferences', {})).toStrictEqual(
-              defaultWorkspacePreferences
-            );
-            yield* client('settings.saveWorkspacePreferences', {
-              ...defaultWorkspacePreferences,
-              autosaveIntervalSeconds: 7
-            });
-            assert.strictEqual(
-              (yield* client('settings.workspacePreferences', {})).autosaveIntervalSeconds,
-              7
-            );
-            expect(yield* client('settings.concurrencySettings', {})).toStrictEqual({
-              maxConcurrentAi: 2,
-              maxQueuedAi: 16
-            });
-            yield* client('settings.saveConcurrencySettings', {
-              maxConcurrentAi: 4,
-              maxQueuedAi: 8
-            });
-            expect(yield* client('settings.concurrencySettings', {})).toStrictEqual({
-              maxConcurrentAi: 4,
-              maxQueuedAi: 8
-            });
-            const quiz = {
-              ...defaultQuizSettings,
-              questionCount: 4,
-              questionOrder: 'source' as const,
-              shuffleChoices: true,
-              questionKind: 'choice' as const
-            };
+    await rpc.call('settings.saveConcurrencySettings', concurrency);
+    expect(await rpc.call('settings.concurrencySettings', {})).toStrictEqual(concurrency);
 
-            yield* client('settings.saveQuizSettings', quiz);
-            expect(yield* client('settings.quizSettings', {})).toStrictEqual(quiz);
-            assert.strictEqual((yield* client('settings.appSettings', {})).zoomPercent, 100);
-            yield* client('settings.saveReviewSettings', { newCardsPerDay: 33 });
-            assert.strictEqual((yield* client('settings.reviewSettings', {})).newCardsPerDay, 33);
-            context.db.orm.run(
-              sql`CREATE TRIGGER reject_review BEFORE INSERT ON preferences WHEN NEW.scope = 'review' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
-            );
-            assert.ok(
-              (yield* Effect.flip(client('settings.saveReviewSettings', { newCardsPerDay: 44 })))
-                .kind
-            );
-            assert.strictEqual((yield* client('settings.reviewSettings', {})).newCardsPerDay, 33);
-          }).pipe(Effect.provide(handlers))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    const quiz = {
+      ...defaultQuizSettings,
+      questionCount: 4,
+      questionOrder: 'source' as const,
+      shuffleChoices: true,
+      questionKind: 'choice' as const
+    };
+
+    await rpc.call('settings.saveQuizSettings', quiz);
+    expect(await rpc.call('settings.quizSettings', {})).toStrictEqual(quiz);
+    expect((await rpc.call('settings.appSettings', {})).zoomPercent).toBe(100);
+  }
+);
+
+test.server.stable(
+  'settings RPC preserves prior review settings when a write fails',
+  async ({ expect, rpc }) => {
+    const saved = { newCardsPerDay: 33 };
+
+    await rpc.call('settings.saveReviewSettings', saved);
+    expect(await rpc.call('settings.reviewSettings', {})).toStrictEqual(saved);
+
+    rpc.app.store.db.orm.run(
+      sql`CREATE TRIGGER reject_review BEFORE INSERT ON preferences WHEN NEW.scope = 'review' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
+    );
+    await expect(
+      rpc.call('settings.saveReviewSettings', { newCardsPerDay: 44 })
+    ).rejects.toMatchObject({
+      kind: expect.any(String)
+    });
+    expect(await rpc.call('settings.reviewSettings', {})).toStrictEqual(saved);
   }
 );
 

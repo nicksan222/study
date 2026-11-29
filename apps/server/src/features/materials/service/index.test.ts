@@ -1,4 +1,3 @@
-import { MaterialsRpc } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Covers SQLite invariants for material versions, links, citations, and membership;  │
@@ -14,18 +13,16 @@ import { MaterialsRpc } from '@study/contracts';
  * │ by the feature implementation.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { plainBlock } from '@study/contracts';
+import { materialVersionIdSchema, plainBlock } from '@study/contracts';
 import { notes, workflowEvents } from '@study/db';
 import { ServerContext, Database } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Option, Schema } from 'effect';
-import { RpcTest } from 'effect/rpc';
 
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
-import { materialRpcHandlers } from '#testing/material-rpc';
 
 const content = {
   kind: 'flashcards' as const,
@@ -219,53 +216,24 @@ test.server.stable(
 );
 
 test.server.stable(
-  'native materials RPC uses the service and maps canonical failures',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  'native materials RPC preserves the created material and returns canonical failures',
+  async ({ rpc, expect }) => {
+    const project = await rpc.call('projects.createProject', { name: 'RPC' });
+    const material = await rpc.call('materials.create', {
+      projectId: project.id,
+      title: 'Native',
+      content
+    });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(
-      Projects.layer,
-      Sources.layer,
-      Materials.layer,
-      Pages.layer
-    ).pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })));
-    const handlers = materialRpcHandlers.pipe(Layer.provide(services));
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const project = yield* projects.createProject({ name: 'RPC' });
-          const client = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
-          const material = yield* client('materials.create', {
-            projectId: project.id,
-            title: 'Native',
-            content
-          });
-
-          assert.ok((yield* client('materials.material', { id: material.id })).title === 'Native');
-          const failure = yield* Effect.flip(
-            client('materials.replaceDraft', { id: material.version.id, content })
-          );
-
-          assert.ok(failure.kind === 'invalid_input');
-          const exportFailure = yield* Effect.flip(
-            client('materials.exportMaterialVersion', {
-              id: Schema.decodeUnknownSync(
-                (yield* Effect.promise(() => import('@study/contracts'))).materialVersionIdSchema
-              )(999999n),
-              format: 'aid_json'
-            })
-          );
-
-          assert.ok(exportFailure.kind === 'not_found');
-        }).pipe(Effect.provide(services), Effect.provide(handlers), Effect.scoped)
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect((await rpc.call('materials.material', { id: material.id })).title).toBe('Native');
+    await expect(
+      rpc.call('materials.replaceDraft', { id: material.version.id, content })
+    ).rejects.toMatchObject({ kind: 'invalid_input' });
+    await expect(
+      rpc.call('materials.exportMaterialVersion', {
+        id: Schema.decodeUnknownSync(materialVersionIdSchema)(999999n),
+        format: 'aid_json'
+      })
+    ).rejects.toMatchObject({ kind: 'not_found' });
   }
 );

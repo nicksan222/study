@@ -1,96 +1,76 @@
-import { MaterialsRpc, NotesRpc } from '@study/contracts';
 import type { MaterialContentInput } from '@study/contracts';
-import { Database, ServerContext } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer } from 'effect';
-import { RpcTest } from 'effect/rpc';
-
-import { Materials } from '#server/features/materials/index';
-import { Notes } from '#server/features/notes/index';
-import { NotesRpcLive } from '#server/features/notes/rpc/index';
-import { Settings } from '#server/features/settings/index';
-import { testLiveQueries } from '#testing/live-queries';
-import { materialRpcHandlers } from '#testing/material-rpc';
 
 const content = {
   kind: 'flashcards',
   cards: [{ front: 'flowchart TD\nA-->B', back: 'Answer' }]
 } satisfies MaterialContentInput;
 
+async function shareMaterial(rpc: test.server.Context['rpc']) {
+  const material = await rpc.call('materials.create', { title: 'Library', content });
+  const first = await rpc.call('notes.createNote', { title: 'First' });
+  const second = await rpc.call('notes.createNote', { title: 'Second' });
+
+  for (const { id: noteId } of [first, second])
+    await rpc.call('materials.attach', { noteId, materialId: material.id });
+
+  return { material, first, second };
+}
+
 test.server.stable(
-  'native RPC creates an uncollected material shared by quick notes and preserves it after note deletion',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  'an uncollected material can be shared by two notes',
+  async ({ rpc, expect }) => {
+    const { material, first, second } = await shareMaterial(rpc);
 
-    const location = await databases();
-    let context = new ServerContext(await location.open());
-    const handlers = () =>
-      Layer.mergeAll(materialRpcHandlers, NotesRpcLive.pipe(Layer.provide(testLiveQueries))).pipe(
-        Layer.provide(Layer.mergeAll(Materials.layer, Notes.layer, Settings.layer)),
-        Layer.provideMerge(Layer.succeed(Database, { store: context }))
-      );
+    for (const { id: noteId } of [first, second]) {
+      const library = await rpc.call('materials.materials', { noteId, limit: 10, archived: false });
 
-    try {
-      const saved = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const materials = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
-            const notes = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
-            const material = yield* materials('materials.create', { title: 'Library', content });
-            const first = yield* notes('notes.createNote', { title: 'First' });
-            const second = yield* notes('notes.createNote', { title: 'Second' });
-
-            for (const note of [first, second])
-              yield* materials('materials.attach', {
-                noteId: note.id,
-                materialId: material.id
-              });
-
-            yield* materials('materials.detach', { noteId: first.id, materialId: material.id });
-            assert.strictEqual(
-              (yield* materials('materials.materials', {
-                noteId: second.id,
-                limit: 10,
-                archived: false
-              })).items[0]?.id,
-              material.id
-            );
-            assert.strictEqual(
-              (yield* materials('materials.materials', {
-                noteId: first.id,
-                limit: 10,
-                archived: false
-              })).items.length,
-              0
-            );
-            yield* notes('notes.deleteNote', { id: second.id });
-
-            return material;
-          }).pipe(Effect.provide(handlers()))
-        )
-      );
-
-      context.close();
-      context = new ServerContext(await location.open());
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const materials = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
-            const reopened = yield* materials('materials.material', { id: saved.id });
-
-            assert.strictEqual(reopened.version.id, saved.version.id);
-            expect(reopened.version.content).toStrictEqual(saved.version.content);
-            assert.strictEqual(
-              (yield* materials('materials.materials', { limit: 10, archived: false })).items[0]
-                ?.id,
-              saved.id
-            );
-          }).pipe(Effect.provide(handlers()))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
+      expect(library.items.map(({ id }) => id)).toEqual([material.id]);
     }
+  }
+);
+
+test.server.stable(
+  'detaching a material affects only the selected note',
+  async ({ rpc, expect }) => {
+    const { material, first, second } = await shareMaterial(rpc);
+
+    await rpc.call('materials.detach', { noteId: first.id, materialId: material.id });
+
+    expect(
+      (await rpc.call('materials.materials', { noteId: first.id, limit: 10, archived: false }))
+        .items
+    ).toEqual([]);
+    expect(
+      (
+        await rpc.call('materials.materials', { noteId: second.id, limit: 10, archived: false })
+      ).items.map(({ id }) => id)
+    ).toEqual([material.id]);
+  }
+);
+
+test.server.stable(
+  'deleting the last attached note preserves the material after reopen',
+  async ({ rpc, expect }) => {
+    const saved = await rpc.call('materials.create', { title: 'Library', content });
+    const note = await rpc.call('notes.createNote', { title: 'Retired' });
+
+    await rpc.call('materials.attach', { noteId: note.id, materialId: saved.id });
+    await rpc.call('notes.deleteNote', { id: note.id });
+    await rpc.reopen();
+
+    const reopened = await rpc.call('materials.material', { id: saved.id });
+
+    await expect(rpc.call('notes.note', { id: note.id })).rejects.toMatchObject({
+      kind: 'not_found'
+    });
+
+    expect(reopened.version.id).toBe(saved.version.id);
+    expect(reopened.version.content).toStrictEqual(saved.version.content);
+    expect(
+      (await rpc.call('materials.materials', { limit: 10, archived: false })).items.map(
+        ({ id }) => id
+      )
+    ).toEqual([saved.id]);
   }
 );

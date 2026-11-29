@@ -51,9 +51,7 @@ test.server.stable(
 
     await nativeRuntime.runPromise(cancelCorrelatedExecutions(correlationId, workflow));
 
-    const { items } = await rpc.runPromise(
-      rpc.client['workflows.executions']({ correlationId, limit: 10 })
-    );
+    const { items } = await rpc.call('workflows.executions', { correlationId, limit: 10 });
 
     expect(items).toEqual(
       expect.arrayContaining([

@@ -26,24 +26,21 @@ export {
   agentProgressPageSchema,
   agentProgressSchema,
   agentRunIdSchema,
-  agentToolDetailSchema,
   procedurePurposeSchema,
   procedureTraceSchema,
-  procedureUsageSchema,
   agentToolProgressSchema,
   agentUpdateSchema
 } from './ai/progress.ts';
 export { replyInputSchema, replyOutputSchema } from './ai/reply.ts';
-export { promptInputSchema, textOutputSchema } from './ai/shared.ts';
+export { promptInputSchema } from './ai/shared.ts';
 export { sourceEvidenceSchema, sourcesInputSchema, sourcesOutputSchema } from './ai/sources.ts';
 export { titleInputSchema, titleOutputSchema } from './ai/title.ts';
 export {
   visionTranscriptionInputSchema,
   visionTranscriptionOutputSchema
 } from './ai/vision-transcription.ts';
-export { authEndpoints, AuthRpc } from './auth/rpc.ts';
+export { AuthRpc } from './auth/rpc.ts';
 export {
-  publicAccountSchema,
   signInAttemptSchema,
   signInCallbackUrlSchema,
   signInStatusSchema
@@ -107,17 +104,12 @@ export type {
   VersionId
 } from './ids.ts';
 export {
-  chunkIdSchema,
   contentSnapshotIdSchema,
   identifyMatchingPair,
-  matchingDefinitionIdSchema,
-  matchingTermIdSchema,
-  materialCardIdSchema,
   materialIdSchema,
   materialVersionIdSchema,
   messageIdSchema,
   noteIdSchema,
-  pageAnnotationIdSchema,
   pageIdSchema,
   pageVersionIdSchema,
   partIdSchema,
@@ -131,13 +123,8 @@ export {
   versionIdSchema
 } from './ids.ts';
 export type { ContentInput } from './inputs.ts';
-export {
-  contentInputKey,
-  contentInputSchema,
-  contentRangeSchema,
-  resolvedContentInputSchema
-} from './inputs.ts';
-export { integrationsEndpoints, IntegrationsRpc } from './integrations/rpc.ts';
+export { contentInputKey, contentInputSchema, resolvedContentInputSchema } from './inputs.ts';
+export { IntegrationsRpc } from './integrations/rpc.ts';
 export {
   integrationImportIdSchema,
   integrationImportKeySchema,
@@ -145,7 +132,6 @@ export {
   integrationInputSchema,
   integrationNoteSchema,
   integrationPlanSchema,
-  integrationProviderSchema,
   integrationWarningSchema,
   MAX_INTEGRATION_BYTES,
   previewIntegrationInputSchema,
@@ -164,7 +150,6 @@ export {
   dueCardsInputSchema,
   gradeResponseInputSchema,
   gradingSnapshotSchema,
-  learningEndpoints,
   LearningRpc,
   practiceInputSchema,
   practiceSchema,
@@ -180,23 +165,15 @@ export {
   startQuizInputSchema
 } from './learning/rpc.ts';
 export {
-  cardReviewSchema,
-  cardScheduleSchema,
-  flashcardSnapshotSchema,
-  learningIdSchema,
   learningRatingSchema,
-  learningTimeSchema,
-  learningVerdictSchema,
   matchingAssociationsSchema,
   orderingAnswerJsonSchema,
   quizAnswerSchema,
   quizAttemptCompletedSchema,
   quizAttemptInProgressSchema,
-  quizAttemptRowSchema,
   quizAttemptSchema
 } from './learning/schemas.ts';
 export {
-  materialDeletionKeySchema,
   materialDeletionPreviewSchema,
   materialDeletionSchema,
   requestMaterialDeletionSchema
@@ -204,8 +181,7 @@ export {
 export {
   exportMaterialVersionInputSchema,
   learningExportFormatSchema,
-  materialAidExportSchema,
-  materialVersionFileSchema
+  materialAidExportSchema
 } from './materials/export.ts';
 export {
   historyOperationKeySchema,
@@ -225,16 +201,12 @@ export {
   createInputSchema,
   createVersionInputSchema,
   deleteDraftInputSchema,
-  dependentsInputSchema,
   detachInputSchema,
-  inputsInputSchema,
   countInputSchema as materialCountInputSchema,
   materialInputSchema,
   materialPageSchema as materialListPageSchema,
-  materialsEndpoints,
   materialsInputSchema,
   MaterialsRpc,
-  materialVersionImageInputSchema,
   materialVersionInputSchema,
   versionPageSchema as materialVersionPageSchema,
   materialVersionsInputSchema,
@@ -252,9 +224,7 @@ export {
   writtenExamTopicLimit,
   writtenExamTurnLimit,
   writtenExamAgentInputSchema,
-  writtenExamAgentOutputSchema,
-  writtenExamInputSchema,
-  writtenExamResultSchema
+  writtenExamAgentOutputSchema
 } from './materials/written-exam.ts';
 export type { WrittenExamInput, WrittenExamResult } from './materials/written-exam.ts';
 export type {
@@ -266,33 +236,24 @@ export type {
 export {
   createMaterialInputSchema,
   createMaterialVersionInputSchema,
-  draftMaterialVersionDetailSchema,
   isTextQuestionKind,
   matchingPairsSchema,
   materialCitationSchema,
-  materialPageSchema as materialCollectionPageSchema,
-  materialContentDetailSchema,
   materialContentInputSchema,
   materialCreatorSchema,
   materialDetailSchema,
   materialFlashcardsContentInputSchema,
   materialGenerationInputSchema,
-  materialGenerationKindSchema,
   materialGenerationPayloadSchema,
   materialGenerationPublicationSchema,
   materialGenerationSchema,
   materialGenerationSnapshotSchema,
   materialKindSchema,
-  materialLinksInputSchema,
-  materialOperationSchema,
   materialQuestionInputSchema,
   materialQuizContentInputSchema,
-  materialSchema,
-  materialStatusSchema,
   materialSummarySchema,
   materialVersionDetailSchema,
   materialVersionSummarySchema,
-  publishedMaterialVersionDetailSchema,
   quizGenerationConfigSchema,
   titledFlashcardsGenerationOutputSchema,
   titledQuizGenerationOutputSchema
@@ -305,23 +266,18 @@ export {
 } from './notes/archive.ts';
 export {
   assistantChatsInputSchema,
-  assistantChatsSchema,
   assistantChatStartSchema,
   assistantCompactionInputSchema,
   assistantCompactionPlanSchema,
   assistantContextBudget,
-  assistantContextInputSchema,
-  assistantContextSchema,
   assistantMemorySchema,
   assistantNoteInputSchema,
   assistantToolIntentSchema,
   assistantToolReceiptSchema,
-  assistantToolResultSchema,
-  noteAssistantInputSchema
+  assistantToolResultSchema
 } from './notes/assistant.ts';
 export {
   captureNoteContextSchema,
-  messageRoleSchema,
   noteContextIntentSchema,
   noteMessageSnapshotSchema,
   noteSelectionInputSchema,
@@ -361,11 +317,9 @@ export {
   mergeNotesInputSchema,
   messageVersionCitationsSchema,
   noteGenerationPageInputSchema,
-  noteGenerationSchema,
   noteIdInputSchema,
   notePageInputSchema,
   notePageSchema,
-  notesEndpoints,
   NotesRpc,
   postMessageInputSchema,
   renameNoteInputSchema,
@@ -380,14 +334,9 @@ export {
   anchorSchema,
   askInputSchema,
   askResultSchema,
-  captureKeySchema,
   chatMessageSchema,
-  messageDescriptionSchema,
-  sectionTitleSchema,
   sectionTitleTextSchema,
   messageFormats,
-  messageFormatSchema,
-  messagePartSchema,
   messageVersionSchema,
   NoteMode,
   noteModes,
@@ -412,12 +361,7 @@ export {
   setMessageKindInputSchema,
   titleRequestSchema,
   titleSnapshotInputSchema,
-  titleSnapshotSchema,
-  titleSourceSchema,
-  transformSuggestionFieldSchema,
-  transformSuggestionLanguageSchema,
-  versionOriginSchema,
-  versionStatusSchema
+  titleSnapshotSchema
 } from './notes/schemas.ts';
 export {
   noteWorkInputSchema,
@@ -435,7 +379,6 @@ export {
   createSchema,
   editOutcomeSchema,
   keepProposalSchema,
-  keySchema,
   proposalKeySchema,
   proposalOutcomeSchema,
   proposalSchema,
@@ -456,13 +399,12 @@ export {
   assessmentRecordSchema,
   assessmentSchema,
   assessmentsInputSchema,
-  assessmentsPageSchema,
   assessmentViewSchema,
   createAnnotationSchema,
   rangeSchema,
   reviseAnnotationSchema
 } from './pages/evidence.ts';
-export { exportPageInputSchema, pageFileSchema } from './pages/export.ts';
+export { exportPageInputSchema } from './pages/export.ts';
 export {
   archiveSchema,
   deleteSchema,
@@ -473,7 +415,6 @@ export {
   metadataSchema,
   countInputSchema as pageCountInputSchema,
   pageKeySchema,
-  pagesEndpoints,
   PagesRpc,
   projectLinkSchema,
   retirementPreviewSchema,
@@ -518,7 +459,6 @@ export {
   projectNoteInputSchema,
   projectPageInputSchema,
   projectPageSchema,
-  projectsEndpoints,
   ProjectsRpc,
   renameProjectInputSchema,
   setExamInputSchema,
@@ -540,19 +480,15 @@ export {
   dependency,
   endpointGroup,
   EndpointPolicy,
-  eventStream,
-  liveFrameSchema,
-  liveQuery,
-  mutation
+  liveQuery
 } from './protocol.ts';
 export {
   appendRecordingInputSchema,
   postRecordingInputSchema,
   recordingPageInputSchema,
-  recordingsEndpoints,
   RecordingsRpc
 } from './recordings/rpc.ts';
-export { recordingPostSchema, recordingSchema, recordingViewSchema } from './recordings/schemas.ts';
+export { recordingPostSchema, recordingViewSchema } from './recordings/schemas.ts';
 export { endpoints, StudyRpc } from './rpc.ts';
 export {
   modelUpdateSchema,
@@ -560,7 +496,7 @@ export {
   modelSuggestionsSchema
 } from './settings/model-updates.ts';
 export type { ModelUpdate, ModelSuggestions } from './settings/model-updates.ts';
-export { settingsEndpoints, SettingsRpc } from './settings/rpc.ts';
+export { SettingsRpc } from './settings/rpc.ts';
 export type { AgentRuleKey, AppearancePreferencesPatch, ModelTier } from './settings/schemas.ts';
 export {
   AgentRule,
@@ -603,22 +539,14 @@ export {
   chatGptModelIds,
   LlmModel,
   LlmProvider,
-  practiceGenerationSettings,
-  Rating
+  practiceGenerationSettings
 } from './settings/types.ts';
 export type { UsageQuery, UsageRecord, UsageReport } from './settings/usage.ts';
 export { usageQuerySchema, usageRecordSchema, usageReportSchema } from './settings/usage.ts';
 export { importCapabilityInputSchema, importCapabilitySchema } from './sources/capabilities.ts';
-export {
-  citedMarkers,
-  renumberCitations,
-  citationSchema as sourceCitationSchema,
-  validateCitations,
-  withoutCitations
-} from './sources/citations.ts';
+export { citedMarkers, renumberCitations, validateCitations } from './sources/citations.ts';
 export {
   conversionStrategyIdSchema,
-  conversionStrategySchema,
   textConversionInputSchema,
   textConversionOutputSchema
 } from './sources/conversion.ts';
@@ -629,7 +557,6 @@ export {
   decodeBlockContent,
   documentDifferences,
   encodeBlockContent,
-  persistedBlockContent,
   plainBlock,
   validBlockTextRange
 } from './sources/document.ts';
@@ -655,14 +582,9 @@ export {
   sourceProcessingJobSchema,
   sourceProcessingSchema,
   sourceRevisionSchema,
-  sourcesEndpoints,
   SourcesRpc
 } from './sources/rpc.ts';
-export {
-  isDelimitedSource,
-  sourcePreviewInputSchema,
-  sourcePreviewSchema
-} from './sources/preview.ts';
+export { isDelimitedSource } from './sources/preview.ts';
 export type { SourcePreview } from './sources/preview.ts';
 export type { BlockContent, Inline, Source } from './sources/schemas.ts';
 export {
@@ -671,7 +593,6 @@ export {
   blockKinds,
   blockSchema,
   canonicalText,
-  documentBlockDifferenceSchema,
   documentSchema,
   hasTextualContent,
   sourceSchema,
@@ -680,27 +601,21 @@ export {
 export type { SourceKind, SourceOrigin } from './sources/sniff.ts';
 export {
   detectedMime,
-  detectedSchema,
   MAX_SOURCE_BYTES,
   sniff,
-  sourceKinds,
   sourceKindSchema,
-  sourceOriginSchema,
   uploadedSourceOrigins,
   viewerExtension
 } from './sources/sniff.ts';
 export type { BackupId, BackupManifest, RestorePreview } from './system/backups.ts';
 export {
   acceptRestoreSchema,
-  backupBytesSchema,
   backupDigestSchema,
   backupIdSchema,
-  backupInputSchema,
   backupManifestSchema,
   backupScopeSchema,
   MAX_BACKUP_BYTES,
   MAX_MANAGED_BACKUPS,
-  restorePreviewSchema,
   restoreStatusSchema,
   restoreTokenSchema
 } from './system/backups.ts';
@@ -708,15 +623,9 @@ export {
   healthSchema,
   materialSearchInputSchema,
   searchInputSchema,
-  systemEndpoints,
   SystemRpc
 } from './system/rpc.ts';
-export {
-  materialSearchResultSchema,
-  searchHitSchema,
-  searchKindSchema,
-  searchResultSchema
-} from './system/schemas.ts';
+export { searchHitSchema, searchResultSchema } from './system/schemas.ts';
 export type { ThemeColorKey } from './themes/keys.ts';
 export { themeColorKeys } from './themes/keys.ts';
 export {
@@ -724,19 +633,17 @@ export {
   themeIdInputSchema,
   themePageInputSchema,
   themePageSchema,
-  themesEndpoints,
   ThemesRpc
 } from './themes/rpc.ts';
 export { themeCatalogEntrySchema, themeFileSchema } from './themes/schemas.ts';
-export { workflowsEndpoints, WorkflowsRpc } from './workflows/rpc.ts';
+export { WorkflowsRpc } from './workflows/rpc.ts';
 export {
   cancelExecutionInputSchema,
   configurationWaitReasonSchema,
   executionCursorSchema,
   executionIdSchema,
   executionSchema,
-  executionsInputSchema,
-  executionsPageSchema
+  executionsInputSchema
 } from './workflows/schemas.ts';
 
 export { voiceSettingsPatchSchema, voiceSettingsSchema } from './settings/schemas.ts';
@@ -745,8 +652,6 @@ export {
   dictationInputSchema,
   MAX_DICTATION_SAMPLES,
   voiceInstallationIdSchema,
-  voiceStatusSchema,
-  voiceEndpoints,
   VoiceRpc
 } from './voice/rpc.ts';
 export type { VoiceInstallationId, VoiceModel } from './voice/rpc.ts';

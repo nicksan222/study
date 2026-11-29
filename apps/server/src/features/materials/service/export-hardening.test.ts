@@ -167,146 +167,128 @@ for (const retirement of ['deletion', 'prune'] as const) {
 
 test.server.stable(
   'native aid JSON decodes complete canonical versions and exact citations for every aid kind',
-  async ({ databases, expect, assert: assertions }) => {
+  async ({ rpc, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const f = await fixture(databases);
+    const document = deletionDocument('Evidence é😀\nQuoted "text", next');
+    const owner = await rpc.call('pages.create', {
+      createKey: crypto.randomUUID(),
+      inputs: [],
+      citations: [],
+      title: 'Evidence',
+      document
+    });
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rpc = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
+    await rpc.call('pages.version', {
+      id: owner.version!.id
+    });
+    const contents: (typeof materialContentInputSchema.Type)[] = [
+      { kind: 'flashcards', cards: [{ front: 'Question é', back: 'Answer 😀' }] },
+      {
+        kind: 'quiz',
+        questions: [
+          {
+            kind: 'single_choice',
+            prompt: 'Which?',
+            explanation: 'Because',
+            choices: [
+              { text: 'Yes', isCorrect: true },
+              { text: 'No', isCorrect: false }
+            ]
+          }
+        ]
+      },
+      { kind: 'flashcards', cards: [{ front: 'graph TD; A-->B', back: 'Answer' }] }
+    ];
+    const codec = Schema.fromJsonString(Schema.toCodecJson(materialAidExportSchema));
 
-            const docs = yield* RpcTest.makeClient(PagesRpc, { flatten: true });
-            const document = deletionDocument('Evidence é😀\nQuoted "text", next');
-            const owner = yield* docs('pages.create', {
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              title: 'Evidence',
-              document
-            });
+    for (const content of contents) {
+      const aid = await rpc.call('materials.create', {
+        title: content.kind,
+        inputs: [{ kind: 'page', versionId: owner.version!.id }],
+        publish: false,
+        content
+      });
 
-            yield* docs('pages.version', {
-              id: owner.version!.id
-            });
-            const contents: (typeof materialContentInputSchema.Type)[] = [
-              { kind: 'flashcards', cards: [{ front: 'Question é', back: 'Answer 😀' }] },
-              {
-                kind: 'quiz',
-                questions: [
-                  {
-                    kind: 'single_choice',
-                    prompt: 'Which?',
-                    explanation: 'Because',
-                    choices: [
-                      { text: 'Yes', isCorrect: true },
-                      { text: 'No', isCorrect: false }
-                    ]
-                  }
-                ]
-              },
-              { kind: 'flashcards', cards: [{ front: 'graph TD; A-->B', back: 'Answer' }] }
-            ];
-            const codec = Schema.fromJsonString(Schema.toCodecJson(materialAidExportSchema));
-
-            for (const content of contents) {
-              const aid = yield* rpc('materials.create', {
-                title: content.kind,
-                inputs: [{ kind: 'page', versionId: owner.version!.id }],
-                publish: false,
-                content
-              });
-
-              yield* rpc('materials.setCitations', {
-                id: aid.version.id,
-                citations: [
-                  {
-                    marker: 4294967294n,
-                    input: { kind: 'page' as const, versionId: owner.version!.id },
-                    anchor: { type: 'authored' },
-                    quote: 'Evidence',
-                    target: {
-                      blockId: document.blocks[0]!.id,
-                      start: 0,
-                      end: 8
-                    }
-                  },
-                  {
-                    marker: 4294967295n,
-                    input: { kind: 'page' as const, versionId: owner.version!.id },
-                    anchor: { type: 'authored' },
-                    quote: 'é😀\nQuoted "text", next'
-                  }
-                ]
-              });
-              yield* rpc('materials.publishVersion', { id: aid.version.id });
-              const version = yield* rpc('materials.materialVersion', { id: aid.version.id });
-              const citations = (yield* rpc('materials.citations', {
-                id: aid.version.id,
-                limit: 10
-              })).items;
-              const file = yield* rpc('materials.exportMaterialVersion', {
-                id: aid.version.id,
-                format: 'aid_json'
-              });
-              const text = new TextDecoder().decode(file.bytes);
-              const decoded = Schema.decodeUnknownSync(codec)(text);
-
-              expect(decoded).toStrictEqual({ schemaVersion: 1, version, citations });
-              expect(
-                Schema.decodeUnknownSync(codec)(Schema.encodeSync(codec)(decoded))
-              ).toStrictEqual(decoded);
-              assert.strictEqual(JSON.parse(text).version.id, String(version.id));
-              expect(decoded.citations[0]!.target).toStrictEqual({
-                blockId: document.blocks[0]!.id,
-                start: 0,
-                end: 8
-              });
-              assert.ok(file.mediaType === 'application/json');
-              // Exercise a legal identity beyond Number's exact range without changing SQLite rows.
-              const wide = {
-                ...version,
-                id: Schema.decodeUnknownSync(materialVersionIdSchema)(9007199254740993n)
-              };
-              const wideFile = serializeMaterialVersion(wide, 'aid_json', citations);
-
-              assert.strictEqual(
-                Schema.decodeUnknownSync(codec)(new TextDecoder().decode(wideFile.bytes)).version
-                  .id,
-                wide.id
-              );
-              const csv = serializeMaterialVersion(wide, 'csv', citations);
-              const cells = Array.from(
-                new TextDecoder().decode(csv.bytes).matchAll(/"((?:[^"]|"")*)"(?:,|\r\n)/g),
-                (match) => match[1]!.replaceAll('""', '"')
-              );
-              const columns = content.kind === 'flashcards' ? 3 : 5;
-
-              expect(cells.slice(columns, columns + 3)).toStrictEqual([
-                'versionId',
-                'inputs',
-                'citations'
-              ]);
-              assert.strictEqual(cells[columns * 2 + 3], String(wide.id));
-              expect(
-                Schema.decodeUnknownSync(
-                  Schema.fromJsonString(Schema.toCodecJson(Schema.Array(contentInputSchema)))
-                )(cells[columns * 2 + 4])
-              ).toStrictEqual(version.inputs);
-              expect(
-                Schema.decodeUnknownSync(
-                  Schema.fromJsonString(Schema.toCodecJson(Schema.Array(materialCitationSchema)))
-                )(cells[columns * 2 + 5])
-              ).toEqual(citations);
-              assert.strictEqual(citations[1]!.target, undefined);
+      await rpc.call('materials.setCitations', {
+        id: aid.version.id,
+        citations: [
+          {
+            marker: 4294967294n,
+            input: { kind: 'page' as const, versionId: owner.version!.id },
+            anchor: { type: 'authored' },
+            quote: 'Evidence',
+            target: {
+              blockId: document.blocks[0]!.id,
+              start: 0,
+              end: 8
             }
-          })
-        ).pipe(Effect.provide(f.handlers))
+          },
+          {
+            marker: 4294967295n,
+            input: { kind: 'page' as const, versionId: owner.version!.id },
+            anchor: { type: 'authored' },
+            quote: 'é😀\nQuoted "text", next'
+          }
+        ]
+      });
+      await rpc.call('materials.publishVersion', { id: aid.version.id });
+      const version = await rpc.call('materials.materialVersion', { id: aid.version.id });
+      const citations = (
+        await rpc.call('materials.citations', {
+          id: aid.version.id,
+          limit: 10
+        })
+      ).items;
+      const file = await rpc.call('materials.exportMaterialVersion', {
+        id: aid.version.id,
+        format: 'aid_json'
+      });
+      const text = new TextDecoder().decode(file.bytes);
+      const decoded = Schema.decodeUnknownSync(codec)(text);
+
+      expect(decoded).toStrictEqual({ schemaVersion: 1, version, citations });
+      expect(Schema.decodeUnknownSync(codec)(Schema.encodeSync(codec)(decoded))).toStrictEqual(
+        decoded
       );
-    } finally {
-      await f.close();
+      assert.strictEqual(JSON.parse(text).version.id, String(version.id));
+      expect(decoded.citations[0]!.target).toStrictEqual({
+        blockId: document.blocks[0]!.id,
+        start: 0,
+        end: 8
+      });
+      assert.ok(file.mediaType === 'application/json');
+      // Exercise a legal identity beyond Number's exact range without changing SQLite rows.
+      const wide = {
+        ...version,
+        id: Schema.decodeUnknownSync(materialVersionIdSchema)(9007199254740993n)
+      };
+      const wideFile = serializeMaterialVersion(wide, 'aid_json', citations);
+
+      assert.strictEqual(
+        Schema.decodeUnknownSync(codec)(new TextDecoder().decode(wideFile.bytes)).version.id,
+        wide.id
+      );
+      const csv = serializeMaterialVersion(wide, 'csv', citations);
+      const cells = Array.from(
+        new TextDecoder().decode(csv.bytes).matchAll(/"((?:[^"]|"")*)"(?:,|\r\n)/g),
+        (match) => match[1]!.replaceAll('""', '"')
+      );
+      const columns = content.kind === 'flashcards' ? 3 : 5;
+
+      expect(cells.slice(columns, columns + 3)).toStrictEqual(['versionId', 'inputs', 'citations']);
+      assert.strictEqual(cells[columns * 2 + 3], String(wide.id));
+      expect(
+        Schema.decodeUnknownSync(
+          Schema.fromJsonString(Schema.toCodecJson(Schema.Array(contentInputSchema)))
+        )(cells[columns * 2 + 4])
+      ).toStrictEqual(version.inputs);
+      expect(
+        Schema.decodeUnknownSync(
+          Schema.fromJsonString(Schema.toCodecJson(Schema.Array(materialCitationSchema)))
+        )(cells[columns * 2 + 5])
+      ).toEqual(citations);
+      assert.strictEqual(citations[1]!.target, undefined);
     }
   }
 );

@@ -1,25 +1,20 @@
-/** @file Reads individual notes and paginates the note list. */
+/** @file Paginates notes using their update time and ID. */
 
-import type { notePageInputSchema } from '@study/contracts';
-import { useStore } from '@study/server';
+import type { Note, notePageInputSchema, StudyError } from '@study/contracts';
 import { Effect } from 'effect';
 
-import { NoteStore } from '#server/features/notes/store/index';
+type Input = typeof notePageInputSchema.Type;
 
-export function* readNoteOperations() {
-  const store = yield* useStore(NoteStore);
-
-  const notes = Effect.fnUntraced(function* (input: typeof notePageInputSchema.Type) {
-    const items = yield* store.notes(input);
+export function paginateNotes(read: (input: Input) => Effect.Effect<readonly Note[], StudyError>) {
+  return Effect.fnUntraced(function* (input: Input) {
+    const items = yield* read(input);
     const last = items.at(-1);
 
     if (!last || items.length !== input.limit) return { items, next: null };
 
     const cursor = { updatedAt: last.updatedAt, id: last.id };
-    const more = yield* store.notes({ project: input.project, limit: 1, before: cursor });
+    const more = yield* read({ project: input.project, limit: 1, before: cursor });
 
     return { items, next: more.length ? cursor : null };
   });
-
-  return { count: store.count, note: store.note, findNote: store.findNote, notes };
 }

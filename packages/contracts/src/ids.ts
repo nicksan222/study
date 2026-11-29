@@ -36,7 +36,7 @@ export const recordingIdSchema = positiveId.pipe(Schema.brand('RecordingId'));
 
 export type RecordingId = typeof recordingIdSchema.Type;
 
-export const chunkIdSchema = positiveId.pipe(Schema.brand('ChunkId'));
+const chunkIdSchema = positiveId.pipe(Schema.brand('ChunkId'));
 
 export type ChunkId = typeof chunkIdSchema.Type;
 

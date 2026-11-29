@@ -1,27 +1,23 @@
 /** @file Owns context within this feature. */
 
-import type {
-  captureNoteContextSchema,
-  noteContextIntentSchema,
-  updateNoteSelectionSchema
-} from '@study/contracts';
+import type { noteContextIntentSchema, updateNoteSelectionSchema } from '@study/contracts';
 import { StudyError, resolvedSelectionSchema, selectionReferenceKey } from '@study/contracts';
-import { transaction, useStore } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option, Schema } from 'effect';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
 import { NoteContextIntentStore } from '#server/features/notes/store/context-intents';
-import { RetainedNoteContextStore } from '#server/features/notes/store/context-retention';
 import { NoteStore } from '#server/features/notes/store/index';
-import { NoteSelectionStore } from '#server/features/notes/store/selection';
 import { versionInTransaction, pageInTransaction } from '#server/features/pages/index';
 import { currentExtractionInTransaction } from '#server/features/sources/index';
 
 import { activeNoteTargets } from './active-inputs.ts';
 import { resolveSelection } from './selection.ts';
 
-function resolveTargets(tx: Transaction, targets: typeof updateNoteSelectionSchema.Type.targets) {
+export function resolveTargets(
+  tx: Transaction,
+  targets: typeof updateNoteSelectionSchema.Type.targets
+) {
   if (new Set(targets.map((target) => selectionReferenceKey(target.input))).size !== targets.length)
     throw new StudyError('invalid_input', 'Duplicate selected version');
 
@@ -148,7 +144,6 @@ export function assertCapturedTarget(tx: Transaction, target: typeof resolvedSel
 }
 
 /** Availability checked immutable context, composed inside another feature transaction. */
-
 export function inputIsCurrent(
   tx: Transaction,
   input: (typeof updateNoteSelectionSchema.Type.targets)[number]['input']
@@ -176,31 +171,4 @@ export function readCapturedContext(tx: Transaction, requestId: string) {
   for (const target of snapshot.inputs) assertCapturedTarget(tx, target);
 
   return snapshot;
-}
-
-export function* noteContextOperations() {
-  const selections = yield* useStore(NoteSelectionStore);
-
-  const retainedContexts = yield* useStore(RetainedNoteContextStore);
-
-  return {
-    noteSelection: selections.noteSelection,
-    updateNoteSelection: (input: typeof updateNoteSelectionSchema.Type) =>
-      transaction((tx) => {
-        resolveTargets(tx, input.targets);
-
-        return tx.store(NoteSelectionStore).updateSelection(input);
-      }),
-    captureNoteContext: (input: typeof captureNoteContextSchema.Type) =>
-      transaction((tx) => captureContext(tx, input, crypto.randomUUID())),
-    inspectNoteContext: retainedContexts.retainedNoteContext,
-    noteContext: (input: { requestId: string }) =>
-      transaction((tx) => {
-        const snapshot = tx.store(NoteContextStore).noteContext(input);
-
-        for (const target of snapshot.inputs) assertCapturedTarget(tx, target);
-
-        return snapshot;
-      })
-  };
 }

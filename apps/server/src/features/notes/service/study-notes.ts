@@ -1,23 +1,18 @@
 /** @file Prepares standalone study notes using retained notebook and material evidence. */
+
 import { authoredPageInputLimit, StudyError } from '@study/contracts';
 import type {
   pageTransformContextSchema,
   ProjectId,
   studyNotesRequestSchema,
-  transformKeySchema,
-  transformPublicationSchema,
   transformSnapshotSchema
 } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import {
   versionInTransaction,
   pageInTransaction,
-  wholeDocumentExcerpts,
-  requestStudyNotesInTransaction,
-  transformInTransaction,
-  publishTransformInTransaction
+  wholeDocumentExcerpts
 } from '#server/features/pages/index';
 import {
   belongsToProjectInTransaction,
@@ -128,23 +123,3 @@ export function studyNotesContext(
     excludedMessages: 0
   };
 }
-
-export const studyNotesOperations = {
-  generateStudyNotes: (settings: StudyNotes) =>
-    transaction((tx) => {
-      const { created, request } = requestStudyNotesInTransaction(tx, settings);
-
-      if (created) studyNotesContext(tx, request, true);
-
-      return request;
-    }),
-  studyNotesContext: (input: typeof transformKeySchema.Type) =>
-    transaction((tx) => studyNotesContext(tx, transformInTransaction(tx, input))),
-  publishStudyNotes: (input: typeof transformPublicationSchema.Type) =>
-    publicationTransaction((tx) => {
-      const request = transformInTransaction(tx, input);
-      const context = request.resultVersionId === null ? studyNotesContext(tx, request) : undefined;
-
-      return publishTransformInTransaction(tx, context, input);
-    })
-};

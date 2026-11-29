@@ -1,23 +1,11 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reuses exact named notebook notes in an atomic transaction.                        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses canonical feature services and schema-checked operations.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Persistence policy remains in the owning feature service.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Finds a named notebook or creates it in the requested subject. */
 
 import { StudyError } from '@study/contracts';
-import type { NoteId } from '@study/contracts';
 import type { createNoteInputSchema } from '@study/contracts';
 import { transaction } from '@study/server';
 import { Option } from 'effect';
 
 import { NoteStore } from '#server/features/notes/store/index';
-import { NotebookStore } from '#server/features/notes/store/notebooks';
 
 /** Exact names are scoped to their subject; retries retain the earliest matching note. */
 export const ensureNote = (input: typeof createNoteInputSchema.Type) =>
@@ -33,13 +21,4 @@ export const ensureNote = (input: typeof createNoteInputSchema.Type) =>
     return Option.getOrElse(existing, () =>
       store.createNote({ ...input, title, titleSource: 'user' })
     );
-  });
-
-/** Agent notebook tools cannot inspect or mutate private Assistant notes. */
-export const notebookNote = (id: NoteId) =>
-  transaction((tx) => {
-    if (!tx.store(NotebookStore).notebook(id))
-      throw new StudyError('not_found', 'Notebook note not found');
-
-    return tx.store(NoteStore).note(id);
   });

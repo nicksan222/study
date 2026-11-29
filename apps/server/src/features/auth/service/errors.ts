@@ -15,3 +15,5 @@ export function authFailure(cause: unknown): StudyError {
 }
 
 export const invalid = (message: string) => new StudyError('invalid_input', message);
+
+export const cancelled = () => new StudyError('cancelled', 'Sign-in cancelled');

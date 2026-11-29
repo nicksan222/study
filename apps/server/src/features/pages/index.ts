@@ -12,23 +12,21 @@
  */
 
 export { Pages } from './service/index.ts';
+export { applyProposalInTransaction } from './service/apply-proposal.ts';
+export { archiveNoteInTransaction } from './service/archive-note.ts';
+export { attachInTransaction } from './service/attach.ts';
 export { validateBackup } from './service/backup.ts';
-export { createInTransaction } from './service/editing.ts';
-export { archiveNoteInTransaction, attachInTransaction } from './service/membership.ts';
-export { wholeDocumentExcerpts } from './service/merge.ts';
-export {
-  applyProposalInTransaction,
-  findProposalReceiptInTransaction,
-  keepProposalInTransaction
-} from './service/proposals.ts';
-export { pageInTransaction, versionInTransaction } from './service/reader.ts';
-export { prepareNoteRetirement } from './service/retirement.ts';
-export {
-  findTransformInTransaction,
-  publishTransform as publishTransformInTransaction,
-  requestStudyNotes as requestStudyNotesInTransaction,
-  requestTransform as requestTransformInTransaction,
-  retryTransform as retryTransformInTransaction,
-  transformInTransaction,
-  transformsInTransaction
-} from './service/transforms.ts';
+export { createInTransaction } from './service/create.ts';
+export { findProposalReceiptInTransaction } from './service/find-proposal-receipt.ts';
+export { findTransformInTransaction } from './service/find-transform.ts';
+export { keepProposalInTransaction } from './service/keep-proposal.ts';
+export { transformsInTransaction } from './service/list-transforms.ts';
+export { pageInTransaction } from './service/page.ts';
+export { prepareNoteRetirement } from './service/prepare-note-retirement.ts';
+export { publishTransform as publishTransformInTransaction } from './service/publish-transform.ts';
+export { requestStudyNotes as requestStudyNotesInTransaction } from './service/request-study-notes.ts';
+export { requestTransform as requestTransformInTransaction } from './service/request-transform.ts';
+export { retryTransform as retryTransformInTransaction } from './service/retry-transform.ts';
+export { transformInTransaction } from './service/transform.ts';
+export { versionInTransaction } from './service/version.ts';
+export { wholeDocumentExcerpts } from './service/whole-document-excerpts.ts';

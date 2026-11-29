@@ -69,7 +69,7 @@ export const noteGenerationPageInputSchema = Schema.Struct({
   before: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)))
 });
 
-export const noteGenerationSchema = Schema.Struct({
+const noteGenerationSchema = Schema.Struct({
   requestId: Schema.String,
   contextRequestId: Schema.NullOr(Schema.String),
   state: Schema.Literals(['available', 'retired', 'unavailable']),

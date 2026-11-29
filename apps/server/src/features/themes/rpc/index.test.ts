@@ -1,66 +1,23 @@
-import { ThemesRpc } from '@study/contracts';
-import { ServerContext, Database } from '@study/server';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises theme catalog RPC calls, selection, import, and typed errors against     │
- * │ SQLite.                                                                                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exercises native themes RPC exposes the catalog and typed failures.                    │
- * │ - Checks focused behavior using the file’s test fixtures.                                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Builds feature behavior through its service, store, RPC, or workflow test layer;         │
- * │ fixtures stay local to these tests.                                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Checks theme catalog lookups, imports and selection through native HTTP RPC. */
+
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
-import { RpcTest } from 'effect/rpc';
-
-import { Themes } from '#server/features/themes/index';
-import { testLiveQueries } from '#testing/live-queries';
-
-import { ThemesRpcLive } from './index.ts';
+import { Option } from 'effect';
 
 test.server.stable(
-  'native themes RPC exposes the catalog and typed failures',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const handlers = ThemesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provide(Themes.layer),
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
-    );
-
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* RpcTest.makeClient(ThemesRpc, { flatten: true });
-
-            assert.ok(
-              (yield* Effect.flip(client('themes.theme', { id: 'missing' }))).kind === 'not_found'
-            );
-            assert.ok(Option.isNone(yield* client('themes.findTheme', { id: 'missing' })));
-            assert.ok(
-              (yield* Effect.flip(client('themes.importTheme', { json: '{}' }))).kind ===
-                'invalid_input'
-            );
-            yield* client('themes.importTheme', {
-              json: JSON.stringify({ version: 1, id: 'rpc-test', name: 'RPC' })
-            });
-            yield* client('themes.selectTheme', { id: 'rpc-test' });
-            assert.strictEqual(yield* client('themes.selectedTheme', {}), 'rpc-test');
-            assert.ok((yield* client('themes.theme', { id: 'rpc-test' })).name === 'RPC');
-          }).pipe(Effect.provide(handlers))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+  'theme RPC exposes catalog updates and typed failures',
+  async ({ expect, rpc }) => {
+    await expect(rpc.call('themes.theme', { id: 'missing' })).rejects.toMatchObject({
+      kind: 'not_found'
+    });
+    expect(Option.isNone(await rpc.call('themes.findTheme', { id: 'missing' }))).toBe(true);
+    await expect(rpc.call('themes.importTheme', { json: '{}' })).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    await rpc.call('themes.importTheme', {
+      json: JSON.stringify({ version: 1, id: 'rpc-test', name: 'RPC' })
+    });
+    await rpc.call('themes.selectTheme', { id: 'rpc-test' });
+    expect(await rpc.call('themes.selectedTheme', {})).toBe('rpc-test');
+    expect((await rpc.call('themes.theme', { id: 'rpc-test' })).name).toBe('RPC');
   }
 );

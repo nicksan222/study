@@ -9,10 +9,10 @@ import type { Transaction } from '@study/server';
 import { saveDraft } from '#server/features/notes/store/drafts';
 import { readLanguage, readWorkspacePreferences } from '#server/features/settings/index';
 
-import { saveBodyInTransaction } from './body.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
-import { postMessage } from './messages.ts';
+import { postMessageInTransaction } from './post-message.ts';
 import { scheduleAutomaticConversion } from './request-targets.ts';
+import { saveBodyInTransaction } from './save-body.ts';
 
 type Input = typeof createUntitledNoteInputSchema.Type;
 
@@ -47,7 +47,7 @@ function saveInitialContent(
     return;
   }
 
-  const message = postMessage(tx, {
+  const message = postMessageInTransaction(tx, {
     noteId,
     text: initial.text,
     sourceIds: initial.sourceIds,

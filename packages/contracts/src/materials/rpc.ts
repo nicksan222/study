@@ -2,14 +2,12 @@ import { Effect, Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
 import {
-  contentSnapshotIdSchema,
   materialIdSchema,
   materialVersionIdSchema,
   projectIdSchema,
   noteIdSchema
 } from '../ids.ts';
 import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
-import { blockIdSchema } from '../sources/schemas.ts';
 import {
   materialDeletionKeySchema,
   materialDeletionPreviewSchema,
@@ -53,13 +51,6 @@ export const materialInputSchema = materialKey;
 
 export const materialVersionInputSchema = versionKey;
 
-/** Exact retained Document block ownership; no current Source lookup is implied. */
-export const materialVersionImageInputSchema = Schema.Struct({
-  id: materialVersionIdSchema,
-  documentId: contentSnapshotIdSchema,
-  blockId: blockIdSchema
-});
-
 export const archiveInputSchema = materialKey;
 
 export const unarchiveInputSchema = materialKey;
@@ -80,13 +71,6 @@ export const materialVersionsInputSchema = Schema.Struct({
   ...versionPageFields,
   materialId: materialIdSchema
 });
-
-export const inputsInputSchema = Schema.Struct({
-  ...versionPageFields,
-  id: materialVersionIdSchema
-});
-
-export const dependentsInputSchema = inputsInputSchema;
 
 export const citationsInputSchema = Schema.Struct({
   id: materialVersionIdSchema,

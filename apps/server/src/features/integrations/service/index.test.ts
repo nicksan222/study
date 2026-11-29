@@ -1,4 +1,3 @@
-import { StudyRpc } from '@study/contracts';
 import { sql } from '@study/db';
 import { test } from '@study/testing';
 /**
@@ -14,13 +13,11 @@ import { test } from '@study/testing';
  */
 import { Effect } from 'effect';
 
-import { makeStudyClient } from '#server/client/index';
 import { Integrations } from '#server/features/integrations/index';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
-import { serve } from '#server/runtime/server';
 import { awaitSnapshot } from '#testing/live-queries';
 import { withTestPublication } from '#testing/publication';
 
@@ -35,56 +32,43 @@ const input = (text = '# Cells\n\nSee [[DNA]].') => ({
 
 test.server.stable(
   'imports through real HTTP RPC and native Workflow into editable note documents',
-  async ({ server: serverFixture, expect, observeUntil, snapshotValues }) => {
-    const fixture = serverFixture;
-    const server = fixture.manage(await serve(fixture.app));
+  async ({ rpc, expect, observeUntil, snapshotValues }) => {
+    await rpc.app.workers.start();
+    const preview = await rpc.call('integrations.previewImport', input());
 
-    await fixture.app.workers.start();
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const client = yield* makeStudyClient(StudyRpc, { baseUrl: server.url });
-          const preview = yield* client['integrations.previewImport'](input());
-
-          expect(preview.status).toBe('preview');
-          expect((yield* client['notes.notes']({ limit: 100 })).items).toHaveLength(0);
-          yield* client['integrations.startImport']({ id: preview.id, excludedKeys: [] });
-          const result = yield* observeUntil(
-            snapshotValues(client['integrations.import.live']({ id: preview.id })),
-            (value) => value.status !== 'running'
-          );
-
-          expect(result.status).toBe('completed');
-          expect(result.items.map((item) => item.status)).toEqual(['imported', 'imported']);
-          expect(yield* client['integrations.imports']({ limit: 1 })).toEqual([result]);
-          const notes = yield* client['notes.notes']({ limit: 100 });
-
-          expect(notes.items.map((note) => note.title).sort()).toEqual(['Cells', 'DNA']);
-          const docs = yield* client['pages.pages']({ limit: 100, archived: false });
-          const cells = docs.items.find((doc) => doc.title === 'Cells')!;
-          const document = yield* client['pages.page']({ id: cells.id });
-
-          expect(document.version?.document.blocks.map((block) => block.text).join('\n')).toContain(
-            'Cells'
-          );
-          expect(document.version?.document.blocks.map((block) => block.text).join('\n')).toContain(
-            'DNA'
-          );
-          expect(JSON.stringify(document.version?.document)).toContain('"type":"link"');
-          const original = document.version!;
-
-          const edit = yield* client['pages.save']({
-            pageId: cells.id,
-            expectedVersionId: original.id,
-            key: crypto.randomUUID(),
-            document: original.document
-          });
-
-          expect(edit.outcome).toBe('saved');
-        })
-      ),
-      { signal: AbortSignal.timeout(20000) }
+    expect(preview.status).toBe('preview');
+    expect((await rpc.call('notes.notes', { limit: 100 })).items).toHaveLength(0);
+    await rpc.call('integrations.startImport', { id: preview.id, excludedKeys: [] });
+    const result = await rpc.runPromise(
+      observeUntil(
+        snapshotValues(rpc.client['integrations.import.live']({ id: preview.id })),
+        (value) => value.status !== 'running'
+      ).pipe(Effect.timeout('20 seconds'))
     );
+
+    expect(result.status).toBe('completed');
+    expect(result.items.map((item) => item.status)).toEqual(['imported', 'imported']);
+    expect(await rpc.call('integrations.imports', { limit: 1 })).toEqual([result]);
+    const notes = await rpc.call('notes.notes', { limit: 100 });
+
+    expect(notes.items.map((note) => note.title).sort()).toEqual(['Cells', 'DNA']);
+    const docs = await rpc.call('pages.pages', { limit: 100, archived: false });
+    const cells = docs.items.find((doc) => doc.title === 'Cells')!;
+    const document = await rpc.call('pages.page', { id: cells.id });
+    const text = document.version?.document.blocks.map((block) => block.text).join('\n');
+
+    expect(text).toContain('Cells');
+    expect(text).toContain('DNA');
+    expect(JSON.stringify(document.version?.document)).toContain('"type":"link"');
+    const original = document.version!;
+    const edit = await rpc.call('pages.save', {
+      pageId: cells.id,
+      expectedVersionId: original.id,
+      key: crypto.randomUUID(),
+      document: original.document
+    });
+
+    expect(edit.outcome).toBe('saved');
   }
 );
 
@@ -278,24 +262,15 @@ test.server.stable(
 
 test.server.stable(
   'cancels before publication and excludes selected notes without creating notes',
-  async ({ server: serverFixture, expect }) => {
-    const fixture = serverFixture;
+  async ({ rpc, expect }) => {
+    const preview = await rpc.call('integrations.previewImport', input());
 
-    await fixture.run(
-      Effect.gen(function* () {
-        const service = yield* Integrations;
-        const preview = yield* service.previewImport(input());
+    await rpc.call('integrations.startImport', { id: preview.id, excludedKeys: ['DNA.md'] });
+    const cancelled = await rpc.call('integrations.cancelImport', { id: preview.id });
 
-        yield* service.startImport({ id: preview.id, excludedKeys: ['DNA.md'] });
-        const cancelled = yield* service.cancelImport({ id: preview.id });
-
-        expect(cancelled.status).toBe('cancelled');
-        expect(cancelled.items.find((item) => item.key === 'DNA.md')?.status).toBe('excluded');
-        const notes = yield* Notes;
-
-        expect((yield* notes.notes({ limit: 100 })).items).toHaveLength(0);
-      })
-    );
+    expect(cancelled.status).toBe('cancelled');
+    expect(cancelled.items.find((item) => item.key === 'DNA.md')?.status).toBe('excluded');
+    expect((await rpc.call('notes.notes', { limit: 100 })).items).toHaveLength(0);
   }
 );
 
@@ -345,23 +320,16 @@ test.server.stable(
 
 test.server.stable(
   'a cancelled preview cannot bypass import confirmation through retry',
-  async ({ server: serverFixture, expect }) => {
-    const fixture = serverFixture;
+  async ({ rpc, expect }) => {
+    const preview = await rpc.call('integrations.previewImport', input());
+    const cancelled = await rpc.call('integrations.cancelImport', { id: preview.id });
 
-    await fixture.run(
-      Effect.gen(function* () {
-        const service = yield* Integrations;
-        const preview = yield* service.previewImport(input());
-        const cancelled = yield* service.cancelImport({ id: preview.id });
-
-        expect(cancelled.attempt).toBe(0);
-        expect((yield* Effect.flip(service.retryImport({ id: preview.id }))).kind).toBe(
-          'invalid_input'
-        );
-        expect((yield* service.import({ id: preview.id })).status).toBe('cancelled');
-        expect((yield* (yield* Notes).notes({ limit: 100 })).items).toHaveLength(0);
-      })
-    );
+    expect(cancelled.attempt).toBe(0);
+    await expect(rpc.call('integrations.retryImport', { id: preview.id })).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    expect((await rpc.call('integrations.import', { id: preview.id })).status).toBe('cancelled');
+    expect((await rpc.call('notes.notes', { limit: 100 })).items).toHaveLength(0);
   }
 );
 

@@ -2,14 +2,9 @@
 
 import { notebookBodyCaptureKey } from '@study/contracts';
 import type { ChatMessage } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { SectionTitleStore } from '#server/features/notes/store/section-title';
-import type {
-  publishSectionTitleInputSchema,
-  sectionTitleInputSchema
-} from '#server/features/notes/store/section-title';
 import { correlatedExecutions } from '#server/features/workflows/index';
 
 function requestStillOwned(tx: Transaction, correlationId: string, eventId: string) {
@@ -59,13 +54,4 @@ export function scheduleSectionTitle(tx: Transaction, message: ChatMessage) {
     messageId: message.id,
     versionId: version.id
   });
-}
-
-export function noteSectionTitleOperations() {
-  return {
-    sectionTitleSnapshot: (input: typeof sectionTitleInputSchema.Type) =>
-      transaction((tx) => tx.store(SectionTitleStore).sectionTitleSnapshot(input)),
-    publishSectionTitle: (input: typeof publishSectionTitleInputSchema.Type) =>
-      publicationTransaction((tx) => tx.store(SectionTitleStore).publishSectionTitle(input))
-  };
 }

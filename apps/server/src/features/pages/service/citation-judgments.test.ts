@@ -1,4 +1,3 @@
-import { PagesRpc } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises authored Page citation judgments behavior through real persistence       │
@@ -15,14 +14,7 @@ import { PagesRpc } from '@study/contracts';
 import { correctBlockText, createBlock } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { ServerContext, Database } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer } from 'effect';
-import { RpcTest } from 'effect/rpc';
-
-import { Pages } from '#server/features/pages/index';
-import { PagesRpcLive } from '#server/features/pages/rpc/index';
-import { testLiveQueries } from '#testing/live-queries';
 
 const meta = {
   extractor: null,
@@ -41,222 +33,204 @@ const paragraph = (text: string) =>
 
 test.server.stable(
   'user judgments pin both rich ranges; claim edits, citation copies and restoration never inherit verification',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ rpc, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const handlers = PagesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provideMerge(Pages.layer),
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+    const context = rpc.app.store;
+
+    const block = paragraph('Exact evidence');
+    const evidence = await rpc.call('pages.create', {
+      createKey: crypto.randomUUID(),
+      title: 'Evidence',
+      document: { blocks: [block], meta },
+      inputs: [],
+      citations: []
+    });
+
+    assert.ok(evidence.version);
+    const input = { kind: 'page' as const, versionId: evidence.version.id };
+    const evidenceRange = { blockId: block.id, start: 0, end: block.text.length };
+    const claimBlock = paragraph('Claim [1]');
+    const citation = {
+      marker: 1,
+      input,
+      anchor: { type: 'authored' as const },
+      target: evidenceRange,
+      quote: 'Exact evidence'
+    };
+    const claim = await rpc.call('pages.create', {
+      createKey: crypto.randomUUID(),
+      title: 'Claim',
+      document: { blocks: [claimBlock], meta },
+      inputs: [input],
+      citations: [citation]
+    });
+
+    assert.ok(claim.version);
+    const target = {
+      pageId: claim.id,
+      range: {
+        versionId: claim.version.id,
+        snapshotId: claim.version.snapshotId,
+        blockId: claimBlock.id,
+        start: 0,
+        end: claimBlock.text.length
+      }
+    };
+    const assessment = {
+      claim: target,
+      evidence: input,
+      evidenceRange,
+      marker: 1,
+      judgment: 'supports' as const,
+      note: 'My judgment'
+    };
+    const before = context.db.orm.select().from(s.page_citation_assessments).all();
+
+    assert.strictEqual(
+      (
+        await rpc.call('pages.assessments', {
+          versionId: claim.version.id,
+          marker: 1,
+          limit: 10
+        })
+      ).items.length,
+      0
     );
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rpc = yield* RpcTest.makeClient(PagesRpc);
-            const block = paragraph('Exact evidence');
-            const evidence = yield* rpc['pages.create']({
-              createKey: crypto.randomUUID(),
-              title: 'Evidence',
-              document: { blocks: [block], meta },
-              inputs: [],
-              citations: []
-            });
-
-            assert.ok(evidence.version);
-            const input = { kind: 'page' as const, versionId: evidence.version.id };
-            const evidenceRange = { blockId: block.id, start: 0, end: block.text.length };
-            const claimBlock = paragraph('Claim [1]');
-            const citation = {
-              marker: 1,
-              input,
-              anchor: { type: 'authored' as const },
-              target: evidenceRange,
-              quote: 'Exact evidence'
-            };
-            const claim = yield* rpc['pages.create']({
-              createKey: crypto.randomUUID(),
-              title: 'Claim',
-              document: { blocks: [claimBlock], meta },
-              inputs: [input],
-              citations: [citation]
-            });
-
-            assert.ok(claim.version);
-            const target = {
-              pageId: claim.id,
-              range: {
-                versionId: claim.version.id,
-                snapshotId: claim.version.snapshotId,
-                blockId: claimBlock.id,
-                start: 0,
-                end: claimBlock.text.length
-              }
-            };
-            const assessment = {
-              claim: target,
-              evidence: input,
-              evidenceRange,
-              marker: 1,
-              judgment: 'supports' as const,
-              note: 'My judgment'
-            };
-            const before = context.db.orm.select().from(s.page_citation_assessments).all();
-
-            assert.strictEqual(
-              (yield* rpc['pages.assessments']({
-                versionId: claim.version.id,
-                marker: 1,
-                limit: 10
-              })).items.length,
-              0
-            );
-
-            for (const invalid of [
-              { ...assessment, evidenceRange: { ...evidenceRange, end: 5 } },
-              { ...assessment, claim: { ...target, pageId: evidence.id } },
-              { ...assessment, marker: 2 }
-            ]) {
-              assert.ok(
-                (yield* Effect.flip(rpc['pages.assessCitation'](invalid))).kind === 'invalid_input'
-              );
-              expect(context.db.orm.select().from(s.page_citation_assessments).all()).toStrictEqual(
-                before
-              );
-            }
-
-            context.db.exec(
-              "CREATE TRIGGER reject_assessment_insert AFTER INSERT ON page_citation_assessments BEGIN SELECT RAISE(ABORT,'injected failure'); END"
-            );
-            yield* Effect.flip(rpc['pages.assessCitation'](assessment));
-            expect(context.db.orm.select().from(s.page_citation_assessments).all()).toStrictEqual(
-              before
-            );
-            assert.strictEqual(
-              (yield* rpc['pages.assessments']({ versionId: claim.version.id, limit: 10 })).items
-                .length,
-              0
-            );
-            context.db.exec('DROP TRIGGER reject_assessment_insert');
-            const recorded = yield* rpc['pages.assessCitation'](assessment);
-
-            assert.ok(recorded.assessment.independentVerification === false);
-            assert.ok(recorded.assessment.suppliedBy === 'user');
-            assert.ok(
-              (yield* rpc['pages.assessments']({ versionId: claim.version.id, limit: 10 })).items[0]
-                .state === 'assessed'
-            );
-            const changed = yield* rpc['pages.save']({
-              pageId: claim.id,
-              expectedVersionId: claim.version.id,
-              key: 'claim-edit',
-              document: { blocks: [correctBlockText(claimBlock, 'Changed claim [1]')], meta }
-            });
-            const stale = (yield* rpc['pages.assessments']({
-              versionId: claim.version.id,
-              marker: 1,
-              limit: 10
-            })).items[0];
-
-            assert.ok(stale.state === 'stale');
-            expect(stale.assessment.claim).toStrictEqual(target);
-            assert.strictEqual(
-              (yield* rpc['pages.assessments']({
-                versionId: changed.submittedVersionId,
-                limit: 10
-              })).items.length,
-              0
-            );
-            const copied = yield* rpc['pages.version']({ id: changed.submittedVersionId });
-
-            expect(copied.citations).toStrictEqual([citation]);
-            expect(copied.inputs).toStrictEqual([input]);
-            const restored = yield* rpc['pages.restore']({
-              pageId: claim.id,
-              expectedVersionId: changed.submittedVersionId,
-              restoreVersionId: claim.version.id,
-              key: 'claim-restore'
-            });
-
-            assert.strictEqual(
-              (yield* rpc['pages.assessments']({
-                versionId: restored.submittedVersionId,
-                limit: 10
-              })).items.length,
-              0
-            );
-            const edited = yield* rpc['pages.save']({
-              pageId: evidence.id,
-              expectedVersionId: evidence.version.id,
-              key: 'evidence-edit',
-              document: { blocks: [correctBlockText(block, 'Revised evidence')], meta }
-            });
-
-            assert.strictEqual(
-              (yield* rpc['pages.page']({ id: evidence.id })).headVersionId,
-              edited.submittedVersionId
-            );
-            assert.ok(
-              (yield* rpc['pages.assessments']({ versionId: claim.version.id, limit: 10 })).items[0]
-                .state === 'stale'
-            );
-            assert.ok(
-              (yield* rpc['pages.version']({ id: input.versionId })).document.blocks[0].text ===
-                'Exact evidence'
-            );
-            const rows = context.db.orm.select().from(s.page_citation_assessments).all();
-
-            assert.throws(() => context.db.orm.delete(s.page_citation_assessments).run());
-            assert.throws(() =>
-              context.db.orm.update(s.page_citation_assessments).set({ payload: '{}' }).run()
-            );
-            const row = rows[0];
-            const payload = JSON.parse(row.payload);
-
-            for (const forged of [
-              { ...payload, independentVerification: true },
-              { ...payload, suppliedBy: 'agent' },
-              { ...payload, judgment: null },
-              { ...payload, note: null },
-              { ...payload, citation: { ...payload.citation, anchor: { type: 'page', page: 1 } } },
-              {
-                ...payload,
-                citation: { ...payload.citation, target: { ...payload.citation.target, start: 1 } }
-              }
-            ])
-              assert.throws(() =>
-                context.db.orm
-                  .insert(s.page_citation_assessments)
-                  .values({
-                    version_id: row.version_id,
-                    marker: row.marker,
-                    payload: JSON.stringify(forged)
-                  })
-                  .run()
-              );
-
-            expect(context.db.orm.select().from(s.page_citation_assessments).all()).toStrictEqual(
-              rows
-            );
-            expect((yield* rpc['pages.version']({ id: claim.version.id })).inputs).toStrictEqual([
-              input
-            ]);
-            const retirement = yield* rpc['pages.previewDeletion']({ id: claim.id });
-
-            yield* rpc['pages.delete']({ pageId: claim.id, token: retirement.token });
-            assert.strictEqual(
-              context.db.orm.select().from(s.page_citation_assessments).all().length,
-              0
-            );
-            expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-          }).pipe(Effect.provide(handlers))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
+    for (const invalid of [
+      { ...assessment, evidenceRange: { ...evidenceRange, end: 5 } },
+      { ...assessment, claim: { ...target, pageId: evidence.id } },
+      { ...assessment, marker: 2 }
+    ]) {
+      await expect(rpc.call('pages.assessCitation', invalid)).rejects.toMatchObject({
+        kind: 'invalid_input'
+      });
+      expect(context.db.orm.select().from(s.page_citation_assessments).all()).toStrictEqual(before);
     }
+
+    context.db.exec(
+      "CREATE TRIGGER reject_assessment_insert AFTER INSERT ON page_citation_assessments BEGIN SELECT RAISE(ABORT,'injected failure'); END"
+    );
+    await expect(rpc.call('pages.assessCitation', assessment)).rejects.toBeDefined();
+    expect(context.db.orm.select().from(s.page_citation_assessments).all()).toStrictEqual(before);
+    assert.strictEqual(
+      (await rpc.call('pages.assessments', { versionId: claim.version.id, limit: 10 })).items
+        .length,
+      0
+    );
+    context.db.exec('DROP TRIGGER reject_assessment_insert');
+    const recorded = await rpc.call('pages.assessCitation', assessment);
+
+    assert.ok(recorded.assessment.independentVerification === false);
+    assert.ok(recorded.assessment.suppliedBy === 'user');
+    assert.ok(
+      (await rpc.call('pages.assessments', { versionId: claim.version.id, limit: 10 })).items[0]
+        .state === 'assessed'
+    );
+    const changed = await rpc.call('pages.save', {
+      pageId: claim.id,
+      expectedVersionId: claim.version.id,
+      key: 'claim-edit',
+      document: { blocks: [correctBlockText(claimBlock, 'Changed claim [1]')], meta }
+    });
+    const stale = (
+      await rpc.call('pages.assessments', {
+        versionId: claim.version.id,
+        marker: 1,
+        limit: 10
+      })
+    ).items[0];
+
+    assert.ok(stale.state === 'stale');
+    expect(stale.assessment.claim).toStrictEqual(target);
+    assert.strictEqual(
+      (
+        await rpc.call('pages.assessments', {
+          versionId: changed.submittedVersionId,
+          limit: 10
+        })
+      ).items.length,
+      0
+    );
+    const copied = await rpc.call('pages.version', { id: changed.submittedVersionId });
+
+    expect(copied.citations).toStrictEqual([citation]);
+    expect(copied.inputs).toStrictEqual([input]);
+    const restored = await rpc.call('pages.restore', {
+      pageId: claim.id,
+      expectedVersionId: changed.submittedVersionId,
+      restoreVersionId: claim.version.id,
+      key: 'claim-restore'
+    });
+
+    assert.strictEqual(
+      (
+        await rpc.call('pages.assessments', {
+          versionId: restored.submittedVersionId,
+          limit: 10
+        })
+      ).items.length,
+      0
+    );
+    const edited = await rpc.call('pages.save', {
+      pageId: evidence.id,
+      expectedVersionId: evidence.version.id,
+      key: 'evidence-edit',
+      document: { blocks: [correctBlockText(block, 'Revised evidence')], meta }
+    });
+
+    assert.strictEqual(
+      (await rpc.call('pages.page', { id: evidence.id })).headVersionId,
+      edited.submittedVersionId
+    );
+    assert.ok(
+      (await rpc.call('pages.assessments', { versionId: claim.version.id, limit: 10 })).items[0]
+        .state === 'stale'
+    );
+    assert.ok(
+      (await rpc.call('pages.version', { id: input.versionId })).document.blocks[0].text ===
+        'Exact evidence'
+    );
+    const rows = context.db.orm.select().from(s.page_citation_assessments).all();
+
+    assert.throws(() => context.db.orm.delete(s.page_citation_assessments).run());
+    assert.throws(() =>
+      context.db.orm.update(s.page_citation_assessments).set({ payload: '{}' }).run()
+    );
+    const row = rows[0];
+    const payload = JSON.parse(row.payload);
+
+    for (const forged of [
+      { ...payload, independentVerification: true },
+      { ...payload, suppliedBy: 'agent' },
+      { ...payload, judgment: null },
+      { ...payload, note: null },
+      { ...payload, citation: { ...payload.citation, anchor: { type: 'page', page: 1 } } },
+      {
+        ...payload,
+        citation: { ...payload.citation, target: { ...payload.citation.target, start: 1 } }
+      }
+    ])
+      assert.throws(() =>
+        context.db.orm
+          .insert(s.page_citation_assessments)
+          .values({
+            version_id: row.version_id,
+            marker: row.marker,
+            payload: JSON.stringify(forged)
+          })
+          .run()
+      );
+
+    expect(context.db.orm.select().from(s.page_citation_assessments).all()).toStrictEqual(rows);
+    expect((await rpc.call('pages.version', { id: claim.version.id })).inputs).toStrictEqual([
+      input
+    ]);
+    const retirement = await rpc.call('pages.previewDeletion', { id: claim.id });
+
+    await rpc.call('pages.delete', { pageId: claim.id, token: retirement.token });
+    assert.strictEqual(context.db.orm.select().from(s.page_citation_assessments).all().length, 0);
+    expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
   }
 );
