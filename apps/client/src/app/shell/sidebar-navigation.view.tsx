@@ -20,6 +20,7 @@ const sections = [
 export function SidebarNavigation({
   section,
   settings,
+  overview = false,
   project,
   workspaceProject,
   onNavigate,
@@ -30,6 +31,7 @@ export function SidebarNavigation({
   compact?: boolean;
   section: Section;
   settings: boolean;
+  overview?: boolean;
   project: string | null;
   workspaceProject?: ProjectId;
   onNavigate: () => void;
@@ -52,7 +54,9 @@ export function SidebarNavigation({
               <Link
                 to={to}
                 search={project ? { project } : {}}
-                aria-current={!settings && section === currentSection ? 'page' : undefined}
+                aria-current={
+                  !settings && !overview && section === currentSection ? 'page' : undefined
+                }
                 onClick={onNavigate}
               />
             }

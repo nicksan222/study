@@ -24,15 +24,17 @@ type Input = typeof dueCardsInputSchema.Type & {
   newCardsPerDay: number;
 };
 
+type Eligibility = Pick<Input, 'projectId' | 'before' | 'newCardsPerDay'>;
+
 export function makeDueCards(resources: StoreResources) {
   const { db, clock } = resources;
-  const dueCards = (input: Input) => {
-    const scope = projectMaterialScope(db, input.projectId);
+  // Unscheduled cards use a stable zero due value for pagination.
+  const due = sql<bigint>`coalesce(${s.material_card_schedules.due}, 0)`.mapWith(
+    s.material_card_schedules.due
+  );
 
-    // Unscheduled cards use a stable zero due value for pagination.
-    const due = sql<bigint>`coalesce(${s.material_card_schedules.due}, 0)`.mapWith(
-      s.material_card_schedules.due
-    );
+  const eligible = (input: Eligibility) => {
+    const scope = projectMaterialScope(db, input.projectId);
     const midnight = new Date(clock.currentTimeMillisUnsafe());
 
     midnight.setHours(0, 0, 0, 0);
@@ -43,7 +45,30 @@ export function makeDueCards(resources: StoreResources) {
       sql`SELECT count(*) AS n FROM (SELECT min(reviewed_at) AS first FROM material_card_reviews GROUP BY card_id) WHERE first >= ${since}`
     );
     const allowance = Math.max(0, input.newCardsPerDay - Number(count?.n ?? 0));
-    const rows = db.orm
+    const before = input.before ?? now(clock);
+
+    return [
+      scope,
+      eq(s.material_versions.status, 'published'),
+      isNull(s.materials.archived_at),
+      sql`${s.material_versions.number} = (SELECT max(latest.number) FROM material_versions latest WHERE latest.material_id = ${s.material_versions.material_id} AND latest.status = 'published')`,
+      lte(due, before),
+      sql`(${s.material_card_schedules.reps} > 0 OR ${s.material_flashcard_entries.card_id} IN (
+          SELECT e.card_id FROM material_flashcard_entries e
+          JOIN material_versions v ON v.id = e.version_id
+          JOIN materials m ON m.id = v.material_id
+          LEFT JOIN material_card_schedules cs ON cs.card_id = e.card_id
+          WHERE v.status = 'published' AND m.archived_at IS NULL
+            AND v.number = (SELECT max(latest.number) FROM material_versions latest WHERE latest.material_id = v.material_id AND latest.status = 'published')
+            AND coalesce(cs.reps, 0) = 0
+            AND coalesce(cs.due, 0) <= ${before}
+          ORDER BY coalesce(cs.due, 0), e.card_id LIMIT ${allowance}
+        ))`
+    ];
+  };
+
+  const eligibleCards = (input: Eligibility & Pick<Input, 'cursor'>) =>
+    db.orm
       .select({
         snapshot: s.material_flashcard_entries,
         schedule: s.material_card_schedules,
@@ -61,22 +86,7 @@ export function makeDueCards(resources: StoreResources) {
       )
       .where(
         and(
-          scope,
-          eq(s.material_versions.status, 'published'),
-          isNull(s.materials.archived_at),
-          sql`${s.material_versions.number} = (SELECT max(latest.number) FROM material_versions latest WHERE latest.material_id = ${s.material_versions.material_id} AND latest.status = 'published')`,
-          lte(due, input.before ?? now(clock)),
-          sql`(${s.material_card_schedules.reps} > 0 OR ${s.material_flashcard_entries.card_id} IN (
-          SELECT e.card_id FROM material_flashcard_entries e
-          JOIN material_versions v ON v.id = e.version_id
-          JOIN materials m ON m.id = v.material_id
-          LEFT JOIN material_card_schedules cs ON cs.card_id = e.card_id
-          WHERE v.status = 'published' AND m.archived_at IS NULL
-            AND v.number = (SELECT max(latest.number) FROM material_versions latest WHERE latest.material_id = v.material_id AND latest.status = 'published')
-            AND coalesce(cs.reps, 0) = 0
-            AND coalesce(cs.due, 0) <= ${input.before ?? now(clock)}
-          ORDER BY coalesce(cs.due, 0), e.card_id LIMIT ${allowance}
-        ))`,
+          ...eligible(input),
           input.cursor
             ? or(
                 gt(due, input.cursor.due),
@@ -87,7 +97,10 @@ export function makeDueCards(resources: StoreResources) {
               )
             : undefined
         )
-      )
+      );
+
+  const dueCards = (input: Input) => {
+    const rows = eligibleCards(input)
       .orderBy(asc(due), asc(s.material_flashcard_entries.card_id))
       .limit(input.limit + 1)
       .all();
@@ -105,7 +118,15 @@ export function makeDueCards(resources: StoreResources) {
     };
   };
 
+  const dueCount = (input: Eligibility) =>
+    Number(
+      db.orm.get<{
+        n: number;
+      }>(sql`SELECT count(*) AS n FROM (${eligibleCards(input)})`)?.n ?? 0
+    );
+
   return {
-    dueCards
+    dueCards,
+    dueCount
   };
 }

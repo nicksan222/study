@@ -17,6 +17,9 @@ const panelWidth = Math.min(...handheldWidths);
 /** Dialog boards specify a dialog over a desktop window rather than the window itself. */
 const dialogWidths = new Set([760, 900]);
 
+/** The desktop window a dialog board's dialog opens over. */
+const desktopWindow = { width: 1440, height: 900 };
+
 function locatorBoard(area: string, width: number): boolean {
   return componentAreas.has(area) || dialogWidths.has(width);
 }
@@ -82,6 +85,8 @@ export function boardScreenshots(
 
     if (locatorBoard(area, width)) {
       if (viewport) throw new Error(`Component or dialog board ${board} needs a locator target`);
+
+      if (dialogWidths.has(width) && !touch) await page.setViewportSize(desktopWindow);
     } else if (width < panelWidth) await panel(board, height, viewport);
     else await screen(board, width, height, viewport);
 

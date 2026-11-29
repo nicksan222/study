@@ -23,7 +23,10 @@ import {
   HeartIcon,
   BrainIcon,
   SparklesIcon,
-  CompassIcon
+  CompassIcon,
+  LibraryIcon,
+  WritingIcon,
+  MicrophoneIcon
 } from '@study/icons';
 import type { IconComponent } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
@@ -52,7 +55,10 @@ export const subjectSymbols = {
   heart: { Icon: HeartIcon, label: 'SubjectSymbolHeart' },
   brain: { Icon: BrainIcon, label: 'SubjectSymbolBrain' },
   sparkles: { Icon: SparklesIcon, label: 'SubjectSymbolSparkles' },
-  compass: { Icon: CompassIcon, label: 'SubjectSymbolCompass' }
+  compass: { Icon: CompassIcon, label: 'SubjectSymbolCompass' },
+  library: { Icon: LibraryIcon, label: 'SubjectSymbolLibrary' },
+  pen: { Icon: WritingIcon, label: 'SubjectSymbolPen' },
+  microphone: { Icon: MicrophoneIcon, label: 'SubjectSymbolMicrophone' }
 } as const satisfies Record<
   (typeof projectSymbols)[number],
   { Icon: IconComponent; label: StaticMessageKey }

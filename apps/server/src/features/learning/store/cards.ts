@@ -7,7 +7,9 @@ import {
   dueCardsInputSchema,
   reviewCardInputSchema,
   reviewSettingsSchema,
-  reviewedCardSchema
+  reviewedCardSchema,
+  studySummaryInputSchema,
+  studySummarySchema
 } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
@@ -18,6 +20,7 @@ import { Schema } from 'effect';
 import { makeCards } from '#server/features/learning/store/card-operations';
 import { makeDueCards } from '#server/features/learning/store/due-cards';
 import { makeReviewMaterialCard } from '#server/features/learning/store/review-material-card';
+import { makeStudySummary } from '#server/features/learning/store/study-summary';
 
 import { optional } from './attempts.ts';
 
@@ -26,6 +29,7 @@ export function makeCardStore(resources: StoreResources) {
   const { cardSnapshot } = makeCards(resources);
   const { dueCards } = makeDueCards(resources);
   const { reviewMaterialCard } = makeReviewMaterialCard(resources);
+  const { studySummary } = makeStudySummary(resources);
   const card = (input: typeof cardInputSchema.Type) => ({
     snapshot: cardSnapshot(input.versionId, input.cardId),
     schedule:
@@ -58,6 +62,15 @@ export function makeCardStore(resources: StoreResources) {
         }),
         output: Schema.Array(dueCardSchema),
         run: (input) => dueCards(input).items
+      }),
+      studySummary: storeQuery({
+        role: 'required',
+        input: Schema.Struct({
+          ...studySummaryInputSchema.fields,
+          ...reviewSettingsSchema.fields
+        }),
+        output: studySummarySchema,
+        run: studySummary
       })
     },
     mutations: {

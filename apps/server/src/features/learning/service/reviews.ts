@@ -3,7 +3,8 @@
 import type {
   dueCardsInputSchema,
   reviewCardInputSchema,
-  reviewHistoryInputSchema
+  reviewHistoryInputSchema,
+  studySummaryInputSchema
 } from '@study/contracts';
 import { transaction, useStore } from '@study/server';
 import { Effect } from 'effect';
@@ -37,6 +38,11 @@ export function* learningReviewOperations() {
           : [];
 
       return { items, nextCursor: more.length && cursor ? cursor : null };
+    }),
+    studySummary: Effect.fnUntraced(function* (input: typeof studySummaryInputSchema.Type) {
+      const policy = yield* settings.reviewSettings();
+
+      return yield* cards.studySummary({ ...input, ...policy });
     }),
     reviewHistory: Effect.fnUntraced(function* (input: typeof reviewHistoryInputSchema.Type) {
       const items = yield* reviews.reviews(input);

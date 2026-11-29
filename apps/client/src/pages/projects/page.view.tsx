@@ -1,7 +1,15 @@
 import type { ProjectId } from '@study/contracts';
 
-import { SubjectPage } from '#client/features/collections/index.ts';
+import { SubjectPage, SubjectsEmpty } from '#client/features/collections/index.ts';
 
-export function PageView({ project }: { project?: ProjectId }) {
-  return project ? <SubjectPage key={String(project)} project={project} /> : null;
+export function PageView({
+  project,
+  noSubjects = false
+}: {
+  project?: ProjectId;
+  noSubjects?: boolean;
+}) {
+  if (project) return <SubjectPage key={String(project)} project={project} />;
+
+  return noSubjects ? <SubjectsEmpty /> : null;
 }

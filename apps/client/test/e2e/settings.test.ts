@@ -2765,7 +2765,7 @@ test.browser.stable(
     const { dialog, icon, saveIcon } = await openProjectIconSettings({ expect }, page);
 
     await icon.getByRole('button', { name: copy.SubjectIconSymbols, exact: true }).click();
-    const symbolSearch = icon.getByRole('textbox', { name: copy.SubjectIconSearch, exact: true });
+    const symbolSearch = icon.getByRole('searchbox', { name: copy.SubjectIconSearch, exact: true });
 
     await symbolSearch.fill('no-symbol-928');
     await expect(icon.getByText(copy.SearchNoResults, { exact: true })).toBeVisible();

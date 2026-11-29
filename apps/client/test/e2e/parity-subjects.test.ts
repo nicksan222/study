@@ -86,15 +86,39 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
         ]
       }
     ]
-  ] as const)
-    await rpc.runPromise(rpc.client['materials.create']({ projectId: project.id, title, content }));
+  ] as const) {
+    const material = await rpc.runPromise(
+      rpc.client['materials.create']({ projectId: project.id, title, content })
+    );
+
+    if (content.kind === 'quiz') {
+      const attempt = await rpc.runPromise(
+        rpc.client['learning.startQuiz']({ versionId: material.version.id })
+      );
+      const [question] = attempt.questions;
+
+      if (question?.kind === 'true_false')
+        await rpc.runPromise(
+          rpc.client['learning.answerQuestion']({
+            attemptId: attempt.id,
+            questionId: question.id,
+            answer: {
+              type: 'choice',
+              choiceIds: question.choices.filter((c) => c.text === 'true').map((c) => c.id)
+            }
+          })
+        );
+
+      await rpc.runPromise(rpc.client['learning.finishQuiz']({ attemptId: attempt.id }));
+    }
+  }
 
   return project;
 }
 
 test.browser.stable('Parity subjects none yet', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/projects');
-  const heading = page.getByRole('heading', { name: copy.Projects });
+  const heading = page.getByRole('heading', { name: copy.SubjectsEmptyTitle });
 
   await expectScreenshot('SubjectsEmpty', {
     target: 'viewport',
@@ -139,6 +163,14 @@ test.browser.stable('Parity subject overview', async ({ page, rpc, expect, expec
     target: 'viewport',
     ready: () => expect(main.getByRole('link', { name: /Cellular respiration/ })).toBeVisible()
   });
+
+  await main.getByRole('button', { name: copy.SubjectDetails }).click();
+  const details = page.getByRole('dialog', { name: copy.SubjectDetails });
+
+  await expectScreenshot('SubjectOverviewDetailsMobile', {
+    target: 'viewport',
+    ready: () => expect(details.getByRole('link', { name: /Glycolysis/ })).toBeVisible()
+  });
 });
 
 test.browser.stable(
@@ -154,11 +186,11 @@ test.browser.stable(
 
     await create.getByRole('textbox', { name: copy.ProjectName }).fill('Organic chemistry');
     await expectScreenshot('DialogNewSubject', {
-      target: 'viewport',
+      target: create,
       ready: () => expect(create).toBeVisible()
     });
     await expectScreenshot('DialogNewSubject', {
-      target: 'viewport',
+      target: create,
       theme: 'light',
       ready: () => expect(create).toBeVisible()
     });
@@ -185,7 +217,12 @@ test.browser.stable(
     await icon.getByRole('radio', { name: copy.SubjectSymbolDna }).click();
 
     await expectScreenshot('DialogSubjectIcon', {
-      target: 'viewport',
+      target: icon,
+      ready: () => expect(icon).toBeVisible()
+    });
+    await expectScreenshot('DialogSubjectIcon', {
+      target: icon,
+      theme: 'light',
       ready: () => expect(icon).toBeVisible()
     });
     await expectScreenshot('DialogSubjectIconPhone', {
@@ -210,12 +247,75 @@ test.browser.stable(
     await remove.getByRole('textbox').fill('Biolog');
 
     await expectScreenshot('DialogDeleteSubject', {
-      target: 'viewport',
+      target: remove,
+      ready: () => expect(hint).toBeVisible()
+    });
+    await expectScreenshot('DialogDeleteSubject', {
+      target: remove,
+      theme: 'light',
       ready: () => expect(hint).toBeVisible()
     });
     await expectScreenshot('DialogDeleteSubjectPhone', {
       target: 'viewport',
       ready: () => expect(hint).toBeVisible()
+    });
+  }
+);
+
+test.browser.stable(
+  'Parity subject loading',
+  async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
+    const project = await seedBiology({ rpc });
+
+    liveReads.withhold('projects.project');
+    await page.goto(`/projects?project=${project.id}`);
+    const opening = page.getByText(copy.SubjectOpening.replace('{name}', 'Biology'));
+
+    await expectScreenshot('SubjectLoading', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('SubjectLoading', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('SubjectLoadingTablet', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('SubjectLoadingPhone', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+  }
+);
+
+test.browser.stable(
+  'Parity subject error',
+  async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
+    const project = await seedBiology({ rpc });
+
+    liveReads.redirect('projects.project', { id: '9007199254740000' });
+    await page.goto(`/projects?project=${project.id}`);
+    const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });
+
+    await expectScreenshot('SubjectError', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('SubjectError', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('SubjectErrorTablet', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('SubjectErrorPhone', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
     });
   }
 );

@@ -36,5 +36,6 @@ export const LearningRpcLive = defineRpc(LearningRpc, { learning: Learning }, ({
   'learning.dueCards': learning.dueCards,
   'learning.attempts': learning.attempts,
   'learning.materialProgress': learning.materialProgress,
-  'learning.reviewHistory': learning.reviewHistory
+  'learning.reviewHistory': learning.reviewHistory,
+  'learning.studySummary': learning.studySummary
 }));

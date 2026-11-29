@@ -12,17 +12,6 @@ function Name(props: ComponentProps<'span'>) {
   return <span {...props} className="min-w-0 flex-1 break-words text-base font-semibold" />;
 }
 
-function Modes({ label, ...props }: ComponentProps<'div'> & { label: string }) {
-  return (
-    <div
-      {...props}
-      role="group"
-      aria-label={label}
-      className="flex flex-wrap gap-0.5 rounded-lg bg-muted p-0.5"
-    />
-  );
-}
-
 function Field(props: ComponentProps<'div'>) {
   return <div {...props} className="space-y-2" />;
 }
@@ -43,4 +32,4 @@ function Help(props: ComponentProps<'p'>) {
   return <p {...props} className="text-xs text-muted-foreground" />;
 }
 
-export const IdentityEditor = { Form, Preview, Name, Modes, Field, Choices, Color, Empty, Help };
+export const IdentityEditor = { Form, Preview, Name, Field, Choices, Color, Empty, Help };

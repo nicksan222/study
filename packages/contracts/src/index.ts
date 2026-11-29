@@ -180,7 +180,9 @@ export {
   reviewHistoryInputSchema,
   reviewHistoryItemSchema,
   startPracticeInputSchema,
-  startQuizInputSchema
+  startQuizInputSchema,
+  studySummaryInputSchema,
+  studySummarySchema
 } from './learning/rpc.ts';
 export {
   cardReviewSchema,
@@ -669,6 +671,7 @@ export {
 } from './sources/document.ts';
 export {
   correctBlockInputSchema,
+  countSourcesInputSchema,
   currentExtractionInputSchema,
   exactExtractionInputSchema,
   exactExtractionSchema,

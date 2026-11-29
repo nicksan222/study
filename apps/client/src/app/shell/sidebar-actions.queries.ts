@@ -3,6 +3,7 @@ import { rpc } from '@study/contracts/react';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { useNewSubjectDialog } from '#client/features/collections/index.ts';
 import type { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
 
 export function useSidebarActions(
@@ -12,7 +13,7 @@ export function useSidebarActions(
 ) {
   const navigate = useNavigate();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [newSubjectOpen, setNewSubjectOpen] = useState(false);
+  const { open: newSubjectOpen, setOpen: setNewSubjectOpen } = useNewSubjectDialog();
   const [name, setName] = useState('');
   const [actionError, setActionError] = useState(false);
   const subjectMutation = rpc.projects.create.useMutation();

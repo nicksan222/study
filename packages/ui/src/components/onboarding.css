@@ -8,6 +8,16 @@
   overflow: hidden;
   padding: 0;
   border-radius: 0.875rem;
+  box-shadow: none;
+}
+/* The welcome stands on its own canvas instead of over the workspace it introduces. */
+.ui-onboarding-backdrop[data-slot='dialog-backdrop'] {
+  background: var(--canvas);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ui-onboarding-visual > .settings-group .study-select-trigger {
+  width: 8.75rem;
 }
 .ui-onboarding-top,
 .ui-onboarding-footer {
@@ -160,11 +170,6 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-onboarding-content {
     animation: none;
-  }
-}
-@media (max-width: 540px) {
-  .ui-onboarding-progress {
-    gap: 0.25rem;
   }
 }
 .ui-onboarding-visual:empty {

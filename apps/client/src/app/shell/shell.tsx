@@ -1,11 +1,14 @@
 import { rpc } from '@study/contracts/react';
+import { BookIcon } from '@study/icons';
 import { Shell as PageShell, Sidebar as SidebarUI } from '@study/ui';
 import { Outlet, useMatches, useSearch, useParams } from '@tanstack/react-router';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { NewSubjectContext, useNewSubjectState } from '#client/features/collections/index.ts';
 import { WrittenExamProvider } from '#client/features/practice/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { TopbarActionsScope, useTopbarActionsSlot } from '#client/lib/topbar-actions.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { DefaultContextMenu } from './default-context-menu';
@@ -116,9 +119,11 @@ function ShellHeader({
   toggleRef,
   header,
   parentTitle,
-  materials
+  materials,
+  identity
 }: {
   header?: 'workspace';
+  identity?: { icon: ReactNode; kind: string };
   materials: boolean;
   parentTitle?: string;
   notes: boolean;
@@ -144,9 +149,9 @@ function ShellHeader({
 
   if (!notes)
     return (
-      <SidebarUI.Topbar parent={parentTitle ?? t('AppName')} title={title}>
+      <ShellTopbar parent={parentTitle ?? t('AppName')} identity={identity} title={title}>
         {toggle}
-      </SidebarUI.Topbar>
+      </ShellTopbar>
     );
 
   return (
@@ -157,22 +162,70 @@ function ShellHeader({
   );
 }
 
-function usePageLayout(notes: boolean, workspace: boolean) {
+/** The visible top bar, with the slot where the open page places its own commands. */
+function ShellTopbar({
+  parent,
+  identity,
+  title,
+  children
+}: {
+  parent: string;
+  identity?: { icon: ReactNode; kind: string };
+  title: string;
+  children: ReactNode;
+}) {
+  const actionsRef = useTopbarActionsSlot();
+
+  return (
+    <SidebarUI.Topbar parent={parent} {...identity} title={title} actionsRef={actionsRef}>
+      {children}
+    </SidebarUI.Topbar>
+  );
+}
+
+function usePageLayout(notes: boolean, workspace: boolean, noSubjects: boolean) {
   const search = useSearch({ from: '__root__' });
   const params = useParams({ strict: false });
   const editingPage = params.pageId !== undefined && !search.pageVersion;
 
-  return notes || editingPage || workspace ? 'bleed' : 'padded';
+  return notes || editingPage || workspace || noSubjects ? 'bleed' : 'padded';
 }
 
-function useNavigation(pathname: string, notebook: boolean, practice: boolean) {
+function libraryRoute(path: string, project: boolean, noSubjects: boolean) {
+  if (path === '/uploads') return project;
+
+  if (path === '/projects') return !project && !noSubjects;
+
+  return ['/practice', '/flashcards'].includes(path);
+}
+
+/** Names the subject overview in the top bar and detects the workspace before its first subject. */
+function useSubjectHeading(
+  title: ReturnType<typeof useShellRoute>['metadata']['title'],
+  scope: ReturnType<typeof useContextMenuScope>,
+  requested: boolean
+) {
+  const { t } = useI18n();
+
+  if (title !== 'Projects') return { title: t(title), emptyOverview: false };
+
+  return {
+    title: scope.projectName ?? t(title),
+    identity: { icon: <BookIcon aria-hidden="true" />, kind: t('SubjectKind') },
+    emptyOverview: !requested && scope.noSubjects
+  };
+}
+
+function useNavigation(
+  pathname: string,
+  notebook: boolean,
+  practice: boolean,
+  noSubjects: boolean
+) {
   const phone = useNarrowLayout();
   const search = useSearch({ from: '__root__' });
   const path = pathname.replace(/\/$/, '');
-  const library =
-    (path === '/uploads' && Boolean(search.project)) ||
-    ['/practice', '/flashcards'].includes(path) ||
-    (path === '/projects' && !search.project);
+  const library = libraryRoute(path, Boolean(search.project), noSubjects);
   const desktop = useShellNavigation(notebook && !phone, practice && !phone);
   const drawer = usePhoneNavigation(`${path}:${search.project ?? ''}`, library);
 
@@ -187,7 +240,9 @@ function useNavigation(pathname: string, notebook: boolean, practice: boolean) {
 export function Shell() {
   return (
     <WrittenExamProvider>
-      <ShellContent />
+      <TopbarActionsScope>
+        <ShellContent />
+      </TopbarActionsScope>
     </WrittenExamProvider>
   );
 }
@@ -224,14 +279,26 @@ function ShellContent() {
   const { title, section } = metadata;
   const notes = title === 'Notes';
   const notebook = ['Notes', 'Assistant'].includes(title);
-  const layout = usePageLayout(notes, header === 'workspace' || section === 'uploads');
-  const navigation = useNavigation(pathname, notebook, section === 'practice');
-  const { drawerToggle, revealToggle } = useDrawerFocus(navigation.phone, navigation.visible);
   const context = useSidebarContext(metadata);
-  const { project, projectName, shortcutsDisabled } = useContextMenuScope(metadata.scope, context);
+  const scope = useContextMenuScope(metadata.scope, context);
+  const { project, projectName, shortcutsDisabled } = scope;
+  const heading = useSubjectHeading(title, scope, Boolean(context.requestedProject));
+  const layout = usePageLayout(
+    notes,
+    header === 'workspace' || section === 'uploads',
+    heading.emptyOverview
+  );
+  const navigation = useNavigation(
+    pathname,
+    notebook,
+    section === 'practice',
+    heading.emptyOverview
+  );
+  const { drawerToggle, revealToggle } = useDrawerFocus(navigation.phone, navigation.visible);
+  const newSubject = useNewSubjectState();
 
   return (
-    <>
+    <NewSubjectContext value={newSubject}>
       <DefaultContextMenu project={project} disabled={shortcutsDisabled}>
         <SidebarUI.Frame
           variant={notebook ? 'note-entry' : 'default'}
@@ -260,8 +327,9 @@ function ShellContent() {
               materials={section === 'uploads'}
               parentTitle={section === 'uploads' ? projectName : undefined}
               notes={notebook}
+              identity={heading.identity}
               visible={navigation.visible}
-              title={t(title)}
+              title={heading.title}
               onToggle={navigation.toggle}
               toggleRef={revealToggle}
             />
@@ -271,7 +339,7 @@ function ShellContent() {
           </SidebarUI.Main>
         </SidebarUI.Frame>
       </DefaultContextMenu>
-    </>
+    </NewSubjectContext>
   );
 }
 
@@ -290,5 +358,10 @@ function useContextMenuScope(
       Boolean(context.requestedProject) &&
       (!subjects.isSuccess || subject === undefined));
 
-  return { project: subject?.id, projectName: subject?.name, shortcutsDisabled };
+  return {
+    project: subject?.id,
+    projectName: subject?.name,
+    noSubjects: subjects.data?.items.length === 0,
+    shortcutsDisabled
+  };
 }

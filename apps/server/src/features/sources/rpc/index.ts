@@ -32,6 +32,7 @@ export const SourcesRpcLive = defineRpc(SourcesRpc, { sources: Sources }, ({ sou
   'sources.source': ({ id }) => sources.source(id),
   'sources.findSource': ({ id }) => sources.findSource(id),
   'sources.sources': sources.sources,
+  'sources.count': sources.count,
   'sources.sourceProcessing': ({ id }) => sources.sourceProcessingJob(id),
   'sources.addLink': sources.addLink,
   'sources.createSource': sources.createSource,

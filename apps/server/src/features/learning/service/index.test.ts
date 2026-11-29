@@ -54,6 +54,9 @@ test.server.stable(
           assert.ok(
             (yield* Effect.flip(learning.attempts({ projectId, limit: 10 }))).kind === 'not_found'
           );
+          assert.ok(
+            (yield* Effect.flip(learning.studySummary({ projectId }))).kind === 'not_found'
+          );
         }).pipe(
           Effect.provide(
             Learning.layer
@@ -356,6 +359,10 @@ test.server.stable(
 
           assert.strictEqual(done.questions[0]?.score, 0.5);
           assert.strictEqual(done.questions[1]?.score, 1);
+          const imperfect = yield* learning.studySummary({ projectId: project.id });
+
+          assert.deepStrictEqual(imperfect.retry, { materialId: material.id, title: 'Q' });
+          assert.strictEqual(imperfect.lastStudiedAt, done.finishedAt);
           assert.ok((yield* Effect.flip(learning.answerQuestion(input))).kind === 'invalid_input');
           assert.strictEqual(db.select().from(s.workflowEvents).all().length, 2);
 
@@ -431,6 +438,7 @@ test.server.stable(
           assert.strictEqual(selectedResult.status, 'completed');
           assert.strictEqual(selectedResult.scoring.questionCount, 1);
           assert.strictEqual(selectedResult.scoring.score, 1);
+          assert.strictEqual((yield* learning.studySummary({ projectId: project.id })).retry, null);
           assert.deepStrictEqual(yield* learning.attempt(selected.id), selectedResult);
           const disposable = yield* learning.startQuiz({ versionId: version.id });
 
@@ -570,6 +578,11 @@ test.server.stable(
           const page = yield* learning.dueCards({ projectId: project.id, limit: 10 });
 
           assert.strictEqual(page.items.length, 1);
+          assert.deepStrictEqual(yield* learning.studySummary({ projectId: project.id }), {
+            dueToday: 1,
+            lastStudiedAt: null,
+            retry: null
+          });
           const settings = yield* Settings;
 
           yield* settings.saveReviewSettings({ newCardsPerDay: 2 });
@@ -601,6 +614,11 @@ test.server.stable(
             (yield* learning.materialProgress({ materialIds: [material.id] }))[0]?.dueCards,
             1
           );
+
+          const studied = yield* learning.studySummary({ projectId: project.id });
+
+          assert.strictEqual(studied.dueToday, 0);
+          assert.ok(studied.lastStudiedAt !== null);
         }).pipe(
           Effect.provide(
             Learning.layer

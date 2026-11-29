@@ -68,6 +68,7 @@ export function SidebarView(model: SidebarViewModel) {
         compact={model.compactNavigation && !model.collapsed}
         section={model.section}
         settings={model.metadata.title === 'Settings'}
+        overview={model.metadata.title === 'Projects'}
         project={model.requestedProject}
         workspaceProject={model.project}
         onNavigate={model.clearSearch}
@@ -182,7 +183,9 @@ function SidebarNotes({
         <LoadMoreButton variant="ghost-muted" onClick={loadMoreNotes} label={t('LibraryMore')} />
       )}
       {noteState === 'ready' && !invalidSubject && notes.length === 0 && (
-        <SidebarUI.Message>{t('DashboardNoNotes')}</SidebarUI.Message>
+        <SidebarUI.Message>
+          {t(subjects.length === 0 ? 'SidebarNoSubjects' : 'DashboardNoNotes')}
+        </SidebarUI.Message>
       )}
     </SidebarUI.Items>
   );
@@ -267,7 +270,8 @@ function SidebarSubjectPicker(model: SidebarModel) {
       open={pickerOpen}
       onOpenChange={pickerOpenChange(setPickerOpen, reloadSubjects)}
       collapsed={collapsed}
-      label={t(materials && !requestedProject ? 'UploadedMaterialsAll' : 'ChooseProject')}
+      label={t(subjectPickerLabel(materials, requestedProject, subjectState, subjects.length))}
+      name={materials && !requestedProject ? undefined : t('ChooseProject')}
       switchLabel={t('SwitchSubject')}
       fallbackIcon={<ProjectIcon aria-hidden="true" />}
       searchLabel={t('FindSubject')}
@@ -640,6 +644,17 @@ function SidebarProjectStatus({
       ) : null}
     </>
   );
+}
+
+function subjectPickerLabel(
+  materials: boolean,
+  requestedProject: string | null,
+  state: SidebarModel['subjectState'],
+  count: number
+) {
+  if (materials && !requestedProject) return 'UploadedMaterialsAll';
+
+  return state === 'ready' && count === 0 ? 'NoSubjectYet' : 'ChooseProject';
 }
 
 function projectPickerEmpty(
