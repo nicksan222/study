@@ -42,6 +42,53 @@ function PageTab({ target }: { target: Extract<WorkbenchTarget, { kind: 'page' }
   return material.data?.title ?? target.title;
 }
 
+function HistoryBoard({
+  id,
+  model,
+  active,
+  pages,
+  thread,
+  onOpenPage,
+  onBack
+}: {
+  id: NoteId;
+  model: ReturnType<typeof useWorkbench>;
+  active: WorkbenchTarget | undefined;
+  pages: ReturnType<typeof useLinkedPages>;
+  thread: ReturnType<typeof useThreadPage>;
+  onOpenPage: (material: { id: PageId; title: string }) => void;
+  onBack: () => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <>
+      <Button size="sm" variant="ghost-muted" onClick={onBack}>
+        {t('NoteBackToEditor')}
+      </Button>
+      <BoardFeedback listError={pages.error} reload={() => void pages.refetch()} />
+      <History
+        id={id}
+        state={thread}
+        pages={pages.data?.items}
+        onOpenPage={onOpenPage}
+        activeAuthoredPage={
+          model.visible && active?.kind === 'page' ? String(active.pageId) : undefined
+        }
+        activePage={model.visible ? model.active : undefined}
+        onOpen={(message) => model.open({ kind: 'message', message })}
+      />
+      <CursorWindowActions
+        hasPrevious={pages.pagination.hasPrevious}
+        previous={pages.pagination.previous}
+        hasMore={pages.data?.nextCursor != null}
+        more={() => pages.pagination.more(pages.data?.nextCursor)}
+        pending={pages.isFetching}
+      />
+    </>
+  );
+}
+
 /** Keeps quick note and document work side by side, with one full-screen editor on narrow displays. */
 export function NoteWorkbench({
   id,
@@ -54,7 +101,6 @@ export function NoteWorkbench({
   title: string;
   onDelete: () => void;
 }) {
-  const { t } = useI18n();
   const model = useWorkbench(id);
   const { noteWidth } = model.appearance;
   const [history, setHistory] = useState(false);
@@ -79,30 +125,15 @@ export function NoteWorkbench({
             <Desk.Board>
               <Desk.BoardBody ref={body}>
                 {history ? (
-                  <>
-                    <Button size="sm" variant="ghost-muted" onClick={() => setHistory(false)}>
-                      {t('NoteBackToEditor')}
-                    </Button>
-                    <BoardFeedback listError={pages.error} reload={() => void pages.refetch()} />
-                    <History
-                      id={id}
-                      state={thread}
-                      pages={pages.data?.items}
-                      onOpenPage={openPage}
-                      activeAuthoredPage={
-                        model.visible && active?.kind === 'page' ? String(active.pageId) : undefined
-                      }
-                      activePage={model.visible ? model.active : undefined}
-                      onOpen={(message) => model.open({ kind: 'message', message })}
-                    />
-                    <CursorWindowActions
-                      hasPrevious={pages.pagination.hasPrevious}
-                      previous={pages.pagination.previous}
-                      hasMore={pages.data?.nextCursor != null}
-                      more={() => pages.pagination.more(pages.data?.nextCursor)}
-                      pending={pages.isFetching}
-                    />
-                  </>
+                  <HistoryBoard
+                    id={id}
+                    model={model}
+                    active={active}
+                    pages={pages}
+                    thread={thread}
+                    onOpenPage={openPage}
+                    onBack={() => setHistory(false)}
+                  />
                 ) : (
                   <NotebookBody id={id} title={title} />
                 )}

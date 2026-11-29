@@ -83,6 +83,18 @@ export function NotePendingWork({ id }: { id: NoteId }) {
   );
 }
 
+function WorkIcon({ running, label }: { running: boolean; label: string }) {
+  return (
+    <WorkspaceWork.ItemIcon>
+      {running ? (
+        <Spinner size="xs" label={label} aria-hidden="true" />
+      ) : (
+        <WorkActivityIcon aria-hidden="true" />
+      )}
+    </WorkspaceWork.ItemIcon>
+  );
+}
+
 function WorkRow({ item, refresh }: { item: NoteWorkItem; refresh: () => Promise<boolean> }) {
   const { t } = useI18n();
   const cancel = useStopNoteWork();
@@ -96,13 +108,7 @@ function WorkRow({ item, refresh }: { item: NoteWorkItem; refresh: () => Promise
   return (
     <WorkspaceWork.Row>
       <WorkspaceWork.Copy>
-        <WorkspaceWork.ItemIcon>
-          {activity === 'running' ? (
-            <Spinner size="xs" label={t(stateLabel)} aria-hidden="true" />
-          ) : (
-            <WorkActivityIcon aria-hidden="true" />
-          )}
-        </WorkspaceWork.ItemIcon>
+        <WorkIcon running={activity === 'running'} label={t(stateLabel)} />
         <strong>{t(label)}</strong>
         <IconButton
           size="icon-sm"
