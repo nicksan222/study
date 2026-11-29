@@ -129,6 +129,10 @@
   line-height: 1.375rem;
   font-weight: 500;
 }
+/* A borderless header action overhangs the title line instead of pushing the section down. */
+.settings-section-header > .settings-actions:has(> [data-variant^='ghost']:only-child) {
+  margin-block: -0.3125rem;
+}
 .settings-actions {
   display: flex;
   flex-wrap: wrap;
