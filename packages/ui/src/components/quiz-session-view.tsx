@@ -10,25 +10,32 @@ import { usePracticePresentation } from './practice-presentation';
 export function QuizSessionView({
   heading,
   label,
+  position,
   answered,
   total,
   children
 }: {
   heading?: RefObject<HTMLDivElement | null>;
   label: string;
+  position?: number;
   answered: number;
   total: number;
   children: ReactNode;
 }) {
-  const { t, reviewProgress } = usePracticePresentation();
+  const { t, reviewProgress, questionProgress } = usePracticePresentation();
+  const current = position ?? answered;
 
   return (
     <Practice.Active ref={heading} tabIndex={-1}>
-      <Practice.ProgressHeading>
-        <span>{label}</span>
-        <span>{reviewProgress(answered, total)}</span>
-      </Practice.ProgressHeading>
-      <Practice.Progress max={total} value={answered} aria-label={t('PracticeProgress')} />
+      <Practice.SessionProgress
+        label={label}
+        status={reviewProgress(answered, total)}
+        topbarLabel={position ? questionProgress(position, total) : label}
+        compactLabel={reviewProgress(current, total)}
+        value={current}
+        max={total}
+        progressLabel={t('PracticeProgress')}
+      />
       {children}
     </Practice.Active>
   );

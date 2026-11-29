@@ -72,7 +72,7 @@ async function examSession(
   await answer.press('Enter');
   await expect(log.getByText(followup, { exact: false })).toBeVisible();
   await at.exam();
-  await exam.getByRole('button', { name: copy.WrittenExamBack }).click();
+  await exam.getByRole('button', { name: copy.BackToPractice }).click();
   const leave = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
 
   await expect(leave).toBeVisible();

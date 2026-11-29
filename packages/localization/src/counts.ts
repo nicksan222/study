@@ -31,6 +31,15 @@ export const reviewProgress = (l: Locale, n: number, t: number) =>
 export const questionNumber = (l: Locale, n: number) =>
   `${l === 'english' ? 'Question' : 'Domanda'} ${n}`;
 
+export const questionProgress = (l: Locale, n: number, t: number) =>
+  `${l === 'english' ? 'Question' : 'Domanda'} ${reviewProgress(l, n, t)}`;
+
+export const cardsReviewed = (l: Locale, n: number, t: number) =>
+  `${reviewProgress(l, n, t)} ${l === 'english' ? 'reviewed' : 'ripassate'}`;
+
+export const pickAnswerHint = (l: Locale, n: number) =>
+  l === 'english' ? `Pick an answer, or press 1–${n}.` : `Scegli una risposta o premi 1–${n}.`;
+
 export type PracticeFigure = 'answered' | 'correct' | 'partly' | 'incorrect';
 
 export function practiceFigure(l: Locale, f: PracticeFigure, n: number): string {

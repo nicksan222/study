@@ -10,6 +10,9 @@ const presentation: PracticePresentation = {
   t: (key) => key,
   questionNumber: String,
   questionCount: String,
+  pickAnswerHint: String,
+  questionProgress: (a, b) => `${a}/${b}`,
+  cardsReviewed: (a, b) => `${a}/${b}`,
   reviewProgress: (a, b) => `${a}/${b}`,
   percentage: (value) => `${value * 100}%`
 };

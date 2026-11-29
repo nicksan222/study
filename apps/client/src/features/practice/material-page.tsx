@@ -6,11 +6,13 @@ import type {
   MaterialVersionDetailDto
 } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
+import { FlashcardsIcon, GraduationCapIcon } from '@study/icons';
 import { Button, ErrorState, Loading, Practice } from '@study/ui';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Schema } from 'effect';
 
 import { materialId } from '#client/features/material-library/index.ts';
+import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { MaterialActions } from './context-actions';
@@ -44,6 +46,15 @@ function MaterialPage({ kind }: { kind: Kind }) {
   return (
     <PracticeWorkspace
       title={state.data.title}
+      parentMark={owner && <SubjectIdentity name={owner.name} icon={owner.icon} />}
+      icon={
+        kind === 'quiz' ? (
+          <GraduationCapIcon aria-hidden="true" />
+        ) : (
+          <FlashcardsIcon aria-hidden="true" />
+        )
+      }
+      kind={t(kind === 'quiz' ? 'SidebarQuiz' : 'Flashcards')}
       parent={
         <Link to="/practice" search={project ? { project: String(project) } : {}}>
           {owner ? owner.name : t('Practice')}

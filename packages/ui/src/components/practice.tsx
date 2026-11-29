@@ -7,8 +7,9 @@ import {
   AwaitingGradeIcon,
   UnansweredIcon
 } from '@study/icons';
-import { useId } from 'react';
+import { createContext, useContext, useId } from 'react';
 import type { ReactNode, ComponentProps } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Button } from './button';
 import { semanticPart } from './semantic-part';
@@ -39,7 +40,63 @@ function ExamPage(props: ComponentProps<'section'>) {
   return <ExamPageSurface {...props} ref={fitExamPage} />;
 }
 
+const TopbarTarget = createContext<HTMLElement | null>(null);
+
+/** Shows session progress in the workspace topbar when one provides a slot, else above the session. */
+function SessionProgress({
+  label,
+  status,
+  topbarLabel,
+  compactLabel,
+  value,
+  max,
+  progressLabel
+}: {
+  label: string;
+  status: string;
+  topbarLabel: string;
+  compactLabel: string;
+  value: number;
+  max: number;
+  progressLabel: string;
+}) {
+  const target = useContext(TopbarTarget);
+  const bar = (
+    <progress
+      className="study-practice-progress"
+      max={max}
+      value={value}
+      aria-label={progressLabel}
+    />
+  );
+
+  if (!target)
+    return (
+      <>
+        <div className="study-practice-progress-heading">
+          <span>{label}</span>
+          <span>{status}</span>
+        </div>
+        {bar}
+      </>
+    );
+
+  return createPortal(
+    <span className="study-practice-topbar-progress">
+      <span className="study-practice-topbar-progress-label">{topbarLabel}</span>
+      <span aria-hidden="true" className="study-practice-topbar-progress-compact">
+        {compactLabel}
+      </span>
+      {bar}
+    </span>,
+    target
+  );
+}
+
 export const Practice = {
+  TopbarTarget: TopbarTarget.Provider,
+  TopbarSlot: semanticPart('span', 'study-practice-topbar-slot'),
+  SessionProgress,
   Ordering,
   MatchingRow: semanticPart('div', 'study-practice-matching-row'),
   MatchingReview: semanticPart('div', 'study-practice-matching-review'),
