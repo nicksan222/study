@@ -790,8 +790,14 @@
   top: calc((var(--workspace-topbar-height) - 1.75rem) / 2);
   left: 0.5rem;
 }
+/* Practice pages draw their own top bar; centre the reveal toggle in it. */
+.study-content[data-section='practice'] > .study-entry-navigation-toggle {
+  top: calc((var(--workspace-topbar-height) - 1.75rem) / 2);
+  left: 0.75rem;
+}
 @media (max-width: 639px) {
-  .study-shell-note-entry:has(.study-workspace-header) .study-entry-navigation-toggle {
+  .study-shell-note-entry:has(.study-workspace-header) .study-entry-navigation-toggle,
+  .study-content[data-section='practice'] > .study-entry-navigation-toggle {
     top: calc((var(--workspace-topbar-height) - 2rem) / 2);
   }
 }

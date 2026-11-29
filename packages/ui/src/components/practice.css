@@ -232,7 +232,13 @@
 .study-practice-topbar-progress-compact {
   display: none;
 }
-@media (max-width: 639px) {
+/* Without the context panel, the top bar keeps only the subject mark, title and progress. */
+@media (max-width: 959px) {
+  .ui-workspace[data-variant='practice']
+    > .study-workspace-header
+    :is(.study-workspace-parent-name, .study-workspace-kind) {
+    display: none;
+  }
   .study-practice-topbar-progress-label {
     display: none;
   }
