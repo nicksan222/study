@@ -6,18 +6,34 @@ export const captureProfile = {
   focus: 'blur-passive-notebook-entry'
 } as const;
 
-export function captureTimestampClock(): Clock.Clock {
+/** Committed timestamps read the canonical wall time, shifted earlier while a seed backdates its writes. */
+export function captureTimestampClock(): Clock.Clock & {
+  backdate: <A>(millis: number, run: () => Promise<A>) => Promise<A>;
+} {
   const live = Context.get(Context.empty(), Clock.Clock);
-  const millis = Date.parse(captureProfile.wallTime);
-  const nanos = BigInt(millis) * 1_000_000n;
+  const wall = Date.parse(captureProfile.wallTime);
+  let earlier = 0;
+  const millis = () => wall - earlier;
+  const nanos = () => BigInt(millis()) * 1_000_000n;
 
   return {
     monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(),
     monotonicTimeNanos: live.monotonicTimeNanos,
     sleep: (duration) => live.sleep(duration),
-    currentTimeMillisUnsafe: () => millis,
-    currentTimeMillis: Effect.succeed(millis),
-    currentTimeNanosUnsafe: () => nanos,
-    currentTimeNanos: Effect.succeed(nanos)
+    currentTimeMillisUnsafe: millis,
+    currentTimeMillis: Effect.sync(millis),
+    currentTimeNanosUnsafe: nanos,
+    currentTimeNanos: Effect.sync(nanos),
+    backdate: async (shift, run) => {
+      if (earlier !== 0) throw new Error('Backdated writes do not nest');
+
+      earlier = shift;
+
+      try {
+        return await run();
+      } finally {
+        earlier = 0;
+      }
+    }
   };
 }

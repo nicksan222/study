@@ -34,9 +34,21 @@ function fixture(
     if (tag === 'notes.noteSummaries')
       return {
         items: [
-          { id: 1n, generatedPageCount: 5n, running: false, activity: 'idle' },
-          { id: 2n, generatedPageCount: 0n, running: false, activity: 'idle' },
-          { id: 3n, generatedPageCount: 1n, running: true, activity: 'generating' }
+          {
+            id: 1n,
+            generatedPageCount: 5n,
+            running: false,
+            activity: 'idle',
+            excerpt: 'Opening 1'
+          },
+          {
+            id: 2n,
+            generatedPageCount: 0n,
+            running: false,
+            activity: 'idle',
+            excerpt: 'Opening 2'
+          },
+          { id: 3n, generatedPageCount: 1n, running: true, activity: 'generating', excerpt: null }
         ]
       };
 
@@ -96,7 +108,9 @@ test.unit.stable(
 
     expect(rows[0]).toHaveAttribute('aria-current', 'page');
     expect(within(rows[0]!).getByTitle('SidebarGeneratedPages')).toHaveTextContent('5');
+    expect(within(rows[0]!).queryByText('Opening 1')).not.toBeInTheDocument();
     expect(within(rows[1]!).queryByTitle('SidebarGeneratedPages')).not.toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Opening 2')).toBeVisible();
     expect(within(rows[2]!).getByText('SidebarGenerating')).toBeVisible();
 
     await act(async () => {

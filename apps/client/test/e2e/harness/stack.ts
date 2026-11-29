@@ -41,8 +41,9 @@ export async function openWebStack(
 
   await using resources = createTestResources();
   const fixture = resources.manage(await createServerFixture());
+  const timestampClock = captureTimestampClock();
   const { app, server } = await fixture.openRpc({
-    timestampClock: captureTimestampClock(),
+    timestampClock,
     modelUpdateNotices: options.modelUpdateNotices ?? false,
     ai,
     voice,
@@ -67,7 +68,9 @@ export async function openWebStack(
   const rpc = {
     client,
     runPromise: <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
-      runTestEffect(Scope.provide(effect, scope), { timeout: testPolicy.processStartupTimeout })
+      runTestEffect(Scope.provide(effect, scope), { timeout: testPolicy.processStartupTimeout }),
+    /** Commits the writes in `run` as if they happened `millis` before the capture wall time. */
+    backdate: timestampClock.backdate
   };
 
   await rpc.runPromise(

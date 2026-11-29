@@ -29,3 +29,20 @@ test.unit.stable(
     );
   }
 );
+
+test.unit.stable(
+  'backdated writes read an earlier wall time only while they run',
+  async ({ expect }) => {
+    const clock = captureTimestampClock();
+    const wall = Date.parse(captureProfile.wallTime);
+
+    expect(await clock.backdate(7_200_000, async () => clock.currentTimeMillisUnsafe())).toBe(
+      wall - 7_200_000
+    );
+    expect(clock.currentTimeMillisUnsafe()).toBe(wall);
+    await expect(clock.backdate(1, () => clock.backdate(2, async () => {}))).rejects.toThrow(
+      'nest'
+    );
+    expect(clock.currentTimeMillisUnsafe()).toBe(wall);
+  }
+);
