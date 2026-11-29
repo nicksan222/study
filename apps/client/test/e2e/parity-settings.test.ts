@@ -264,3 +264,84 @@ test.browser.stable('Parity settings subject', async ({ page, rpc, expect, expec
     });
   }
 });
+
+test.browser.stable(
+  'Parity settings loading',
+  async ({ page, liveReads, expect, expectScreenshot }) => {
+    liveReads.withhold('settings.workspacePreferences');
+    const { dialog, toggle, choose } = await openSettings(page);
+    const loading = dialog.getByRole('status').filter({ hasText: copy.LoadingSettings });
+
+    await choose(copy.WorkspaceWritingTitle);
+    await expectScreenshot('SettingsLoading', {
+      target: 'viewport',
+      ready: () => expect(loading).toBeVisible()
+    });
+    await expectScreenshot('SettingsLoading', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(loading).toBeVisible()
+    });
+
+    for (const [suffix, width] of handheld) {
+      await page.setViewportSize({ width, height: 844 });
+      await choose(copy.WorkspaceWritingTitle);
+      await expectScreenshot(`SettingsLoading${suffix}`, {
+        target: 'viewport',
+        ready: async () => {
+          await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+          await expect(loading).toBeVisible();
+        }
+      });
+    }
+  }
+);
+
+test.browser.stable(
+  'Parity settings error',
+  async ({ page, rejectWorkspacePreferenceWrites, expect, expectScreenshot }) => {
+    const { dialog, toggle, choose } = await openSettings(page);
+    const interval = dialog.getByRole('spinbutton', { name: copy.WorkspaceAutosave, exact: true });
+    const failure = dialog.getByRole('alert').filter({ hasText: copy.SettingUnsavedTitle });
+    const retry = failure.getByRole('button', { name: copy.SettingUnsavedRetry, exact: true });
+    const detail = copy.SettingUnsavedDetail.replace('{setting}', copy.WorkspaceAutosave).replace(
+      '{value}',
+      '3 seconds'
+    );
+
+    await choose(copy.WorkspaceWritingTitle);
+    const rejected = rejectWorkspacePreferenceWrites();
+
+    // Retyping the saved interval submits it again, so the board's "still 3 seconds" is literal.
+    await interval.fill('');
+    await interval.fill('3');
+    await expect(failure).toContainText(detail);
+    await expect(interval).toHaveAttribute('aria-invalid', 'true');
+    await expectScreenshot('SettingsError', {
+      target: 'viewport',
+      ready: () => expect(failure).toBeVisible()
+    });
+    await expectScreenshot('SettingsError', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(failure).toBeVisible()
+    });
+
+    for (const [suffix, width] of handheld) {
+      await page.setViewportSize({ width, height: 844 });
+      await choose(copy.WorkspaceWritingTitle);
+      await expectScreenshot(`SettingsError${suffix}`, {
+        target: 'viewport',
+        ready: async () => {
+          await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+          await expect(failure).toBeVisible();
+        }
+      });
+    }
+
+    rejected[Symbol.dispose]();
+    await retry.click();
+    await expect(failure).toHaveCount(0);
+    await expect(interval).toHaveAttribute('aria-invalid', 'false');
+  }
+);

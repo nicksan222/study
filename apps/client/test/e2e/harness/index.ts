@@ -4,6 +4,7 @@ import { placeCaretAtEnd, selectEditorText } from './editor-selection.ts';
 import { transferFile } from './file-transfer.ts';
 import { routeLiveReads } from './live-reads.ts';
 import type { ExpectScreenshot } from './screenshots.ts';
+import { rejectWorkspacePreferenceWrites } from './settings-faults.ts';
 import { test as harness } from './testing.ts';
 import type { Journey } from './testing.ts';
 
@@ -11,6 +12,8 @@ import type { Journey } from './testing.ts';
 const testE2e = harness.browser.stable.extend<{
   expectScreenshot: ExpectScreenshot;
   liveReads: Awaited<ReturnType<typeof routeLiveReads>>;
+  /** Makes the real server reject workspace preference saves until the returned owner is disposed. */
+  rejectWorkspacePreferenceWrites: () => ReturnType<typeof rejectWorkspacePreferenceWrites>;
   loseCreationResponse: Journey['loseCreationResponse'];
   setVisualViewport: Journey['setVisualViewport'];
   transferFile: typeof transferFile;
@@ -19,6 +22,8 @@ const testE2e = harness.browser.stable.extend<{
 }>({
   expectScreenshot: async ({ journey }, provide) => provide(journey.expectScreenshot),
   liveReads: async ({ page }, provide) => provide(await routeLiveReads(page)),
+  rejectWorkspacePreferenceWrites: async ({ app }, provide) =>
+    provide(() => rejectWorkspacePreferenceWrites(app)),
   loseCreationResponse: async ({ journey }, provide) => provide(journey.loseCreationResponse),
   placeCaretAtEnd: async ({ browserName: _browserName }, provide) => provide(placeCaretAtEnd),
   selectEditorText: async ({ browserName: _browserName }, provide) => provide(selectEditorText),

@@ -792,6 +792,26 @@
   min-width: 0;
   flex: 1;
 }
+.settings-status[data-titled] {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.625rem 0.75rem;
+}
+.settings-status[data-titled] > svg {
+  margin-top: 0.125rem;
+}
+.settings-status[data-titled] > span {
+  display: flex;
+  flex: 1 1 12.5rem;
+  flex-direction: column;
+}
+.settings-status-title {
+  font-weight: 600;
+}
+.settings-status-detail {
+  color: var(--contrast-muted-foreground);
+  font-size: 0.8125rem;
+}
 .settings-facts {
   display: flex;
   flex-direction: column;
@@ -986,5 +1006,88 @@
 @media (max-width: 639px) {
   .settings-dialog .settings-body {
     padding: 1rem 1rem 3rem;
+  }
+}
+
+.settings-skeleton {
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--contrast-border) 60%, transparent);
+  border-radius: 0.75rem;
+}
+.settings-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.125rem 1rem;
+}
+.settings-skeleton-row + .settings-skeleton-row {
+  border-top: 1px solid color-mix(in oklab, var(--contrast-border) 60%, transparent);
+}
+.settings-skeleton-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.settings-skeleton-bar {
+  display: block;
+  height: 0.8125rem;
+  border-radius: 0.375rem;
+  background: linear-gradient(
+    100deg,
+    var(--accent) 30%,
+    color-mix(in oklab, var(--foreground) 14%, var(--accent)) 50%,
+    var(--accent) 70%
+  );
+  background-size: 220% 100%;
+  animation: settings-skeleton-sheen 1.8s linear infinite;
+}
+.settings-skeleton-bar + .settings-skeleton-bar {
+  height: 0.625rem;
+}
+.settings-skeleton-row:nth-child(4n + 1) .settings-skeleton-bar:first-child {
+  width: 22%;
+}
+.settings-skeleton-row:nth-child(4n + 1) .settings-skeleton-bar + .settings-skeleton-bar {
+  width: 48%;
+}
+.settings-skeleton-row:nth-child(4n + 2) .settings-skeleton-bar:first-child {
+  width: 18%;
+}
+.settings-skeleton-row:nth-child(4n + 2) .settings-skeleton-bar + .settings-skeleton-bar {
+  width: 56%;
+}
+.settings-skeleton-row:nth-child(4n + 3) .settings-skeleton-bar:first-child {
+  width: 26%;
+}
+.settings-skeleton-row:nth-child(4n + 3) .settings-skeleton-bar + .settings-skeleton-bar {
+  width: 40%;
+}
+.settings-skeleton-row:nth-child(4n) .settings-skeleton-bar:first-child {
+  width: 20%;
+}
+.settings-skeleton-row:nth-child(4n) .settings-skeleton-bar + .settings-skeleton-bar {
+  width: 52%;
+}
+.settings-skeleton-bar[data-control] {
+  flex: none;
+  width: 9.375rem;
+  height: 1.875rem;
+  border-radius: 0.5rem;
+}
+.settings-skeleton-status {
+  margin-top: 2.25rem;
+}
+@keyframes settings-skeleton-sheen {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-skeleton-bar {
+    animation: none;
   }
 }

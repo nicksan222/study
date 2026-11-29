@@ -20,6 +20,13 @@
   padding: 32px;
 }
 
+.study-loading[data-layout='trailing'] {
+  display: flex;
+  justify-content: flex-end;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
 .study-loading[data-layout='sidebar'],
 .study-loading-skeleton[data-layout='sidebar'] {
   display: flex;
