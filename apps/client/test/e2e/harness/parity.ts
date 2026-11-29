@@ -14,6 +14,10 @@ const handheldWidths = new Set([390, 834]);
 /** Dialog boards specify a dialog over a desktop window rather than the window itself. */
 const dialogWidths = new Set([760]);
 
+function locatorBoard(area: string, width: number): boolean {
+  return componentAreas.has(area) || dialogWidths.has(width);
+}
+
 /** Journeys titled "Parity …" compare captures with design boards. */
 export function parityWorkflow(workflow: string): boolean {
   return workflow.startsWith('parity-');
@@ -46,7 +50,7 @@ export function boardScreenshots(
     if (!Object.hasOwn(designBoards, board)) throw new Error(`Unknown design board: ${board}`);
 
     const [area, width, height] = designBoards[board as keyof typeof designBoards];
-    const component = componentAreas.has(area) || dialogWidths.has(width);
+    const component = locatorBoard(area, width);
 
     if (component && target === 'viewport')
       throw new Error(`Component or dialog board ${board} needs a locator target`);

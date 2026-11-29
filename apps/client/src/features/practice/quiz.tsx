@@ -59,7 +59,7 @@ export function Quiz({ version, projectId }: QuizSetupProps) {
 function QuizStart({ version, projectId }: QuizSetupProps) {
   const search = useSearch({ from: '__root__' });
   const navigate = useNavigate();
-  const { t, locale, count: plural } = useI18n();
+  const { t, locale } = useI18n();
   const preferences = rpc.settings.quizSettings.useQuery({});
   const configuration = preferences.data ?? defaultQuizSettings;
   const start = useNativeAction(async () => {
@@ -72,52 +72,19 @@ function QuizStart({ version, projectId }: QuizSetupProps) {
     });
   });
 
-  const available =
-    version.content.kind === 'quiz'
-      ? version.content.questions.filter(
-          (question) =>
-            configuration.questionKind === 'all' ||
-            (configuration.questionKind === 'choice'
-              ? question.kind === 'single_choice' || question.kind === 'multiple_choice'
-              : question.kind === configuration.questionKind)
-        )
-      : [];
+  const available = matchingQuestions(version, configuration.questionKind);
   const count = Math.min(available.length, configuration.questionCount);
-  const minutes = available
-    .slice(0, count)
-    .reduce((total, question) => total + (question.kind === 'open' ? 2 : 1), 0);
 
   return (
     <Practice.Stage>
       <Practice.StageBody>
         <Practice.Intro>
           <h2>{t('PracticeQuizOverview')}</h2>
-          <Practice.Facts aria-label={t('PracticeQuizFacts')}>
-            <li>
-              <GraduationCapIcon aria-hidden="true" />
-              {questionCount(locale, count)}
-            </li>
-            {minutes > 0 && (
-              <li>
-                <HistoryIcon aria-hidden="true" />
-                {plural('minute', minutes)}
-              </li>
-            )}
-            {version.inputs.length > 0 && (
-              <li>
-                <FileSourceIcon aria-hidden="true" />
-                {plural('source', version.inputs.length)}
-              </li>
-            )}
-            <li>
-              <CompletedIcon aria-hidden="true" />
-              {t(
-                configuration.feedbackTiming === 'end'
-                  ? 'PracticeQuizExplainAtEnd'
-                  : 'PracticeQuizExplainImmediately'
-              )}
-            </li>
-          </Practice.Facts>
+          <QuizFacts
+            questions={available.slice(0, count)}
+            sources={version.inputs.length}
+            feedbackTiming={configuration.feedbackTiming}
+          />
           <Practice.SetupActions>
             <QuizGenerationAction projectId={projectId} />
           </Practice.SetupActions>
@@ -146,6 +113,72 @@ function QuizStart({ version, projectId }: QuizSetupProps) {
         </Button>
       </Practice.StageFooter>
     </Practice.Stage>
+  );
+}
+
+type QuizConfiguration = typeof defaultQuizSettings;
+
+type QuizQuestions = Extract<
+  MaterialVersionDetailDto['content'],
+  { kind: 'quiz' }
+>['questions'][number][];
+
+function matchingQuestions(
+  version: MaterialVersionDetailDto,
+  kind: QuizConfiguration['questionKind']
+): QuizQuestions {
+  if (version.content.kind !== 'quiz') return [];
+
+  return version.content.questions.filter((question) => {
+    if (kind === 'all') return true;
+
+    if (kind === 'choice')
+      return question.kind === 'single_choice' || question.kind === 'multiple_choice';
+
+    return question.kind === kind;
+  });
+}
+
+function QuizFacts({
+  questions,
+  sources,
+  feedbackTiming
+}: {
+  questions: QuizQuestions;
+  sources: number;
+  feedbackTiming: QuizConfiguration['feedbackTiming'];
+}) {
+  const { t, locale, count: plural } = useI18n();
+  const minutes = questions.reduce(
+    (total, question) => total + (question.kind === 'open' ? 2 : 1),
+    0
+  );
+
+  return (
+    <Practice.Facts aria-label={t('PracticeQuizFacts')}>
+      <li>
+        <GraduationCapIcon aria-hidden="true" />
+        {questionCount(locale, questions.length)}
+      </li>
+      {minutes > 0 && (
+        <li>
+          <HistoryIcon aria-hidden="true" />
+          {plural('minute', minutes)}
+        </li>
+      )}
+      {sources > 0 && (
+        <li>
+          <FileSourceIcon aria-hidden="true" />
+          {plural('source', sources)}
+        </li>
+      )}
+      <li>
+        <CompletedIcon aria-hidden="true" />
+        {t(
+          feedbackTiming === 'end' ? 'PracticeQuizExplainAtEnd' : 'PracticeQuizExplainImmediately'
+        )}
+      </li>
+    </Practice.Facts>
   );
 }
 

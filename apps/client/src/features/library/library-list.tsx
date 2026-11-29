@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 
 import { useCursorRecovery } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
-import type { Subjects } from '#client/lib/study-client/types.ts';
+import type { Materials, Subjects } from '#client/lib/study-client/types.ts';
 
 import { LibraryListView } from './library-list.view';
 import { libraryItems } from './library.logic';
@@ -33,22 +33,16 @@ export function LibraryList({
     cursors: []
   });
   const cursors = pagination.scope === scope ? pagination.cursors : [];
+  const enabled = !blocked && ready;
   const result = rpc.materials.list.useQuery(
     { projectId: project, archived: false, limit: 100, cursor: cursors.at(-1) },
-    { enabled: !blocked && ready }
+    { enabled }
   );
-  const progress = rpc.learning.materialProgress.useQuery(
-    { materialIds: (result.data?.items ?? []).map((material) => material.id) },
-    { enabled: !blocked && ready && !!result.data?.items.length }
-  );
+  const progress = useMaterialProgress(result.data?.items, enabled);
   const reset = useCallback(() => setPagination({ scope, cursors: [] }), [scope]);
 
   useCursorRecovery({ cursor: cursors.at(-1), reset }, result.error);
-  const state = result.isError
-    ? { status: 'error' as const, error: result.error }
-    : result.data
-      ? { status: 'success' as const, data: libraryItems(result.data.items, project) }
-      : { status: 'pending' as const };
+  const state = listState(result, project);
 
   return (
     <>
@@ -81,4 +75,22 @@ export function LibraryList({
       />
     </>
   );
+}
+
+function useMaterialProgress(items: readonly { id: MaterialId }[] | undefined, enabled: boolean) {
+  return rpc.learning.materialProgress.useQuery(
+    { materialIds: (items ?? []).map((material) => material.id) },
+    { enabled: enabled && !!items?.length }
+  );
+}
+
+function listState<E>(
+  result: { isError: boolean; error: E; data?: { items: Materials } },
+  project?: ProjectId
+) {
+  if (result.isError) return { status: 'error' as const, error: result.error };
+
+  if (!result.data) return { status: 'pending' as const };
+
+  return { status: 'success' as const, data: libraryItems(result.data.items, project) };
 }

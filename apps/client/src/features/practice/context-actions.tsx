@@ -17,15 +17,7 @@ export function MaterialActions({ material }: { material: MaterialDetailDto }) {
   const project =
     material.projectIds.find((value) => String(value) === search.project) ?? material.projectIds[0];
   const scope = project ? { project: String(project) } : {};
-  const attempt = rpc.learning.attempt.useQuery(
-    { attemptId: quizAttemptIdSchema.make(BigInt(search.attempt ?? '1')) },
-    { enabled: search.attempt !== undefined }
-  );
-  const version = search.attempt
-    ? attempt.data?.materialId === material.id
-      ? attempt.data.versionId.toString()
-      : undefined
-    : (search.version ?? material.latestPublishedVersion?.id.toString());
+  const version = useShownVersion(material, search);
 
   return (
     <>
@@ -75,6 +67,21 @@ export function MaterialActions({ material }: { material: MaterialDetailDto }) {
       </WorkspaceCard.Group>
     </>
   );
+}
+
+/** The version a running attempt answers, otherwise the selected or latest published version. */
+function useShownVersion(
+  material: MaterialDetailDto,
+  search: { attempt?: string; version?: string }
+): string | undefined {
+  const attempt = rpc.learning.attempt.useQuery(
+    { attemptId: quizAttemptIdSchema.make(BigInt(search.attempt ?? '1')) },
+    { enabled: search.attempt !== undefined }
+  );
+
+  if (!search.attempt) return search.version ?? material.latestPublishedVersion?.id.toString();
+
+  return attempt.data?.materialId === material.id ? attempt.data.versionId.toString() : undefined;
 }
 
 function ArchiveAction({
