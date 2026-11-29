@@ -72,6 +72,7 @@ export function AssistantSidebarChats({
             aria-current={selectedId === chat.id ? 'page' : undefined}
             onClick={() => {
               select(chat.id);
+
               if (narrow) onChosen?.();
             }}
           />

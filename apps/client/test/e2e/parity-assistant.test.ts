@@ -68,6 +68,7 @@ async function timed(
     await rpc.ago(starts[index]!, async () => {
       if (index === 0) await ask();
       else tools[index - 1]!.release();
+
       await tool.called;
     });
   }
@@ -154,6 +155,7 @@ test.browser.stable(
         { name: 'list_subjects', params: { limit: 100 }, hold: true }
       ]
     });
+
     await chat.open();
     await timed(rpc, () => chat.ask(settingsQuestion), scripted.tools, [0.7, 0.5, 0.1]);
     const reply = chat.main.getByText('No other settings changed.');
@@ -322,6 +324,7 @@ test.browser.stable(
         ...summaryTools(chat, false)
       ].map((tool) => ({ ...tool, hold: true }))
     });
+
     await chat.open();
     await timed(rpc, () => chat.ask(summaryQuestion), scripted.tools, [1.9, 1.8, 0.6]);
     const done = chat.main.getByText(summaryReply);

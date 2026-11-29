@@ -171,6 +171,7 @@ function ReplyContext({
 }) {
   const { tools } = useToolActivity(message);
   const items = tools.flatMap((tool) => toolContext(tool) ?? []);
+
   // Reporting unchanged items keeps the collected state as it is, so this settles after one pass.
   useEffect(() => onItems(String(message.id), items), [message.id, onItems, items]);
 
