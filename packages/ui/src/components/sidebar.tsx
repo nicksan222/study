@@ -1,7 +1,7 @@
 import { useRender } from '@base-ui/react/use-render';
 import { ToggleSidebarIcon, CloseIcon, DisclosureIcon, SwitchSubjectIcon } from '@study/icons';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentProps, CSSProperties, ReactNode } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '../utils.ts';
@@ -296,9 +296,35 @@ function Main({ className, ...props }: ComponentProps<'main'>) {
   return <main {...props} className={cn('study-content', className)} />;
 }
 
+/** Reports whether content in the header's region has scrolled beneath it. */
+function useScrolledBeneath(header: RefObject<HTMLElement | null>) {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const region = header.current?.parentElement;
+
+    if (!region) return;
+
+    const update = (event: Event) => {
+      if (!(event.target instanceof Element)) return;
+
+      setScrolled(event.target.scrollTop > 0);
+    };
+
+    region.addEventListener('scroll', update, { capture: true, passive: true });
+
+    return () => region.removeEventListener('scroll', update, { capture: true });
+  }, [header]);
+
+  return scrolled;
+}
+
 function Topbar({
   variant,
   parent,
+  parentMark,
+  icon,
+  kind,
   title,
   titleAction,
   children,
@@ -306,12 +332,23 @@ function Topbar({
 }: Omit<ComponentProps<'header'>, 'title'> & {
   variant?: 'notebook';
   parent?: ReactNode;
+  /** Identity mark shown before the parent, such as the subject's badge. */
+  parentMark?: ReactNode;
+  /** Page icon shown before the title. */
+  icon?: ReactNode;
+  /** Short kind label shown after the title, such as "Note". */
+  kind?: ReactNode;
   title: ReactNode;
   titleAction?: ReactNode;
 }) {
+  const header = useRef<HTMLElement>(null);
+  const scrolled = useScrolledBeneath(header);
+
   return (
     <header
       {...props}
+      ref={header}
+      data-scrolled={scrolled || undefined}
       className={cn(
         'study-workspace-header',
         variant === 'notebook' && 'note-workspace-header',
@@ -320,10 +357,14 @@ function Topbar({
     >
       {parent && (
         <>
-          <span>{parent}</span>
+          <span className="study-workspace-parent">
+            {parentMark}
+            <span className="study-workspace-parent-name">{parent}</span>
+          </span>
           <DisclosureIcon aria-hidden="true" className="study-workspace-separator" />
         </>
       )}
+      {icon && <span className="study-workspace-icon">{icon}</span>}
       {titleAction ? (
         <div className="study-workspace-title">
           <h1>{title}</h1>
@@ -332,6 +373,7 @@ function Topbar({
       ) : (
         <h1>{title}</h1>
       )}
+      {kind && <span className="study-workspace-kind">{kind}</span>}
       {children}
     </header>
   );
@@ -648,6 +690,8 @@ type PickerProps<T> = {
   onOpenChange: (open: boolean) => void;
   collapsed: boolean;
   label: string;
+  /** Tooltip naming what the trigger does, such as "Switch subject". */
+  switchLabel?: string;
   fallbackIcon?: ReactNode;
   searchLabel: string;
   empty?: ReactNode;
@@ -659,16 +703,20 @@ function PickerSelection<T>({
   value,
   getLabel,
   label,
+  switchLabel,
   fallbackIcon,
   getIcon
-}: Pick<PickerProps<T>, 'value' | 'getLabel' | 'label' | 'fallbackIcon' | 'getIcon'>) {
+}: Pick<
+  PickerProps<T>,
+  'value' | 'getLabel' | 'label' | 'switchLabel' | 'fallbackIcon' | 'getIcon'
+>) {
   const selectedLabel = value ? getLabel(value) : label;
   const initial = selectedLabel.slice(0, 1).toLocaleUpperCase();
 
   return (
     <ComboboxTrigger
       aria-label={selectedLabel}
-      title={selectedLabel}
+      title={switchLabel ?? selectedLabel}
       render={
         <Switcher
           icon={value ? (getIcon?.(value) ?? initial) : (fallbackIcon ?? initial)}
@@ -730,25 +778,25 @@ function PickerHeading({ count, label }: { count: number; label?: ReactNode }) {
 
 /** Provides searchable identity selection with controlled opening and optional management actions. */
 
-function Picker<T>({
-  items,
-  value,
-  getLabel,
-  getValue,
-  getDescription,
-  getIcon,
-  listLabel,
-  onValueChange,
-  open,
-  onOpenChange,
-  collapsed,
-  label,
-  fallbackIcon,
-  searchLabel,
-  empty,
-  status,
-  children
-}: PickerProps<T>) {
+function Picker<T>(props: PickerProps<T>) {
+  const {
+    items,
+    value,
+    getLabel,
+    getValue,
+    getDescription,
+    getIcon,
+    listLabel,
+    onValueChange,
+    open,
+    onOpenChange,
+    collapsed,
+    searchLabel,
+    empty,
+    status,
+    children
+  } = props;
+
   return (
     <Combobox
       items={items}
@@ -762,13 +810,7 @@ function Picker<T>({
       open={open}
       onOpenChange={onOpenChange}
     >
-      <PickerSelection
-        value={value}
-        getLabel={getLabel}
-        label={label}
-        fallbackIcon={fallbackIcon}
-        getIcon={getIcon}
-      />
+      <PickerSelection {...props} />
       <ComboboxPopup
         className="study-subject-menu"
         side={collapsed ? 'right' : 'bottom'}

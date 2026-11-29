@@ -236,3 +236,25 @@ test.unit.stable(
     expect(screen.getByRole('button', { name: 'Biology Cell notes Draft' })).toBeInTheDocument();
   }
 );
+
+test.unit.stable(
+  'lifts the topbar while content in its region is scrolled beneath it',
+  ({ render, screen, fireEvent, expect }) => {
+    render(
+      <section>
+        <Sidebar.Topbar parent="Biology" title="Cellular respiration" kind="Note" />
+        <div data-testid="content" />
+      </section>
+    );
+    const header = screen.getByRole('banner');
+    const content = screen.getByTestId('content');
+
+    expect(header).not.toHaveAttribute('data-scrolled');
+    content.scrollTop = 40;
+    fireEvent.scroll(content);
+    expect(header).toHaveAttribute('data-scrolled');
+    content.scrollTop = 0;
+    fireEvent.scroll(content);
+    expect(header).not.toHaveAttribute('data-scrolled');
+  }
+);

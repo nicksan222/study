@@ -1884,6 +1884,7 @@ export const italian = Object.freeze({
   StartWithQuestion: 'Chiedi a @study',
   StartWithQuestionDescription: 'Una risposta che cita i tuoi file.',
   NoProjectsForNotes: 'Crea prima una materia. Ogni nota appartiene a una.',
+  SwitchSubject: 'Cambia materia',
   ChooseProject: 'Scegli una materia',
   SubjectsLoadError: 'Impossibile caricare le materie. Riprova.',
   LoadingSubjects: 'Caricamento materie…',

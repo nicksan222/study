@@ -1834,6 +1834,7 @@ export const english = Object.freeze({
   StartWithQuestion: 'Ask @study',
   StartWithQuestionDescription: 'An answer that cites your own files.',
   NoProjectsForNotes: 'Create a subject first. Every note belongs to one.',
+  SwitchSubject: 'Switch subject',
   ChooseProject: 'Choose a subject',
   SubjectsLoadError: 'Could not load subjects. Try again.',
   LoadingSubjects: 'Loading subjects…',
