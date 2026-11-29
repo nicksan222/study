@@ -1,9 +1,88 @@
+import { agentRunIdSchema } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
 const copy = catalogs.english;
 
-test.browser.use({ aiEnabled: true });
+const diagnosticLog = [
+  '2026-11-09T10:42:03Z INFO study::startup: Application ready',
+  '2026-11-09T10:43:17Z WARN study::sync: Retrying connection',
+  '  network request timed out',
+  '2026-11-09T10:44:01Z ERROR study::storage: Unable to open document',
+  '  caused by: file unavailable',
+  ''
+].join('\n');
+
+test.browser.use({
+  aiEnabled: true,
+  microphoneEnabled: true,
+  nativeHost: { version: '0.1.1', diagnosticLog }
+});
+
+const day = 86_400_000;
+
+const capturedAt = Date.parse('2026-11-13T11:00:00.000Z');
+
+/** A month of usage shaped like the boards: 30 gpt-6.1-sol and 60 gpt-6.2-sol calls. */
+function usageHistory() {
+  const span = 31;
+  const weight = (index: number) => 1 + 0.8 * Math.cos((2 * Math.PI * (index - 1)) / 7.3);
+  const models = [
+    { model: 'gpt-6.1-sol', calls: 30, total: 12_900_000 },
+    { model: 'gpt-6.2-sol', calls: 60, total: 5_200_000 }
+  ];
+  const share = (amount: number) => amount / 18_100_000;
+
+  return models.flatMap(({ model, calls, total }) => {
+    const slots = Array.from({ length: calls }, (_, call) => {
+      const index = Math.floor((call * span) / calls);
+      const sameDay = Array.from({ length: calls }, (_, other) => other).filter(
+        (other) => Math.floor((other * span) / calls) === index
+      ).length;
+
+      return { index, call, weight: weight(index) / sameDay };
+    });
+    const sum = slots.reduce((amount, slot) => amount + slot.weight, 0);
+    const targets = {
+      cacheRead: Math.round(total * share(12_240_000)),
+      uncached: Math.round(total * share(4_540_000)),
+      reasoning: Math.round(total * share(418_900)),
+      output: Math.round(total * share(1_320_000))
+    };
+    const spent = { cacheRead: 0, uncached: 0, reasoning: 0, output: 0 };
+    const portion = (key: keyof typeof targets, slot: number, part: number) => {
+      const amount =
+        slot === slots.length - 1 ? targets[key] - spent[key] : Math.round(targets[key] * part);
+
+      spent[key] += amount;
+
+      return amount;
+    };
+
+    return slots.map((slot) => {
+      const part = slot.weight / sum;
+      const cacheRead = portion('cacheRead', slot.call, part);
+      const uncached = portion('uncached', slot.call, part);
+      // The report window ends at the capture time, so the last day's calls come before it.
+      const minute = (slot.index === span - 1 ? -1 : 1) * (slot.call + 1) * 60_000;
+
+      return {
+        id: `${model}-${slot.call}`,
+        runId: agentRunIdSchema.make(`${model}-run-${slot.call}`),
+        agent: 'assistant',
+        provider: 'chatgpt',
+        model,
+        timestamp: capturedAt - (span - 1 - slot.index) * day + minute,
+        input: uncached + cacheRead,
+        cacheRead,
+        cacheWrite: 0,
+        output: portion('output', slot.call, part),
+        reasoning: portion('reasoning', slot.call, part),
+        incomplete: false
+      };
+    });
+  });
+}
 
 const sections = [
   ['SettingsGeneral', copy.GeneralSettingsTitle],
@@ -57,55 +136,100 @@ async function openSettings(page: test.browser.Context['page']) {
   return { dialog, toggle, choose };
 }
 
-test.browser.stable('Parity settings sections', async ({ page, rpc, expect, expectScreenshot }) => {
-  for (const name of subjects) await rpc.runPromise(rpc.client['projects.createProject']({ name }));
+const vault = Bun.fileURLToPath(new URL('../fixtures/parity-vault', import.meta.url));
 
-  const { dialog, toggle, choose } = await openSettings(page);
-  const scheme = (name: string) =>
-    dialog.getByRole('radiogroup', { name: copy.ColorScheme }).getByRole('radio', { name }).click();
-  const capture = async (board: string, label: string, ready: () => Promise<void>) => {
-    if (label === copy.Appearance) await scheme(copy.Dark);
+test.browser.stable(
+  'Parity settings sections',
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    for (const name of subjects)
+      await rpc.runPromise(rpc.client['projects.createProject']({ name }));
 
-    await expectScreenshot(board, { target: 'viewport', ready });
+    await rpc.runPromise(rpc.client['voice.install']({}));
+    await rpc.runPromise(
+      rpc.client['settings.saveVoiceSettings']({
+        chunkSeconds: 10,
+        denoise: true,
+        filterSilence: false
+      })
+    );
+    await study.usage(usageHistory());
+    await rpc.runPromise(rpc.client['system.createBackup']({}));
 
-    if (label === copy.Appearance) await scheme(copy.SystemAppearance);
-  };
+    const { dialog, toggle, choose } = await openSettings(page);
+    const search = dialog.getByRole('searchbox', { name: copy.SearchSettings, exact: true });
+    const prepare: Partial<Record<string, () => Promise<void>>> = {
+      SettingsVoice: () =>
+        expect(dialog.getByRole('button', { name: copy.VoiceRemove, exact: true })).toBeVisible(),
+      SettingsData: () =>
+        expect(dialog.getByRole('button', { name: copy.DataPreview, exact: true })).toBeVisible(),
+      SettingsAnalytics: () => expect(dialog.getByText('Unable to open document')).toBeVisible(),
+      SettingsIntegrations: async () => {
+        await dialog
+          .getByRole('textbox', { name: copy.IntegrationVaultName, exact: true })
+          .fill('Uni vault');
+        await dialog.getByLabel(copy.IntegrationChooseVault, { exact: true }).setInputFiles(vault);
+        await expect(dialog.getByRole('switch')).toHaveCount(2);
+        await dialog
+          .getByRole('combobox', { name: copy.IntegrationDestination, exact: true })
+          .click();
+        await page.getByRole('option', { name: 'Biology', exact: true }).click();
+      }
+    };
+    const visit = async (board: string, label: string) => {
+      await choose(label);
+      await prepare[board]?.();
+    };
+    const scheme = (name: string) =>
+      dialog
+        .getByRole('radiogroup', { name: copy.ColorScheme })
+        .getByRole('radio', { name })
+        .click();
+    const capture = async (board: string, label: string, ready: () => Promise<void>) => {
+      if (label === copy.Appearance) await scheme(copy.Dark);
 
-  for (const [board, label] of sections) {
-    await choose(label);
-    const heading = dialog.getByRole('heading', { level: 2, name: label });
+      await expectScreenshot(board, { target: 'viewport', ready });
 
-    await capture(board, label, () => expect(heading).toBeVisible());
-
-    if (light.has(board))
-      await expectScreenshot(board, {
-        target: 'viewport',
-        theme: 'light',
-        ready: () => expect(heading).toBeVisible()
-      });
-  }
-
-  for (const [suffix, width] of handheld) {
-    await page.setViewportSize({ width, height: 844 });
+      if (label === copy.Appearance) await scheme(copy.SystemAppearance);
+    };
 
     for (const [board, label] of sections) {
-      await choose(label);
+      await visit(board, label);
+      // Choosing a lower section scrolls the navigation; the boards show it from the top.
+      await search.scrollIntoViewIfNeeded();
       const heading = dialog.getByRole('heading', { level: 2, name: label });
 
-      await capture(`${board}${suffix}`, label, () =>
-        expect(toggle).toHaveAttribute('aria-expanded', 'false')
-      );
-      await expect(heading).toBeVisible();
-    }
-  }
+      await capture(board, label, () => expect(heading).toBeVisible());
 
-  await choose(copy.WorkspaceWritingTitle);
-  await toggle.click();
-  await expectScreenshot('SettingsMobile', {
-    target: 'viewport',
-    ready: () => expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  });
-});
+      if (light.has(board))
+        await expectScreenshot(board, {
+          target: 'viewport',
+          theme: 'light',
+          ready: () => expect(heading).toBeVisible()
+        });
+    }
+
+    for (const [suffix, width] of handheld) {
+      await page.setViewportSize({ width, height: 844 });
+
+      for (const [board, label] of sections) {
+        await visit(board, label);
+        const heading = dialog.getByRole('heading', { level: 2, name: label });
+
+        await capture(`${board}${suffix}`, label, () =>
+          expect(toggle).toHaveAttribute('aria-expanded', 'false')
+        );
+        await expect(heading).toBeVisible();
+      }
+    }
+
+    await choose(copy.WorkspaceWritingTitle);
+    await toggle.click();
+    await expectScreenshot('SettingsMobile', {
+      target: 'viewport',
+      ready: () => expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    });
+  }
+);
 
 test.browser.stable('Parity settings subject', async ({ page, rpc, expect, expectScreenshot }) => {
   for (const name of subjects) await rpc.runPromise(rpc.client['projects.createProject']({ name }));
