@@ -101,8 +101,11 @@ test.browser.stable(
     const details = page.getByRole('dialog', { name: copy.AgentActivityDetails });
 
     await expectScreenshot('DialogRunDetails', {
-      target: 'viewport',
-      ready: () => expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible()
+      target: details,
+      ready: async () => {
+        await expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible();
+        await expect(details).not.toHaveAttribute('data-starting-style');
+      }
     });
     await expectScreenshot('DialogRunDetailsPhone', {
       target: 'viewport',
@@ -161,8 +164,11 @@ test.browser.stable(
     const details = page.getByRole('dialog', { name: copy.AgentActivityDetails });
 
     await expectScreenshot('DialogRunFailed', {
-      target: 'viewport',
-      ready: () => expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible()
+      target: details,
+      ready: async () => {
+        await expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible();
+        await expect(details).not.toHaveAttribute('data-starting-style');
+      }
     });
     await expectScreenshot('DialogRunFailedPhone', {
       target: 'viewport',

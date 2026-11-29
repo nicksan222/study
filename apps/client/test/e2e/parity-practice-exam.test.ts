@@ -10,6 +10,14 @@ type Context = Pick<test.browser.Context, 'page' | 'study' | 'ai' | 'expect'>;
 
 type Stage = 'exam' | 'leave' | 'error' | 'thinking' | 'summary';
 
+/** The leave dialog once its opening transition has finished. */
+async function leaveDialog({ page, expect }: Pick<Context, 'page' | 'expect'>) {
+  const dialog = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
+
+  await expect(dialog).toHaveAttribute('data-open');
+  await expect(dialog).not.toHaveAttribute('data-starting-style');
+}
+
 const concept = 'Mitosis';
 
 const question = 'Let’s talk about mitosis. How does it preserve the number of chromosomes?';
@@ -130,7 +138,7 @@ test.browser.stable(
         leave: () =>
           expectScreenshot('WrittenExamLeave', {
             target: 'viewport',
-            ready: () => expect(main).toBeVisible()
+            ready: () => leaveDialog({ page, expect })
           }),
         error: () =>
           expectScreenshot('WrittenExamError', {
@@ -188,11 +196,11 @@ test.browser.stable(
         leave: async () => {
           await expectScreenshot('WrittenExamLeaveTablet', {
             target: 'viewport',
-            ready: () => expect(main).toBeVisible()
+            ready: () => leaveDialog({ page, expect })
           });
           await expectScreenshot('WrittenExamLeavePhone', {
             target: 'viewport',
-            ready: () => expect(main).toBeVisible()
+            ready: () => leaveDialog({ page, expect })
           });
         },
         error: async () => {
