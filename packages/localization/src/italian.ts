@@ -1433,6 +1433,7 @@ export const italian = Object.freeze({
   UploadedMaterialsSize: 'Dimensione',
   MaterialMediaDuration: 'Durata',
   MaterialFileInformation: 'Informazioni sul file',
+  MaterialSidePanel: 'Dettagli e azioni del materiale',
   MaterialPageCount: 'Pagine',
   UploadedMaterialsFormat: 'Formato',
   UploadedMaterialsAdded: 'Aggiunto',

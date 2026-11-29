@@ -23,6 +23,7 @@ import { AttachmentDetails } from './attachment-details';
 import { DataAttachmentPreview } from './data-attachment-preview';
 import type { ExtractionJob } from './extraction-job';
 import { ExtractionSummary } from './extraction-job-view';
+import { InMaterialAside } from './material-aside';
 import { SourcePdfPreview } from './source-pdf-preview';
 
 type View = 'preview' | 'text' | 'details';
@@ -83,13 +84,17 @@ function AttachmentTabs({
 
   return (
     <>
-      <AttachmentViewSelector
-        source={source}
-        preview={preview}
-        view={view}
-        onSelect={setSelected}
-      />
-      {job && view !== 'details' && <ExtractionSummary sourceId={source.id} job={job} allowRetry />}
+      <InMaterialAside>
+        <AttachmentViewSelector
+          source={source}
+          preview={preview}
+          view={view}
+          onSelect={setSelected}
+        />
+        {job && view !== 'details' && (
+          <ExtractionSummary sourceId={source.id} job={job} allowRetry />
+        )}
+      </InMaterialAside>
       <AttachmentViewBody
         source={source}
         preview={preview}

@@ -304,6 +304,9 @@ test.browser.stable(
       rpc.client['sources.requestSourceProcessing']({ id: scan.id, expectedRevision: 1 })
     );
     await failure.called;
+    await expect(status).toHaveAttribute('data-material-extraction-status', 'failed', {
+      timeout: 15_000
+    });
     const visible = status.and(page.locator('[data-material-extraction-status="failed"]'));
 
     await expectScreenshot('MaterialsFailed', {

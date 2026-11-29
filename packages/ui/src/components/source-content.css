@@ -278,17 +278,105 @@
 
 :where(.source-reader[data-materials-reader]) {
   --material-column: 53rem;
-  padding: 1rem var(--material-gutter) clamp(2rem, 5vw, 2.5rem);
+  padding: var(--material-gutter) var(--material-gutter) 2.5rem;
   overflow: auto;
   overscroll-behavior: contain;
   container-type: inline-size;
 }
 
-.source-reader[data-materials-reader] > * {
+.source-reader[data-materials-reader] > *,
+.source-reader-main > *,
+.source-reader-aside > :not(.source-reader-actions) {
   inline-size: 100%;
   max-inline-size: var(--material-column);
   min-inline-size: 0;
-  align-self: center;
+  align-self: flex-start;
+}
+
+.source-reader[data-materials-aside] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+}
+
+.source-reader[data-materials-aside] > *,
+.source-reader-aside > * {
+  grid-column: 1 / -1;
+}
+
+.source-reader[data-materials-aside] > .source-reader-header {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.source-reader[data-materials-aside] > .source-reader-aside {
+  display: contents;
+}
+
+.source-reader-aside > .source-reader-actions {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  margin-block-start: 0.25rem;
+}
+
+.source-reader[data-materials-aside] > .source-reader-main {
+  display: flex;
+  flex-direction: column;
+  grid-row: 4;
+  align-self: stretch;
+  min-block-size: 0;
+  max-inline-size: none;
+}
+
+@media (min-width: 72rem) {
+  .source-reader[data-materials-aside] {
+    grid-template-columns: minmax(0, var(--material-column)) 17rem;
+    grid-template-rows: auto minmax(0, 1fr);
+    justify-content: space-between;
+    column-gap: 1.5rem;
+  }
+
+  .source-reader[data-materials-aside] > .source-reader-main {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .source-reader[data-materials-aside] > .source-reader-aside {
+    position: sticky;
+    inset-block-start: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
+  }
+
+  .source-reader-aside > * {
+    grid-column: auto;
+    margin: 0;
+  }
+
+  .source-reader[data-materials-reader] .source-reader-aside > .source-reader-actions {
+    justify-content: flex-start;
+    margin: 0 -0.25rem;
+  }
+
+  .source-reader[data-materials-reader] .source-reader-aside > .source-reader-views {
+    padding: 0;
+  }
+
+  .source-reader-aside > .material-extraction-summary {
+    margin: 0;
+    padding: 0.75rem 0 0;
+    border-block-start: 1px solid var(--border);
+  }
 }
 
 .source-reader[data-materials-reader] > .source-reader-header {
@@ -365,11 +453,13 @@
   font-family: var(--font-mono, monospace);
 }
 
-.source-reader[data-materials-reader] > :is(.source-markdown, .source-reader-original-text) {
+:is(.source-reader[data-materials-reader], .source-reader-main)
+  > :is(.source-markdown, .source-reader-original-text) {
   padding: 1rem 0 0;
 }
 
-.source-reader[data-materials-reader] > .source-reader-original-text[data-code] {
+:is(.source-reader[data-materials-reader], .source-reader-main)
+  > .source-reader-original-text[data-code] {
   margin-block-start: 1rem;
   padding: 0.875rem 1.125rem;
   overflow-x: auto;
@@ -382,7 +472,7 @@
   overflow-wrap: normal;
 }
 
-.source-reader[data-materials-reader] > .workspace-desk-editor {
+:is(.source-reader[data-materials-reader], .source-reader-main) > .workspace-desk-editor {
   flex: none;
   margin-block-start: 1rem;
   background: var(--background);
