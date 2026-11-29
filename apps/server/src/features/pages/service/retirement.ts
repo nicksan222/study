@@ -1,36 +1,30 @@
-/** @file Owns retirement within this feature. */
+/** @file Fences workflows and interrupts their work after retiring their bodies. */
 
-import type * as r from '@study/contracts';
 import type { PageVersionId } from '@study/contracts';
 import { StudyError, executionIdSchema } from '@study/contracts';
-import { transaction, WorkflowControl } from '@study/server';
+import { WorkflowControl } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Effect, Option, Schema } from 'effect';
 
 import { PageBodyRetirementStore } from '#server/features/pages/store/body-retirement';
-import {
-  PageDeletionStore,
-  PageHistoryStore,
-  PagesStore
-} from '#server/features/pages/store/index';
-import { Workflows } from '#server/features/workflows/index';
+import { retireCorrelations, scrubRetiredCorrelations } from '#server/features/workflows/index';
 
 /** Canonical retirement and private native retirement share one rollback boundary. */
-function retireBodyWorkflows(tx: Transaction, ids: readonly PageVersionId[]) {
+export function retireBodyWorkflows(tx: Transaction, ids: readonly PageVersionId[]) {
   const { ids: correlations } = tx.store(PageBodyRetirementStore).bodyRetirementCorrelation(ids);
 
-  const executions = Workflows.retireCorrelations(tx, correlations, [
+  const executions = retireCorrelations(tx, correlations, [
     'PageGenerationRequested',
     'PageGenerationFailed'
   ]);
 
-  Workflows.scrubRetiredCorrelations(tx, correlations);
+  scrubRetiredCorrelations(tx, correlations);
 
   return executions;
 }
 
 /** Await private execution cleanup after the retirement transaction has committed. */
-function afterBodyRetirement<A, E, R>(
+export function afterBodyRetirement<A, E, R>(
   effect: Effect.Effect<{ readonly executions: readonly string[]; readonly result: A }, E, R>
 ) {
   return effect.pipe(
@@ -56,25 +50,4 @@ function finishBodyRetirement(ids: readonly string[]) {
         mode: 'unsafe'
       });
   });
-}
-
-export function pageRetirementOperations() {
-  return {
-    retireHistory: (v: typeof r.retireSchema.Type) =>
-      transaction((tx) => {
-        const preview = tx.store(PageHistoryStore).previewHistory(v);
-
-        const executions = retireBodyWorkflows(tx, preview.versionIds);
-
-        return { executions, result: tx.store(PagesStore).retireHistory(v) };
-      }).pipe(afterBodyRetirement),
-    delete: (v: typeof r.deleteSchema.Type) =>
-      transaction((tx) => {
-        const preview = tx.store(PageDeletionStore).previewDeletion({ id: v.pageId });
-
-        const executions = retireBodyWorkflows(tx, preview.versionIds);
-
-        return { executions, result: tx.store(PagesStore).delete(v) };
-      }).pipe(afterBodyRetirement)
-  };
 }

@@ -1,4 +1,3 @@
-import { projectIdSchema } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Project and note memberships never own an authored document's lifetime.            │
@@ -11,115 +10,90 @@ import { projectIdSchema } from '@study/contracts';
  * │ Uses isolated SQLite fixtures and real service dependencies; never opens live user data. │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { PagesRpc } from '@study/contracts';
+import { projectIdSchema } from '@study/contracts';
 import { sql } from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Layer, Schema } from 'effect';
-import { RpcTest } from 'effect/rpc';
 
-import { Notes } from '#server/features/notes/index';
-import { PagesRpcLive } from '#server/features/pages/rpc/index';
-import { Projects } from '#server/features/projects/index';
-import { testLiveQueries } from '#testing/live-queries';
 import { deletionDocument } from '#testing/material-deletion';
-import { cleanup } from '#testing/note-deletion';
-import { pageTransformFixture } from '#testing/page-transform';
 
 test.server.stable(
   'native authored project links are idempotent and project/note deletion preserves independent versions',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ rpc, server, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
+    const a = await rpc.call('projects.createProject', { name: 'A' });
+    const b = await rpc.call('projects.createProject', { name: 'B' });
+    const note = await rpc.call('notes.createUntitledNote', {});
+    const document = await rpc.call('pages.create', {
+      createKey: crypto.randomUUID(),
+      title: 'Independent',
+      document: deletionDocument('Retained body'),
+      inputs: [],
+      citations: [],
+      projectId: a.id,
+      noteId: note.id
+    });
 
-    const f = await pageTransformFixture(databases);
+    assert.ok(document.version);
+
+    const link = { pageId: document.id, projectId: b.id };
+
+    await rpc.call('pages.attachProject', link);
+    await rpc.call('pages.attachProject', link);
+    expect((await rpc.call('pages.page', { id: document.id })).projectIds).toStrictEqual([
+      a.id,
+      b.id
+    ]);
+
+    const missing = { ...link, projectId: projectIdSchema.make(b.id + 999n) };
+
+    await expect(rpc.call('pages.attachProject', missing)).rejects.toMatchObject({
+      kind: 'not_found'
+    });
+    await expect(rpc.call('pages.detachProject', missing)).rejects.toMatchObject({
+      kind: 'not_found'
+    });
+    await rpc.call('pages.detachProject', { pageId: document.id, projectId: a.id });
+    await rpc.call('pages.detachProject', { pageId: document.id, projectId: a.id });
+    await rpc.call('projects.deleteProject', { id: a.id });
+    await rpc.call('projects.deleteProject', { id: b.id });
+    expect((await rpc.call('pages.page', { id: document.id })).projectIds).toStrictEqual([]);
+    expect(await rpc.call('pages.version', { id: document.version.id })).toStrictEqual(
+      document.version
+    );
+    await rpc.call('notes.deleteNote', { id: note.id });
+
+    const cleanup = Promise.withResolvers<'completed' | 'failed'>();
+    const observeCleanup = () => {
+      const deletion = server.store.db.orm.get<{ status: 'pending' | 'completed' | 'failed' }>(
+        sql`SELECT status FROM note_deletions WHERE note_id=${note.id}`
+      );
+
+      if (deletion?.status === 'completed' || deletion?.status === 'failed')
+        cleanup.resolve(deletion.status);
+    };
+    const unsubscribe = server.store.subscribe(observeCleanup);
 
     try {
-      const saved = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rpc = yield* RpcTest.makeClient(PagesRpc);
-            const projects = yield* Projects;
-            const chats = yield* Notes;
-            const a = yield* projects.createProject({ name: 'A' });
-            const b = yield* projects.createProject({ name: 'B' });
-            const note = yield* chats.createUntitledNote({});
-            const document = yield* rpc['pages.create']({
-              createKey: crypto.randomUUID(),
-              title: 'Independent',
-              document: deletionDocument('Retained body'),
-              inputs: [],
-              citations: [],
-              projectId: a.id,
-              noteId: note.id
-            });
-
-            assert.ok(document.version);
-            const link = { pageId: document.id, projectId: b.id };
-
-            yield* rpc['pages.attachProject'](link);
-            yield* rpc['pages.attachProject'](link);
-            expect((yield* rpc['pages.page']({ id: document.id })).projectIds).toStrictEqual([
-              a.id,
-              b.id
-            ]);
-            const missing = {
-              ...link,
-              projectId: Schema.decodeUnknownSync(projectIdSchema)(b.id + 999n)
-            };
-
-            assert.ok(
-              (yield* Effect.flip(rpc['pages.attachProject'](missing))).kind === 'not_found'
-            );
-            assert.ok(
-              (yield* Effect.flip(rpc['pages.detachProject'](missing))).kind === 'not_found'
-            );
-            yield* rpc['pages.detachProject']({ pageId: document.id, projectId: a.id });
-            yield* rpc['pages.detachProject']({ pageId: document.id, projectId: a.id });
-            yield* projects.deleteProject({ id: a.id });
-            yield* projects.deleteProject({ id: b.id });
-            expect((yield* rpc['pages.page']({ id: document.id })).projectIds).toStrictEqual([]);
-            expect(yield* rpc['pages.version']({ id: document.version.id })).toStrictEqual(
-              document.version
-            );
-            yield* chats.deleteNote(note.id);
-
-            return { noteId: note.id, document, version: document.version };
-          })
-        ).pipe(
-          Effect.provide(
-            PagesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(Layer.provideMerge(f.domain()))
-          )
-        )
-      );
-
-      await cleanup(f, saved.noteId, assert);
-      await f.reopen();
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rpc = yield* RpcTest.makeClient(PagesRpc);
-
-            expect(yield* rpc['pages.version']({ id: saved.version.id })).toStrictEqual(
-              saved.version
-            );
-            const all = yield* rpc['pages.pages']({ limit: 10, archived: false });
-
-            assert.strictEqual(all.items[0]?.id, saved.document.id);
-            assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM note_pages`)?.n, 0n);
-            assert.strictEqual(
-              f.context.db.orm.get(sql`SELECT count(*) n FROM project_pages`)?.n,
-              0n
-            );
-            assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
-          })
-        ).pipe(
-          Effect.provide(
-            PagesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(Layer.provideMerge(f.domain()))
-          )
-        )
-      );
-      expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+      observeCleanup();
+      await rpc.call('system.startWorkers', {});
+      expect(await cleanup.promise).toBe('completed');
     } finally {
-      await f.close();
+      unsubscribe();
     }
+
+    await rpc.reopen();
+
+    expect(await rpc.call('pages.version', { id: document.version.id })).toStrictEqual(
+      document.version
+    );
+
+    const all = await rpc.call('pages.pages', { limit: 10, archived: false });
+    const { db } = server.store;
+
+    assert.strictEqual(all.items[0]?.id, document.id);
+    assert.strictEqual(db.orm.get(sql`SELECT count(*) n FROM note_pages`)?.n, 0n);
+    assert.strictEqual(db.orm.get(sql`SELECT count(*) n FROM project_pages`)?.n, 0n);
+    assert.strictEqual(db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
+    expect(db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
   }
 );

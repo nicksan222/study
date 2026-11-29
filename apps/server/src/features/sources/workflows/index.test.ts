@@ -1,5 +1,4 @@
 import type { ProjectId } from '@study/contracts';
-import { NotesRpc } from '@study/contracts';
 import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import type { Db } from '@study/db';
@@ -14,15 +13,14 @@ import {
   normalizeError,
   WorkflowConfiguration,
   workflowEngineLayer,
-  decodeEvent
+  decodeEvent,
+  transaction
 } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
-import { RpcTest } from 'effect/rpc';
 import { DurableDeferred, WorkflowEngine } from 'effect/workflow';
 
-import { Notes } from '#server/features/notes/index';
-import { NotesRpcLive } from '#server/features/notes/rpc/index';
+import { Notes, createNoteInTransaction } from '#server/features/notes/index';
 import { Projects } from '#server/features/projects/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/service/index';
@@ -30,7 +28,6 @@ import {
   sourceIngestionWorkflow,
   sourceIngestionHandler
 } from '#server/features/sources/workflows/index';
-import { testLiveQueries } from '#testing/live-queries';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises durable source ingestion and correction workflows, including decoder and │
@@ -79,7 +76,7 @@ test.server.stable(
       );
     const services = () =>
       Layer.mergeAll(
-        NotesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(Layer.provideMerge(domain())),
+        domain(),
         Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
         agentsLayer({
           model: (tier, call) =>
@@ -102,7 +99,7 @@ test.server.stable(
               ...(yield* settings.workspacePreferences()),
               textConversionStrategy: 'unavailable'
             });
-            const client = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
+            const notes = yield* Notes;
             const projects = yield* Projects;
             const collection = yield* projects.createProject({ name: 'Temporary organization' });
             const source = yield* sources.createSource({
@@ -167,14 +164,14 @@ test.server.stable(
               (yield* sources.sourceProcessing(source.id)).documentId,
               first.documentId
             );
-            const note = yield* client('notes.createNote', {
-              title: 'Historic import'
-            });
+            const note = yield* transaction((tx) =>
+              createNoteInTransaction(tx, { title: 'Historic import' })
+            );
 
             // Original bytes are not authority for a future extraction.
             assert.ok(
               (yield* Effect.flip(
-                client('notes.updateNoteSelection', {
+                notes.updateNoteSelection({
                   noteId: note.id,
                   expectedRevision: 0n,
                   targets: [
@@ -191,13 +188,13 @@ test.server.stable(
                 })
               )).kind === 'not_found'
             );
-            yield* client('notes.postMessage', {
+            yield* notes.postMessage({
               noteId: note.id,
               text: '',
               sourceIds: [source.id],
               requestReply: false
             });
-            const captured = yield* client('notes.captureNoteContext', {
+            const captured = yield* notes.captureNoteContext({
               noteId: note.id,
               intentKey: 'historic-import',
               instruction: 'Explain',
@@ -214,7 +211,7 @@ test.server.stable(
 
             assert.notStrictEqual(latest.documentId, first.documentId);
             // Historical selection changes cannot replace the already captured source body.
-            yield* client('notes.updateNoteSelection', {
+            yield* notes.updateNoteSelection({
               noteId: note.id,
               expectedRevision: 0n,
               targets: [
@@ -229,7 +226,7 @@ test.server.stable(
                 }
               ]
             });
-            const snapshot = yield* client('notes.inspectNoteContext', {
+            const snapshot = yield* notes.inspectNoteContext({
               requestId: captured.requestId
             });
 

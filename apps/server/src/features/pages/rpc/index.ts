@@ -12,13 +12,17 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { StudyError } from '@study/contracts';
 import { PagesRpc } from '@study/contracts';
 import { defineRpc } from '@study/server';
-import { Effect, Option } from 'effect';
+import { Effect } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
+import { selectApplyProposal } from '#server/features/pages/service/apply-proposal';
 import { Pages } from '#server/features/pages/service/index';
+import { selectKeepProposal } from '#server/features/pages/service/keep-proposal';
+import { selectGenerateStudyNotes } from '#server/features/pages/service/request-study-notes';
+import { selectRequestTransform } from '#server/features/pages/service/request-transform';
+import { selectRetryTransform } from '#server/features/pages/service/retry-transform';
 
 export const PagesRpcLive = defineRpc(
   PagesRpc,
@@ -26,32 +30,16 @@ export const PagesRpcLive = defineRpc(
   ({ pages, notes }) => ({
     'pages.merges': pages.merges,
     'pages.merge': pages.merge,
-    'pages.generateStudyNotes': (v) =>
-      Option.isSome(notes)
-        ? notes.value.generateStudyNotes(v)
-        : Effect.fail(new StudyError('unsupported', 'Note service is unavailable')),
-    'pages.requestTransform': (v) =>
-      Option.isSome(notes)
-        ? notes.value.requestPageTransform(v)
-        : Effect.fail(new StudyError('unsupported', 'Note service is unavailable')),
+    'pages.generateStudyNotes': selectGenerateStudyNotes(notes),
+    'pages.requestTransform': selectRequestTransform(notes),
     'pages.transform': pages.transform,
     'pages.cancelTransform': pages.cancelTransform,
-    'pages.retryTransform': Effect.fnUntraced(function* (v) {
-      const request = yield* pages.transform(v);
-
-      if (request.merge || request.studyNotes) return yield* pages.retryMerge(v);
-
-      return yield* Option.isSome(notes)
-        ? notes.value.retryPageTransform(v)
-        : Effect.fail(new StudyError('unsupported', 'Note service is unavailable'));
-    }),
+    'pages.retryTransform': selectRetryTransform(pages, notes),
     'pages.updateMetadata': pages.updateMetadata,
     'pages.compareProposal': pages.compareProposal,
     'pages.proposal': pages.proposal,
-    'pages.applyProposal': (v) =>
-      Option.isSome(notes) ? notes.value.applyPageProposal(v) : pages.applyProposal(v),
-    'pages.keepProposal': (v) =>
-      Option.isSome(notes) ? notes.value.keepPageProposal(v) : pages.keepProposal(v),
+    'pages.applyProposal': selectApplyProposal(notes, pages.applyProposal),
+    'pages.keepProposal': selectKeepProposal(notes, pages.keepProposal),
     'pages.assessCitation': pages.assessCitation,
     'pages.assessments': pages.assessments,
     'pages.annotations': pages.annotations,

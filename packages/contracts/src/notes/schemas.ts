@@ -21,13 +21,13 @@ import {
 } from './context.ts';
 import { messageConversionSchema } from './conversion.ts';
 
-export const titleSourceSchema = Schema.Literals(['generated', 'provisional', 'user']);
+const titleSourceSchema = Schema.Literals(['generated', 'provisional', 'user']);
 
 export { messageRoleSchema };
 
-export const versionStatusSchema = Schema.Literals(['complete', 'pending', 'writing', 'failed']);
+const versionStatusSchema = Schema.Literals(['complete', 'pending', 'writing', 'failed']);
 
-export const versionOriginSchema = Schema.Literals([
+const versionOriginSchema = Schema.Literals([
   'answer',
   'edited',
   'convert',
@@ -92,7 +92,7 @@ export const messageVersionSchema = Schema.Struct({
   createdAt: Schema.BigInt
 });
 
-export const messagePartSchema = Schema.Struct({
+const messagePartSchema = Schema.Struct({
   id: partIdSchema,
   sourceId: Schema.NullOr(sourceIdSchema),
   sourceName: Schema.String,
@@ -109,7 +109,7 @@ export const messageDescriptionSchema = Schema.String.check(Schema.isMaxLength(2
 
 export const sectionTitleTextSchema = Schema.String.check(Schema.isBetweenLength(1, 80));
 
-export const sectionTitleSchema = Schema.Struct({
+const sectionTitleSchema = Schema.Struct({
   versionId: versionIdSchema,
   title: sectionTitleTextSchema
 });

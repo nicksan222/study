@@ -4,8 +4,8 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Prevents direct global fetch and imported file, HTTP or model calls in synchronous       │
- * │ transaction callbacks. Checks the immediate callback body, including named callbacks,    │
- * │ rather than following arbitrary helper calls or nested functions.                        │
+ * │ transaction callbacks and public transaction operations. Checks their immediate bodies   │
+ * │ without following arbitrary helper calls or nested functions.                            │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import type { Db } from '@study/db';                                                   │

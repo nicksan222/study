@@ -20,7 +20,7 @@ import {
 } from '@study/server';
 import { Effect, Schema } from 'effect';
 
-import { Settings } from '#server/features/settings/index';
+import { workspacePreferences } from '#server/features/settings/index';
 import { visionTranscriptionAgent } from '#server/features/sources/agents/vision-transcription';
 import { decoderPath } from '#server/features/sources/decoders/capability';
 import { DEFAULT_MAX_BYTES, checkInput } from '#server/features/sources/decoders/common';
@@ -29,6 +29,7 @@ import { decodeOffice } from '#server/features/sources/decoders/office';
 import { decodeSpreadsheet } from '#server/features/sources/decoders/spreadsheet';
 import { decodeText } from '#server/features/sources/decoders/text';
 import { visionDocument } from '#server/features/sources/decoders/vision';
+import { conversionStrategyForInput } from '#server/features/sources/index';
 import { Sources } from '#server/features/sources/service/index';
 
 import { noticeSourceFailure, publishSource } from './internal/publication.ts';
@@ -112,19 +113,17 @@ export const sourceIngestionHandler = ({
             name: 'resolve-source-conversion-strategy',
             success: conversionStrategyIdSchema,
 
-            execute: Settings.use((settings) => settings.workspacePreferences()).pipe(
+            execute: workspacePreferences().pipe(
               Effect.flatMap((preferences) =>
                 Effect.try({
                   try: () =>
-                    Sources.conversionStrategyForInput(preferences.textConversionStrategy, 'pdf')
-                      .id,
+                    conversionStrategyForInput(preferences.textConversionStrategy, 'pdf').id,
                   catch: (cause) =>
                     cause instanceof StudyError
                       ? cause
                       : new StudyError('internal', 'Invalid conversion strategy', { cause })
                 })
-              ),
-              Effect.provide(Settings.layer)
+              )
             )
           })
         : null;

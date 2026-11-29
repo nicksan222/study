@@ -5,7 +5,7 @@
  * │ Prevents:                                                                                │
  * │ Prevents async callbacks and returned Promise or Effect work from escaping the SQLite    │
  * │ transaction lifetime. Recognizes typed database owners and canonical transaction         │
- * │ helpers, including constant aliases and named callbacks.                                 │
+ * │ helpers, including constant aliases, named callbacks and public transaction operations.  │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import type { Db } from '@study/db';                                                   │
@@ -19,17 +19,20 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { importTarget, canonicalImport, targetPath } from '../architecture-imports.ts';
+import { importTarget, canonicalImport, serverPath, targetPath } from '../architecture-imports.ts';
 import { effectBindings } from '../effect-bindings.ts';
 import {
   binding,
   imported,
   memberName as property,
   constantDeclarator,
+  destructuredPath,
   runtimeImport,
+  staticMember,
   enterNode
 } from '../lexical-bindings.ts';
-import { walk } from './effect-lifecycle-syntax.ts';
+import { specifierName } from '../server-exports.ts';
+import { property as field, walk } from './effect-lifecycle-syntax.ts';
 
 export function production(filename: string): boolean {
   return (
@@ -38,35 +41,37 @@ export function production(filename: string): boolean {
   );
 }
 
-export function resourceType(context: any, type: any, seen = new Set<any>()): string | undefined {
+function importedType(
+  context: any,
+  type: any,
+  seen = new Set<any>()
+): { source: string; target: string | null; name: string | undefined } | undefined {
   if (!enterNode(type, seen)) return;
 
-  if (type.type === 'TSTypeAnnotation') return resourceType(context, type.typeAnnotation, seen);
+  if (type.type === 'TSTypeAnnotation') return importedType(context, type.typeAnnotation, seen);
 
   if (type.type !== 'TSTypeReference') return;
 
   const { root, members } = qualifiedType(type);
-
   const def = binding(context, root)?.defs[0]?.node;
 
   if (def?.type === 'TSTypeAliasDeclaration')
-    return resourceType(context, def.typeAnnotation, seen);
+    return importedType(context, def.typeAnnotation, seen);
 
-  if (!def?.parent || def.parent.type !== 'ImportDeclaration') return;
+  if (def?.parent?.type !== 'ImportDeclaration') return;
 
-  return importedResource(context, def, members);
+  const source = def.parent.source.value;
+  const name = def.type === 'ImportNamespaceSpecifier' ? members[0] : specifierName(def);
+
+  return { source, name, target: targetPath(context.filename, source, name) };
 }
 
-function importedResource(context: any, def: any, members: string[]): string | undefined {
-  const source = def.parent.source.value;
-  const target = targetPath(context.filename, source, def.imported?.name ?? members[0]);
-  const name =
-    def.type === 'ImportSpecifier'
-      ? (def.imported.name ?? def.imported.value)
-      : def.type === 'ImportNamespaceSpecifier'
-        ? members[0]
-        : undefined;
+export function resourceType(context: any, type: any): string | undefined {
+  const imported = importedType(context, type);
 
+  if (!imported) return;
+
+  const { source, target, name } = imported;
   const resources: Record<string, string> = {
     '@study/db': 'Db',
     effect: 'Clock',
@@ -77,6 +82,14 @@ function importedResource(context: any, def: any, members: string[]): string | u
   const key = ['@study/db', 'effect'].includes(source) ? source : target;
 
   if (key !== null && resources[key] === name) return name;
+}
+
+function transactionParameter(context: any, parameter: any): boolean {
+  const imported = importedType(context, parameter?.typeAnnotation);
+
+  return (
+    imported?.target === 'platform/definitions/define-store' && imported.name === 'Transaction'
+  );
 }
 
 function storeFactory(
@@ -259,8 +272,111 @@ export function callbackTarget(context: any, node: any, seen = new Set<any>()): 
     return callbackTarget(context, definition.node.init, seen);
 }
 
-export function transactionCallbacks(context: any, program: any): Set<any> {
+function exportedValues(statement: any): any[] {
+  const declaration = statement.declaration;
+
+  if (statement.source) return [];
+
+  if (declaration?.type === 'VariableDeclaration')
+    return declaration.kind === 'const'
+      ? declaration.declarations.map((item: any) => item.init)
+      : [];
+
+  if (declaration) return [declaration];
+
+  return statement.specifiers
+    .filter((specifier: any) => specifier.exportKind !== 'type')
+    .map((specifier: any) => specifier.local);
+}
+
+function participantValue(context: any, value: any, seen = new Set<any>()): any {
+  if (!enterNode(value, seen)) return;
+
+  if (value.type === 'Identifier') return participantBinding(context, value, seen);
+
+  if (staticMember(value)) {
+    const object = participantValue(context, value.object, seen);
+
+    return participantValue(context, field(object, property(value)!), seen);
+  }
+
+  if (
+    [
+      'TSAsExpression',
+      'TSSatisfiesExpression',
+      'TSNonNullExpression',
+      'ParenthesizedExpression'
+    ].includes(value.type)
+  )
+    return participantValue(context, value.expression, seen);
+
+  return value;
+}
+
+function participantBinding(context: any, identifier: any, seen: Set<any>): any {
+  const declaration = binding(context, identifier)?.defs[0]?.node;
+
+  if (!constantDeclarator(declaration)) return participantValue(context, declaration, seen);
+
+  const value = participantValue(context, declaration.init, seen);
+
+  if (declaration.id.type === 'Identifier') return value;
+
+  return destructuredPath(declaration.id, identifier.name, [])?.reduce(
+    (object, member) => participantValue(context, field(object, member), seen),
+    value
+  );
+}
+
+function collectParticipants(context: any, input: any, callbacks: Set<any>, seen: Set<any>) {
+  const value = participantValue(context, input);
+
+  if (!enterNode(value, seen)) return;
+
+  if (value.type === 'ObjectExpression') {
+    for (const item of value.properties)
+      collectParticipants(
+        context,
+        item.type === 'SpreadElement' ? item.argument : item.value,
+        callbacks,
+        seen
+      );
+
+    return;
+  }
+
+  const callback = callbackTarget(context, value);
+
+  if (transactionParameter(context, callback?.params[0])) callbacks.add(callback);
+}
+
+function transactionParticipants(context: any, program: any): Set<any> {
+  const path = serverPath(context.filename);
   const callbacks = new Set<any>();
+  const seen = new Set<any>();
+
+  if (!path || !/^features\/[^/]+\/service\//.test(path)) return callbacks;
+
+  for (const statement of program.body) {
+    if (
+      statement.exportKind === 'type' ||
+      !['ExportNamedDeclaration', 'ExportDefaultDeclaration'].includes(statement.type)
+    )
+      continue;
+
+    for (const value of exportedValues(statement))
+      collectParticipants(context, value, callbacks, seen);
+  }
+
+  return callbacks;
+}
+
+export function transactionCallbacks(
+  context: any,
+  program: any,
+  participants = transactionParticipants(context, program)
+): Set<any> {
+  const callbacks = new Set(participants);
 
   walk(program, (node: any) => {
     if (!transaction(context, node)) return;
@@ -297,6 +413,7 @@ export default defineRule({
 
     const effects = effectBindings(context);
     let callbacks = new Set<any>();
+    let participants = new Set<any>();
 
     function deferred(node: any, seen = new Set<any>()): boolean {
       if (!enterNode(node, seen)) return false;
@@ -319,7 +436,17 @@ export default defineRule({
     return {
       ImportDeclaration: effects.imports,
       Program(node) {
-        callbacks = transactionCallbacks(context, node);
+        participants = transactionParticipants(context, node);
+        callbacks = transactionCallbacks(context, node, participants);
+      },
+      'Program:exit'() {
+        for (const callback of participants) {
+          if (callback.async || callback.generator || deferred(callback.body))
+            context.report({
+              node: callback,
+              message: 'Public transaction operations must execute synchronously.'
+            });
+        }
       },
       CallExpression(node) {
         if (!transaction(context, node)) return;

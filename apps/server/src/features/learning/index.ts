@@ -12,3 +12,4 @@
  */
 
 export { Learning } from './service/index.ts';
+export { materialDeletionParticipant } from './service/material-deletion.ts';

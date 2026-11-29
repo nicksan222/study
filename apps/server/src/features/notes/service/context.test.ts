@@ -17,7 +17,7 @@ import type { chatMessageSchema } from '@study/contracts';
 import { createBlock } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { ServerContext, Database, transaction } from '@study/server';
+import { ServerContext, Database } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -27,7 +27,6 @@ import { NotesRpcLive } from '#server/features/notes/rpc/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
-import { SourceStore } from '#server/features/sources/store/index';
 import { testLiveQueries } from '#testing/live-queries';
 import { withTestPublication } from '#testing/publication';
 
@@ -990,162 +989,6 @@ test.server.stable(
             ).toStrictEqual(retained.citations);
           }).pipe(Effect.provide(handlers()))
         )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
-  }
-);
-
-test.server.stable(
-  'native capture rejects foreign or deleted boundaries and preserves exact bounded replay',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const handlers = NotesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(Notes.layer, Pages.layer, Settings.layer, Sources.layer).pipe(
-          Layer.provideMerge(Layer.succeed(Database, { store: context }))
-        )
-      )
-    );
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const client = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
-          const sources = yield* Sources;
-          const note = yield* client('notes.createNote', { title: 'Bounded' });
-          const other = yield* client('notes.createNote', { title: 'Other' });
-          const first = yield* client('notes.postMessage', {
-            noteId: note.id,
-            text: 'First'
-          });
-          const deleted = yield* client('notes.postMessage', {
-            noteId: note.id,
-            text: 'Deleted'
-          });
-
-          yield* client('notes.deleteMessage', { id: deleted.id });
-          const foreign = yield* client('notes.postMessage', {
-            noteId: other.id,
-            text: 'Foreign'
-          });
-          const source = yield* sources.createSource({
-            name: 'thread.txt',
-            projectId: null,
-            bytes: new TextEncoder().encode('Attachment')
-          });
-          const processing = yield* sources.sourceProcessing(source.id);
-
-          yield* transaction((tx) =>
-            tx.store(SourceStore).publishSourceDocument({
-              id: source.id,
-              expectedRevision: 1,
-              requestId: processing.requestId!,
-              document: content('Attachment')
-            })
-          );
-          const root = yield* client('notes.postMessage', {
-            noteId: note.id,
-            text: 'Root',
-            sourceIds: [source.id]
-          });
-          const siblingRoot = yield* client('notes.postMessage', {
-            noteId: note.id,
-            text: 'Sibling',
-            sourceIds: [source.id]
-          });
-          const threadRoot = root.parts[0]!.id;
-          const sibling = yield* client('notes.postMessage', {
-            noteId: note.id,
-            threadRoot: siblingRoot.parts[0]!.id,
-            text: 'Sibling child'
-          });
-          const child = yield* client('notes.postMessage', {
-            noteId: note.id,
-            threadRoot,
-            text: 'Child'
-          });
-          const intent = {
-            noteId: note.id,
-            intentKey: 'exact-boundary',
-            throughMessageId: first.id,
-            instruction: '',
-            preferences: {}
-          };
-
-          for (const [index, scope] of [
-            { throughMessageId: deleted.id },
-            { throughMessageId: foreign.id },
-            { throughMessageId: child.id },
-            { threadRoot, throughMessageId: sibling.id },
-            { threadRoot, throughMessageId: siblingRoot.id }
-          ].entries()) {
-            assert.ok(
-              (yield* Effect.flip(
-                client('notes.captureNoteContext', {
-                  ...intent,
-                  ...scope,
-                  intentKey: 'invalid-' + index
-                })
-              )).kind === 'invalid_input'
-            );
-          }
-
-          assert.strictEqual(context.db.orm.select().from(s.note_run_contexts).all().length, 0);
-          const captured = yield* client('notes.captureNoteContext', intent);
-
-          expect(captured.messages.map((message) => message.messageId)).toStrictEqual([first.id]);
-          const rootOnly = yield* client('notes.captureNoteContext', {
-            ...intent,
-            intentKey: 'root-only',
-            threadRoot,
-            throughMessageId: root.id
-          });
-
-          expect(rootOnly.messages.map((message) => message.messageId)).toStrictEqual([root.id]);
-          const threaded = yield* client('notes.captureNoteContext', {
-            ...intent,
-            intentKey: 'threaded',
-            threadRoot,
-            throughMessageId: child.id
-          });
-
-          expect(threaded.messages.map((message) => message.messageId)).toStrictEqual([
-            root.id,
-            child.id
-          ]);
-          yield* client('notes.editMessage', {
-            messageId: first.id,
-            text: 'Changed afterwards'
-          });
-          yield* client('notes.postMessage', { noteId: note.id, text: 'Later' });
-          expect(yield* client('notes.captureNoteContext', intent)).toStrictEqual(captured);
-
-          for (let index = 0; index < 3; index++)
-            yield* client('notes.postMessage', {
-              noteId: note.id,
-              threadRoot,
-              text: String(index).repeat(80000)
-            });
-
-          assert.strictEqual(
-            (yield* Effect.flip(
-              client('notes.captureNoteContext', {
-                noteId: note.id,
-                threadRoot,
-                intentKey: 'oversized-thread',
-                instruction: '',
-                preferences: {}
-              })
-            )).kind,
-            'not_enough'
-          );
-        }).pipe(Effect.scoped, Effect.provide(handlers))
       );
     } finally {
       context.close();

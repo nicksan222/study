@@ -27,9 +27,12 @@ import { NoteBodyStore } from '#server/features/notes/store/body';
 import { NoteStore } from '#server/features/notes/store/index';
 import { NoteMergeStore } from '#server/features/notes/store/merge';
 import { TitleStore } from '#server/features/notes/store/title';
-import { Pages } from '#server/features/pages/index';
-import { Recordings } from '#server/features/recordings/index';
-import { Sources } from '#server/features/sources/index';
+import { attachInTransaction, archiveNoteInTransaction } from '#server/features/pages/index';
+import { copyNotesInTransaction } from '#server/features/recordings/index';
+import {
+  attachInTransaction as attachSourceInTransaction,
+  archiveNoteInTransaction as archiveSourceNoteInTransaction
+} from '#server/features/sources/index';
 
 type AttachMaterial = (tx: Transaction, value: typeof attachInputSchema.Type) => void;
 
@@ -46,17 +49,17 @@ export const mergeNotes = Effect.fnUntraced(function* (input: typeof mergeNotesI
 
     if (result.created) {
       const copying = { noteIds: input.noteIds, targetNoteId: result.id };
-      const recordingCopies = Recordings.copyNotesInTransaction(tx, copying);
+      const recordingCopies = copyNotesInTransaction(tx, copying);
 
       tx.store(NoteMergeStore).copyMessages({ ...copying, recordingCopies });
       copyNotebookBody(tx, copying);
       const content = tx.store(NoteMergeStore).noteMerge(input.noteIds);
 
       for (const link of content.pages)
-        Pages.attachInTransaction(tx, { noteId: result.id, pageId: link.id });
+        attachInTransaction(tx, { noteId: result.id, pageId: link.id });
 
       for (const link of archivedLinks(content.pages)) {
-        Pages.archiveNoteInTransaction(tx, {
+        archiveNoteInTransaction(tx, {
           noteId: result.id,
           pageId: link.id,
           archivedAt: link.archivedAt
@@ -64,10 +67,10 @@ export const mergeNotes = Effect.fnUntraced(function* (input: typeof mergeNotesI
       }
 
       for (const link of content.sources)
-        Sources.attachInTransaction(tx, { noteId: result.id, sourceId: link.id });
+        attachSourceInTransaction(tx, { noteId: result.id, sourceId: link.id });
 
       for (const link of archivedLinks(content.sources)) {
-        Sources.archiveNoteInTransaction(tx, {
+        archiveSourceNoteInTransaction(tx, {
           noteId: result.id,
           sourceId: link.id,
           archivedAt: link.archivedAt

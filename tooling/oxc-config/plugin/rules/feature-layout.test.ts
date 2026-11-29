@@ -49,6 +49,33 @@ test.unit.stable(
 );
 
 test.unit.stable(
+  'lets feature entrypoints export named operations and types from their service folder',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'feature-layout', {
+      'src/features/a/index.ts':
+        "export { A } from './service/index.ts'; export { rename } from './service/rename.ts';",
+      'src/features/b/index.ts':
+        "export type { Draft } from './service/draft/save.ts'; export { saveDraft as save } from './service/draft/save.ts';",
+      'src/features/store/index.ts': "export { save } from './store/save.ts';",
+      'src/features/foreign/index.ts': "export { rename } from '../a/service/rename.ts';",
+      'src/features/platform/index.ts': "export { read } from '#server/platform/read.ts';",
+      'src/features/wildcard/index.ts': "export * from './service/save.ts';",
+      'src/features/default/index.ts': "export { save as default } from './service/save.ts';",
+      'src/features/empty/index.ts': "export {} from './service/save.ts';"
+    });
+
+    assert.strictEqual(diagnostics.length, 6, JSON.stringify(diagnostics));
+
+    for (const path of ['store', 'foreign', 'platform', 'wildcard', 'default', 'empty'])
+      assert.ok(
+        diagnostics.some((diagnostic) => diagnostic.filename.endsWith(`/${path}/index.ts`))
+      );
+  }
+);
+
+test.unit.stable(
   'rejects public aliases and nested entrypoint loopholes',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;

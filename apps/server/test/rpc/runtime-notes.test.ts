@@ -1,246 +1,166 @@
+/** @file Verifies durable note operations over HTTP against isolated SQLite. */
+
 import { materialSearchInputSchema } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Requests reply and title generation over native RPC while signed out and verifies  │
- * │ both enter durable configuration waits without scheduled clocks. Note messages           │
- * │ remain pending and visible.                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Covers durable sign-in waits, atomic Ask reopen and exact reply provenance.            │
- * │ - Exercises bounded Material-only search through the native service composition.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses #server/client/index, #server/runtime/index with real SQLite and application        │
- * │ resources; fixture cleanup closes owned resources.                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { sql } from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 test.server.stable(
   'a reply requested over RPC reaches the durable sign-in wait',
   { timeout: 10000 },
-  async ({ rpc, pollUntil, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ rpc, waitFor, expect }) => {
     await rpc.app.workers.start();
-    await rpc.runPromise(
-      Effect.gen(function* () {
-        const client = rpc.client;
-        const project = yield* client['projects.createProject']({ name: 'Note' });
-        const note = yield* client['notes.createNote']({
-          project: project.id,
-          title: 'Chat'
-        });
+    const { call } = rpc;
+    const note = await call('notes.createNote', { title: 'Chat' });
 
-        yield* client['notes.postMessage']({
-          noteId: note.id,
-          text: 'Explain ATP'
-        });
-        const request = yield* client['notes.requestReply']({ noteId: note.id });
+    await call('notes.postMessage', { noteId: note.id, text: 'Explain ATP' });
+    const request = await call('notes.requestReply', { noteId: note.id });
 
-        yield* pollUntil(
-          Effect.sync(() => {
-            const rows = rpc.app.store.db.orm.all(
-              sql`SELECT w.execution_id FROM workflow_configuration_waits w JOIN workflow_executions e ON e.execution_id=w.execution_id WHERE e.workflow_tag='conversation-reply/v1'`
-            );
+    await waitFor(() => {
+      const waits = rpc.app.store.db.orm.all(
+        sql`SELECT w.execution_id FROM workflow_configuration_waits w JOIN workflow_executions e ON e.execution_id=w.execution_id WHERE e.workflow_tag='conversation-reply/v1'`
+      );
 
-            return rows.length === 1;
-          }),
-          (value) => value,
-          {
-            attempts: 100,
-            interval: '50 millis',
-            message: 'reply must wait durably for account setup'
-          }
-        );
-        const untitled = yield* client['notes.createUntitledNote']({
-          project: project.id
-        });
+      expect(waits).toHaveLength(1);
+    });
 
-        yield* client['notes.postMessage']({
-          noteId: untitled.id,
-          text: 'Study photosynthesis'
-        });
-        yield* client['notes.requestTitle']({ noteId: untitled.id });
-        yield* pollUntil(
-          Effect.sync(
-            () =>
-              rpc.app.store.db.orm.all(
-                sql`SELECT w.execution_id FROM workflow_configuration_waits w JOIN workflow_executions e ON e.execution_id=w.execution_id WHERE e.workflow_tag='conversation-title/v1'`
-              ).length === 1
-          ),
-          (value) => value,
-          {
-            attempts: 100,
-            interval: '50 millis',
-            message: 'title request must enter durable configuration wait'
-          }
-        );
+    const message = await call('notes.message', { id: request.messageId });
 
-        const message = yield* client['notes.message']({ id: request.messageId });
-
-        assert.ok(
-          message.versions.find((version) => version.id === request.versionId)?.status === 'pending'
-        );
-        assert.strictEqual(
-          (yield* client['notes.thread']({ noteId: note.id, limit: 10 })).items.length,
-          2
-        );
-      })
+    expect(message.versions.find((version) => version.id === request.versionId)?.status).toBe(
+      'pending'
     );
+    expect((await call('notes.thread', { noteId: note.id, limit: 10 })).items).toHaveLength(2);
+  }
+);
+
+test.server.stable(
+  'a title requested over RPC reaches the durable sign-in wait',
+  { timeout: 10000 },
+  async ({ rpc, waitFor, expect }) => {
+    await rpc.app.workers.start();
+    const { call } = rpc;
+    const project = await call('projects.createProject', { name: 'Note' });
+    const note = await call('notes.createUntitledNote', { project: project.id });
+
+    await call('notes.postMessage', { noteId: note.id, text: 'Study photosynthesis' });
+    await call('notes.requestTitle', { noteId: note.id });
+
+    await waitFor(() => {
+      const waits = rpc.app.store.db.orm.all(
+        sql`SELECT w.execution_id FROM workflow_configuration_waits w JOIN workflow_executions e ON e.execution_id=w.execution_id WHERE e.workflow_tag='conversation-title/v1'`
+      );
+
+      expect(waits).toHaveLength(1);
+    });
   }
 );
 
 test.server.stable(
   'atomic Ask returns its note and exact request over native HTTP RPC after process reopen',
-  async ({ rpc, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ rpc: { call, reopen }, expect }) => {
+    const note = await call('notes.createNote', { title: 'Atomic Ask' });
+    const input = {
+      noteId: note.id,
+      intentKey: 'native-ask',
+      expectedSelectionRevision: 0n,
+      text: 'Exact note'
+    };
+    const result = await call('notes.ask', input);
+    const userMessage = await call('notes.message', { id: result.userMessageId });
 
-    const saved = await rpc.runPromise(
-      Effect.gen(function* () {
-        const client = rpc.client;
-        const note = yield* client['notes.createNote']({ title: 'Atomic Ask' });
-        const input = {
-          noteId: note.id,
-          intentKey: 'native-ask',
-          expectedSelectionRevision: 0n,
-          text: 'Exact note'
-        };
-        const result = yield* client['notes.ask'](input);
+    expect(userMessage.activeVersionId).toBe(result.userVersionId);
+    expect(await call('notes.ask', input)).toStrictEqual(result);
 
-        assert.strictEqual(
-          (yield* client['notes.message']({ id: result.userMessageId })).activeVersionId,
-          result.userVersionId
-        );
-        expect(yield* client['notes.ask'](input)).toStrictEqual(result);
+    await reopen();
 
-        return { input, result };
+    expect(await call('notes.ask', input)).toStrictEqual(result);
+    expect(
+      await call('notes.replyVersion', {
+        noteId: note.id,
+        messageId: result.messageId,
+        versionId: result.versionId
       })
-    );
-
-    await rpc.reopen();
-    await rpc.runPromise(
-      Effect.gen(function* () {
-        const client = rpc.client;
-
-        expect(yield* client['notes.ask'](saved.input)).toStrictEqual(saved.result);
-        expect(
-          yield* client['notes.replyVersion']({
-            noteId: saved.input.noteId,
-            messageId: saved.result.messageId,
-            versionId: saved.result.versionId
-          })
-        ).toStrictEqual({ state: 'available', requestId: saved.result.requestId });
-        assert.strictEqual(
-          (yield* client['notes.thread']({
-            noteId: saved.input.noteId,
-            limit: 10
-          })).items.length,
-          2
-        );
-      })
-    );
+    ).toStrictEqual({ state: 'available', requestId: result.requestId });
+    expect((await call('notes.thread', { noteId: note.id, limit: 10 })).items).toHaveLength(2);
   }
 );
 
 test.server.stable(
   'native Material search binds bounded canonical targets without mixing catalog kinds',
-  async ({ rpc, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ rpc: { call }, expect }) => {
+    const project = await call('projects.createProject', { name: 'NativeSearchToken' });
+    const material = await call('materials.create', {
+      title: 'NativeSearchToken',
+      content: { kind: 'flashcards', cards: [{ front: 'Question', back: 'Answer' }] },
+      publish: true
+    });
+    const input = Schema.decodeUnknownSync(materialSearchInputSchema)({
+      query: '  NativeSearchToken  ',
+      limit: 1
+    });
+    const found = await call('system.materialSearch', input);
 
-    await rpc.runPromise(
-      Effect.gen(function* () {
-        const client = rpc.client;
-        const project = yield* client['projects.createProject']({ name: 'NativeSearchToken' });
-        const material = yield* client['materials.create']({
-          title: 'NativeSearchToken',
-          content: { kind: 'flashcards', cards: [{ front: 'Question', back: 'Answer' }] },
-          publish: true
-        });
-        const found = yield* client['system.materialSearch'](
-          Schema.decodeUnknownSync(materialSearchInputSchema)({
-            query: '  NativeSearchToken  ',
-            limit: 1
-          })
-        );
-
-        assert.strictEqual(found.hits.length, 1);
-        assert.ok(found.hits[0]?.kind === 'material');
-        expect(found.hits[0]?.target).toStrictEqual({
-          type: 'material',
-          materialId: material.id,
-          versionId: material.version.id,
-          materialKind: 'flashcards'
-        });
-        expect(
-          yield* client['system.materialSearch']({
-            query: 'NativeSearchToken',
-            limit: 1,
-            project: project.id
-          })
-        ).toStrictEqual({ hits: [] });
+    expect(found.hits).toHaveLength(1);
+    expect(found.hits[0]).toMatchObject({
+      kind: 'material',
+      target: {
+        type: 'material',
+        materialId: material.id,
+        versionId: material.version.id,
+        materialKind: 'flashcards'
+      }
+    });
+    expect(
+      await call('system.materialSearch', {
+        query: 'NativeSearchToken',
+        limit: 1,
+        project: project.id
       })
-    );
+    ).toStrictEqual({ hits: [] });
   }
 );
 
 test.server.stable(
   'plain note edits survive closing and reopening native HTTP RPC',
-  async ({ rpc, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ rpc: { call, reopen }, expect }) => {
+    const title = 'River garden field notebook';
     const text =
       'River garden field notebook\n\nFirst observation corrected.\n\nMiddle observation corrected.\n\nLast observation corrected.';
+    const note = await call('notes.createNote', { title });
+    let message = await call('notes.postMessage', {
+      noteId: note.id,
+      text: 'Original observation',
+      requestReply: false
+    });
 
-    const saved = await rpc.runPromise(
-      Effect.gen(function* () {
-        const client = rpc.client;
-        const note = yield* client['notes.createNote']({ title: 'River garden field notebook' });
-        let message = yield* client['notes.postMessage']({
-          noteId: note.id,
-          text: 'Original observation',
-          requestReply: false
-        });
+    for (const revision of [
+      'First observation corrected.',
+      'First observation corrected.\n\nMiddle observation corrected.',
+      text
+    ]) {
+      message = await call('notes.editMessage', {
+        messageId: message.id,
+        expectedActiveVersionId: message.activeVersionId ?? undefined,
+        text: revision
+      });
+    }
 
-        for (const content of [
-          'First observation corrected.',
-          'First observation corrected.\n\nMiddle observation corrected.',
-          text
-        ]) {
-          message = yield* client['notes.editMessage']({
-            messageId: message.id,
-            expectedActiveVersionId: message.activeVersionId ?? undefined,
-            text: content
-          });
-        }
+    await reopen();
 
-        return { note, message };
-      })
+    const thread = await call('notes.thread', { noteId: note.id, limit: 100 });
+    const restored = thread.items[0]!;
+
+    expect(thread.items).toHaveLength(1);
+    expect(restored).toMatchObject({
+      id: message.id,
+      role: 'user',
+      activeVersionId: message.activeVersionId
+    });
+    expect(restored.versions.find((version) => version.id === restored.activeVersionId)?.text).toBe(
+      text
     );
-
-    await rpc.reopen();
-    await rpc.runPromise(
-      Effect.gen(function* () {
-        const client = rpc.client;
-        const thread = yield* client['notes.thread']({ noteId: saved.note.id, limit: 100 });
-
-        assert.strictEqual(thread.items.length, 1);
-        const message = thread.items[0]!;
-
-        assert.strictEqual(message.id, saved.message.id);
-        assert.strictEqual(message.role, 'user');
-        assert.strictEqual(message.activeVersionId, saved.message.activeVersionId);
-        assert.strictEqual(
-          message.versions.find((version) => version.id === message.activeVersionId)?.text,
-          text
-        );
-        const notes = yield* client['notes.notes']({ limit: 100 });
-
-        assert.strictEqual(notes.items.length, 1);
-        assert.strictEqual(notes.items[0]?.id, saved.note.id);
-      })
-    );
+    expect((await call('notes.notes', { limit: 100 })).items.map((item) => item.id)).toEqual([
+      note.id
+    ]);
   }
 );

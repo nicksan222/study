@@ -36,7 +36,7 @@ export const recordingIdSchema = positiveId.pipe(Schema.brand('RecordingId'));
 
 export type RecordingId = typeof recordingIdSchema.Type;
 
-export const chunkIdSchema = positiveId.pipe(Schema.brand('ChunkId'));
+const chunkIdSchema = positiveId.pipe(Schema.brand('ChunkId'));
 
 export type ChunkId = typeof chunkIdSchema.Type;
 
@@ -83,8 +83,6 @@ export type QuizOrderingItemId = typeof quizOrderingItemIdSchema.Type;
 export const matchingTermIdSchema = Schema.String.check(Schema.isUUID()).pipe(
   Schema.brand('MatchingTermId')
 );
-
-export type MatchingTermId = typeof matchingTermIdSchema.Type;
 
 export const matchingDefinitionIdSchema = Schema.String.check(Schema.isUUID()).pipe(
   Schema.brand('MatchingDefinitionId')

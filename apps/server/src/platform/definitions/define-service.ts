@@ -32,47 +32,30 @@ type Wrapped<T> = {
 export function defineService<
   const Name extends string,
   T extends Record<string, Operation>,
-  Y extends Effect.Effect<any, any, any>,
-  P extends Record<string, (...args: never[]) => unknown> = Record<never, never>
+  Y extends Effect.Effect<any, any, any>
 >(
   name: Name,
-  make: () => Generator<Y, T, never>,
-  transactionParticipants?: P
-): ReturnType<typeof serviceDefinition<Name, T, Effect.Error<Y>, Effect.Services<Y>, P>>;
+  make: () => Generator<Y, T, never>
+): ReturnType<typeof serviceDefinition<Name, T, Effect.Error<Y>, Effect.Services<Y>>>;
 
-export function defineService<
-  const Name extends string,
-  T extends Record<string, Operation>,
-  E,
-  R,
-  P extends Record<string, (...args: never[]) => unknown> = Record<never, never>
->(
+export function defineService<const Name extends string, T extends Record<string, Operation>, E, R>(
   name: Name,
-  make: Effect.Effect<T, E, R>,
-  transactionParticipants?: P
-): ReturnType<typeof serviceDefinition<Name, T, E, R, P>>;
+  make: Effect.Effect<T, E, R>
+): ReturnType<typeof serviceDefinition<Name, T, E, R>>;
 
 export function defineService(
   name: string,
   make:
     | Effect.Effect<Record<string, Operation>, any, any>
-    | (() => Generator<Effect.Effect<any, any, any>, Record<string, Operation>, never>),
-  transactionParticipants?: Record<string, (...args: never[]) => unknown>
+    | (() => Generator<Effect.Effect<any, any, any>, Record<string, Operation>, never>)
 ) {
-  return serviceDefinition(
-    name,
-    typeof make === 'function' ? Effect.gen(make) : make,
-    transactionParticipants
-  );
+  return serviceDefinition(name, typeof make === 'function' ? Effect.gen(make) : make);
 }
 
-function serviceDefinition<
-  const Name extends string,
-  T extends Record<string, Operation>,
-  E,
-  R,
-  P extends Record<string, (...args: never[]) => unknown> = Record<never, never>
->(name: Name, make: Effect.Effect<T, E, R>, transactionParticipants?: P) {
+function serviceDefinition<const Name extends string, T extends Record<string, Operation>, E, R>(
+  name: Name,
+  make: Effect.Effect<T, E, R>
+) {
   const key = Context.Service<Context.ServiceClass.Shape<Name, Wrapped<T>>>()(name, {
     make: make.pipe(
       Effect.map((operations) => {
@@ -95,7 +78,5 @@ function serviceDefinition<
   });
   const layer = Layer.effect(key, key.make);
 
-  // Public synchronous participants let feature services share a caller-owned transaction.
-  // They use that transaction's typed stores and must never hold it across an await.
-  return Object.assign(key, { layer }, transactionParticipants);
+  return Object.assign(key, { layer });
 }

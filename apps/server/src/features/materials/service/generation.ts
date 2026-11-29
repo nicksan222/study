@@ -15,11 +15,11 @@ import type { materialGenerationRequestedSchema } from '@study/contracts';
 import type { MaterialId, MaterialVersionId } from '@study/contracts';
 import type { Transaction } from '@study/server';
 
-import { Workflows } from '#server/features/workflows/index';
+import { correlatedExecutions } from '#server/features/workflows/index';
 
 export function assertGenerationActive(tx: Transaction, requestId: string) {
   if (
-    Workflows.correlatedExecutions(tx, requestId).some(
+    correlatedExecutions(tx, requestId).some(
       (run) =>
         run.workflow === 'material-generation/v1' &&
         (run.status === 'cancelled' || run.status === 'cancelling')

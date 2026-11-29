@@ -1,4 +1,4 @@
-/** @file Owns publication within this feature. */
+/** @file Emits the durable publication event for a published material version. */
 
 import type { MaterialVersionDetailDto } from '@study/contracts';
 import type { Transaction } from '@study/server';

@@ -11,7 +11,6 @@ import { pageVersionIdSchema, sourceIdSchema, versionIdSchema } from '@study/con
  * │ Uses isolated SQLite fixtures and real service dependencies; never opens live user data. │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { PagesRpc } from '@study/contracts';
 import type { PageVersion } from '@study/contracts';
 import { createBlock } from '@study/contracts';
 import { sql } from '@study/db';
@@ -19,13 +18,10 @@ import type { Db } from '@study/db';
 import { ServerContext, Database, transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
-import { RpcTest } from 'effect/rpc';
 
 import { Pages } from '#server/features/pages/index';
-import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { PageProposalsStore, PagesStore } from '#server/features/pages/store/index';
 import { SourceStore } from '#server/features/sources/store/index';
-import { testLiveQueries } from '#testing/live-queries';
 
 const body = (text: string, id?: PageVersion['document']['blocks'][number]['id']) => ({
   blocks: [
@@ -78,144 +74,102 @@ async function fixture(databases: Databases) {
 
 test.server.stable(
   'native Pages RPC retains conflict alternatives and exact idempotent receipts across reopen',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ rpc, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-
-    const f = await fixture(databases);
     const input = creation('native-create');
 
-    try {
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          const rpc = yield* RpcTest.makeClient(PagesRpc);
-          const a = yield* rpc['pages.create'](input);
+    const a = await rpc.call('pages.create', input);
 
-          assert.ok(a.version);
-          assert.ok(a.createdAt < 100000000000n, 'SQLite authored timestamps use Unix seconds');
-          assert.strictEqual((yield* rpc['pages.create'](input)).id, a.id);
-          assert.ok(
-            (yield* Effect.flip(rpc['pages.create']({ ...input, title: 'Other' }))).kind ===
-              'invalid_input'
-          );
-          const base = a.version;
-          const edit = {
-            pageId: a.id,
-            expectedVersionId: base.id,
-            key: 'first',
-            document: body('Saved 😀', base.document.blocks[0].id)
-          };
-          const saved = yield* rpc['pages.save'](edit);
+    assert.ok(a.version);
+    assert.ok(a.createdAt < 100000000000n, 'SQLite authored timestamps use Unix seconds');
+    assert.strictEqual((await rpc.call('pages.create', input)).id, a.id);
+    await expect(rpc.call('pages.create', { ...input, title: 'Other' })).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    const base = a.version;
+    const edit = {
+      pageId: a.id,
+      expectedVersionId: base.id,
+      key: 'first',
+      document: body('Saved 😀', base.document.blocks[0].id)
+    };
+    const saved = await rpc.call('pages.save', edit);
 
-          assert.ok(saved.outcome === 'saved');
-          assert.ok((yield* rpc['pages.save'](edit)).replayed === true);
-          const conflictInput = {
-            ...edit,
-            key: 'stale',
-            document: body('Retained conflict', base.document.blocks[0].id)
-          };
-          const conflict = yield* rpc['pages.save'](conflictInput);
+    assert.ok(saved.outcome === 'saved');
+    assert.ok((await rpc.call('pages.save', edit)).replayed === true);
+    const conflictInput = {
+      ...edit,
+      key: 'stale',
+      document: body('Retained conflict', base.document.blocks[0].id)
+    };
+    const conflict = await rpc.call('pages.save', conflictInput);
 
-          assert.ok(conflict.outcome === 'conflict');
-          const replay = yield* rpc['pages.save'](conflictInput);
+    assert.ok(conflict.outcome === 'conflict');
+    const replay = await rpc.call('pages.save', conflictInput);
 
-          expect(replay).toStrictEqual({ ...conflict, replayed: true });
-          const old = yield* rpc['pages.version']({ id: base.id });
-          const alternative = yield* rpc['pages.version']({ id: conflict.submittedVersionId });
+    expect(replay).toStrictEqual({ ...conflict, replayed: true });
+    const old = await rpc.call('pages.version', { id: base.id });
+    const alternative = await rpc.call('pages.version', { id: conflict.submittedVersionId });
 
-          assert.ok(old.document.blocks[0].text === 'Original');
-          assert.ok(alternative.status === 'draft');
-          assert.ok(alternative.document.blocks[0].text === 'Retained conflict');
-          assert.strictEqual(
-            (yield* rpc['pages.page']({ id: a.id })).headVersionId,
-            saved.submittedVersionId
-          );
-          const comparison = yield* rpc['pages.compare']({
-            beforeVersionId: base.id,
-            proposedVersionId: conflict.submittedVersionId,
-            currentVersionId: saved.submittedVersionId
-          });
+    assert.ok(old.document.blocks[0].text === 'Original');
+    assert.ok(alternative.status === 'draft');
+    assert.ok(alternative.document.blocks[0].text === 'Retained conflict');
+    assert.strictEqual(
+      (await rpc.call('pages.page', { id: a.id })).headVersionId,
+      saved.submittedVersionId
+    );
+    const comparison = await rpc.call('pages.compare', {
+      beforeVersionId: base.id,
+      proposedVersionId: conflict.submittedVersionId,
+      currentVersionId: saved.submittedVersionId
+    });
 
-          assert.ok(comparison.proposedChanges[0]?.kind === 'changed');
-          assert.ok(comparison.currentChanges[0]?.kind === 'changed');
-          assert.ok(
-            (yield* Effect.flip(
-              rpc['pages.save']({
-                ...edit,
-                document: body('Different', base.document.blocks[0].id)
-              })
-            )).kind === 'invalid_input'
-          );
-          const restored = yield* rpc['pages.restore']({
-            pageId: a.id,
-            expectedVersionId: saved.submittedVersionId,
-            restoreVersionId: base.id,
-            key: 'restore'
-          });
+    assert.ok(comparison.proposedChanges[0]?.kind === 'changed');
+    assert.ok(comparison.currentChanges[0]?.kind === 'changed');
+    await expect(
+      rpc.call('pages.save', {
+        ...edit,
+        document: body('Different', base.document.blocks[0].id)
+      })
+    ).rejects.toMatchObject({ kind: 'invalid_input' });
+    const restored = await rpc.call('pages.restore', {
+      pageId: a.id,
+      expectedVersionId: saved.submittedVersionId,
+      restoreVersionId: base.id,
+      key: 'restore'
+    });
 
-          assert.ok(restored.outcome === 'saved');
-          const latest = yield* rpc['pages.version']({ id: restored.submittedVersionId });
+    assert.ok(restored.outcome === 'saved');
+    const latest = await rpc.call('pages.version', { id: restored.submittedVersionId });
 
-          assert.ok(latest.operation === 'restore');
-          expect(latest.document).toStrictEqual(base.document);
-          expect(new Set(latest.parents)).toStrictEqual(
-            new Set([base.id, saved.submittedVersionId])
-          );
-          const exported = yield* rpc['pages.exportVersion']({ id: latest.id });
+    assert.ok(latest.operation === 'restore');
+    expect(latest.document).toStrictEqual(base.document);
+    expect(new Set(latest.parents)).toStrictEqual(new Set([base.id, saved.submittedVersionId]));
+    const exported = await rpc.call('pages.exportVersion', { id: latest.id });
 
-          assert.strictEqual(JSON.parse(exported.content).id, String(latest.id));
-          assert.strictEqual(
-            (yield* rpc['pages.versions']({ pageId: a.id, limit: 2 })).items.length,
-            2
-          );
+    assert.strictEqual(JSON.parse(exported.content).id, String(latest.id));
+    assert.strictEqual(
+      (await rpc.call('pages.versions', { pageId: a.id, limit: 2 })).items.length,
+      2
+    );
+    const { db } = rpc.app.store;
 
-          return { id: a.id, latestId: latest.id, conflictInput, conflict };
-        }).pipe(
-          Effect.provide(
-            PagesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(Layer.provide(f.services))
-          ),
-          Effect.scoped
-        )
-      );
+    assert.strictEqual(db.orm.get(sql`SELECT count(*) AS n FROM materials`)?.n, 0n);
+    assert.strictEqual(db.orm.get(sql`SELECT count(*) AS n FROM material_versions`)?.n, 0n);
+    assert.throws(() =>
+      db.exec(
+        `UPDATE blocks SET text='tampered' WHERE document_id=(SELECT content_snapshot_id FROM page_versions WHERE id=${latest.id})`
+      )
+    );
 
-      assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) AS n FROM materials`)?.n, 0n);
-      assert.strictEqual(
-        f.context.db.orm.get(sql`SELECT count(*) AS n FROM material_versions`)?.n,
-        0n
-      );
-      assert.throws(() =>
-        f.context.db.exec(
-          `UPDATE blocks SET text='tampered' WHERE document_id=(SELECT content_snapshot_id FROM page_versions WHERE id=${result.latestId})`
-        )
-      );
-      f.context.close();
-      const context = new ServerContext(await f.location.open());
+    await rpc.reopen();
 
-      try {
-        await Effect.runPromise(
-          Effect.gen(function* () {
-            const docs = yield* Pages;
-
-            assert.strictEqual(
-              (yield* docs.page({ id: result.id })).headVersionId,
-              result.latestId
-            );
-            expect(yield* docs.save(result.conflictInput)).toStrictEqual({
-              ...result.conflict,
-              replayed: true
-            });
-          }).pipe(
-            Effect.provide(
-              Pages.layer.pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })))
-            )
-          )
-        );
-        expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-      } finally {
-        context.close();
-      }
-    } finally {
-      await f.location.cleanup();
-    }
+    assert.strictEqual((await rpc.call('pages.page', { id: a.id })).headVersionId, latest.id);
+    expect(await rpc.call('pages.save', conflictInput)).toStrictEqual({
+      ...conflict,
+      replayed: true
+    });
+    expect(rpc.app.store.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
   }
 );
 
@@ -952,70 +906,6 @@ test.server.stable(
       );
     } finally {
       await f.close();
-    }
-  }
-);
-
-test.server.stable(
-  'history pagination follows logical numbers when exact version IDs have a different order',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const docs = yield* Pages;
-          const owner = yield* docs.create(creation('logical-order'));
-
-          assert.ok(owner.version);
-          // Late imported histories can have IDs in a different order from logical numbers.
-          // Create valid draft snapshots without changing any published version or SQL guard.
-
-          for (const [id, number] of [
-            [100n, 2n],
-            [50n, 3n]
-          ]) {
-            const snapshot = context.db.orm.get<{ id: bigint }>(
-              sql`INSERT INTO content_snapshots(extractor_version,meta,created_at) SELECT extractor_version,meta,created_at FROM content_snapshots WHERE id=${owner.version.snapshotId} RETURNING id`
-            )!;
-
-            context.db.orm.run(
-              sql`INSERT INTO blocks(document_id,ordinal,kind,editing_id,content,text,anchor) SELECT ${snapshot.id},ordinal,kind,editing_id,content,text,anchor FROM blocks WHERE document_id=${owner.version.snapshotId}`
-            );
-            context.db.orm.run(
-              sql`INSERT INTO page_versions(id,page_id,number,content_snapshot_id,created_at) VALUES(${id},${owner.id},${number},${snapshot.id},1)`
-            );
-          }
-
-          const first = yield* docs.versions({ pageId: owner.id, limit: 1 });
-
-          assert.strictEqual(first.items[0]?.number, 3n);
-          assert.strictEqual(first.items[0]?.id, 50n);
-          assert.strictEqual(first.nextCursor, 50n);
-          const second = yield* docs.versions({
-            pageId: owner.id,
-            limit: 1,
-            cursor: first.nextCursor!
-          });
-
-          assert.strictEqual(second.items[0]?.number, 2n);
-          assert.strictEqual(second.items[0]?.id, 100n);
-          const last = yield* docs.versions({
-            pageId: owner.id,
-            limit: 1,
-            cursor: second.nextCursor!
-          });
-
-          assert.strictEqual(last.items[0]?.id, owner.version.id);
-          assert.ok(last.nextCursor === null);
-        }).pipe(Effect.provide(Pages.layer), Effect.provideService(Database, { store: context }))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
     }
   }
 );

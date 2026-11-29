@@ -2174,8 +2174,8 @@ const reviewTheme = {
 };
 
 test.browser.stable(
-  'Appearance settings capture schemes sliders and the custom theme lifecycle',
-  async ({ page, expectScreenshot, expectAccessibility, expect }) => {
+  'Appearance settings capture schemes sliders zoom and built-in themes',
+  async ({ page, expectScreenshot, expect }) => {
     await page.goto('/notes');
     await page.getByRole('button', { name: copy.Settings, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: copy.Settings });
@@ -2309,10 +2309,23 @@ test.browser.stable(
         ready: () => expect(theme).toHaveAttribute('aria-pressed', 'true')
       });
     }
+  }
+);
 
-    // Return to the canonical palette before capturing editors and validation.
-    await dialog.getByRole('button', { name: names[0]!.trim(), exact: true }).click();
-    await expect(dialog.getByRole('button', { name: names[0]!.trim(), exact: true })).toBeEnabled();
+test.browser.stable(
+  'Appearance settings import edit duplicate and delete a custom theme',
+  async ({ page, expectScreenshot, expectAccessibility, expect }) => {
+    await page.goto('/notes');
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: copy.Settings });
+    const themes = dialog.locator('.settings-theme-select');
+
+    await expect(themes).toHaveCount(9);
+    const canonical = themes.first();
+
+    await canonical.click();
+    await expect(canonical).toHaveAttribute('aria-pressed', 'true');
+    await expect(canonical).toBeEnabled();
     await dialog.getByRole('button', { name: copy.AddTheme, exact: true }).click();
     const importer = page.getByRole('dialog', { name: copy.AddTheme, exact: true });
     const json = importer.getByRole('textbox', { name: copy.ThemeJson });
@@ -2793,9 +2806,9 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Project settings select every emoji and color and persist the identity',
+  'Project settings select every emoji',
   async ({ page, expectScreenshot, expect }) => {
-    const { dialog, navigation, icon, saveIcon } = await openProjectIconSettings({ expect }, page);
+    const { icon } = await openProjectIconSettings({ expect }, page);
 
     await icon.getByRole('button', { name: copy.SubjectIconEmojis, exact: true }).click();
     const emojis = icon.getByRole('radiogroup', { name: copy.SubjectIconEmojis, exact: true });
@@ -2805,6 +2818,19 @@ test.browser.stable(
       target: icon,
       ready: () => expect(emojis.getByRole('radio').nth(1)).toBeChecked()
     });
+  }
+);
+
+test.browser.stable(
+  'Project settings select every color and persist the identity',
+  async ({ page, expectScreenshot, expect }) => {
+    const { dialog, navigation, icon, saveIcon } = await openProjectIconSettings({ expect }, page);
+
+    await icon.getByRole('button', { name: copy.SubjectIconEmojis, exact: true }).click();
+    const emojis = icon.getByRole('radiogroup', { name: copy.SubjectIconEmojis, exact: true });
+
+    await emojis.getByRole('radio').nth(1).click();
+    await expect(emojis.getByRole('radio').nth(1)).toBeChecked();
     const colors = icon.getByRole('radiogroup', { name: copy.SubjectIconColor, exact: true });
 
     await captureProjectIconChoices({ expect }, icon, colors, 'project-color', expectScreenshot);

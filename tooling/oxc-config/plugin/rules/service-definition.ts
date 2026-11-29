@@ -1,12 +1,10 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Require one exported feature service with its feature-owned identity.              │
+ * │ @file Require canonical identities on exported feature service tags.                     │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ In production server feature service entries and feature indexes, prevents missing or    │
- * │ multiple exported defineService constructions and keys other than                        │
- * │ study/<PascalCaseFeature>. A feature index may instead reexport its canonical service    │
- * │ entry.                                                                                   │
+ * │ In production feature services, checks exported defineService identity and arity.        │
+ * │ A feature index may reexport named operations from its service folder.                   │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/features/notes/service/index.ts                                     │
@@ -22,17 +20,41 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { entry, entryReexport, factoryCall } from './module-factories.ts';
+import { ownedServiceReexport, serverPath, targetPath } from '../architecture-imports.ts';
+import { entry, factoryCall } from './module-factories.ts';
+import { production } from './synchronous-transactions.ts';
+
+function reexportsRuntimeService(context: any, node: any, domain: string): boolean {
+  return (
+    node.specifiers.some((specifier: any) => specifier.exportKind !== 'type') &&
+    ownedServiceReexport(node, targetPath(context.filename, node.source.value), domain)
+  );
+}
+
+function checkTag(context: any, call: any, expected: string) {
+  const key = call.arguments[0];
+
+  if (key?.type !== 'Literal' || key.value !== expected)
+    context.report({ node: call, message: `Use the feature-owned service identity ${expected}.` });
+
+  if (call.arguments.length !== 2 || call.arguments[1]?.type === 'SpreadElement')
+    context.report({ node: call, message: 'Pass only identity and factory to defineService.' });
+}
 
 /** Feature-owned service identities are explicit and unique. */
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
+    if (!production(context.filename)) return {};
+
     const info = entry(context.filename);
+    const serviceEntry = info?.owner === 'service' ? info : undefined;
+    const path = serverPath(context.filename);
+    const domain = serviceEntry?.domain ?? /^features\/([^/]+)\/service\//.exec(path ?? '')?.[1];
 
-    if (!info || info.owner !== 'service') return {};
+    if (!domain) return {};
 
-    const expected = `study/${info.domain.replace(/(^|-)([a-z])/g, (_, _separator, letter) => letter.toUpperCase())}`;
+    const expected = `study/${domain.replace(/(^|-)([a-z])/g, (_, _separator, letter) => letter.toUpperCase())}`;
     const calls = new Set<any>();
     let reexport = false;
 
@@ -42,57 +64,38 @@ export default defineRule({
       if (call) calls.add(call);
     }
 
-    const serviceReexport = (node: any): boolean => {
-      return Boolean(
-        info.index &&
-        entryReexport(context, node, info.domain) &&
-        /(?:^|[/.])service(?:\/index)?(?:\.ts)?$/.test(node.source.value)
-      );
-    };
+    function collectNamed(node: any) {
+      if (node.declaration?.type === 'VariableDeclaration')
+        for (const declaration of node.declaration.declarations) collect(declaration.init);
+
+      for (const specifier of node.specifiers)
+        if (specifier.exportKind !== 'type') collect(specifier.local);
+    }
 
     return {
       ExportNamedDeclaration(node: any) {
         if (node.exportKind === 'type') return;
 
         if (node.source) {
-          if (
-            node.specifiers.some((specifier: any) => specifier.exportKind !== 'type') &&
-            serviceReexport(node)
-          )
-            reexport = true;
+          if (serviceEntry?.index) reexport ||= reexportsRuntimeService(context, node, domain);
 
           return;
         }
 
-        if (node.declaration?.type === 'VariableDeclaration')
-          for (const declaration of node.declaration.declarations) collect(declaration.init);
-
-        for (const specifier of node.specifiers)
-          if (specifier.exportKind !== 'type') collect(specifier.local);
+        collectNamed(node);
       },
       ExportDefaultDeclaration(node: any) {
         collect(node.declaration);
       },
-      ExportAllDeclaration(node: any) {
-        if (node.exportKind !== 'type' && serviceReexport(node)) reexport = true;
-      },
       'Program:exit'(node: any) {
-        if (calls.size !== 1 && !(calls.size === 0 && reexport)) {
+        if (calls.size > 1 || (serviceEntry && calls.size === 0 && !reexport)) {
           context.report({
             node,
             message: 'Declare one exported feature capability using defineService.'
           });
         }
 
-        for (const call of calls) {
-          const key = call.arguments[0];
-
-          if (key?.type !== 'Literal' || key.value !== expected)
-            context.report({
-              node: call,
-              message: `Use the feature-owned service identity ${expected}.`
-            });
-        }
+        for (const call of calls) checkTag(context, call, expected);
       }
     };
   }

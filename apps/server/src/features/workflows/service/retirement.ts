@@ -1,28 +1,21 @@
-/** @file Owns retirement within this feature. */
+/** @file Fences workflow correlations and scrubs retired payloads within caller transactions. */
 
-import type { executionSchema, executionsInputSchema } from '@study/contracts';
+import type { WorkflowEvent } from '@study/contracts';
 import type { Transaction } from '@study/server';
+import { WorkflowRetirementStore } from '@study/server';
 
-import { ExecutionStore } from '#server/features/workflows/store/index';
+export function retireCorrelations(
+  tx: Transaction,
+  ids: readonly string[],
+  eventTypes: readonly WorkflowEvent['type'][]
+) {
+  return tx.store(WorkflowRetirementStore).fence({ ids, eventTypes });
+}
 
-/** Inspect native runs in a caller transaction without transferring execution ownership. */
+export function scrubRetiredCorrelations(tx: Transaction, ids: readonly string[]) {
+  return tx.store(WorkflowRetirementStore).scrub(ids);
+}
 
-export function correlatedExecutions(tx: Transaction, correlationId: string, eventId?: string) {
-  const rows: (typeof executionSchema.Type)[] = [];
-
-  let before: typeof executionsInputSchema.Type.before;
-
-  for (;;) {
-    const page = tx
-      .store(ExecutionStore)
-      .executions({ correlationId, eventId, limit: 100, before });
-
-    rows.push(...page);
-
-    const last = page.at(-1);
-
-    if (page.length < 100 || !last) return rows;
-
-    before = { id: last.id, createdAtMs: last.createdAtMs };
-  }
+export function scrubRetiredCorrectionInputs(tx: Transaction, ids: readonly string[]) {
+  return tx.store(WorkflowRetirementStore).scrubCorrectionInputs(ids);
 }

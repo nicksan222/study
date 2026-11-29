@@ -16,8 +16,8 @@ import type { noteContextIntentSchema, noteSelectionTargetSchema } from '@study/
 import type { Transaction } from '@study/server';
 
 import { NoteMaterialMembershipStore } from '#server/features/notes/store/archive';
-import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
+import { pageInTransaction } from '#server/features/pages/index';
+import { currentExtractionInTransaction } from '#server/features/sources/index';
 
 /** Every active note membership supplies its current complete body automatically. */
 export function activeNoteTargets(
@@ -35,7 +35,7 @@ export function activeNoteTargets(
   const targets: (typeof noteSelectionTargetSchema.Type)[] = [];
 
   for (const id of ids.pages) {
-    const owner = Pages.pageInTransaction(tx, { id });
+    const owner = pageInTransaction(tx, { id });
     const version = owner.version;
 
     if (
@@ -49,7 +49,7 @@ export function activeNoteTargets(
   }
 
   for (const id of ids.sources) {
-    const extraction = Sources.currentExtractionInTransaction(tx, id);
+    const extraction = currentExtractionInTransaction(tx, id);
 
     if (!extraction) {
       if (scope.deferPendingAttachments && ids.deferredSourceIds.includes(id)) continue;

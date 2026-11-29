@@ -10,7 +10,21 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
+import { Effect } from 'effect';
+
+import { language } from '#server/features/settings/index';
+
 import { chatGptConversion } from './chatgpt.ts';
 import { makeConversionRegistry } from './registry.ts';
 
-export const conversions = makeConversionRegistry([chatGptConversion]);
+const conversions = makeConversionRegistry([chatGptConversion]);
+
+export const {
+  describe: conversionStrategy,
+  forInput: conversionStrategyForInput,
+  convert: convertDocument
+} = conversions;
+
+export function conversionStrategies() {
+  return Effect.map(language(), conversions.list);
+}

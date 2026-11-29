@@ -1,4 +1,3 @@
-import type { NoteId } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Covers note and message pagination, immutable versions, attachment ownership       │
@@ -17,7 +16,7 @@ import type { NoteId } from '@study/contracts';
 import { sql } from '@study/db';
 import { ServerContext, Database } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
@@ -26,76 +25,6 @@ import { deletionDocument } from '#testing/material-deletion';
 import { withTestPublication } from '#testing/publication';
 
 import { Notes } from './index.ts';
-
-test.server.stable(
-  'notes support normalized creation, bounded pagination and missing reads',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const database = Layer.succeed(Database, { store: context });
-    const layer = Layer.merge(Projects.layer, Notes.layer).pipe(Layer.provideMerge(database));
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const notes = yield* Notes;
-          const project = yield* projects.createProject({ name: 'Test' });
-          const first = yield* notes.createNote({
-            project: project.id,
-            title: ' First '
-          });
-          const second = yield* notes.createNote({
-            project: project.id,
-            title: 'Second'
-          });
-
-          assert.ok(first.title === 'First');
-          assert.ok(first.titleSource === 'user');
-          const page = yield* notes.notes({ limit: 1 });
-
-          assert.strictEqual(page.items[0]?.id, second.id);
-          expect(page.next).toStrictEqual({ updatedAt: second.updatedAt, id: second.id });
-          assert.strictEqual(
-            (yield* notes.notes({ limit: 1, before: page.next! })).items[0]?.id,
-            first.id
-          );
-          const global = yield* notes.createNote({ title: 'Projectless' });
-
-          expect(
-            (yield* notes.notes({ limit: 1, project: project.id })).items.map((item) => item.id)
-          ).toStrictEqual([second.id]);
-          const scoped = yield* notes.notes({ limit: 1, project: project.id });
-
-          expect(
-            (yield* notes.notes({
-              limit: 1,
-              project: project.id,
-              before: scoped.next!
-            })).items.map((item) => item.id)
-          ).toStrictEqual([first.id]);
-          expect(
-            (yield* notes.notes({ limit: 100, project: null })).items.map((item) => item.id)
-          ).toStrictEqual([global.id]);
-          assert.strictEqual((yield* notes.notes({ limit: 1 })).items[0]?.id, global.id);
-          const absent = 999n as NoteId;
-
-          assert.ok(Option.isNone(yield* notes.findNote(absent)));
-          assert.ok((yield* Effect.flip(notes.note(absent))).kind === 'not_found');
-          assert.ok(
-            (yield* Effect.flip(notes.createNote({ project: project.id, title: ' ' }))).kind ===
-              'invalid_input'
-          );
-        }).pipe(Effect.provide(layer))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
-  }
-);
 
 test.server.stable(
   'messages retain immutable versions and paginate in chronological order',

@@ -27,7 +27,7 @@ import {
   noteDeletionWorkflow,
   noteDeletionHandler
 } from '#server/features/notes/workflows/deletion';
-import { Workflows } from '#server/features/workflows/index';
+import { correlatedExecutions } from '#server/features/workflows/index';
 import { setup, deletionEvent, assertScrubbed, awaitNativeStatus } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
@@ -211,7 +211,7 @@ for (const state of ['running', 'suspended'] as const) {
               yield* awaitNativeStatus(fixture, 'current-held', state, probe);
 
               const runs = yield* transaction((tx) =>
-                Workflows.correlatedExecutions(tx, accepted.operationId, event.eventId)
+                correlatedExecutions(tx, accepted.operationId, event.eventId)
               );
 
               expect(runs.map((run) => run.id).sort()).toStrictEqual([
@@ -220,9 +220,7 @@ for (const state of ['running', 'suspended'] as const) {
               ]);
 
               assert.strictEqual(
-                (yield* transaction((tx) =>
-                  Workflows.correlatedExecutions(tx, accepted.operationId)
-                )).length,
+                (yield* transaction((tx) => correlatedExecutions(tx, accepted.operationId))).length,
                 3
               );
 

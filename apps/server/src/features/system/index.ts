@@ -13,3 +13,4 @@
  */
 
 export { System } from './service/index.ts';
+export { backupRestoreBlocked, backupScope } from './service/backups.ts';

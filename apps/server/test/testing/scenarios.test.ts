@@ -58,18 +58,15 @@ test.server.stable(
 
 test.server.stable(
   'RPC scenario exposes a working client and preserves data on reopen',
-  async ({ rpc, expect }) => {
-    expect((await rpc.runPromise(rpc.client['system.health']({}))).workersRunning).toBe(false);
-    const created = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Persistent scenario' })
-    );
+  async ({ rpc: { call, reopen }, expect }) => {
+    expect((await call('system.health', {})).workersRunning).toBe(false);
+    const created = await call('projects.createProject', { name: 'Persistent scenario' });
 
-    await rpc.reopen();
+    await reopen();
 
-    const restored = await rpc.runPromise(rpc.client['projects.project']({ id: created.id }));
+    const restored = await call('projects.project', { id: created.id });
 
     expect(restored.name).toBe('Persistent scenario');
-    expect(rpc.client).toBeDefined();
   }
 );
 

@@ -1,26 +1,13 @@
 /** @file Owns questions within this feature. */
 
-import type {
-  ChatMessage,
-  questionClassificationSchema,
-  questionVersionInputSchema,
-  replyRequestSchema,
-  setMessageKindInputSchema
-} from '@study/contracts';
-import { NoteMode, StudyError } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
+import type { ChatMessage, replyRequestSchema } from '@study/contracts';
+import { NoteMode } from '@study/contracts';
 import type { Transaction } from '@study/server';
-import { Effect, Option } from 'effect';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
 import { MessageStore } from '#server/features/notes/store/message';
-import { QuestionAnswerStore, QuestionStore } from '#server/features/notes/store/questions';
-import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { Workflows } from '#server/features/workflows/index';
-
-import { captureContext } from './context.ts';
-import { emitReplyRequest } from './generation-events.ts';
-import { readWorkspacePreferences } from './preferences.ts';
+import { QuestionStore } from '#server/features/notes/store/questions';
+import { correlatedExecutions } from '#server/features/workflows/index';
 
 /** Schedules replay-safe detection only when the saved note is eligible. */
 export function scheduleQuestion(tx: Transaction, message: ChatMessage, reclassify = false) {
@@ -66,51 +53,6 @@ function emitQuestionRequest(
   });
 }
 
-/** Reuses an existing answer or captures the exact question version for generation. */
-function answerQuestion(tx: Transaction, input: typeof questionVersionInputSchema.Type) {
-  const existing = tx.store(QuestionAnswerStore).findQuestionAnswer(input);
-
-  if (Option.isSome(existing)) {
-    if (!questionAnswerRetryable(tx, existing.value)) return existing.value;
-
-    tx.store(QuestionStore).retireQuestionAnswer(input);
-  }
-
-  const message = tx.store(MessageStore).message(input.messageId);
-  const intentKey = `question/${message.id}/${input.expectedActiveVersionId}/${crypto.randomUUID()}`;
-  const context = captureContext(
-    tx,
-    {
-      noteId: message.noteId,
-      threadRoot: message.threadRoot ?? undefined,
-      throughMessageId: message.id,
-      intentKey,
-      instruction: '',
-      preferences: {}
-    },
-    crypto.randomUUID(),
-    true
-  );
-
-  if (
-    context.messages.at(-1)?.messageId !== message.id ||
-    context.messages.at(-1)?.versionId !== input.expectedActiveVersionId
-  )
-    throw new StudyError('invalid_input', 'Question context changed');
-
-  const result = tx.store(ReplyStore).requestQuestionReply({
-    noteId: message.noteId,
-    threadRoot: message.threadRoot ?? undefined,
-    requestId: context.requestId,
-    context
-  });
-
-  tx.store(QuestionStore).retainQuestionAnswer({ ...input, answer: result });
-  emitReplyRequest(tx, result, 'reply');
-
-  return result;
-}
-
 /** Keeps explicit reply requests reusable without imposing automatic-question publication rules. */
 export function retainExplicitQuestionAnswer(
   tx: Transaction,
@@ -133,7 +75,7 @@ export function questionAnswerRetryable(tx: Transaction, receipt: typeof replyRe
 
   if (version?.status === 'complete') return false;
 
-  const runs = Workflows.correlatedExecutions(tx, receipt.requestId);
+  const runs = correlatedExecutions(tx, receipt.requestId);
 
   return (
     runs.length > 0 &&
@@ -155,39 +97,4 @@ function questionEligible(message: ChatMessage) {
     message.question?.origin !== 'manual' &&
     !!text.trim()
   );
-}
-
-export function noteQuestionOperations() {
-  return {
-    /** A manual question mark commits its answer request with the classification. */
-    setMessageKind: (input: typeof setMessageKindInputSchema.Type) =>
-      transaction((tx) => {
-        tx.store(QuestionStore).setQuestionKind(input);
-
-        if (input.kind === 'question') answerQuestion(tx, input);
-
-        return tx.store(MessageStore).message(input.messageId);
-      }),
-    answerQuestion: (input: typeof questionVersionInputSchema.Type) =>
-      transaction((tx) => answerQuestion(tx, input)),
-    questionSnapshot: (input: typeof questionVersionInputSchema.Type) =>
-      transaction((tx) => tx.store(QuestionStore).questionSnapshot(input)),
-    /** Commits detection independently so rejected automatic answers cannot erase the saved kind. */
-    publishQuestion: Effect.fnUntraced(function* (
-      input: typeof questionVersionInputSchema.Type & typeof questionClassificationSchema.Type
-    ) {
-      yield* publicationTransaction((tx) => {
-        tx.store(QuestionStore).publishQuestion(input);
-      });
-
-      if (input.kind !== 'question') return;
-
-      const preferences = yield* readWorkspacePreferences();
-
-      if (preferences.autoAnswerQuestions)
-        yield* publicationTransaction((tx) => {
-          answerQuestion(tx, input);
-        });
-    })
-  };
 }

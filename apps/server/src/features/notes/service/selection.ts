@@ -16,8 +16,8 @@ import type { resolvedSelectionSchema, noteSelectionTargetSchema } from '@study/
 import { validBlockTextRange } from '@study/contracts';
 import type { Transaction } from '@study/server';
 
-import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
+import { versionInTransaction, pageInTransaction } from '#server/features/pages/index';
+import { extractionInTransaction } from '#server/features/sources/index';
 
 /** Capture exact public content inside the caller's synchronous transaction. */
 export function resolveSelection(
@@ -81,17 +81,17 @@ function exactContent(tx: Transaction, target: typeof noteSelectionTargetSchema.
   const input = target.input;
 
   if (input.kind === 'source') {
-    const source = Sources.extractionInTransaction(tx, input);
+    const source = extractionInTransaction(tx, input);
 
     return { ...source, pageId: null };
   }
 
-  const version = Pages.versionInTransaction(tx, input.versionId);
+  const version = versionInTransaction(tx, input.versionId);
 
   if (version.status !== 'published')
     throw new StudyError('invalid_input', 'Selected authored version is unpublished');
 
-  const page = Pages.pageInTransaction(tx, { id: version.pageId });
+  const page = pageInTransaction(tx, { id: version.pageId });
 
   return { ...version, name: page.title };
 }

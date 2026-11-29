@@ -1,94 +1,109 @@
-/** @file Composes pages application operations behind the feature boundary. */
+/** @file Composes Pages operations and binds its store queries. */
 
-import type * as e from '@study/contracts';
-import type * as r from '@study/contracts';
-import type * as t from '@study/contracts';
-import type { NoteId } from '@study/contracts';
-import { defineService } from '@study/server';
-import type { Transaction } from '@study/server';
-import { Option } from 'effect';
+import { defineService, useStore } from '@study/server';
 
-import { PageBackupStore } from '#server/features/pages/store/backup';
 import {
-  PageProposalReceiptsStore,
+  PageAnnotationHistoryStore,
+  PageAnnotationsStore
+} from '#server/features/pages/store/annotations';
+import {
+  PageComparisonsStore,
+  PageDeletionStore,
+  PageExportsStore,
+  PageHistoryStore,
   PageProposalsStore,
   PageVersionsStore,
   PagesStore
 } from '#server/features/pages/store/index';
+import { PageMergesStore } from '#server/features/pages/store/merges';
 import { PageTransformsStore } from '#server/features/pages/store/transforms';
 
-import { pageEditingOperations } from './editing.ts';
-import { pageEvidenceOperations } from './evidence.ts';
-import { pageGenerationOperations } from './generation.ts';
-import { pageLibraryOperations } from './library.ts';
-import { wholeDocumentExcerpts } from './merge.ts';
-import { pageProposalOperations } from './proposals.ts';
-import { created, proposalCommitted } from './publication.ts';
-import { pageRetirementOperations } from './retirement.ts';
-import { pageTransformOperations } from './transform-operations.ts';
-import {
-  publishTransform,
-  requestStudyNotes,
-  requestTransform,
-  retryTransform
-} from './transforms.ts';
+import { applyProposal } from './apply-proposal.ts';
+import { archive } from './archive.ts';
+import { assessCitation } from './assess-citation.ts';
+import { assessments } from './assessments.ts';
+import { attachProject } from './attach-project.ts';
+import { attach } from './attach.ts';
+import { cancelTransform } from './cancel-transform.ts';
+import { compareProposal } from './compare-proposal.ts';
+import { copySource } from './copy-source.ts';
+import { createAnnotation } from './create-annotation.ts';
+import { createGenerated } from './create-generated.ts';
+import { create } from './create.ts';
+import { deletePage } from './delete.ts';
+import { detachProject } from './detach-project.ts';
+import { detach } from './detach.ts';
+import { exportFile } from './export-file.ts';
+import { failTransform } from './fail-transform.ts';
+import { keepProposal } from './keep-proposal.ts';
+import { mergeContext } from './merge-context.ts';
+import { merge } from './merge.ts';
+import { listMerges } from './merges.ts';
+import { publishMerge } from './publish-merge.ts';
+import { restore } from './restore.ts';
+import { retireHistory } from './retire-history.ts';
+import { retryMerge } from './retry-merge.ts';
+import { reviseAnnotation } from './revise-annotation.ts';
+import { saveInNote } from './save-in-note.ts';
+import { save } from './save.ts';
+import { updateMetadata } from './update-metadata.ts';
 
-export const Pages = defineService(
-  'study/Pages',
-  function* () {
-    return {
-      ...(yield* pageLibraryOperations()),
-      ...(yield* pageEvidenceOperations()),
-      ...pageEditingOperations(),
-      ...(yield* pageProposalOperations()),
-      ...(yield* pageTransformOperations()),
-      ...pageGenerationOperations(),
-      ...pageRetirementOperations()
-    };
-  },
-  {
-    prepareNoteRetirement: (
-      tx: Transaction,
-      v: { noteId: NoteId; contextIds: readonly string[] }
-    ) => tx.store(PageTransformsStore).retireNoteRequests(v),
-    validateBackup: (tx: Transaction) => tx.store(PageBackupStore).backupPage(undefined),
-    findProposalReceiptInTransaction: (
-      tx: Transaction,
-      v:
-        | (typeof e.applyProposalSchema.Type & { operation: 'apply' })
-        | (typeof e.keepProposalSchema.Type & { operation: 'keep' })
-    ) => Option.getOrNull(tx.store(PageProposalReceiptsStore).findProposalReceipt(v)),
-    applyProposalInTransaction: (
-      tx: Transaction,
-      v: typeof e.applyProposalSchema.Type,
-      relevantValid: boolean
-    ) => proposalCommitted(tx, tx.store(PageProposalsStore).applyProposal({ ...v, relevantValid })),
-    keepProposalInTransaction: (tx: Transaction, v: typeof e.keepProposalSchema.Type) =>
-      proposalCommitted(tx, tx.store(PageProposalsStore).keepProposal(v)),
-    findTransformInTransaction: (tx: Transaction, v: typeof t.transformKeySchema.Type) =>
-      Option.getOrNull(tx.store(PageTransformsStore).findTransform(v)),
-    wholeDocumentExcerpts,
-    requestStudyNotesInTransaction: requestStudyNotes,
-    requestTransformInTransaction: requestTransform,
-    publishTransformInTransaction: publishTransform,
-    retryTransformInTransaction: retryTransform,
-    transformInTransaction: (tx: Transaction, v: typeof t.transformKeySchema.Type) =>
-      tx.store(PageTransformsStore).transform(v),
-    transformsInTransaction: (
-      tx: Transaction,
-      v: { noteId: NoteId; limit: number; before?: string }
-    ) => tx.store(PageTransformsStore).transforms(v),
-    createInTransaction: (tx: Transaction, v: typeof e.createSchema.Type) =>
-      created(tx, tx.store(PagesStore).create(v)),
-    pageInTransaction: (tx: Transaction, v: typeof r.pageKeySchema.Type) =>
-      tx.store(PagesStore).page(v),
-    versionInTransaction: (tx: Transaction, id: (typeof r.versionKeySchema.Type)['id']) =>
-      tx.store(PageVersionsStore).version({ id }),
-    archiveNoteInTransaction: (
-      tx: Transaction,
-      v: typeof r.linkSchema.Type & { archivedAt: bigint | null }
-    ) => tx.store(PagesStore).archiveNote(v),
-    attachInTransaction: (tx: Transaction, v: typeof r.linkSchema.Type) =>
-      tx.store(PagesStore).attach(v)
-  }
-);
+export const Pages = defineService('study/Pages', function* () {
+  const { page, pages, count } = yield* useStore(PagesStore);
+  const { version, versions } = yield* useStore(PageVersionsStore);
+  const { comparison } = yield* useStore(PageComparisonsStore);
+  const { exportVersion } = yield* useStore(PageExportsStore);
+  const { annotation, annotations } = yield* useStore(PageAnnotationsStore);
+  const { annotationHistory } = yield* useStore(PageAnnotationHistoryStore);
+  const { proposal } = yield* useStore(PageProposalsStore);
+  const { transform } = yield* useStore(PageTransformsStore);
+  const { merges } = yield* useStore(PageMergesStore);
+  const { previewHistory } = yield* useStore(PageHistoryStore);
+  const { previewDeletion } = yield* useStore(PageDeletionStore);
+
+  return {
+    page,
+    version,
+    compare: comparison,
+    count,
+    pages,
+    versions,
+    exportVersion,
+    exportFile,
+    assessCitation,
+    assessments,
+    annotations,
+    annotation,
+    annotationHistory,
+    createAnnotation,
+    reviseAnnotation,
+    updateMetadata,
+    create,
+    saveInNote,
+    save,
+    restore,
+    copySource,
+    archive,
+    attachProject,
+    detachProject,
+    attach,
+    detach,
+    proposal,
+    compareProposal,
+    applyProposal,
+    keepProposal,
+    merges: listMerges.bind(undefined, merges),
+    merge,
+    mergeContext,
+    publishMerge,
+    retryMerge,
+    transform,
+    cancelTransform,
+    failTransform,
+    createGenerated,
+    previewHistory,
+    previewDeletion,
+    retireHistory,
+    delete: deletePage
+  };
+});

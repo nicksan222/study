@@ -114,3 +114,86 @@ test.unit.stable(
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
   }
 );
+
+test.unit.stable(
+  'public transaction operations are detected by their canonical transaction parameter',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
+      'src/features/topics/service/create.ts': `
+        import type { Transaction as Tx } from '@study/server';
+        type Mutation = Tx;
+        export function create(tx: Mutation) { return tx; }
+        export const update = (tx: Tx) => 1;
+      `,
+      'src/features/sources/service/invalid.ts': `
+        import type { Transaction as Tx } from '@study/server';
+        import { Effect } from 'effect';
+        type Transaction = { read(): string };
+        export function invalidInTransaction(tx: Transaction) { return tx.read(); }
+        export async function deferred(tx: Tx) { return 1; }
+        export function* generate(tx: Tx) { yield 1; }
+        export const later = (tx: Tx) => Promise.resolve(1);
+        export function effect(tx: Tx) { return Effect.succeed(1); }
+        export const concise = (tx: Tx) => Effect.succeed(1);
+      `
+    });
+
+    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
+    assert.ok(diagnostics.every(({ filename }) => filename.endsWith('/invalid.ts')));
+  }
+);
+
+test.unit.stable(
+  'checks transaction callbacks carried by public objects and selected members',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
+      'src/features/topics/service/participants.ts': `
+        import type { Transaction as Tx } from '@study/server';
+        async function scrub(tx: Tx) {}
+        const group = { scrub };
+        export const participant = { sync(tx: Tx) { return 1; }, nested: { ...group } } as const;
+      `,
+      'src/features/sources/service/callbacks.ts': `
+        import { Effect as E } from 'effect';
+        import type { Transaction } from '@study/server';
+        const callbacks = {
+          add: (tx: Transaction) => E.succeed(1),
+          remove: async (tx: Transaction) => 1,
+          private: async (tx: Transaction) => 1
+        };
+        export const add = callbacks['add'];
+        const { remove } = callbacks;
+        export { remove };
+      `
+    });
+
+    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
+    assert.ok(diagnostics.some(({ filename }) => filename.endsWith('/participants.ts')));
+    assert.ok(diagnostics.some(({ filename }) => filename.endsWith('/callbacks.ts')));
+  }
+);
+
+test.unit.stable(
+  'network I/O is barred inside public transaction operations',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'transaction-no-io', {
+      'src/features/topics/service/create.ts': `
+        import type { Transaction } from '@study/server';
+        export function create(tx: Transaction) { return fetch('https://example.com'); }
+      `,
+      'src/features/sources/service/create.ts': `
+        import type { Transaction as Tx } from '@study/server';
+        function create(tx: Tx) { void fetch('https://example.com'); }
+        export const participants = { create };
+      `
+    });
+
+    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
+  }
+);

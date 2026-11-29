@@ -1,94 +1,82 @@
 /** @file Composes sources application operations behind the feature boundary. */
 
-import type {
-  ProjectId,
-  SourceId,
-  exactExtractionInputSchema,
-  sourceLinkSchema
-} from '@study/contracts';
-import { sniff } from '@study/contracts';
-import { defineService } from '@study/server';
-import type { Transaction } from '@study/server';
-import { Option } from 'effect';
+import { defineService, useStore } from '@study/server';
 
-import { decodeText } from '#server/features/sources/decoders/text';
-import { conversions } from '#server/features/sources/service/conversion/strategies';
-import { SourceBackupStore } from '#server/features/sources/store/backup';
+import { NoteSourcesStore } from '#server/features/sources/store/exact-extraction';
+import { SourceHistoryStore } from '#server/features/sources/store/history';
 import {
-  CurrentExtractionStore,
-  NoteSourcesStore,
-  SourceExtractionsStore
-} from '#server/features/sources/store/exact-extraction';
-import { SourceStore } from '#server/features/sources/store/index';
+  HistoricalDocumentStore,
+  SourceDocumentStore,
+  SourceExportStore,
+  SourceProcessingStore,
+  SourceSnapshotStore,
+  SourceStore
+} from '#server/features/sources/store/index';
 
-import { sourceAcquisitionOperations } from './acquisition.ts';
-import { sourceCapabilityOperations } from './capabilities.ts';
-import { sourceDeletionOperations } from './deletion.ts';
-import { sourceHistoryOperations } from './history.ts';
-import { sourceLibraryOperations } from './library.ts';
-import { sourceProcessingOperations } from './processing.ts';
+import { addLink } from './add-link.ts';
+import { conversionStrategies, convertDocument } from './conversion/strategies.ts';
+import { correctBlock } from './correct-block.ts';
+import { createSource } from './create-source.ts';
+import { makeCurrentExtraction } from './current-extraction.ts';
+import { deleteSource } from './delete-source.ts';
+import { makeExportRevision } from './export-revision.ts';
+import { makeExtraction } from './extraction.ts';
+import { makeExtractions } from './extractions.ts';
+import { importCapability } from './import-capability.ts';
+import { importRecording } from './import-recording.ts';
+import { makeListSources } from './list-sources.ts';
+import { noteSourceExtraction } from './note-source-extraction.ts';
+import { noticeSourceProcessingFailure } from './notice-source-processing-failure.ts';
+import { previewDeletion } from './preview-deletion.ts';
+import { previewSource } from './preview.ts';
+import { publishSourceDocument } from './publish-source-document.ts';
+import { replaceSource } from './replace-source.ts';
+import { requestSourceProcessing } from './request-source-processing.ts';
+import { retireHistory } from './retire-history.ts';
+import { setSourceProject } from './set-source-project.ts';
 
-export const Sources = defineService(
-  'study/Sources',
-  function* () {
-    return {
-      ...sourceCapabilityOperations(),
-      ...(yield* sourceLibraryOperations()),
-      ...sourceAcquisitionOperations(),
-      ...(yield* sourceHistoryOperations()),
-      ...sourceDeletionOperations(),
-      ...sourceProcessingOperations()
-    };
-  },
-  {
-    decodeImportedMarkdown: (bytes: Uint8Array) =>
-      decodeText({ bytes, kind: 'text', mime: 'text/markdown' }),
-    createImportedInTransaction: (
-      tx: Transaction,
-      input: { name: string; bytes: Uint8Array; projectId: ProjectId | null }
-    ) => {
-      const requestId = crypto.randomUUID();
-      const detected = sniff(input.name, input.bytes);
-      const source = tx
-        .store(SourceStore)
-        .createSource({ ...input, ...detected, origin: 'import', uri: null, requestId });
+export const Sources = defineService('study/Sources', function* () {
+  const sources = yield* useStore(SourceStore);
+  const links = yield* useStore(NoteSourcesStore);
+  const histories = yield* useStore(SourceHistoryStore);
+  const documents = yield* useStore(SourceDocumentStore);
+  const historical = yield* useStore(HistoricalDocumentStore);
+  const exports = yield* useStore(SourceExportStore);
+  const snapshots = yield* useStore(SourceSnapshotStore);
+  const processing = yield* useStore(SourceProcessingStore);
 
-      tx.emit({
-        type: 'SourceProcessingRequested',
-        eventId: crypto.randomUUID(),
-        causationId: null,
-        correlationId: requestId,
-        inputVersion: 1,
-        depth: 0,
-        sourceId: source.id,
-        requestId
-      });
-
-      return source;
-    },
-    currentExtractionInTransaction: (tx: Transaction, id: SourceId) => {
-      tx.store(SourceStore).source(id);
-
-      return Option.getOrNull(tx.store(CurrentExtractionStore).findCurrentExtraction({ id }));
-    },
-    belongsToProjectInTransaction: (tx: Transaction, id: SourceId, projectId: ProjectId) =>
-      tx.store(SourceStore).belongsToProject({ id, projectId }),
-    sourceInTransaction: (tx: Transaction, id: SourceId) => tx.store(SourceStore).source(id),
-    extractionInTransaction: (tx: Transaction, v: typeof exactExtractionInputSchema.Type) => {
-      tx.store(SourceStore).source(v.sourceId);
-
-      return tx.store(SourceExtractionsStore).extraction(v);
-    },
-    archiveNoteInTransaction: (
-      tx: Transaction,
-      v: typeof sourceLinkSchema.Type & { archivedAt: bigint | null }
-    ) => tx.store(NoteSourcesStore).archiveNote(v),
-    conversionStrategy: conversions.describe,
-    conversionStrategyForInput: conversions.forInput,
-    attachInTransaction: (tx: Transaction, v: typeof sourceLinkSchema.Type) => {
-      tx.store(SourceStore).source(v.sourceId);
-      tx.store(NoteSourcesStore).attachSource(v);
-    },
-    validateBackup: (tx: Transaction) => tx.store(SourceBackupStore).backupAsset(undefined)
-  }
-);
+  return {
+    addLink,
+    conversionStrategies,
+    convertDocument,
+    correctBlock,
+    createSource,
+    currentExtraction: yield* makeCurrentExtraction,
+    deleteSource,
+    document: historical.document,
+    exportRevision: yield* makeExportRevision,
+    extraction: yield* makeExtraction,
+    extractions: yield* makeExtractions,
+    findSource: sources.findSource,
+    importCapability,
+    importRecording,
+    noteSourceExtraction,
+    noteSources: links.noteSources,
+    noticeSourceProcessingFailure,
+    previewDeletion,
+    previewHistory: histories.sourceHistory,
+    previewSource,
+    publishSourceDocument,
+    replaceSource,
+    requestSourceProcessing,
+    retireHistory,
+    setSourceProject,
+    source: sources.source,
+    sourceDocument: documents.sourceDocument,
+    sourceExport: exports.sourceExport,
+    sourceProcessing: processing.sourceProcessing,
+    sourceProcessingJob: processing.sourceProcessingJob,
+    sourceSnapshot: snapshots.sourceSnapshot,
+    sources: yield* makeListSources
+  };
+});

@@ -25,9 +25,13 @@ import {
   IntegrationContentStore
 } from '#server/features/integrations/store/content';
 import { IntegrationReceiptsStore } from '#server/features/integrations/store/receipts';
-import { Notes } from '#server/features/notes/index';
-import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
+import { createNoteInTransaction, postMessageInTransaction } from '#server/features/notes/index';
+import { createInTransaction } from '#server/features/pages/index';
+import {
+  sourceInTransaction,
+  createImportedInTransaction,
+  decodeImportedMarkdown
+} from '#server/features/sources/index';
 
 type State = typeof integrationImportSchema.Type;
 
@@ -80,7 +84,7 @@ function reserveDestinations(tx: Transaction, state: State): State {
 
       if (previous) return { ...item, noteId: previous.noteId };
 
-      const note = Notes.createNoteInTransaction(tx, {
+      const note = createNoteInTransaction(tx, {
         title: item.title,
         project: state.projectId ?? undefined
       });
@@ -159,8 +163,8 @@ export function publishImportItem(tx: Transaction, state: State, key: string): S
   const content = tx.store(IntegrationContentStore).integrationContent({ id: state.id, key });
   const sources = content.files.map((file) => {
     const source = file.sourceId
-      ? Sources.sourceInTransaction(tx, file.sourceId)
-      : Sources.createImportedInTransaction(tx, {
+      ? sourceInTransaction(tx, file.sourceId)
+      : createImportedInTransaction(tx, {
           name: file.path.split('/').at(-1)!,
           bytes: Buffer.from(file.content, 'base64'),
           projectId: state.projectId
@@ -175,17 +179,17 @@ export function publishImportItem(tx: Transaction, state: State, key: string): S
     return source;
   });
 
-  Notes.postMessageInTransaction(tx, {
+  postMessageInTransaction(tx, {
     noteId: item.noteId,
     text: '',
     sourceIds: sources.map((source) => source.id),
     requestReply: false
   });
 
-  const document = Sources.decodeImportedMarkdown(
+  const document = decodeImportedMarkdown(
     new TextEncoder().encode(linkedText(content.note, state))
   );
-  const authored = Pages.createInTransaction(tx, {
+  const authored = createInTransaction(tx, {
     createKey: `integration:${state.id}:${hash(key)}`,
     title: content.note.title,
     document,

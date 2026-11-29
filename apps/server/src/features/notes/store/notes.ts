@@ -1,6 +1,6 @@
 /** @file Builds notes notes queries and mutations with bound store resources. */
 
-import type { ProjectId } from '@study/contracts';
+import type { NoteId, ProjectId } from '@study/contracts';
 import {
   NoteMode,
   StudyError,
@@ -66,6 +66,46 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
         .all()
         .map((link) => link.project_id)
     );
+
+  function findReusableDraft(mode: NoteMode) {
+    // A provisional title alone does not make a note with work reusable.
+    return db.orm
+      .select()
+      .from(notes)
+      .where(
+        and(
+          eq(notes.title_source, 'provisional'),
+          sql`${notes.archived_at} IS NULL`,
+          eq(notes.mode, mode),
+          sql`json_array_length(${notes.selection}) = 0`,
+          sql`NOT EXISTS (SELECT 1 FROM ${messages} WHERE ${messages.note_id} = ${notes.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM ${recordings} WHERE ${recordings.note_id} = ${notes.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM ${note_pages} WHERE ${note_pages.note_id} = ${notes.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM ${note_run_contexts} WHERE ${note_run_contexts.note_id} = ${notes.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM ${note_deletions} WHERE ${note_deletions.note_id} = ${notes.id})`
+        )
+      )
+      .orderBy(desc(notes.id))
+      .get();
+  }
+
+  function reuseDraft(id: NoteId, project: ProjectId | undefined, title: string, now: bigint) {
+    db.orm.delete(project_notes).where(eq(project_notes.note_id, id)).run();
+
+    if (project !== undefined)
+      db.orm.insert(project_notes).values({ project_id: project, note_id: id }).run();
+
+    const reused = db.orm
+      .update(notes)
+      .set({ title, updated_at: now })
+      .where(eq(notes.id, id))
+      .returning()
+      .get();
+
+    if (!reused) throw new StudyError('not_found', 'note not found');
+
+    return present(reused);
+  }
 
   return {
     queries: {
@@ -176,49 +216,11 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
           )
             throw new StudyError('not_found', 'Collection not found');
 
-          // This lookup and insertion share the caller's immediate transaction.
-          // A provisional title alone does not make a note with work reusable.
-          const draft =
-            input.titleSource === 'provisional'
-              ? db.orm
-                  .select()
-                  .from(notes)
-                  .where(
-                    and(
-                      eq(notes.title_source, 'provisional'),
-                      sql`${notes.archived_at} IS NULL`,
-                      eq(notes.mode, mode),
-                      sql`json_array_length(${notes.selection}) = 0`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${messages} WHERE ${messages.note_id} = ${notes.id})`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${recordings} WHERE ${recordings.note_id} = ${notes.id})`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${note_pages} WHERE ${note_pages.note_id} = ${notes.id})`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${note_run_contexts} WHERE ${note_run_contexts.note_id} = ${notes.id})`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${note_deletions} WHERE ${note_deletions.note_id} = ${notes.id})`
-                    )
-                  )
-                  .orderBy(desc(notes.id))
-                  .get()
-              : undefined;
+          // The lookup and write share the caller's immediate transaction.
+          if (input.titleSource === 'provisional') {
+            const draft = findReusableDraft(mode);
 
-          if (draft) {
-            db.orm.delete(project_notes).where(eq(project_notes.note_id, draft.id)).run();
-
-            if (input.project !== undefined)
-              db.orm
-                .insert(project_notes)
-                .values({ project_id: input.project, note_id: draft.id })
-                .run();
-
-            const reused = db.orm
-              .update(notes)
-              .set({ title, updated_at: now })
-              .where(eq(notes.id, draft.id))
-              .returning()
-              .get();
-
-            if (!reused) throw new StudyError('not_found', 'note not found');
-
-            return present(reused);
+            if (draft) return reuseDraft(draft.id, input.project, title, now);
           }
 
           const created = db.orm

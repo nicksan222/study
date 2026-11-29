@@ -1,31 +1,40 @@
-/** @file Owns executions within this feature. */
+/** @file Pages persisted executions and inspects executions in caller transactions. */
 
-import type {
-  agentProgressInputSchema,
-  agentProgressSchema,
-  cancelExecutionInputSchema,
-  executionsInputSchema
-} from '@study/contracts';
-import { agentProgressLimit } from '@study/contracts';
-import { databaseChanges, useStore, WorkflowControl } from '@study/server';
-import type { Cause } from 'effect';
-import { Effect, Queue, Stream } from 'effect';
+import type { executionIdSchema, executionSchema, executionsInputSchema } from '@study/contracts';
+import type { Transaction, useStore } from '@study/server';
+import { Effect } from 'effect';
 
-import { AgentProgressStore } from '#server/features/workflows/store/agent-progress';
 import { ExecutionStore } from '#server/features/workflows/store/index';
 
-/** Compose workflow controls and persisted snapshot subscriptions over committed hints. */
-export function* makeWorkflows() {
-  const changes = yield* databaseChanges;
+export function executionInTransaction(tx: Transaction, id: typeof executionIdSchema.Type) {
+  return tx.store(ExecutionStore).execution(id);
+}
 
-  const control = yield* WorkflowControl;
+/** Inspect native runs in a caller transaction without transferring execution ownership. */
+export function correlatedExecutions(tx: Transaction, correlationId: string, eventId?: string) {
+  const rows: (typeof executionSchema.Type)[] = [];
 
-  const store = yield* useStore(ExecutionStore);
-  const progressStore = yield* useStore(AgentProgressStore);
-  const agentProgress = (input: typeof agentProgressInputSchema.Type) =>
-    progressStore.agentProgress({ scope: input, limit: agentProgressLimit });
+  let before: typeof executionsInputSchema.Type.before;
 
-  const executions = Effect.fnUntraced(function* (input: typeof executionsInputSchema.Type) {
+  for (;;) {
+    const page = tx
+      .store(ExecutionStore)
+      .executions({ correlationId, eventId, limit: 100, before });
+
+    rows.push(...page);
+
+    const last = page.at(-1);
+
+    if (page.length < 100 || !last) return rows;
+
+    before = { id: last.id, createdAtMs: last.createdAtMs };
+  }
+}
+
+export function makeExecutions(
+  store: Effect.Success<ReturnType<typeof useStore<typeof ExecutionStore>>>
+) {
+  return Effect.fnUntraced(function* (input: typeof executionsInputSchema.Type) {
     const items = yield* store.executions(input);
 
     const last = items.at(-1);
@@ -39,76 +48,4 @@ export function* makeWorkflows() {
 
     return { items, next: more.length ? cursor : null };
   });
-
-  /** Seed each viewer, coalesce commit hints and periodically recover from missed hints. */
-  function* watchExecutions(queue: Queue.Queue<void, Cause.Done>) {
-    yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        changes.subscribe(() => {
-          Queue.offerUnsafe(queue, undefined);
-        })
-      ),
-      (unsubscribe) => Effect.sync(unsubscribe)
-    );
-    yield* Queue.offer(queue, undefined);
-
-    return yield* Effect.forever(
-      Effect.sleep('1 second').pipe(Effect.andThen(Queue.offer(queue, undefined)))
-    );
-  }
-
-  const updates = Stream.callback<void>((queue) => Effect.gen(() => watchExecutions(queue)), {
-    bufferSize: 1,
-    strategy: 'sliding'
-  });
-
-  return {
-    agentProgress,
-    /** Bound snapshot reads before querying and suppress unchanged revisions on the wire. */
-    subscribeAgentProgress: (input: typeof agentProgressInputSchema.Type) =>
-      Effect.succeed(
-        updates.pipe(
-          // Keep only the latest pending hint and bound reads before loading full snapshots.
-          Stream.throttle({ units: 1, duration: '100 millis', cost: () => 1 }),
-          Stream.mapEffect(() => agentProgress(input)),
-          Stream.changesWith(
-            (a, b) =>
-              a.length === b.length && a.every((run, index) => unchangedProgress(run, b[index]))
-          )
-        )
-      ),
-    execution: store.execution,
-    findExecution: store.findExecution,
-    executions,
-    subscribeExecutions: (input: typeof executionsInputSchema.Type) =>
-      Effect.succeed(updates.pipe(Stream.mapEffect(() => executions(input)))),
-    cancelExecution: (input: typeof cancelExecutionInputSchema.Type) =>
-      control.cancel(input).pipe(Effect.andThen(store.execution(input.id)))
-  };
-}
-
-/** Accounting may settle after the last progress revision, including after cancellation. */
-function unchangedProgress(
-  run: typeof agentProgressSchema.Type,
-  other: typeof agentProgressSchema.Type | undefined
-) {
-  if (!other) return false;
-
-  return (
-    run.runId === other.runId &&
-    run.revision === other.revision &&
-    run.executionStatus === other.executionStatus &&
-    unchangedUsage(run.usage, other.usage)
-  );
-}
-
-function unchangedUsage(
-  a: (typeof agentProgressSchema.Type)['usage'],
-  b: (typeof agentProgressSchema.Type)['usage']
-) {
-  if (a === b) return true;
-
-  if (!a || !b) return false;
-
-  return a.input === b.input && a.output === b.output && a.requests === b.requests;
 }

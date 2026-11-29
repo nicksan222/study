@@ -1,75 +1,19 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates user citation judgments against exact claim and evidence ranges.         │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates user citation judgments against exact claim and evidence ranges.             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy coordinates public services and private stores within caller-owned        │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Lists citation judgments and checks whether their evidence is current. */
 
+import type * as c from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import * as c from '@study/contracts';
-import { pageCitationSchema as citationSchema, exactInputSchema } from '@study/contracts';
+import { pageCitationSchema as citationSchema } from '@study/contracts';
 import type { ExactPageInput } from '@study/contracts';
+import { transaction } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Schema } from 'effect';
 
 import { validRange } from '#server/features/pages/decoders/range';
 import { PageCitationAssessmentsStore } from '#server/features/pages/store/assessments';
 import { PagesStore, PageVersionsStore } from '#server/features/pages/store/index';
-import { Sources } from '#server/features/sources/index';
+import { currentExtractionInTransaction } from '#server/features/sources/index';
 
-function evidenceBody(tx: Transaction, input: ExactPageInput) {
-  if (input.kind === 'page') {
-    const version = tx.store(PageVersionsStore).version({ id: input.versionId });
-
-    if (version.status === 'published') return version.document;
-  }
-
-  if (input.kind === 'source' && input.snapshotId !== null)
-    return Sources.extractionInTransaction(tx, { ...input, snapshotId: input.snapshotId }).document;
-
-  throw new StudyError('invalid_input', 'Citation assessment requires retained canonical evidence');
-}
-
-function claimVersion(tx: Transaction, target: typeof c.annotationTargetSchema.Type) {
-  const v = tx.store(PageVersionsStore).version({ id: target.range.versionId });
-
-  if (
-    v.status !== 'published' ||
-    v.pageId !== target.pageId ||
-    v.snapshotId !== target.range.snapshotId ||
-    !validRange(v.document, target.range)
-  )
-    throw new StudyError('invalid_input', 'Assessment claim requires an exact authored passage');
-
-  return v;
-}
-
-export function assessCitation(tx: Transaction, value: typeof c.assessCitationSchema.Type) {
-  const claim = claimVersion(tx, value.claim);
-  const citation = claim.citations.find((citation) => citation.marker === value.marker);
-
-  if (
-    !citation ||
-    citation.target === null ||
-    !Schema.toEquivalence(c.assessmentSchema.fields.evidenceRange)(
-      citation.target,
-      value.evidenceRange
-    ) ||
-    !Schema.toEquivalence(exactInputSchema)(citation.input, value.evidence) ||
-    !validRange(evidenceBody(tx, value.evidence), value.evidenceRange, citation.quote)
-  )
-    throw new StudyError('invalid_input', 'Assessment evidence must match the exact cited passage');
-
-  return tx
-    .store(PageCitationAssessmentsStore)
-    .assessCitation({ ...value, citation, suppliedBy: 'user', independentVerification: false });
-}
+import { claimVersion, evidenceBody } from './citation-evidence.ts';
 
 function evidenceIsCurrent(tx: Transaction, input: ExactPageInput) {
   if (input.kind === 'page') {
@@ -79,7 +23,7 @@ function evidenceIsCurrent(tx: Transaction, input: ExactPageInput) {
   }
 
   if (input.kind === 'source') {
-    const current = Sources.currentExtractionInTransaction(tx, input.sourceId);
+    const current = currentExtractionInTransaction(tx, input.sourceId);
 
     return (
       !!current && current.revision === input.revision && current.snapshotId === input.snapshotId
@@ -124,7 +68,7 @@ function assessmentState(tx: Transaction, assessment: typeof c.assessmentSchema.
   }
 }
 
-export function citationAssessments(tx: Transaction, value: typeof c.assessmentsInputSchema.Type) {
+function citationAssessments(tx: Transaction, value: typeof c.assessmentsInputSchema.Type) {
   tx.store(PageVersionsStore).version({ id: value.versionId });
   const page = tx.store(PageCitationAssessmentsStore).citationAssessments(value);
 
@@ -135,4 +79,8 @@ export function citationAssessments(tx: Transaction, value: typeof c.assessments
       state: assessmentState(tx, record.assessment)
     }))
   };
+}
+
+export function assessments(v: typeof c.assessmentsInputSchema.Type) {
+  return transaction((tx) => citationAssessments(tx, v));
 }

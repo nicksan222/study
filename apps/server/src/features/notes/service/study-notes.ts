@@ -1,18 +1,23 @@
 /** @file Prepares standalone study notes using retained notebook and material evidence. */
+
 import { authoredPageInputLimit, StudyError } from '@study/contracts';
 import type {
   pageTransformContextSchema,
   ProjectId,
   studyNotesRequestSchema,
-  transformKeySchema,
-  transformPublicationSchema,
   transformSnapshotSchema
 } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
+import {
+  versionInTransaction,
+  pageInTransaction,
+  wholeDocumentExcerpts
+} from '#server/features/pages/index';
+import {
+  belongsToProjectInTransaction,
+  extractionInTransaction
+} from '#server/features/sources/index';
 
 import { studyContext } from './study-evidence.ts';
 
@@ -29,14 +34,14 @@ function exactDocument(
   admitting: boolean
 ) {
   if (input.kind === 'source') {
-    if (!Sources.belongsToProjectInTransaction(tx, input.sourceId, projectId))
+    if (!belongsToProjectInTransaction(tx, input.sourceId, projectId))
       throw new StudyError('invalid_input', 'Material is outside the requested subject');
 
-    return { ...Sources.extractionInTransaction(tx, input), pageId: null };
+    return { ...extractionInTransaction(tx, input), pageId: null };
   }
 
-  const version = Pages.versionInTransaction(tx, input.versionId);
-  const page = Pages.pageInTransaction(tx, { id: version.pageId });
+  const version = versionInTransaction(tx, input.versionId);
+  const page = pageInTransaction(tx, { id: version.pageId });
 
   if (
     version.status !== 'published' ||
@@ -54,7 +59,7 @@ function fullDocument(
   admitting: boolean
 ) {
   const exact = exactDocument(tx, input, projectId, admitting);
-  const excerpts = Pages.wholeDocumentExcerpts(exact.document);
+  const excerpts = wholeDocumentExcerpts(exact.document);
 
   if (!excerpts.length) throw new StudyError('invalid_input', 'Study evidence has no text');
 
@@ -118,23 +123,3 @@ export function studyNotesContext(
     excludedMessages: 0
   };
 }
-
-export const studyNotesOperations = {
-  generateStudyNotes: (settings: StudyNotes) =>
-    transaction((tx) => {
-      const { created, request } = Pages.requestStudyNotesInTransaction(tx, settings);
-
-      if (created) studyNotesContext(tx, request, true);
-
-      return request;
-    }),
-  studyNotesContext: (input: typeof transformKeySchema.Type) =>
-    transaction((tx) => studyNotesContext(tx, Pages.transformInTransaction(tx, input))),
-  publishStudyNotes: (input: typeof transformPublicationSchema.Type) =>
-    publicationTransaction((tx) => {
-      const request = Pages.transformInTransaction(tx, input);
-      const context = request.resultVersionId === null ? studyNotesContext(tx, request) : undefined;
-
-      return Pages.publishTransformInTransaction(tx, context, input);
-    })
-};

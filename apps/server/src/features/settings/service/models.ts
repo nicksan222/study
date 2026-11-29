@@ -6,16 +6,10 @@ import {
   LlmModel,
   LlmProvider,
   StudyError,
-  llmSettingsSchema,
-  modelTiers,
-  saveModelTierSchema,
   tierSetupSchema
 } from '@study/contracts';
-import { allowsAiModel, getApiKeyProvider, useStore, validatedMutation } from '@study/server';
-import { Effect, Schema } from 'effect';
-
-import { SettingsStore } from '#server/features/settings/store/index';
-import { accountCatalog, ModelUpdatesStore } from '#server/features/settings/store/model-updates';
+import { allowsAiModel, getApiKeyProvider } from '@study/server';
+import { Schema } from 'effect';
 
 import type { Preferences } from './preferences.ts';
 
@@ -25,7 +19,7 @@ const defaults = {
   smart: LlmModel.SOL
 } as const;
 
-function withoutAstra(setup: TierSetup): TierSetup {
+export function withoutAstra(setup: TierSetup): TierSetup {
   if (typeof setup.provider === 'string')
     return allowsAiModel(setup.model) ? setup : { provider: setup.provider };
 
@@ -35,7 +29,7 @@ function withoutAstra(setup: TierSetup): TierSetup {
     : setup;
 }
 
-export const llmSettings = (v: Preferences): LlmSettings => {
+export const resolveLlmSettings = (v: Preferences): LlmSettings => {
   const setup = (key: string): LlmSettings['tiny'] => {
     const saved = v[key];
 
@@ -73,7 +67,7 @@ export function selectedModel(
   };
 }
 
-function validateChoice(
+export function validateChoice(
   setup: TierSetup,
   saved: TierSetup,
   catalog: Readonly<Record<string, readonly string[]>>
@@ -90,70 +84,4 @@ function validateChoice(
 
   if (!allowsAiModel(id) || (!unchanged && !available.includes(id)))
     throw new StudyError('invalid_input', 'Unknown provider model');
-}
-
-export function* settingsModelOperations(account: () => string | null | undefined) {
-  const store = yield* useStore(SettingsStore);
-
-  return {
-    llmSettings: () => store.preference('llm').pipe(Effect.map(llmSettings)),
-    saveLlmSettings: validatedMutation({
-      input: llmSettingsSchema,
-      message: 'Invalid settings',
-      write: (tx, input) => {
-        const catalog = accountCatalog(
-          tx.store(ModelUpdatesStore).snapshot(undefined),
-          account()
-        ).catalog;
-        const saved = llmSettings(tx.store(SettingsStore).preference('llm'));
-
-        for (const tier of modelTiers) validateChoice(input[tier], saved[tier], catalog);
-
-        tx.store(SettingsStore).saveLlmSettings({
-          tiny: withoutAstra(input.tiny),
-          medium: withoutAstra(input.medium),
-          smart: withoutAstra(input.smart)
-        });
-
-        return {};
-      }
-    }),
-    saveModelTier: validatedMutation({
-      input: saveModelTierSchema,
-      message: 'Invalid model selection',
-      write: (tx, { tier, setup }) => {
-        const store = tx.store(SettingsStore);
-        const saved = llmSettings(store.preference('llm'));
-        const catalog = accountCatalog(
-          tx.store(ModelUpdatesStore).snapshot(undefined),
-          account()
-        ).catalog;
-
-        validateChoice(setup, saved[tier], catalog);
-        store.saveLlmSettings({ ...saved, [tier]: withoutAstra(setup) });
-
-        return {};
-      }
-    }),
-    model: (tier: ModelTier, requiredProvider?: LlmProvider) =>
-      store.preference('llm').pipe(
-        Effect.flatMap((value) =>
-          Effect.try({
-            try: () => {
-              const selection = selectedModel(llmSettings(value), tier, requiredProvider);
-
-              if (typeof selection.provider === 'string') getApiKeyProvider(selection.provider);
-
-              if (!selection.modelId) throw new StudyError('config', 'Select a model in settings');
-
-              return { ...selection, modelId: selection.modelId };
-            },
-            catch: (error) =>
-              error instanceof StudyError && error.kind !== 'invalid_input'
-                ? error
-                : new StudyError('config', 'Invalid configured model', { cause: error })
-          })
-        )
-      )
-  };
 }
