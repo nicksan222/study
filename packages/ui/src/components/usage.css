@@ -99,11 +99,12 @@
   opacity: 0.08;
 }
 .usage-point {
-  fill: var(--contrast-foreground);
+  /* Points stay hoverable for their tooltips without marking the line. */
+  fill: transparent;
 }
 .usage-totals {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.5rem;
   margin: 0;
 }
@@ -124,10 +125,17 @@
   text-align: right;
   white-space: nowrap;
 }
-.usage-table caption {
-  text-align: left;
-  margin-bottom: 0.75rem;
+.usage-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.usage-heading h4 {
+  margin: 0;
   font-size: 0.875rem;
+  font-weight: inherit;
 }
 .usage-table th {
   font-weight: 400;
@@ -158,9 +166,6 @@
   width: auto;
   min-width: 10rem;
   max-width: 100%;
-}
-.usage > .study-toggle-group {
-  justify-self: start;
 }
 .usage {
   container-type: inline-size;
