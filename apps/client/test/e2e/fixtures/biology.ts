@@ -97,7 +97,7 @@ export const traceQuestion = {
 } as const;
 
 /** The "Glycolysis" quiz; the overview board's second question differs from the session's. */
-export function glycolysisQuiz(
+function glycolysisQuiz(
   rpc: Rpc,
   projectId: ProjectId,
   inputs: MaterialInputs,
@@ -162,7 +162,7 @@ const deck = [
 
 /**
  * The Biology practice library the practice boards list: four notes, the "Glycolysis" quiz
- * last answered two of three, "Cell division study notes" from four days ago and the
+ * last finished with two of three right and its open question unanswered, "Cell division study notes" from four days ago and the
  * "Key concepts" deck from a week ago with six cards due.
  */
 export async function biologyLibrary(
@@ -225,24 +225,8 @@ export async function biologyLibrary(
   );
 
   for (const question of attempt.questions) {
-    if (question.kind === 'open') {
-      await rpc.runPromise(
-        rpc.client['learning.answerQuestion']({
-          attemptId: attempt.id,
-          questionId: question.id,
-          answer: { type: 'open', answer: 'Glucose becomes acetyl-CoA.' }
-        })
-      );
-      await rpc.runPromise(
-        rpc.client['learning.gradeResponse']({
-          attemptId: attempt.id,
-          questionId: question.id,
-          score: 0,
-          feedback: null
-        })
-      );
-      continue;
-    }
+    // An open answer would start an unplanned AI grading run.
+    if (question.kind === 'open') continue;
 
     if (!('choices' in question)) throw new Error('The Glycolysis quiz has choice questions');
 
