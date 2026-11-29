@@ -36,7 +36,7 @@ export function AiAccountSettingsView({
       <AiSettingsStatus model={model} />
       {model.data && (
         <Settings.Section title={showHeading ? t('AiSettingsAccount') : undefined}>
-          <Settings.Intro>{t('AiSettingsCredentialsIntro')}</Settings.Intro>
+          {showHeading && <Settings.Intro>{t('AiSettingsCredentialsIntro')}</Settings.Intro>}
           <Settings.Group>
             <Settings.SelectRow
               title={t('AiSettingsProvider')}

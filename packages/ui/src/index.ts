@@ -114,12 +114,13 @@ export { NoteStarter } from './components/note-start.tsx';
 export { Notebook } from './components/note-workspace.tsx';
 export { NotebookRail } from './components/notebook-rail.tsx';
 export { NumberControl } from './components/number-control.tsx';
+export { OnboardingPage, OnboardingWorkflow } from './components/onboarding-previews.tsx';
 export {
-  OnboardingPage,
-  OnboardingSubject,
-  OnboardingWorkflow
-} from './components/onboarding-previews.tsx';
-export { Onboarding, OnboardingNotebook, OnboardingSetup } from './components/onboarding.tsx';
+  Onboarding,
+  OnboardingNotebook,
+  OnboardingSetup,
+  OnboardingSubjectField
+} from './components/onboarding.tsx';
 export { PageOverview } from './components/page-overview.tsx';
 export { Practice } from './components/practice.tsx';
 export { RangeControl } from './components/range-control.tsx';

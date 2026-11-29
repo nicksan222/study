@@ -16,7 +16,12 @@ export type DangerDialogProps = {
   confirmLabel: string;
   cancelLabel: string;
   onConfirm: () => void | Promise<void>;
-  confirmation: { identity: string; value: string; label: string } | null;
+  confirmation: {
+    identity: string;
+    value: string;
+    label: string;
+    mismatch?: string;
+  } | null;
   pending?: boolean;
   disabled?: boolean;
   children?: ReactNode;
@@ -39,7 +44,6 @@ export function DangerDialog({
   children
 }: DangerDialogProps) {
   const cancel = useRef<HTMLButtonElement>(null);
-  const inputId = useId();
   const typed = useConfirmation(open, confirmation ?? reviewOnly);
 
   return (
@@ -70,18 +74,11 @@ export function DangerDialog({
             <div className="ui-danger-body">
               {children}
               {confirmation && (
-                <div className="ui-danger-confirmation">
-                  <Label htmlFor={inputId}>{confirmation.label}</Label>
-                  <Input
-                    id={inputId}
-                    value={typed.value}
-                    disabled={pending || disabled}
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
-                    onChange={(event) => typed.change(event.target.value)}
-                  />
-                </div>
+                <DangerConfirmationField
+                  confirmation={confirmation}
+                  typed={typed}
+                  disabled={pending || disabled}
+                />
               )}
             </div>
             <div className="ui-danger-footer">
@@ -103,6 +100,43 @@ export function DangerDialog({
         </AlertDialog.Viewport>
       </AlertDialog.Portal>
     </AlertDialog.Root>
+  );
+}
+
+/** Describes the field with the mismatch hint only after a non-matching phrase is typed. */
+function DangerConfirmationField({
+  confirmation,
+  typed,
+  disabled
+}: {
+  confirmation: NonNullable<DangerDialogProps['confirmation']>;
+  typed: ReturnType<typeof useConfirmation>;
+  disabled: boolean;
+}) {
+  const inputId = useId();
+  const hintId = useId();
+  const mismatch = Boolean(confirmation.mismatch && typed.value && !typed.verified);
+
+  return (
+    <div className="ui-danger-confirmation">
+      <Label htmlFor={inputId}>{confirmation.label}</Label>
+      <Input
+        id={inputId}
+        size="lg"
+        value={typed.value}
+        disabled={disabled}
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        aria-describedby={mismatch ? hintId : undefined}
+        onChange={(event) => typed.change(event.target.value)}
+      />
+      {mismatch && (
+        <p id={hintId} className="ui-danger-hint">
+          {confirmation.mismatch}
+        </p>
+      )}
+    </div>
   );
 }
 

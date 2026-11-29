@@ -13,7 +13,14 @@ function Name(props: ComponentProps<'span'>) {
 }
 
 function Modes({ label, ...props }: ComponentProps<'div'> & { label: string }) {
-  return <div {...props} role="group" aria-label={label} className="flex flex-wrap gap-1" />;
+  return (
+    <div
+      {...props}
+      role="group"
+      aria-label={label}
+      className="flex flex-wrap gap-0.5 rounded-lg bg-muted p-0.5"
+    />
+  );
 }
 
 function Field(props: ComponentProps<'div'>) {

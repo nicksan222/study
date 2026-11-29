@@ -1749,7 +1749,7 @@ test.browser.stable(
       target: welcome,
       ready: () => expect(welcome).toBeVisible()
     });
-    await welcome.getByRole('button', { name: copy.OnboardingStart, exact: true }).click();
+    await welcome.getByRole('button', { name: copy.OnboardingNext, exact: true }).click();
     const replayLanguage = page.getByRole('dialog', {
       name: copy.GeneralSettingsLanguage,
       exact: true

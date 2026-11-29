@@ -72,9 +72,14 @@ export async function openWebStack(
 
   await rpc.runPromise(
     Effect.gen(function* () {
-      if (options.firstRun) return;
-
       const settings = yield* client['settings.appSettings']({});
+
+      if (options.firstRun) {
+        if (options.settings && Object.keys(options.settings).length > 0)
+          yield* client['settings.saveAppSettings']({ ...settings, ...options.settings });
+
+        return;
+      }
 
       yield* client['settings.saveAppSettings']({
         ...settings,

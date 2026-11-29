@@ -1,10 +1,11 @@
+import { automaticProjectIcon } from '@study/contracts';
 import { test } from '@study/testing';
 
 import type * as __StudyMockType1 from '#client/app/onboarding.tsx';
 import type * as __StudyMockType0 from '#client/features/onboarding/index.tsx';
 
 function createApi(mock: test.Mock) {
-  return { read: mock.fn(), save: mock.fn(), signIn: mock.fn() };
+  return { read: mock.fn(), save: mock.fn(), create: mock.fn(), signIn: mock.fn() };
 }
 
 let api: ReturnType<typeof createApi>;
@@ -19,11 +20,18 @@ test.unit.beforeEach(async ({ mock }) => {
   mock('#client/pages/settings/general/index.tsx', () => ({
     GeneralSettings: () => <div>Language control</div>
   }));
+  mock('#client/pages/settings/general/use-general.ts', () => ({
+    useGeneralSettings: () => ({
+      data: { language: 1, appearance: 3 },
+      pending: false,
+      setLanguage: () => {}
+    })
+  }));
   mock('#client/pages/settings/theme-library.tsx', () => ({
     ColorScheme: () => <div>Appearance control</div>
   }));
   mock('#client/pages/settings/use-page.ts', () => ({
-    useAppearance: () => ({ data: {}, error: false })
+    useAppearance: () => ({ data: {}, error: false, pending: false, setAppearance: () => {} })
   }));
   mock('#client/pages/settings/ai/index.tsx', () => ({
     AiAccountSettings: () => <button onClick={api.signIn}>ChatGPT sign in</button>
@@ -49,8 +57,20 @@ function mount(
   else api.read.mockResolvedValue({ onboarded, language: 1, appearance: 3, zoomPercent: 100 });
 
   api.save.mockResolvedValue({});
+  api.create.mockResolvedValue({
+    id: 1n,
+    name: 'Biology',
+    icon: automaticProjectIcon,
+    examOn: null,
+    createdAt: 1n,
+    updatedAt: 1n
+  });
   const cache = rpcTestTransport(async (tag, input) =>
-    tag === 'settings.appSettings' ? api.read() : api.save(input)
+    tag === 'settings.appSettings'
+      ? api.read()
+      : tag === 'projects.createProject'
+        ? api.create(input)
+        : api.save(input)
   );
 
   render(
@@ -68,12 +88,12 @@ test.unit.stable(
     mount({ rpcTestTransport, render });
     await screen.findByRole('dialog');
     await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
-    fireEvent.click(screen.getByRole('button', { name: /OnboardingStart/ }));
+    fireEvent.click(screen.getByRole('button', { name: /OnboardingNext/ }));
     await screen.findByRole('heading', { name: 'GeneralSettingsLanguage' });
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     await screen.findByRole('dialog');
     await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
-    fireEvent.click(screen.getByRole('button', { name: /OnboardingStart/ }));
+    fireEvent.click(screen.getByRole('button', { name: /OnboardingNext/ }));
 
     for (const title of [
       'ColorScheme',
@@ -87,8 +107,15 @@ test.unit.stable(
       await screen.findByRole('heading', { name: title });
       expect(api.save).not.toHaveBeenCalled();
 
-      if (title === 'OnboardingSubjectsTitle')
-        expect(screen.getByText('OnboardingSampleSubject')).toBeInTheDocument();
+      if (title === 'OnboardingSubjectsTitle') {
+        fireEvent.click(screen.getByRole('button', { name: 'OnboardingSuggestionStatistics' }));
+        expect(screen.getByRole('textbox', { name: 'OnboardingFirstSubject' })).toHaveValue(
+          'OnboardingSuggestionStatistics'
+        );
+        fireEvent.change(screen.getByRole('textbox', { name: 'OnboardingFirstSubject' }), {
+          target: { value: '  Biology ' }
+        });
+      }
 
       if (title === 'OnboardingPagesTitle')
         expect(
@@ -112,7 +139,51 @@ test.unit.stable(
     await waitFor(() =>
       expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ onboarded: true }))
     );
+    expect(api.create).toHaveBeenCalledExactlyOnceWith({ name: 'Biology' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  }
+);
+test.unit.stable(
+  'creates the first subject once when finishing is retried',
+  async ({ screen, fireEvent, expect, waitFor, rpcTestTransport, render }) => {
+    mount({ rpcTestTransport, render });
+    api.save.mockRejectedValueOnce(new Error('offline'));
+    await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+
+    for (let step = 0; step < 7; step++) {
+      if (step === 3)
+        fireEvent.change(await screen.findByRole('textbox', { name: 'OnboardingFirstSubject' }), {
+          target: { value: 'Biology' }
+        });
+
+      fireEvent.click(screen.getByRole('button', { name: /OnboardingNext/ }));
+    }
+
+    await screen.findByRole('heading', { name: 'OnboardingConnectTitle' });
+    fireEvent.click(screen.getByRole('button', { name: /OnboardingFinish/ }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: /OnboardingFinish/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.create).toHaveBeenCalledExactlyOnceWith({ name: 'Biology' });
+    expect(api.save).toHaveBeenCalledTimes(2);
+  }
+);
+test.unit.stable(
+  'skipping does not create a subject',
+  async ({ screen, fireEvent, expect, waitFor, rpcTestTransport, render }) => {
+    mount({ rpcTestTransport, render });
+    await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+
+    for (let step = 0; step < 3; step++)
+      fireEvent.click(screen.getByRole('button', { name: /OnboardingNext/ }));
+
+    fireEvent.change(await screen.findByRole('textbox', { name: 'OnboardingFirstSubject' }), {
+      target: { value: 'Biology' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'OnboardingSkip' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ onboarded: true }));
+    expect(api.create).not.toHaveBeenCalled();
   }
 );
 test.unit.stable(

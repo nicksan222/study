@@ -636,6 +636,7 @@ export const english = Object.freeze({
 
   ProjectSettingsIndexHelp: 'Choose a subject to manage its name and icon.',
   ProjectSettingsDelete: 'Delete subject',
+  ProjectSettingsConfirmMismatch: "The name doesn't match yet.",
   ProjectSettingsDeleteHelp:
     'Delete this subject and its memberships. Notes and library material are kept. This cannot be undone.',
   ProjectSettingsConfirmName: 'Type the subject name to confirm',
@@ -909,6 +910,7 @@ export const english = Object.freeze({
   SubjectWorkspaceSelectHelp: 'Choose a subject or note from the sidebar.',
   SubjectWorkspaceManage: 'Manage subject',
   SubjectWorkspaceContents: 'Back to contents',
+  SubjectWorkspaceActions: 'Subject actions',
   SubjectWorkspaceEmpty: 'Nothing here yet.',
   'collections.name': 'Collection name',
   'collections.create': 'Create collection',
@@ -1669,7 +1671,6 @@ export const english = Object.freeze({
     'Connect an account or add an API key to ask questions and create study material. You can also do this later in Settings.',
   OnboardingLanguageIntro: 'Choose the language you feel at home in.',
   OnboardingAppearanceIntro: 'Use your system setting, or pick light or dark.',
-  OnboardingWelcomeSimple: 'A calm place for your notes, your material and everything you learn.',
   OnboardingSubjectsTitle: 'Subjects keep things together',
   OnboardingSubjectsDescription:
     'Create a subject for a course, an exam or a topic. Its notes, materials and practice stay together. Switch subjects in the sidebar.',
@@ -1679,9 +1680,6 @@ export const english = Object.freeze({
   OnboardingWorkflowTitle: 'Generate study notes from your sources',
   OnboardingWorkflowDescription:
     'In Practice, choose Generate study notes and select notes or materials. Add a title or instructions if you want, then open the result in Practice.',
-  OnboardingSampleSubject: 'Biology',
-  OnboardingSampleMonogram: 'BIO',
-  OnboardingSampleNote: 'Cellular respiration · lecture notes',
   OnboardingSamplePageTitle: 'How cells release energy',
   OnboardingSamplePageBody:
     'The **Krebs cycle** takes place in the mitochondria. Its reactions transfer energy to electron carriers.\n\n- **NADH and FADH₂** carry electrons to the transport chain.\n- **Oxygen** accepts electrons at the end of that chain.\n- Without oxygen, the carriers cannot be recycled and the cycle stalls.',
@@ -1691,8 +1689,14 @@ export const english = Object.freeze({
   OnboardingPreviewNotes: 'Back to the example sources',
   OnboardingSkip: 'Skip',
   OnboardingNext: 'Continue',
-  OnboardingStart: 'Get started',
   OnboardingFinish: 'Start studying',
+  OnboardingFirstSubject: 'Your first subject',
+  OnboardingFirstSubjectPlaceholder: 'For example Biology or Organic chemistry',
+  OnboardingSuggestions: 'Suggestions',
+  OnboardingSuggestionChemistry: 'Organic chemistry',
+  OnboardingSuggestionStatistics: 'Statistics',
+  OnboardingSuggestionArtHistory: 'Art history',
+  OnboardingSubjectLater: 'You can add more subjects, rename them or pick an icon later.',
   OnboardingWelcomeTitle: 'Welcome to Study',
   OnboardingWelcomeIntro:
     'A calm place for everything you learn. Bring your lectures, slides and notes; Study reads them and turns them into material you can review.',

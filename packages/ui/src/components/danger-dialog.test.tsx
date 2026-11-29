@@ -8,7 +8,12 @@ const labels = {
   description: 'This permanently removes the selected backup.',
   confirmLabel: 'Delete',
   cancelLabel: 'Cancel',
-  confirmation: { identity: 'backup-1', value: 'delete', label: 'Type delete to confirm.' }
+  confirmation: {
+    identity: 'backup-1',
+    value: 'delete',
+    label: 'Type delete to confirm.',
+    mismatch: 'Not a match yet.'
+  }
 };
 
 test.unit.stable(
@@ -31,12 +36,15 @@ test.unit.stable(
     const field = screen.getByRole('textbox', { name: 'Type delete to confirm.' });
 
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.queryByText('Not a match yet.')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(confirm).not.toHaveBeenCalled();
     await user.type(field, 'DELETE');
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(field).toHaveAccessibleDescription('Not a match yet.');
     await user.clear(field);
     await user.type(field, 'delete');
+    expect(screen.queryByText('Not a match yet.')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(confirm).toHaveBeenCalledOnce();
     expect(change).not.toHaveBeenCalled();
