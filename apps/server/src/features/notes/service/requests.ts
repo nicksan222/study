@@ -24,12 +24,12 @@ import { ReplyStore } from '#server/features/notes/store/reply-operations';
 import { ReplyRequestStore } from '#server/features/notes/store/reply-requests';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
 import { NoteSelectionStore } from '#server/features/notes/store/selection';
+import { readWorkspacePreferences } from '#server/features/settings/index';
 
 import { makeAssistantNotes } from './assistant.ts';
 import { assertCapturedTarget, captureContext } from './context.ts';
 import { emitReplyRequest } from './generation-events.ts';
 import { postMessage } from './messages.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 import { questionAnswerRetryable, retainExplicitQuestionAnswer } from './questions.ts';
 import {
   requestConversion,
@@ -86,10 +86,9 @@ export function* noteRequestOperations() {
 
   const { assistantNote } = assistant;
 
-  const ask = Effect.fnUntraced(function* (input: typeof askInputSchema.Type) {
-    const preferences = yield* readWorkspacePreferences();
-
-    return yield* transaction((tx) => {
+  const ask = (input: typeof askInputSchema.Type) =>
+    transaction((tx) => {
+      const preferences = readWorkspacePreferences(tx);
       const normalized = normalizeAsk(input);
       const askDigest = impactToken(normalized);
       const intent = {
@@ -150,7 +149,6 @@ export function* noteRequestOperations() {
 
       return { ...result, userMessageId: note.id, userVersionId: note.activeVersionId! };
     });
-  });
 
   return {
     ...assistant,

@@ -1,18 +1,46 @@
-/** @file Owns executions within this feature. */
+/** @file Queries persisted executions and streams updates on commit hints. */
 
 import type {
   agentProgressInputSchema,
   agentProgressSchema,
   cancelExecutionInputSchema,
+  executionIdSchema,
+  executionSchema,
   executionsInputSchema
 } from '@study/contracts';
 import { agentProgressLimit } from '@study/contracts';
+import type { Transaction } from '@study/server';
 import { databaseChanges, useStore, WorkflowControl } from '@study/server';
 import type { Cause } from 'effect';
 import { Effect, Queue, Stream } from 'effect';
 
 import { AgentProgressStore } from '#server/features/workflows/store/agent-progress';
 import { ExecutionStore } from '#server/features/workflows/store/index';
+
+export function executionInTransaction(tx: Transaction, id: typeof executionIdSchema.Type) {
+  return tx.store(ExecutionStore).execution(id);
+}
+
+/** Inspect native runs in a caller transaction without transferring execution ownership. */
+export function correlatedExecutions(tx: Transaction, correlationId: string, eventId?: string) {
+  const rows: (typeof executionSchema.Type)[] = [];
+
+  let before: typeof executionsInputSchema.Type.before;
+
+  for (;;) {
+    const page = tx
+      .store(ExecutionStore)
+      .executions({ correlationId, eventId, limit: 100, before });
+
+    rows.push(...page);
+
+    const last = page.at(-1);
+
+    if (page.length < 100 || !last) return rows;
+
+    before = { id: last.id, createdAtMs: last.createdAtMs };
+  }
+}
 
 /** Compose workflow controls and persisted snapshot subscriptions over committed hints. */
 export function* makeWorkflows() {

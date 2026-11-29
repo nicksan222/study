@@ -21,7 +21,12 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { canonicalImport, featureRole, targetPath } from '../architecture-imports.ts';
+import {
+  canonicalImport,
+  featureRole,
+  ownedServiceReexport,
+  targetPath
+} from '../architecture-imports.ts';
 import { effectBindings } from '../effect-bindings.ts';
 import {
   binding,
@@ -121,7 +126,7 @@ export function factoryCall(context: any, node: any, owner: FactoryOwner): any {
   return value?.type === 'CallExpression' && isFactory(context, value.callee, owner) ? value : null;
 }
 
-export function entryReexport(context: any, node: any, domain: string): boolean {
+function entryReexport(context: any, node: any, domain: string): boolean {
   const target = targetPath(context.filename, node.source?.value);
 
   return (
@@ -208,13 +213,20 @@ export default defineRule({
       if (node.specifiers.some((specifier: any) => specifier.exportKind !== 'type'))
         runtimeExport = true;
 
-      if (owner === 'workflow' && index && workflowReexport(context, node, domain)) return;
-
-      if (!index || !entryReexport(context, node, domain))
+      if (!allowsReexport(node))
         context.report({
           node,
           message: `Feature ${owner} exports must be defined by ${expected}.`
         });
+    }
+
+    function allowsReexport(node: any): boolean {
+      if (index && owner === 'workflow')
+        return entryReexport(context, node, domain) || workflowReexport(context, node, domain);
+
+      if (!index || owner !== 'service') return false;
+
+      return ownedServiceReexport(node, targetPath(context.filename, node.source.value), domain);
     }
 
     return {
@@ -254,7 +266,10 @@ export default defineRule({
       ExportAllDeclaration(node: any) {
         if (node.exportKind !== 'type') runtimeExport = true;
 
-        if (node.exportKind !== 'type' && (!index || !entryReexport(context, node, domain)))
+        if (
+          node.exportKind !== 'type' &&
+          (owner === 'service' || !index || !entryReexport(context, node, domain))
+        )
           context.report({
             node,
             message: `Feature ${owner} exports must be defined by ${expected}.`

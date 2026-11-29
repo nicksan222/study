@@ -11,4 +11,9 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
+export { validateBackup } from './service/backup.ts';
+export { createNoteInTransaction } from './service/create-note.ts';
 export { Notes } from './service/index.ts';
+export { mergeMaterialsLayer } from './service/merge.ts';
+export { postMessage as postMessageInTransaction } from './service/messages.ts';
+export { readStudyEvidence as studyEvidenceInTransaction } from './service/study-evidence.ts';

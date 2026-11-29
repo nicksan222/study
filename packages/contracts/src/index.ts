@@ -88,7 +88,6 @@ export type {
   ChunkId,
   ContentSnapshotId,
   MatchingDefinitionId,
-  MatchingTermId,
   MaterialCardId,
   MaterialId,
   MaterialVersionId,
@@ -259,14 +258,10 @@ export {
 } from './materials/written-exam.ts';
 export type { WrittenExamInput, WrittenExamResult } from './materials/written-exam.ts';
 export type {
-  MaterialCitation,
   MaterialContentInput,
   MaterialDetailDto,
-  MaterialKind,
-  MaterialOperation,
   MaterialSummaryDto,
-  MaterialVersionDetailDto,
-  MaterialVersionSummary
+  MaterialVersionDetailDto
 } from './materials/schemas.ts';
 export {
   createMaterialInputSchema,
@@ -302,15 +297,6 @@ export {
   titledFlashcardsGenerationOutputSchema,
   titledQuizGenerationOutputSchema
 } from './materials/schemas.ts';
-export type {
-  ContentDetail,
-  DraftMaterialVersion,
-  MaterialDetail,
-  MaterialSummary,
-  MaterialVersionDetail,
-  PublishedMaterialVersion,
-  QuizQuestionDetail
-} from './materials/types.ts';
 export type { ArchivedNoteItem, NoteArchiveTarget } from './notes/archive.ts';
 export {
   archivedNoteItemSchema,
@@ -356,7 +342,7 @@ export {
   messageConversionSchema
 } from './notes/conversion.ts';
 export { noteDeletionSchema } from './notes/deletion.ts';
-export type { ChatMessage, MessageVersion, Recording } from './notes/messages.ts';
+export type { ChatMessage, MessageVersion } from './notes/messages.ts';
 export type { Note } from './notes/notes.ts';
 export {
   copyNoteContentSchema,
@@ -548,13 +534,7 @@ export {
   projectSchema,
   projectSymbols
 } from './projects/schemas.ts';
-export type {
-  DependencyScope,
-  LiveFrame,
-  MutationPolicy,
-  Policy,
-  QueryPolicy
-} from './protocol.ts';
+export type { DependencyScope, LiveFrame } from './protocol.ts';
 export {
   allDependencies,
   dependency,
@@ -604,13 +584,10 @@ export {
 } from './settings/schemas.ts';
 export type {
   AgentRules,
-  AppearancePreferences,
   AppSettings,
   ConcurrencySettings,
   LlmSettings,
-  MaterialSettings,
   QuizSettings,
-  ReviewSettings,
   SpecializedPracticeKind,
   TierSetup,
   WorkspacePreferences
@@ -632,7 +609,6 @@ export {
 export type { UsageQuery, UsageRecord, UsageReport } from './settings/usage.ts';
 export { usageQuerySchema, usageRecordSchema, usageReportSchema } from './settings/usage.ts';
 export { importCapabilityInputSchema, importCapabilitySchema } from './sources/capabilities.ts';
-export type { Citation } from './sources/citations.ts';
 export {
   citedMarkers,
   renumberCitations,
@@ -646,15 +622,7 @@ export {
   textConversionInputSchema,
   textConversionOutputSchema
 } from './sources/conversion.ts';
-export type {
-  Anchor,
-  Block,
-  BlockId,
-  BlockKind,
-  Document,
-  DocumentMeta,
-  Stamp
-} from './sources/document.ts';
+export type { Anchor, Block, BlockId, Document } from './sources/document.ts';
 export {
   correctBlockText,
   createBlock,
@@ -709,7 +677,7 @@ export {
   sourceSchema,
   validDocumentHref
 } from './sources/schemas.ts';
-export type { Detected, SourceKind, SourceOrigin } from './sources/sniff.ts';
+export type { SourceKind, SourceOrigin } from './sources/sniff.ts';
 export {
   detectedMime,
   detectedSchema,

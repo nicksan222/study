@@ -16,8 +16,8 @@ import type { chatMessageSchema } from '@study/contracts';
 import { validBlockTextRange } from '@study/contracts';
 import type { Transaction } from '@study/server';
 
-import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
+import { versionInTransaction } from '#server/features/pages/index';
+import { extractionInTransaction } from '#server/features/sources/index';
 
 type Message = typeof chatMessageSchema.Type;
 
@@ -43,8 +43,8 @@ function retainedCitationBody(tx: Transaction, citation: Citation) {
 
   const exact =
     input.kind === 'page'
-      ? Pages.versionInTransaction(tx, input.versionId)
-      : Sources.extractionInTransaction(tx, input);
+      ? versionInTransaction(tx, input.versionId)
+      : extractionInTransaction(tx, input);
 
   if (
     ('status' in exact && exact.status !== 'published') ||

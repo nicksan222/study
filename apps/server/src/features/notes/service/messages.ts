@@ -15,18 +15,17 @@ import { StudyError } from '@study/contracts';
 import { mentionLabel } from '@study/localization';
 import { publicationTransaction, transaction } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Effect } from 'effect';
 
 import { MessageStore } from '#server/features/notes/store/message';
 import { RecordingPostStore } from '#server/features/notes/store/recording';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { Sources } from '#server/features/sources/index';
+import { readWorkspacePreferences } from '#server/features/settings/index';
+import { attachInTransaction } from '#server/features/sources/index';
 
 import { requireAvailableNote } from './availability.ts';
 import { resolveMessageCitations } from './citations.ts';
 import { captureContext } from './context.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 import { retainExplicitQuestionAnswer, scheduleQuestion } from './questions.ts';
 import { scheduleAutomaticConversion } from './request-targets.ts';
 import { scheduleSectionTitle } from './section-titles.ts';
@@ -46,7 +45,7 @@ export function postMessage(tx: Transaction, input: typeof postMessageInputSchem
   scheduleSectionTitle(tx, message);
 
   for (const sourceId of input.sourceIds ?? [])
-    Sources.attachInTransaction(tx, { noteId: input.noteId, sourceId });
+    attachInTransaction(tx, { noteId: input.noteId, sourceId });
 
   return message;
 }
@@ -102,10 +101,9 @@ export function noteMessageOperations() {
 
         return recording.finishRecordingPost({ ...input, messageId: message.id });
       }),
-    postMessage: Effect.fnUntraced(function* (input: typeof postMessageInputSchema.Type) {
-      const preferences = yield* readWorkspacePreferences();
-
-      return yield* transaction((tx) => {
+    postMessage: (input: typeof postMessageInputSchema.Type) =>
+      transaction((tx) => {
+        const preferences = readWorkspacePreferences(tx);
         const message = postMessage(tx, input);
 
         const mentioned = mentionsAssistant(input.text);
@@ -156,8 +154,7 @@ export function noteMessageOperations() {
         if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, input.noteId);
 
         return tx.store(MessageStore).message(message.id);
-      });
-    }),
+      }),
     updateMessageDescription: (input: typeof updateMessageDescriptionInputSchema.Type) =>
       transaction((tx) =>
         resolveMessageCitations(tx, tx.store(MessageStore).updateMessageDescription(input))

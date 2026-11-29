@@ -21,9 +21,12 @@ import { hasTextualContent } from '@study/contracts';
 import type { Transaction } from '@study/server';
 import { Schema } from 'effect';
 
-import { Notes } from '#server/features/notes/index';
-import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
+import { studyEvidenceInTransaction } from '#server/features/notes/index';
+import { versionInTransaction, pageInTransaction } from '#server/features/pages/index';
+import {
+  belongsToProjectInTransaction,
+  extractionInTransaction
+} from '#server/features/sources/index';
 
 /** Learning consumes canonical exact content only through each public owner. */
 export function readContentInput(
@@ -33,24 +36,21 @@ export function readContentInput(
   allowArchived = false
 ) {
   if (input.kind === 'source') {
-    if (
-      projectId !== undefined &&
-      !Sources.belongsToProjectInTransaction(tx, input.sourceId, projectId)
-    )
+    if (projectId !== undefined && !belongsToProjectInTransaction(tx, input.sourceId, projectId))
       throw new StudyError('invalid_input', 'Source is outside the requested project');
 
-    const exact = Sources.extractionInTransaction(tx, input);
+    const exact = extractionInTransaction(tx, input);
 
     return Schema.decodeUnknownSync(resolvedContentInputSchema)({ input, ...exact });
   }
 
   if (input.kind === 'note')
     return Schema.decodeUnknownSync(resolvedContentInputSchema)(
-      Notes.studyEvidenceInTransaction(tx, input, projectId)
+      studyEvidenceInTransaction(tx, input, projectId)
     );
 
-  const version = Pages.versionInTransaction(tx, input.versionId);
-  const page = Pages.pageInTransaction(tx, { id: version.pageId });
+  const version = versionInTransaction(tx, input.versionId);
+  const page = pageInTransaction(tx, { id: version.pageId });
 
   if (version.status !== 'published' || (!allowArchived && page.archivedAt !== null))
     throw new StudyError('invalid_input', 'Learning requires a published authored version');

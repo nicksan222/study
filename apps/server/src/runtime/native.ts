@@ -51,11 +51,15 @@ import { AuthRpcLive } from '#server/features/auth/rpc/index';
 import { Auth } from '#server/features/auth/service/index';
 import { Integrations } from '#server/features/integrations/index';
 import { IntegrationsRpcLive } from '#server/features/integrations/rpc/index';
-import { Learning } from '#server/features/learning/index';
+import { Learning, materialDeletionParticipant } from '#server/features/learning/index';
 import { LearningRpcLive } from '#server/features/learning/rpc/index';
-import { Materials } from '#server/features/materials/index';
+import {
+  Materials,
+  deletionParticipantsLayer,
+  attachInTransaction
+} from '#server/features/materials/index';
 import { MaterialsRpcLive } from '#server/features/materials/rpc/index';
-import { Notes } from '#server/features/notes/index';
+import { Notes, mergeMaterialsLayer } from '#server/features/notes/index';
 import { NotesRpcLive } from '#server/features/notes/rpc/index';
 import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
@@ -125,8 +129,8 @@ export function nativeLayers(
     Materials.layer,
     Pages.layer,
     Integrations.layer,
-    Materials.deletionParticipantsLayer({ Learning }),
-    Notes.mergeMaterialsLayer(Materials.attachInTransaction),
+    deletionParticipantsLayer({ Learning: materialDeletionParticipant }),
+    mergeMaterialsLayer(attachInTransaction),
     Notes.layer,
     Learning.layer.pipe(Layer.provide(Layer.mergeAll(Settings.layer, Materials.layer))),
     Projects.layer,

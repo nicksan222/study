@@ -45,6 +45,18 @@ export function targetPath(filename: string, source: string, name?: string): str
         .replace(/\.[cm]?[jt]sx?$/, '');
 }
 
+/** A feature publishes named exports from its own service folder. */
+export function ownedServiceReexport(node: any, target: string | null, feature: string): boolean {
+  return (
+    node.type === 'ExportNamedDeclaration' &&
+    !!target?.startsWith(`features/${feature}/service/`) &&
+    node.specifiers.length > 0 &&
+    node.specifiers.every(
+      (specifier: any) => (specifier.exported.name ?? specifier.exported.value) !== 'default'
+    )
+  );
+}
+
 export function moduleEdges(
   context: any,
   check: (node: any, source: string | null, typeOnly: boolean) => void

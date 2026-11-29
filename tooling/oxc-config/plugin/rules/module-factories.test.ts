@@ -67,6 +67,33 @@ export const bad = () => 1;`,
 );
 
 test.unit.stable(
+  'publishes named operations directly from the owning service folder',
+  async ({ expect, assert: assertions }) => {
+    expect(
+      await lint(
+        { assert: assertions },
+        {
+          'projects/index.ts':
+            "export { Projects } from './service/index.ts'; export { rename } from './service/rename.ts';",
+          'notes/index.ts': "export { saveBody as save } from './service/draft/body.ts';",
+          'legacy/service.ts': "export { rename } from './service/rename.ts';",
+          'foreign/index.ts': "export { rename } from '../projects/service/rename.ts';",
+          'legacy-root/index.ts': "export { write } from './legacy-root.service.ts';",
+          'private/index.ts': "export { read } from './store/read.ts';",
+          'wildcard/index.ts': "export * from './service/write.ts';"
+        }
+      )
+    ).toStrictEqual([
+      'foreign/index.ts',
+      'legacy-root/index.ts',
+      'legacy/service.ts',
+      'private/index.ts',
+      'wildcard/index.ts'
+    ]);
+  }
+);
+
+test.unit.stable(
   'store entry requires an exported factory even when it contains only private helpers',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
@@ -102,7 +129,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'snapshot participants stay attached to the canonical service rather than detached public helpers',
+  'service entries construct tags while ordinary operations live in service modules',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -111,9 +138,9 @@ test.unit.stable(
         { assert },
         {
           'auth/service/index.ts': String.raw`import { defineService } from "#server/platform/definitions/define-service";
-export const Auth = defineService("study/Auth", make, {
-  sanitizeBackup: (tx) => tx.store(Store).sanitize(undefined),
-});`,
+export const Auth = defineService("study/Auth", make);`,
+          'auth/service/snapshot.ts':
+            'export const sanitizeBackup = (tx) => tx.store(Store).sanitize(undefined);',
           'sources/service/index.ts': String.raw`import { defineService } from "#server/platform/definitions/define-service";
 export const Sources = defineService("study/Sources", make);
 export const validateBackup = (tx) => tx.store(Store).validate(undefined);`

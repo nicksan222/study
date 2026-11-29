@@ -75,6 +75,7 @@ export const lint = {
     // Server construction, feature architecture and test harnesses.
     'study/effect-function-harness': 'error',
     'study/service-access': 'error',
+    'study/no-service-layer-provision': 'error',
     'study/validated-mutation': 'error',
     'study/cleanup-harness': 'error',
     'study/build-artifact-ownership': 'error',

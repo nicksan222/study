@@ -6,7 +6,7 @@ import type {
   SourcePublicationRequested,
   correctBlockInputSchema
 } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
+import { publicationTransaction, transaction, useStore } from '@study/server';
 
 import {
   SourceFailureNoticeStore,
@@ -16,8 +16,12 @@ import {
 
 import { requested } from './processing-events.ts';
 
-export function sourceProcessingOperations() {
+export function* sourceProcessingOperations() {
+  const processing = yield* useStore(SourceProcessingStore);
+
   return {
+    sourceProcessing: processing.sourceProcessing,
+    sourceProcessingJob: processing.sourceProcessingJob,
     requestSourceProcessing: (input: { id: SourceId; expectedRevision: number }) =>
       transaction((tx) => {
         const requestId = crypto.randomUUID();

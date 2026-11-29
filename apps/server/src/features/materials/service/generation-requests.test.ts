@@ -28,7 +28,7 @@ import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Settings } from '#server/features/settings/index';
-import { Sources } from '#server/features/sources/index';
+import { Sources, attachInTransaction } from '#server/features/sources/index';
 import { materialRpcHandlers } from '#testing/material-rpc';
 import { withTestPublication } from '#testing/publication';
 
@@ -100,7 +100,7 @@ test.server.stable(
           });
 
           yield* transaction((tx) =>
-            Sources.attachInTransaction(tx, { noteId: note.id, sourceId: file.id })
+            attachInTransaction(tx, { noteId: note.id, sourceId: file.id })
           );
           yield* projects.removeNote({ projectId: biology.id, noteId: note.id });
           yield* projects.addNote({ projectId: history.id, noteId: note.id });
@@ -931,6 +931,142 @@ test.server.stable(
           expect(deletion.resource).toBe('note_practice_evidence');
           expect((yield* notes.note(note.id)).id).toBe(note.id);
         }).pipe(Effect.provide(services))
+      );
+    } finally {
+      context.close();
+      await location.cleanup();
+    }
+  }
+);
+
+test.server.stable(
+  'generation scope stays exact across shared membership removal, reopen and last collection deletion',
+  async ({ databases, assert: assertions, expect }) => {
+    const assert: test.Assert = assertions;
+
+    const location = await databases();
+    let context = new ServerContext(await location.open());
+    const services = () =>
+      Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer, Notes.layer).pipe(
+        Layer.provideMerge(Layer.succeed(Database, { store: context }))
+      );
+
+    try {
+      const saved = await Effect.runPromise(
+        Effect.gen(function* () {
+          const projects = yield* Projects;
+
+          const materials = yield* Materials;
+          const docs = yield* Pages;
+          const notes = yield* Notes;
+          const a = yield* projects.createProject({ name: 'Requested' });
+          const b = yield* projects.createProject({ name: 'Other membership' });
+          const input = yield* createEvidence({ assert }, { projectId: a.id, title: 'Captured' });
+          const unrelated = yield* createEvidence(
+            { assert },
+            { projectId: a.id, title: 'Unselected' }
+          );
+          const note = yield* notes.createNote({ title: 'Selection is not scope' });
+
+          yield* docs.attachProject({ projectId: b.id, pageId: input.id });
+          yield* projects.addNote({ projectId: a.id, noteId: note.id });
+
+          for (const material of [input, unrelated])
+            yield* docs.attach({ noteId: note.id, pageId: material.id });
+
+          const request = yield* materials.requestMaterialGeneration({
+            projectId: a.id,
+            title: 'Exact',
+            kind: 'flashcards',
+            inputs: [{ kind: 'page', versionId: input.version.id }]
+          });
+
+          yield* docs.save({
+            pageId: input.id,
+            expectedVersionId: input.version.id,
+            key: 'advance-head',
+            document: document()
+          });
+          yield* docs.detachProject({ projectId: a.id, pageId: input.id });
+          const events = context.db.orm.select().from(workflowEvents).all();
+          const requests = context.db.orm.all(sql`SELECT * FROM material_generation_requests`);
+
+          assert.ok(
+            (yield* Effect.flip(materials.materialGeneration({ requestId: request.id }))).kind ===
+              'invalid_input'
+          );
+          assert.ok(
+            (yield* Effect.flip(
+              materials.requestMaterialGeneration({
+                projectId: a.id,
+                title: 'No fallback',
+                kind: 'flashcards',
+                inputs: [{ kind: 'page', versionId: input.version.id }]
+              })
+            )).kind === 'invalid_input'
+          );
+          expect(context.db.orm.select().from(workflowEvents).all()).toStrictEqual(events);
+          expect(context.db.orm.all(sql`SELECT * FROM material_generation_requests`)).toStrictEqual(
+            requests
+          );
+
+          return { a, b, input, unrelated, note, request };
+        }).pipe(Effect.provide(services()))
+      );
+
+      context.close();
+      context = new ServerContext(await location.open());
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const projects = yield* Projects;
+
+          const materials = yield* Materials;
+          const docs = yield* Pages;
+          const notes = yield* Notes;
+
+          assert.ok(
+            (yield* Effect.flip(materials.materialGeneration({ requestId: saved.request.id })))
+              .kind === 'invalid_input'
+          );
+          yield* docs.attachProject({ projectId: saved.a.id, pageId: saved.input.id });
+          expect(
+            (yield* materials.materialGeneration({ requestId: saved.request.id })).inputs
+          ).toStrictEqual([{ kind: 'page', versionId: saved.input.version.id }]);
+          yield* projects.removeNote({ projectId: saved.a.id, noteId: saved.note.id });
+          expect((yield* notes.note(saved.note.id)).projectIds).toStrictEqual([]);
+          assert.strictEqual(
+            (yield* docs.pages({ noteId: saved.note.id, archived: false, limit: 10 })).items.length,
+            2
+          );
+          yield* projects.deleteProject({ id: saved.a.id });
+          yield* projects.deleteProject({ id: saved.b.id });
+          assert.ok(
+            (yield* Effect.flip(materials.materialGeneration({ requestId: saved.request.id })))
+              .kind === 'not_found'
+          );
+        }).pipe(Effect.provide(services()))
+      );
+      context.close();
+      context = new ServerContext(await location.open());
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const docs = yield* Pages;
+          const notes = yield* Notes;
+
+          for (const original of [saved.input, saved.unrelated]) {
+            expect((yield* docs.page({ id: original.id })).projectIds).toStrictEqual([]);
+            expect((yield* docs.version({ id: original.version.id })).document).toStrictEqual(
+              original.version.document
+            );
+          }
+
+          expect((yield* notes.note(saved.note.id)).projectIds).toStrictEqual([]);
+          assert.strictEqual(
+            (yield* docs.pages({ noteId: saved.note.id, archived: false, limit: 10 })).items.length,
+            2
+          );
+          expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+        }).pipe(Effect.provide(services()))
       );
     } finally {
       context.close();

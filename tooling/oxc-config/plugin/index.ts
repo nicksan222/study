@@ -41,6 +41,7 @@ import noDeepRelativeImports from './rules/no-deep-relative-imports.ts';
 import noErrorMessageMatching from './rules/no-error-message-matching.ts';
 import noLossyIds from './rules/no-lossy-ids.ts';
 import noNonNullQueryResults from './rules/no-non-null-query-results.ts';
+import noServiceLayerProvision from './rules/no-service-layer-provision.ts';
 import packageBoundary from './rules/package-boundary.ts';
 import packageRootExports from './rules/package-root-exports.ts';
 import parameterizedSql from './rules/parameterized-sql.ts';
@@ -75,6 +76,7 @@ export default definePlugin({
     'test-infrastructure': testInfrastructure,
     'effect-function-harness': effectFunctionHarness,
     'service-access': serviceAccess,
+    'no-service-layer-provision': noServiceLayerProvision,
     'validated-mutation': validatedMutation,
     'cleanup-harness': cleanupHarness,
     'build-artifact-ownership': buildArtifactOwnership,

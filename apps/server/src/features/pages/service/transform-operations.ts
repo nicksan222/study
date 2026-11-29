@@ -8,7 +8,7 @@ import { Effect } from 'effect';
 
 import { PageMergesStore } from '#server/features/pages/store/merges';
 import { PageTransformsStore } from '#server/features/pages/store/transforms';
-import { Workflows } from '#server/features/workflows/index';
+import { cancelCorrelatedExecutions } from '#server/features/workflows/index';
 
 import { mergeContext, requestMerge } from './merge.ts';
 import { publishTransform, retryTransform } from './transforms.ts';
@@ -67,7 +67,7 @@ export function* pageTransformOperations() {
       );
 
       if (request.resultVersionId === null)
-        yield* Workflows.cancelCorrelatedExecutions(request.id, 'document-transform/v1');
+        yield* cancelCorrelatedExecutions(request.id, 'document-transform/v1');
 
       return request;
     }),

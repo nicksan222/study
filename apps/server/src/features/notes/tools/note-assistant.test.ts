@@ -18,7 +18,11 @@ import { Effect, Option } from 'effect';
 import { Notes } from '#server/features/notes/index';
 import { NoteDeletionCorrelationStore } from '#server/features/notes/store/deletion';
 import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
+import {
+  Sources,
+  attachInTransaction,
+  archiveNoteInTransaction
+} from '#server/features/sources/index';
 
 import { noteAssistantTools } from './note-assistant.ts';
 
@@ -85,7 +89,7 @@ test.server.stable(
           });
 
           yield* transaction((tx) =>
-            Sources.attachInTransaction(tx, { noteId: b.id, sourceId: source.id })
+            attachInTransaction(tx, { noteId: b.id, sourceId: source.id })
           );
           const tools = noteAssistantTools(a.id);
           const initial = yield* tools.read_note_context.execute({}, environment);
@@ -170,11 +174,11 @@ test.server.stable(
             otherPage.version!.document
           );
           yield* transaction((tx) =>
-            Sources.attachInTransaction(tx, { noteId: a.id, sourceId: source.id })
+            attachInTransaction(tx, { noteId: a.id, sourceId: source.id })
           );
           expect(yield* tools.read_note_source.execute({ id: source.id }, environment)).toBeNull();
           yield* transaction((tx) =>
-            Sources.archiveNoteInTransaction(tx, {
+            archiveNoteInTransaction(tx, {
               noteId: a.id,
               sourceId: source.id,
               archivedAt: 1n

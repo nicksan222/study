@@ -13,3 +13,4 @@
  */
 
 export { Themes } from './service/index.ts';
+export { validateBackup } from './service/backups.ts';

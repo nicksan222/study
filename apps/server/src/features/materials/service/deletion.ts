@@ -28,7 +28,11 @@ import {
 } from '#server/features/materials/store/deletion';
 import { MaterialDeletionOwnershipStore } from '#server/features/materials/store/deletion-ownership';
 import { MaterialGenerationCleanupStore } from '#server/features/materials/store/generation-cleanup';
-import { Workflows } from '#server/features/workflows/index';
+import {
+  retireCorrelations,
+  correlatedExecutions,
+  scrubRetiredCorrelations
+} from '#server/features/workflows/index';
 
 type Inspect = { token: string; requestIds: readonly string[] };
 
@@ -144,7 +148,7 @@ export function materialDeletionOperations() {
             kind: 'publication'
           });
 
-          Workflows.retireCorrelations(tx, correlations(tx, status.materialId), eventTypes);
+          retireCorrelations(tx, correlations(tx, status.materialId), eventTypes);
           emit(tx, status);
 
           return status;
@@ -154,7 +158,7 @@ export function materialDeletionOperations() {
       transaction((tx) => {
         const previous = tx.store(MaterialDeletionStore).materialDeletion(materialId);
 
-        const runs = Workflows.correlatedExecutions(
+        const runs = correlatedExecutions(
           tx,
           previous.operationId,
           `${previous.operationId}/${previous.attempt}`
@@ -171,7 +175,7 @@ export function materialDeletionOperations() {
         return status;
       }),
     materialDeletionExecutions: (id: MaterialId) =>
-      transaction((tx) => Workflows.retireCorrelations(tx, correlations(tx, id), eventTypes)),
+      transaction((tx) => retireCorrelations(tx, correlations(tx, id), eventTypes)),
     finishMaterialDeletion: (input: { materialId: MaterialId; attempt: number }) =>
       DeletionParticipants.use((participants) =>
         publicationTransaction((tx) => {
@@ -188,7 +192,7 @@ export function materialDeletionOperations() {
 
           tx.store(MaterialDeletionStore).scrub(status.materialId);
 
-          Workflows.scrubRetiredCorrelations(tx, correlations(tx, status.materialId));
+          scrubRetiredCorrelations(tx, correlations(tx, status.materialId));
 
           return tx.store(MaterialDeletionStore).settle({ ...input, errorKind: null });
         })

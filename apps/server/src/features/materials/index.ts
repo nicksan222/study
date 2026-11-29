@@ -11,4 +11,8 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
+export { attachInTransaction } from './service/attachments.ts';
+export { validateBackup } from './service/backup.ts';
+export { assertContentInputs as validateContentInputsInTransaction } from './service/content-inputs.ts';
+export { deletionParticipantsLayer } from './service/deletion.ts';
 export { Materials } from './service/index.ts';

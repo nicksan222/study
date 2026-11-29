@@ -10,10 +10,10 @@ import type {
   publishSectionTitleInputSchema,
   sectionTitleInputSchema
 } from '#server/features/notes/store/section-title';
-import { Workflows } from '#server/features/workflows/index';
+import { correlatedExecutions } from '#server/features/workflows/index';
 
 function requestStillOwned(tx: Transaction, correlationId: string, eventId: string) {
-  const runs = Workflows.correlatedExecutions(tx, correlationId, eventId);
+  const runs = correlatedExecutions(tx, correlationId, eventId);
 
   // An undispatched receipt, pending retry or terminal failure keeps its original owner.
   // Retain cancellation too: reading a note must not restart work the user stopped.

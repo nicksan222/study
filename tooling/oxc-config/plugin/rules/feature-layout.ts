@@ -18,7 +18,7 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { serverPath } from '../architecture-imports.ts';
+import { ownedServiceReexport, serverPath, targetPath } from '../architecture-imports.ts';
 import { binding, constantDeclarator, enterNode } from '../lexical-bindings.ts';
 import { property as field } from './effect-lifecycle-syntax.ts';
 import { isFactory, resolveValue } from './module-factories.ts';
@@ -36,15 +36,19 @@ const roles = new Set([
   'codecs'
 ]);
 
+const publicServiceMessage =
+  'Feature entrypoints use named reexports from their own service folder.';
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
     const path = serverPath(context.filename);
-    const match = path && /^features\/[^/]+\/(.+)$/.exec(path);
+    const match = path && /^features\/([^/]+)\/(.+)$/.exec(path);
 
     if (!match) return {};
 
-    const relative = match[1]!;
+    const feature = match[1]!;
+    const relative = match[2]!;
     const parts = relative.split('/');
     const report = (node: any, message: string) => context.report({ node, message });
 
@@ -196,22 +200,17 @@ export default defineRule({
           report(node, 'Place feature modules in their canonical role folder.');
       },
       ExportNamedDeclaration(node: any) {
-        if (
-          relative === 'index.ts' &&
-          (!node.source ||
-            !/^\.\/service\/index(?:\.ts)?$/.test(node.source.value) ||
-            node.exportKind === 'type' ||
-            node.specifiers.some((specifier: any) => specifier.exportKind === 'type'))
-        )
-          report(node, 'Feature entrypoints export only their public service.');
+        if (relative !== 'index.ts') return;
+
+        const target = node.source ? targetPath(context.filename, node.source.value) : null;
+
+        if (!ownedServiceReexport(node, target, feature)) report(node, publicServiceMessage);
       },
       ExportAllDeclaration(node: any) {
-        if (relative === 'index.ts')
-          report(node, 'Feature entrypoints export only their public service.');
+        if (relative === 'index.ts') report(node, publicServiceMessage);
       },
       ExportDefaultDeclaration(node: any) {
-        if (relative === 'index.ts')
-          report(node, 'Feature entrypoints export only their public service.');
+        if (relative === 'index.ts') report(node, publicServiceMessage);
       },
       FunctionDeclaration: checkFunction,
       FunctionExpression: checkFunction,

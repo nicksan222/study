@@ -1,14 +1,17 @@
 /** @file Owns titles within this feature. */
 
-import type { NoteId, publishTitleInputSchema } from '@study/contracts';
+import type { NoteId, publishTitleInputSchema, renameNoteInputSchema } from '@study/contracts';
 import { publicationTransaction, transaction, useStore } from '@study/server';
 
+import { NoteStore } from '#server/features/notes/store/index';
 import { TitleStore } from '#server/features/notes/store/title';
 
 export function* noteTitleOperations() {
   const titles = yield* useStore(TitleStore);
 
   return {
+    renameNote: (input: typeof renameNoteInputSchema.Type) =>
+      transaction((tx) => tx.store(NoteStore).renameNote(input)),
     titleSnapshot: titles.titleSnapshot,
     requestTitle: (input: { noteId: NoteId }) =>
       transaction((tx) => {

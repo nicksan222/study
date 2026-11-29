@@ -18,10 +18,24 @@ import type { Transaction } from '@study/server';
 
 import { LearningMaterialDeletionStore } from '#server/features/learning/store/material-deletion';
 
-export function prepareMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]) {
+import {
+  inspectMaterialHistory,
+  prepareMaterialHistory,
+  scrubMaterialHistory
+} from './material-history.ts';
+
+function prepareMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]) {
   return tx.store(LearningMaterialDeletionStore).prepare(ids);
 }
 
-export function scrubMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]) {
+function scrubMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]) {
   tx.store(LearningMaterialDeletionStore).scrub(ids);
 }
+
+export const materialDeletionParticipant = {
+  inspectMaterialHistory,
+  prepareMaterialHistory,
+  scrubMaterialHistory,
+  prepareMaterialDeletion,
+  scrubMaterialDeletion
+};

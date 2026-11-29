@@ -12,3 +12,4 @@
  */
 
 export { Auth } from './service/index.ts';
+export { sanitizeBackup, validateBackup } from './service/backups.ts';

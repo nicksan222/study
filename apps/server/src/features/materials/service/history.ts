@@ -26,7 +26,11 @@ import {
   MaterialHistoryPublicationStore,
   historyHash
 } from '#server/features/materials/store/history';
-import { Workflows } from '#server/features/workflows/index';
+import {
+  retireCorrelations,
+  correlatedExecutions,
+  scrubRetiredCorrelations
+} from '#server/features/workflows/index';
 
 import { DeletionParticipants } from './deletion.ts';
 import type { ParticipantSet } from './deletion.ts';
@@ -127,7 +131,7 @@ export function materialHistoryOperations() {
 
           participants.Learning.prepareMaterialHistory(tx, state.candidateIds);
 
-          Workflows.retireCorrelations(tx, requests(tx, state.operationId), eventTypes);
+          retireCorrelations(tx, requests(tx, state.operationId), eventTypes);
 
           emit(tx, state);
 
@@ -138,11 +142,7 @@ export function materialHistoryOperations() {
       transaction((tx) => {
         const old = tx.store(MaterialHistoryStore).materialHistory(input);
 
-        const runs = Workflows.correlatedExecutions(
-          tx,
-          old.operationId,
-          `${old.operationId}/${old.attempt}`
-        );
+        const runs = correlatedExecutions(tx, old.operationId, `${old.operationId}/${old.attempt}`);
 
         const state = tx.store(MaterialHistoryStore).retry({
           ...input,
@@ -156,7 +156,7 @@ export function materialHistoryOperations() {
         return state;
       }),
     materialHistoryExecutions: (operationId: string) =>
-      transaction((tx) => Workflows.retireCorrelations(tx, requests(tx, operationId), eventTypes)),
+      transaction((tx) => retireCorrelations(tx, requests(tx, operationId), eventTypes)),
     finishMaterialHistory: (input: { operationId: string; attempt: number }) =>
       DeletionParticipants.use((participants) =>
         publicationTransaction((tx) => {
@@ -173,7 +173,7 @@ export function materialHistoryOperations() {
 
           tx.store(MaterialHistoryStore).scrub(input);
 
-          Workflows.scrubRetiredCorrelations(tx, requests(tx, input.operationId));
+          scrubRetiredCorrelations(tx, requests(tx, input.operationId));
 
           return tx.store(MaterialHistoryStore).settle({ ...input, errorKind: null });
         })

@@ -84,8 +84,6 @@ export const matchingTermIdSchema = Schema.String.check(Schema.isUUID()).pipe(
   Schema.brand('MatchingTermId')
 );
 
-export type MatchingTermId = typeof matchingTermIdSchema.Type;
-
 export const matchingDefinitionIdSchema = Schema.String.check(Schema.isUUID()).pipe(
   Schema.brand('MatchingDefinitionId')
 );

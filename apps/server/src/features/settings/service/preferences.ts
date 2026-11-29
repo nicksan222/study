@@ -22,7 +22,9 @@ import {
   reviewSettingsSchema,
   workspacePreferencesSchema
 } from '@study/contracts';
+import type { Locale } from '@study/localization';
 import { useStore, validatedMutation } from '@study/server';
+import type { Transaction } from '@study/server';
 import { Effect, Schema } from 'effect';
 
 import { SettingsStore } from '#server/features/settings/store/index';
@@ -40,6 +42,38 @@ const appSettings = (v: Preferences): AppSettings => ({
   zoomPercent: typeof v.zoomPercent === 'number' ? v.zoomPercent : 100,
   onboarded: v.onboarded === true
 });
+
+function resolveLanguage(preferences: Preferences): Locale {
+  return preferences.language === Language.ITALIAN ? 'italian' : 'english';
+}
+
+function resolveWorkspacePreferences(preferences: Preferences) {
+  const resolved = { ...defaultWorkspacePreferences, ...preferences };
+
+  return Schema.is(workspacePreferencesSchema)(resolved) ? resolved : defaultWorkspacePreferences;
+}
+
+export function language() {
+  return useStore(SettingsStore).pipe(
+    Effect.flatMap((store) => store.preference('app')),
+    Effect.map(resolveLanguage)
+  );
+}
+
+export function readLanguage(tx: Transaction) {
+  return resolveLanguage(tx.store(SettingsStore).preference('app'));
+}
+
+export function readWorkspacePreferences(tx: Transaction) {
+  return resolveWorkspacePreferences(tx.store(SettingsStore).preference('workspace'));
+}
+
+export function workspacePreferences() {
+  return useStore(SettingsStore).pipe(
+    Effect.flatMap((store) => store.preference('workspace')),
+    Effect.map(resolveWorkspacePreferences)
+  );
+}
 
 export function* settingsPreferenceOperations() {
   const store = yield* useStore(SettingsStore);
@@ -96,16 +130,7 @@ export function* settingsPreferenceOperations() {
         return {};
       }
     }),
-    workspacePreferences: () =>
-      store.preference('workspace').pipe(
-        Effect.map((v) => {
-          const resolved = { ...defaultWorkspacePreferences, ...v };
-
-          return Schema.is(workspacePreferencesSchema)(resolved)
-            ? resolved
-            : defaultWorkspacePreferences;
-        })
-      ),
+    workspacePreferences,
     saveWorkspacePreferences: validatedMutation({
       input: workspacePreferencesSchema,
       message: 'Invalid workspace preferences',
@@ -189,15 +214,6 @@ export function* settingsPreferenceOperations() {
         return {};
       }
     }),
-    language: () =>
-      store
-        .preference('app')
-        .pipe(
-          Effect.map((v) =>
-            appSettings(v).language === Language.ITALIAN
-              ? ('italian' as const)
-              : ('english' as const)
-          )
-        )
+    language: () => store.preference('app').pipe(Effect.map(resolveLanguage))
   };
 }

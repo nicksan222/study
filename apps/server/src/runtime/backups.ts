@@ -19,13 +19,13 @@ import { ServerContext, Database, transaction, transactionDatabase } from '@stud
 import type { SnapshotPolicy, Transaction } from '@study/server';
 import { Effect } from 'effect';
 
-import { Auth } from '#server/features/auth/index';
-import { Materials } from '#server/features/materials/index';
-import { Notes } from '#server/features/notes/index';
-import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
-import { System } from '#server/features/system/index';
-import { Themes } from '#server/features/themes/index';
+import { sanitizeBackup, validateBackup } from '#server/features/auth/index';
+import { validateBackup as validateMaterialsBackup } from '#server/features/materials/index';
+import { validateBackup as validateNoteBackup } from '#server/features/notes/index';
+import { validateBackup as validatePageBackup } from '#server/features/pages/index';
+import { validateBackup as validateSourceBackup } from '#server/features/sources/index';
+import { backupRestoreBlocked, backupScope } from '#server/features/system/index';
+import { validateBackup as validateThemesBackup } from '#server/features/themes/index';
 
 import { runNative } from './layers.ts';
 import './database.ts';
@@ -37,11 +37,11 @@ function participate<A>(db: Db, operation: Effect.Effect<A, StudyError, Database
 }
 
 function validateContent(tx: Transaction) {
-  Materials.validateBackup(tx);
-  Pages.validateBackup(tx);
-  Sources.validateBackup(tx);
-  Notes.validateBackup(tx);
-  Themes.validateBackup(tx);
+  validateMaterialsBackup(tx);
+  validatePageBackup(tx);
+  validateSourceBackup(tx);
+  validateNoteBackup(tx);
+  validateThemesBackup(tx);
 }
 
 export const backupPolicy: SnapshotPolicy = {
@@ -51,7 +51,7 @@ export const backupPolicy: SnapshotPolicy = {
       transaction((tx) => {
         validateContent(tx);
         // Retain all admitted work and its execution persistence in the same snapshot.
-        Auth.sanitizeBackup(tx);
+        sanitizeBackup(tx);
       })
     ),
   validate: (db) =>
@@ -60,16 +60,16 @@ export const backupPolicy: SnapshotPolicy = {
       transaction((tx) => {
         validateContent(tx);
 
-        if (!Auth.validateBackup(tx))
+        if (!validateBackup(tx))
           throw new StudyError('invalid_input', 'Backup contains live authority');
       })
     ),
-  blocksRestore: System.backupRestoreBlocked,
+  blocksRestore: backupRestoreBlocked,
   inspect: (db) =>
     participate(
       db,
       transaction((tx) => ({
-        scope: System.backupScope(tx),
+        scope: backupScope(tx),
         identity: transactionDatabase(tx).contentIdentity()
       }))
     )

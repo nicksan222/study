@@ -23,6 +23,7 @@ import {
   featureRole,
   importedValue,
   moduleEdges,
+  ownedServiceReexport,
   serverPath,
   targetPath
 } from '../architecture-imports.ts';
@@ -32,12 +33,6 @@ import {
   constantDeclarator,
   enterNode
 } from '../lexical-bindings.ts';
-
-function serviceName(name: string, feature: string): boolean {
-  const owner = feature.replace(/(^|-)([a-z])/g, (_, _separator, letter) => letter.toUpperCase());
-
-  return name === owner || name === `${owner}Service`;
-}
 
 export default defineRule({
   meta: { type: 'problem' },
@@ -88,11 +83,12 @@ export default defineRule({
       return [
         serviceDatabase(node, role, target, _typeOnly),
         role !== 'store' && db,
+        role === 'service' && node.type === 'ExportAllDeclaration' && !_typeOnly,
         featureTarget(role, target),
         crossFeature(node, feature, targetFeature),
         roleDependency(node, role, targetRole),
         siblingRpc(role, feature, targetFeature, targetRole),
-        indexExport(node, index, feature, targetFeature, targetRole)
+        index && node.type.startsWith('Export') && !ownedServiceReexport(node, target, feature[1]!)
       ].some(Boolean);
     }
 
@@ -133,6 +129,32 @@ export default defineRule({
         node,
         message: 'Preferences are private to settings, auth, and themes stores.'
       });
+    }
+
+    function checkLocalServiceExport(value: any) {
+      const target = importedValue(context, value)?.target;
+      const owner = target && /^features\/([^/]+)(?:\/|$)/.exec(target)?.[1];
+
+      if (!owner || !target) return;
+
+      if (featureRole(target) === 'store')
+        context.report({ node: value, message: 'Keep feature stores private to their owner.' });
+      else if (owner !== feature?.[1])
+        context.report({
+          node: value,
+          message: 'Only the owning feature can publish its operations.'
+        });
+    }
+
+    function checkLocalServiceExports(node: any) {
+      if (role !== 'service' || node.source || node.exportKind === 'type') return;
+
+      for (const specifier of node.specifiers)
+        if (specifier.exportKind !== 'type') checkLocalServiceExport(specifier.local);
+
+      if (node.declaration?.type === 'VariableDeclaration')
+        for (const declaration of node.declaration.declarations)
+          checkLocalServiceExport(declaration.init);
     }
 
     function globalFetch(node: any, seen = new Set<any>()): boolean {
@@ -214,6 +236,7 @@ export default defineRule({
       },
       ExportNamedDeclaration(node: any) {
         edges.ExportNamedDeclaration(node);
+        checkLocalServiceExports(node);
 
         if (
           !preferencesRestricted ||
@@ -229,6 +252,9 @@ export default defineRule({
             (specifier.local.name ?? specifier.local.value) === 'preferences'
           )
             preferencesReport(specifier);
+      },
+      ExportDefaultDeclaration(node: any) {
+        if (role === 'service') checkLocalServiceExport(node.declaration);
       },
       MemberExpression(node: any) {
         if (rawDatabase(node))
@@ -300,38 +326,13 @@ function serviceDatabase(node: any, role: any, target: any, _typeOnly: boolean) 
 }
 
 function crossFeature(node: any, feature: any, targetFeature: any) {
-  let forbidden = false;
+  if (!targetFeature || targetFeature[1] === feature[1]) return false;
 
-  if (targetFeature && targetFeature[1] !== feature[1]) {
-    forbidden ||= !!targetFeature[2] && targetFeature[2] !== 'index';
-
-    if (node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration')
-      forbidden ||= node.specifiers.some(
-        (s: any) =>
-          (s.type !== 'ImportSpecifier' && s.type !== 'ExportSpecifier') ||
-          !serviceName(s.imported?.name ?? s.local?.name ?? '', targetFeature[1]!)
-      );
-    else forbidden = true;
-  }
-
-  return forbidden;
-}
-
-function indexExport(node: any, index: boolean, feature: any, targetFeature: any, targetRole: any) {
-  let forbidden = false;
-
-  if (index && node.type.startsWith('Export') && targetFeature) {
-    forbidden ||= targetRole !== 'service' || node.type === 'ExportAllDeclaration';
-
-    if (node.type === 'ExportNamedDeclaration')
-      forbidden ||= node.specifiers.some(
-        (s: any) =>
-          s.exportKind !== 'type' &&
-          !serviceName(s.exported?.name ?? s.exported?.value ?? '', feature[1]!)
-      );
-  }
-
-  return forbidden;
+  return (
+    (!!targetFeature[2] && targetFeature[2] !== 'index') ||
+    node.type !== 'ImportDeclaration' ||
+    node.specifiers.some((specifier: any) => specifier.type !== 'ImportSpecifier')
+  );
 }
 
 function featureTarget(role: any, target: string | null): boolean {

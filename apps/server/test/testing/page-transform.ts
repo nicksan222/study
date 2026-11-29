@@ -19,8 +19,8 @@ import { Effect, Layer } from 'effect';
 import type { MessageStorage, Sharding } from 'effect/cluster';
 import { WorkflowEngine } from 'effect/workflow';
 
-import { Learning } from '#server/features/learning/index';
-import { Materials } from '#server/features/materials/index';
+import { materialDeletionParticipant } from '#server/features/learning/index';
+import { Materials, deletionParticipantsLayer } from '#server/features/materials/index';
 import {
   materialGenerationWorkflow,
   materialGenerationHandler
@@ -165,7 +165,7 @@ export async function pageTransformFixture(
       Layer.mergeAll(
         Materials.layer,
         Pages.layer,
-        Materials.deletionParticipantsLayer({ Learning }),
+        deletionParticipantsLayer({ Learning: materialDeletionParticipant }),
         Projects.layer,
         Notes.layer,
         Settings.layer,

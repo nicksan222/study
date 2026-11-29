@@ -66,3 +66,29 @@ export const ProjectService = defineService("study/Project", make);`
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
   }
 );
+
+test.unit.stable(
+  'permits tagless public operations and requires two arguments on service factories',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'service-definition', {
+      'src/features/projects/index.ts': "export { rename } from './service/rename.ts';",
+      'src/features/projects/service/rename.ts': 'export function rename() {}',
+      'src/features/themes/index.ts': "export { select } from './service/theme/select.ts';",
+      'src/features/themes/service/theme/select.ts': 'export const select = () => 1;',
+      'src/features/records/service/index.ts':
+        "import { defineService } from '#server/platform/definitions/define-service'; export const Records = defineService('study/Records', make, { save });",
+      'src/features/workspace/service/load.ts':
+        "import { defineService } from '#server/platform/definitions/define-service'; export const Workspace = defineService('study/Wrong', make);",
+      'src/features/source/index.ts': "export { rename } from '../projects/service/rename.ts';"
+    });
+
+    expect(diagnostics.map((d) => d.filename.split('/apps/server/')[1]).sort()).toStrictEqual([
+      'src/features/records/service/index.ts',
+      'src/features/source/index.ts',
+      'src/features/workspace/service/load.ts'
+    ]);
+    assert.ok(diagnostics.some(({ message }) => message.includes('identity and factory')));
+  }
+);

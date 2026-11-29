@@ -12,10 +12,11 @@
  */
 
 import { StudyError } from '@study/contracts';
-import type { exactInputSchema } from '@study/contracts';
+import type { exactInputSchema, NoteId } from '@study/contracts';
 import type { pageTransformContextSchema } from '@study/contracts';
 import * as t from '@study/contracts';
 import type { Transaction } from '@study/server';
+import { Option } from 'effect';
 
 import { intentHash } from '#server/features/pages/decoders/intent';
 import { validatePageTransform } from '#server/features/pages/decoders/page-transform';
@@ -27,6 +28,21 @@ import {
 import { PageTransformsStore } from '#server/features/pages/store/transforms';
 
 type Context = typeof pageTransformContextSchema.Type;
+
+export function findTransformInTransaction(tx: Transaction, v: typeof t.transformKeySchema.Type) {
+  return Option.getOrNull(tx.store(PageTransformsStore).findTransform(v));
+}
+
+export function transformInTransaction(tx: Transaction, v: typeof t.transformKeySchema.Type) {
+  return tx.store(PageTransformsStore).transform(v);
+}
+
+export function transformsInTransaction(
+  tx: Transaction,
+  v: { noteId: NoteId; limit: number; before?: string }
+) {
+  return tx.store(PageTransformsStore).transforms(v);
+}
 
 export function requestTransform(
   tx: Transaction,

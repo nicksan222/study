@@ -17,7 +17,7 @@ import { Effect } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
-import { Workflows } from '#server/features/workflows/index';
+import { retireCorrelations } from '#server/features/workflows/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
@@ -80,7 +80,7 @@ for (const mode of ['history', 'delete'] as const)
             // Model retained completed citations from a migrated capture whose private payload
             // has been retired. The native authority is fenced before releasing normalized pins.
             yield* transaction((tx) =>
-              Workflows.retireCorrelations(tx, [request.requestId], ['NoteGenerationRequested'])
+              retireCorrelations(tx, [request.requestId], ['NoteGenerationRequested'])
             );
             f.context.db.orm.run(
               sql`DELETE FROM note_reply_requests WHERE request_id=${request.requestId}`

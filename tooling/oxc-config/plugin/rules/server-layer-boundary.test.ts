@@ -102,7 +102,7 @@ test.unit.stable(
 
     const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
       'src/features/source/index.ts':
-        "export { SourceService } from './source.service'; export { SourceStore } from './source.store';",
+        "export { SourceService } from './service/index'; export { SourceStore } from './source.store';",
       'src/features/source/source.service.ts':
         "import { db } from '@study/db'; import type { Db } from '@study/db';",
       'src/features/source/source.decoder.ts': "import '@study/db';",
@@ -120,12 +120,89 @@ test.unit.stable(
 
     const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
       'src/features/a/index.ts':
-        "export { helper } from './helper'; export { AService } from './a.service';",
+        "export { helper } from './helper'; export { AService } from './service/index';",
       'src/features/a/a.rpc.ts': "import './helper'; import './a.service';",
       'src/features/a/a.workflow.ts': "import type { Db } from '@study/db';"
     });
 
     assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
+  }
+);
+
+test.unit.stable(
+  'permits named public operations and keeps foreign service leaves and stores private',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
+      'src/features/projects/index.ts':
+        "export { Projects } from './service/index.ts'; export { rename } from './service/rename.ts';",
+      'src/features/themes/index.ts':
+        "export { selectTheme as select } from './service/theme/select.ts';",
+      'src/features/notes/service/apply.ts':
+        "import { rename } from '#server/features/projects/index'; import { select } from '#server/features/themes';",
+      'src/features/notes/service/private-project.ts':
+        "import { rename } from '#server/features/projects/service/rename';",
+      'src/features/notes/service/private-store.ts':
+        "import { ProjectsStore } from '#server/features/projects/store/index';",
+      'src/features/projects/service/export-own-store.ts':
+        "import { ProjectsStore } from '../store/index.ts'; export const exposedStore = ProjectsStore;",
+      'src/features/projects/service/export-store-alias.ts':
+        "import { ProjectsStore } from '../store/index.ts'; const store = ProjectsStore; export { store };",
+      'src/features/notes/service/foreign-export.ts':
+        "export { rename } from '#server/features/projects/index';",
+      'src/features/notes/service/private-namespace.ts':
+        "import * as Projects from '#server/features/projects/index';",
+      'src/features/leaf/index.ts': "export { save } from './service/save.ts';",
+      'src/features/leaf/service/save.ts': "export * from './private/save.ts';",
+      'src/features/wildcard/index.ts': "export * from './service/save.ts';"
+    });
+
+    assert.strictEqual(diagnostics.length, 8, JSON.stringify(diagnostics));
+
+    for (const path of [
+      'private-project.ts',
+      'private-store.ts',
+      'export-own-store.ts',
+      'export-store-alias.ts',
+      'foreign-export.ts',
+      'private-namespace.ts',
+      'leaf/service/save.ts',
+      'wildcard/index.ts'
+    ])
+      assert.ok(diagnostics.some((diagnostic) => diagnostic.filename.endsWith(path)));
+  }
+);
+
+test.unit.stable(
+  'service leaves cannot publish foreign features through local bindings',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
+      'src/features/notes/index.ts': "export { rename } from './service/foreign-binding.ts';",
+      'src/features/notes/service/foreign-binding.ts':
+        "import { rename } from '#server/features/projects/index'; export { rename };",
+      'src/features/notes/service/foreign-alias.ts':
+        "import { rename as operation } from '../../projects/index.ts'; const alias = operation; export { alias as rename };",
+      'src/features/notes/service/foreign-constant.ts':
+        "import { rename } from '#server/features/projects'; export const operation = rename;",
+      'src/features/notes/service/foreign-default.ts':
+        "import { rename } from '#server/features/projects'; export default rename;",
+      'src/features/notes/service/own-binding.ts':
+        "import { note } from './read.ts'; export { note };",
+      'src/features/notes/service/delegate.ts':
+        "import { rename } from '#server/features/projects'; export function update() { return rename(); }"
+    });
+
+    const files = diagnostics.map((diagnostic) => diagnostic.filename.split('/').at(-1)).sort();
+
+    assert.deepStrictEqual(files, [
+      'foreign-alias.ts',
+      'foreign-binding.ts',
+      'foreign-constant.ts',
+      'foreign-default.ts'
+    ]);
   }
 );
 
@@ -140,7 +217,7 @@ test.unit.stable(
       'src/features/sources/workflow.ts': "import './store'; import './service';",
       'src/features/sources/rpc.ts': "import './store'; import './service';",
       'src/features/sources/index.ts':
-        "export { Sources } from './service'; export { SourceStore } from './store';"
+        "export { Sources } from './service/index'; export { SourceStore } from './store';"
     });
 
     assert.strictEqual(diagnostics.length, 7, JSON.stringify(diagnostics));

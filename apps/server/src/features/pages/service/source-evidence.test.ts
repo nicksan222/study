@@ -26,7 +26,7 @@ import { NotesRpcLive } from '#server/features/notes/rpc/index';
 import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { Settings } from '#server/features/settings/index';
-import { Sources } from '#server/features/sources/index';
+import { Sources, attachInTransaction } from '#server/features/sources/index';
 import { testLiveQueries } from '#testing/live-queries';
 import { withTestPublication } from '#testing/publication';
 
@@ -133,7 +133,7 @@ test.server.stable(
             const note = yield* rpc['notes.createNote']({ title: 'Historic source' });
 
             yield* transaction((tx) =>
-              Sources.attachInTransaction(tx, { noteId: note.id, sourceId: source.id })
+              attachInTransaction(tx, { noteId: note.id, sourceId: source.id })
             );
             const range = { blockId: block.id, start: 1, end: 3 };
 

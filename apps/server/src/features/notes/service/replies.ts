@@ -8,7 +8,7 @@ import type {
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { publicationTransaction, transaction, useStore } from '@study/server';
-import { Effect, Option } from 'effect';
+import { Option } from 'effect';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
 import { NoteDeletionStore } from '#server/features/notes/store/deletion';
@@ -19,14 +19,13 @@ import { ReplyReadinessStore, ReplyWakeStore } from '#server/features/notes/stor
 import { ReplyRequestStore } from '#server/features/notes/store/reply-requests';
 import { RetainedReplySnapshotStore } from '#server/features/notes/store/reply-retention';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
-import { Pages } from '#server/features/pages/index';
-import { Settings } from '#server/features/settings/index';
+import { transformsInTransaction } from '#server/features/pages/index';
+import { readLanguage, readWorkspacePreferences } from '#server/features/settings/index';
 
 import { requireAvailableNote } from './availability.ts';
 import { resolveVersionCitations } from './citations.ts';
 import { assertCapturedTarget, readCapturedContext } from './context.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 
 export function* noteReplyOperations() {
   const readReplyReadinessStore = yield* useStore(ReplyReadinessStore);
@@ -61,13 +60,10 @@ export function* noteReplyOperations() {
       publicationTransaction((tx) => {
         return tx.store(ReplyStore).abandonReply(input);
       }),
-    publishReply: Effect.fnUntraced(function* (input: typeof publishReplyInputSchema.Type) {
-      const preferences = yield* readWorkspacePreferences();
-      const language = yield* Settings.use((settings) => settings.language()).pipe(
-        Effect.provide(Settings.layer)
-      );
-
-      return yield* publicationTransaction((tx) => {
+    publishReply: (input: typeof publishReplyInputSchema.Type) =>
+      publicationTransaction((tx) => {
+        const preferences = readWorkspacePreferences(tx);
+        const language = readLanguage(tx);
         const context = tx.store(NoteContextStore).findNoteContext({ requestId: input.requestId });
 
         if (Option.isSome(context))
@@ -85,8 +81,7 @@ export function* noteReplyOperations() {
         }
 
         return versionId;
-      });
-    }),
+      }),
     messageVersionCitations: (input: typeof replyVersionInputSchema.Type) =>
       transaction((tx) => {
         if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
@@ -100,7 +95,7 @@ export function* noteReplyOperations() {
       transaction((tx) => {
         requireAvailableNote(tx, input.noteId);
 
-        const items = Pages.transformsInTransaction(tx, input)
+        const items = transformsInTransaction(tx, input)
           .map((request) => ({
             requestId: request.id,
             contextRequestId: request.contextRequestId,
@@ -132,7 +127,7 @@ export function* noteReplyOperations() {
         const last = items.at(-1);
         const more =
           last && items.length === input.limit
-            ? Pages.transformsInTransaction(tx, {
+            ? transformsInTransaction(tx, {
                 ...input,
                 limit: 1,
                 before: last.requestId

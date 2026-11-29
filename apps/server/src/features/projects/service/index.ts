@@ -4,12 +4,4 @@ import { defineService } from '@study/server';
 
 import { projectOperations } from './projects.ts';
 
-export const Projects = defineService(
-  'study/Projects',
-  function* () {
-    return {
-      ...(yield* projectOperations())
-    };
-  },
-  {}
-);
+export const Projects = defineService('study/Projects', projectOperations);

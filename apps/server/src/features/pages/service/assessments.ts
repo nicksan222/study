@@ -21,7 +21,10 @@ import { Schema } from 'effect';
 import { validRange } from '#server/features/pages/decoders/range';
 import { PageCitationAssessmentsStore } from '#server/features/pages/store/assessments';
 import { PagesStore, PageVersionsStore } from '#server/features/pages/store/index';
-import { Sources } from '#server/features/sources/index';
+import {
+  extractionInTransaction,
+  currentExtractionInTransaction
+} from '#server/features/sources/index';
 
 function evidenceBody(tx: Transaction, input: ExactPageInput) {
   if (input.kind === 'page') {
@@ -31,7 +34,7 @@ function evidenceBody(tx: Transaction, input: ExactPageInput) {
   }
 
   if (input.kind === 'source' && input.snapshotId !== null)
-    return Sources.extractionInTransaction(tx, { ...input, snapshotId: input.snapshotId }).document;
+    return extractionInTransaction(tx, { ...input, snapshotId: input.snapshotId }).document;
 
   throw new StudyError('invalid_input', 'Citation assessment requires retained canonical evidence');
 }
@@ -79,7 +82,7 @@ function evidenceIsCurrent(tx: Transaction, input: ExactPageInput) {
   }
 
   if (input.kind === 'source') {
-    const current = Sources.currentExtractionInTransaction(tx, input.sourceId);
+    const current = currentExtractionInTransaction(tx, input.sourceId);
 
     return (
       !!current && current.revision === input.revision && current.snapshotId === input.snapshotId

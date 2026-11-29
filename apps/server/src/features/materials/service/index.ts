@@ -1,20 +1,19 @@
 /** @file Composes materials application operations behind the feature boundary. */
 
-import type * as input from '@study/contracts';
 import type { ContentInput } from '@study/contracts';
 import { defineService, transaction } from '@study/server';
-import type { Transaction } from '@study/server';
 
-import { MaterialBackupStore } from '#server/features/materials/store/backup';
-import { MaterialGenerationStore, MaterialsStore } from '#server/features/materials/store/index';
-
-import { assertContentCitation, assertContentInputs, readContentInput } from './content-inputs.ts';
-import { deletionParticipantsLayer, materialDeletionOperations } from './deletion.ts';
+import { materialAttachmentOperations } from './attachments.ts';
+import { materialCatalogOperations } from './catalog.ts';
+import { materialCitationOperations } from './citations.ts';
+import { readContentInput } from './content-inputs.ts';
+import { materialDeletionOperations } from './deletion.ts';
+import { materialDraftOperations } from './drafts.ts';
 import { materialExportOperations } from './export.ts';
 import { materialGenerationOperations } from './generation-requests.ts';
-import { assertGenerationActive } from './generation.ts';
 import { materialHistoryOperations } from './history.ts';
-import { materialLibraryOperations } from './library.ts';
+import { materialMetadataOperations } from './metadata.ts';
+import { publishVersion } from './publication.ts';
 import { writtenExamOperations } from './written-exam.ts';
 
 function* makeMaterials() {
@@ -25,31 +24,13 @@ function* makeMaterials() {
     ...materialGenerationOperations(),
     ...writtenExamOperations(),
     ...materialExportOperations(),
-    ...(yield* materialLibraryOperations())
+    ...(yield* materialCatalogOperations()),
+    ...(yield* materialCitationOperations()),
+    ...materialDraftOperations,
+    ...materialMetadataOperations,
+    ...materialAttachmentOperations,
+    publishVersion
   };
 }
 
-export const Materials = defineService('study/Materials', makeMaterials, {
-  attachInTransaction: (tx: Transaction, value: typeof input.attachInputSchema.Type) =>
-    tx.store(MaterialsStore).attach(value),
-  validateContentInputsInTransaction: assertContentInputs,
-  validateBackup: (tx: Transaction) => {
-    for (const version of tx.store(MaterialBackupStore).backupValidation(undefined)) {
-      for (const input of version.inputs) readContentInput(tx, input, undefined, true);
-
-      for (const citation of version.citations) assertContentCitation(tx, citation, true);
-    }
-  },
-  readGeneration,
-  deletionParticipantsLayer
-});
-
-/** Read the owned generation request within a cross-feature transaction. */
-
-function readGeneration(tx: Transaction, value: { requestId: string; verifyOnly?: boolean }) {
-  const request = tx.store(MaterialGenerationStore).materialGeneration(value);
-
-  if (!value.verifyOnly && request.resultVersionId === null) assertGenerationActive(tx, request.id);
-
-  return request;
-}
+export const Materials = defineService('study/Materials', makeMaterials);

@@ -15,8 +15,8 @@ import { NoteContextIntentStore } from '#server/features/notes/store/context-int
 import { RetainedNoteContextStore } from '#server/features/notes/store/context-retention';
 import { NoteStore } from '#server/features/notes/store/index';
 import { NoteSelectionStore } from '#server/features/notes/store/selection';
-import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
+import { versionInTransaction, pageInTransaction } from '#server/features/pages/index';
+import { currentExtractionInTransaction } from '#server/features/sources/index';
 
 import { activeNoteTargets } from './active-inputs.ts';
 import { resolveSelection } from './selection.ts';
@@ -154,12 +154,12 @@ export function inputIsCurrent(
   input: (typeof updateNoteSelectionSchema.Type.targets)[number]['input']
 ) {
   if (input.kind === 'page') {
-    const version = Pages.versionInTransaction(tx, input.versionId);
+    const version = versionInTransaction(tx, input.versionId);
 
-    return Pages.pageInTransaction(tx, { id: version.pageId }).headVersionId === version.id;
+    return pageInTransaction(tx, { id: version.pageId }).headVersionId === version.id;
   }
 
-  const current = Sources.currentExtractionInTransaction(tx, input.sourceId);
+  const current = currentExtractionInTransaction(tx, input.sourceId);
 
   return (
     current !== null &&

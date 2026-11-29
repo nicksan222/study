@@ -8,7 +8,12 @@ import {
   SourceHistoryRetirementStore,
   SourceHistoryStore
 } from '#server/features/sources/store/history';
-import { Workflows } from '#server/features/workflows/index';
+import {
+  retireCorrelations,
+  scrubRetiredCorrelations,
+  scrubRetiredCorrectionInputs,
+  interruptRetiredExecutions
+} from '#server/features/workflows/index';
 
 export function* sourceHistoryOperations() {
   const histories = yield* useStore(SourceHistoryStore);
@@ -25,17 +30,17 @@ export function* sourceHistoryOperations() {
             snapshotIds: preview.candidates.map((item) => item.snapshotId)
           });
 
-        const executions = Workflows.retireCorrelations(tx, ids, [
+        const executions = retireCorrelations(tx, ids, [
           'SourceProcessingRequested',
           'SourceCorrectionRequested',
           'SourceIndexed',
           'SourceProcessingFailed'
         ]);
         // The retained output's content-free SourceIndexed event must remain dispatchable.
-        const inputs = Workflows.retireCorrelations(tx, inputIds, ['SourceCorrectionRequested']);
+        const inputs = retireCorrelations(tx, inputIds, ['SourceCorrectionRequested']);
 
-        Workflows.scrubRetiredCorrelations(tx, ids);
-        Workflows.scrubRetiredCorrectionInputs(tx, inputIds);
+        scrubRetiredCorrelations(tx, ids);
+        scrubRetiredCorrectionInputs(tx, inputIds);
         const result = tx.store(SourceHistoryStore).retireSourceHistory(input);
 
         if (result.candidates.length) {
@@ -55,7 +60,7 @@ export function* sourceHistoryOperations() {
 
         return { result, executions: [...new Set([...executions, ...inputs])] };
       }).pipe(
-        Effect.tap(({ executions }) => Workflows.interruptRetiredExecutions(executions)),
+        Effect.tap(({ executions }) => interruptRetiredExecutions(executions)),
         Effect.map(({ result }) => result)
       )
   };

@@ -17,7 +17,7 @@ import type { replySnapshotSchema } from '@study/contracts';
 import { Effect } from 'effect';
 import type { Context } from 'effect';
 
-import { Sources } from '#server/features/sources/index';
+import { Sources, conversionStrategy } from '#server/features/sources/index';
 
 type ConversionContext = Parameters<Context.Service.Shape<typeof Sources>['convertDocument']>[2];
 
@@ -29,7 +29,7 @@ export const convertCapturedMessage = Effect.fnUntraced(function* (
 ) {
   const sources = yield* Sources;
   const strategy = yield* Effect.try({
-    try: () => Sources.conversionStrategy(conversion.strategyId),
+    try: () => conversionStrategy(conversion.strategyId),
     catch: (cause) =>
       cause instanceof StudyError
         ? cause

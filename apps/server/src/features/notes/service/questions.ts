@@ -16,11 +16,11 @@ import { NoteModeStore } from '#server/features/notes/store/assistant';
 import { MessageStore } from '#server/features/notes/store/message';
 import { QuestionAnswerStore, QuestionStore } from '#server/features/notes/store/questions';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { Workflows } from '#server/features/workflows/index';
+import { workspacePreferences } from '#server/features/settings/index';
+import { correlatedExecutions } from '#server/features/workflows/index';
 
 import { captureContext } from './context.ts';
 import { emitReplyRequest } from './generation-events.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 
 /** Schedules replay-safe detection only when the saved note is eligible. */
 export function scheduleQuestion(tx: Transaction, message: ChatMessage, reclassify = false) {
@@ -133,7 +133,7 @@ export function questionAnswerRetryable(tx: Transaction, receipt: typeof replyRe
 
   if (version?.status === 'complete') return false;
 
-  const runs = Workflows.correlatedExecutions(tx, receipt.requestId);
+  const runs = correlatedExecutions(tx, receipt.requestId);
 
   return (
     runs.length > 0 &&
@@ -182,7 +182,7 @@ export function noteQuestionOperations() {
 
       if (input.kind !== 'question') return;
 
-      const preferences = yield* readWorkspacePreferences();
+      const preferences = yield* workspacePreferences();
 
       if (preferences.autoAnswerQuestions)
         yield* publicationTransaction((tx) => {

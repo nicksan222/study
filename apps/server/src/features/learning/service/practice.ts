@@ -16,7 +16,7 @@ import { Effect, Option } from 'effect';
 import { PracticeStore } from '#server/features/learning/store/practice';
 import { PracticeControlStore } from '#server/features/learning/store/practice-controls';
 import { PracticeSlotStore } from '#server/features/learning/store/practice-slots';
-import { Materials } from '#server/features/materials/index';
+import { Materials, validateContentInputsInTransaction } from '#server/features/materials/index';
 import { Settings } from '#server/features/settings/index';
 
 export function* learningPracticeOperations() {
@@ -56,7 +56,7 @@ export function* learningPracticeOperations() {
       readPracticeSlotStore.findPracticeSlot({ slotId }).pipe(Effect.map(Option.getOrNull)),
     startPractice: (input: typeof startPracticeInputSchema.Type) =>
       transaction((tx) => {
-        Materials.validateContentInputsInTransaction(tx, input.inputs, input.projectId, true);
+        validateContentInputsInTransaction(tx, input.inputs, input.projectId, true);
         const ids = tx.store(PracticeStore).start(input);
 
         const result = tx.store(PracticeStore).practice({ projectId: input.projectId });

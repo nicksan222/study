@@ -1,169 +1,143 @@
-import { NotesRpc } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises note work discovery through real SQLite and native RPC.                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verify note isolation, bounded pagination and cancellation receipts.                   │
- * │ - Exclude retired note work without substituting workflow services.                      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Real feature services own state; fixtures provide isolated SQLite and native RPC.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
-import { eq } from '@study/db';
-import { workflow_executions } from '@study/db';
-import { ServerContext, Database } from '@study/server';
-import { test } from '@study/testing';
-import { Effect, Layer } from 'effect';
-import { RpcTest } from 'effect/rpc';
+/** @file Verifies workflow discovery and cancellation state over native HTTP RPC. */
 
-import { NotesRpcLive } from '#server/features/notes/rpc/index';
+import { eq, workflow_executions } from '@study/db';
+import { test } from '@study/testing';
+import { Effect } from 'effect';
+
 import { Notes } from '#server/features/notes/service/index';
-import { Pages } from '#server/features/pages/index';
-import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
-import { testLiveQueries } from '#testing/live-queries';
 
 test.server.stable(
   'note work RPC scopes active executions, paginates, and preserves canonical cancellation state',
-  async ({ databases, expect, assert: assertions }) => {
+  async ({ rpc, server, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
+    const client = rpc.client;
+    const db = server.store.db.orm;
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const layer = Layer.mergeAll(Notes.layer, Pages.layer, Sources.layer, Settings.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+    const { note, other, source } = await rpc.runPromise(
+      Effect.gen(function* () {
+        const note = yield* client['notes.createNote']({ title: 'Study' });
+        const other = yield* client['notes.createNote']({ title: 'Other' });
+        const source = yield* client['sources.createSource']({
+          name: 'lecture.txt',
+          bytes: new TextEncoder().encode('Lecture notes'),
+          projectId: null
+        });
+
+        yield* client['notes.postMessage']({
+          noteId: note.id,
+          text: 'Question',
+          requestReply: false
+        });
+        yield* client['notes.postMessage']({
+          noteId: other.id,
+          text: 'Other question',
+          requestReply: false
+        });
+
+        return { note, other, source };
+      })
+    );
+    const { processing, transform, reply, foreignReply } = await server.run(
+      Effect.gen(function* () {
+        const notes = yield* Notes;
+        const sources = yield* Sources;
+        const processing = yield* sources.sourceProcessing(source.id);
+        const capture = yield* notes.captureNoteContext({
+          noteId: note.id,
+          intentKey: 'work-test',
+          instruction: 'Organize notes',
+          preferences: {}
+        });
+        const transform = yield* notes.requestPageTransform({
+          contextRequestId: capture.requestId,
+          title: 'Study guide',
+          operations: ['clarity']
+        });
+
+        yield* notes.postMessage({
+          noteId: note.id,
+          text: '',
+          sourceIds: [source.id],
+          requestReply: false
+        });
+
+        const reply = yield* notes.requestReply({ noteId: note.id });
+        const foreignReply = yield* notes.requestReply({ noteId: other.id });
+
+        return { processing, transform, reply, foreignReply };
+      })
     );
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const chats = yield* Notes;
-            const sources = yield* Sources;
-            const note = yield* chats.createNote({ title: 'Study' });
-            const other = yield* chats.createNote({ title: 'Other' });
-            const source = yield* sources.createSource({
-              name: 'lecture.txt',
-              bytes: new TextEncoder().encode('Lecture notes'),
-              projectId: null
-            });
+    for (const [id, correlationId, createdAt] of [
+      ['reply-work', reply.requestId, 20n],
+      ['z-attachment-work', processing.requestId, 20n],
+      ['transform-work', transform.id, 30n],
+      ['foreign-work', foreignReply.requestId, 40n]
+    ] as const)
+      db.insert(workflow_executions)
+        .values({
+          execution_id: id,
+          workflow_tag: 'test',
+          version: 1,
+          payload: JSON.stringify({ event: { correlationId } }),
+          status: 'running',
+          created_at: createdAt,
+          updated_at: createdAt
+        })
+        .run();
 
-            yield* chats.postMessage({
-              noteId: note.id,
-              text: 'Question',
-              requestReply: false
-            });
-            yield* chats.postMessage({
-              noteId: other.id,
-              text: 'Other question',
-              requestReply: false
-            });
-            const processing = yield* sources.sourceProcessing(source.id);
-            const capture = yield* chats.captureNoteContext({
-              noteId: note.id,
-              intentKey: 'work-test',
-              instruction: 'Organize notes',
-              preferences: {}
-            });
-            const transform = yield* chats.requestPageTransform({
-              contextRequestId: capture.requestId,
-              title: 'Study guide',
-              operations: ['clarity']
-            });
+    await rpc.runPromise(
+      Effect.gen(function* () {
+        const first = yield* client['notes.noteWork']({
+          noteId: note.id,
+          limit: 2
+        });
 
-            yield* chats.postMessage({
-              noteId: note.id,
-              text: '',
-              sourceIds: [source.id],
-              requestReply: false
-            });
-            const reply = yield* chats.requestReply({ noteId: note.id });
-            const foreignReply = yield* chats.requestReply({ noteId: other.id });
+        expect(first.items.map((item) => item.kind)).toStrictEqual(['transform', 'attachment']);
+        expect(first.items.map((item) => item.title)).toStrictEqual(['Study guide', 'lecture.txt']);
+        assert.ok(first.items.every((item) => item.execution.canCancel));
+        assert.ok(first.next);
+        const second = yield* client['notes.noteWork']({
+          noteId: note.id,
+          limit: 2,
+          before: first.next
+        });
 
-            for (const [id, correlationId, createdAt] of [
-              ['reply-work', reply.requestId, 20n],
-              ['z-attachment-work', processing.requestId, 20n],
-              ['transform-work', transform.id, 30n],
-              ['foreign-work', foreignReply.requestId, 40n]
-            ] as const)
-              context.db.orm
-                .insert(workflow_executions)
-                .values({
-                  execution_id: id,
-                  workflow_tag: 'test',
-                  version: 1,
-                  payload: JSON.stringify({ event: { correlationId } }),
-                  status: 'running',
-                  created_at: createdAt,
-                  updated_at: createdAt
-                })
-                .run();
+        expect(second.items.map((item) => item.execution.id)).toStrictEqual(['reply-work']);
+        assert.strictEqual(second.next, null);
+        db.update(workflow_executions)
+          .set({ cancellation_mode: 'safe', status: 'cancelling' })
+          .where(eq(workflow_executions.execution_id, 'reply-work'))
+          .run();
+        const cancelling = yield* client['notes.noteWork']({ noteId: note.id, limit: 100 });
 
-            const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
-            const first = yield* rpc('notes.noteWork', {
-              noteId: note.id,
-              limit: 2
-            });
+        assert.strictEqual(
+          cancelling.items.find((item) => item.kind === 'reply')?.execution.status,
+          'cancelling'
+        );
+        assert.strictEqual(
+          cancelling.items.find((item) => item.kind === 'reply')?.execution.canCancel,
+          false
+        );
+        db.update(workflow_executions)
+          .set({ status: 'cancelled', result: null })
+          .where(eq(workflow_executions.execution_id, 'reply-work'))
+          .run();
+        assert.strictEqual(
+          (yield* client['notes.noteWork']({ noteId: note.id, limit: 100 })).items.length,
+          2
+        );
+        expect(
+          (yield* client['notes.noteWork']({ noteId: other.id, limit: 100 })).items.map(
+            (item) => item.execution.id
+          )
+        ).toStrictEqual(['foreign-work']);
+        yield* client['notes.deleteNote']({ id: note.id });
+        const error = yield* Effect.flip(client['notes.noteWork']({ noteId: note.id, limit: 100 }));
 
-            expect(first.items.map((item) => item.kind)).toStrictEqual(['transform', 'attachment']);
-            expect(first.items.map((item) => item.title)).toStrictEqual([
-              'Study guide',
-              'lecture.txt'
-            ]);
-            assert.ok(first.items.every((item) => item.execution.canCancel));
-            assert.ok(first.next);
-            const second = yield* rpc('notes.noteWork', {
-              noteId: note.id,
-              limit: 2,
-              before: first.next
-            });
-
-            expect(second.items.map((item) => item.execution.id)).toStrictEqual(['reply-work']);
-            assert.strictEqual(second.next, null);
-            context.db.orm
-              .update(workflow_executions)
-              .set({ cancellation_mode: 'safe', status: 'cancelling' })
-              .where(eq(workflow_executions.execution_id, 'reply-work'))
-              .run();
-            const cancelling = yield* chats.noteWork({ noteId: note.id, limit: 100 });
-
-            assert.strictEqual(
-              cancelling.items.find((item) => item.kind === 'reply')?.execution.status,
-              'cancelling'
-            );
-            assert.strictEqual(
-              cancelling.items.find((item) => item.kind === 'reply')?.execution.canCancel,
-              false
-            );
-            context.db.orm
-              .update(workflow_executions)
-              .set({ status: 'cancelled', result: null })
-              .where(eq(workflow_executions.execution_id, 'reply-work'))
-              .run();
-            assert.strictEqual(
-              (yield* chats.noteWork({ noteId: note.id, limit: 100 })).items.length,
-              2
-            );
-            expect(
-              (yield* chats.noteWork({ noteId: other.id, limit: 100 })).items.map(
-                (item) => item.execution.id
-              )
-            ).toStrictEqual(['foreign-work']);
-            yield* chats.deleteNote(note.id);
-            const error = yield* Effect.flip(chats.noteWork({ noteId: note.id, limit: 100 }));
-
-            assert.strictEqual(error.kind, 'not_found');
-          })
-        ).pipe(
-          Effect.provide(NotesRpcLive.pipe(Layer.provide(testLiveQueries))),
-          Effect.provide(layer)
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+        expect(error).toMatchObject({ kind: 'not_found' });
+      })
+    );
   }
 );

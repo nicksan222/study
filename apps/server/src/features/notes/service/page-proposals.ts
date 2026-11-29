@@ -12,7 +12,16 @@ import { Option } from 'effect';
 
 import { NoteContextIntentStore } from '#server/features/notes/store/context-intents';
 import { NoteContextValidityStore } from '#server/features/notes/store/context-validity';
-import { Pages } from '#server/features/pages/index';
+import {
+  findProposalReceiptInTransaction,
+  findTransformInTransaction,
+  applyProposalInTransaction,
+  keepProposalInTransaction,
+  requestTransformInTransaction,
+  transformInTransaction,
+  publishTransformInTransaction,
+  retryTransformInTransaction
+} from '#server/features/pages/index';
 
 import { captureContext, inputIsCurrent, readCapturedContext } from './context.ts';
 
@@ -20,14 +29,14 @@ export function notePageProposalOperations() {
   return {
     applyPageProposal: (value: typeof editing.applyProposalSchema.Type) =>
       transaction((tx) => {
-        const replay = Pages.findProposalReceiptInTransaction(tx, {
+        const replay = findProposalReceiptInTransaction(tx, {
           ...value,
           operation: 'apply'
         });
 
         if (replay) return replay;
 
-        const request = Pages.findTransformInTransaction(tx, value);
+        const request = findTransformInTransaction(tx, value);
         let relevantValid = true;
 
         if (request) {
@@ -43,18 +52,18 @@ export function notePageProposalOperations() {
               .noteContextValidity({ requestId: request.contextRequestId });
         }
 
-        return Pages.applyProposalInTransaction(tx, value, relevantValid);
+        return applyProposalInTransaction(tx, value, relevantValid);
       }),
     keepPageProposal: (value: typeof editing.keepProposalSchema.Type) =>
       transaction((tx) => {
-        const replay = Pages.findProposalReceiptInTransaction(tx, {
+        const replay = findProposalReceiptInTransaction(tx, {
           ...value,
           operation: 'keep'
         });
 
         if (replay) return replay;
 
-        const request = Pages.findTransformInTransaction(tx, value);
+        const request = findTransformInTransaction(tx, value);
 
         if (request) {
           if (request.cancelled)
@@ -63,19 +72,15 @@ export function notePageProposalOperations() {
           readCapturedContext(tx, request.contextRequestId);
         }
 
-        return Pages.keepProposalInTransaction(tx, value);
+        return keepProposalInTransaction(tx, value);
       }),
     requestPageTransform: (value: typeof transformRequestSchema.Type) =>
       transaction((tx) =>
-        Pages.requestTransformInTransaction(
-          tx,
-          readCapturedContext(tx, value.contextRequestId),
-          value
-        )
+        requestTransformInTransaction(tx, readCapturedContext(tx, value.contextRequestId), value)
       ),
     pageTransformContext: (value: { requestId: string }) =>
       transaction((tx) => {
-        const request = Pages.transformInTransaction(tx, value);
+        const request = transformInTransaction(tx, value);
         const context = readCapturedContext(tx, request.contextRequestId);
 
         if (request.cancelled || context.instruction !== request.instruction)
@@ -85,21 +90,21 @@ export function notePageProposalOperations() {
       }),
     publishPageTransform: (value: typeof transformPublicationSchema.Type) =>
       publicationTransaction((tx) => {
-        const request = Pages.transformInTransaction(tx, value);
+        const request = transformInTransaction(tx, value);
         const context =
           request.resultVersionId === null
             ? readCapturedContext(tx, request.contextRequestId)
             : undefined;
 
-        return Pages.publishTransformInTransaction(tx, context, value);
+        return publishTransformInTransaction(tx, context, value);
       }),
     retryPageTransform: (value: { requestId: string; retryId: string }) =>
       transaction((tx) => {
-        const request = Pages.transformInTransaction(tx, value);
+        const request = transformInTransaction(tx, value);
 
         if (request.resultVersionId === null) readCapturedContext(tx, request.contextRequestId);
 
-        return Pages.retryTransformInTransaction(tx, value);
+        return retryTransformInTransaction(tx, value);
       }),
     requestTransformSuggestion: (input: typeof transformSuggestionInputSchema.Type) =>
       transaction((tx) => {

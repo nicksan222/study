@@ -16,7 +16,7 @@ import {
   MaterialGenerationStore
 } from '#server/features/materials/store/index';
 import { materialIntegrity } from '#server/features/materials/store/transactions';
-import { Workflows } from '#server/features/workflows/index';
+import { correlatedExecutions, cancelCorrelatedExecutions } from '#server/features/workflows/index';
 
 import { assertContentInputs } from './content-inputs.ts';
 import { assertGenerationActive, emitGenerationPublication } from './generation.ts';
@@ -47,7 +47,7 @@ export function materialGenerationOperations() {
           .activeGenerations(value)
           .filter(
             (request) =>
-              !Workflows.correlatedExecutions(tx, request.id).some(
+              !correlatedExecutions(tx, request.id).some(
                 (run) =>
                   run.workflow === 'material-generation/v1' &&
                   (run.status === 'cancelled' || run.status === 'cancelling')
@@ -61,7 +61,7 @@ export function materialGenerationOperations() {
         const cancelled =
           request.resultVersionId === null &&
           (request.cancelled ||
-            Workflows.correlatedExecutions(tx, request.id).some(
+            correlatedExecutions(tx, request.id).some(
               (run) =>
                 run.workflow === 'material-generation/v1' &&
                 (run.status === 'cancelled' || run.status === 'cancelling')
@@ -80,7 +80,7 @@ export function materialGenerationOperations() {
       );
 
       if (request.resultVersionId === null)
-        yield* Workflows.cancelCorrelatedExecutions(request.id, 'material-generation/v1');
+        yield* cancelCorrelatedExecutions(request.id, 'material-generation/v1');
 
       return request;
     }),

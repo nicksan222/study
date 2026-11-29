@@ -11,8 +11,12 @@ import {
   NoteDeletionOwnershipStore,
   NoteDeletionStore
 } from '#server/features/notes/store/deletion';
-import { Pages } from '#server/features/pages/index';
-import { Workflows } from '#server/features/workflows/index';
+import { prepareNoteRetirement } from '#server/features/pages/index';
+import {
+  retireCorrelations,
+  correlatedExecutions,
+  scrubRetiredCorrelations
+} from '#server/features/workflows/index';
 
 function deletionCorrelations(tx: Transaction, id: NoteId) {
   return tx.store(NoteDeletionCorrelationStore).deletionCorrelation(id).correlations;
@@ -50,15 +54,13 @@ const deletionEventTypes = [
 export function noteDeletionOperations() {
   return {
     noteDeletionExecutions: (id: NoteId) =>
-      transaction((tx) =>
-        Workflows.retireCorrelations(tx, deletionCorrelations(tx, id), deletionEventTypes)
-      ),
+      transaction((tx) => retireCorrelations(tx, deletionCorrelations(tx, id), deletionEventTypes)),
     noteDeletion: (id: NoteId) => transaction((tx) => tx.store(NoteDeletionStore).noteDeletion(id)),
     retryNoteDeletion: (id: NoteId) =>
       transaction((tx) => {
         const previous = tx.store(NoteDeletionStore).noteDeletion(id);
 
-        const runs = Workflows.correlatedExecutions(
+        const runs = correlatedExecutions(
           tx,
           previous.operationId,
           `${previous.operationId}/${previous.attempt}`
@@ -80,7 +82,7 @@ export function noteDeletionOperations() {
 
         if (status.status === 'completed' || status.attempt !== value.attempt) return status;
 
-        Workflows.scrubRetiredCorrelations(tx, deletionCorrelations(tx, value.noteId));
+        scrubRetiredCorrelations(tx, deletionCorrelations(tx, value.noteId));
 
         return tx.store(NoteDeletionStore).settle({ ...value, errorKind: null });
       }),
@@ -105,7 +107,7 @@ export function noteDeletionOperations() {
           .store(NoteDeletionStore)
           .accept({ noteId: id, operationId: crypto.randomUUID() });
 
-        const generations = Pages.prepareNoteRetirement(tx, {
+        const generations = prepareNoteRetirement(tx, {
           noteId: id,
           contextIds: owned.contextIds
         });
@@ -115,11 +117,7 @@ export function noteDeletionOperations() {
           correlations: [...owned.correlations, ...generations]
         });
 
-        Workflows.retireCorrelations(
-          tx,
-          [...owned.correlations, ...generations],
-          deletionEventTypes
-        );
+        retireCorrelations(tx, [...owned.correlations, ...generations], deletionEventTypes);
         tx.store(NoteDeletionStore).retireCaptures(owned.contextIds);
         tx.store(NoteDeletionStore).removeNote(id);
         emitDeletion(tx, status);

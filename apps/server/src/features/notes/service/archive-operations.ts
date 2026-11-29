@@ -4,8 +4,8 @@ import type { noteArchiveInputSchema, setNoteItemArchivedSchema } from '@study/c
 import { transaction } from '@study/server';
 
 import { NoteArchiveStore } from '#server/features/notes/store/archive';
-import { Pages } from '#server/features/pages/index';
-import { Sources } from '#server/features/sources/index';
+import { archiveNoteInTransaction } from '#server/features/pages/index';
+import { archiveNoteInTransaction as archiveSourceNoteInTransaction } from '#server/features/sources/index';
 
 import { allArchivedItems } from './archive.ts';
 
@@ -18,13 +18,13 @@ export function noteArchiveOperations() {
         const archivedAt = tx.store(NoteArchiveStore).setItemArchived(input);
 
         if (input.target.kind === 'page')
-          Pages.archiveNoteInTransaction(tx, {
+          archiveNoteInTransaction(tx, {
             noteId: input.noteId,
             pageId: input.target.id,
             archivedAt
           });
         else if (input.target.kind === 'source')
-          Sources.archiveNoteInTransaction(tx, {
+          archiveSourceNoteInTransaction(tx, {
             noteId: input.noteId,
             sourceId: input.target.id,
             archivedAt

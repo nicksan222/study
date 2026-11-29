@@ -16,7 +16,10 @@
 import { NotesRpc } from '@study/contracts';
 import { defineRpc } from '@study/server';
 
+import { createNote } from '#server/features/notes/service/create-note';
+import { createUntitledNote } from '#server/features/notes/service/create-untitled-note';
 import { Notes } from '#server/features/notes/service/index';
+import { noteWork } from '#server/features/notes/service/note-work';
 import { suggestTransformField } from '#server/features/notes/service/transform-suggestion';
 
 export const NotesRpcLive = defineRpc(NotesRpc, { notes: Notes }, ({ notes }) => ({
@@ -35,7 +38,7 @@ export const NotesRpcLive = defineRpc(NotesRpc, { notes: Notes }, ({ notes }) =>
   'notes.replySnapshot': notes.inspectReplySnapshot,
   'notes.body': notes.body,
   'notes.saveBody': notes.saveBody,
-  'notes.createUntitledNote': notes.createUntitledNote,
+  'notes.createUntitledNote': createUntitledNote,
   'notes.requestTitle': notes.requestTitle,
   'notes.ask': notes.ask,
   'notes.messageVersionCitations': notes.messageVersionCitations,
@@ -62,11 +65,11 @@ export const NotesRpcLive = defineRpc(NotesRpc, { notes: Notes }, ({ notes }) =>
   'notes.assistantContext': notes.assistantContext,
   'notes.note': ({ id }) => notes.note(id),
   'notes.findNote': ({ id }) => notes.findNote(id),
-  'notes.noteWork': notes.noteWork,
+  'notes.noteWork': noteWork,
   'notes.noteSummaries': notes.noteSummaries,
   'notes.notes': notes.notes,
   'notes.count': notes.count,
-  'notes.createNote': notes.createNote,
+  'notes.createNote': createNote,
   'notes.noteDeletion': ({ id }) => notes.noteDeletion(id),
   'notes.retryNoteDeletion': ({ id }) => notes.retryNoteDeletion(id),
   'notes.deleteNote': ({ id }) => notes.deleteNote(id)

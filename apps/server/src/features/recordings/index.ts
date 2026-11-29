@@ -13,3 +13,4 @@
  */
 
 export { Recordings } from './service/index.ts';
+export { copyNotesInTransaction } from './service/copy-notes.ts';

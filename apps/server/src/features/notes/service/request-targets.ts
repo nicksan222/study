@@ -12,7 +12,7 @@ import type { Transaction } from '@study/server';
 import { NoteModeStore } from '#server/features/notes/store/assistant';
 import { MessageStore } from '#server/features/notes/store/message';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { Sources } from '#server/features/sources/index';
+import { conversionStrategy } from '#server/features/sources/index';
 
 import { requireAvailableNote } from './availability.ts';
 import { captureContext } from './context.ts';
@@ -53,7 +53,7 @@ export function requestTarget(
 
 /** Reuses a conversion receipt or commits one new durable request for the captured version. */
 export function requestConversion(tx: Transaction, input: typeof convertMessageInputSchema.Type) {
-  const strategy = Sources.conversionStrategy(input.strategyId);
+  const strategy = conversionStrategy(input.strategyId);
   const message = tx.store(MessageStore).message(input.messageId);
 
   if (!canConvertMessage(message, input.expectedActiveVersionId, strategy.supportedInputs))
@@ -85,7 +85,7 @@ export function scheduleAutomaticConversion(
     return;
 
   try {
-    const strategy = Sources.conversionStrategy(strategyId);
+    const strategy = conversionStrategy(strategyId);
 
     if (!canConvertMessage(message, version.id, strategy.supportedInputs)) return;
   } catch (error) {

@@ -9,7 +9,11 @@ import {
   SourceDeletionPreviewStore,
   SourceRetirementStore
 } from '#server/features/sources/store/retirement';
-import { Workflows } from '#server/features/workflows/index';
+import {
+  retireCorrelations,
+  scrubRetiredCorrelations,
+  interruptRetiredExecutions
+} from '#server/features/workflows/index';
 
 export function sourceDeletionOperations() {
   return {
@@ -20,7 +24,7 @@ export function sourceDeletionOperations() {
         const { ids } = tx.store(SourceRetirementStore).sourceRetirement(input.id);
         const deleted = tx.store(SourceStore).deleteSource(input.id);
         const executions = deleted
-          ? Workflows.retireCorrelations(tx, ids, [
+          ? retireCorrelations(tx, ids, [
               'SourceProcessingRequested',
               'SourceCorrectionRequested',
               'SourceProcessingFailed',
@@ -29,7 +33,7 @@ export function sourceDeletionOperations() {
             ])
           : [];
 
-        if (deleted) Workflows.scrubRetiredCorrelations(tx, ids);
+        if (deleted) scrubRetiredCorrelations(tx, ids);
 
         if (deleted) {
           const eventId = crypto.randomUUID();
@@ -47,7 +51,7 @@ export function sourceDeletionOperations() {
 
         return { deleted, executions };
       }).pipe(
-        Effect.tap(({ executions }) => Workflows.interruptRetiredExecutions(executions)),
+        Effect.tap(({ executions }) => interruptRetiredExecutions(executions)),
         Effect.map(({ deleted }) => deleted)
       )
   };
