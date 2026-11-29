@@ -380,12 +380,17 @@ test.browser.stable(
     });
 
     await page.goto('/projects/' + subject.id + '/notes');
+    // Inside a subject the switcher names the subject, so each row names the note kind.
+    const switcher = page.getByRole('combobox', { name: 'Biology', exact: true });
+
     await expect(rows).toHaveCount(2);
-    await expect(rows.first().locator('.study-note-meta')).toContainText('Biology');
+    await expect(switcher).toBeVisible();
+    await expect(rows.first().locator('.study-note-meta')).toContainText(copy.NoteEntryNote);
     await expect(rows.last().locator('time')).toBeVisible();
     await expectScreenshot('subject-note-list', {
       target: 'viewport',
-      ready: () => expect(rows.first().locator('.study-note-meta')).toContainText('Biology')
+      ready: () =>
+        expect(rows.first().locator('.study-note-meta')).toContainText(copy.NoteEntryNote)
     });
     await page.goto('/notes');
 
