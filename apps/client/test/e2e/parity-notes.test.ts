@@ -107,6 +107,129 @@ test.browser.stable('Parity notes empty', async ({ page, rpc, expect, expectScre
 });
 
 test.browser.stable(
+  'Parity notes actions',
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    const { noteId, path } = await seedBiology({ rpc, study });
+    const text = 'Fermentation regenerates NAD+ when oxygen is missing.';
+    const pending = study.notes.capture(text, 'Fermentation');
+
+    await rpc.runPromise(rpc.client['notes.postMessage']({ noteId, text }));
+    await pending.naming.called;
+    await page.goto(path);
+    const card = page.getByRole('complementary', { name: copy.NoteContextPanel });
+    const toggle = page.getByRole('button', { name: copy.NoteActions });
+    const work = card.getByRole('region', { name: copy.NoteWorkHeading });
+    const naming = work.getByText(copy.NoteWorkTitle, { exact: true });
+    const table = page.getByRole('textbox', { name: copy.NotePageEditor }).getByRole('table');
+
+    await toggle.click();
+    await expectScreenshot('NotesActions', {
+      target: 'viewport',
+      ready: () => expect(naming).toBeVisible()
+    });
+    await expectScreenshot('NotesActions', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(naming).toBeVisible()
+    });
+    await toggle.click();
+    await expect(card).toBeHidden();
+    await expectScreenshot('NotesActionsTablet', {
+      target: 'viewport',
+      ready: () => expect(table).toBeVisible()
+    });
+    await expectScreenshot('NotesActionsPhone', {
+      target: 'viewport',
+      ready: () => expect(table).toBeVisible()
+    });
+    pending.naming.release();
+    await toggle.click();
+    await expect(work).toBeHidden();
+  }
+);
+
+test.browser.stable(
+  'Parity notes edit source',
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    await page.goto((await seedBiology({ rpc, study })).path);
+    const toggle = page.getByRole('button', { name: copy.NoteActions });
+    const card = page.getByRole('complementary', { name: copy.NoteContextPanel });
+
+    await toggle.click();
+    await card.getByRole('button', { name: copy.NoteHistory }).click();
+    const first = page.locator('.chat-message').first();
+    const dialog = page.getByRole('dialog', { name: copy.NoteEditNote });
+    const source = dialog.getByRole('textbox', { name: copy.NoteEditNote });
+
+    await first.hover();
+    await page.getByRole('button', { name: copy.NoteEditNote }).first().click();
+    await dialog.getByRole('button', { name: copy.NoteMarkdownSource }).click();
+    await source.press('ControlOrMeta+End');
+    await source.pressSequentially(
+      '\n\n- Investment phase: 2 ATP used\n- Payoff phase: 4 ATP made'
+    );
+    const unsaved = dialog.getByRole('status').filter({ hasText: copy.NoteEditUnsaved });
+
+    await expectScreenshot('NoteEditSource', {
+      target: 'viewport',
+      ready: () => expect(unsaved).toBeVisible()
+    });
+    await expectScreenshot('NoteEditSourceTablet', {
+      target: 'viewport',
+      ready: () => expect(unsaved).toBeVisible()
+    });
+    await expectScreenshot('NoteEditSourcePhone', {
+      target: 'viewport',
+      ready: () => expect(unsaved).toBeVisible()
+    });
+    await dialog.getByRole('button', { name: copy.NoteDiscardEdits }).click();
+    await expect(dialog).toBeHidden();
+  }
+);
+
+test.browser.stable(
+  'Parity notes item actions',
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    study.notes.connectAccount();
+    const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+    const note = await rpc.runPromise(
+      rpc.client['notes.createUntitledNote']({ project: project.id })
+    );
+
+    await rpc.runPromise(
+      rpc.client['notes.renameNote']({ id: note.id, title: 'Cell division lecture' })
+    );
+
+    for (const [text, title] of [
+      [
+        'Mitosis preserves chromosome number and produces two daughter cells.',
+        'Mitosis and daughter cells'
+      ],
+      ['DNA is copied before cell division.', 'DNA replication']
+    ] as const) {
+      const pending = study.notes.capture(text, title);
+
+      await rpc.runPromise(rpc.client['notes.postMessage']({ noteId: note.id, text }));
+      await pending.naming.called;
+      pending.naming.release();
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/notes/${note.id}?project=${project.id}`);
+    await page.getByRole('button', { name: copy.NoteActions, exact: true }).click();
+    await page.getByRole('button', { name: copy.NoteHistory, exact: true }).click();
+    const first = page.locator('.chat-message').first();
+    const remove = first.getByRole('button', { name: copy.NoteDeleteItem });
+
+    await first.getByRole('button', { name: copy.NoteItemActions, exact: true }).click();
+    await expectScreenshot('NotesItemActionsMobile', {
+      target: 'viewport',
+      ready: () => expect(remove).toBeVisible()
+    });
+  }
+);
+
+test.browser.stable(
   'Parity notes pages',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     await page.goto((await seedBiology({ rpc, study })).path);
