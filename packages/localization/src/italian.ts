@@ -2092,7 +2092,6 @@ export const italian = Object.freeze({
   WrittenExamStartError:
     'Impossibile avviare l’interrogazione. Controlla le pagine selezionate e riprova.',
   WrittenExamHint: 'Chiedi un indizio',
-  WrittenExamActions: 'Azioni dell’interrogazione',
   WrittenExamHintRequest: 'Posso avere un indizio?',
   WrittenExamComposer: 'Spiegalo con parole tue…',
   WrittenExamExaminer: 'Professore',
@@ -2120,6 +2119,7 @@ export const italian = Object.freeze({
   PracticeChooseSubject: 'Scegli una materia prima di generare gli esercizi.',
   PracticeOpenGenerated: 'Apri gli esercizi',
   PracticeActions: 'Azioni delle esercitazioni',
+  PracticeDetails: 'Dettagli',
   PracticeArchivePreview: 'Anteprima del materiale archiviato',
   PracticeArchiveOtherOption: 'Risposta non corretta',
   PracticeScorePending: 'Punteggio in attesa',

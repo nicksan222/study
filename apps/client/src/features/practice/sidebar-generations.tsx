@@ -1,12 +1,6 @@
 import type { ProjectId, materialGenerationSnapshotSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import {
-  QuizIcon,
-  FlashcardsIcon,
-  StopIcon,
-  WorkActivityIcon,
-  RetryIcon
-} from '@study/icons';
+import { QuizIcon, FlashcardsIcon, StopIcon, WorkActivityIcon, RetryIcon } from '@study/icons';
 import {
   Button,
   ContextMenu,

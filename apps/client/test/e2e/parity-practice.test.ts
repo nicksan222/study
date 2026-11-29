@@ -222,12 +222,19 @@ test.browser.stable(
             ready: () => expect(main).toBeVisible()
           });
           await details.click();
+          const sheet = page.getByRole('dialog', { name: copy.PracticeDetails });
+
           await expectScreenshot('QuizDetailsMobile', {
             target: 'viewport',
-            ready: () => expect(details).toHaveAttribute('aria-expanded', 'true')
+            ready: async () => {
+              await expect(sheet).toHaveAttribute('data-open');
+              await expect(sheet).not.toHaveAttribute('data-starting-style');
+            }
           });
           await page.keyboard.press('Escape');
+          await expect(sheet).toBeHidden();
           await expect(details).toHaveAttribute('aria-expanded', 'false');
+          await expect(details).toBeFocused();
         },
         checked: async () => {
           await expectScreenshot('QuizCheckedTablet', {

@@ -1580,35 +1580,28 @@
   max-height: var(--exam-viewport-height, 100%);
   overflow: hidden;
   background: var(--background);
-  container: exam-page / size;
+  container: exam-page practice-workspace / size;
 }
 
-.study-exam-header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem clamp(1rem, 4vw, 2.5rem);
-  border-bottom: 1px solid var(--border);
+.study-exam-page:focus {
+  outline: none;
 }
 
-.study-content:has(> .study-entry-navigation-toggle) .study-exam-header {
-  padding-inline-start: 3.5rem;
+.study-exam-page > .ui-workspace[data-variant='practice'] {
+  flex: 1;
+  height: auto;
+  min-height: 0;
 }
 
-.study-exam-header h1 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.375rem;
+.study-exam-page .ui-workspace-body {
+  overflow: clip;
 }
 
-.study-exam-header p {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
-  overflow-wrap: anywhere;
+.study-exam-session {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
 .study-exam-body,
@@ -1686,17 +1679,6 @@
 .study-exam-answer .ui-composer-input {
   max-height: min(8rem, 35dvh);
   font-size: 0.9375rem;
-}
-
-.study-exam-actions {
-  position: relative;
-}
-
-/* The popup shares its trigger’s coordinate space at the selected app zoom. */
-.study-exam-actions [data-slot='menu-positioner'] {
-  position: absolute !important;
-  inset: calc(100% + 0.25rem) 0 auto auto !important;
-  transform: none !important;
 }
 
 .study-exam-result {
@@ -1845,15 +1827,9 @@
 }
 
 @container exam-page (max-height: 14rem) {
-  .study-exam-header {
-    padding-block: 0.25rem;
-    align-items: center;
-  }
-
-  .study-exam-header p {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .study-exam-page > .ui-workspace[data-variant='practice'] {
+    row-gap: 0;
+    padding-bottom: 0;
   }
 
   .study-exam-body [data-slot='message-scroller-content'] {
