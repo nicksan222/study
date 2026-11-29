@@ -143,8 +143,21 @@ export function makePageReads({ db }: StoreResources) {
       .get();
   }
 
+  function sections(snapshotId: ContentSnapshotId | undefined) {
+    if (snapshotId === undefined) return 0;
+
+    const row = orm
+      .select({ n: sql<number>`count(*)` })
+      .from(s.blocks)
+      .where(and(eq(s.blocks.document_id, snapshotId), eq(s.blocks.kind, 'heading')))
+      .get();
+
+    return Number(row?.n ?? 0);
+  }
+
   function summary(id: PageId) {
     const a = aggregate(id);
+    const published = head(id);
 
     return {
       id: a.id,
@@ -160,7 +173,8 @@ export function makePageReads({ db }: StoreResources) {
       createdAt: a.created_at,
       updatedAt: a.updated_at,
       archivedAt: a.archived_at,
-      headVersionId: head(id)?.id ?? null
+      headVersionId: published?.id ?? null,
+      sections: sections(published?.content_snapshot_id)
     };
   }
 

@@ -90,7 +90,8 @@ const popupClasses = {
   identity: 'ui-identity-dialog',
   'notebook-editor': 'notebook-editor-dialog',
   'workspace-context': 'note-context-dialog',
-  'practice-generation': 'study-generation-dialog'
+  'practice-generation': 'study-generation-dialog',
+  'practice-details': 'study-practice-details-dialog'
 } as const;
 
 /** Keep the mobile composer inside the visible viewport when the keyboard opens. */
@@ -118,7 +119,8 @@ const viewports = {
   identity: defaultViewport,
   'notebook-editor': defaultViewport,
   'workspace-context': defaultViewport,
-  'practice-generation': practiceViewport
+  'practice-generation': practiceViewport,
+  'practice-details': defaultViewport
 } satisfies Record<keyof typeof popupClasses, unknown>;
 
 /** Composes the portal surface with the chosen size, backdrop and dismissal control. */
@@ -144,6 +146,7 @@ function DialogPopup({
     | 'identity'
     | 'workspace-context'
     | 'practice-generation'
+    | 'practice-details'
     | 'notebook-editor';
 }) {
   return (

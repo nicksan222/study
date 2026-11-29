@@ -97,7 +97,7 @@ export const traceQuestion = {
 } as const;
 
 /** The "Glycolysis" quiz; the overview board's second question differs from the session's. */
-export function glycolysisQuiz(
+function glycolysisQuiz(
   rpc: Rpc,
   projectId: ProjectId,
   inputs: MaterialInputs,
@@ -127,13 +127,123 @@ export const keyConcepts = [
 ];
 
 /** The "Key concepts" flashcard deck. */
-export function keyConceptsDeck(rpc: Rpc, projectId: ProjectId, inputs: MaterialInputs) {
+export function keyConceptsDeck(
+  rpc: Rpc,
+  projectId: ProjectId,
+  inputs: MaterialInputs,
+  cards = keyConcepts
+) {
   return rpc.runPromise(
     rpc.client['materials.create']({
       projectId,
       title: 'Key concepts',
       inputs,
-      content: { kind: 'flashcards', cards: keyConcepts }
+      content: { kind: 'flashcards', cards }
     })
   );
+}
+
+const day = 24 * 60 * 60;
+
+const biologyNotes = [
+  ['Membrane transport', 'Passive transport follows the gradient; active transport spends ATP.'],
+  ['Enzyme kinetics', 'Km is the substrate level at half of Vmax.'],
+  ['Lecture 7: Krebs cycle', 'Acetyl-CoA enters the cycle in the mitochondrial matrix.'],
+  ['Cellular respiration', 'Glycolysis splits one glucose into two pyruvate.']
+] as const;
+
+const deck = [
+  ...keyConcepts,
+  ...Array.from({ length: 21 }, (_, index) => ({
+    front: `Which step of cell respiration is card ${index + 4} about?`,
+    back: `Step ${index + 4} of the pathway.`
+  }))
+];
+
+/**
+ * The Biology practice library the practice boards list: four notes, the "Glycolysis" quiz
+ * last finished with two of three right and its open question unanswered, "Cell division study notes" from four days ago and the
+ * "Key concepts" deck from a week ago with six cards due.
+ */
+export async function biologyLibrary(
+  rpc: Rpc,
+  notes: { connect: () => void },
+  { second = 'oxygen' }: { second?: 'oxygen' | 'yield' } = {}
+) {
+  notes.connect();
+  const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+  const created = [];
+
+  for (const [title, text] of biologyNotes) {
+    const note = await rpc.runPromise(
+      rpc.client['notes.createUntitledNote']({
+        project: project.id,
+        initialMessage: { text, notebookBody: true }
+      })
+    );
+
+    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
+    created.push(note);
+  }
+
+  const respiration = created.at(-1)!;
+  const inputs = [
+    await rpc.runPromise(
+      rpc.client['notes.captureStudyEvidence']({ noteId: respiration.id, projectId: project.id })
+    )
+  ] satisfies MaterialInputs;
+  const concepts = await rpc.ago(7 * day, () => keyConceptsDeck(rpc, project.id, inputs, deck));
+
+  await rpc.ago(4 * day, () =>
+    studyPage(rpc, project.id, 'Cell division study notes', [
+      ['heading', 'Interphase'],
+      'DNA is copied before the cell divides.',
+      ['heading', 'Mitosis'],
+      'Chromosomes separate into two identical nuclei.',
+      ['heading', 'Cytokinesis'],
+      'The cytoplasm divides into two daughter cells.',
+      ['heading', 'Checkpoints'],
+      'The cell checks its DNA before moving on.'
+    ])
+  );
+
+  if (concepts.version.content.kind !== 'flashcards') throw new Error('Key concepts is a deck');
+
+  for (const card of concepts.version.content.cards.slice(0, 18)) {
+    await rpc.runPromise(
+      rpc.client['learning.reviewCard']({
+        versionId: concepts.version.id,
+        cardId: card.cardId,
+        rating: 'easy'
+      })
+    );
+  }
+
+  const quiz = await glycolysisQuiz(rpc, project.id, inputs, second);
+  const attempt = await rpc.runPromise(
+    rpc.client['learning.startQuiz']({ versionId: quiz.version.id })
+  );
+
+  for (const question of attempt.questions) {
+    // An open answer would start an unplanned AI grading run.
+    if (question.kind === 'open') continue;
+
+    if (!('choices' in question)) throw new Error('The Glycolysis quiz has choice questions');
+
+    const correct = question.choices.find((choice) =>
+      ['In the cytoplasm', 'false', '2 ATP'].includes(choice.text)
+    );
+
+    await rpc.runPromise(
+      rpc.client['learning.answerQuestion']({
+        attemptId: attempt.id,
+        questionId: question.id,
+        answer: { type: 'choice', choiceIds: [correct!.id] }
+      })
+    );
+  }
+
+  await rpc.runPromise(rpc.client['learning.finishQuiz']({ attemptId: attempt.id }));
+
+  return { project, inputs, quiz, concepts };
 }

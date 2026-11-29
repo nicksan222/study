@@ -154,7 +154,6 @@ function InputSelectionActions({
       >
         {t('PracticeClearSelection')}
       </Button>
-      <Practice.MutedText>{inputs.length} / 20</Practice.MutedText>
     </Practice.SetupActions>
   );
 }

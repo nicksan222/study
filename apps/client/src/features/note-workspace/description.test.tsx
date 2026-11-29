@@ -254,7 +254,8 @@ test.unit.stable(
       createdAt: 2n,
       updatedAt: 2n,
       archivedAt: null,
-      headVersionId: 100n
+      headVersionId: 100n,
+      sections: 0
     });
     const earlier = {
       ...message,

@@ -118,13 +118,16 @@ export const Practice = {
   GenerationBrief: semanticPart('div', 'study-generation-brief'),
   GenerationPages: semanticPart('div', 'study-generation-pages'),
   GenerationStatus: semanticPart('div', 'study-generation-status'),
+  GenerationGroupLabel: semanticPart('span', 'study-generation-group-label'),
+  GenerationKindIcon: semanticPart('span', 'study-generation-kind-icon'),
+  SourcesHeading: semanticPart('div', 'study-generation-sources-heading'),
+  FooterNote: semanticPart('p', 'study-generation-footer-note'),
   ExamPage,
-  ExamHeader: semanticPart('header', 'study-exam-header'),
+  ExamSession: semanticPart('div', 'study-exam-session'),
   ExamBody: semanticPart('div', 'study-exam-body'),
   ExamPrompt: semanticPart('h2', 'study-exam-prompt'),
   ExamFeedback: semanticPart('p', 'study-exam-feedback'),
   ExamAnswer: semanticPart('form', 'study-exam-answer'),
-  ExamActions: semanticPart('div', 'study-exam-actions'),
   ExamResult: semanticPart('div', 'study-exam-result'),
   ExamTranscript: semanticPart('div', 'study-exam-transcript'),
   SourceInputs: semanticPart('div', 'study-practice-source-inputs'),
@@ -174,6 +177,7 @@ export const Practice = {
   ResultLabelText: semanticPart('span', 'study-practice-result-label'),
   ResultBody: semanticPart('div', 'study-practice-result-body'),
   Intro: semanticPart('div', 'study-practice-intro'),
+  Facts: semanticPart('ul', 'study-practice-facts'),
   SetupActions: semanticPart('div', 'study-practice-setup-actions')
 };
 

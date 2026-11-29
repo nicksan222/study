@@ -10,6 +10,14 @@ type Context = Pick<test.browser.Context, 'page' | 'study' | 'ai' | 'expect'>;
 
 type Stage = 'exam' | 'leave' | 'error' | 'thinking' | 'summary';
 
+/** The leave dialog once its opening transition has finished. */
+async function leaveDialog({ page, expect }: Pick<Context, 'page' | 'expect'>) {
+  const dialog = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
+
+  await expect(dialog).toHaveAttribute('data-open');
+  await expect(dialog).not.toHaveAttribute('data-starting-style');
+}
+
 const concept = 'Mitosis';
 
 const question = 'Let’s talk about mitosis. How does it preserve the number of chromosomes?';
@@ -50,6 +58,7 @@ async function examSession(
   const exam = page.getByRole('region', { name: copy.WrittenExam });
   const answer = exam.getByRole('textbox', { name: copy.StudyChatMessage });
   const log = exam.getByRole('log', { name: copy.WrittenExamConversation });
+  const actions = page.getByRole('complementary', { name: copy.PracticeActions });
 
   await expect(log.getByText(question)).toBeVisible();
   await answer.fill(incomplete);
@@ -60,8 +69,7 @@ async function examSession(
     },
     output: { next: { kind: 'hint', message: hint } }
   });
-  await exam.getByRole('button', { name: copy.WrittenExamActions }).click();
-  await page.getByRole('menuitem', { name: copy.WrittenExamHint }).click();
+  await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
   await expect(log.getByText(hint)).toBeVisible();
   const history = [{ question, hint, answer: incomplete }];
 
@@ -72,7 +80,11 @@ async function examSession(
   await answer.press('Enter');
   await expect(log.getByText(followup, { exact: false })).toBeVisible();
   await at.exam();
-  await exam.getByRole('button', { name: copy.BackToPractice }).click();
+  const toggle = exam.getByRole('button', { name: copy.PracticeActions, exact: true });
+
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+
+  await actions.getByRole('button', { name: copy.WrittenExamExit, exact: true }).click();
   const leave = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
 
   await expect(leave).toBeVisible();
@@ -130,7 +142,7 @@ test.browser.stable(
         leave: () =>
           expectScreenshot('WrittenExamLeave', {
             target: 'viewport',
-            ready: () => expect(main).toBeVisible()
+            ready: () => leaveDialog({ page, expect })
           }),
         error: () =>
           expectScreenshot('WrittenExamError', {
@@ -162,8 +174,7 @@ test.browser.stable(
   'Parity practice written exam handheld',
   async ({ page, study, ai, expect, expectScreenshot }) => {
     const main = page.locator('main');
-    const actions = page.getByRole('button', { name: copy.WrittenExamActions });
-    const menu = page.getByRole('menu', { name: copy.WrittenExamActions });
+    const toggle = page.getByRole('button', { name: copy.PracticeActions, exact: true });
 
     await examSession(
       { page, study, ai, expect },
@@ -177,22 +188,29 @@ test.browser.stable(
             target: 'viewport',
             ready: () => expect(main).toBeVisible()
           });
-          await actions.click();
+          await toggle.click();
+          const sheet = page.getByRole('dialog', { name: copy.PracticeDetails });
+
           await expectScreenshot('WrittenExamDetailsMobile', {
             target: 'viewport',
-            ready: () => expect(menu).toBeVisible()
+            ready: async () => {
+              await expect(sheet).toHaveAttribute('data-open');
+              await expect(sheet).not.toHaveAttribute('data-starting-style');
+            }
           });
           await page.keyboard.press('Escape');
-          await expect(menu).toBeHidden();
+          await expect(sheet).toBeHidden();
+          await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+          await expect(toggle).toBeFocused();
         },
         leave: async () => {
           await expectScreenshot('WrittenExamLeaveTablet', {
             target: 'viewport',
-            ready: () => expect(main).toBeVisible()
+            ready: () => leaveDialog({ page, expect })
           });
           await expectScreenshot('WrittenExamLeavePhone', {
             target: 'viewport',
-            ready: () => expect(main).toBeVisible()
+            ready: () => leaveDialog({ page, expect })
           });
         },
         error: async () => {

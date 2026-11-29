@@ -10,7 +10,7 @@ import { Effect, Exit, Scope } from 'effect';
 import { preview } from 'vite-plus';
 
 import { creationResponse } from './creation-response.ts';
-import { captureTimestampClock } from './profile.ts';
+import { captureTimestamps } from './profile.ts';
 
 export type JourneySettings = Pick<
   typeof appSettingsSchema.Type,
@@ -41,8 +41,9 @@ export async function openWebStack(
 
   await using resources = createTestResources();
   const fixture = resources.manage(await createServerFixture());
+  const timestamps = captureTimestamps();
   const { app, server } = await fixture.openRpc({
-    timestampClock: captureTimestampClock(),
+    timestampClock: timestamps.clock,
     modelUpdateNotices: options.modelUpdateNotices ?? false,
     ai,
     voice,
@@ -67,7 +68,8 @@ export async function openWebStack(
   const rpc = {
     client,
     runPromise: <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
-      runTestEffect(Scope.provide(effect, scope), { timeout: testPolicy.processStartupTimeout })
+      runTestEffect(Scope.provide(effect, scope), { timeout: testPolicy.processStartupTimeout }),
+    ago: timestamps.ago
   };
 
   await rpc.runPromise(

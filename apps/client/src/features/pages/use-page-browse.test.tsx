@@ -19,7 +19,8 @@ test.unit.stable(
         createdAt: 1n,
         updatedAt: 1n,
         archivedAt: null,
-        headVersionId: id
+        headVersionId: id,
+        sections: 0
       });
     let release!: () => void;
     const slow = new Promise<void>((resolve) => {

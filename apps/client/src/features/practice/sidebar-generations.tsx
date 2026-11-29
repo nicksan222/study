@@ -1,14 +1,8 @@
 import type { ProjectId, materialGenerationSnapshotSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
+import { QuizIcon, FlashcardsIcon, StopIcon, WorkActivityIcon, RetryIcon } from '@study/icons';
 import {
-  QuizIcon,
-  FlashcardsIcon,
-  StopIcon,
-  WorkActivityIcon,
-  CancelIcon,
-  RetryIcon
-} from '@study/icons';
-import {
+  Button,
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuPopup,
@@ -60,13 +54,26 @@ export function PracticeSidebarGenerations({
       {(state.data ?? [])
         .filter((item) => item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
         .map((generation) => (
-          <GenerationCard key={generation.id} generation={generation} subjects={subjects} />
+          <GenerationCard
+            key={generation.id}
+            generation={generation}
+            subjects={subjects}
+            scoped={project !== undefined}
+          />
         ))}
     </Sidebar.Items>
   );
 }
 
-function GenerationCard({ generation, subjects }: { generation: Generation; subjects: Subjects }) {
+function GenerationCard({
+  generation,
+  subjects,
+  scoped
+}: {
+  generation: Generation;
+  subjects: Subjects;
+  scoped: boolean;
+}) {
   const { t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const stop = rpc.materials.cancelMaterialGeneration.useMutation();
@@ -97,15 +104,16 @@ function GenerationCard({ generation, subjects }: { generation: Generation; subj
           <RetryIcon aria-hidden="true" />
         </IconButton>
       )}
-      <IconButton
-        label={stopLabel}
+      <Button
+        aria-label={stopLabel}
         variant="ghost-muted"
-        size="icon-tiny"
+        size="micro"
         disabled={stop.isPending}
         onClick={() => void stop.mutate({ requestId: generation.id }).catch(() => {})}
       >
-        <CancelIcon aria-hidden="true" />
-      </IconButton>
+        <StopIcon aria-hidden="true" />
+        {t('PracticeGenerationStopShort')}
+      </Button>
     </>
   );
 
@@ -120,7 +128,7 @@ function GenerationCard({ generation, subjects }: { generation: Generation; subj
                 ? 'attention'
                 : activity.status
             }
-            context={owner?.name ?? t(label)}
+            context={scoped || !owner ? t(label) : owner.name}
             icon={<Icon aria-hidden="true" />}
             description={
               <AgentActivity

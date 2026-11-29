@@ -27,13 +27,17 @@ export function MaterialSources({
       {state.isError ? (
         <ErrorState layout="inline" title={t('PracticeLoadError')} />
       ) : (
-        inputs.map((input) => <EvidenceLink key={contentInputKey(input)} input={input} />)
+        <EvidenceList inputs={inputs} />
       )}
       {state.isSuccess && inputs.length === 0 && (
         <WorkspaceCard.Caption>{t('PracticeNoEvidence')}</WorkspaceCard.Caption>
       )}
     </>
   );
+}
+
+export function EvidenceList({ inputs }: { inputs: readonly ContentInput[] }) {
+  return inputs.map((input) => <EvidenceLink key={contentInputKey(input)} input={input} />);
 }
 
 function EvidenceLink({ input }: { input: ContentInput }) {

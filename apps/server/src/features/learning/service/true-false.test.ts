@@ -170,6 +170,14 @@ for (const truth of [true, false])
                     (item) => item.attempt.id === attempt.id && item.attempt.status === 'completed'
                   )
                 );
+                assert.deepEqual(yield* learning.materialProgress({ materialIds: [material.id] }), [
+                  {
+                    materialId: material.id,
+                    items: 2,
+                    lastAttempt: { correct: Number(correct), total: 1 },
+                    dueCards: 0
+                  }
+                ]);
               }
             }).pipe(Effect.provide(domain))
           );

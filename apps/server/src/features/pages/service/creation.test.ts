@@ -59,6 +59,22 @@ test.server.stable(
           assert.ok(replay.version);
           assert.strictEqual(replay.version.id, original.version.id);
           assert.strictEqual(original.version.pageId, original.id);
+          assert.strictEqual(original.sections, 0);
+          const sectioned = yield* pages.create({
+            ...input,
+            title: 'Cell division',
+            createKey: 'sectioned-document-create',
+            document: {
+              ...document,
+              blocks: [
+                plainBlock('heading', 'Phases', { type: 'authored' }),
+                plainBlock('paragraph', 'Mitosis has four phases.', { type: 'authored' }),
+                plainBlock('heading', 'Checkpoints', { type: 'authored' })
+              ]
+            }
+          });
+
+          assert.strictEqual(sectioned.sections, 2);
           assert.ok(
             (yield* Effect.flip(pages.create({ ...input, title: 'Different intent' }))).kind ===
               'invalid_input'

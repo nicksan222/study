@@ -195,6 +195,7 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
         updatedAt: 0n,
         archivedAt: null,
         headVersionId: null,
+        sections: 0,
         version: null,
         ...(await api.document(input))
       };
@@ -882,7 +883,8 @@ test.unit.stable.for(['/practice/study-notes/10', '/projects/2/pages/10'])(
           createdAt: 0n,
           updatedAt: 0n,
           archivedAt: null,
-          headVersionId: 101n
+          headVersionId: 101n,
+          sections: 0
         }
       ],
       nextCursor: null
@@ -918,7 +920,8 @@ test.unit.stable(
           createdAt: 0n,
           updatedAt: 0n,
           archivedAt: null,
-          headVersionId: 101n
+          headVersionId: 101n,
+          sections: 0
         }
       ],
       nextCursor: null

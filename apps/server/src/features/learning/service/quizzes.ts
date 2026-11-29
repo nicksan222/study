@@ -23,6 +23,7 @@ export function* learningQuizOperations() {
     gradingSnapshot: readGradingSnapshotStore.gradingSnapshot,
     attempt: attempts.attempt,
     findAttempt: attempts.findAttempt,
+    materialProgress: attempts.materialProgress,
     answerQuestion: (input: typeof answerQuestionInputSchema.Type) =>
       transaction((tx) => {
         const result = tx.store(AttemptStore).answerQuestion(input);

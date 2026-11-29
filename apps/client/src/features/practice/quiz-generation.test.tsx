@@ -98,7 +98,8 @@ function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
           createdAt: 1n,
           updatedAt: 1n,
           archivedAt: null,
-          headVersionId: 8n
+          headVersionId: 8n,
+          sections: 0
         })
       ],
       nextCursor: null
@@ -390,7 +391,8 @@ test.unit.stable(
       createdAt: 1n,
       updatedAt: 1n,
       archivedAt: null,
-      headVersionId: 9n
+      headVersionId: 9n,
+      sections: 0
     });
 
     rpc['pages.pages'].mockImplementation((input) =>
@@ -717,7 +719,8 @@ test.unit.stable(
       createdAt: 1n,
       updatedAt: 1n,
       archivedAt: null,
-      headVersionId: 9n
+      headVersionId: 9n,
+      sections: 0
     });
 
     rpc['pages.pages'].mockImplementation((input) =>

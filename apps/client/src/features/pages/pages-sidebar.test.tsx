@@ -40,6 +40,7 @@ const document = (id: bigint, overrides: Record<string, unknown> = {}) =>
     updatedAt: id,
     archivedAt: null,
     headVersionId: id,
+    sections: 0,
     ...overrides
   });
 

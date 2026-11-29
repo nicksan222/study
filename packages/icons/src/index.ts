@@ -93,7 +93,6 @@ export {
   LoaderCircleIcon as LoadingIcon,
   Link2 as MatchingIcon,
   Maximize2 as MaximizeIcon,
-  Ellipsis as MoreActionsIcon,
   Merge as MergeIcon,
   User as MessageAuthorIcon,
   Microscope as MicroscopeIcon,
