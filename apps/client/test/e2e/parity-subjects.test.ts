@@ -154,11 +154,11 @@ test.browser.stable(
 
     await create.getByRole('textbox', { name: copy.ProjectName }).fill('Organic chemistry');
     await expectScreenshot('DialogNewSubject', {
-      target: 'viewport',
+      target: create,
       ready: () => expect(create).toBeVisible()
     });
     await expectScreenshot('DialogNewSubject', {
-      target: 'viewport',
+      target: create,
       theme: 'light',
       ready: () => expect(create).toBeVisible()
     });
@@ -185,7 +185,12 @@ test.browser.stable(
     await icon.getByRole('radio', { name: copy.SubjectSymbolDna }).click();
 
     await expectScreenshot('DialogSubjectIcon', {
-      target: 'viewport',
+      target: icon,
+      ready: () => expect(icon).toBeVisible()
+    });
+    await expectScreenshot('DialogSubjectIcon', {
+      target: icon,
+      theme: 'light',
       ready: () => expect(icon).toBeVisible()
     });
     await expectScreenshot('DialogSubjectIconPhone', {
@@ -210,7 +215,12 @@ test.browser.stable(
     await remove.getByRole('textbox').fill('Biolog');
 
     await expectScreenshot('DialogDeleteSubject', {
-      target: 'viewport',
+      target: remove,
+      ready: () => expect(hint).toBeVisible()
+    });
+    await expectScreenshot('DialogDeleteSubject', {
+      target: remove,
+      theme: 'light',
       ready: () => expect(hint).toBeVisible()
     });
     await expectScreenshot('DialogDeleteSubjectPhone', {
