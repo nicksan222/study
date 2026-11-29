@@ -29,6 +29,9 @@ test.unit.stable(
       { kind: 'automatic', color: 'neutral' },
       { kind: 'monogram', value: 'BIO', color: 'green' },
       { kind: 'symbol', value: 'atom', color: 'violet' },
+      { kind: 'symbol', value: 'library', color: 'amber' },
+      { kind: 'symbol', value: 'pen', color: 'teal' },
+      { kind: 'symbol', value: 'microphone', color: 'red' },
       { kind: 'emoji', value: '📚', color: 'blue' }
     ])
       assert.ok(Schema.is(projectIconSchema)(icon));

@@ -649,6 +649,9 @@ export const italian = Object.freeze({
   SubjectSymbolBrain: 'Cervello',
   SubjectSymbolSparkles: 'Scintille',
   SubjectSymbolCompass: 'Bussola',
+  SubjectSymbolLibrary: 'Biblioteca',
+  SubjectSymbolPen: 'Penna',
+  SubjectSymbolMicrophone: 'Microfono',
 
   ProjectSettingsIndexHelp: 'Scegli una materia per modificarne il nome e l’icona.',
   ProjectSettingsDelete: 'Elimina materia',

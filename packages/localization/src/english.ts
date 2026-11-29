@@ -633,6 +633,9 @@ export const english = Object.freeze({
   SubjectSymbolBrain: 'Brain',
   SubjectSymbolSparkles: 'Sparkles',
   SubjectSymbolCompass: 'Compass',
+  SubjectSymbolLibrary: 'Library',
+  SubjectSymbolPen: 'Pen',
+  SubjectSymbolMicrophone: 'Microphone',
 
   ProjectSettingsIndexHelp: 'Choose a subject to manage its name and icon.',
   ProjectSettingsDelete: 'Delete subject',
