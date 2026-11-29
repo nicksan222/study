@@ -161,6 +161,7 @@ export {
   CircleCheck as SuccessIcon,
   AlignLeft as SummarizeIcon,
   Superscript as SuperscriptIcon,
+  ChevronsUpDown as SwitchSubjectIcon,
   Grid2X2 as TableGridIcon,
   Brain as ThinkingIcon,
   PanelLeft as ToggleSidebarIcon,

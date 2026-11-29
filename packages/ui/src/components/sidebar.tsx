@@ -1,5 +1,5 @@
 import { useRender } from '@base-ui/react/use-render';
-import { ToggleSidebarIcon, CloseIcon, ExpandIcon } from '@study/icons';
+import { ToggleSidebarIcon, CloseIcon, DisclosureIcon, SwitchSubjectIcon } from '@study/icons';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -321,7 +321,7 @@ function Topbar({
       {parent && (
         <>
           <span>{parent}</span>
-          <span aria-hidden="true">/</span>
+          <DisclosureIcon aria-hidden="true" className="study-workspace-separator" />
         </>
       )}
       {titleAction ? (
@@ -673,7 +673,14 @@ function PickerSelection<T>({
         <Switcher
           icon={value ? (getIcon?.(value) ?? initial) : (fallbackIcon ?? initial)}
           label={selectedLabel}
-          trailing={<ExpandIcon className="study-subject-chevron" aria-hidden="true" />}
+          trailing={
+            <SwitchSubjectIcon
+              className="study-subject-chevron"
+              strokeWidth={1.3}
+              absoluteStrokeWidth
+              aria-hidden="true"
+            />
+          }
         />
       }
     />
