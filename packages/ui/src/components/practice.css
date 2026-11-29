@@ -1418,7 +1418,7 @@
   overflow-wrap: anywhere;
 }
 .study-practice-result-facts > dd[data-tone='incorrect'] {
-  color: var(--destructive);
+  color: var(--destructive-foreground);
   font-weight: 400;
 }
 .study-practice-result-card-body > .study-practice-ordering,
