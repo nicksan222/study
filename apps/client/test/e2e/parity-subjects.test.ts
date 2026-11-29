@@ -1,7 +1,96 @@
+import { plainBlock } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
+import { materialFormats } from './fixtures/material-formats.ts';
+
 const copy = catalogs.english;
+
+const notes = [
+  ['Membrane transport', 'Passive vs active transport'],
+  ['Enzyme kinetics', 'Km is the substrate level at half of Vmax.'],
+  ['Lecture 7: Krebs cycle', 'Acetyl-CoA enters the cycle in the mitochondrial matrix.'],
+  ['Cellular respiration', 'Glycolysis splits one glucose into two pyruvate.']
+] as const;
+
+async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
+  const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+
+  for (const [title, text] of notes) {
+    const note = await rpc.runPromise(
+      rpc.client['notes.createUntitledNote']({
+        project: project.id,
+        initialMessage: { text, notebookBody: true }
+      })
+    );
+
+    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
+  }
+
+  await rpc.runPromise(
+    rpc.client['pages.create']({
+      createKey: crypto.randomUUID(),
+      projectId: project.id,
+      title: 'Cell division study notes',
+      document: {
+        blocks: [plainBlock('paragraph', 'Mitosis makes two cells.', { type: 'authored' })],
+        meta: {
+          extractor: null,
+          extractorVersion: 1,
+          provider: null,
+          durationMs: null,
+          pageCount: null,
+          refiners: [],
+          waitingFor: [],
+          corrected: false,
+          omissions: []
+        }
+      },
+      inputs: [],
+      citations: []
+    })
+  );
+
+  for (const [name, format] of [
+    ['Lecture 8 slides.pptx', materialFormats.pptx],
+    ['Lecture 7.pdf', materialFormats.pdf]
+  ] as const)
+    await rpc.runPromise(
+      rpc.client['sources.createSource']({
+        projectId: project.id,
+        name,
+        bytes: await Bun.file(format.path).bytes()
+      })
+    );
+
+  for (const [title, content] of [
+    [
+      'Key concepts · flashcards',
+      { kind: 'flashcards', cards: [{ front: 'ATP', back: 'Energy' }] }
+    ],
+    [
+      'Membrane transport · flashcards',
+      { kind: 'flashcards', cards: [{ front: 'Osmosis', back: 'Water moves' }] }
+    ],
+    [
+      'Glycolysis · quiz',
+      {
+        kind: 'quiz',
+        questions: [
+          {
+            kind: 'true_false',
+            prompt: 'Glycolysis needs oxygen.',
+            isTrue: false,
+            explanation: 'It runs in the cytoplasm without oxygen.'
+          }
+        ]
+      }
+    ]
+  ] as const)
+    await rpc.runPromise(rpc.client['materials.create']({ projectId: project.id, title, content }));
+
+  return project;
+}
 
 test.browser.stable('Parity subjects none yet', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/projects');
@@ -11,6 +100,11 @@ test.browser.stable('Parity subjects none yet', async ({ page, expect, expectScr
     target: 'viewport',
     ready: () => expect(heading).toBeVisible()
   });
+  await expectScreenshot('SubjectsEmpty', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(heading).toBeVisible()
+  });
   await expectScreenshot('SubjectsEmptyTablet', {
     target: 'viewport',
     ready: () => expect(heading).toBeVisible()
@@ -18,5 +112,56 @@ test.browser.stable('Parity subjects none yet', async ({ page, expect, expectScr
   await expectScreenshot('SubjectsEmptyPhone', {
     target: 'viewport',
     ready: () => expect(heading).toBeVisible()
+  });
+});
+
+test.browser.stable('Parity subject overview', async ({ page, rpc, expect, expectScreenshot }) => {
+  const project = await seedBiology({ rpc });
+
+  await page.goto(`/projects?project=${project.id}`);
+  const main = page.getByRole('main');
+  const last = main.getByRole('link', { name: /Key concepts/ });
+
+  await expectScreenshot('SubjectOverview', {
+    target: 'viewport',
+    ready: () => expect(last).toBeVisible()
+  });
+  await expectScreenshot('SubjectOverview', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(last).toBeVisible()
+  });
+  await expectScreenshot('SubjectOverviewTablet', {
+    target: 'viewport',
+    ready: () => expect(last).toBeVisible()
+  });
+  await expectScreenshot('SubjectOverviewPhone', {
+    target: 'viewport',
+    ready: () => expect(main.getByRole('link', { name: /Cellular respiration/ })).toBeVisible()
+  });
+});
+
+test.browser.stable('Parity subject dialogs', async ({ page, rpc, expect, expectScreenshot }) => {
+  const project = await seedBiology({ rpc });
+
+  await page.goto(`/projects?project=${project.id}`);
+  const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
+
+  await sidebar.getByRole('button', { name: copy.NewProject }).click();
+  const create = page.getByRole('dialog', { name: copy.NewProject });
+
+  await create.getByRole('textbox', { name: copy.ProjectName }).fill('Organic chemistry');
+  await expectScreenshot('DialogNewSubject', {
+    target: 'viewport',
+    ready: () => expect(create).toBeVisible()
+  });
+  await expectScreenshot('DialogNewSubject', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(create).toBeVisible()
+  });
+  await expectScreenshot('DialogNewSubjectPhone', {
+    target: 'viewport',
+    ready: () => expect(create).toBeVisible()
   });
 });
