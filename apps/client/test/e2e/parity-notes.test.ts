@@ -223,6 +223,7 @@ test.browser.stable(
     const first = page.locator('.chat-message').first();
     const remove = first.getByRole('button', { name: copy.NoteDeleteItem });
 
+    await first.getByRole('heading', { name: 'Mitosis and daughter cells' }).click();
     await first.getByRole('button', { name: copy.NoteItemActions, exact: true }).click();
     await expectScreenshot('NotesItemActionsMobile', {
       target: 'viewport',
@@ -272,7 +273,15 @@ test.browser.stable(
     });
     await expectScreenshot('NotesPagesPhone', {
       target: 'viewport',
-      ready: () => expect(back).toBeVisible()
+      ready: async () => {
+        await first.locator('..').blur();
+        await back.hover();
+        await expect(first.getByRole('group', { name: copy.NoteItemActions })).toHaveCSS(
+          'opacity',
+          '0'
+        );
+        await expect(back).toBeVisible();
+      }
     });
   }
 );
