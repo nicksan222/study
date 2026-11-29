@@ -26,7 +26,8 @@ import {
   OrderingIcon,
   FillBlankIcon,
   TrueFalseIcon,
-  AssistantIcon
+  AssistantIcon,
+  CompletedIcon
 } from '@study/icons';
 import {
   RetryButton,
@@ -44,7 +45,7 @@ import {
 } from '@study/ui';
 import { useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import type { SetStateAction } from 'react';
-import { useState, useCallback, useEffect, useId, useRef } from 'react';
+import { Fragment, useState, useCallback, useEffect, useId, useRef } from 'react';
 
 import {
   DictationSubmissionScope,
@@ -268,9 +269,9 @@ function GenerationDialog({
   );
 }
 
-const generationKinds = [
-  { kind: 'quiz', label: 'SidebarQuiz', icon: QuizIcon, help: undefined },
-  { kind: 'flashcards', label: 'Flashcards', icon: FlashcardsIcon, help: undefined },
+const exerciseKinds = [
+  { kind: 'quiz', label: 'SidebarQuiz', icon: QuizIcon, help: 'PracticeQuizHelp' },
+  { kind: 'flashcards', label: 'Flashcards', icon: FlashcardsIcon, help: 'PracticeFlashcardsHelp' },
   {
     kind: 'fill_blank',
     label: 'PracticeFillBlank',
@@ -284,7 +285,10 @@ const generationKinds = [
     label: 'PracticeTrueFalse',
     icon: TrueFalseIcon,
     help: 'PracticeTrueFalseHelp'
-  },
+  }
+] as const;
+
+const studyKinds = [
   {
     kind: 'study_notes',
     label: 'PracticeStudyNotes',
@@ -293,6 +297,13 @@ const generationKinds = [
   },
   { kind: 'exam', label: 'WrittenExam', icon: AssistantIcon, help: 'WrittenExamHelp' }
 ] as const;
+
+const generationGroups = [
+  { label: 'PracticeGenerateExercises', kinds: exerciseKinds },
+  { label: 'PracticeGenerateStudy', kinds: studyKinds }
+] as const;
+
+const generationKinds = [...exerciseKinds, ...studyKinds];
 
 type GenerationKind = (typeof generationKinds)[number]['kind'];
 
@@ -491,7 +502,7 @@ function GenerationPanel({
   examOpened: (opening: ExamOpening) => void;
   trackRequest: TrackExamRequest;
 }) {
-  const { t } = useI18n();
+  const { t, count } = useI18n();
   const model = useGeneration(projectId, accepted, notesAccepted, examOpened, trackRequest);
   const topicId = useId();
 
@@ -499,21 +510,8 @@ function GenerationPanel({
     <>
       <Practice.GenerationLayout>
         <Practice.GenerationBrief>
-          <Settings.Section title={t('PracticeGenerateKind')}>
-            <Settings.ChoiceGroup label={t('PracticeGenerateKind')}>
-              {generationKinds.map(({ kind, label, icon: Icon }) => (
-                <Settings.Choice
-                  key={kind}
-                  label={t(label)}
-                  selected={model.kind === kind}
-                  disabled={model.busy}
-                  onSelect={() => model.setKind(kind)}
-                >
-                  <Icon aria-hidden="true" />
-                </Settings.Choice>
-              ))}
-            </Settings.ChoiceGroup>
-            {model.option.help && <Settings.Intro>{t(model.option.help)}</Settings.Intro>}
+          <Settings.Section>
+            <GenerationKinds model={model} />
           </Settings.Section>
           {model.isExam ? (
             <Settings.Section>
@@ -533,9 +531,12 @@ function GenerationPanel({
         </Practice.GenerationBrief>
         <Practice.GenerationPages>
           <Practice.SourceInputs>
-            <Settings.Section title={t('QuizChooseInputs')}>
-              <Settings.Intro>{t('QuizChooseInputsHelp')}</Settings.Intro>
-            </Settings.Section>
+            <Practice.SourcesHeading>
+              <h3>{t('QuizChooseInputs')}</h3>
+              <Practice.MutedText>
+                {t('PracticeSourcesSelected', { count: model.inputs.length, limit: 20 })}
+              </Practice.MutedText>
+            </Practice.SourcesHeading>
             {projectId !== undefined && (
               <>
                 <NoteInputPicker
@@ -570,10 +571,46 @@ function GenerationPanel({
         <GenerationStatus model={model} />
       </Practice.GenerationStatus>
       <DialogFooter>
+        {!model.isExam && model.inputs.length > 0 && (
+          <Practice.FooterNote>
+            {t('PracticeGenerateBackground', {
+              sources: count('source', model.inputs.length)
+            })}
+          </Practice.FooterNote>
+        )}
         <DialogDismissButton label={t('Close')} disabled={model.exam.isPending} />
         <GenerationAction model={model} />
       </DialogFooter>
     </>
+  );
+}
+
+function GenerationKinds({ model }: { model: GenerationModel }) {
+  const { t } = useI18n();
+
+  return (
+    <Settings.ChoiceGroup label={t('PracticeGenerateKind')}>
+      {generationGroups.map((group) => (
+        <Fragment key={group.label}>
+          <Practice.GenerationGroupLabel>{t(group.label)}</Practice.GenerationGroupLabel>
+          {group.kinds.map(({ kind, label, help, icon: Icon }) => (
+            <Settings.Choice
+              key={kind}
+              label={t(label)}
+              description={t(help)}
+              selected={model.kind === kind}
+              disabled={model.busy}
+              onSelect={() => model.setKind(kind)}
+            >
+              <Practice.GenerationKindIcon>
+                <Icon aria-hidden="true" />
+              </Practice.GenerationKindIcon>
+              {model.kind === kind && <CompletedIcon aria-hidden="true" />}
+            </Settings.Choice>
+          ))}
+        </Fragment>
+      ))}
+    </Settings.ChoiceGroup>
   );
 }
 

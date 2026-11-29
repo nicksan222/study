@@ -1,5 +1,5 @@
 import { CloseIcon, DisclosureIcon, ErrorIcon } from '@study/icons';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { ReactNode, KeyboardEvent } from 'react';
 
 import { cn } from '../utils.ts';
@@ -252,29 +252,45 @@ function ChoiceGroup({ label, children }: { label: string; children: ReactNode }
 
 function Choice({
   label,
+  description,
   selected,
   disabled,
   onSelect,
   children
 }: {
   label: string;
+  /** A short line under the label; the label alone stays the accessible name. */
+  description?: string;
   selected: boolean;
   disabled?: boolean;
   onSelect: () => void;
   children: ReactNode;
 }) {
+  const descriptionId = useId();
+
   return (
     <button
       type="button"
       role="radio"
       aria-checked={selected}
+      aria-label={description ? label : undefined}
+      aria-describedby={description ? descriptionId : undefined}
       tabIndex={selected ? 0 : -1}
       disabled={disabled}
       onClick={onSelect}
       className={cn('settings-choice', selected && 'settings-selected')}
     >
       {children}
-      <span>{label}</span>
+      {description ? (
+        <span className="settings-choice-copy">
+          <span className="settings-choice-label">{label}</span>
+          <span id={descriptionId} className="settings-choice-description">
+            {description}
+          </span>
+        </span>
+      ) : (
+        <span>{label}</span>
+      )}
     </button>
   );
 }
