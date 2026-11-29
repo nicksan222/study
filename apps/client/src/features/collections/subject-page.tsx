@@ -160,7 +160,7 @@ function SubjectActions(props: SubjectActionProps) {
       </InTopbarActions>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup closeLabel={t('Close')}>
-          <DialogHeading title={t('SubjectDetails')} density="compact" />
+          <DialogHeading title={t('SubjectDetails')} density="details" />
           <DialogBody>
             <SubjectWorkspace.DetailsCard>
               <SubjectActionItems

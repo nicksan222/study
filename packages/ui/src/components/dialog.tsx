@@ -186,7 +186,7 @@ function DialogPopup({
           data-study-ui-portal=""
           className={cn(
             variant === 'media' ? DIALOG_MEDIA_POPUP_CLASS : DIALOG_POPUP_CLASS,
-            'row-start-2 text-popover-foreground',
+            'group/dialog row-start-2 text-popover-foreground',
             variant !== 'media' && ['max-h-full', popupSizes[size]],
             popupClasses[variant],
             bottomStickOnMobile && DIALOG_MOBILE_SHEET_CLASS,
@@ -200,7 +200,11 @@ function DialogPopup({
           {showCloseButton && (
             <DialogPrimitive.Close
               aria-label={closeLabel}
-              className={cn('absolute end-3 top-4', bottomStickOnMobile && 'max-sm:end-1 max-sm:top-2')}
+              className={cn(
+                'absolute end-3 top-4',
+                bottomStickOnMobile && 'max-sm:end-1 max-sm:top-2',
+                'max-sm:group-has-[[data-slot=dialog-grab-handle]]/dialog:end-4 max-sm:group-has-[[data-slot=dialog-grab-handle]]/dialog:top-[1.375rem]'
+              )}
               render={<Button size="icon-sm" variant="ghost" />}
             >
               <CloseIcon />

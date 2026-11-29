@@ -110,7 +110,7 @@ export function PracticeWorkspace({
             closeLabel={t('Close')}
             finalFocus={contextToggle}
           >
-            <DialogHeading title={t('PracticeDetails')} density="compact" />
+            <DialogHeading title={t('PracticeDetails')} density="details" />
             <WorkspaceCard.Root
               ref={contextPanel}
               aria-label={t('PracticeActions')}
