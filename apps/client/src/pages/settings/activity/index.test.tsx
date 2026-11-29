@@ -30,7 +30,12 @@ test.unit.stable(
     const saved = execution('private-run-id', 'material-generation/v1');
     const items = [
       saved,
-      execution('cancelled-id', 'conversation-reply/v1', { status: 'cancelled', outcome: null }),
+      // The server reports every cancelled execution as a failure of kind `cancelled`.
+      execution('cancelled-id', 'conversation-reply/v1', {
+        status: 'cancelled',
+        outcome: 'failure',
+        failureKind: 'cancelled'
+      }),
       execution('failed-id', 'quiz-grading/v1', { outcome: 'failure', failureKind: 'not_enough' })
     ];
     const selected = mock.fn(() => []);

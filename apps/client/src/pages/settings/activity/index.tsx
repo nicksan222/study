@@ -92,7 +92,7 @@ function ActivityList({
             key={item.id}
             label={t(workflowLabel(item.workflow))}
             description={description(item)}
-            icon={<Icon />}
+            icon={<Icon size={14} />}
             status={
               <Badge variant={item.status === 'running' ? 'info' : 'outline'}>
                 {t(executionLabel(item))}
@@ -166,14 +166,19 @@ function ActivityNavigation({
   );
 }
 
+/** Cancelled executions also report a `cancelled` failure, which is not a failed run. */
+function failed(item: Execution) {
+  return item.outcome === 'failure' && item.status !== 'cancelled';
+}
+
 function executionLabel(item: Execution) {
-  return item.outcome === 'failure'
+  return failed(item)
     ? ('workspace.state.failure' as const)
     : (`workspace.state.${item.status}` as const);
 }
 
 function executionStatus(item: Execution): AgentActivityStatus {
-  if (item.outcome === 'failure') return 'failed';
+  if (failed(item)) return 'failed';
 
   switch (item.status) {
     case 'running':
@@ -190,7 +195,7 @@ function executionStatus(item: Execution): AgentActivityStatus {
 }
 
 function executionIcon(item: Execution) {
-  if (item.outcome === 'failure') return ErrorIcon;
+  if (failed(item)) return ErrorIcon;
 
   switch (item.status) {
     case 'completed':
