@@ -95,6 +95,19 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
       const attempt = await rpc.runPromise(
         rpc.client['learning.startQuiz']({ versionId: material.version.id })
       );
+      const [question] = attempt.questions;
+
+      if (question?.kind === 'true_false')
+        await rpc.runPromise(
+          rpc.client['learning.answerQuestion']({
+            attemptId: attempt.id,
+            questionId: question.id,
+            answer: {
+              type: 'choice',
+              choiceIds: question.choices.filter((c) => c.text === 'true').map((c) => c.id)
+            }
+          })
+        );
 
       await rpc.runPromise(rpc.client['learning.finishQuiz']({ attemptId: attempt.id }));
     }
