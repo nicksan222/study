@@ -964,10 +964,11 @@
 }
 
 .settings-dialog-viewport {
+  grid-template-rows: 0 minmax(0, 1fr) 0;
   padding: 0;
 }
 .settings-dialog {
-  height: 100dvh;
+  height: 100%;
   max-width: none;
   max-height: none;
   border: 0;
