@@ -47,7 +47,7 @@
   grid-template-columns: minmax(0, 1fr) 16.875rem;
   align-items: start;
   gap: 3rem;
-  padding: 1.5rem 1.5rem 3rem;
+  padding: 1.5rem 0 3rem;
 }
 .ui-subject-main {
   width: 100%;
@@ -312,7 +312,7 @@
 }
 @media (max-width: 640px) {
   .ui-subject-workspace {
-    padding: 1rem 1rem 2rem;
+    padding: 1rem 0 2rem;
   }
   .ui-subject-header {
     flex-wrap: nowrap;
