@@ -476,7 +476,7 @@ test.unit.stable(
     );
 
     await user.click(await screen.findByRole('button', { name: en.PracticeActions }));
-    await user.click(screen.getByRole('button', { name: en.PracticeArchiveMaterial }));
+    await user.click(screen.getByRole('button', { name: en.PracticeArchivePractice }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/practice'));
     expect(router.state.location.search.project).toBe('2');
   }

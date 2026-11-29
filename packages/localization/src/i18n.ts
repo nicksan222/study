@@ -54,7 +54,9 @@ const plurals = {
     question_one: '{count} question',
     question_other: '{count} questions',
     section_one: '{count} section',
-    section_other: '{count} sections'
+    section_other: '{count} sections',
+    minute_one: 'About {count} min',
+    minute_other: 'About {count} min'
   },
   it: {
     row_one: '{count} riga',
@@ -82,7 +84,9 @@ const plurals = {
     question_one: '{count} domanda',
     question_other: '{count} domande',
     section_one: '{count} sezione',
-    section_other: '{count} sezioni'
+    section_other: '{count} sezioni',
+    minute_one: 'Circa {count} min',
+    minute_other: 'Circa {count} min'
   }
 } as const;
 

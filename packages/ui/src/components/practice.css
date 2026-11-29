@@ -34,10 +34,38 @@
 }
 
 .study-practice-intro > h2 {
-  margin: 0.25rem 0 0.75rem;
-  font-size: 1.0625rem;
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
   font-weight: 600;
-  line-height: 1.5rem;
+  line-height: 2rem;
+}
+
+.study-practice-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-practice-facts > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.625rem;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--contrast-muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.study-practice-facts svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  flex-shrink: 0;
 }
 
 .study-practice-intro > p,

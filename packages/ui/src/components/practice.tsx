@@ -174,6 +174,7 @@ export const Practice = {
   ResultLabelText: semanticPart('span', 'study-practice-result-label'),
   ResultBody: semanticPart('div', 'study-practice-result-body'),
   Intro: semanticPart('div', 'study-practice-intro'),
+  Facts: semanticPart('ul', 'study-practice-facts'),
   SetupActions: semanticPart('div', 'study-practice-setup-actions')
 };
 

@@ -30,20 +30,22 @@ export function MaterialActions({ material }: { material: MaterialDetailDto }) {
   return (
     <>
       <WorkspaceCard.Group>
-        <WorkspaceCard.Item
-          disabled={!version}
-          render={
-            <Link
-              to="/materials/$materialId"
-              params={{ materialId: String(material.id) }}
-              search={{ ...scope, version }}
-            />
-          }
-        >
-          <PageIcon aria-hidden="true" />
-          <span>{t('PracticeViewMaterial')}</span>
-          <OpenIcon aria-hidden="true" />
-        </WorkspaceCard.Item>
+        {search.attempt && (
+          <WorkspaceCard.Item
+            disabled={!version}
+            render={
+              <Link
+                to="/materials/$materialId"
+                params={{ materialId: String(material.id) }}
+                search={{ ...scope, version }}
+              />
+            }
+          >
+            <PageIcon aria-hidden="true" />
+            <span>{t('PracticeViewMaterial')}</span>
+            <OpenIcon aria-hidden="true" />
+          </WorkspaceCard.Item>
+        )}
         {material.kind === 'quiz' && (
           <>
             {search.attempt && (
@@ -107,7 +109,7 @@ function ArchiveAction({
         }
       >
         {archived ? <RetryIcon aria-hidden="true" /> : <ArchiveIcon aria-hidden="true" />}
-        <span>{t(archived ? 'PracticeRestore' : 'PracticeArchiveMaterial')}</span>
+        <span>{t(archived ? 'PracticeRestore' : 'PracticeArchivePractice')}</span>
       </WorkspaceCard.Item>
       {mutation.isError && <ErrorState layout="inline" title={t('PracticeArchiveError')} />}
     </>
