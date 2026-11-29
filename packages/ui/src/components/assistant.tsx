@@ -53,7 +53,8 @@ function Tool({
   inputLabel,
   input,
   resultLabel,
-  result
+  result,
+  notes
 }: {
   icon: ReactNode;
   label: string;
@@ -67,6 +68,7 @@ function Tool({
   input?: ReactNode;
   resultLabel: string;
   result?: ReactNode;
+  notes?: readonly string[];
 }) {
   const panel = useId();
 
@@ -80,37 +82,49 @@ function Tool({
         onClick={() => onOpenChange(!open)}
       >
         <span className="study-assistant-tool-icon">{icon}</span>
-        <span className="study-assistant-tool-label">{label}</span>
-        <span className="study-assistant-tool-detail">{detail}</span>
+        <span className="study-assistant-tool-label">{label}</span>{' '}
+        <span className="study-assistant-tool-detail">{detail}</span>{' '}
         {status === 'running' ? (
           <Spinner size="xs" label={statusLabel} />
         ) : status === 'failed' ? (
           <span className="study-assistant-tool-failed" role="img" aria-label={statusLabel}>
             <ErrorIcon size={14} aria-hidden="true" />
           </span>
+        ) : status === 'stopped' ? (
+          <span className="study-assistant-tool-time">{statusLabel}</span>
         ) : (
-          time && <span className="study-assistant-tool-time">{time}</span>
+          <>
+            <span className="sr-only">{statusLabel}</span>{' '}
+            {time && <span className="study-assistant-tool-time">{time}</span>}
+          </>
         )}
         <DisclosureIcon className="study-assistant-tool-chevron" size={12} aria-hidden="true" />
       </button>
-      <dl id={panel} hidden={!open} className="study-assistant-tool-panel">
-        {input !== undefined && (
-          <>
-            <dt>{inputLabel}</dt>
-            <dd>
-              <code>{input}</code>
-            </dd>
-          </>
-        )}
-        {result !== undefined && (
-          <>
-            <dt>{resultLabel}</dt>
-            <dd>
-              <code>{result}</code>
-            </dd>
-          </>
-        )}
-      </dl>
+      <div id={panel} hidden={!open} className="study-assistant-tool-panel">
+        <dl>
+          {input !== undefined && (
+            <>
+              <dt>{inputLabel}</dt>
+              <dd>
+                <code>{input}</code>
+              </dd>
+            </>
+          )}
+          {result !== undefined && (
+            <>
+              <dt>{resultLabel}</dt>
+              <dd>
+                <code>{result}</code>
+              </dd>
+            </>
+          )}
+        </dl>
+        {notes?.map((note) => (
+          <p key={note} className="study-assistant-tool-note">
+            {note}
+          </p>
+        ))}
+      </div>
     </li>
   );
 }
@@ -272,6 +286,7 @@ export const Assistant = {
   Message: semanticPart('article', 'study-assistant-message'),
   UserBubble: semanticPart('div', 'study-assistant-user'),
   Reply: semanticPart('div', 'study-assistant-reply'),
+  MessageActions: semanticPart('div', 'study-assistant-message-actions'),
   Activity,
   Tool,
   Failure,

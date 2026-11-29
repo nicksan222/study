@@ -51,7 +51,7 @@
 .study-assistant-thread [data-slot='message-scroller-viewport'] {
   flex: 1;
 }
-.study-assistant-column {
+.study-assistant-thread [data-slot='message-scroller-content'] {
   display: flex;
   width: 100%;
   max-width: 47.5rem;
@@ -91,6 +91,22 @@
 .study-assistant-reply .rich-note-content > * + *,
 .study-assistant-text > * + * {
   margin-top: 0.5rem;
+}
+.study-assistant-message-actions {
+  display: flex;
+  height: 0;
+  overflow: visible;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.study-assistant-message:hover .study-assistant-message-actions,
+.study-assistant-message-actions:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .study-assistant-message-actions {
+    opacity: 1;
+  }
 }
 .study-assistant-text p {
   margin: 0;
@@ -166,7 +182,7 @@
 }
 .study-assistant-tool-failed {
   display: flex;
-  color: color-mix(in oklab, #e8736b 86%, var(--foreground));
+  color: color-mix(in oklab, var(--error) 86%, var(--foreground));
 }
 .study-assistant-tool-chevron {
   flex: none;
@@ -186,6 +202,16 @@
 }
 .study-assistant-tool-panel[hidden] {
   display: none;
+}
+.study-assistant-tool-panel dl {
+  display: contents;
+}
+.study-assistant-tool-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 .study-assistant-tool-panel dt {
   color: var(--text-muted);
@@ -207,7 +233,7 @@
   color: var(--text-muted);
 }
 .study-assistant-tool[data-status='failed'] .study-assistant-tool-panel dd + dt + dd code {
-  color: color-mix(in oklab, #e8736b 86%, var(--foreground));
+  color: color-mix(in oklab, var(--error) 86%, var(--foreground));
 }
 
 .study-assistant-thinking {
@@ -238,8 +264,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  background: color-mix(in oklab, #e8736b 16%, transparent);
-  color: color-mix(in oklab, #e8736b 86%, var(--foreground));
+  background: color-mix(in oklab, var(--error) 16%, transparent);
+  color: color-mix(in oklab, var(--error) 86%, var(--foreground));
 }
 .study-assistant-failure-body h2 {
   margin: 0;
@@ -523,7 +549,7 @@
   .ui-workspace[data-variant='assistant'] {
     grid-template-columns: minmax(0, 1fr);
   }
-  .study-assistant-column,
+  .study-assistant-thread [data-slot='message-scroller-content'],
   .study-assistant-dock {
     max-width: none;
   }
@@ -567,7 +593,7 @@
 }
 
 @container assistant-workspace (max-width: 599px) {
-  .study-assistant-column {
+  .study-assistant-thread [data-slot='message-scroller-content'] {
     padding: 1rem 1rem 1.25rem;
   }
   .study-assistant-dock {
