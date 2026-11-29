@@ -579,6 +579,7 @@ function NewProjectDialog({
             <label htmlFor="study-subject-name">{t('ProjectName')}</label>
             <Input
               id="study-subject-name"
+              size="lg"
               value={name}
               onValueChange={setName}
               maxLength={100}

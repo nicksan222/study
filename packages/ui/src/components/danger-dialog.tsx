@@ -74,6 +74,7 @@ export function DangerDialog({
                   <Label htmlFor={inputId}>{confirmation.label}</Label>
                   <Input
                     id={inputId}
+                    size="lg"
                     value={typed.value}
                     disabled={pending || disabled}
                     autoComplete="off"

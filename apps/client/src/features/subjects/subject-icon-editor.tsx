@@ -282,6 +282,7 @@ function SymbolChoices({
     <IdentityEditor.Choices>
       <Input
         aria-label={t('SubjectIconSearch')}
+        size="lg"
         placeholder={t('SubjectIconSearch')}
         value={search}
         disabled={disabled}
@@ -354,6 +355,7 @@ function MonogramChoices({
           <Label htmlFor={field + '-letters'}>{t('SubjectIconLetters')}</Label>
           <Input
             id={field + '-letters'}
+            size="lg"
             value={letters}
             autoComplete="off"
             maxLength={24}

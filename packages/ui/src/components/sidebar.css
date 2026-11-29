@@ -928,7 +928,9 @@
   font-size: 10.5px;
   letter-spacing: 0.02em;
 }
-.study-subject-switcher .ui-identity:not([data-color]) {
+.study-subject-switcher .ui-identity,
+.study-subject-switcher .ui-identity[data-color] {
+  --identity-ink: var(--foreground);
   background: var(--accent);
 }
 .study-subject-switcher .study-subject-chevron {
