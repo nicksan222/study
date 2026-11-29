@@ -86,12 +86,6 @@ async function checkCompletion(context: Context, copy: Copy, timing: 'end' | 'im
   await expect(page.locator('.study-practice-results')).toBeVisible();
   expect(await frame(context)).toEqual(questionFrame);
   await expect(page.locator('.study-practice-result-content')).toHaveCSS('max-width', 'none');
-  await page
-    .locator('.study-practice-results .study-practice-footer-context')
-    .getByRole('button')
-    .last()
-    .click();
-  expect(await frame(context)).toEqual(questionFrame);
   await page.getByRole('link', { name: copy.PracticeTryAgain, exact: true }).click();
   await expect(
     page.getByRole('button', { name: copy.PracticeStartQuiz, exact: true })

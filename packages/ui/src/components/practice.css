@@ -1438,8 +1438,6 @@
 .study-practice-stage-footer[data-actions='end'] {
   justify-content: flex-end;
   gap: 0.5rem 0.75rem;
-  height: auto;
-  padding-top: 1.25rem;
 }
 .study-practice-open-answers {
   display: grid;
@@ -1778,17 +1776,6 @@
   line-height: 1.25rem;
 }
 @container practice-stage (max-width: 32rem) {
-  /* Narrow results scroll as one page so the actions follow the last answer. */
-  .study-practice-results[data-presentation='page'] {
-    overflow: auto;
-  }
-  .study-practice-results[data-presentation='page'] > .study-practice-stage-body {
-    flex: none;
-    overflow: visible;
-  }
-  .study-practice-stage-footer[data-actions='end'] {
-    position: static;
-  }
   .study-practice-footer-context > .study-practice-muted {
     display: -webkit-box;
     overflow: hidden;
