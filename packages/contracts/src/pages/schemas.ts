@@ -64,7 +64,9 @@ export const summarySchema = Schema.Struct({
   createdAt: Schema.BigInt,
   updatedAt: Schema.BigInt,
   archivedAt: Schema.NullOr(Schema.BigInt),
-  headVersionId: Schema.NullOr(pageVersionIdSchema)
+  headVersionId: Schema.NullOr(pageVersionIdSchema),
+  /** Headings in the published head version, shown as the page's section count. */
+  sections: Schema.Number
 });
 
 export const detailSchema = Schema.Struct({

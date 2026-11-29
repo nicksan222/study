@@ -13,6 +13,7 @@ export function authoredPage(id = 2n, text = '', versionId = 10n) {
     updatedAt: 1n,
     archivedAt: null,
     headVersionId: versionId,
+    sections: 0,
     version: {
       id: versionId,
       pageId: id,

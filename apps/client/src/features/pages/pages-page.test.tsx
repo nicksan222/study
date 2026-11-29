@@ -50,6 +50,7 @@ test.unit.stable(
       title: id === 1n ? 'First' : 'Second',
       description: null,
       headVersionId: pageVersionIdSchema.make(id),
+      sections: 0,
       createdAt: 1n,
       updatedAt: 1n,
       archivedAt: null,
