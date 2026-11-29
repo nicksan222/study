@@ -222,14 +222,26 @@ function Item({
   icon: ReactNode;
   onClick: () => void;
 }) {
+  const descriptionId = useId();
+
+  // The label names the row; the description is announced as its description instead.
   return (
-    <button type="button" className="settings-drilldown-item" aria-label={label} onClick={onClick}>
+    <button
+      type="button"
+      className="settings-drilldown-item"
+      aria-describedby={description ? descriptionId : undefined}
+      onClick={onClick}
+    >
       <span className="settings-drilldown-icon" aria-hidden="true">
         {icon}
       </span>
       <span className="settings-drilldown-copy">
         <span className="settings-drilldown-label">{label}</span>
-        {description && <span className="settings-drilldown-description">{description}</span>}
+        {description && (
+          <span id={descriptionId} className="settings-drilldown-description" aria-hidden="true">
+            {description}
+          </span>
+        )}
       </span>
       <DisclosureIcon aria-hidden="true" />
     </button>
