@@ -51,7 +51,7 @@ function DetailsTrigger(
   return (
     <IconButton
       {...props}
-      className="ui-subject-details-trigger"
+      className="ui-subject-details-trigger study-topbar-details"
       variant="outline"
       size="icon-sm"
     />

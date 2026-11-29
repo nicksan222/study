@@ -328,11 +328,14 @@ function Topbar({
   title,
   titleAction,
   actionsRef,
+  toggle,
   children,
   ...props
 }: Omit<ComponentProps<'header'>, 'title'> & {
   /** Receives the element where a page portals its own top-bar commands. */
   actionsRef?: Ref<HTMLSpanElement>;
+  /** The sidebar toggle, which leads the bar while the sidebar is hidden. */
+  toggle?: ReactNode;
   variant?: 'notebook';
   parent?: ReactNode;
   /** Identity mark shown before the parent, such as the subject's badge. */
@@ -358,6 +361,7 @@ function Topbar({
         props.className
       )}
     >
+      {toggle}
       {parent && (
         <>
           <span className="study-workspace-parent">

@@ -853,19 +853,67 @@
 .study-shell[data-phone-navigation='true'][data-entry-navigation='false']
   .study-content:has(> .study-entry-navigation-toggle)
   .study-workspace-header {
-  padding-inline-start: 2.75rem;
+  padding-inline-start: 48px;
 }
 
 @media (max-width: 639px) {
   .study-shell[data-phone-navigation='true'][data-entry-navigation='false']
     .study-content:has(> .study-entry-navigation-toggle)
     .study-workspace-header {
-    padding-inline-start: 3rem;
+    padding-inline-start: 52px;
   }
 }
 
-.study-content > .study-workspace-header > .study-sidebar-toggle {
-  margin-inline-start: auto;
+/* Phones and tablets lead with the sidebar toggle, keep only the subject mark before the
+   title, and end the bar with the page's commands. */
+@media (max-width: 1024px) {
+  .study-workspace-header {
+    padding-inline: 12px;
+  }
+  .study-workspace-parent-name,
+  .study-workspace-kind,
+  .study-workspace-parent:not(:has(> .ui-identity)),
+  .study-workspace-parent:not(:has(> .ui-identity)) + .study-workspace-separator {
+    display: none;
+  }
+  .study-content:has(.study-workspace-header) .study-entry-navigation-toggle {
+    top: calc((var(--workspace-topbar-height) - 1.75rem) / 2);
+    left: 12px;
+  }
+  .study-shell[data-entry-navigation='false']
+    .study-content:has(> .study-entry-navigation-toggle)
+    .study-workspace-header {
+    padding-inline-start: 48px;
+  }
+  .study-workspace-header > :is(h1, .study-workspace-title) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .study-workspace-header .study-topbar-details {
+    width: auto;
+    height: 30px;
+    padding-inline: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--foreground);
+  }
+  .study-workspace-header .study-topbar-details:not(:hover, [aria-expanded='true']) {
+    background: transparent;
+  }
+  .study-workspace-header .study-topbar-details > svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+@media (max-width: 639px) {
+  .study-content:has(.study-workspace-header) .study-entry-navigation-toggle {
+    top: calc((var(--workspace-topbar-height) - 2rem) / 2);
+  }
+  .study-shell[data-entry-navigation='false']
+    .study-content:has(> .study-entry-navigation-toggle)
+    .study-workspace-header {
+    padding-inline-start: 52px;
+  }
 }
 
 .study-note-row[data-layout='compact'] {

@@ -19,7 +19,7 @@ export function useTopbarActionsSlot() {
   return useContext(TopbarActions).setSlot;
 }
 
-/** Page commands that belong in the shell's top bar, beside the sidebar toggle. */
+/** Page commands that belong at the end of the shell's top bar. */
 export function InTopbarActions({ children }: { children: ReactNode }) {
   const { slot } = useContext(TopbarActions);
 

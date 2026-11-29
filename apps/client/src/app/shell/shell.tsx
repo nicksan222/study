@@ -149,9 +149,12 @@ function ShellHeader({
 
   if (!notes)
     return (
-      <ShellTopbar parent={parentTitle ?? t('AppName')} identity={identity} title={title}>
-        {toggle}
-      </ShellTopbar>
+      <ShellTopbar
+        parent={parentTitle ?? t('AppName')}
+        identity={identity}
+        title={title}
+        toggle={toggle}
+      />
     );
 
   return (
@@ -162,24 +165,28 @@ function ShellHeader({
   );
 }
 
-/** The visible top bar, with the slot where the open page places its own commands. */
+/** The visible top bar: the sidebar toggle leads, and the open page places its commands at the end. */
 function ShellTopbar({
   parent,
   identity,
   title,
-  children
+  toggle
 }: {
   parent: string;
   identity?: { icon: ReactNode; kind: string };
   title: string;
-  children: ReactNode;
+  toggle: ReactNode;
 }) {
   const actionsRef = useTopbarActionsSlot();
 
   return (
-    <SidebarUI.Topbar parent={parent} {...identity} title={title} actionsRef={actionsRef}>
-      {children}
-    </SidebarUI.Topbar>
+    <SidebarUI.Topbar
+      parent={parent}
+      {...identity}
+      title={title}
+      toggle={toggle}
+      actionsRef={actionsRef}
+    />
   );
 }
 
