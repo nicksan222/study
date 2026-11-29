@@ -1,11 +1,15 @@
+import type { projectSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { Shell as PageShell, Sidebar as SidebarUI } from '@study/ui';
 import { Outlet, useMatches, useSearch, useParams } from '@tanstack/react-router';
-import type { Ref } from 'react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode, Ref } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { WrittenExamProvider } from '#client/features/practice/index.ts';
+import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import type { PageTopbar } from '#client/lib/page-topbar.tsx';
+import { PageTopbarProvider, usePageTopbarState } from '#client/lib/page-topbar.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { DefaultContextMenu } from './default-context-menu';
@@ -115,12 +119,16 @@ function ShellHeader({
   onToggle,
   toggleRef,
   header,
-  parentTitle,
+  parentSubject,
+  page,
+  actionsRef,
   materials
 }: {
   header?: 'workspace';
   materials: boolean;
-  parentTitle?: string;
+  parentSubject?: typeof projectSchema.Type;
+  page?: PageTopbar;
+  actionsRef: Ref<HTMLDivElement>;
   notes: boolean;
   visible: boolean;
   title: string;
@@ -144,9 +152,9 @@ function ShellHeader({
 
   if (!notes)
     return (
-      <SidebarUI.Topbar parent={parentTitle ?? t('AppName')} title={title}>
+      <ShellTopbar parentSubject={parentSubject} page={page} actionsRef={actionsRef} title={title}>
         {toggle}
-      </SidebarUI.Topbar>
+      </ShellTopbar>
     );
 
   return (
@@ -154,6 +162,40 @@ function ShellHeader({
       <SidebarUI.ScreenReaderHeading>{title}</SidebarUI.ScreenReaderHeading>
       {toggle}
     </>
+  );
+}
+
+/** A page's own top bar: its subject's mark, its name and the actions it places there. */
+function ShellTopbar({
+  parentSubject,
+  page,
+  actionsRef,
+  title,
+  children
+}: {
+  parentSubject?: typeof projectSchema.Type;
+  page?: PageTopbar;
+  actionsRef: Ref<HTMLDivElement>;
+  title: string;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const mark =
+    page && parentSubject ? (
+      <SubjectIdentity name={parentSubject.name} icon={parentSubject.icon} />
+    ) : undefined;
+
+  return (
+    <SidebarUI.Topbar
+      parent={parentSubject?.name ?? t('AppName')}
+      parentMark={mark}
+      icon={page?.icon}
+      kind={page?.kind}
+      title={page?.title ?? title}
+    >
+      {children}
+      {page && <SidebarUI.TopbarActions ref={actionsRef} />}
+    </SidebarUI.Topbar>
   );
 }
 
@@ -228,7 +270,12 @@ function ShellContent() {
   const navigation = useNavigation(pathname, notebook, section === 'practice');
   const { drawerToggle, revealToggle } = useDrawerFocus(navigation.phone, navigation.visible);
   const context = useSidebarContext(metadata);
-  const { project, projectName, shortcutsDisabled } = useContextMenuScope(metadata.scope, context);
+  const { project, subject, shortcutsDisabled } = useContextMenuScope(metadata.scope, context);
+  const topbar = usePageTopbarState();
+  const pageTopbar = useMemo(
+    () => ({ set: topbar.setPage, actions: topbar.actions }),
+    [topbar.setPage, topbar.actions]
+  );
 
   return (
     <>
@@ -258,7 +305,9 @@ function ShellContent() {
             <ShellHeader
               header={header}
               materials={section === 'uploads'}
-              parentTitle={section === 'uploads' ? projectName : undefined}
+              parentSubject={section === 'uploads' ? subject : undefined}
+              page={topbar.page}
+              actionsRef={topbar.setActions}
               notes={notebook}
               visible={navigation.visible}
               title={t(title)}
@@ -266,7 +315,9 @@ function ShellContent() {
               toggleRef={revealToggle}
             />
             <PageShell.PageBody layout={layout}>
-              <Outlet />
+              <PageTopbarProvider value={pageTopbar}>
+                <Outlet />
+              </PageTopbarProvider>
             </PageShell.PageBody>
           </SidebarUI.Main>
         </SidebarUI.Frame>
@@ -290,5 +341,5 @@ function useContextMenuScope(
       Boolean(context.requestedProject) &&
       (!subjects.isSuccess || subject === undefined));
 
-  return { project: subject?.id, projectName: subject?.name, shortcutsDisabled };
+  return { project: subject?.id, subject, shortcutsDisabled };
 }

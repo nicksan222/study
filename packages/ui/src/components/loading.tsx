@@ -34,12 +34,15 @@ function LoadingSkeleton({
   label,
   layout = 'panel',
   action,
+  showLabel = false,
   className,
   ...props
 }: Omit<ComponentPropsWithRef<'div'>, 'children' | 'role'> & {
   label: string;
   layout?: 'panel' | 'sidebar';
   action?: ReactNode;
+  /** Shows the label beside a spinner, for content that names what is opening. */
+  showLabel?: boolean;
 }) {
   return (
     <div
@@ -51,7 +54,14 @@ function LoadingSkeleton({
       className={cn('study-loading-skeleton', className)}
     >
       <div className="study-loading-skeleton-heading">
-        <span className="sr-only">{label}</span>
+        {showLabel ? (
+          <span className="study-loading-skeleton-label">
+            <Spinner label={label} size="xs" aria-hidden="true" role="presentation" />
+            {label}
+          </span>
+        ) : (
+          <span className="sr-only">{label}</span>
+        )}
         {action}
       </div>
       <div aria-hidden="true" data-slot="loading-placeholder" className="study-loading-placeholder">

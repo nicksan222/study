@@ -118,6 +118,15 @@
   overscroll-behavior: contain;
   padding: 0 var(--sidebar-content-inset);
 }
+/* A short window keeps at least one detailed row in the list and scrolls the sidebar around it. */
+@media (max-height: 560px) {
+  .study-sidebar {
+    overflow: hidden auto;
+  }
+  .study-sidebar-scroll {
+    min-height: 7rem;
+  }
+}
 .study-sidebar-footer {
   display: flex;
   flex: none;
@@ -326,8 +335,9 @@
 }
 .study-workspace-parent {
   display: inline-flex;
-  min-width: 0;
-  flex: none;
+  min-width: 20px;
+  /* A crowded top bar shortens the parent before the page's own name. */
+  flex: 0 0.2 auto;
   align-items: center;
   gap: 7px;
 }
@@ -370,6 +380,18 @@
   line-height: 18px;
   white-space: nowrap;
 }
+/* A phone top bar keeps the parent's mark and the page's own name, leaving room for its actions. */
+@media (max-width: 639px) {
+  .study-workspace-parent:has(> .ui-identity) > .study-workspace-parent-name,
+  .study-workspace-kind {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 .study-workspace-separator {
   width: 12px;
   height: 12px;
@@ -377,6 +399,8 @@
   opacity: 0.6;
 }
 .study-workspace-header h1 {
+  /* Enough to recognise the page's name in a crowded top bar. */
+  min-width: 4.5rem;
   overflow: hidden;
   margin: 0;
   color: var(--contrast-foreground);
@@ -863,6 +887,21 @@
 
 .study-content > .study-workspace-header > .study-sidebar-toggle {
   margin-inline-start: auto;
+}
+
+/* Page controls sit at the end of the top bar, after any sidebar toggle. */
+.study-workspace-actions {
+  /* Keep menu coordinates in the same zoomed space as their trigger. */
+  contain: layout;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.study-workspace-header > .study-sidebar-toggle ~ .study-workspace-actions {
+  margin-inline-start: 0;
 }
 
 .study-note-row[data-layout='compact'] {

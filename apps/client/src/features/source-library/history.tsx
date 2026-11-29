@@ -12,6 +12,7 @@ import {
   StatusMessage
 } from '@study/ui';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -30,20 +31,55 @@ export function SourceHistory({
   selected?: Extraction;
   onSelect: (exact: Extraction | undefined) => void;
 }) {
-  const { t, date } = useI18n();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
+
+  return (
+    <SourceHistoryDialog
+      sourceId={sourceId}
+      selected={selected}
+      onSelect={onSelect}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      <DialogTrigger render={<IconButton size="icon-sm" label={t('ReaderHistory')} />}>
+        <HistoryIcon aria-hidden="true" />
+      </DialogTrigger>
+    </SourceHistoryDialog>
+  );
+}
+
+/**
+ * The version list. Its owner keeps it open, so a material's history survives the side card
+ * moving between the wide aside and the narrow details sheet.
+ */
+export function SourceHistoryDialog({
+  sourceId,
+  selected,
+  onSelect,
+  open,
+  onOpenChange,
+  children
+}: {
+  sourceId: SourceId;
+  selected?: Extraction;
+  onSelect: (exact: Extraction | undefined) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** An optional trigger, which receives focus again when the dialog closes. */
+  children?: ReactNode;
+}) {
+  const { t, date } = useI18n();
   const history = useSourceHistory(sourceId, open);
 
   function select(exact: Extraction | undefined) {
     onSelect(exact);
-    setOpen(false);
+    onOpenChange(false);
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<IconButton size="icon-sm" label={t('ReaderHistory')} />}>
-        <HistoryIcon aria-hidden="true" />
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {children}
       <SourceReader.DetailsPopup closeLabel={t('Close')}>
         <DialogHeading title={t('ReaderHistory')} />
         <SourceReader.HistoryBody>

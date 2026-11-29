@@ -1,4 +1,4 @@
-export { DocumentOmissions, DocumentReader } from './document-reader';
+export { DocumentOmissions, DocumentReader, omissionLabels } from './document-reader';
 export { RetainedDocumentPreview } from './retained-document-reader';
 
 export { ContentReadError } from './read-error';

@@ -18,6 +18,7 @@ import {
 } from './combobox.tsx';
 import type { InputProps } from './input.tsx';
 import { SearchField as SharedSearchField } from './search-field';
+import { semanticPart } from './semantic-part';
 import { useSidebarShortcuts } from './sidebar-shortcuts';
 import { Tooltip, TooltipTrigger, TooltipPopup } from './tooltip.tsx';
 
@@ -868,6 +869,7 @@ export const Sidebar = {
   FormFields,
   Main,
   Topbar,
+  TopbarActions: semanticPart('div', 'study-workspace-actions'),
   ScreenReaderHeading
 };
 
