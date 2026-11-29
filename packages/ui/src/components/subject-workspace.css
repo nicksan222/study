@@ -75,6 +75,7 @@
   font: inherit;
   font-size: 0.875rem;
   text-align: start;
+  text-decoration: none;
   cursor: pointer;
 }
 .ui-subject-aside-action:hover,
@@ -94,6 +95,14 @@
   height: 1rem;
   flex: none;
   color: var(--muted-foreground);
+}
+.ui-subject-aside-label {
+  margin-top: 0.375rem;
+  padding: 0.75rem 1rem 0.375rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 .ui-subject-aside-separator {
   height: 1px;
@@ -127,6 +136,27 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+.ui-subject-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0;
+  margin: -0.25rem 0 1.75rem;
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  list-style: none;
+}
+.ui-subject-stats > li + li::before {
+  display: inline-block;
+  width: 1.125rem;
+  content: '·' / '';
+  text-align: center;
+}
+.ui-subject-stats strong {
+  color: var(--foreground);
+  font-weight: 600;
 }
 .ui-subject-content {
   display: grid;

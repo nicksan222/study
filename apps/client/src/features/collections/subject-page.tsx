@@ -5,19 +5,22 @@ import type {
   NoteId,
   ProjectId,
   Project,
-  SourceOrigin
+  SourceOrigin,
+  MaterialKind
 } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import {
   PageIcon,
-  SourcesIcon,
   NoteIcon,
   AddIcon,
   OptionsIcon,
-  GenerateIcon,
   PaletteIcon,
-  DeleteIcon
+  DeleteIcon,
+  FlashcardsIcon,
+  GraduationCapIcon
 } from '@study/icons';
+import type { IconComponent } from '@study/icons';
+import { age } from '@study/localization';
 import {
   RetryButton,
   Button,
@@ -25,7 +28,8 @@ import {
   List,
   Loading,
   StateMessage,
-  SubjectWorkspace
+  SubjectWorkspace,
+  useNowMinute
 } from '@study/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -38,6 +42,7 @@ import {
 } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceLocation } from '#client/lib/navigation/source-location.ts';
+import { sourceIcons } from '#client/lib/source-icons.ts';
 
 import { usePageBrowse } from '../pages';
 import { SubjectIconDialog, SubjectIdentity } from '../subjects';
@@ -118,13 +123,15 @@ function SubjectActions({
   managing = false,
   onManage,
   onChooseIcon,
-  onRemove
+  onRemove,
+  upNext
 }: {
   disabled?: boolean;
   managing?: boolean;
   onManage?: () => void;
   onChooseIcon?: () => void;
   onRemove?: () => void;
+  upNext?: ReactNode;
 }) {
   const { t } = useI18n();
 
@@ -143,6 +150,7 @@ function SubjectActions({
         <PaletteIcon aria-hidden="true" />
         {t('SubjectIconTitle')}
       </SubjectWorkspace.AsideAction>
+      {upNext}
       <SubjectWorkspace.AsideSeparator />
       <SubjectWorkspace.AsideAction type="button" disabled={disabled} onClick={onRemove}>
         <DeleteIcon aria-hidden="true" />
@@ -176,6 +184,7 @@ function SubjectContents({ project }: { project: Project }) {
             </Button>
           </SubjectWorkspace.Actions>
         </SubjectWorkspace.Header>
+        <SubjectStats project={project.id} />
         {managing ? (
           <SubjectManagement project={project} onDeleted={leave} />
         ) : (
@@ -192,6 +201,7 @@ function SubjectContents({ project }: { project: Project }) {
         onManage={() => setManaging(!managing)}
         onChooseIcon={() => setChoosingIcon(true)}
         onRemove={() => setRemoving(true)}
+        upNext={<SubjectUpNext project={project.id} />}
       />
       {choosingIcon && <SubjectIconDialog project={project} open onOpenChange={setChoosingIcon} />}
       <SubjectRemovalDialog
@@ -201,6 +211,74 @@ function SubjectContents({ project }: { project: Project }) {
         onDeleted={leave}
       />
     </SubjectWorkspace.Root>
+  );
+}
+
+/** What is waiting in this subject, from the learning, notes and sources services. */
+function SubjectStats({ project }: { project: ProjectId }) {
+  const { t, count, locale } = useI18n();
+  const now = useNowMinute();
+  const summary = rpc.learning.studySummary.useQuery({ projectId: project });
+  const notes = rpc.notes.count.useQuery({ project });
+  const sources = rpc.sources.count.useQuery({ projectId: project });
+
+  if (!summary.data || notes.data === undefined || sources.data === undefined) return null;
+
+  const { dueToday, lastStudiedAt } = summary.data;
+  const since = lastStudiedAt === null ? null : now - Number(lastStudiedAt);
+
+  return (
+    <SubjectWorkspace.Stats aria-label={t('SubjectStatsLabel')}>
+      <li>
+        <strong>{count('card', dueToday)}</strong> {t('SubjectStatsDueToday')}
+      </li>
+      <li>{count('note', Number(notes.data))}</li>
+      <li>{count('material', Number(sources.data))}</li>
+      {since !== null && (
+        <li>
+          {since < 60
+            ? t('SubjectLastStudiedNow')
+            : t('SubjectLastStudied', { age: age(locale, since) })}
+        </li>
+      )}
+    </SubjectWorkspace.Stats>
+  );
+}
+
+/** The next study steps: due flashcards and the latest quiz that was not fully answered. */
+function SubjectUpNext({ project }: { project: ProjectId }) {
+  const { t, count } = useI18n();
+  const summary = rpc.learning.studySummary.useQuery({ projectId: project });
+  const search = { project: String(project) };
+
+  if (!summary.data || (!summary.data.dueToday && !summary.data.retry)) return null;
+
+  const { dueToday, retry } = summary.data;
+
+  return (
+    <>
+      <SubjectWorkspace.AsideLabel>{t('SubjectUpNext')}</SubjectWorkspace.AsideLabel>
+      {dueToday > 0 && (
+        <SubjectWorkspace.AsideAction render={<Link to="/flashcards" search={search} />}>
+          <FlashcardsIcon aria-hidden="true" />
+          {t('SubjectReviewDue', { cards: count('dueCard', dueToday) })}
+        </SubjectWorkspace.AsideAction>
+      )}
+      {retry && (
+        <SubjectWorkspace.AsideAction
+          render={
+            <Link
+              to="/practice/$materialId"
+              params={{ materialId: String(retry.materialId) }}
+              search={search}
+            />
+          }
+        >
+          <GraduationCapIcon aria-hidden="true" />
+          {t('SubjectRetry', { title: retry.title })}
+        </SubjectWorkspace.AsideAction>
+      )}
+    </>
   );
 }
 
@@ -258,6 +336,7 @@ function ContentSection<Cursor>({
 type SubjectRow = {
   title: string;
   updatedAt: bigint;
+  icon: IconComponent;
   location:
     | { kind: 'note'; id: NoteId }
     | { kind: 'page'; id: PageId }
@@ -292,27 +371,50 @@ function subjectItemLink(location: SubjectRow['location'], project: ProjectId) {
   }
 }
 
-function SubjectRows({
-  rows,
-  icon,
-  project
-}: {
-  rows: readonly SubjectRow[];
-  icon: ReactNode;
-  project: ProjectId;
-}) {
-  const { date } = useI18n();
+const materialIcons = {
+  quiz: GraduationCapIcon,
+  flashcards: FlashcardsIcon
+} satisfies Record<MaterialKind, IconComponent>;
 
-  return rows.map((row) => (
+const localDay = (unixSeconds: number) => {
+  const day = new Date(unixSeconds * 1000);
+
+  day.setHours(0, 0, 0, 0);
+
+  return day.getTime();
+};
+
+/** Today and yesterday by name, older days as a short date. */
+function useUpdatedLabel() {
+  const { t, date } = useI18n();
+  const today = localDay(useNowMinute());
+
+  return (at: bigint) => {
+    const day = localDay(Number(at));
+
+    return day === today
+      ? t('Today')
+      : day === new Date(today).setDate(new Date(today).getDate() - 1)
+        ? t('Yesterday')
+        : date(at, { month: 'short', day: 'numeric' });
+  };
+}
+
+function SubjectRows({ rows, project }: { rows: readonly SubjectRow[]; project: ProjectId }) {
+  const updated = useUpdatedLabel();
+
+  return rows.map(({ icon: Icon, ...row }) => (
     <List.Row
       key={`${row.location.kind}:${row.location.id}`}
       render={subjectItemLink(row.location, project)}
     >
-      <List.Icon>{icon}</List.Icon>
+      <List.Icon>
+        <Icon aria-hidden="true" />
+      </List.Icon>
       <List.Main>
         <List.Title>{row.title}</List.Title>
       </List.Main>
-      <List.Meta>{date(row.updatedAt, { month: 'short', day: 'numeric' })}</List.Meta>
+      <List.Meta>{updated(row.updatedAt)}</List.Meta>
     </List.Row>
   ));
 }
@@ -338,10 +440,10 @@ function SubjectNotes({ project }: { project: ProjectId }) {
     >
       <SubjectRows
         project={project}
-        icon={<NoteIcon aria-hidden="true" />}
         rows={items.map((item): SubjectRow => ({
           title: item.title,
           updatedAt: item.updatedAt,
+          icon: NoteIcon,
           location: { kind: 'note', id: item.id }
         }))}
       />
@@ -364,10 +466,10 @@ function SubjectPages({ project }: { project: ProjectId }) {
     >
       <SubjectRows
         project={project}
-        icon={<PageIcon aria-hidden="true" />}
         rows={items.map((item): SubjectRow => ({
           title: item.title,
           updatedAt: item.updatedAt,
+          icon: PageIcon,
           location: { kind: 'page', id: item.id }
         }))}
       />
@@ -394,10 +496,10 @@ function SubjectSources({ project }: { project: ProjectId }) {
     >
       <SubjectRows
         project={project}
-        icon={<SourcesIcon aria-hidden="true" />}
         rows={items.map((item): SubjectRow => ({
           title: item.name,
           updatedAt: item.createdAt,
+          icon: sourceIcons[item.kind],
           location: { kind: 'source', id: item.id, origin: item.origin }
         }))}
       />
@@ -429,10 +531,10 @@ function SubjectMaterials({ project }: { project: ProjectId }) {
     >
       <SubjectRows
         project={project}
-        icon={<GenerateIcon aria-hidden="true" />}
         rows={items.map((item): SubjectRow => ({
           title: item.title,
           updatedAt: item.updated_at,
+          icon: materialIcons[item.kind],
           location: { kind: 'material', id: item.id }
         }))}
       />

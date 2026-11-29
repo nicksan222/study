@@ -86,8 +86,19 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
         ]
       }
     ]
-  ] as const)
-    await rpc.runPromise(rpc.client['materials.create']({ projectId: project.id, title, content }));
+  ] as const) {
+    const material = await rpc.runPromise(
+      rpc.client['materials.create']({ projectId: project.id, title, content })
+    );
+
+    if (content.kind === 'quiz') {
+      const attempt = await rpc.runPromise(
+        rpc.client['learning.startQuiz']({ versionId: material.version.id })
+      );
+
+      await rpc.runPromise(rpc.client['learning.finishQuiz']({ attemptId: attempt.id }));
+    }
+  }
 
   return project;
 }

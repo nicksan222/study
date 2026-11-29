@@ -1,3 +1,6 @@
+import { mergeProps } from '@base-ui/react/merge-props';
+import { useRender } from '@base-ui/react/use-render';
+
 import { Loading } from './loading.tsx';
 import { semanticPart as part } from './semantic-part';
 
@@ -13,7 +16,8 @@ export const SubjectWorkspace = {
   Root: part('div', 'ui-subject-workspace'),
   Main: part('div', 'ui-subject-main'),
   Aside: part('aside', 'ui-subject-aside'),
-  AsideAction: part('button', 'ui-subject-aside-action'),
+  AsideAction,
+  AsideLabel: part('div', 'ui-subject-aside-label'),
   AsideSeparator: part('hr', 'ui-subject-aside-separator'),
   Header: part('header', 'ui-subject-header'),
   Identity: part('div', 'ui-subject-heading'),
@@ -23,8 +27,18 @@ export const SubjectWorkspace = {
   Section: part('section', 'ui-subject-section'),
   SectionTitle: part('h3', 'ui-subject-section-title'),
   EmptyList: part('p', 'ui-subject-empty-list'),
+  Stats: part('ul', 'ui-subject-stats'),
   Skeleton
 };
+
+/** A side-card command; `render` turns it into a link to the next study step. */
+function AsideAction({ render, ...props }: Omit<useRender.ComponentProps<'button'>, 'className'>) {
+  return useRender({
+    defaultTagName: 'button',
+    props: mergeProps<'button'>({ className: 'ui-subject-aside-action' }, props),
+    render
+  });
+}
 
 /** Placeholder heading and rows shown while a subject's identity is read. */
 function Skeleton({ label }: { label: string }) {

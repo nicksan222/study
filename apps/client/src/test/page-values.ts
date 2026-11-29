@@ -51,6 +51,8 @@ export function pageTestValues(locale: Locale = 'english'): RpcFixtureValues {
     'notes.count': 0n,
     'pages.count': 0n,
     'materials.count': 0n,
+    'sources.count': 0n,
+    'learning.studySummary': { dueToday: 0, lastStudiedAt: null, retry: null },
     'projects.findProject': Option.none(),
     'projects.projects': { items: [], next: null },
     'notes.notes': { items: [], next: null },
