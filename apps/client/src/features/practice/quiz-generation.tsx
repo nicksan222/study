@@ -22,7 +22,6 @@ import {
   QuizIcon,
   FlashcardsIcon,
   OptionsIcon,
-  ExpandIcon,
   OrderingIcon,
   FillBlankIcon,
   TrueFalseIcon,
@@ -30,7 +29,9 @@ import {
   CompletedIcon
 } from '@study/icons';
 import {
+  Button,
   RetryButton,
+  SearchField,
   Dialog,
   DialogTrigger,
   DialogPopup,
@@ -505,7 +506,8 @@ function GenerationPanel({
 }) {
   const { t, count } = useI18n();
   const model = useGeneration(projectId, accepted, notesAccepted, examOpened, trackRequest);
-  const topicId = useId();
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLocaleLowerCase();
 
   return (
     <>
@@ -514,21 +516,7 @@ function GenerationPanel({
           <Settings.Section>
             <GenerationKinds model={model} />
           </Settings.Section>
-          {model.isExam ? (
-            <Settings.Section>
-              <Label htmlFor={topicId}>{t('WrittenExamTopic')}</Label>
-              <Input
-                id={topicId}
-                value={model.exam.topic}
-                maxLength={writtenExamTopicLimit}
-                placeholder={t('WrittenExamTopicHint')}
-                disabled={model.busy}
-                onChange={(event) => model.exam.changeTopic(event.target.value)}
-              />
-            </Settings.Section>
-          ) : (
-            <GenerationInstructions model={model} projectId={projectId} />
-          )}
+          <GenerationSettings model={model} projectId={projectId} />
         </Practice.GenerationBrief>
         <Practice.GenerationPages>
           <Practice.SourceInputs>
@@ -538,10 +526,17 @@ function GenerationPanel({
                 {t('PracticeSourcesSelected', { count: model.inputs.length, limit: 20 })}
               </Practice.MutedText>
             </Practice.SourcesHeading>
+            <SearchField
+              value={search}
+              aria-label={t('PracticeSearchSources')}
+              placeholder={t('PracticeSearchSources')}
+              onChange={(event) => setSearch(event.target.value)}
+            />
             {projectId !== undefined && (
               <>
                 <NoteInputPicker
                   project={projectId}
+                  query={query}
                   inputs={model.inputs}
                   onChange={model.setInputs}
                   disabled={model.inputSelectionBusy}
@@ -549,6 +544,7 @@ function GenerationPanel({
                 />
                 <MaterialInputPicker
                   project={projectId}
+                  query={query}
                   inputs={model.inputs}
                   onChange={model.setInputs}
                   disabled={model.inputSelectionBusy}
@@ -557,6 +553,7 @@ function GenerationPanel({
             )}
             <QuizInputPicker
               pages={model.pages}
+              query={query}
               inputs={model.inputs}
               onChange={model.setInputs}
               disabled={model.inputSelectionBusy}
@@ -615,7 +612,8 @@ function GenerationKinds({ model }: { model: GenerationModel }) {
   );
 }
 
-function GenerationInstructions({
+/** The selected kind's settings: a summary of what will be generated and optional instructions. */
+function GenerationSettings({
   model,
   projectId
 }: {
@@ -624,45 +622,141 @@ function GenerationInstructions({
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const topicId = useId();
+  const bodyId = useId();
+  const chips = useGenerationChips(model);
 
   return (
-    <Practice.Customize onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <Practice.CustomizeSummary>
-        <OptionsIcon aria-hidden="true" />
-        <span>{t('PracticeCustomize')}</span>
-        <ExpandIcon aria-hidden="true" />
-      </Practice.CustomizeSummary>
-      <Practice.CustomizeBody>
-        {model.isStudyNotes && (
-          <Label>
-            {t('PracticeStudyNotesCustomTitle')}
-            <Input
-              value={model.studyNotesTitle}
-              placeholder={t('PracticeStudyNotesTitle')}
-              maxLength={200}
-              disabled={model.busy}
-              onChange={(event) => model.setStudyNotesTitle(event.target.value)}
-            />
-          </Label>
+    <Practice.GenerationSettings>
+      <Practice.GenerationSettingsHeader>
+        <Practice.GenerationSettingsTitle>
+          {t('PracticeKindSettings', { kind: t(model.option.label) })}
+        </Practice.GenerationSettingsTitle>
+        {!model.isExam && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => setOpen((current) => !current)}
+          >
+            <OptionsIcon aria-hidden="true" />
+            {t('PracticeCustomize')}
+          </Button>
         )}
-        <DictationSubmissionScope value={model.submission.scope}>
-          <DictationTextarea
-            targetKey={`${projectId}:${model.kind}`}
-            toolbarLabel={t('PracticeGeneratePrompt')}
-            placeholder={t('PracticeGeneratePromptHint')}
-            value={model.instruction}
-            maxLength={model.isStudyNotes ? studyNotesInstructionLimit : 100000}
-            disabled={model.busy || !open}
-            onValueChange={model.setInstruction}
+      </Practice.GenerationSettingsHeader>
+      {model.isExam && (
+        <Label htmlFor={topicId}>
+          {t('WrittenExamTopic')}
+          <Input
+            id={topicId}
+            value={model.exam.topic}
+            maxLength={writtenExamTopicLimit}
+            placeholder={t('WrittenExamTopicHint')}
+            disabled={model.busy}
+            onChange={(event) => model.exam.changeTopic(event.target.value)}
           />
-        </DictationSubmissionScope>
-        {!model.isStudyNotes && (
-          <Settings.Intro>{t('PracticeGenerateAutomaticTitle')}</Settings.Intro>
-        )}
-      </Practice.CustomizeBody>
-    </Practice.Customize>
+        </Label>
+      )}
+      <Practice.GenerationChips>
+        {chips.map((chip) => (
+          <Practice.GenerationChip key={chip}>{chip}</Practice.GenerationChip>
+        ))}
+      </Practice.GenerationChips>
+      {!model.isExam && (
+        <Practice.GenerationSettingsBody id={bodyId} hidden={!open}>
+          {model.isStudyNotes && (
+            <Label>
+              {t('PracticeStudyNotesCustomTitle')}
+              <Input
+                value={model.studyNotesTitle}
+                placeholder={t('PracticeStudyNotesTitle')}
+                maxLength={200}
+                disabled={model.busy}
+                onChange={(event) => model.setStudyNotesTitle(event.target.value)}
+              />
+            </Label>
+          )}
+          <DictationSubmissionScope value={model.submission.scope}>
+            <DictationTextarea
+              targetKey={`${projectId}:${model.kind}`}
+              toolbarLabel={t('PracticeGeneratePrompt')}
+              placeholder={t('PracticeGeneratePromptHint')}
+              value={model.instruction}
+              maxLength={model.isStudyNotes ? studyNotesInstructionLimit : 100000}
+              disabled={model.busy || !open}
+              onValueChange={model.setInstruction}
+            />
+          </DictationSubmissionScope>
+          {!model.isStudyNotes && (
+            <Settings.Intro>{t('PracticeGenerateAutomaticTitle')}</Settings.Intro>
+          )}
+        </Practice.GenerationSettingsBody>
+      )}
+    </Practice.GenerationSettings>
   );
 }
+
+const difficultyChips = {
+  easy: 'PracticeChipDifficultyEasy',
+  balanced: 'PracticeChipDifficultyBalanced',
+  challenging: 'PracticeChipDifficultyChallenging'
+} as const;
+
+const practiceCountKeys = {
+  fill_blank: 'sentence',
+  ordering: 'sequence',
+  matching: 'matchingSet',
+  true_false: 'statement'
+} as const;
+
+/** Summarize the saved preferences the selected kind will be generated with. */
+function useGenerationChips(model: GenerationModel): string[] {
+  const { t, count } = useI18n();
+  const custom = model.instruction.trim() ? [t('PracticeChipCustomInstructions')] : [];
+
+  if (model.kind === 'exam') return [t('PracticeChipFollowUps'), t('PracticeChipHints')];
+
+  if (model.kind === 'study_notes')
+    return custom.length ? custom : [t('PracticeChipAutomaticInstructions')];
+
+  if (model.kind === 'flashcards') return [t('PracticeChipCardCount'), ...custom];
+
+  const settings = model.preferences.data ?? defaultQuizSettings;
+
+  if (model.kind === 'quiz') {
+    return [
+      count('question', settings.questionCount),
+      settings.questionKind === 'all'
+        ? t('PracticeChipMixedTypes')
+        : t(questionKindLabels[settings.questionKind]),
+      t(difficultyChips[settings.difficulty]),
+      t(
+        settings.feedbackTiming === 'end'
+          ? 'PracticeChipFeedbackEnd'
+          : 'PracticeChipFeedbackImmediate'
+      ),
+      ...custom
+    ];
+  }
+
+  const practice = practiceGenerationSettings(settings, model.kind);
+
+  return [
+    count(practiceCountKeys[model.kind], practice.questionCount),
+    t(difficultyChips[practice.difficulty]),
+    ...custom
+  ];
+}
+
+const questionKindLabels = {
+  choice: 'QuestionChoice',
+  open: 'QuestionOpen',
+  fill_blank: 'PracticeFillBlank',
+  ordering: 'PracticeOrdering',
+  matching: 'PracticeMatching',
+  true_false: 'PracticeTrueFalse'
+} as const;
 
 function GenerationStatus({ model }: { model: GenerationModel }) {
   const { t } = useI18n();

@@ -60,7 +60,17 @@ const plurals = {
     section_one: '{count} section',
     section_other: '{count} sections',
     minute_one: 'About {count} min',
-    minute_other: 'About {count} min'
+    minute_other: 'About {count} min',
+    page_one: '{count} page',
+    page_other: '{count} pages',
+    sentence_one: '{count} sentence',
+    sentence_other: '{count} sentences',
+    sequence_one: '{count} sequence',
+    sequence_other: '{count} sequences',
+    matchingSet_one: '{count} matching set',
+    matchingSet_other: '{count} matching sets',
+    statement_one: '{count} statement',
+    statement_other: '{count} statements'
   },
   it: {
     row_one: '{count} riga',
@@ -94,7 +104,17 @@ const plurals = {
     section_one: '{count} sezione',
     section_other: '{count} sezioni',
     minute_one: 'Circa {count} min',
-    minute_other: 'Circa {count} min'
+    minute_other: 'Circa {count} min',
+    page_one: '{count} pagina',
+    page_other: '{count} pagine',
+    sentence_one: '{count} frase',
+    sentence_other: '{count} frasi',
+    sequence_one: '{count} sequenza',
+    sequence_other: '{count} sequenze',
+    matchingSet_one: '{count} serie di abbinamenti',
+    matchingSet_other: '{count} serie di abbinamenti',
+    statement_one: '{count} affermazione',
+    statement_other: '{count} affermazioni'
   }
 } as const;
 

@@ -530,6 +530,17 @@
 .settings-row[data-has-control='false'] {
   grid-template-columns: minmax(0, 1fr);
 }
+.settings-row[data-has-icon] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.settings-row-icon {
+  display: flex;
+  color: var(--muted-foreground);
+}
+.settings-row-icon > svg {
+  width: 1rem;
+  height: 1rem;
+}
 .settings-popup [data-slot='button'] {
   font-size: 0.8125rem;
 }
@@ -626,6 +637,12 @@
   .settings-row-control {
     max-width: 100%;
     justify-self: start;
+  }
+  .settings-row[data-has-icon] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .settings-row[data-has-icon] > .settings-row-control {
+    grid-column: 2;
   }
 }
 

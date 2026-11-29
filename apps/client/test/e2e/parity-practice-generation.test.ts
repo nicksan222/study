@@ -1,8 +1,11 @@
 import { StudyError } from '@study/contracts';
+import type { ProjectId } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
+import { Effect } from 'effect';
 
-import { biology } from './fixtures/biology.ts';
+import { studyPage } from './fixtures/biology.ts';
+import { materialFormats } from './fixtures/material-formats.ts';
 
 const copy = catalogs.english;
 
@@ -20,18 +23,82 @@ const cards = {
   ]
 };
 
+type Rpc = test.browser.Context['rpc'];
+
+const minute = 60;
+
+const lectureName = 'Lecture 7.md';
+
+function note(rpc: Rpc, project: ProjectId, title: string, text: string) {
+  return rpc.runPromise(
+    rpc.client['notes.createUntitledNote']({
+      project,
+      initialMessage: { text, notebookBody: true }
+    }).pipe(Effect.tap((created) => rpc.client['notes.renameNote']({ id: created.id, title })))
+  );
+}
+
 test.browser.stable(
   'Parity practice generate',
-  async ({ page, rpc, study, expect, expectScreenshot }) => {
+  async ({ page, app, rpc, study, expect, expectScreenshot }) => {
     study.notes.connect();
-    const { project } = await biology(rpc);
+    const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+
+    await rpc.ago(120 * minute, () =>
+      note(rpc, project.id, 'Lecture 7: Krebs cycle', 'Acetyl-CoA enters the cycle.')
+    );
+    await rpc.ago(10 * minute, () =>
+      note(rpc, project.id, 'Cellular respiration', 'Glycolysis splits one glucose.')
+    );
+    await rpc.ago(4 * 24 * 60 * minute, () =>
+      studyPage(rpc, project.id, 'Cell division study notes', [
+        'Chromosomes separate into two identical nuclei.'
+      ])
+    );
+    // The board's lecture is a PDF; PDF text conversion needs a model call the AI mock
+    // cannot plan, so the fixture uses a Markdown lecture that extracts locally.
+    await rpc.runPromise(
+      rpc.client['sources.createSource']({
+        projectId: project.id,
+        name: lectureName,
+        bytes: new TextEncoder().encode('# Lecture 7\n\nThe Krebs cycle runs in the matrix.\n')
+      })
+    );
 
     await page.goto(`/practice?project=${project.id}`);
     await page.getByRole('button', { name: copy.PracticeGenerate, exact: true }).first().click();
     const dialog = page.getByRole('dialog', { name: copy.PracticeGenerate });
     const quiz = dialog.getByRole('radio', { name: copy.SidebarQuiz, exact: true });
     const exam = dialog.getByRole('radio', { name: copy.WrittenExam, exact: true });
+    const lecture = dialog.getByRole('switch', { name: lectureName, exact: true });
+    const respiration = dialog.getByRole('switch', { name: 'Cellular respiration', exact: true });
+    const studyNotes = dialog.getByRole('switch', { name: 'Cell division study notes' });
 
+    await expect(dialog.getByText(copy.PracticeMaterialTextExtracted)).toBeVisible();
+    // The slides stay queued for extraction while the workers are stopped, as on the board.
+    await app.workers.stop();
+    const slides = await Bun.file(materialFormats.pptx.path).bytes();
+
+    // Uploaded before the lecture, so it lists second as on the board.
+    await rpc.ago(60 * minute, () =>
+      rpc.runPromise(
+        rpc.client['sources.createSource']({
+          projectId: project.id,
+          name: 'Lecture 8 slides.pptx',
+          bytes: slides
+        })
+      )
+    );
+    await expect(dialog.getByText(copy.PracticeMaterialExtracting)).toBeVisible();
+    await expect(studyNotes).toBeChecked();
+    await studyNotes.click();
+    await respiration.click();
+    await lecture.click();
+    await expect(
+      dialog.getByText(
+        copy.PracticeSourcesSelected.replace('{count}', '2').replace('{limit}', '20')
+      )
+    ).toBeVisible();
     await expect(quiz).toBeChecked();
     await expectScreenshot('Generate', {
       target: 'viewport',
@@ -64,6 +131,7 @@ test.browser.stable(
       target: 'viewport',
       ready: () => expect(quiz).toBeChecked()
     });
+    await app.workers.start();
   }
 );
 

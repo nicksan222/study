@@ -10,15 +10,18 @@ import { Textarea } from './textarea';
 
 type RowCopy = { title: string; description?: string; controlLabel?: string };
 
+type IconRowCopy = RowCopy & { icon?: ReactNode };
+
 /** Row copy supplies the default control name so visible and accessible labels stay in sync. */
 export function ToggleRow({
   title,
   description,
+  icon,
   controlLabel = title,
   ...control
-}: RowCopy & Omit<ComponentProps<typeof SwitchControl>, 'label'>) {
+}: IconRowCopy & Omit<ComponentProps<typeof SwitchControl>, 'label'>) {
   return (
-    <SettingsRow title={title} description={description}>
+    <SettingsRow title={title} description={description} icon={icon}>
       <SwitchControl {...control} label={controlLabel} />
     </SettingsRow>
   );

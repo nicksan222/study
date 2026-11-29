@@ -1,6 +1,7 @@
 import type { ContentInput, NoteId, ProjectId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { ErrorState, Loading, RetryButton, Settings } from '@study/ui';
+import { NoteIcon } from '@study/icons';
+import { ErrorState, Loading, RetryButton, Settings, useNowMinute } from '@study/ui';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -12,22 +13,27 @@ import {
 import { useNativeAction } from '#client/lib/effect/native.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
+import { matchesSourceQuery, useSourceAge } from './source-row-details';
+
 type NoteInput = Extract<ContentInput, { kind: 'note' }>;
 
 export function NoteInputPicker({
   project,
+  query,
   inputs,
   onChange,
   disabled,
   onCapturePending
 }: {
   project: ProjectId;
+  query: string;
   inputs: ContentInput[];
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
   onCapturePending: (pending: boolean) => void;
 }) {
   const { t } = useI18n();
+  const age = useSourceAge(useNowMinute());
   const [captures, setCaptures] = useState<ReadonlyMap<NoteId, NoteInput>>(() => new Map());
   const window = useCursorWindow<NonNullable<Parameters<typeof rpc.notes.list.read>[0]['before']>>(
     String(project)
@@ -56,6 +62,10 @@ export function NoteInputPicker({
 
   useCursorRecovery(window, notes.error);
 
+  const visible = (notes.data?.items ?? []).filter((note) =>
+    matchesSourceQuery(note.title || t('NoteUntitled'), query)
+  );
+
   const change = (noteId: NoteId, checked: boolean, captured?: NoteInput) => {
     if (!checked && captured) {
       onChange((previous) =>
@@ -78,16 +88,20 @@ export function NoteInputPicker({
       )}
       {capture.isError && <ErrorState layout="inline" title={t('QuizInputsError')} />}
       <Settings.Group>
-        {notes.data?.items.map((note) => {
+        {visible.map((note) => {
           const captured = captures.get(note.id);
           const selected =
             !!captured &&
             inputs.some((input) => input.kind === 'note' && input.contextId === captured.contextId);
 
+          const title = note.title || t('NoteUntitled');
+
           return (
             <Settings.ToggleRow
               key={String(note.id)}
-              title={note.title || t('NoteUntitled')}
+              icon={<NoteIcon />}
+              title={title}
+              description={age(note.updatedAt, 'PracticeSourceEdited', 'PracticeSourceEditedNow')}
               checked={selected}
               disabled={disabled || capture.isPending || (!selected && inputs.length >= 20)}
               onCheckedChange={(checked) => change(note.id, checked, captured)}
@@ -95,8 +109,10 @@ export function NoteInputPicker({
           );
         })}
       </Settings.Group>
-      {notes.isSuccess && !notes.data?.items.length && (
-        <Settings.Feedback>{t('PagesNoNotes')}</Settings.Feedback>
+      {notes.isSuccess && !visible.length && (
+        <Settings.Feedback>
+          {t(notes.data?.items.length ? 'PracticeSourcesNoMatch' : 'PagesNoNotes')}
+        </Settings.Feedback>
       )}
       <CursorWindowActions
         {...window}

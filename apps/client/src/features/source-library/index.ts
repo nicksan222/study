@@ -2,6 +2,8 @@ export { CapturedInputLink } from './input-link';
 
 export { SourcePage } from './reader-page';
 
+export { useExtractionJob } from './source-panel.queries';
+
 export {
   UploadedMaterialsPage,
   UploadedMaterialsSidebar,
