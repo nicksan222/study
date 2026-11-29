@@ -282,7 +282,7 @@ export function createAiMock() {
               parts(options).pipe(
                 Effect.map((response) =>
                   Stream.fromArray(
-                    response.flatMap((part) =>
+                    response.flatMap((part): Array<Response.StreamPartEncoded> =>
                       part.type === 'text'
                         ? [
                             Response.makePart('text-start', { id: 'output' }),
