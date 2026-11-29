@@ -132,7 +132,9 @@ export {
   RichNoteContent,
   RichNoteEditor,
   RichNoteEditorSurface,
-  RichNoteSummary
+  RichNoteSummary,
+  revealRichNoteHeading,
+  richNoteHeadings
 } from './components/rich-note.tsx';
 export { SearchField } from './components/search-field.tsx';
 export type { SelectControlProps } from './components/select-control.tsx';

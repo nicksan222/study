@@ -148,7 +148,7 @@ test.unit.stable(
 
 test.unit.stable(
   'uses domain cancellation for transforms and reconciles a lost response without replay',
-  async ({ fireEvent, screen, expect, rpcHandlersTransport, render }) => {
+  async ({ fireEvent, screen, expect, rpcHandlersTransport, render, waitFor }) => {
     const transform = { ...row, kind: 'transform', title: 'Study guide' };
     let cancelled = false;
 
@@ -160,7 +160,9 @@ test.unit.stable(
     });
     mount({ rpcHandlersTransport, render });
     fireEvent.click(await screen.findByRole('button', { name: 'NoteWorkStop Study guide' }));
-    await screen.findByText('NoteWorkEmpty');
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'NoteWorkHeading' })).not.toBeInTheDocument()
+    );
     expect(api.transform).toHaveBeenCalledExactlyOnceWith({ requestId: row.requestId });
     expect(api.cancel).not.toHaveBeenCalled();
   }

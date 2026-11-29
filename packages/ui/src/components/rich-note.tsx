@@ -176,6 +176,27 @@ export function RichNoteSummary({ value, fallback }: { value: string; fallback?:
   return text || fallback;
 }
 
+/** Lists a note's top-level headings in the order the editor renders them. */
+export function richNoteHeadings(value: string) {
+  return (markdown.parse(value).content ?? []).flatMap((block) =>
+    block.type === 'heading'
+      ? [generateText({ type: 'doc', content: [block] }, extensions).trim()].filter(Boolean)
+      : []
+  );
+}
+
+/** Brings the editor heading at an index from {@link richNoteHeadings} into view. */
+export function revealRichNoteHeading(container: HTMLElement | null, index: number) {
+  const heading = container?.querySelectorAll<HTMLElement>(
+    '.ProseMirror > :is(h1, h2, h3, h4, h5, h6)'
+  )[index];
+
+  heading?.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    block: 'start'
+  });
+}
+
 export type RichNoteLabels = Record<
   | 'formatting'
   | 'bold'

@@ -1,5 +1,9 @@
+import { plainBlock } from '@study/contracts';
+import type { NoteId } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
+
+test.browser.use({ aiEnabled: true });
 
 const copy = catalogs.english;
 
@@ -24,9 +28,35 @@ const biology = [
   ['Cellular respiration', respiration]
 ] as const;
 
-async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
+const sections = [
+  [
+    'Glycolysis splits one glucose into two pyruvate in the cytoplasm. It does not need oxygen and nets two ATP and two NADH.',
+    'Glycolysis overview'
+  ],
+  [
+    'Aerobic respiration yields roughly 30–32 ATP per glucose once the electron transport chain is counted.',
+    'ATP yield'
+  ],
+  ['Why does the yield differ between textbooks? Check the shuttle systems.', 'Open question']
+] as const;
+
+const extracted = {
+  extractor: null,
+  extractorVersion: 1,
+  provider: null,
+  durationMs: null,
+  pageCount: null,
+  refiners: [],
+  waitingFor: [],
+  corrected: false,
+  omissions: []
+};
+
+/** Seeds the boards' Biology notes; the last one carries named sections and a linked lecture. */
+async function seedBiology({ rpc, study }: Pick<test.browser.Context, 'rpc' | 'study'>) {
+  study.notes.connectAccount();
   const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
-  let opened = '';
+  let opened: { id: NoteId } | undefined;
 
   for (const [title, text] of biology) {
     const note = await rpc.runPromise(
@@ -37,28 +67,61 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
     );
 
     await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
-    opened = String(note.id);
+    opened = note;
   }
 
-  return `/notes/${opened}?project=${project.id}`;
+  if (!opened) throw new Error('Biology has no notes');
+
+  for (const [text, title] of sections) {
+    const pending = study.notes.capture(text, title);
+
+    await rpc.runPromise(rpc.client['notes.postMessage']({ noteId: opened.id, text }));
+    await pending.naming.called;
+    pending.naming.release();
+  }
+
+  await rpc.runPromise(
+    rpc.client['pages.create']({
+      createKey: crypto.randomUUID(),
+      projectId: project.id,
+      noteId: opened.id,
+      title: 'Lecture 7.pdf',
+      document: {
+        blocks: [
+          plainBlock('paragraph', 'Glycolysis, the Krebs cycle and the electron transport chain.', {
+            type: 'authored'
+          })
+        ],
+        meta: extracted
+      },
+      inputs: [],
+      citations: []
+    })
+  );
+
+  return `/notes/${opened.id}?project=${project.id}`;
 }
 
 test.browser.stable(
   'Parity notes with content',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    await page.goto(await seedBiology({ rpc }));
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    await page.goto(await seedBiology({ rpc, study }));
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
     const table = editor.getByRole('table');
     const card = page.getByRole('complementary', { name: copy.NoteContextPanel });
     const toggle = page.getByRole('button', { name: copy.NoteActions });
+    const generate = card.getByRole('button', { name: copy.PracticeGenerate });
 
     await expect(table).toBeVisible();
     await toggle.click();
-    await expectScreenshot('Main', { target: 'viewport', ready: () => expect(card).toBeVisible() });
+    await expectScreenshot('Main', {
+      target: 'viewport',
+      ready: () => expect(generate).toBeEnabled()
+    });
     await expectScreenshot('Main', {
       target: 'viewport',
       theme: 'light',
-      ready: () => expect(card).toBeVisible()
+      ready: () => expect(generate).toBeEnabled()
     });
     await toggle.click();
     await expect(card).toBeHidden();
@@ -73,7 +136,7 @@ test.browser.stable(
     await toggle.click();
     await expectScreenshot('MainDetailsMobile', {
       target: 'viewport',
-      ready: () => expect(card).toBeVisible()
+      ready: () => expect(generate).toBeEnabled()
     });
     await card.press('Escape');
     await expect(card).toBeHidden();
@@ -115,27 +178,41 @@ test.browser.stable('Parity notes empty', async ({ page, rpc, expect, expectScre
   });
 });
 
-test.browser.stable('Parity notes pages', async ({ page, rpc, expect, expectScreenshot }) => {
-  await page.goto(await seedBiology({ rpc }));
-  await page.getByRole('button', { name: copy.NoteActions }).click();
-  await page.getByRole('button', { name: copy.NoteHistory }).click();
-  const back = page.getByRole('button', { name: copy.NoteBackToEditor });
+test.browser.stable(
+  'Parity notes pages',
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    await page.goto(await seedBiology({ rpc, study }));
+    const toggle = page.getByRole('button', { name: copy.NoteActions });
+    const card = page.getByRole('complementary', { name: copy.NoteContextPanel });
 
-  await expectScreenshot('NotesPages', {
-    target: 'viewport',
-    ready: () => expect(back).toBeVisible()
-  });
-  await expectScreenshot('NotesPages', {
-    target: 'viewport',
-    theme: 'light',
-    ready: () => expect(back).toBeVisible()
-  });
-  await expectScreenshot('NotesPagesTablet', {
-    target: 'viewport',
-    ready: () => expect(back).toBeVisible()
-  });
-  await expectScreenshot('NotesPagesPhone', {
-    target: 'viewport',
-    ready: () => expect(back).toBeVisible()
-  });
-});
+    await toggle.click();
+    await card.getByRole('button', { name: copy.NoteHistory }).click();
+    const back = page.getByRole('button', { name: copy.NoteBackToEditor });
+    const first = page.locator('.chat-message').first();
+
+    await expect(back).toBeVisible();
+    await toggle.click();
+    await expect(card).toBeVisible();
+    await first.getByRole('heading', { name: 'Glycolysis overview' }).hover();
+
+    await expectScreenshot('NotesPages', {
+      target: 'viewport',
+      ready: () => expect(back).toBeVisible()
+    });
+    await expectScreenshot('NotesPages', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(back).toBeVisible()
+    });
+    await toggle.click();
+    await expect(card).toBeHidden();
+    await expectScreenshot('NotesPagesTablet', {
+      target: 'viewport',
+      ready: () => expect(back).toBeVisible()
+    });
+    await expectScreenshot('NotesPagesPhone', {
+      target: 'viewport',
+      ready: () => expect(back).toBeVisible()
+    });
+  }
+);
