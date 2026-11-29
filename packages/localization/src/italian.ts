@@ -933,6 +933,21 @@ export const italian = Object.freeze({
   SubjectWorkspaceContents: 'Torna ai contenuti',
   SubjectWorkspaceActions: 'Azioni della materia',
   SubjectWorkspaceEmpty: 'Ancora nessun contenuto.',
+  SubjectsEmptyTitle: 'Inizia con una materia',
+  SubjectsEmptyBody:
+    'Una materia tiene insieme le note, i materiali e gli esercizi di un corso. Puoi rinominarla o cambiarne l’icona in seguito.',
+  NoSubjectYet: 'Ancora nessuna materia',
+  SidebarNoSubjects: 'Crea una materia per tenere insieme note, materiali ed esercizi.',
+  SubjectKind: 'Materia',
+  SubjectOpenErrorTitle: 'Questa materia non si è aperta',
+  SubjectOpenErrorBody:
+    'Study non è riuscito a leggere “{name}” da questo dispositivo. Le tue note e i tuoi materiali non sono stati toccati.',
+  SubjectOpenErrorUnnamed:
+    'Study non è riuscito a leggere questa materia da questo dispositivo. Le tue note e i tuoi materiali non sono stati toccati.',
+  SubjectNothingChanged: 'Non è stato modificato nulla',
+  SubjectReadFailed: 'Lettura non riuscita · subjects/{id}',
+  SubjectOpening: 'Apertura di “{name}”…',
+  SubjectTryAgain: 'Riprova',
   'collections.name': 'Nome della raccolta',
   'collections.create': 'Crea raccolta',
   'collections.uncertain':

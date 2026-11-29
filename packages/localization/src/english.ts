@@ -912,6 +912,21 @@ export const english = Object.freeze({
   SubjectWorkspaceContents: 'Back to contents',
   SubjectWorkspaceActions: 'Subject actions',
   SubjectWorkspaceEmpty: 'Nothing here yet.',
+  SubjectsEmptyTitle: 'Start with a subject',
+  SubjectsEmptyBody:
+    'A subject keeps the notes, materials and practice for one course together. You can rename it or change its icon later.',
+  NoSubjectYet: 'No subject yet',
+  SidebarNoSubjects: 'Create a subject to keep notes, materials and practice together.',
+  SubjectKind: 'Subject',
+  SubjectOpenErrorTitle: 'This subject didn’t open',
+  SubjectOpenErrorBody:
+    'Study couldn’t read “{name}” from this device. Your notes and materials are not affected.',
+  SubjectOpenErrorUnnamed:
+    'Study couldn’t read this subject from this device. Your notes and materials are not affected.',
+  SubjectNothingChanged: 'Nothing was changed',
+  SubjectReadFailed: 'Read failed · subjects/{id}',
+  SubjectOpening: 'Opening “{name}”…',
+  SubjectTryAgain: 'Try again',
   'collections.name': 'Collection name',
   'collections.create': 'Create collection',
   'collections.uncertain':

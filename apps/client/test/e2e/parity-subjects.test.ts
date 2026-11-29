@@ -94,7 +94,7 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
 
 test.browser.stable('Parity subjects none yet', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/projects');
-  const heading = page.getByRole('heading', { name: copy.Projects });
+  const heading = page.getByRole('heading', { name: copy.SubjectsEmptyTitle });
 
   await expectScreenshot('SubjectsEmpty', {
     target: 'viewport',

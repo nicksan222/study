@@ -1,4 +1,8 @@
-import { defaultWorkspacePreferences } from '@study/contracts';
+import {
+  automaticProjectIcon,
+  defaultWorkspacePreferences,
+  projectIdSchema
+} from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 import type { ReactNode } from 'react';
@@ -6,6 +10,15 @@ import type { ReactNode } from 'react';
 import { sidebarModel } from '#client/test/sidebar-model.ts';
 
 import { SidebarView } from './sidebar.view';
+
+const biology = {
+  id: projectIdSchema.make(1n),
+  name: 'Biology',
+  icon: automaticProjectIcon,
+  examOn: null,
+  createdAt: 1n,
+  updatedAt: 1n
+};
 
 function renderSidebar(
   {
@@ -53,7 +66,12 @@ test.unit.stable(
 
     renderSidebar(
       { rpcTestTransport, renderInRouter },
-      <SidebarView {...sidebarModel()} createNote={createNote} collection={null} />
+      <SidebarView
+        {...sidebarModel()}
+        subjects={[biology]}
+        createNote={createNote}
+        collection={null}
+      />
     );
     expect(await screen.findByText(catalogs.english.DashboardNoNotes)).toBeInTheDocument();
     const create = screen.getByRole('button', { name: catalogs.english.NewNote });
@@ -61,6 +79,20 @@ test.unit.stable(
     expect(create).toBeEnabled();
     await user.click(create);
     expect(createNote).toHaveBeenCalledOnce();
+  }
+);
+
+test.unit.stable(
+  'explains subjects before the first one exists',
+  async ({ expect, screen, rpcTestTransport, renderInRouter }) => {
+    renderSidebar(
+      { rpcTestTransport, renderInRouter },
+      <SidebarView {...sidebarModel()} collection={null} />
+    );
+    expect(await screen.findByText(catalogs.english.SidebarNoSubjects)).toBeInTheDocument();
+    expect(
+      screen.getByRole('combobox', { name: catalogs.english.NoSubjectYet })
+    ).toBeInTheDocument();
   }
 );
 
