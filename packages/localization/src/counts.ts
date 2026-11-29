@@ -34,6 +34,12 @@ export const questionNumber = (l: Locale, n: number) =>
 export const questionProgress = (l: Locale, n: number, t: number) =>
   `${l === 'english' ? 'Question' : 'Domanda'} ${reviewProgress(l, n, t)}`;
 
+export const correctCount = (l: Locale, n: number, t: number) =>
+  `${reviewProgress(l, n, t)} ${l === 'english' ? 'correct' : n === 1 ? 'corretta' : 'corrette'}`;
+
+export const answeredCount = (l: Locale, n: number, t: number) =>
+  `${reviewProgress(l, n, t)} ${l === 'english' ? 'answered' : n === 1 ? 'risposta' : 'risposte'}`;
+
 export const cardsReviewed = (l: Locale, n: number, t: number) =>
   `${reviewProgress(l, n, t)} ${l === 'english' ? 'reviewed' : 'ripassate'}`;
 

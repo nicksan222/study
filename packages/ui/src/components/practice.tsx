@@ -104,6 +104,16 @@ export const Practice = {
   ChoiceOption,
   AnswerComparison,
   ResultVerdict,
+  ResultMark,
+  ResultSummary: semanticPart('div', 'study-practice-result-summary'),
+  ResultTally,
+  ResultCards: semanticPart('ol', 'study-practice-result-cards'),
+  ResultCard: semanticPart('li', 'study-practice-result-card'),
+  ResultCardBody: semanticPart('div', 'study-practice-result-card-body'),
+  ResultCardKicker: semanticPart('p', 'study-practice-result-card-kicker'),
+  ResultCardPrompt: semanticPart('h3', 'study-practice-result-card-prompt'),
+  ResultFacts: semanticPart('dl', 'study-practice-result-facts'),
+  ResultCardNote: semanticPart('p', 'study-practice-result-card-note'),
   ResultNote: semanticPart('div', 'study-practice-result-note'),
   OpenAnswers: semanticPart('div', 'study-practice-open-answers'),
   Preview: semanticPart('section', 'study-practice-preview'),
@@ -170,7 +180,6 @@ export const Practice = {
   Choice: semanticPart('label', 'study-practice-choice'),
   ChoiceLetterText: semanticPart('span', 'study-practice-choice-letter'),
   Results: semanticPart('section', 'study-practice-results'),
-  ResultsHeading: semanticPart('div', 'study-practice-results-heading'),
   ReviewHeading: semanticPart('div', 'study-practice-review-heading'),
   Feedback: semanticPart('div', 'study-practice-feedback'),
   ResultContent: semanticPart('div', 'study-practice-result-content'),
@@ -324,21 +333,42 @@ function AnswerComparison({
   );
 }
 
+type VerdictTone = 'correct' | 'incorrect' | 'partial' | 'pending' | 'unanswered';
+
+const verdictIcons = {
+  correct: CorrectIcon,
+  incorrect: IncorrectIcon,
+  partial: PartiallyCorrectIcon,
+  pending: AwaitingGradeIcon,
+  unanswered: UnansweredIcon
+};
+
+/** Marks one reviewed question with its verdict icon; the label stays available to assistive technology. */
+function ResultMark({ tone, label }: { tone: VerdictTone; label: string }) {
+  const Icon = verdictIcons[tone];
+
+  return (
+    <span className="study-practice-result-mark" data-tone={tone}>
+      <Icon aria-hidden="true" />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/** Shows each question's verdict as one short bar, in question order. */
+function ResultTally({ marks }: { marks: { key: string; tone: VerdictTone }[] }) {
+  return (
+    <span className="study-practice-result-tally" aria-hidden="true">
+      {marks.map(({ key, tone }) => (
+        <span key={key} data-tone={tone} />
+      ))}
+    </span>
+  );
+}
+
 /** Pairs a semantic verdict tone with an icon and caller-supplied localized text. */
-function ResultVerdict({
-  tone,
-  children
-}: {
-  tone: 'correct' | 'incorrect' | 'partial' | 'pending' | 'unanswered';
-  children: ReactNode;
-}) {
-  const Icon = {
-    correct: CorrectIcon,
-    incorrect: IncorrectIcon,
-    partial: PartiallyCorrectIcon,
-    pending: AwaitingGradeIcon,
-    unanswered: UnansweredIcon
-  }[tone];
+function ResultVerdict({ tone, children }: { tone: VerdictTone; children: ReactNode }) {
+  const Icon = verdictIcons[tone];
 
   return (
     <span className="study-practice-result-verdict" data-tone={tone}>

@@ -2277,7 +2277,7 @@ export const italian = Object.freeze({
   PracticeResultsReady: 'Rivedi le tue risposte e scopri cosa ripassare.',
   PracticeGradingPending:
     'Le risposte scritte sono in attesa di valutazione. I risultati si aggiorneranno qui automaticamente.',
-  PracticeTryAgain: 'Torna al quiz',
+  PracticeTryAgain: 'Riprova il quiz',
   PracticeScore: 'punteggio complessivo',
   PracticeUngraded: 'In attesa di valutazione',
   PracticeUnanswered: 'Senza risposta',

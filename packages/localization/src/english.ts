@@ -2220,7 +2220,7 @@ export const english = Object.freeze({
   PracticeResultsReady: 'Look back at your answers and find what to revisit.',
   PracticeGradingPending:
     'Your written answers are waiting for grading. Results update here automatically.',
-  PracticeTryAgain: 'Back to quiz',
+  PracticeTryAgain: 'Try again',
   PracticeScore: 'overall score',
   PracticeUngraded: 'Awaiting feedback',
   PracticeUnanswered: 'Not answered',

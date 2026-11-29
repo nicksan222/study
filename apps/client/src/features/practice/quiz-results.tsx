@@ -22,6 +22,14 @@ export function QuizResults({
       <QuizResultsView
         attempt={attempt}
         presentation={presentation}
+        back={
+          <Button
+            variant="ghost"
+            render={<Link to="/practice" search={{ project: search.project }} />}
+          >
+            {t('BackToPractice')}
+          </Button>
+        }
         retry={
           <Button
             render={
