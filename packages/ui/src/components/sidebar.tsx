@@ -301,7 +301,9 @@ function Main({ className, ...props }: ComponentProps<'main'>) {
  * it with the drawer's own toggle, so the scrim stays out of the accessibility tree. Pressing
  * it keeps focus in the drawer, so closing returns focus to the sidebar toggle.
  */
-function Scrim({ onDismiss }: { onDismiss: () => void }) {
+function Scrim({ open, onDismiss }: { open: boolean; onDismiss: () => void }) {
+  if (!open) return null;
+
   return (
     <div
       aria-hidden="true"

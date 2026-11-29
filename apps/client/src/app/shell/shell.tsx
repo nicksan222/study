@@ -260,7 +260,7 @@ function useNavigation(
 
   useSearchShortcut(phone || notebook, navigation.open, navigation.toggle);
 
-  return { ...navigation, phone, library };
+  return { ...navigation, phone, library, scrim: phone && navigation.open && !library };
 }
 
 /** Selects the note layout from route metadata and composes the shared application shell. */
@@ -348,9 +348,7 @@ function ShellContent() {
             onToggle={navigation.toggle}
             toggleRef={drawerToggle}
           />
-          {navigation.phone && navigation.open && !navigation.library && (
-            <SidebarUI.Scrim onDismiss={navigation.toggle} />
-          )}
+          <SidebarUI.Scrim open={navigation.scrim} onDismiss={navigation.toggle} />
           <SidebarUI.Main data-section={section} inert={navigation.phone && navigation.open}>
             <ShellHeader
               header={header}

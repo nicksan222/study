@@ -131,6 +131,23 @@ const viewports = {
   'practice-details': defaultViewport
 } satisfies Record<keyof typeof popupClasses, unknown>;
 
+/** The corner close button; phone sheets pull it toward the edge, or beside a grab handle's title. */
+function DialogCornerClose({ label, sheet }: { label: string; sheet: boolean }) {
+  return (
+    <DialogPrimitive.Close
+      aria-label={label}
+      className={cn(
+        'absolute end-3 top-4',
+        sheet && 'max-sm:end-1 max-sm:top-2',
+        'max-sm:group-has-[[data-slot=dialog-grab-handle]]/dialog:end-4 max-sm:group-has-[[data-slot=dialog-grab-handle]]/dialog:top-[1.375rem]'
+      )}
+      render={<Button size="icon-sm" variant="ghost" />}
+    >
+      <CloseIcon />
+    </DialogPrimitive.Close>
+  );
+}
+
 /** Composes the portal surface with the chosen size, backdrop and dismissal control. */
 function DialogPopup({
   className,
@@ -197,19 +214,7 @@ function DialogPopup({
           {...props}
         >
           {children}
-          {showCloseButton && (
-            <DialogPrimitive.Close
-              aria-label={closeLabel}
-              className={cn(
-                'absolute end-3 top-4',
-                bottomStickOnMobile && 'max-sm:end-1 max-sm:top-2',
-                'max-sm:group-has-[[data-slot=dialog-grab-handle]]/dialog:end-4 max-sm:group-has-[[data-slot=dialog-grab-handle]]/dialog:top-[1.375rem]'
-              )}
-              render={<Button size="icon-sm" variant="ghost" />}
-            >
-              <CloseIcon />
-            </DialogPrimitive.Close>
-          )}
+          {showCloseButton && <DialogCornerClose label={closeLabel} sheet={bottomStickOnMobile} />}
         </DialogPrimitive.Popup>
       </DialogViewport>
     </DialogPortal>
