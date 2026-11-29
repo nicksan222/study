@@ -3,7 +3,7 @@
 import { createLocalization } from '@study/localization';
 import { test } from '@study/testing';
 
-import { createdPage, toolDetail, toolResult } from './tool-details.ts';
+import { createdPage, toolContext, toolDetail, toolResult } from './tool-details.ts';
 
 const json = (value: unknown) => ({ text: JSON.stringify(value), truncated: false });
 
@@ -46,6 +46,28 @@ test.unit.stable('only completed changes say they were saved', ({ expect }) => {
   expect(toolResult(update, undefined, italian)).toBe('salvato');
   expect(toolResult({ ...update, status: 'failed' }, 'x', english)).toBe('x');
   expect(toolResult(settings, 'review', english)).toBe('review');
+});
+
+test.unit.stable('completed reads and changes become chat context', ({ expect }) => {
+  const read = {
+    toolName: 'read_page',
+    status: 'completed',
+    output: json({ id: '4', title: 'Lecture 7.pdf' })
+  } as const;
+
+  expect(toolContext(read)).toEqual({
+    kind: 'page',
+    key: 'page:4',
+    id: '4',
+    title: 'Lecture 7.pdf'
+  });
+  expect(toolContext(update)).toEqual({
+    kind: 'settings',
+    key: 'settings:review',
+    label: 'AssistantContextReviewSettings'
+  });
+  expect(toolContext({ ...update, status: 'failed' })).toBeUndefined();
+  expect(toolContext(settings)).toBeUndefined();
 });
 
 test.unit.stable('a completed page creation names the page it made', ({ expect }) => {

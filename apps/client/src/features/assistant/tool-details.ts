@@ -78,6 +78,51 @@ export function createdPage(tool: Tool) {
   return { id: String(id), title: name, projectId: projectId && String(projectId) };
 }
 
+const settingsContext = {
+  general: 'AssistantContextGeneralSettings',
+  appearance: 'AssistantContextAppearanceSettings',
+  model: 'AssistantContextModelSettings',
+  workspace: 'AssistantContextWorkspaceSettings',
+  quiz: 'AssistantContextQuizSettings',
+  review: 'AssistantContextReviewSettings',
+  material: 'AssistantContextMaterialSettings',
+  concurrency: 'AssistantContextConcurrencySettings'
+} as const;
+
+/** Something a completed call drew on or changed, listed as context of the chat. */
+export type ContextItem =
+  | { readonly kind: 'page'; readonly key: string; readonly id: string; readonly title: string }
+  | {
+      readonly kind: 'settings';
+      readonly key: string;
+      readonly label: (typeof settingsContext)[keyof typeof settingsContext];
+    };
+
+/** A page the call read, or the settings section it changed. */
+export function toolContext(tool: Tool): ContextItem | undefined {
+  if (tool.status !== 'completed') return undefined;
+
+  if (tool.toolName === 'read_page') {
+    const output = record(tool.output?.text);
+    const id = output?.id;
+    const name = title(output);
+
+    return (typeof id === 'string' || typeof id === 'number') && name
+      ? { kind: 'page', key: `page:${id}`, id: String(id), title: name }
+      : undefined;
+  }
+
+  const section = /^update_(\w+)_settings$/.exec(tool.toolName)?.[1];
+
+  return section && section in settingsContext
+    ? {
+        kind: 'settings',
+        key: `settings:${section}`,
+        label: settingsContext[section as keyof typeof settingsContext]
+      }
+    : undefined;
+}
+
 /** `read_settings` returns every section; `update_review_settings` changes `review`. */
 function previousSettings(toolName: string, earlier: readonly Tool[]) {
   const section = toolName.slice('update_'.length, -'_settings'.length);
