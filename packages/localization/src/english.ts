@@ -14,6 +14,9 @@ export const english = Object.freeze({
   VoiceRecoveryOptions: 'Dictation recovery options',
   VoiceTranscriptionFailedTitle: 'Transcription failed',
   VoiceTranscriptionFailed: 'Transcription failed. Retry or cancel to discard the recording.',
+  VoiceTranscriptionFailedHelp:
+    'The recording is kept on this device. Retry or cancel to discard it.',
+  VoiceRecordingPending: 'Recording · {duration} · not yet in your note',
   VoiceTranscriptionModelMissing:
     'The speech model was unavailable. Install it to retry this recording.',
   VoiceRecoveredTitle: 'Your dictation is safe',

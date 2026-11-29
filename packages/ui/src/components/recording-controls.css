@@ -39,6 +39,23 @@
   background: var(--destructive);
 }
 
+.voice-capture-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--accent);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.voice-capture-summary > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
 .voice-capture-finish {
   border-radius: 999px;
   --control-radius: 999px;

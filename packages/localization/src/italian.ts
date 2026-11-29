@@ -16,6 +16,9 @@ export const italian = Object.freeze({
   VoiceTranscriptionFailedTitle: 'Trascrizione non riuscita',
   VoiceTranscriptionFailed:
     'Trascrizione non riuscita. Riprova oppure annulla per scartare la registrazione.',
+  VoiceTranscriptionFailedHelp:
+    'La registrazione resta su questo dispositivo. Riprova o annulla per eliminarla.',
+  VoiceRecordingPending: 'Registrazione · {duration} · non ancora nella nota',
   VoiceTranscriptionModelMissing:
     'Il modello vocale non era disponibile. Installalo per riprovare a trascrivere questa registrazione.',
   VoiceRecoveredTitle: 'Il dettato è al sicuro',
