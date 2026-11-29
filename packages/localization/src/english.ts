@@ -63,18 +63,9 @@ export const english = Object.freeze({
     'Click the microphone to start. Text appears as you speak. Use the checkmark to finish or Escape to cancel.',
 
   AnalyticsTitle: 'Analytics',
-  AnalyticsLogsTitle: 'Diagnostic logs',
   AnalyticsDescription:
     'Recent diagnostic events from this device. A snapshot may contain file paths, so check it before sharing.',
   AnalyticsDesktopTitle: 'Available in the desktop app',
-  AnalyticsSnapshotTitle: 'About diagnostic snapshots',
-  AnalyticsWindowTitle: 'Recent events',
-  AnalyticsWindow: 'The newest 1 MiB or 10,000 lines, whichever limit is reached first.',
-  AnalyticsScopeTitle: 'Desktop events only',
-  AnalyticsScope: 'Snapshots contain desktop app diagnostics. Server logs are not included.',
-  AnalyticsPrivacyTitle: 'Review before sharing',
-  AnalyticsPrivacy:
-    'Logs may contain sensitive file paths. Check the snapshot before sending it to someone.',
   AnalyticsDesktop: 'Open Study on your desktop to view diagnostic logs.',
   AnalyticsSearch: 'Search logs',
   AnalyticsLevel: 'Severity',
