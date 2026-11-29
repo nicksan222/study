@@ -887,7 +887,7 @@
   grid-row: 1;
   width: min(70rem, 100%);
   max-width: 70rem;
-  height: min(43rem, 100%);
+  height: min(46.5rem, 100%);
   max-height: 100%;
   padding: 0;
   border-radius: 1rem;
@@ -943,7 +943,7 @@
   color: var(--muted-foreground);
 }
 .study-generation-group-label:not(:first-child) {
-  margin-top: 0.75rem;
+  margin-top: 1.5rem;
 }
 .study-generation-brief .settings-choice {
   display: flex;
@@ -953,6 +953,8 @@
   gap: 0.75rem;
   min-height: 4rem;
   padding: 0.75rem;
+  /* Every tile keeps room for the selected check, so descriptions wrap the same way. */
+  padding-inline-end: 2.5rem;
   border-color: var(--border);
   border-radius: 0.75rem;
   background: transparent;
@@ -1018,6 +1020,7 @@
   color: var(--primary);
 }
 .study-generation-brief .settings-selected {
+  padding-inline-end: 0.75rem;
   background: var(--accent);
   outline: none;
   border-color: color-mix(in srgb, var(--ring) 70%, var(--border));
@@ -1031,7 +1034,6 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 0.75rem;
 }
 .study-generation-sources-heading > h3 {
   margin: 0;
@@ -1105,15 +1107,15 @@
 .study-generation-settings {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
-  padding: 0.875rem 1rem;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding: 1.125rem 1rem 1rem;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
   background: var(--card);
 }
 .study-generation-brief .settings-section + .study-generation-settings {
-  margin-top: 0.5rem;
+  margin-top: 1.25rem;
 }
 .study-generation-settings-header {
   display: flex;
@@ -1183,7 +1185,7 @@
   height: 2rem;
 }
 .study-generation-pages .settings-section + .settings-section {
-  margin-top: 0.875rem;
+  margin-top: 0.25rem;
 }
 .study-generation-pages .settings-section-header {
   min-height: 0;
@@ -1201,7 +1203,7 @@
 }
 .study-generation-pages .settings-row {
   gap: 0.75rem;
-  padding: 0.625rem 0.875rem;
+  padding: 0.75rem 0.875rem;
 }
 .study-generation-pages .settings-row h4 {
   line-height: 1.25rem;

@@ -76,18 +76,15 @@ test.browser.stable(
 
     await expect(dialog.getByText(copy.PracticeMaterialTextExtracted)).toBeVisible();
     // The slides stay queued for extraction while the workers are stopped, as on the board.
+    // Materials list newest first, so the queued slides sit above the extracted lecture;
+    // the board lists them the other way round.
     await app.workers.stop();
-    const slides = await Bun.file(materialFormats.pptx.path).bytes();
-
-    // Uploaded before the lecture, so it lists second as on the board.
-    await rpc.ago(60 * minute, () =>
-      rpc.runPromise(
-        rpc.client['sources.createSource']({
-          projectId: project.id,
-          name: 'Lecture 8 slides.pptx',
-          bytes: slides
-        })
-      )
+    await rpc.runPromise(
+      rpc.client['sources.createSource']({
+        projectId: project.id,
+        name: 'Lecture 8 slides.pptx',
+        bytes: await Bun.file(materialFormats.pptx.path).bytes()
+      })
     );
     await expect(dialog.getByText(copy.PracticeMaterialExtracting)).toBeVisible();
     await expect(studyNotes).toBeChecked();
