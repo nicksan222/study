@@ -2,13 +2,7 @@ import { defaultQuizSettings, gradeInputSchema, gradeOutputSchema } from '@study
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
-import {
-  biology,
-  biologyLibrary,
-  glycolysisQuiz,
-  traceQuestion,
-  yieldQuestion
-} from './fixtures/biology.ts';
+import { biology, biologyLibrary, traceQuestion, yieldQuestion } from './fixtures/biology.ts';
 
 const copy = catalogs.english;
 
@@ -26,8 +20,7 @@ async function quizSession(
   { page, rpc, study, ai, expect }: Context,
   at: Record<Stage, () => Promise<void>>
 ) {
-  study.notes.connect();
-  const { project, inputs } = await biology(rpc);
+  const { project, quiz: material } = await biologyLibrary(rpc, study.notes, { second: 'yield' });
 
   await rpc.runPromise(
     rpc.client['settings.saveQuizSettings']({
@@ -36,7 +29,6 @@ async function quizSession(
       shuffleChoices: false
     })
   );
-  const material = await glycolysisQuiz(rpc, project.id, inputs, 'yield');
   const submit = page.getByRole('button', { name: copy.SubmitAnswer, exact: true });
   const next = page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true });
 
