@@ -1281,7 +1281,25 @@
   background: color-mix(in srgb, var(--success) 12%, var(--card));
 }
 .study-practice-choice[data-tone='incorrect'] {
+  border-color: color-mix(in srgb, var(--destructive) 35%, var(--border));
   background: color-mix(in oklab, var(--destructive) 11%, var(--card));
+}
+/* Checked answers name their verdict beside the mark at every width. */
+.study-practice-choice-status {
+  flex: none;
+  padding-right: 1.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+.study-practice-choice:has(> .study-practice-choice-status) > span:nth-of-type(2) {
+  padding-right: 0;
+}
+.study-practice-choice[data-tone='correct'] > .study-practice-choice-status {
+  color: var(--success-foreground);
+}
+.study-practice-choice[data-tone='incorrect'] > .study-practice-choice-status {
+  color: var(--destructive-foreground);
 }
 .study-practice-choice[data-tone='correct'] > svg {
   color: var(--success);

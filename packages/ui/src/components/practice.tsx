@@ -179,6 +179,7 @@ export const Practice = {
   ShortAnswer: semanticPart('div', 'study-practice-short-answer'),
   Choice: semanticPart('label', 'study-practice-choice'),
   ChoiceLetterText: semanticPart('span', 'study-practice-choice-letter'),
+  ChoiceStatus: semanticPart('span', 'study-practice-choice-status'),
   Results: semanticPart('section', 'study-practice-results'),
   ReviewHeading: semanticPart('div', 'study-practice-review-heading'),
   Feedback: semanticPart('div', 'study-practice-feedback'),
@@ -233,7 +234,7 @@ function ChoiceOption({
       <span>{text}</span>
       {status &&
         (tone ? (
-          <span className="sr-only">{status}</span>
+          <Practice.ChoiceStatus>{status}</Practice.ChoiceStatus>
         ) : (
           <Practice.MutedText>{status}</Practice.MutedText>
         ))}
