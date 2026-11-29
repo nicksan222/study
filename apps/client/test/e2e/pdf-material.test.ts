@@ -37,9 +37,7 @@ test.browser.stable(
     const zoomOut = panel.getByRole('button', { name: copy.PdfZoomOut });
     const fit = panel.getByRole('button', { name: copy.PdfFitWidth });
 
-    await panel
-      .getByRole('button', { name: copy.UploadedMaterialsOriginal, exact: true })
-      .press('Enter');
+    // A PDF material opens on its original.
     await expectScreenshot('pdf-page-one', {
       target: 'viewport',
       ready: async () => {
@@ -115,9 +113,6 @@ test.browser.stable(
     await page.setViewportSize({ width: 1024, height: 860 });
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'it');
-    await panel
-      .getByRole('button', { name: catalogs.italian.UploadedMaterialsOriginal, exact: true })
-      .click();
     const italianViewer = panel.getByRole('region', { name: catalogs.italian.PdfDocument });
 
     await expect(italianViewer.locator('canvas')).toBeInViewport();
@@ -143,8 +138,6 @@ test.browser.stable(
     const item = page
       .getByRole('navigation', { name: copy.UploadedMaterials })
       .getByRole('link', { name: filename, exact: true });
-
-    await panel.getByRole('button', { name: copy.UploadedMaterialsOriginal, exact: true }).click();
 
     await expectScreenshot('pdf-open-error', {
       target: 'viewport',

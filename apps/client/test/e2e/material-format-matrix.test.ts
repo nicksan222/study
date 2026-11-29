@@ -49,23 +49,6 @@ function materialViews(reader: ReturnType<test.browser.Context['page']['locator'
   };
 }
 
-const preferredView = {
-  docx: copy.UploadedMaterialsText,
-  pptx: copy.UploadedMaterialsText,
-  xlsx: copy.UploadedMaterialsText,
-  pdf: copy.UploadedMaterialsOriginal,
-  md: copy.MaterialPreview,
-  txt: copy.UploadedMaterialsText,
-  png: copy.UploadedMaterialsOriginal,
-  json: copy.UploadedMaterialsText,
-  csv: copy.MaterialPreview,
-  zip: undefined,
-  bin: undefined,
-  mp3: copy.UploadedMaterialsOriginal,
-  wav: copy.UploadedMaterialsOriginal,
-  mp4: copy.UploadedMaterialsOriginal
-} satisfies Record<Format, string | undefined>;
-
 test.browser.stable(
   'Switch among fourteen material formats in one subject',
   async ({ page, rpc, expect, expectScreenshot }) => {
@@ -84,7 +67,8 @@ test.browser.stable(
         })
       ])
     );
-    const pressed = reader.locator('button[aria-pressed="true"]');
+    // Materials open on their one view; the reader offers no alternate view to leave behind.
+    const toggles = reader.locator('button[aria-pressed]');
 
     await page.goto(`/projects/${subject.id}/uploads`);
     const picker = page.locator('input[type="file"]');
@@ -115,14 +99,13 @@ test.browser.stable(
 
     async function verify(format: Format) {
       const { name } = materialFormats[format];
-      const preferred = preferredView[format];
 
       await Promise.all([
         expect(selection).toContainText([name]),
         expect(page).toHaveURL(new URL(hrefs.get(format)!, page.url()).href),
-        expect(reader.getByRole('heading', { name, exact: true })).toBeVisible(),
+        expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible(),
         expect(views[format]).toBeVisible(),
-        preferred ? expect(pressed).toHaveText(preferred) : expect(pressed).toHaveCount(0)
+        expect(toggles).toHaveCount(0)
       ]);
       await expect(selection).toHaveCount(1);
     }
@@ -143,14 +126,6 @@ test.browser.stable(
         visited.add(format);
         await link.click();
         await verify(format);
-
-        // Leave alternate reader state behind to exercise default view selection on return.
-        if (preferredView[format]) {
-          await reader
-            .getByRole('button', { name: copy.UploadedMaterialsDetails, exact: true })
-            .click();
-          await expect(pressed).toHaveText(copy.UploadedMaterialsDetails);
-        }
       }
     }
 

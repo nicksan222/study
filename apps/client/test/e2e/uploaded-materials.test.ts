@@ -74,8 +74,10 @@ test.browser.stable(
 
     await expect(standalone).toHaveAttribute('aria-current', 'page');
     await expect(search).toHaveValue('STANDALONE');
-    await page.getByRole('button', { name: copy.UploadedMaterialsDetails }).click();
-    await expect(page.getByRole('heading', { name: copy.MaterialFileInformation })).toBeVisible();
+    // Wide layouts keep the material's details beside the reader.
+    await expect(
+      page.getByRole('region', { name: copy.UploadedMaterialsDetails, exact: true })
+    ).toBeVisible();
 
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Field observations' })).toBeVisible();
@@ -225,10 +227,8 @@ test.browser.stable(
     await page.goto(`/projects/${subject.id}/sources/${file.id}?fromUploads=1`);
     const reader = page.locator('[data-materials-reader]');
 
-    await expect(reader.getByRole('button', { name: copy.MaterialPreview })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
+    // Markdown opens on its rendered original; the reader has no view toggles.
+    await expect(reader.locator('button[aria-pressed]')).toHaveCount(0);
     await expect(reader.getByRole('heading', { name: 'Field notebook', level: 1 })).toBeVisible();
     await expect(reader.getByRole('table').getByRole('cell', { name: 'Mitosis' })).toBeVisible();
     await expect(reader.getByText('Inspect the slide', { exact: true })).toBeVisible();
@@ -252,11 +252,17 @@ test.browser.stable(
     await expect(reader.getByRole('link', { name: 'Unsafe destination' })).toHaveCount(0);
     await expect(reader.getByText('Remote sample')).toBeVisible();
     await expect(reader.getByRole('img')).toHaveCount(0);
-    const extracted = reader.getByRole('button', { name: copy.UploadedMaterialsText });
+    const extracted = page.getByRole('dialog', { name: copy.UploadedMaterialsText, exact: true });
 
-    await extracted.press('Enter');
-    await expect(extracted).toHaveAttribute('aria-pressed', 'true');
-    await reader.getByRole('button', { name: copy.MaterialPreview }).press('Enter');
+    await reader
+      .getByRole('button', { name: copy.MaterialExtractedTextOpen, exact: true })
+      .press('Enter');
+    await expect(extracted.getByRole('heading', { name: 'Field notebook' })).toBeVisible();
+    await expect(extracted.getByText('Inspect the slide')).toBeVisible();
+    await extracted
+      .getByRole('button', { name: copy.MaterialExtractedTextDone, exact: true })
+      .press('Enter');
+    await expect(extracted).toBeHidden();
 
     const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
 
@@ -364,10 +370,24 @@ test.browser.stable(
       await expect(
         page.getByRole('button', { name: copy.MaterialPreview, exact: true })
       ).toHaveCount(0);
-      await expect(original).toBeInViewport();
+      await expect(metaphase).toBeVisible();
     };
     const expectOriginalDownload = async () => {
       const readerUrl = page.url();
+      const details = page.getByRole('dialog', {
+        name: copy.UploadedMaterialsDetails,
+        exact: true
+      });
+
+      // Narrow layouts keep the original's download in the material's details sheet.
+      if (page.viewportSize()!.width < 1152) {
+        await page
+          .getByRole('button', { name: copy.UploadedMaterialsDetails, exact: true })
+          .press('Enter');
+        await expect(details).toBeVisible();
+      }
+
+      await expect(original).toBeInViewport();
       const pending = page.waitForEvent('download');
 
       await original.press('Enter');
@@ -376,6 +396,8 @@ test.browser.stable(
       expect(saved.suggestedFilename()).toBe('lecture.pptx');
       expect(await Bun.file(await saved.path()).bytes()).toEqual(deck);
       await expect(page).toHaveURL(readerUrl);
+      await page.keyboard.press('Escape');
+      await expect(details).toBeHidden();
       await expect(metaphase).toBeVisible();
       await expect(anaphase).toBeVisible();
     };
@@ -439,9 +461,10 @@ test.browser.stable(
     const materials = page.getByRole('navigation', { name: copy.UploadedMaterials });
 
     await materials.getByRole('link', { name: /reading\.docx/ }).click();
+    // A Word document has no rendered original, so the reader shows its extracted text alone.
     await expect(
-      page.getByRole('button', { name: copy.UploadedMaterialsText, exact: true })
-    ).toHaveAttribute('aria-pressed', 'true');
+      page.locator('[data-materials-reader]').locator('button[aria-pressed]')
+    ).toHaveCount(0);
     await expect(
       page.getByRole('heading', { name: 'Domanda di laboratorio', exact: true, level: 2 })
     ).toBeVisible();
