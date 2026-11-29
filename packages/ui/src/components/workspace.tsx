@@ -1,4 +1,4 @@
-import { CloseIcon, DescriptionIcon, OpenIcon } from '@study/icons';
+import { CloseIcon, DockBesideIcon, OpenIcon } from '@study/icons';
 import {
   createContext,
   useContext,
@@ -78,7 +78,7 @@ function Toggle({
       ref={context.trigger}
       size="icon-sm"
       variant={expanded ? 'secondary' : 'ghost-muted'}
-      className="ui-workspace-context-toggle"
+      className="ui-workspace-context-toggle study-topbar-details"
       aria-label={label}
       title={label}
       aria-expanded={expanded}
@@ -91,7 +91,7 @@ function Toggle({
         setOpen(false);
       }}
     >
-      <DescriptionIcon aria-hidden="true" />
+      <DockBesideIcon aria-hidden="true" />
     </Button>
   );
 }

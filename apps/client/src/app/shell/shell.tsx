@@ -89,10 +89,26 @@ function usePhoneNavigation(route: string, library: boolean) {
   };
 }
 
+/**
+ * Moves focus to the visible sidebar toggle when the drawer hides or reveals the focused
+ * control. Nothing moves when the person had not focused anything yet, such as when a wide
+ * window narrows: script focus from a fresh page would draw a stray focus ring.
+ */
 function useDrawerFocus(narrow: boolean, visible: boolean) {
   const drawerToggle = useRef<HTMLButtonElement>(null);
   const revealToggle = useRef<HTMLButtonElement>(null);
   const previous = useRef({ narrow, visible });
+  const lastFocused = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      lastFocused.current = event.target instanceof Element ? event.target : null;
+    };
+
+    document.addEventListener('focusin', remember);
+
+    return () => document.removeEventListener('focusin', remember);
+  }, []);
 
   useLayoutEffect(() => {
     const before = previous.current;
@@ -102,9 +118,13 @@ function useDrawerFocus(narrow: boolean, visible: boolean) {
     if (!(narrow || before.narrow) || before.visible === visible) return;
 
     const active = document.activeElement;
+    const lost = lastFocused.current;
+    const displaced =
+      active === document.body
+        ? lost !== null && (!lost.isConnected || lost.closest('[hidden], [inert]') !== null)
+        : active?.closest('[hidden], [inert]');
 
-    if (active === document.body || active?.closest('[hidden], [inert]'))
-      (visible ? drawerToggle : revealToggle).current?.focus({ preventScroll: true });
+    if (displaced) (visible ? drawerToggle : revealToggle).current?.focus({ preventScroll: true });
   }, [narrow, visible]);
 
   return { drawerToggle, revealToggle };
@@ -149,9 +169,12 @@ function ShellHeader({
 
   if (!notes)
     return (
-      <ShellTopbar parent={parentTitle ?? t('AppName')} identity={identity} title={title}>
-        {toggle}
-      </ShellTopbar>
+      <ShellTopbar
+        parent={parentTitle ?? t('AppName')}
+        identity={identity}
+        title={title}
+        toggle={toggle}
+      />
     );
 
   return (
@@ -162,24 +185,28 @@ function ShellHeader({
   );
 }
 
-/** The visible top bar, with the slot where the open page places its own commands. */
+/** The visible top bar: the sidebar toggle leads, and the open page places its commands at the end. */
 function ShellTopbar({
   parent,
   identity,
   title,
-  children
+  toggle
 }: {
   parent: string;
   identity?: { icon: ReactNode; kind: string };
   title: string;
-  children: ReactNode;
+  toggle: ReactNode;
 }) {
   const actionsRef = useTopbarActionsSlot();
 
   return (
-    <SidebarUI.Topbar parent={parent} {...identity} title={title} actionsRef={actionsRef}>
-      {children}
-    </SidebarUI.Topbar>
+    <SidebarUI.Topbar
+      parent={parent}
+      {...identity}
+      title={title}
+      toggle={toggle}
+      actionsRef={actionsRef}
+    />
   );
 }
 
@@ -233,7 +260,7 @@ function useNavigation(
 
   useSearchShortcut(phone || notebook, navigation.open, navigation.toggle);
 
-  return { ...navigation, phone, library };
+  return { ...navigation, phone, library, scrim: phone && navigation.open && !library };
 }
 
 /** Selects the note layout from route metadata and composes the shared application shell. */
@@ -321,6 +348,7 @@ function ShellContent() {
             onToggle={navigation.toggle}
             toggleRef={drawerToggle}
           />
+          <SidebarUI.Scrim open={navigation.scrim} onDismiss={navigation.toggle} />
           <SidebarUI.Main data-section={section} inert={navigation.phone && navigation.open}>
             <ShellHeader
               header={header}

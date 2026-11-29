@@ -419,7 +419,7 @@ function DictationSetup({ model }: { model: Model }) {
 
   return (
     <Dialog open={model.setup} onOpenChange={model.setSetup}>
-      <DialogPopup closeLabel={t('Close')}>
+      <DialogPopup size="lg" closeLabel={t('Close')}>
         <DialogHeading title={t('VoiceSetupTitle')} description={t('VoiceSetupHelp')} />
         <VoiceModelSetup
           close={
