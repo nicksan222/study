@@ -43,6 +43,13 @@ export function hostCapabilities() {
   return { updates: native, diagnostics: native };
 }
 
+const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** The desktop host runs its private server; a browser reaches it on this device only over loopback. */
+export function serverOnThisDevice(origin = window.location.origin): boolean {
+  return isTauri() || loopbackHosts.has(new URL(origin).hostname);
+}
+
 export async function rpcBaseUrl(): Promise<string> {
   if (isTauri()) {
     const connection = await invoke<{ baseUrl: string }>('server_connection');

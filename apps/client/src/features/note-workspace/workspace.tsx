@@ -143,6 +143,7 @@ function NoteBody({ id }: { id: NoteId }) {
           {editable && state.data && (
             <NoteWorkbench
               id={id}
+              projectId={project}
               title={state.data.title}
               onDelete={() => setDeleteDialogOpen(true)}
             />

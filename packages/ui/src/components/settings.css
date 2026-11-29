@@ -903,6 +903,32 @@
   min-width: 0;
   flex: 1;
 }
+.settings-facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.settings-facts > div {
+  display: flex;
+  gap: 1rem;
+  padding: 0.625rem 0.875rem;
+}
+.settings-facts > div + div {
+  border-top: 1px solid var(--border);
+}
+.settings-facts dt {
+  flex: 0 0 9.375rem;
+  color: var(--contrast-muted-foreground);
+}
+.settings-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .settings-feedback {
   color: var(--contrast-muted-foreground);
   font-size: 0.8125rem;

@@ -94,3 +94,48 @@ test.server.stable(
     }
   }
 );
+
+test.server.stable(
+  'native System RPC finds a word that occurs only in a notebook body',
+  async ({ resources: location, expect }) => {
+    const app = await location.openApp({ path: location.path });
+    const server = await serve(app);
+
+    try {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const client = yield* makeStudyClient(StudyRpc, { baseUrl: server.url });
+            const search = (query: string, project: typeof created.id) =>
+              client['system.search']({ query, limit: 10, project, kinds: ['note', 'message'] });
+            const created = yield* client['projects.createProject']({ name: 'Biology' });
+            const note = yield* client['notes.createUntitledNote']({
+              project: created.id,
+              initialMessage: { text: 'Glycolysis happens in the cytoplasm.', notebookBody: true }
+            });
+
+            yield* client['notes.renameNote']({ id: note.id, title: 'Cellular respiration' });
+            expect(
+              (yield* search('cytoplasm', created.id)).hits.map((hit) => hit.target)
+            ).toStrictEqual([{ type: 'note', noteId: note.id }]);
+            const body = yield* client['notes.body']({ noteId: note.id });
+
+            yield* client['notes.saveBody']({
+              noteId: note.id,
+              text: 'Pyruvate enters the mitochondria.',
+              expectedVersionId: body.versionId
+            });
+            expect(
+              (yield* search('mitochondria', created.id)).hits.map((hit) => hit.target)
+            ).toStrictEqual([{ type: 'note', noteId: note.id }]);
+            expect((yield* search('cytoplasm', created.id)).hits).toStrictEqual([]);
+          })
+        )
+      );
+    } finally {
+      await server.close();
+      await app.close();
+      await location.close();
+    }
+  }
+);

@@ -2,7 +2,7 @@ import { test } from '@study/testing';
 
 import type * as Controls from './model-controls';
 
-let VoiceModelControls: typeof Controls.VoiceModelControls;
+let VoiceModelSetup: typeof Controls.VoiceModelSetup;
 
 let VoiceLanguageRow: typeof Controls.VoiceLanguageRow;
 
@@ -79,7 +79,7 @@ test.unit.beforeEach(async ({ mock }) => {
       }
     }
   }));
-  ({ VoiceModelControls, VoiceLanguageRow } = await import('./model-controls'));
+  ({ VoiceModelSetup, VoiceLanguageRow } = await import('./model-controls'));
 });
 
 test.unit.stable(
@@ -87,12 +87,15 @@ test.unit.stable(
   ({ render, screen, expect }) => {
     render(
       <>
-        <VoiceModelControls />
+        <VoiceModelSetup close={null} start={null} />
         <VoiceLanguageRow />
       </>
     );
-    expect(screen.getByText('Recognition model: Active recognizer')).toBeInTheDocument();
-    expect(screen.queryByText('Recognition model: Other recognizer')).not.toBeInTheDocument();
+    expect(screen.getByText('Recognition model').nextElementSibling).toHaveTextContent(
+      'Active recognizer'
+    );
+    expect(screen.queryByText('Other recognizer')).not.toBeInTheDocument();
+    expect(screen.getByText('Status').nextElementSibling).toHaveTextContent('Not installed');
     expect(screen.getByText(/1 supported language\./)).toBeInTheDocument();
     expect(screen.getByText('Automatic detection')).toBeInTheDocument();
   }
@@ -102,7 +105,7 @@ test.unit.stable(
   'does not present an intentionally cancelled transport download as a failure',
   ({ render, screen, expect }) => {
     failure = { kind: 'cancelled', message: 'Cancelled', retryAfterMs: null };
-    render(<VoiceModelControls />);
+    render(<VoiceModelSetup close={null} start={null} />);
     expect(
       screen.queryByText('Could not update the voice model. Check your connection and retry.')
     ).not.toBeInTheDocument();
@@ -112,7 +115,7 @@ test.unit.stable(
 
 test.unit.stable('retries an actual download failure', ({ render, screen, expect, fireEvent }) => {
   failure = { kind: 'transient', message: 'Unavailable', retryAfterMs: null };
-  render(<VoiceModelControls />);
+  render(<VoiceModelSetup close={null} start={null} />);
   expect(
     screen.getByText('Could not update the voice model. Check your connection and retry.')
   ).toBeInTheDocument();
@@ -125,14 +128,14 @@ test.unit.stable(
   'only cancels the installation identified by the displayed download',
   ({ render, screen, fireEvent, expect }) => {
     download = {};
-    const { rerender } = render(<VoiceModelControls />);
+    const { rerender } = render(<VoiceModelSetup close={null} start={null} />);
 
     expect(screen.getByRole('button', { name: 'Cancel download' })).toBeDisabled();
 
     const installationId = crypto.randomUUID();
 
     download = { installationId };
-    rerender(<VoiceModelControls />);
+    rerender(<VoiceModelSetup close={null} start={null} />);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel download' }));
 
     expect(cancellation).toEqual({ installationId });

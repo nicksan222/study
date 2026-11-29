@@ -1,5 +1,5 @@
 export { QuizMaterialPage, FlashcardsMaterialPage } from './material-page';
-export { PracticeGenerationAction } from './quiz-generation';
+export { NotePracticeGenerationAction, PracticeGenerationAction } from './quiz-generation';
 export { ArchivedPracticeAction } from './archive-dialog';
 
 export { PracticeSidebarGenerations } from './sidebar-generations';

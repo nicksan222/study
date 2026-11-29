@@ -69,7 +69,12 @@ import { useWrittenExamOpening } from './written-exam-state';
 import type { ExamOpening } from './written-exam-state';
 
 export function QuizGenerationAction({ projectId }: { projectId?: ProjectId }) {
-  return <GenerationDialog projectId={projectId} inline />;
+  return <GenerationDialog projectId={projectId} launcher="inline" />;
+}
+
+/** Starts practice generation from a note's context card. */
+export function NotePracticeGenerationAction({ projectId }: { projectId: ProjectId }) {
+  return <GenerationDialog projectId={projectId} launcher="card" />;
 }
 
 export function PracticeGenerationAction({
@@ -147,7 +152,15 @@ function focusAfterGeneration(trigger: HTMLButtonElement | null) {
   );
 }
 
-function restoreLauncherFocus(launcher: 'inline' | 'sidebar') {
+const appearances = {
+  inline: { size: 'default', variant: 'outline', action: 'PracticeGenerateFromPages', text: true },
+  card: { size: 'default', variant: 'ghost-muted', action: 'PracticeGenerate', text: true },
+  sidebar: { size: 'icon', variant: 'ghost-muted', action: 'PracticeGenerate', text: false }
+} as const;
+
+type Launcher = keyof typeof appearances;
+
+function restoreLauncherFocus(launcher: Launcher) {
   const trigger = document.querySelector<HTMLButtonElement>(
     `button[data-written-exam-launcher="${launcher}"]`
   );
@@ -158,11 +171,11 @@ function restoreLauncherFocus(launcher: 'inline' | 'sidebar') {
 
 function GenerationDialog({
   projectId,
-  inline = false,
+  launcher = 'sidebar',
   disabled
 }: {
   projectId?: ProjectId;
-  inline?: boolean;
+  launcher?: Launcher;
   disabled?: boolean;
 }) {
   const { t } = useI18n();
@@ -170,21 +183,8 @@ function GenerationDialog({
   const { setSession } = useWrittenExamOpening();
   const origin = useLocation({ select: ({ href }) => href });
   const enteringExam = useRef(false);
-  const appearance = inline
-    ? ({
-        launcher: 'inline',
-        size: 'default',
-        variant: 'outline',
-        action: 'PracticeGenerateFromPages'
-      } as const)
-    : ({
-        launcher: 'sidebar',
-        size: 'icon',
-        variant: 'ghost-muted',
-        action: 'PracticeGenerate'
-      } as const);
+  const appearance = appearances[launcher];
   const label = t(appearance.action);
-  const triggerText = inline ? label : undefined;
   const dialog = useGenerationDialog();
   const [requests, setRequests] = useState<string[]>([]);
   const settled = useCallback(
@@ -199,7 +199,7 @@ function GenerationDialog({
     setSession({
       opening,
       origin,
-      restoreFocus: () => restoreLauncherFocus(appearance.launcher)
+      restoreFocus: () => restoreLauncherFocus(launcher)
     });
     void navigate({
       to: '/practice/written-exam',
@@ -220,7 +220,8 @@ function GenerationDialog({
         render={
           <AiButton
             ref={dialog.trigger}
-            data-written-exam-launcher={appearance.launcher}
+            data-written-exam-launcher={launcher}
+            className={launcher === 'card' ? 'ui-workspace-card-item' : undefined}
             tier="medium"
             provider="configured-or-chatgpt"
             size={appearance.size}
@@ -231,7 +232,7 @@ function GenerationDialog({
             pending={requests.length > 0}
             workingLabel={t('QuizGenerating')}
           >
-            {triggerText}
+            {appearance.text && <span>{label}</span>}
           </AiButton>
         }
       />

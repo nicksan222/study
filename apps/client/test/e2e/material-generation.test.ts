@@ -107,9 +107,11 @@ test.browser.stable(
       ready: async () => {
         await expect(notebook).toContainText('Mitosis preserves chromosome number');
         await expect(
-          noteContext.getByRole('heading', { name: copy.NoteWorkHeading })
+          noteContext.getByRole('button', { name: copy.PracticeGenerate, exact: true })
         ).toBeVisible();
-        await expect(noteContext.getByText(copy.NoteWorkEmpty, { exact: true })).toBeVisible();
+        await expect(noteContext.getByRole('region', { name: copy.NoteWorkHeading })).toHaveCount(
+          0
+        );
       }
     });
     await page.goto(practice);

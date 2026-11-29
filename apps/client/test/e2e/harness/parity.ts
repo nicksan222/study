@@ -11,6 +11,9 @@ const componentAreas = new Set(['ui', 'components', 'sections']);
 /** Tablet and phone boards describe touch devices; every other screen is a desktop window. */
 const handheldWidths = new Set([390, 834]);
 
+/** Screen boards narrower than a phone show one desktop panel at the board's height. */
+const panelWidth = Math.min(...handheldWidths);
+
 /** Journeys titled "Parity …" compare captures with design boards. */
 export function parityWorkflow(workflow: string): boolean {
   return workflow.startsWith('parity-');
@@ -29,8 +32,9 @@ function boardCaptureName(board: string, theme: 'dark' | 'light' = 'dark'): stri
 
 /**
  * In parity journeys each screenshot name is a design board. Screen boards set the board's
- * viewport (and touch input for tablets and phones) and capture it; component boards capture
- * their locator target at the current viewport. Boards default to the designs' dark theme.
+ * viewport (and touch input for tablets and phones) and capture it; panel boards set only the
+ * board's height and capture their locator target; component boards capture their locator
+ * target at the current viewport. Boards default to the designs' dark theme.
  */
 export function boardScreenshots(
   page: Page,
@@ -39,33 +43,40 @@ export function boardScreenshots(
 ): ExpectScreenshot {
   let touch: CDPSession | undefined;
 
+  const panel = async (board: string, height: number, viewport: boolean) => {
+    if (viewport) throw new Error(`Panel board ${board} needs a locator target`);
+
+    if (touch) throw new Error('Capture desktop boards before handheld boards');
+
+    await page.setViewportSize({ width: page.viewportSize()?.width ?? 1440, height });
+  };
+
+  const screen = async (board: string, width: number, height: number, viewport: boolean) => {
+    if (!viewport) throw new Error(`Screen board ${board} captures the viewport`);
+
+    const handheld = handheldWidths.has(width);
+
+    // Chromium keeps coarse-pointer media results after touch emulation ends.
+    if (touch && !handheld) throw new Error('Capture desktop boards before handheld boards');
+
+    if (handheld && !touch) {
+      touch = await page.context().newCDPSession(page);
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    }
+
+    await page.setViewportSize({ width, height });
+  };
+
   return async (board, { theme = 'dark', target, ready, ...options }) => {
     if (!Object.hasOwn(designBoards, board)) throw new Error(`Unknown design board: ${board}`);
 
     const [area, width, height] = designBoards[board as keyof typeof designBoards];
-    const component = componentAreas.has(area);
+    const viewport = target === 'viewport';
 
-    if (component && target === 'viewport')
-      throw new Error(`Component board ${board} needs a locator target`);
-
-    if (!component) {
-      if (target !== 'viewport') throw new Error(`Screen board ${board} captures the viewport`);
-
-      const handheld = handheldWidths.has(width);
-
-      // Chromium keeps coarse-pointer media results after touch emulation ends.
-      if (touch && !handheld) throw new Error('Capture desktop boards before handheld boards');
-
-      if (handheld && !touch) {
-        touch = await page.context().newCDPSession(page);
-        await touch.send('Emulation.setTouchEmulationEnabled', {
-          enabled: true,
-          maxTouchPoints: 5
-        });
-      }
-
-      await page.setViewportSize({ width, height });
-    }
+    if (componentAreas.has(area)) {
+      if (viewport) throw new Error(`Component board ${board} needs a locator target`);
+    } else if (width < panelWidth) await panel(board, height, viewport);
+    else await screen(board, width, height, viewport);
 
     await page.emulateMedia({ colorScheme: theme });
     await expectScreenshot(boardCaptureName(board, theme), {

@@ -1,8 +1,11 @@
 import { failureSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { Button, RetryButton, Loading, Settings } from '@study/ui';
+import { DownloadIcon } from '@study/icons';
+import { Button, DialogBody, DialogFooter, RetryButton, Loading, Settings } from '@study/ui';
 import { Schema } from 'effect';
+import type { ReactNode } from 'react';
 
+import { serverOnThisDevice } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 type VoiceStatus = ReturnType<typeof rpc.voice.status.useQuery>['data'];
@@ -33,17 +36,19 @@ const stateLabels = {
 
 type ModelControls = ReturnType<typeof useModelControls>;
 
-export function VoiceModelControls({
-  layout = 'setup'
-}: {
-  layout?: 'setup' | 'settings' | 'recovery';
-}) {
+const factLabels = {
+  ready: 'VoiceInstalled',
+  downloading: 'VoiceModelDownloading',
+  missing: 'VoiceNotInstalled'
+} as const;
+
+/** Model status for settings, or the facts and inline action while recovering a transcript. */
+export function VoiceModelControls({ layout }: { layout: 'settings' | 'recovery' }) {
   const controls = useModelControls();
   const { t } = useI18n();
   const model = activeModel(controls.status.data);
-  const downloadSize = useDownloadSize(controls);
+  const sizeLabel = useDownloadSize(controls);
   const stateLabel = controls.state && t(stateLabels[controls.state]);
-  const actions = <ModelActions controls={controls} allowRemoval={layout !== 'recovery'} />;
   const feedback = <ModelFeedback controls={controls} />;
 
   if (layout === 'settings') {
@@ -51,28 +56,65 @@ export function VoiceModelControls({
       <>
         <ModelSettingsRow
           title={model?.name ?? t('VoiceModelTitle')}
-          description={downloadSize ? [stateLabel, downloadSize].join(' ') : stateLabel}
+          description={sizeLabel ? [stateLabel, sizeLabel].join(' ') : stateLabel}
           status={controls.status.data}
         />
         {feedback}
-        {actions}
+        <ModelActions controls={controls} allowRemoval />
       </>
     );
   }
 
   return (
     <>
-      <Settings.Intro>{t('VoiceModelDescription')}</Settings.Intro>
-      {model && (
-        <Settings.Feedback>{t('VoiceActiveModel', { model: model.name })}</Settings.Feedback>
-      )}
+      <ModelFacts controls={controls} />
       {feedback}
-      {stateLabel && <Settings.Feedback>{stateLabel}</Settings.Feedback>}
-      {downloadSize && <Settings.Feedback>{downloadSize}</Settings.Feedback>}
       <DownloadProgress status={controls.status.data} />
-      {actions}
+      <ModelActions controls={controls} allowRemoval={false} />
     </>
   );
+}
+
+/** Dictation setup: the model's facts, with its download action between closing and starting. */
+export function VoiceModelSetup({ close, start }: { close: ReactNode; start: ReactNode }) {
+  const controls = useModelControls();
+
+  return (
+    <>
+      <DialogBody>
+        <ModelFacts controls={controls} />
+        <ModelFeedback controls={controls} />
+        <DownloadProgress status={controls.status.data} />
+      </DialogBody>
+      <DialogFooter>
+        {close}
+        <ModelAction controls={controls} />
+        {start}
+      </DialogFooter>
+    </>
+  );
+}
+
+function ModelFacts({ controls }: { controls: ModelControls }) {
+  const { t, number } = useI18n();
+  const model = activeModel(controls.status.data);
+  const { state } = controls;
+  const items = [
+    {
+      label: t('VoiceRunsOn'),
+      value: t(serverOnThisDevice() ? 'VoiceThisDevice' : 'VoiceStudyServer')
+    }
+  ];
+
+  if (model) items.push({ label: t('VoiceRecognitionModel'), value: model.name });
+
+  if (state) items.push({ label: t('VoiceModelStatus'), value: t(factLabels[state]) });
+
+  const size = downloadSize(controls, number);
+
+  if (size) items.push({ label: t('VoiceDownloadSizeLabel'), value: size });
+
+  return <Settings.Facts items={items} />;
 }
 
 function ModelSettingsRow({
@@ -93,18 +135,23 @@ function ModelSettingsRow({
   );
 }
 
-function useDownloadSize({ state, status }: ModelControls) {
-  const { t, number } = useI18n();
+type FormatNumber = ReturnType<typeof useI18n>['number'];
 
+function downloadSize({ state, status }: ModelControls, number: FormatNumber) {
   if (state !== 'missing' || status.data?.totalBytes === undefined) return undefined;
 
-  const size = number(status.data.totalBytes / 1_000_000, {
+  return number(status.data.totalBytes / 1_000_000, {
     style: 'unit',
     unit: 'megabyte',
     maximumFractionDigits: 0
   });
+}
 
-  return t('VoiceDownloadSize', { size });
+function useDownloadSize(controls: ModelControls) {
+  const { t, number } = useI18n();
+  const size = downloadSize(controls, number);
+
+  return size && t('VoiceDownloadSize', { size });
 }
 
 function ModelFeedback({ controls }: { controls: ModelControls }) {
@@ -233,6 +280,7 @@ function ModelAction({ controls }: { controls: ModelControls }) {
           disabled={busy || install.isPending}
           onClick={() => startDownload(install)}
         >
+          <DownloadIcon aria-hidden="true" />
           {t('VoiceDownload')}
         </Button>
       );

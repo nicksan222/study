@@ -781,7 +781,7 @@
   position: absolute;
   top: 1rem;
   left: 1rem;
-  z-index: 5;
+  z-index: 6;
 }
 .study-shell-note-entry:has(.study-workspace-header) .study-entry-navigation-toggle {
   top: calc((var(--workspace-topbar-height) - 1.75rem) / 2);

@@ -1,5 +1,5 @@
 import { gradeInputSchema, gradeOutputSchema } from '@study/contracts';
-import { catalogs, countText, text } from '@study/localization';
+import { catalogs, countText } from '@study/localization';
 import { test } from '@study/testing';
 
 const copy = catalogs.english;
@@ -168,8 +168,6 @@ test.browser.stable(
 
     if (!model) throw new Error('Voice status must include the active model in its catalog');
 
-    const modelLabel = text('english', 'VoiceActiveModel', { model: model.name });
-
     await page.setViewportSize({ width: 1280, height: 900 });
     const draft = 'A private draft stays intact while voice is configured.';
     const composer = await openNotebook({ page, rpc, expect }, draft);
@@ -178,7 +176,8 @@ test.browser.stable(
     const setup = page.getByRole('dialog', { name: copy.VoiceSetupTitle });
 
     await expect(setup).toBeVisible();
-    await expect(setup.getByText(modelLabel, { exact: true })).toBeVisible();
+    await expect(setup.getByText(model.name, { exact: true })).toBeVisible();
+    await expect(setup.getByText(copy.VoiceNotInstalled, { exact: true })).toBeVisible();
     expect(microphone.model.downloads).toBe(0);
     await expectScreenshot('download-consent', {
       target: setup,
@@ -202,7 +201,7 @@ test.browser.stable(
     await held.aborted;
     await expect(setup.getByRole('button', { name: copy.VoiceDownload })).toBeEnabled();
     await setup.getByRole('button', { name: copy.VoiceDownload }).click();
-    await expect(setup.getByText(copy.VoiceModelReady, { exact: true })).toBeVisible();
+    await expect(setup.getByText(copy.VoiceInstalled, { exact: true })).toBeVisible();
     await setup.getByRole('button', { name: copy.Close, exact: true }).last().click();
     await page.getByRole('button', { name: copy.Settings, exact: true }).click();
     const settings = page.getByRole('dialog', { name: copy.Settings });

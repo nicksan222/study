@@ -1,5 +1,5 @@
 import type { NoteId } from '@study/contracts';
-import { OpenIcon, ArchiveIcon, DeleteIcon } from '@study/icons';
+import { OpenIcon, ArchiveIcon } from '@study/icons';
 import {
   Dialog,
   DialogTrigger,
@@ -41,18 +41,24 @@ function ContextAction({
   );
 }
 
-export function NoteContextActions({ id, onDelete }: { id: NoteId; onDelete: () => void }) {
+export function NoteContextActions({
+  id,
+  generate,
+  history
+}: {
+  id: NoteId;
+  generate?: ReactNode;
+  history: ReactNode;
+}) {
   const { t } = useI18n();
 
   return (
     <WorkspaceChanges.Actions>
+      {generate}
+      {history}
       <ContextAction title={t('NoteArchived')} icon={<ArchiveIcon aria-hidden="true" />}>
         <ArchivePanel id={id} />
       </ContextAction>
-      <WorkspaceCard.Item variant="ghost-destructive" onClick={onDelete}>
-        <DeleteIcon aria-hidden="true" />
-        <span>{t('NoteDelete')}</span>
-      </WorkspaceCard.Item>
     </WorkspaceChanges.Actions>
   );
 }

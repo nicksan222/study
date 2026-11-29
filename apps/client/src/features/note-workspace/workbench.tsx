@@ -1,14 +1,12 @@
-import type { NoteId, PageId } from '@study/contracts';
+import type { NoteId, PageId, ProjectId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { HistoryIcon } from '@study/icons';
-import { Button, WorkspaceCard, WorkspaceDeskSurface as Desk } from '@study/ui';
-import { useState } from 'react';
+import { Button, WorkspaceDeskSurface as Desk } from '@study/ui';
+import { useRef, useState } from 'react';
 
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { NoteAssistantPanel } from '../assistant';
-import { NoteContextActions } from './context-actions';
 import { History } from './history';
 import { NoteSummary } from './note-editor';
 import { NotePagePanel } from './note-page-panel';
@@ -44,22 +42,71 @@ function PageTab({ target }: { target: Extract<WorkbenchTarget, { kind: 'page' }
   return material.data?.title ?? target.title;
 }
 
+function HistoryBoard({
+  id,
+  model,
+  active,
+  pages,
+  thread,
+  onOpenPage,
+  onBack
+}: {
+  id: NoteId;
+  model: ReturnType<typeof useWorkbench>;
+  active: WorkbenchTarget | undefined;
+  pages: ReturnType<typeof useLinkedPages>;
+  thread: ReturnType<typeof useThreadPage>;
+  onOpenPage: (material: { id: PageId; title: string }) => void;
+  onBack: () => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <>
+      <Button size="sm" variant="ghost-muted" onClick={onBack}>
+        {t('NoteBackToEditor')}
+      </Button>
+      <BoardFeedback listError={pages.error} reload={() => void pages.refetch()} />
+      <History
+        id={id}
+        state={thread}
+        pages={pages.data?.items}
+        onOpenPage={onOpenPage}
+        activeAuthoredPage={
+          model.visible && active?.kind === 'page' ? String(active.pageId) : undefined
+        }
+        activePage={model.visible ? model.active : undefined}
+        onOpen={(message) => model.open({ kind: 'message', message })}
+      />
+      <CursorWindowActions
+        hasPrevious={pages.pagination.hasPrevious}
+        previous={pages.pagination.previous}
+        hasMore={pages.data?.nextCursor != null}
+        more={() => pages.pagination.more(pages.data?.nextCursor)}
+        pending={pages.isFetching}
+      />
+    </>
+  );
+}
+
 /** Keeps quick note and document work side by side, with one full-screen editor on narrow displays. */
 export function NoteWorkbench({
   id,
+  projectId,
   title,
   onDelete
 }: {
   id: NoteId;
+  projectId?: ProjectId;
   title: string;
   onDelete: () => void;
 }) {
-  const { t } = useI18n();
   const model = useWorkbench(id);
   const { noteWidth } = model.appearance;
   const [history, setHistory] = useState(false);
   const pages = useLinkedPages(id);
   const thread = useThreadPage(id);
+  const body = useRef<HTMLDivElement>(null);
   const active = model.tabs.find((tab) => workbenchIdentity(tab) === model.active);
   const openPage = (material: { id: PageId; title: string }) =>
     model.open({ kind: 'page', pageId: material.id, title: material.title });
@@ -76,32 +123,17 @@ export function NoteWorkbench({
         <Desk.ScrollArea>
           <Desk.NotebookLayout>
             <Desk.Board>
-              <Desk.BoardBody>
+              <Desk.BoardBody ref={body}>
                 {history ? (
-                  <>
-                    <Button size="sm" variant="ghost-muted" onClick={() => setHistory(false)}>
-                      {t('NoteBackToEditor')}
-                    </Button>
-                    <BoardFeedback listError={pages.error} reload={() => void pages.refetch()} />
-                    <History
-                      id={id}
-                      state={thread}
-                      pages={pages.data?.items}
-                      onOpenPage={openPage}
-                      activeAuthoredPage={
-                        model.visible && active?.kind === 'page' ? String(active.pageId) : undefined
-                      }
-                      activePage={model.visible ? model.active : undefined}
-                      onOpen={(message) => model.open({ kind: 'message', message })}
-                    />
-                    <CursorWindowActions
-                      hasPrevious={pages.pagination.hasPrevious}
-                      previous={pages.pagination.previous}
-                      hasMore={pages.data?.nextCursor != null}
-                      more={() => pages.pagination.more(pages.data?.nextCursor)}
-                      pending={pages.isFetching}
-                    />
-                  </>
+                  <HistoryBoard
+                    id={id}
+                    model={model}
+                    active={active}
+                    pages={pages}
+                    thread={thread}
+                    onOpenPage={openPage}
+                    onBack={() => setHistory(false)}
+                  />
                 ) : (
                   <NotebookBody id={id} title={title} />
                 )}
@@ -109,32 +141,26 @@ export function NoteWorkbench({
             </Desk.Board>
             <WorkspaceContext
               id={id}
+              projectId={projectId}
+              history={history}
               outline={
-                history ? (
-                  <NotebookOutline
-                    id={id}
-                    thread={thread}
-                    pages={pages}
-                    onNavigate={model.hideCard}
-                  />
-                ) : undefined
+                <NotebookOutline
+                  id={id}
+                  thread={thread}
+                  pages={pages}
+                  onNavigate={model.hideCard}
+                />
               }
+              pages={pages.data?.items ?? []}
+              body={body}
               hidden={!model.cardVisible}
               onDismiss={model.hideCard}
-              actions={
-                <>
-                  <WorkspaceCard.Item
-                    onClick={() => {
-                      setHistory(true);
-                      model.hideCard();
-                    }}
-                  >
-                    <HistoryIcon aria-hidden="true" />
-                    <span>{t('NoteHistory')}</span>
-                  </WorkspaceCard.Item>
-                  <NoteContextActions id={id} onDelete={onDelete} />
-                </>
-              }
+              onHistory={() => {
+                setHistory(true);
+                model.hideCard();
+              }}
+              onOpenPage={openPage}
+              onDelete={onDelete}
             />
           </Desk.NotebookLayout>
         </Desk.ScrollArea>
