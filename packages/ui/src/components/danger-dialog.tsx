@@ -16,7 +16,12 @@ export type DangerDialogProps = {
   confirmLabel: string;
   cancelLabel: string;
   onConfirm: () => void | Promise<void>;
-  confirmation: { identity: string; value: string; label: string } | null;
+  confirmation: {
+    identity: string;
+    value: string;
+    label: string;
+    mismatch?: string;
+  } | null;
   pending?: boolean;
   disabled?: boolean;
   children?: ReactNode;
@@ -40,7 +45,9 @@ export function DangerDialog({
 }: DangerDialogProps) {
   const cancel = useRef<HTMLButtonElement>(null);
   const inputId = useId();
+  const hintId = useId();
   const typed = useConfirmation(open, confirmation ?? reviewOnly);
+  const mismatch = Boolean(confirmation?.mismatch && typed.value && !typed.verified);
 
   return (
     <AlertDialog.Root
@@ -80,8 +87,14 @@ export function DangerDialog({
                     autoComplete="off"
                     autoCapitalize="off"
                     spellCheck={false}
+                    aria-describedby={mismatch ? hintId : undefined}
                     onChange={(event) => typed.change(event.target.value)}
                   />
+                  {mismatch && (
+                    <p id={hintId} className="ui-danger-hint">
+                      {confirmation.mismatch}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
