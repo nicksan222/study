@@ -261,7 +261,14 @@ test.browser.stable(
     await expect(card).toBeHidden();
     await expectScreenshot('NotesPagesTablet', {
       target: 'viewport',
-      ready: () => expect(back).toBeVisible()
+      ready: async () => {
+        await first.getByRole('heading', { name: 'Glycolysis overview' }).click();
+        await expect(first.getByRole('group', { name: copy.NoteItemActions })).toHaveCSS(
+          'opacity',
+          '1'
+        );
+        await expect(back).toBeVisible();
+      }
     });
     await expectScreenshot('NotesPagesPhone', {
       target: 'viewport',
