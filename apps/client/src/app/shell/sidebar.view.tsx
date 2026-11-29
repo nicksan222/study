@@ -271,6 +271,7 @@ function SidebarSubjectPicker(model: SidebarModel) {
       onOpenChange={pickerOpenChange(setPickerOpen, reloadSubjects)}
       collapsed={collapsed}
       label={t(subjectPickerLabel(materials, requestedProject, subjectState, subjects.length))}
+      name={materials && !requestedProject ? undefined : t('ChooseProject')}
       switchLabel={t('SwitchSubject')}
       fallbackIcon={<ProjectIcon aria-hidden="true" />}
       searchLabel={t('FindSubject')}

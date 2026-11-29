@@ -690,6 +690,8 @@ type PickerProps<T> = {
   onOpenChange: (open: boolean) => void;
   collapsed: boolean;
   label: string;
+  /** Accessible name while nothing is selected, when it differs from the visible label. */
+  name?: string;
   /** Tooltip naming what the trigger does, such as "Switch subject". */
   switchLabel?: string;
   fallbackIcon?: ReactNode;
@@ -703,19 +705,20 @@ function PickerSelection<T>({
   value,
   getLabel,
   label,
+  name,
   switchLabel,
   fallbackIcon,
   getIcon
 }: Pick<
   PickerProps<T>,
-  'value' | 'getLabel' | 'label' | 'switchLabel' | 'fallbackIcon' | 'getIcon'
+  'value' | 'getLabel' | 'label' | 'name' | 'switchLabel' | 'fallbackIcon' | 'getIcon'
 >) {
   const selectedLabel = value ? getLabel(value) : label;
   const initial = selectedLabel.slice(0, 1).toLocaleUpperCase();
 
   return (
     <ComboboxTrigger
-      aria-label={selectedLabel}
+      aria-label={value ? selectedLabel : (name ?? label)}
       title={switchLabel ?? selectedLabel}
       render={
         <Switcher

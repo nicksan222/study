@@ -91,8 +91,8 @@ test.unit.stable(
     );
     expect(await screen.findByText(catalogs.english.SidebarNoSubjects)).toBeInTheDocument();
     expect(
-      screen.getByRole('combobox', { name: catalogs.english.NoSubjectYet })
-    ).toBeInTheDocument();
+      screen.getByRole('combobox', { name: catalogs.english.ChooseProject })
+    ).toHaveTextContent(catalogs.english.NoSubjectYet);
   }
 );
 
