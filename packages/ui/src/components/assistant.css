@@ -566,8 +566,7 @@
     inset: 0;
     z-index: 40;
     display: block;
-    background: rgb(0 0 0 / 18%);
-    backdrop-filter: blur(4px);
+    @apply dialog-backdrop;
   }
   .study-assistant-scrim[hidden] {
     display: none;
