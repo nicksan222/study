@@ -1,8 +1,11 @@
 import { BackIcon, NextIcon, PageIcon, AttachmentIcon } from '@study/icons';
+import { useId } from 'react';
 import type { ReactNode } from 'react';
 
 import { Button } from './button.tsx';
 import { Dialog, DialogPopup, DialogTitle, DialogDescription } from './dialog.tsx';
+import { Input } from './input.tsx';
+import { Label } from './label.tsx';
 import { RichNoteContent } from './rich-note.tsx';
 
 /** A focused, keyboard-accessible welcome with a stable reading and action area. */
@@ -131,4 +134,61 @@ export function OnboardingNotebook({
 
 export function OnboardingSetup({ children }: { children: ReactNode }) {
   return <div className="ui-onboarding-setup">{children}</div>;
+}
+
+/** Names the first subject, with one-tap suggestions and a note that it can change later. */
+export function OnboardingSubjectField({
+  label,
+  placeholder,
+  value,
+  suggestionsLabel,
+  suggestions,
+  hint,
+  disabled,
+  onValueChange
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  suggestionsLabel: string;
+  suggestions: readonly string[];
+  hint: string;
+  disabled?: boolean;
+  onValueChange: (value: string) => void;
+}) {
+  const id = useId();
+
+  return (
+    <div className="ui-onboarding-subject-field">
+      <div className="ui-onboarding-field">
+        <Label htmlFor={id}>{label}</Label>
+        <Input
+          id={id}
+          size="lg"
+          value={value}
+          placeholder={placeholder}
+          maxLength={100}
+          autoComplete="off"
+          disabled={disabled}
+          onValueChange={onValueChange}
+        />
+      </div>
+      <div className="ui-onboarding-suggestions" role="group" aria-label={suggestionsLabel}>
+        <span aria-hidden="true">{suggestionsLabel}</span>
+        {suggestions.map((suggestion) => (
+          <button
+            key={suggestion}
+            type="button"
+            className="ui-onboarding-suggestion"
+            aria-pressed={value === suggestion}
+            disabled={disabled}
+            onClick={() => onValueChange(suggestion)}
+          >
+            {suggestion}
+          </button>
+        ))}
+      </div>
+      <p className="ui-onboarding-hint">{hint}</p>
+    </div>
+  );
 }

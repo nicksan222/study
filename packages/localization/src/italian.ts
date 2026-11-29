@@ -1712,8 +1712,6 @@ export const italian = Object.freeze({
     'Collega un account o aggiungi una chiave API per fare domande e creare materiale di studio. Puoi farlo anche in seguito dalle Impostazioni.',
   OnboardingLanguageIntro: 'Scegli la lingua in cui ti senti a casa.',
   OnboardingAppearanceIntro: 'Segui il sistema o scegli il tema chiaro o scuro.',
-  OnboardingWelcomeSimple:
-    'Un posto tranquillo per i tuoi appunti, il tuo materiale e tutto ciò che impari.',
   OnboardingSubjectsTitle: 'Le materie tengono tutto insieme',
   OnboardingSubjectsDescription:
     'Crea una materia per un corso, un esame o un argomento. Le sue note, i materiali e le esercitazioni restano insieme. Cambia materia dalla barra laterale.',
@@ -1723,9 +1721,6 @@ export const italian = Object.freeze({
   OnboardingWorkflowTitle: 'Genera appunti di studio dalle tue fonti',
   OnboardingWorkflowDescription:
     'In Esercitazione, scegli Genera appunti e seleziona le note o i materiali. Puoi aggiungere un titolo o delle istruzioni. Apri il risultato in Esercitazione.',
-  OnboardingSampleSubject: 'Biologia',
-  OnboardingSampleMonogram: 'BIO',
-  OnboardingSampleNote: 'Respirazione cellulare · appunti della lezione',
   OnboardingSamplePageTitle: 'Come le cellule liberano energia',
   OnboardingSamplePageBody:
     'Il **ciclo di Krebs** avviene nei mitocondri. Le sue reazioni trasferiscono energia ai trasportatori di elettroni.\n\n- **NADH e FADH₂** portano gli elettroni alla catena di trasporto.\n- **L’ossigeno** accetta gli elettroni alla fine della catena.\n- Senza ossigeno i trasportatori non vengono rigenerati e il ciclo si ferma.',
@@ -1735,8 +1730,15 @@ export const italian = Object.freeze({
   OnboardingPreviewNotes: 'Torna alle fonti di esempio',
   OnboardingSkip: 'Salta',
   OnboardingNext: 'Continua',
-  OnboardingStart: 'Iniziamo',
   OnboardingFinish: 'Inizia a studiare',
+  OnboardingFirstSubject: 'La tua prima materia',
+  OnboardingFirstSubjectPlaceholder: 'Per esempio Biologia o Chimica organica',
+  OnboardingSuggestions: 'Suggerimenti',
+  OnboardingSuggestionChemistry: 'Chimica organica',
+  OnboardingSuggestionStatistics: 'Statistica',
+  OnboardingSuggestionArtHistory: 'Storia dell’arte',
+  OnboardingSubjectLater:
+    'Puoi aggiungere altre materie, rinominarle o scegliere un’icona in seguito.',
   OnboardingWelcomeTitle: 'Benvenuto in Study',
   OnboardingWelcomeIntro:
     'Un posto tranquillo per tutto ciò che impari. Porta lezioni, slide e appunti: Study li legge e li trasforma in materiale da ripassare.',
