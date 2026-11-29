@@ -64,7 +64,7 @@ test.unit.stable(
     const view = await mountAssistant();
 
     expect(await screen.findByText('Actions completed · 1')).toBeInTheDocument();
-    const trigger = screen.getByRole('button', { name: /^Read settings Completed/ });
+    const trigger = screen.getByRole('button', { name: /^Read settings 1 section Completed/ });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(panel(trigger)).not.toBeVisible();
@@ -106,7 +106,7 @@ test.unit.stable(
       await notify();
     });
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Read settings Completed/ })).toBe(trigger);
+    expect(screen.getByRole('button', { name: /^Read settings 1 section Completed/ })).toBe(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(panel(trigger)).toHaveTextContent('Resultreview: {"newCardsPerDay":12}');
   }

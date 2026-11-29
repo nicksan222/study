@@ -256,6 +256,30 @@ function Skeleton({ label }: { label: string }) {
   );
 }
 
+/** Something a reply made, such as a new page, with the action that opens it. */
+function ResultCard({
+  icon,
+  title,
+  description,
+  action
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  action: ReactNode;
+}) {
+  return (
+    <div className="study-assistant-result">
+      <span className="study-assistant-result-icon">{icon}</span>
+      <span className="study-assistant-result-text">
+        <span className="study-assistant-result-title">{title}</span>
+        <span className="study-assistant-result-description">{description}</span>
+      </span>
+      {action}
+    </div>
+  );
+}
+
 /** Heading of the chat details panel when it opens as a sheet on narrow layouts. */
 function SheetHeader({
   title,
@@ -300,5 +324,5 @@ export const Assistant = {
   Skeleton,
   SheetHeader,
   Scrim: semanticPart('div', 'study-assistant-scrim'),
-  ResultCard: semanticPart('div', 'study-assistant-result')
+  ResultCard
 };
