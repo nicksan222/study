@@ -31,11 +31,7 @@ export function GeneralSettingsView({
         <Settings.Group>
           <Settings.SelectRow
             title={t('GeneralSettingsLanguage')}
-            description={
-              showReplay
-                ? `${t('GeneralSettingsLanguageDescription')} ${t('GeneralSettingsLocalPreferences')}`
-                : undefined
-            }
+            description={showReplay ? t('GeneralSettingsLanguageDescription') : undefined}
             value={model.data.language === Language.ITALIAN ? 'italian' : 'english'}
             options={[
               { value: 'english', label: t('EnglishOwnName') },

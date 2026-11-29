@@ -1,5 +1,5 @@
 import { CloseIcon, DisclosureIcon, ErrorIcon } from '@study/icons';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, KeyboardEvent } from 'react';
 
 import { cn } from '../utils.ts';
@@ -32,6 +32,14 @@ function Root({
   children: ReactNode;
 }) {
   const popup = useRef<HTMLDivElement>(null);
+  const navigationId = useId();
+  const [navigationOpen, setNavigationOpen] = useState(true);
+  const [shownSection, setShownSection] = useState(section);
+
+  if (shownSection !== section) {
+    setShownSection(section);
+    if (window.matchMedia('(max-width: 1023px)').matches) setNavigationOpen(false);
+  }
 
   return (
     <Dialog
@@ -43,14 +51,14 @@ function Root({
       <DialogPopup
         closeLabel={closeLabel}
         bottomStickOnMobile={false}
-        className="settings-popup"
-        viewportClassName="settings-viewport"
+        className="settings-popup settings-dialog"
+        viewportClassName="settings-viewport settings-dialog-viewport"
+        data-navigation={navigationOpen ? 'open' : 'closed'}
         ref={popup}
         initialFocus={popup}
         showCloseButton={false}
       >
-        <aside className="settings-navigation">
-          <DialogTitle className="sr-only">{title}</DialogTitle>
+        <aside id={navigationId} className="settings-navigation">
           {search}
           {navigation ?? (
             <nav aria-label={title}>
@@ -63,7 +71,18 @@ function Root({
         </aside>
         <div className="settings-main">
           <header className="settings-header">
-            <span>{title}</span>
+            <DialogTitle render={<h1 />} className="settings-title">
+              {title}
+            </DialogTitle>
+            <button
+              type="button"
+              className="settings-navigation-toggle"
+              aria-controls={navigationId}
+              aria-expanded={navigationOpen}
+              onClick={() => setNavigationOpen((value) => !value)}
+            >
+              {title}
+            </button>
             <span aria-hidden="true">/</span>
             <h2>{section}</h2>
             <DialogClose

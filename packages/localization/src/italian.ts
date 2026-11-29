@@ -1578,8 +1578,7 @@ export const italian = Object.freeze({
   GeneralSettingsTitle: 'Generali',
   GeneralSettingsLanguage: 'Lingua',
   GeneralSettingsLanguageDescription:
-    'Scegli la lingua usata in tutta Study. La modifica si applica subito dopo il salvataggio.',
-  GeneralSettingsLocalPreferences: 'Queste preferenze vengono salvate su questo dispositivo.',
+    'La lingua usata in tutta Study, salvata su questo dispositivo.',
   GeneralSettingsError:
     'Impossibile caricare o salvare le preferenze. Riprova per ricaricare i valori salvati, poi ripeti la modifica.',
   StudySettingsTitle: 'Ripasso delle flashcard',
