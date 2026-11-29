@@ -5,6 +5,24 @@ export function SettingsGroup({ children }: { children: ReactNode }) {
   return <div className="settings-group">{children}</div>;
 }
 
+/** Label-value facts about one setting, such as a download's model, status and size. */
+export function SettingsFacts({
+  items
+}: {
+  items: readonly { label: string; value: ReactNode }[];
+}) {
+  return (
+    <dl className="settings-facts">
+      {items.map((item) => (
+        <div key={item.label}>
+          <dt>{item.label}</dt>
+          <dd>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function SettingsRow({
   title,
   description,

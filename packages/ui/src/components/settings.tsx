@@ -8,7 +8,7 @@ import { Dialog, DialogPopup, DialogTitle, DialogClose } from './dialog.tsx';
 import { SearchField } from './search-field';
 import { semanticPart } from './semantic-part';
 import { ToggleRow, SelectRow, NumberRow, RangeRow, TextareaRow } from './settings-controls';
-import { SettingsGroup, SettingsRow } from './settings-group';
+import { SettingsFacts, SettingsGroup, SettingsRow } from './settings-group';
 
 function Root({
   open,
@@ -410,6 +410,7 @@ export const Settings = {
   Item,
   Navigation,
   SearchResults,
+  Facts: SettingsFacts,
   Group: SettingsGroup,
   Row: SettingsRow,
   TextareaRow,

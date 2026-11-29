@@ -28,6 +28,8 @@ let prepareSignInBrowser: typeof __StudyMockType0.prepareSignInBrowser;
 
 let rpcBaseUrl: typeof __StudyMockType0.rpcBaseUrl;
 
+let serverOnThisDevice: typeof __StudyMockType0.serverOnThisDevice;
+
 let signInOptions: typeof __StudyMockType0.signInOptions;
 
 test.unit.beforeEach(async ({ mock }) => {
@@ -44,6 +46,7 @@ test.unit.beforeEach(async ({ mock }) => {
   installDesktopUpdate = __studyMockModule0.installDesktopUpdate;
   prepareSignInBrowser = __studyMockModule0.prepareSignInBrowser;
   rpcBaseUrl = __studyMockModule0.rpcBaseUrl;
+  serverOnThisDevice = __studyMockModule0.serverOnThisDevice;
   signInOptions = __studyMockModule0.signInOptions;
 });
 
@@ -70,6 +73,17 @@ test.unit.stable(
     expect(await rpcBaseUrl()).toBe('http://127.0.0.1:43891');
     expect(native.invoke).toHaveBeenCalledExactlyOnceWith('server_connection');
     expect(hostCapabilities()).toEqual({ updates: true, diagnostics: true });
+  }
+);
+
+test.unit.stable(
+  'the server runs on this device natively or behind a loopback browser origin',
+  ({ expect }) => {
+    expect(serverOnThisDevice('http://localhost:5173')).toBe(true);
+    expect(serverOnThisDevice('http://[::1]:5173')).toBe(true);
+    expect(serverOnThisDevice('https://study.example')).toBe(false);
+    native.enabled = true;
+    expect(serverOnThisDevice('https://study.example')).toBe(true);
   }
 );
 

@@ -47,6 +47,7 @@ test.unit.beforeEach(async ({ mock }) => {
   });
   mock('#client/lib/host.ts', () => ({
     microphoneAvailable: () => true,
+    serverOnThisDevice: () => true,
     captureMicrophone: async ({
       onChunk,
       onLevel
