@@ -159,6 +159,8 @@ test.browser.stable(
 
     await toggle.click();
     await card.getByRole('button', { name: copy.NoteHistory }).click();
+    await toggle.click();
+    await expect(card).toBeVisible();
     const first = page.locator('.chat-message').first();
     const dialog = page.getByRole('dialog', { name: copy.NoteEditNote });
     const source = dialog.getByRole('textbox', { name: copy.NoteEditNote });
@@ -176,6 +178,13 @@ test.browser.stable(
       target: 'viewport',
       ready: () => expect(unsaved).toBeVisible()
     });
+    await source.press('Escape');
+    await expect(dialog).toBeHidden();
+    await toggle.click();
+    await expect(card).toBeHidden();
+    await first.hover();
+    await page.getByRole('button', { name: copy.NoteEditNote }).first().click();
+    await expect(source).toHaveValue(/Payoff phase: 4 ATP made$/);
     await expectScreenshot('NoteEditSourceTablet', {
       target: 'viewport',
       ready: () => expect(unsaved).toBeVisible()
