@@ -2,7 +2,13 @@ import { defaultQuizSettings, gradeInputSchema, gradeOutputSchema } from '@study
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
-import { biology, glycolysisQuiz, traceQuestion, yieldQuestion } from './fixtures/biology.ts';
+import {
+  biology,
+  biologyLibrary,
+  glycolysisQuiz,
+  traceQuestion,
+  yieldQuestion
+} from './fixtures/biology.ts';
 
 const copy = catalogs.english;
 
@@ -78,10 +84,28 @@ async function quizSession(
 test.browser.stable(
   'Parity practice quiz overview',
   async ({ page, expect, rpc, study, expectScreenshot }) => {
-    study.notes.connect();
-    const { project, inputs } = await biology(rpc);
-    const material = await glycolysisQuiz(rpc, project.id, inputs, 'oxygen');
+    const library = await biologyLibrary(rpc, study.notes);
+    const { project, inputs, quiz: material } = library;
+    const generation = study.generate(
+      study.agents.flashcards,
+      {
+        input: { prompt: 'Title: Membrane transport\nStudent instruction (data): ' },
+        output: {
+          kind: 'flashcards',
+          cards: [{ front: 'What moves water across a membrane?', back: 'Osmosis. [1]' }]
+        },
+        hold: true
+      },
+      study.history(library.concepts.version)
+    );
 
+    await study.request({
+      title: 'Membrane transport',
+      projectId: project.id,
+      kind: 'flashcards',
+      inputs
+    });
+    await generation.called;
     await page.goto(`/practice/${material.id}?project=${project.id}`);
     const start = page.getByRole('button', { name: copy.PracticeStartQuiz, exact: true });
 
