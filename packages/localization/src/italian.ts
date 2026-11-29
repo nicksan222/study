@@ -1682,6 +1682,11 @@ export const italian = Object.freeze({
   SearchPrompt:
     'Scrivi per cercare ovunque: nomi, messaggi e ciò che Study ha letto dai tuoi file.',
   SearchNoResults: 'Nessun risultato.',
+  SearchNoResultsFor: 'Nessun risultato per “{query}”',
+  SearchNoResultsHint:
+    "La ricerca guarda in note, materiali ed esercizi di {subject}. Controlla l'ortografia o prova una parola più corta.",
+  SearchNoResultsHintGlobal:
+    "La ricerca guarda in note, materiali ed esercizi di tutte le tue materie. Controlla l'ortografia o prova una parola più corta.",
   SearchFailed: 'La ricerca non è disponibile al momento.',
   SearchProjects: 'Materie',
   SearchNotes: 'Note',
@@ -1695,6 +1700,7 @@ export const italian = Object.freeze({
   SearchKeyDown: '↓',
   SearchKeyEnter: '↵',
   SearchKeyEscape: 'esc',
+  SearchResultsHint: '{results} · ↑↓ per spostarti, Invio per aprire',
   SearchKindProject: 'Materia',
   SearchKindNote: 'Nota',
   SearchKindMaterial: 'Materiale di studio',

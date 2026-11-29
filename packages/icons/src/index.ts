@@ -86,7 +86,6 @@ export {
   Landmark as LandmarkIcon,
   Languages as LanguagesIcon,
   Leaf as LeafIcon,
-  Library as LibraryIcon,
   Sun as LightThemeIcon,
   Link2 as LinkIcon,
   Link2 as LinkSourceIcon,

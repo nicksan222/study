@@ -1639,6 +1639,11 @@ export const english = Object.freeze({
   SearchPlaceholder: 'Search subjects, notes, and files…',
   SearchPrompt: 'Type to search everything: names, messages, and what Study read from your files.',
   SearchNoResults: 'Nothing matches.',
+  SearchNoResultsFor: 'Nothing matches “{query}”',
+  SearchNoResultsHint:
+    'Search looks in notes, materials and practice in {subject}. Check the spelling or try a shorter word.',
+  SearchNoResultsHintGlobal:
+    'Search looks in notes, materials and practice in all your subjects. Check the spelling or try a shorter word.',
   SearchFailed: 'Search is unavailable right now.',
   SearchProjects: 'Subjects',
   SearchNotes: 'Notes',
@@ -1652,6 +1657,7 @@ export const english = Object.freeze({
   SearchKeyDown: '↓',
   SearchKeyEnter: '↵',
   SearchKeyEscape: 'esc',
+  SearchResultsHint: '{results} · ↑↓ to move, Enter to open',
   SearchKindProject: 'Subject',
   SearchKindNote: 'Note',
   SearchKindMaterial: 'Learning material',

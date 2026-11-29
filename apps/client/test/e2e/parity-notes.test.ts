@@ -69,7 +69,9 @@ test.browser.stable(
       ready: () => expect(hit.first()).toBeVisible()
     });
     await search.fill('mitocondria');
-    const empty = sidebar.getByRole('status').filter({ hasText: copy.SearchNoResults });
+    const empty = sidebar
+      .getByRole('status')
+      .filter({ hasText: copy.SearchNoResultsFor.replace('{query}', 'mitocondria') });
 
     await expectScreenshot('SidebarSearchEmpty', {
       target: sidebar,
