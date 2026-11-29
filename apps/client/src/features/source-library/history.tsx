@@ -44,7 +44,7 @@ export function SourceHistory({
       <DialogTrigger render={<IconButton size="icon-sm" label={t('ReaderHistory')} />}>
         <HistoryIcon aria-hidden="true" />
       </DialogTrigger>
-      <SourceReader.DetailsPopup closeLabel={t('Close')}>
+      <SourceReader.DetailsPopup size="sm" closeLabel={t('Close')}>
         <DialogHeading title={t('ReaderHistory')} />
         <SourceReader.HistoryBody>
           <SourceReader.Version

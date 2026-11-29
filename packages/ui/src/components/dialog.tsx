@@ -84,6 +84,14 @@ function DialogViewport({
   );
 }
 
+/** Desktop widths of the designed dialogs; phones present every size as a full-width sheet. */
+const popupSizes = {
+  sm: 'max-w-[27.5rem]',
+  default: 'max-w-[30rem]',
+  lg: 'max-w-[35rem]',
+  xl: 'max-w-[45rem]'
+} as const;
+
 const popupClasses = {
   default: '',
   media: '',
@@ -134,6 +142,7 @@ function DialogPopup({
   closeLabel,
   bottomStickOnMobile = true,
   variant = 'default',
+  size = 'default',
   ...props
 }: DialogPrimitive.Popup.Props & {
   viewportClassName?: string;
@@ -142,6 +151,7 @@ function DialogPopup({
   keepMounted?: boolean;
   closeLabel: string;
   bottomStickOnMobile?: boolean;
+  size?: keyof typeof popupSizes;
   variant?:
     | 'default'
     | 'media'
@@ -177,7 +187,7 @@ function DialogPopup({
           className={cn(
             variant === 'media' ? DIALOG_MEDIA_POPUP_CLASS : DIALOG_POPUP_CLASS,
             'row-start-2 text-popover-foreground',
-            variant !== 'media' && 'max-h-full max-w-lg',
+            variant !== 'media' && ['max-h-full', popupSizes[size]],
             popupClasses[variant],
             bottomStickOnMobile && DIALOG_MOBILE_SHEET_CLASS,
             className
@@ -190,7 +200,7 @@ function DialogPopup({
           {showCloseButton && (
             <DialogPrimitive.Close
               aria-label={closeLabel}
-              className="absolute end-3 top-4"
+              className={cn('absolute end-3 top-4', bottomStickOnMobile && 'max-sm:end-1 max-sm:top-2')}
               render={<Button size="icon-sm" variant="ghost" />}
             >
               <CloseIcon />
@@ -238,7 +248,7 @@ function DialogFooter({
   return (
     <div
       className={cn(
-        'flex flex-col-reverse gap-2 px-6 max-sm:px-4 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]',
+        'flex flex-wrap justify-end gap-2 px-6 max-sm:px-4 sm:rounded-b-[calc(var(--radius-2xl)-1px)]',
         variant === 'default' && 'border-t bg-muted/60 py-3.5',
         variant === 'bare' && 'py-4',
         className
