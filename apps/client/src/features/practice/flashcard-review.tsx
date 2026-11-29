@@ -40,6 +40,7 @@ function ScheduledReview({
   const query = rpc.learning.dueCards.useQuery({ projectId: project, limit: 100 });
   const state = { ...query, data: query.data?.items };
   const [round, setRound] = useState(0);
+  const [session, setSession] = useState<Deck['content']['cards']>();
   const refresh = () => {
     state.refetch();
     setRound((value) => value + 1);
@@ -55,13 +56,17 @@ function ScheduledReview({
       />
     );
 
-  const cards = state.data
+  const due = state.data
     .filter((item) => item.snapshot.version_id === version.id)
     .map(({ snapshot }) => ({
       cardId: snapshot.card_id,
       front: snapshot.front,
       back: snapshot.back
     }));
+
+  if (!session && due.length) setSession(due);
+
+  const cards = session ?? due;
 
   if (!cards.length)
     return (
