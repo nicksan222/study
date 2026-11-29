@@ -102,7 +102,7 @@ function Root({
   className,
   variant,
   ...props
-}: ComponentProps<'div'> & { variant: 'welcome' | 'note' | 'desk' | 'practice' }) {
+}: ComponentProps<'div'> & { variant: 'welcome' | 'note' | 'desk' | 'practice' | 'assistant' }) {
   return (
     <div
       className={cn('ui-workspace', variant !== 'welcome' && 'note-canvas', className)}

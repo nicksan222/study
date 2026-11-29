@@ -103,8 +103,28 @@ test.unit.stable(
       versionId: 3n
     });
     await mountAssistant();
-    expect(await screen.findByText(/Connect a provider under Settings/)).toBeInTheDocument();
+    expect(await screen.findByText('Connect an AI provider to get a reply')).toBeInTheDocument();
+    expect(screen.getByText(/then send it again/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Send again' }));
     await waitFor(() => expect(api.reanswer).toHaveBeenCalledWith({ messageId: 2n }));
+  }
+);
+
+test.unit.stable(
+  'shows setup while a reply waits on provider configuration without offering a resend',
+  async ({ expect, screen }) => {
+    api.thread.mockResolvedValue({
+      items: [message('user', 'Explain.', 1n), message('assistant', '', 2n, true)],
+      next: null
+    });
+    api.executions.mockResolvedValue({
+      items: [{ ...execution, status: 'suspended', configurationWaitReason: 'auth' }],
+      next: null
+    });
+    await mountAssistant();
+    expect(await screen.findByText('Connect an AI provider to get a reply')).toBeInTheDocument();
+    expect(screen.getByText(/the reply continues/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send again' })).not.toBeInTheDocument();
   }
 );

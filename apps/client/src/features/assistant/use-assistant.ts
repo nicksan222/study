@@ -1,3 +1,4 @@
+import { StudyError } from '@study/contracts';
 import type { NoteId, ChatMessage, executionSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { useEffect } from 'react';
@@ -27,6 +28,11 @@ export function useAssistant(scope?: NoteId) {
 
     select(note.data.id);
   }, [select, selectedId, note.data, scope]);
+  const removed = globalNote.error instanceof StudyError && globalNote.error.kind === 'not_found';
+
+  useEffect(() => {
+    if (removed) select(undefined);
+  }, [removed, select]);
   const chats = useAssistantChats(scope === undefined);
   const createChat = rpc.notes.newAssistantNote.useMutation();
   const history = useAssistantThread(note.data?.id);
@@ -43,7 +49,10 @@ export function useAssistant(scope?: NoteId) {
     note.data ? { noteId: note.data.id } : undefined
   );
   const mutation = rpc.notes.assistantAsk.useMutation();
+  const cancel = rpc.workflows.cancelExecution.useMutation();
   const blocked = sendBlocked(readiness, busy, mutation.isPending, history.isSuccess);
+  const untouched =
+    history.isSuccess && messages.length === 0 && note.data?.createdAt === note.data?.updatedAt;
 
   return {
     chats,
@@ -66,16 +75,26 @@ export function useAssistant(scope?: NoteId) {
         .catch(() => {});
     },
     messages,
+    busy,
+    canStop: busy && !!execution?.canCancel && execution.status !== 'cancelling',
+    stop: () => {
+      if (execution?.canCancel)
+        void cancel.mutateAsync({ id: execution.id, mode: 'safe' }).catch(() => {});
+    },
+    stopping: cancel.isPending || execution?.status === 'cancelling',
     pending,
     requestId,
     execution,
     history,
     note,
+    /** A chat nobody has written in or renamed has no title of its own yet. */
+    title: untouched ? undefined : note.data?.title,
     mutation,
     draft: draft.text,
     readiness,
     blocked,
-    error: [note, history, mutation, provenance, work].find((result) => result.error)?.error,
+    error: [note, history, mutation, provenance, work, cancel].find((result) => result.error)
+      ?.error,
     retry: () => {
       if (mutation.isError) mutation.reset();
 

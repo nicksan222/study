@@ -15,9 +15,9 @@ import type { MaterialVersionId } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { contentInputKey, contentInputSchema } from '@study/contracts';
 import type { materialGenerationInputSchema } from '@study/contracts';
-import type { appSettingsSchema, quizSettingsSchema } from '@study/contracts';
+import type { appSettingsSchema, quizSettingsSchema, usageRecordSchema } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import { planSourcePassages } from '@study/server';
+import { planSourcePassages, transaction, UsageStore } from '@study/server';
 import type { createAiMock } from '@study/testing';
 import { Effect } from 'effect';
 
@@ -173,6 +173,15 @@ export function createStudyMaterials(app: App, ai: ReturnType<typeof createAiMoc
           const current = yield* settings.appSettings();
 
           yield* settings.saveAppSettings({ ...current, ...patch });
+        })
+      ),
+    /** Provider accounting arrives only from live model calls, so reports need recorded rows. */
+    usage: (records: readonly (typeof usageRecordSchema.Type)[]) =>
+      app.nativeRuntime.runPromise(
+        transaction((tx) => {
+          const usage = tx.store(UsageStore);
+
+          for (const record of records) usage.record(record);
         })
       ),
     seed: (text?: string) => studyMaterialFixture(app, ai, text),

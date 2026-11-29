@@ -110,7 +110,7 @@ export function ThemeLibrary({ model, search = '' }: { model: AppearanceModel; s
       actions={
         <>
           <Button
-            size="xs"
+            size="sm"
             variant="outline"
             disabled={model.pending}
             onClick={() => setEditor({ type: 'create', theme: fresh() })}
@@ -119,7 +119,7 @@ export function ThemeLibrary({ model, search = '' }: { model: AppearanceModel; s
             {t('CreateTheme')}
           </Button>
           <Button
-            size="xs"
+            size="sm"
             variant="outline"
             disabled={model.pending}
             onClick={() => setEditor({ type: 'import' })}

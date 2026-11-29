@@ -9,6 +9,8 @@ import type { Locator, Page } from 'playwright';
 import { assertCapturePlatform } from './environment.ts';
 import { workflowName } from './identity.ts';
 import { controlMicrophone } from './microphone.ts';
+import { emulateNativeHost } from './native-host.ts';
+import type { NativeHost } from './native-host.ts';
 import { boardScreenshots, paritySettings, parityWorkflow } from './parity.ts';
 import { captureProfile } from './profile.ts';
 import { screenshotAssertions, updateAllowed } from './screenshots.ts';
@@ -31,6 +33,8 @@ type Fixtures = {
   aiEnabled: boolean;
   modelUpdateNotices: boolean;
   microphoneEnabled: boolean;
+  /** Host the client in an emulated desktop shell instead of a plain browser tab. */
+  nativeHost: NativeHost | undefined;
   microphone: Awaited<ReturnType<typeof createMicrophone>>;
   chatGpt: Pick<NonNullable<Parameters<typeof openWebStack>[0]>, 'chatGptReleases'>;
   selectChatGptRelease: Awaited<ReturnType<typeof openWebStack>>['selectChatGptRelease'];
@@ -58,6 +62,7 @@ const testHarness = testBrowser.extend<Fixtures>({
   aiEnabled: [false, { option: true }],
   modelUpdateNotices: [false, { option: true }],
   microphoneEnabled: [false, { option: true }],
+  nativeHost: [undefined, { option: true }],
   microphone: async ({ page, webStack }, provide) => {
     await provide(await webStack.bindMicrophone(page));
   },
@@ -121,8 +126,11 @@ const testHarness = testBrowser.extend<Fixtures>({
     });
   },
   baseURL: async ({ webStack }, provide) => provide(webStack.url),
-  context: async ({ context }, provide) => {
+  context: async ({ context, nativeHost }, provide) => {
     await context.clock.setFixedTime(new Date(captureProfile.wallTime));
+
+    if (nativeHost) await emulateNativeHost(context, nativeHost);
+
     await provide(context);
   },
   desktopPage: async ({ browser, baseURL }, provide) => {

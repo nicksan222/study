@@ -1,20 +1,24 @@
-import { ScrollToLatestIcon, SendIcon } from '@study/icons';
+import type { projectSchema } from '@study/contracts';
+import { rpc } from '@study/contracts/react';
 import {
-  RetryButton,
+  ContextSettingsIcon,
+  FileSourceIcon,
+  FlashcardsIcon,
+  GraduationCapIcon,
+  ScrollToLatestIcon
+} from '@study/icons';
+import {
+  Assistant,
   Button,
-  ComposerSurface,
   ContextUsage,
   ErrorState,
-  MessageScrollerProvider,
-  MessageScrollerEmpty,
   MessageScroller,
-  MessageScrollerViewport,
+  MessageScrollerButton,
   MessageScrollerContent,
   MessageScrollerItem,
-  MessageScrollerButton,
-  Notebook,
-  WorkspaceSurface,
-  WorkspaceDeskSurface as Desk
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+  RetryButton
 } from '@study/ui';
 
 import {
@@ -33,70 +37,149 @@ type Model = ReturnType<typeof useAssistant>;
 
 type ComposerModel = Model & ReturnType<typeof useAssistantComposer>;
 
-export function AssistantThread({ model, scoped = false }: { model: Model; scoped?: boolean }) {
+type Subject = typeof projectSchema.Type;
+
+/**
+ * The page variant offers starting points for the chat's subject; the notebook-scoped
+ * variant explains what the assistant can see instead.
+ */
+export function AssistantThread({
+  model,
+  scoped = false,
+  subject,
+  onSuggest
+}: {
+  model: Model;
+  scoped?: boolean;
+  subject?: Subject;
+  onSuggest?: (prompt: string) => void;
+}) {
   const { t } = useI18n();
+  const title = model.note.data?.title;
 
   return (
-    <MessageScrollerProvider
-      key={String(model.note.data?.id)}
-      autoScroll
-      defaultScrollPosition="last-anchor"
-    >
-      <MessageScroller>
-        <MessageScrollerViewport data-notebook-scroll-host aria-label={t('Assistant')}>
-          <MessageScrollerContent aria-label={t('Assistant')}>
-            {model.error && (
-              <ErrorState
-                layout="inline"
-                title={t('AssistantLoadFailed')}
-                action={
-                  <RetryButton
-                    size="sm"
-                    variant="outline"
-                    label={t('Retry')}
-                    onClick={model.retry}
-                  />
-                }
-              />
-            )}
-            {model.history.hasNextPage && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={model.history.isFetchingNextPage}
-                onClick={() => void model.history.fetchNextPage()}
-              >
-                {t('AssistantEarlier')}
-              </Button>
-            )}
-            {model.history.isSuccess && model.messages.length === 0 && (
-              <MessageScrollerEmpty>
-                <h3>{t('StudyChatEmptyTitle')}</h3>
-                <p>{t(scoped ? 'NoteAssistantDescription' : 'AssistantEmptyDescription')}</p>
-              </MessageScrollerEmpty>
-            )}
-            {model.messages.map((message) => (
-              <MessageScrollerItem
-                key={String(message.id)}
-                messageId={String(message.id)}
-                scrollAnchor={message.role === 'user'}
-              >
-                <AssistantMessage
-                  message={message}
-                  requestId={model.pending?.id === message.id ? model.requestId : undefined}
+    <Assistant.Thread>
+      <MessageScrollerProvider
+        key={String(model.note.data?.id)}
+        autoScroll
+        defaultScrollPosition="last-anchor"
+      >
+        <MessageScroller>
+          <MessageScrollerViewport data-notebook-scroll-host aria-label={t('Assistant')}>
+            <MessageScrollerContent aria-label={t('Assistant')}>
+              {model.error && (
+                <ErrorState
+                  layout="inline"
+                  title={t('AssistantLoadFailed')}
+                  action={
+                    <RetryButton
+                      size="sm"
+                      variant="outline"
+                      label={t('Retry')}
+                      onClick={model.retry}
+                    />
+                  }
                 />
-              </MessageScrollerItem>
-            ))}
-          </MessageScrollerContent>
-        </MessageScrollerViewport>
-        <MessageScrollerButton aria-label={t('JumpToLatest')}>
-          <ScrollToLatestIcon aria-hidden="true" />
-        </MessageScrollerButton>
-      </MessageScroller>
-    </MessageScrollerProvider>
+              )}
+              {model.history.isPending && !model.error && (
+                <Assistant.Skeleton
+                  label={title ? t('AssistantOpening', { title }) : t('AssistantLoading')}
+                />
+              )}
+              {model.history.hasNextPage && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={model.history.isFetchingNextPage}
+                  onClick={() => void model.history.fetchNextPage()}
+                >
+                  {t('AssistantEarlier')}
+                </Button>
+              )}
+              {model.history.isSuccess && model.messages.length === 0 && (
+                <Assistant.Empty
+                  title={t('StudyChatEmptyTitle')}
+                  description={t(scoped ? 'NoteAssistantDescription' : 'AssistantEmptyDescription')}
+                >
+                  {!scoped && onSuggest && (
+                    <AssistantSuggestions subject={subject} onSuggest={onSuggest} />
+                  )}
+                </Assistant.Empty>
+              )}
+              {model.messages.map((message) => (
+                <MessageScrollerItem
+                  key={String(message.id)}
+                  messageId={String(message.id)}
+                  scrollAnchor={message.role === 'user'}
+                >
+                  <AssistantMessage
+                    message={message}
+                    requestId={model.pending?.id === message.id ? model.requestId : undefined}
+                  />
+                </MessageScrollerItem>
+              ))}
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton aria-label={t('JumpToLatest')}>
+            <ScrollToLatestIcon aria-hidden="true" />
+          </MessageScrollerButton>
+        </MessageScroller>
+      </MessageScrollerProvider>
+    </Assistant.Thread>
   );
 }
 
+/** Subject-specific starting points appear only once their subject and latest source are known. */
+function AssistantSuggestions({
+  subject,
+  onSuggest
+}: {
+  subject?: Subject;
+  onSuggest: (prompt: string) => void;
+}) {
+  const { t } = useI18n();
+  const sources = rpc.sources.list.useQuery(
+    subject ? { projectId: subject.id, limit: 1 } : undefined
+  );
+  const source = sources.data?.items[0]?.name;
+
+  return (
+    <>
+      <Assistant.Suggestion
+        icon={<FlashcardsIcon aria-hidden="true" />}
+        title={t('AssistantSuggestDueTitle')}
+        description={t('AssistantSuggestDueDescription')}
+        onClick={() => onSuggest(t('AssistantSuggestDuePrompt'))}
+      />
+      {subject && source && (
+        <Assistant.Suggestion
+          icon={<FileSourceIcon aria-hidden="true" />}
+          title={t('AssistantSuggestSummaryTitle', { source })}
+          description={t('AssistantSuggestSummaryDescription', { subject: subject.name })}
+          onClick={() =>
+            onSuggest(t('AssistantSuggestSummaryPrompt', { source, subject: subject.name }))
+          }
+        />
+      )}
+      <Assistant.Suggestion
+        icon={<ContextSettingsIcon aria-hidden="true" />}
+        title={t('AssistantSuggestLighterTitle')}
+        description={t('AssistantSuggestLighterDescription')}
+        onClick={() => onSuggest(t('AssistantSuggestLighterPrompt'))}
+      />
+      {subject && (
+        <Assistant.Suggestion
+          icon={<GraduationCapIcon aria-hidden="true" />}
+          title={t('AssistantSuggestQuizTitle', { subject: subject.name })}
+          description={t('AssistantSuggestQuizDescription')}
+          onClick={() => onSuggest(t('AssistantSuggestQuizPrompt', { subject: subject.name }))}
+        />
+      )}
+    </>
+  );
+}
+
+/** While a reply runs, the send control becomes the stop control for that reply. */
 export function AssistantComposer({ model }: { model: ComposerModel }) {
   const { t } = useI18n();
   const dictation = useTextDictation({
@@ -104,56 +187,58 @@ export function AssistantComposer({ model }: { model: ComposerModel }) {
     onChange: model.setDraft,
     input: model.input
   });
+  const used = model.context.data
+    ? model.context.data.estimatedTokens + Math.ceil(model.draft.length / 4)
+    : 0;
 
   return (
-    <Desk.FloatingComposer>
-      <WorkspaceSurface.Dock>
-        <ComposerSurface.Root variant="notebook">
-          <Notebook.Label htmlFor={model.inputId}>{t('StudyChatMessage')}</Notebook.Label>
-          <ComposerSurface.Input
-            id={model.inputId}
-            ref={model.input}
-            rows={1}
-            aria-describedby={model.hintId}
-            placeholder={t('StudyChatPlaceholder')}
-            value={model.draft}
-            disabled={!model.history.isSuccess}
-            onChange={(event) => model.setDraft(event.target.value)}
-            onKeyDown={model.onKeyDown}
+    <Assistant.Composer>
+      <textarea
+        id={model.inputId}
+        ref={model.input}
+        rows={1}
+        aria-label={t('StudyChatMessage')}
+        aria-describedby={model.hintId}
+        placeholder={t('StudyChatPlaceholder')}
+        value={model.draft}
+        disabled={!model.history.isSuccess}
+        onChange={(event) => model.setDraft(event.target.value)}
+        onKeyDown={model.onKeyDown}
+      />
+      <span id={model.hintId} hidden>
+        {t('StudyChatSendHint')}
+      </span>
+      <Assistant.ComposerFooter>
+        <DictationSubmissionScope value={model.submission.scope}>
+          <DictationButton
+            targetKey={model.note.data?.id}
+            {...dictation}
+            disabled={!model.history.isSuccess || model.mutation.isPending}
           />
-          <ComposerSurface.Footer variant="notebook">
-            <DictationSubmissionScope value={model.submission.scope}>
-              <DictationButton
-                targetKey={model.note.data?.id}
-                {...dictation}
-                disabled={!model.history.isSuccess || model.mutation.isPending}
-              />
-            </DictationSubmissionScope>
-            {model.context.data && (
-              <ContextUsage
-                value={model.context.data.estimatedTokens + Math.ceil(model.draft.length / 4)}
-                max={model.context.data.maxTokens}
-                label={t('AssistantContextUsage', {
-                  used: model.context.data.estimatedTokens + Math.ceil(model.draft.length / 4),
-                  max: model.context.data.maxTokens
-                })}
-              />
-            )}
-
-            <WorkspaceSurface.ComposerSubmit
-              aria-label={t('SendMessage')}
-              disabled={model.blocked || model.submission.blocked || !model.draft.trim()}
-              onClick={model.send}
-            >
-              <SendIcon size={18} aria-hidden="true" />
-            </WorkspaceSurface.ComposerSubmit>
-          </ComposerSurface.Footer>
-          <AiReadinessNotice state={model.readiness} />
-          <WorkspaceSurface.ComposerHint id={model.hintId}>
-            {t('StudyChatSendHint')}
-          </WorkspaceSurface.ComposerHint>
-        </ComposerSurface.Root>
-      </WorkspaceSurface.Dock>
-    </Desk.FloatingComposer>
+        </DictationSubmissionScope>
+        {model.context.data && (
+          <ContextUsage
+            value={used}
+            max={model.context.data.maxTokens}
+            label={t('AssistantContextUsage', { used, max: model.context.data.maxTokens })}
+          />
+        )}
+        {model.canStop ? (
+          <Assistant.Send
+            busy
+            aria-label={t('AssistantStop')}
+            disabled={model.stopping}
+            onClick={model.stop}
+          />
+        ) : (
+          <Assistant.Send
+            aria-label={t('SendMessage')}
+            disabled={model.blocked || model.submission.blocked || !model.draft.trim()}
+            onClick={model.send}
+          />
+        )}
+      </Assistant.ComposerFooter>
+      <AiReadinessNotice state={model.readiness} />
+    </Assistant.Composer>
   );
 }

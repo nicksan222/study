@@ -21,6 +21,6 @@ test.unit.stable(
     expect(screen.queryAllByRole('article')).toHaveLength(0);
     expect(input).toHaveValue('日本語');
     fireEvent.keyDown(input, { key: 'Escape' });
-    expect(screen.getByRole('heading', { name: 'Assistant' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New chat' })).toBeInTheDocument();
   }
 );

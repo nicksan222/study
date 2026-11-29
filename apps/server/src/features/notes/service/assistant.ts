@@ -118,7 +118,10 @@ export const makeAssistantNotes = Effect.gen(function* () {
             : [];
 
         return {
-          items: ids.map((id) => tx.store(NoteStore).note(id)),
+          items: ids.map((id) => ({
+            ...tx.store(NoteStore).note(id),
+            preview: Option.getOrNull(tx.store(AssistantChatsStore).assistantChatPreview(id))
+          })),
           next: more.length ? last! : null
         };
       }),

@@ -176,19 +176,21 @@ function ImportDetail({ model, run }: { model: Model; run: Run }) {
         {t('IntegrationProgress', { completed: imported, total })} · {t(statuses[run.status])}
       </Settings.Feedback>
       {preview && (
-        <Settings.SelectRow
-          title={t('IntegrationDestination')}
-          value={model.project}
-          options={[
-            { value: 'none', label: t('IntegrationNoProject') },
-            ...(model.projects.data ?? []).map((project) => ({
-              value: String(project.id),
-              label: project.name
-            }))
-          ]}
-          disabled={model.busy}
-          onValueChange={model.setProject}
-        />
+        <Settings.Group>
+          <Settings.SelectRow
+            title={t('IntegrationDestination')}
+            value={model.project}
+            options={[
+              { value: 'none', label: t('IntegrationNoProject') },
+              ...(model.projects.data ?? []).map((project) => ({
+                value: String(project.id),
+                label: project.name
+              }))
+            ]}
+            disabled={model.busy}
+            onValueChange={model.setProject}
+          />
+        </Settings.Group>
       )}
       {run.status === 'cancelled' && run.attempt > 0 && (
         <Settings.Intro>{t('IntegrationCancelHelp')}</Settings.Intro>
@@ -271,17 +273,17 @@ function ImportActions({ model, run, selected }: { model: Model; run: Run; selec
 
   return (
     <Settings.Actions>
+      {(preview || run.status === 'running') && (
+        <Button variant="ghost" disabled={model.busy} onClick={() => model.act(run, 'cancel')}>
+          {t('Cancel')}
+        </Button>
+      )}
       {preview && (
         <Button
           disabled={model.busy || !selected || model.projects.isPending}
           onClick={() => model.act(run, 'start')}
         >
           {t('IntegrationStart', { count: selected })}
-        </Button>
-      )}
-      {(preview || run.status === 'running') && (
-        <Button variant="outline" disabled={model.busy} onClick={() => model.act(run, 'cancel')}>
-          {t('Cancel')}
         </Button>
       )}
       {run.status === 'failed' && (

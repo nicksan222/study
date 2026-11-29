@@ -153,7 +153,7 @@ function QuizSettingsPanel({
         )}
         <Settings.SelectRow
           title={t('QuizDifficulty')}
-          description={t('QuizGenerationDifficultyHelp')}
+          description={t(kind ? 'PracticeSettingsDifficultyHelp' : 'QuizGenerationDifficultyHelp')}
           value={config.difficulty}
           disabled={disabled}
           options={[
