@@ -327,6 +327,7 @@ export {
   assistantChatStartSchema,
   assistantCompactionInputSchema,
   assistantCompactionPlanSchema,
+  assistantChatSchema,
   assistantContextBudget,
   assistantContextInputSchema,
   assistantContextSchema,

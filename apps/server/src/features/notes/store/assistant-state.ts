@@ -63,6 +63,8 @@ export const AssistantChatStartStore = defineStore({
   })
 });
 
+const previewLength = 240;
+
 export const AssistantChatsStore = defineStore({
   name: 'study/AssistantChatsStore',
   entity: { singular: 'assistantChat', plural: 'assistantChats' },
@@ -87,6 +89,29 @@ export const AssistantChatsStore = defineStore({
             .limit(limit)
             .all()
             .map((row) => row.id)
+      }),
+      assistantChatPreview: storeQuery({
+        role: 'optional',
+        input: noteIdSchema,
+        output: Schema.Option(Schema.String),
+        run: (noteId) =>
+          Option.fromNullishOr(
+            db.orm
+              .select({ text: sql<string>`substr(${message_versions.text}, 1, ${previewLength})` })
+              .from(messages)
+              .innerJoin(message_versions, eq(messages.active_version_id, message_versions.id))
+              .where(
+                and(
+                  eq(messages.note_id, noteId),
+                  eq(messages.role, 'assistant'),
+                  isNull(messages.archived_at),
+                  eq(message_versions.status, 'complete')
+                )
+              )
+              .orderBy(desc(messages.id))
+              .limit(1)
+              .get()?.text
+          )
       })
     },
     mutations: {}

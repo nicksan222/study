@@ -345,6 +345,9 @@ test.server.stable(
 
           expect((yield* c.assistantNote()).id).toBe(note.id);
           expect((yield* c.thread({ noteId: note.id, limit: 30 })).items).toHaveLength(13);
+          expect((yield* c.assistantChats({ limit: 1 })).items[0]?.preview).toBe(
+            'Hello **learner**. Index array[0], then consider [1].'
+          );
         }).pipe(Effect.provide(domain()))
       );
       failTool = true;
@@ -566,6 +569,7 @@ test.server.stable(
           const page = yield* c.assistantChats({ limit: 1 });
 
           expect(page.items[0]?.id).toBe(second.id);
+          expect(page.items[0]?.preview).toBeNull();
           expect((yield* c.assistantChats({ limit: 1, before: page.next! })).items[0]?.id).toBe(
             first.id
           );

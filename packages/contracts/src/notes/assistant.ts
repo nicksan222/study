@@ -25,8 +25,14 @@ export const assistantChatsInputSchema = Schema.Struct({
   before: Schema.optional(noteIdSchema)
 });
 
+/** The latest completed reply previews a chat in navigation. */
+export const assistantChatSchema = Schema.Struct({
+  ...noteSchema.fields,
+  preview: Schema.NullOr(Schema.String)
+});
+
 export const assistantChatsSchema = Schema.Struct({
-  items: Schema.Array(noteSchema),
+  items: Schema.Array(assistantChatSchema),
   next: Schema.NullOr(noteIdSchema)
 });
 
