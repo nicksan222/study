@@ -1,0 +1,289 @@
+import {
+  AssistantMessageIcon,
+  CloseIcon,
+  CompletedIcon,
+  DisclosureIcon,
+  ErrorIcon,
+  MoveUpIcon
+} from '@study/icons';
+import { useId } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+
+import { IconButton } from './icon-button.tsx';
+import { semanticPart } from './semantic-part';
+import { Spinner } from './spinner.tsx';
+
+type ToolStatus = 'running' | 'done' | 'failed' | 'stopped';
+
+/** Summarizes a reply's tool calls above the bordered list of individual calls. */
+function Activity({
+  label,
+  status,
+  children
+}: {
+  label: string;
+  status: 'running' | 'done';
+  children: ReactNode;
+}) {
+  return (
+    <div className="study-assistant-activity">
+      <p className="study-assistant-activity-summary">
+        {status === 'running' ? (
+          <Spinner size="xs" label={label} aria-hidden="true" role="presentation" />
+        ) : (
+          <CompletedIcon size={14} aria-hidden="true" />
+        )}
+        <span>{label}</span>
+      </p>
+      <ul className="study-assistant-tools">{children}</ul>
+    </div>
+  );
+}
+
+/** One tool call: a disclosure row with its bounded input and result underneath. */
+function Tool({
+  icon,
+  label,
+  detail,
+  status,
+  statusLabel,
+  time,
+  open,
+  onOpenChange,
+  inputLabel,
+  input,
+  resultLabel,
+  result
+}: {
+  icon: ReactNode;
+  label: string;
+  detail?: string;
+  status: ToolStatus;
+  statusLabel: string;
+  time?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  inputLabel: string;
+  input?: ReactNode;
+  resultLabel: string;
+  result?: ReactNode;
+}) {
+  const panel = useId();
+
+  return (
+    <li className="study-assistant-tool" data-status={status}>
+      <button
+        type="button"
+        className="study-assistant-tool-row"
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={() => onOpenChange(!open)}
+      >
+        <span className="study-assistant-tool-icon">{icon}</span>
+        <span className="study-assistant-tool-label">{label}</span>
+        <span className="study-assistant-tool-detail">{detail}</span>
+        {status === 'running' ? (
+          <Spinner size="xs" label={statusLabel} />
+        ) : status === 'failed' ? (
+          <span className="study-assistant-tool-failed" role="img" aria-label={statusLabel}>
+            <ErrorIcon size={14} aria-hidden="true" />
+          </span>
+        ) : (
+          time && <span className="study-assistant-tool-time">{time}</span>
+        )}
+        <DisclosureIcon className="study-assistant-tool-chevron" size={12} aria-hidden="true" />
+      </button>
+      <dl id={panel} hidden={!open} className="study-assistant-tool-panel">
+        {input !== undefined && (
+          <>
+            <dt>{inputLabel}</dt>
+            <dd>
+              <code>{input}</code>
+            </dd>
+          </>
+        )}
+        {result !== undefined && (
+          <>
+            <dt>{resultLabel}</dt>
+            <dd>
+              <code>{result}</code>
+            </dd>
+          </>
+        )}
+      </dl>
+    </li>
+  );
+}
+
+/** A failed reply: the explanation followed by recovery actions aligned with its text. */
+function Failure({
+  title,
+  description,
+  actions
+}: {
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="study-assistant-failure" role="alert">
+      <div className="study-assistant-failure-body">
+        <span className="study-assistant-failure-icon">
+          <ErrorIcon size={18} aria-hidden="true" />
+        </span>
+        <div>
+          <h2>{title}</h2>
+          {description && <p>{description}</p>}
+        </div>
+      </div>
+      {actions && <div className="study-assistant-failure-actions">{actions}</div>}
+    </div>
+  );
+}
+
+function Thinking({ label }: { label: string }) {
+  return (
+    <p className="study-assistant-thinking" role="status">
+      <AssistantMessageIcon size={14} aria-hidden="true" />
+      {label}
+    </p>
+  );
+}
+
+/** The round submit control; while a reply runs it becomes the stop control. */
+function Send({
+  busy,
+  ...props
+}: Omit<ComponentProps<'button'>, 'className' | 'children'> & { busy?: boolean }) {
+  return (
+    <button type="button" {...props} className="study-assistant-send">
+      {busy ? (
+        <span className="study-assistant-stop-mark" aria-hidden="true" />
+      ) : (
+        <MoveUpIcon size={18} aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
+function DetailsItem({
+  icon,
+  trailing,
+  children,
+  ...props
+}: Omit<ComponentProps<'button'>, 'className'> & { icon: ReactNode; trailing?: ReactNode }) {
+  return (
+    <button type="button" {...props} className="study-assistant-details-item">
+      {icon}
+      <span>{children}</span>
+      {trailing}
+    </button>
+  );
+}
+
+function Empty({
+  title,
+  description,
+  children
+}: {
+  title: string;
+  description: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="study-assistant-empty">
+      <h1>{title}</h1>
+      <p>{description}</p>
+      {children && <div className="study-assistant-suggestions">{children}</div>}
+    </div>
+  );
+}
+
+function Suggestion({
+  icon,
+  title,
+  description,
+  ...props
+}: Omit<ComponentProps<'button'>, 'children' | 'className' | 'title'> & {
+  icon: ReactNode;
+  title: string;
+  description: string;
+}) {
+  return (
+    <button type="button" {...props} className="study-assistant-suggestion">
+      <span className="study-assistant-suggestion-icon">{icon}</span>
+      <span>
+        <span className="study-assistant-suggestion-title">{title}</span>
+        <span className="study-assistant-suggestion-description">{description}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Placeholder thread shown while a saved chat opens. */
+function Skeleton({ label }: { label: string }) {
+  return (
+    <div className="study-assistant-skeleton" aria-busy="true">
+      <span className="study-assistant-skeleton-bubble" aria-hidden="true" />
+      <span className="study-assistant-skeleton-lines" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
+      <span className="study-assistant-skeleton-lines" aria-hidden="true">
+        <span />
+        <span />
+      </span>
+      <p role="status" className="study-assistant-skeleton-status">
+        <Spinner size="xs" label={label} aria-hidden="true" role="presentation" />
+        {label}
+      </p>
+    </div>
+  );
+}
+
+/** Heading of the chat details panel when it opens as a sheet on narrow layouts. */
+function SheetHeader({
+  title,
+  closeLabel,
+  onClose
+}: {
+  title: string;
+  closeLabel: string;
+  onClose: () => void;
+}) {
+  return (
+    <div className="study-assistant-sheet-header">
+      <span className="study-assistant-sheet-handle" aria-hidden="true" />
+      <h2>{title}</h2>
+      <IconButton label={closeLabel} variant="ghost" size="icon-sm" onClick={onClose}>
+        <CloseIcon size={16} aria-hidden="true" />
+      </IconButton>
+    </div>
+  );
+}
+
+export const Assistant = {
+  Thread: semanticPart('div', 'study-assistant-thread'),
+  Dock: semanticPart('div', 'study-assistant-dock'),
+  Composer: semanticPart('div', 'study-assistant-composer'),
+  ComposerFooter: semanticPart('div', 'study-assistant-composer-footer'),
+  Send,
+  Message: semanticPart('article', 'study-assistant-message'),
+  UserBubble: semanticPart('div', 'study-assistant-user'),
+  Reply: semanticPart('div', 'study-assistant-reply'),
+  Activity,
+  Tool,
+  Failure,
+  Thinking,
+  Details: semanticPart('div', 'study-assistant-details'),
+  DetailsItem,
+  DetailsCaption: semanticPart('p', 'study-assistant-details-caption'),
+  DetailsGroup: semanticPart('div', 'study-assistant-details-group'),
+  Empty,
+  Suggestion,
+  Skeleton,
+  SheetHeader,
+  Scrim: semanticPart('div', 'study-assistant-scrim'),
+  ResultCard: semanticPart('div', 'study-assistant-result')
+};

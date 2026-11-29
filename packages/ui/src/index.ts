@@ -122,6 +122,7 @@ export {
   OnboardingSubjectField
 } from './components/onboarding.tsx';
 export { PageOverview } from './components/page-overview.tsx';
+export { Assistant } from './components/assistant.tsx';
 export { Practice } from './components/practice.tsx';
 export { RangeControl } from './components/range-control.tsx';
 export type {
