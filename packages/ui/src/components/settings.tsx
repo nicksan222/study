@@ -1,5 +1,5 @@
 import { CloseIcon, DisclosureIcon, ErrorIcon } from '@study/icons';
-import { useEffect, useId, useRef, useState } from 'react';
+import { createContext, use, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, KeyboardEvent } from 'react';
 
 import { cn } from '../utils.ts';
@@ -9,6 +9,10 @@ import { SearchField } from './search-field';
 import { semanticPart } from './semantic-part';
 import { ToggleRow, SelectRow, NumberRow, RangeRow, TextareaRow } from './settings-controls';
 import { SettingsGroup, SettingsRow } from './settings-group';
+
+const handheld = '(max-width: 1023px)';
+
+const NavigationChosen = createContext(() => {});
 
 function Root({
   open,
@@ -34,12 +38,9 @@ function Root({
   const popup = useRef<HTMLDivElement>(null);
   const navigationId = useId();
   const [navigationOpen, setNavigationOpen] = useState(true);
-  const [shownSection, setShownSection] = useState(section);
-
-  if (shownSection !== section) {
-    setShownSection(section);
-    if (window.matchMedia('(max-width: 1023px)').matches) setNavigationOpen(false);
-  }
+  const collapse = () => {
+    if (window.matchMedia(handheld).matches) setNavigationOpen(false);
+  };
 
   return (
     <Dialog
@@ -60,20 +61,20 @@ function Root({
       >
         <aside id={navigationId} className="settings-navigation">
           {search}
-          {navigation ?? (
-            <nav aria-label={title}>
-              <span className="settings-navigation-item" aria-current="page">
-                {icon}
-                {section}
-              </span>
-            </nav>
-          )}
+          <NavigationChosen value={collapse}>
+            {navigation ?? (
+              <nav aria-label={title}>
+                <span className="settings-navigation-item" aria-current="page">
+                  {icon}
+                  {section}
+                </span>
+              </nav>
+            )}
+          </NavigationChosen>
         </aside>
         <div className="settings-main">
           <header className="settings-header">
-            <DialogTitle render={<h1 />} className="settings-title">
-              {title}
-            </DialogTitle>
+            <DialogTitle render={<h1>{title}</h1>} className="settings-title" />
             <button
               type="button"
               className="settings-navigation-toggle"
@@ -115,6 +116,8 @@ function Navigation<Id extends string>({
   value: Id;
   onValueChange: (id: Id) => void;
 }) {
+  const chosen = use(NavigationChosen);
+
   return (
     <nav className="settings-nav" aria-label={label}>
       {groups.map((group) => (
@@ -127,7 +130,10 @@ function Navigation<Id extends string>({
               className="settings-navigation-item"
               aria-label={item.label}
               aria-current={item.id === value ? 'page' : undefined}
-              onClick={() => onValueChange(item.id)}
+              onClick={() => {
+                onValueChange(item.id);
+                chosen();
+              }}
             >
               {item.icon}
               <span>{item.label}</span>
