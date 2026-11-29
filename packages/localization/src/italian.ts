@@ -60,16 +60,16 @@ export const italian = Object.freeze({
   VoiceDenoise: 'Riduci il rumore di fondo',
   VoiceDenoiseHelp: 'Un modello audio locale riduce il rumore di fondo prima della trascrizione.',
   VoiceFilterSilence: 'Filtra i silenzi prima della trascrizione',
-  VoiceFilterSilenceHelp:
-    'Il filtro esclude l’audio senza parlato. Quando disponibili, vengono richieste cancellazione dell’eco e riduzione del rumore del microfono.',
+  VoiceFilterSilenceHelp: 'Salta le parti della registrazione in cui nessuno parla.',
   VoicePrivacy:
-    'Le registrazioni vengono elaborate sul server Study collegato a questo browser o all’app desktop. L’audio non viene inviato a un fornitore IA né salvato come fonte.',
+    'Le registrazioni vengono trascritte da Study. L’audio non viene mai inviato a un fornitore IA né conservato come fonte.',
   VoiceRecordingHelp:
     'Fai clic sul microfono per iniziare e premi Stop per inserire il testo completo. Esc annulla.',
 
   AnalyticsTitle: 'Analisi',
   AnalyticsLogsTitle: 'Log diagnostici',
-  AnalyticsDescription: 'Consulta gli eventi recenti dell’app desktop di Study.',
+  AnalyticsDescription:
+    'Eventi diagnostici recenti di questo dispositivo. Un’istantanea può contenere percorsi di file: controllala prima di condividerla.',
   AnalyticsDesktopTitle: 'Disponibile nell’app desktop',
   AnalyticsSnapshotTitle: 'Informazioni sulle raccolte diagnostiche',
   AnalyticsWindowTitle: 'Eventi recenti',
@@ -110,7 +110,7 @@ export const italian = Object.freeze({
   IntegrationObsidian: 'Obsidian',
   IntegrationVaultName: 'Nome del vault',
   IntegrationIdentityHelp:
-    'Per impostazione predefinita usa il nome della cartella. Riutilizza identità e destinazione per importare di nuovo. Usa un nome diverso per vault distinti.',
+    'Per impostazione predefinita usa il nome della cartella. Mantieni lo stesso nome per importare di nuovo nella stessa posizione.',
   IntegrationVaultFolder: 'Cartella del vault',
   IntegrationLimit:
     'Fino a 2.000 note e 32 MB per importazione. Cartelle nascoste e configurazione di Obsidian sono escluse.',
@@ -178,7 +178,7 @@ export const italian = Object.freeze({
   UsageTokens: 'Token',
   UsageShare: 'Quota',
   UsageExplanation:
-    'Registra da ora l’utilizzo riportato dai provider in Study, inclusi i passaggi degli strumenti e i tentativi che riportano token. Le chiamate interrotte senza dati non sono disponibili. La cache è inclusa nell’input; il ragionamento nell’output. Non rappresenta l’utilizzo dell’intero account o una fattura del provider.',
+    'Conta ciò che i provider riportano per il lavoro svolto in Study. I token in cache fanno parte dell’input, il ragionamento dell’output. Non è una fattura.',
 
   AssistantHistory: 'Cronologia chat',
   AssistantNewChat: 'Nuova chat',
@@ -284,7 +284,7 @@ export const italian = Object.freeze({
 
   AgentRulesTitle: 'Istruzioni personalizzate',
   AgentRulesIntro:
-    'Scegli un’attività e descrivi come deve lavorare Study. Le modifiche si applicano alle esecuzioni future. Lascia un campo vuoto per usare le impostazioni predefinite. Le tue preferenze integrano le istruzioni dell’attività; i formati richiesti e la fedeltà alle fonti restano validi.',
+    'Scegli un’attività e indica come Study deve gestirla. Lascia vuoto per usare le impostazioni predefinite. Le modifiche si applicano alle esecuzioni future.',
   AgentRulesTask: 'Attività',
   AgentRulesPages: 'Appunti di studio e revisioni',
   AgentRulesPagesHelp:
@@ -322,7 +322,7 @@ export const italian = Object.freeze({
   NoteConvertText: 'Converti in testo',
   WorkspaceConversionMode: 'Conversione del testo',
   WorkspaceConversionModeHelp:
-    'Crea una versione di testo ripulita delle note su più righe e degli allegati PDF dopo il salvataggio. Le versioni originali vengono conservate. Le pagine vengono inviate al provider selezionato per l’attività.',
+    'Crea una versione di testo pulita delle note lunghe e dei PDF dopo il salvataggio. Gli originali vengono conservati.',
   WorkspaceConversionManual: 'Manuale',
   WorkspaceConversionAutomatic: 'Automatica',
   WorkspaceConversionStrategy: 'Metodo di conversione',
@@ -344,7 +344,7 @@ export const italian = Object.freeze({
   QuizKindAll: 'Tutti i tipi',
   PracticeFeedbackTiming: 'Correzione delle risposte',
   PracticeFeedbackTimingHelp:
-    'Scegli quando quiz ed esercizi mostrano se le risposte sono corrette. Si applica ai nuovi tentativi.',
+    'Quando scopri se una risposta è corretta. Si applica ai nuovi tentativi.',
   PracticeFeedbackAtEnd: 'Alla fine',
   PracticeFeedbackImmediately: 'Dopo ogni risposta',
   QuizShuffleQuestions: 'Mescola le domande',
@@ -355,7 +355,7 @@ export const italian = Object.freeze({
   QuizSettingsIntro:
     'Imposta le preferenze per i quiz e le nuove domande. Le modifiche si applicano al prossimo quiz.',
   QuizGenerationChoicesHelp:
-    'Opzioni per domanda a scelta multipla nei nuovi quiz. Le domande esistenti mantengono le opzioni originali.',
+    'Opzioni per domanda nei nuovi quiz. Le domande esistenti mantengono le loro.',
   QuizGenerationDifficultyHelp:
     'Indica la profondità e la complessità delle domande nei nuovi quiz.',
   QuizImportedSource: 'Fonte importata',
@@ -417,7 +417,7 @@ export const italian = Object.freeze({
   DesktopUpdateRetryHelp: 'Controlla la connessione e riprova. Puoi continuare a usare Study.',
   WorkspaceAutoAnswerQuestions: 'Rispondi automaticamente alle domande',
   WorkspaceAutoAnswerQuestionsHelp:
-    'Salva una nuova versione con domanda e risposta quando viene rilevata una domanda. Puoi anche rispondere manualmente; segnare una domanda avvia sempre la risposta.',
+    'Quando una nota contiene una domanda, rispondi e salva il risultato come nuova versione.',
   NoteRestoreAnswer: 'Ripristina risposta',
   NoteRetryAnswer: 'Riprova la risposta',
   NoteEntryNote: 'Appunto',
@@ -483,13 +483,13 @@ export const italian = Object.freeze({
   WorkspaceReaderFontHelp: 'Dimensione di lettura delle pagine in pixel, da 14 a 24.',
   WorkspaceExportFormat: 'Formato di esportazione preferito',
   WorkspaceExportFormatHelp:
-    'I formati disponibili dipendono dal materiale. Il lettore seleziona un formato supportato se quello preferito non è disponibile.',
+    'Usato quando il materiale lo supporta. Altrimenti Study sceglie il formato più vicino.',
   WorkspaceMarkdown: 'Markdown',
   WorkspaceHtml: 'Pagina HTML',
   WorkspacePageJson: 'Sussidio di studio JSON',
   WorkspaceAiTitle: 'Assistenza alla scrittura',
   WorkspaceAiDescription:
-    'Preferenze per le risposte future e i titoli delle nuove note. Puoi scegliere un livello di dettaglio diverso per ogni richiesta.',
+    'Preferenze per risposte e titoli delle note. Puoi comunque cambiare il livello di dettaglio per ogni richiesta.',
   WorkspaceAiDetail: 'Dettaglio delle risposte',
   WorkspaceAiDetailHelp:
     'Scegli quanto dettaglio includere quando una richiesta non specifica una preferenza.',
@@ -1590,18 +1590,18 @@ export const italian = Object.freeze({
   StudySettingsTitle: 'Ripasso delle flashcard',
   StudySettingsNewCards: 'Nuove flashcard al giorno',
   StudySettingsNewCardsDescription:
-    'Limita le nuove flashcard che inizi ogni giorno, in tutte le materie. I ripassi in scadenza restano disponibili. Imposta 0 per sospendere le nuove flashcard.',
+    'Nuove flashcard al giorno in tutte le materie. I ripassi in scadenza non sono mai limitati. 0 sospende le nuove flashcard.',
   StudySettingsNewCardsValidation: 'Inserisci un numero intero da 0 a 10.000.',
   StudySettingsError:
     'Impossibile caricare o salvare le preferenze di ripasso. Riprova per ricaricare i valori salvati, poi ripeti la modifica.',
   PerformanceSettingsTitle: 'Richieste AI simultanee',
   PerformanceSettingsParallel: 'Richieste AI in esecuzione',
   PerformanceSettingsParallelDescription:
-    'Numero massimo di richieste AI eseguite contemporaneamente, comprese le risposte in streaming. Ridurre il limite lascia terminare le richieste attive; le nuove attendono un posto libero.',
+    'Quante richieste IA vengono eseguite contemporaneamente. Il nuovo lavoro attende un posto libero.',
   PerformanceSettingsParallelValidation: 'Inserisci un numero intero da 1 a 8.',
   PerformanceSettingsQueue: 'Richieste AI in attesa',
   PerformanceSettingsQueueDescription:
-    'Numero massimo di richieste AI in attesa di un posto libero. Imposta 0 per rifiutare nuove richieste quando tutti i posti sono occupati. Le richieste oltre questo limite vengono rifiutate.',
+    'Quante richieste possono attendere un posto libero. Oltre questo limite, le nuove richieste vengono rifiutate.',
   PerformanceSettingsQueueValidation: 'Inserisci un numero intero da 0 a 64.',
   PerformanceSettingsError:
     'Impossibile caricare o salvare le preferenze delle prestazioni. Riprova per ricaricare i valori salvati, poi ripeti la modifica.',
@@ -2317,9 +2317,11 @@ export const italian = Object.freeze({
     'Queste preferenze si applicano alla generazione di questo tipo di esercizio. Gli altri tipi mantengono le proprie impostazioni.',
   PracticeSettingsQuestionCount: 'Domande per esercizio',
   PracticeSettingsQuestionCountHelp: 'Quante domande generare per questo tipo di esercizio.',
+  PracticeSettingsDifficultyHelp:
+    'Indica la profondità e la complessità delle domande per questo tipo di esercizio.',
   AiActivityTitle: 'Attività IA',
   AiActivityDescription:
-    'Consulta le attività recenti, incluse quelle completate e annullate. Apri un’attività per esaminarne i passaggi, i dati in ingresso e i risultati.',
+    'Tutto ciò che l’IA ha fatto di recente. Apri un’attività per vederne passaggi, dati in ingresso e risultati.',
   AiActivityLoading: 'Caricamento delle attività…',
   AiActivityError: 'Impossibile caricare le attività. Riprova.',
   AiActivityEmpty:
@@ -2371,7 +2373,7 @@ export const italian = Object.freeze({
   GlassOpacityDescription: 'Rendi menu e finestre di dialogo più trasparenti o più opachi.',
   PanelAnimations: 'Animazioni dell’interfaccia',
   PanelAnimationsDescription:
-    'Scegli la velocità di apertura e chiusura di finestre, menu e suggerimenti. Imposta 0 ms per disattivare le animazioni.',
+    'Velocità di apertura e chiusura di finestre, menu e suggerimenti. 0 ms disattiva le animazioni.',
   InterfaceScaleDescription: 'Ingrandisci o riduci testo e controlli in tutta l’app.',
   ResetSetting: 'Ripristina il valore predefinito',
   ColorScheme: 'Schema colori',

@@ -56,16 +56,16 @@ export const english = Object.freeze({
   VoiceDenoise: 'Reduce background noise',
   VoiceDenoiseHelp: 'A local audio model reduces background noise before recognition.',
   VoiceFilterSilence: 'Filter silence before transcription',
-  VoiceFilterSilenceHelp:
-    'The filter skips non-speech audio. Microphone echo cancellation and noise suppression are requested when supported.',
+  VoiceFilterSilenceHelp: 'Skip the parts of a recording where nobody is speaking.',
   VoicePrivacy:
-    'Recordings are processed on the Study server connected to this browser or desktop app. Audio is not sent to an AI provider or saved as a source.',
+    'Recordings are transcribed by Study itself. Audio is never sent to an AI provider or kept as a source.',
   VoiceRecordingHelp:
     'Click the microphone to start. Text appears as you speak. Use the checkmark to finish or Escape to cancel.',
 
   AnalyticsTitle: 'Analytics',
   AnalyticsLogsTitle: 'Diagnostic logs',
-  AnalyticsDescription: 'Inspect recent events from the Study desktop app.',
+  AnalyticsDescription:
+    'Recent diagnostic events from this device. A snapshot may contain file paths, so check it before sharing.',
   AnalyticsDesktopTitle: 'Available in the desktop app',
   AnalyticsSnapshotTitle: 'About diagnostic snapshots',
   AnalyticsWindowTitle: 'Recent events',
@@ -104,7 +104,7 @@ export const english = Object.freeze({
   IntegrationObsidian: 'Obsidian',
   IntegrationVaultName: 'Vault name',
   IntegrationIdentityHelp:
-    'Defaults to the folder name. Reuse this identity and destination for repeat imports. Use a different name for unrelated vaults.',
+    'Defaults to the folder name. Keep the same name to import into the same place again.',
   IntegrationVaultFolder: 'Vault folder',
   IntegrationLimit:
     'Up to 2,000 notes and 32 MB per import. Hidden folders and Obsidian configuration are excluded.',
@@ -171,7 +171,7 @@ export const english = Object.freeze({
   UsageTokens: 'Tokens',
   UsageShare: 'Share',
   UsageExplanation:
-    'Tracks provider-reported usage in Study from now on, including tool steps and retries that report tokens. Interrupted calls without usage are unavailable. Cached tokens are part of input; reasoning is part of output. This is not account-wide usage or a provider billing statement.',
+    'Counts what providers report for work done in Study. Cached tokens are part of input, reasoning is part of output. This is not a billing statement.',
 
   AssistantHistory: 'Chat history',
   AssistantNewChat: 'New chat',
@@ -275,7 +275,7 @@ export const english = Object.freeze({
 
   AgentRulesTitle: 'Custom instructions',
   AgentRulesIntro:
-    'Choose a task and describe how Study should work. Changes apply to future runs. Leave a field empty to use the defaults. Your preferences supplement the task instructions; required formats and source accuracy still apply.',
+    'Pick a task and say how Study should handle it. Leave it empty to use the defaults. Changes apply to future runs.',
   AgentRulesTask: 'Task',
   AgentRulesPages: 'Study notes and revisions',
   AgentRulesPagesHelp: 'Set default instructions for generated study notes and AI revisions.',
@@ -312,7 +312,7 @@ export const english = Object.freeze({
   NoteConvertText: 'Convert to text',
   WorkspaceConversionMode: 'Text conversion',
   WorkspaceConversionModeHelp:
-    'Create a cleaned text version of multi-line notes and PDF attachments after saving. Original versions are kept. Pages are sent to the provider selected for the task.',
+    'Make a clean text version of long notes and PDFs after saving. Originals are kept.',
   WorkspaceConversionManual: 'Manual',
   WorkspaceConversionAutomatic: 'Automatic',
   WorkspaceConversionStrategy: 'Conversion method',
@@ -335,7 +335,7 @@ export const english = Object.freeze({
   QuizKindAll: 'All types',
   PracticeFeedbackTiming: 'Answer feedback',
   PracticeFeedbackTimingHelp:
-    'Choose when quizzes and practice exercises show whether your answers are correct. Applies to new attempts.',
+    'When you find out whether an answer was right. Applies to new attempts.',
   PracticeFeedbackAtEnd: 'At the end',
   PracticeFeedbackImmediately: 'After each answer',
   QuizShuffleQuestions: 'Shuffle questions',
@@ -345,8 +345,7 @@ export const english = Object.freeze({
   QuizSettingsError: 'Could not load or save quiz preferences. Try again.',
   QuizSettingsIntro:
     'Set your defaults for quizzes and newly created questions. Changes apply to your next quiz.',
-  QuizGenerationChoicesHelp:
-    'Options per choice question when creating a new quiz. Existing questions keep their original options.',
+  QuizGenerationChoicesHelp: 'Choices per question in new quizzes. Existing questions keep theirs.',
   QuizGenerationDifficultyHelp:
     'Guide the depth and complexity of questions when creating a new quiz.',
   QuizImportedSource: 'Imported source',
@@ -409,7 +408,7 @@ export const english = Object.freeze({
   DesktopUpdateRetryHelp: 'Check your connection and try again. You can keep using Study.',
   WorkspaceAutoAnswerQuestions: 'Automatically answer questions',
   WorkspaceAutoAnswerQuestionsHelp:
-    'Save a new version with the question and its answer when a question is detected. You can also answer manually; marking a question always starts an answer.',
+    'When a note contains a question, answer it and save the result as a new version.',
   NoteRestoreAnswer: 'Restore answer',
   NoteRetryAnswer: 'Retry answer',
   NoteEntryNote: 'Note',
@@ -470,13 +469,13 @@ export const english = Object.freeze({
   WorkspaceReaderFontHelp: 'Page reading size in pixels, from 14 to 24.',
   WorkspaceExportFormat: 'Preferred export format',
   WorkspaceExportFormatHelp:
-    'Available formats depend on the material. The reader selects a supported format when your preference is unavailable.',
+    'Used when the material supports it. Otherwise Study picks the closest format.',
   WorkspaceMarkdown: 'Markdown',
   WorkspaceHtml: 'HTML page',
   WorkspacePageJson: 'Study aid JSON',
   WorkspaceAiTitle: 'Writing assistance',
   WorkspaceAiDescription:
-    'Defaults for future replies and new note titles. You can still choose a different detail level for each request.',
+    'Defaults for replies and note titles. You can still change the detail level per request.',
   WorkspaceAiDetail: 'Reply detail',
   WorkspaceAiDetailHelp:
     'Choose how much detail to include when no preference is set on a request.',
@@ -1549,18 +1548,18 @@ export const english = Object.freeze({
   StudySettingsTitle: 'Flashcard reviews',
   StudySettingsNewCards: 'New cards per day',
   StudySettingsNewCardsDescription:
-    'Limit how many new flashcards you start each day across all subjects. Due reviews remain available. Set to 0 to pause new cards.',
+    'New flashcards per day across all subjects. Due reviews are never limited. 0 pauses new cards.',
   StudySettingsNewCardsValidation: 'Enter a whole number from 0 to 10,000.',
   StudySettingsError:
     'Could not load or save review preferences. Retry to reload the saved values, then try again.',
   PerformanceSettingsTitle: 'AI concurrency',
   PerformanceSettingsParallel: 'Concurrent AI requests',
   PerformanceSettingsParallelDescription:
-    'Maximum AI requests running at once, including streamed responses. Lowering this limit leaves active requests running; new work waits for capacity.',
+    'How many AI requests run at once. New work waits for a free slot.',
   PerformanceSettingsParallelValidation: 'Enter a whole number from 1 to 8.',
   PerformanceSettingsQueue: 'Waiting AI requests',
   PerformanceSettingsQueueDescription:
-    'Maximum AI requests waiting for a running slot. Set to 0 to reject new requests when all slots are busy. Requests beyond this limit are rejected.',
+    'How many requests can wait for a slot. Beyond this, new requests are rejected.',
   PerformanceSettingsQueueValidation: 'Enter a whole number from 0 to 64.',
   PerformanceSettingsError:
     'Could not load or save performance preferences. Retry to reload the saved values, then try again.',
@@ -2264,9 +2263,11 @@ export const english = Object.freeze({
     'These defaults apply when generating this type of practice. Other practice types keep their own settings.',
   PracticeSettingsQuestionCount: 'Questions per practice',
   PracticeSettingsQuestionCountHelp: 'How many questions to generate for this practice type.',
+  PracticeSettingsDifficultyHelp:
+    'Guide the depth and complexity of questions for this practice type.',
   AiActivityTitle: 'AI activity',
   AiActivityDescription:
-    'Review recent runs, including completed and cancelled work. Open a run to inspect its steps, inputs and results.',
+    'Everything the AI did recently. Open a run to see its steps, inputs and results.',
   AiActivityLoading: 'Loading activity…',
   AiActivityError: 'Activity could not be loaded. Try again.',
   AiActivityEmpty: 'No activity yet. Runs will appear here when Study starts work.',
@@ -2316,7 +2317,7 @@ export const english = Object.freeze({
   GlassOpacityDescription: 'Make menus and dialogs more translucent or more solid.',
   PanelAnimations: 'Interface animations',
   PanelAnimationsDescription:
-    'Choose how quickly dialogs, menus and tooltips open and close. Set to 0 ms to turn animations off.',
+    'How quickly dialogs, menus and tooltips open and close. 0 ms turns motion off.',
   InterfaceScaleDescription: 'Make text and controls larger or smaller throughout Study.',
   ResetSetting: 'Reset to default',
   ColorScheme: 'Color scheme',
