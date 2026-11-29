@@ -141,27 +141,81 @@ test.browser.stable('Parity subject overview', async ({ page, rpc, expect, expec
   });
 });
 
-test.browser.stable('Parity subject dialogs', async ({ page, rpc, expect, expectScreenshot }) => {
-  const project = await seedBiology({ rpc });
+test.browser.stable(
+  'Parity subject new dialog',
+  async ({ page, rpc, expect, expectScreenshot }) => {
+    const project = await seedBiology({ rpc });
 
-  await page.goto(`/projects?project=${project.id}`);
-  const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
+    await page.goto(`/projects?project=${project.id}`);
+    const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
 
-  await sidebar.getByRole('button', { name: copy.NewProject }).click();
-  const create = page.getByRole('dialog', { name: copy.NewProject });
+    await sidebar.getByRole('button', { name: copy.NewProject }).click();
+    const create = page.getByRole('dialog', { name: copy.NewProject });
 
-  await create.getByRole('textbox', { name: copy.ProjectName }).fill('Organic chemistry');
-  await expectScreenshot('DialogNewSubject', {
-    target: 'viewport',
-    ready: () => expect(create).toBeVisible()
-  });
-  await expectScreenshot('DialogNewSubject', {
-    target: 'viewport',
-    theme: 'light',
-    ready: () => expect(create).toBeVisible()
-  });
-  await expectScreenshot('DialogNewSubjectPhone', {
-    target: 'viewport',
-    ready: () => expect(create).toBeVisible()
-  });
-});
+    await create.getByRole('textbox', { name: copy.ProjectName }).fill('Organic chemistry');
+    await expectScreenshot('DialogNewSubject', {
+      target: 'viewport',
+      ready: () => expect(create).toBeVisible()
+    });
+    await expectScreenshot('DialogNewSubject', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(create).toBeVisible()
+    });
+    await expectScreenshot('DialogNewSubjectPhone', {
+      target: 'viewport',
+      ready: () => expect(create).toBeVisible()
+    });
+  }
+);
+
+test.browser.stable(
+  'Parity subject icon dialog',
+  async ({ page, rpc, expect, expectScreenshot }) => {
+    const project = await seedBiology({ rpc });
+
+    await page.goto(`/projects?project=${project.id}`);
+    const actions = page.getByRole('complementary', { name: copy.SubjectWorkspaceActions });
+
+    await actions.getByRole('button', { name: copy.SubjectIconTitle }).click();
+    const icon = page.getByRole('dialog', { name: copy.SubjectIconTitle });
+
+    await icon.getByRole('button', { name: copy.SubjectIconSymbols, exact: true }).click();
+    await icon.getByRole('radio', { name: copy.SubjectColorBlue }).click();
+    await icon.getByRole('radio', { name: copy.SubjectSymbolDna }).click();
+
+    await expectScreenshot('DialogSubjectIcon', {
+      target: 'viewport',
+      ready: () => expect(icon).toBeVisible()
+    });
+    await expectScreenshot('DialogSubjectIconPhone', {
+      target: 'viewport',
+      ready: () => expect(icon).toBeVisible()
+    });
+  }
+);
+
+test.browser.stable(
+  'Parity subject delete dialog',
+  async ({ page, rpc, expect, expectScreenshot }) => {
+    const project = await seedBiology({ rpc });
+
+    await page.goto(`/projects?project=${project.id}`);
+    const actions = page.getByRole('complementary', { name: copy.SubjectWorkspaceActions });
+
+    await actions.getByRole('button', { name: copy.ProjectSettingsDelete }).click();
+    const remove = page.getByRole('alertdialog', { name: copy.ProjectSettingsDelete });
+    const hint = remove.getByText(copy.ProjectSettingsConfirmMismatch);
+
+    await remove.getByRole('textbox').fill('Biolog');
+
+    await expectScreenshot('DialogDeleteSubject', {
+      target: 'viewport',
+      ready: () => expect(hint).toBeVisible()
+    });
+    await expectScreenshot('DialogDeleteSubjectPhone', {
+      target: 'viewport',
+      ready: () => expect(hint).toBeVisible()
+    });
+  }
+);

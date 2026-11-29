@@ -8,7 +8,16 @@ import type {
   SourceOrigin
 } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { PageIcon, SourcesIcon, NoteIcon, AddIcon, OptionsIcon, GenerateIcon } from '@study/icons';
+import {
+  PageIcon,
+  SourcesIcon,
+  NoteIcon,
+  AddIcon,
+  OptionsIcon,
+  GenerateIcon,
+  PaletteIcon,
+  DeleteIcon
+} from '@study/icons';
 import { RetryButton, Button, ErrorState, List, Loading, SubjectWorkspace } from '@study/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -23,8 +32,8 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceLocation } from '#client/lib/navigation/source-location.ts';
 
 import { usePageBrowse } from '../pages';
-import { SubjectIdentity } from '../subjects';
-import { SubjectManagement } from './project-settings';
+import { SubjectIconDialog, SubjectIdentity } from '../subjects';
+import { SubjectManagement, SubjectRemovalDialog } from './project-settings';
 
 /** Reads only the explicitly selected subject; a failed identity never exposes global content. */
 export function SubjectPage({ project }: { project: ProjectId }) {
@@ -58,39 +67,63 @@ function SubjectContents({ project }: { project: Project }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [managing, setManaging] = useState(false);
+  const [choosingIcon, setChoosingIcon] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const search = { project: String(project.id) };
+  const leave = () => void navigate({ to: '/projects', search: {} });
 
   return (
     <SubjectWorkspace.Root>
-      <SubjectWorkspace.Header>
-        <SubjectWorkspace.Identity>
-          <SubjectIdentity name={project.name} icon={project.icon} size="large" />
-          <SubjectWorkspace.Title>{project.name}</SubjectWorkspace.Title>
-        </SubjectWorkspace.Identity>
-        <SubjectWorkspace.Actions>
-          <Button variant="outline" aria-pressed={managing} onClick={() => setManaging(!managing)}>
-            <OptionsIcon aria-hidden="true" />
-            {t(managing ? 'SubjectWorkspaceContents' : 'SubjectWorkspaceManage')}
-          </Button>
-          <Button render={<Link to="/notes" search={search} />}>
-            <AddIcon aria-hidden="true" />
-            {t('NewNote')}
-          </Button>
-        </SubjectWorkspace.Actions>
-      </SubjectWorkspace.Header>
-      {managing ? (
-        <SubjectManagement
-          project={project}
-          onDeleted={() => void navigate({ to: '/projects', search: {} })}
-        />
-      ) : (
-        <SubjectWorkspace.Content>
-          <SubjectNotes project={project.id} />
-          <SubjectPages project={project.id} />
-          <SubjectSources project={project.id} />
-          <SubjectMaterials project={project.id} />
-        </SubjectWorkspace.Content>
-      )}
+      <SubjectWorkspace.Main>
+        <SubjectWorkspace.Header>
+          <SubjectWorkspace.Identity>
+            <SubjectIdentity name={project.name} icon={project.icon} size="large" />
+            <SubjectWorkspace.Title>{project.name}</SubjectWorkspace.Title>
+          </SubjectWorkspace.Identity>
+          <SubjectWorkspace.Actions>
+            <Button render={<Link to="/notes" search={search} />}>
+              <AddIcon aria-hidden="true" />
+              {t('NewNote')}
+            </Button>
+          </SubjectWorkspace.Actions>
+        </SubjectWorkspace.Header>
+        {managing ? (
+          <SubjectManagement project={project} onDeleted={leave} />
+        ) : (
+          <SubjectWorkspace.Content>
+            <SubjectNotes project={project.id} />
+            <SubjectPages project={project.id} />
+            <SubjectSources project={project.id} />
+            <SubjectMaterials project={project.id} />
+          </SubjectWorkspace.Content>
+        )}
+      </SubjectWorkspace.Main>
+      <SubjectWorkspace.Aside aria-label={t('SubjectWorkspaceActions')}>
+        <SubjectWorkspace.AsideAction
+          type="button"
+          aria-pressed={managing}
+          onClick={() => setManaging(!managing)}
+        >
+          <OptionsIcon aria-hidden="true" />
+          {t(managing ? 'SubjectWorkspaceContents' : 'SubjectWorkspaceManage')}
+        </SubjectWorkspace.AsideAction>
+        <SubjectWorkspace.AsideAction type="button" onClick={() => setChoosingIcon(true)}>
+          <PaletteIcon aria-hidden="true" />
+          {t('SubjectIconTitle')}
+        </SubjectWorkspace.AsideAction>
+        <SubjectWorkspace.AsideSeparator />
+        <SubjectWorkspace.AsideAction type="button" onClick={() => setRemoving(true)}>
+          <DeleteIcon aria-hidden="true" />
+          {t('ProjectSettingsDelete')}
+        </SubjectWorkspace.AsideAction>
+      </SubjectWorkspace.Aside>
+      {choosingIcon && <SubjectIconDialog project={project} open onOpenChange={setChoosingIcon} />}
+      <SubjectRemovalDialog
+        project={project}
+        open={removing}
+        onOpenChange={setRemoving}
+        onDeleted={leave}
+      />
     </SubjectWorkspace.Root>
   );
 }

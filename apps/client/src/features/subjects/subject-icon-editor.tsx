@@ -115,7 +115,7 @@ function useIconDraft(project: Project) {
 }
 
 /** Validates the complete icon draft and prevents dismissal during its save. */
-function SubjectIconDialog({
+export function SubjectIconDialog({
   project,
   open,
   onOpenChange

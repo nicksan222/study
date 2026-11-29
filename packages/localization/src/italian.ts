@@ -652,6 +652,7 @@ export const italian = Object.freeze({
 
   ProjectSettingsIndexHelp: 'Scegli una materia per modificarne il nome e l’icona.',
   ProjectSettingsDelete: 'Elimina materia',
+  ProjectSettingsConfirmMismatch: 'Il nome non corrisponde ancora.',
   ProjectSettingsDeleteHelp:
     'Elimina questa materia e le sue associazioni. Le note e i materiali della libreria vengono conservati. L’operazione è irreversibile.',
   ProjectSettingsConfirmName: 'Digita il nome della materia per confermare',
@@ -930,6 +931,7 @@ export const italian = Object.freeze({
   SubjectWorkspaceSelectHelp: 'Scegli una materia o una nota dalla barra laterale.',
   SubjectWorkspaceManage: 'Gestisci materia',
   SubjectWorkspaceContents: 'Torna ai contenuti',
+  SubjectWorkspaceActions: 'Azioni della materia',
   SubjectWorkspaceEmpty: 'Ancora nessun contenuto.',
   'collections.name': 'Nome della raccolta',
   'collections.create': 'Crea raccolta',

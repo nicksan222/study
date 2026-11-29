@@ -636,6 +636,7 @@ export const english = Object.freeze({
 
   ProjectSettingsIndexHelp: 'Choose a subject to manage its name and icon.',
   ProjectSettingsDelete: 'Delete subject',
+  ProjectSettingsConfirmMismatch: "The name doesn't match yet.",
   ProjectSettingsDeleteHelp:
     'Delete this subject and its memberships. Notes and library material are kept. This cannot be undone.',
   ProjectSettingsConfirmName: 'Type the subject name to confirm',
@@ -909,6 +910,7 @@ export const english = Object.freeze({
   SubjectWorkspaceSelectHelp: 'Choose a subject or note from the sidebar.',
   SubjectWorkspaceManage: 'Manage subject',
   SubjectWorkspaceContents: 'Back to contents',
+  SubjectWorkspaceActions: 'Subject actions',
   SubjectWorkspaceEmpty: 'Nothing here yet.',
   'collections.name': 'Collection name',
   'collections.create': 'Create collection',
