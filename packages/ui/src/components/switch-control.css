@@ -31,6 +31,7 @@
   transition: transform 120ms ease-out;
 }
 .study-switch-control[data-checked] .study-switch-thumb {
+  background: var(--primary-foreground);
   transform: translateX(1rem);
 }
 .study-switch-control:focus-visible {
