@@ -124,26 +124,25 @@ function QuizResultCard({ question, index }: { question: Question; index: number
   );
 }
 
-function ResultFacts({
-  question
-}: {
-  question: Exclude<Question, { kind: 'ordering' | 'matching' }>;
-}) {
+type FactQuestion = Exclude<Question, { kind: 'ordering' | 'matching' }>;
+
+/** The learner's answer as text: the picked choices, or the trimmed open answer. */
+function givenAnswer(question: FactQuestion, choiceText: (text: string) => string) {
+  const { answer } = question;
+
+  if (!('choices' in question)) return answer?.type === 'open' ? (answer.answer?.trim() ?? '') : '';
+
+  return question.choices
+    .filter((choice) => answer?.type === 'choice' && answer.choiceIds.includes(choice.id))
+    .map((choice) => choiceText(choice.text))
+    .join(', ');
+}
+
+function ResultFacts({ question }: { question: FactQuestion }) {
   const { t } = usePracticePresentation();
   const choiceText = (text: string) =>
     question.kind === 'true_false' ? t(text === 'true' ? 'PracticeTrue' : 'PracticeFalse') : text;
-  const given =
-    'choices' in question
-      ? question.choices
-          .filter(
-            (choice) =>
-              question.answer?.type === 'choice' && question.answer.choiceIds.includes(choice.id)
-          )
-          .map((choice) => choiceText(choice.text))
-          .join(', ')
-      : question.answer?.type === 'open'
-        ? (question.answer.answer?.trim() ?? '')
-        : '';
+  const given = givenAnswer(question, choiceText);
   const expected =
     'choices' in question
       ? question.choices

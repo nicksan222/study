@@ -1,6 +1,7 @@
 import { plainBlock } from '@study/contracts';
-import type { NoteId } from '@study/contracts';
 import type { test } from '@study/testing';
+
+import { createNotes } from './fixtures/biology.ts';
 
 const respiration = [
   '## Lecture 7: from glucose to ATP',
@@ -56,19 +57,12 @@ export async function seedBiology(
 ) {
   study.notes.connectAccount();
   const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
-  let opened: { id: NoteId } | undefined;
-
-  for (const [title, text] of [...neighbours, ['Cellular respiration', body ?? respiration]]) {
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
-        project: project.id,
-        initialMessage: { text, notebookBody: true }
-      })
-    );
-
-    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
-    opened = note;
-  }
+  const opened = (
+    await createNotes(rpc, project.id, [
+      ...neighbours,
+      ['Cellular respiration', body ?? respiration] as const
+    ])
+  ).at(-1);
 
   if (!opened) throw new Error('Biology has no notes');
 

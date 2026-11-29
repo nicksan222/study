@@ -46,22 +46,7 @@ export function QuizInputPicker({
         pending={pages.isFetching}
       />
       <Practice.PageChoices>
-        {pages.isPending && <Loading label={t('LoadingPractice')} layout="panel" />}
-        {pages.isError && (
-          <ErrorState
-            layout="inline"
-            title={t('QuizInputsError')}
-            action={
-              <RetryButton
-                variant="outline"
-                onClick={() => {
-                  void pages.refetch();
-                }}
-                label={t('Retry')}
-              />
-            }
-          />
-        )}
+        <PageListStatus pages={pages} />
         <Settings.Group>
           {rows.map((page) => (
             <PageInput
@@ -88,6 +73,30 @@ export function QuizInputPicker({
         />
       )}
     </Settings.Section>
+  );
+}
+
+function PageListStatus({ pages }: { pages: ReturnType<typeof rpc.pages.list.useQuery> }) {
+  const { t } = useI18n();
+
+  if (pages.isPending) return <Loading label={t('LoadingPractice')} layout="panel" />;
+
+  if (!pages.isError) return null;
+
+  return (
+    <ErrorState
+      layout="inline"
+      title={t('QuizInputsError')}
+      action={
+        <RetryButton
+          variant="outline"
+          onClick={() => {
+            void pages.refetch();
+          }}
+          label={t('Retry')}
+        />
+      }
+    />
   );
 }
 

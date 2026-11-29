@@ -160,6 +160,29 @@ const deck = [
   }))
 ];
 
+/** Creates titled notebook notes in a subject, in order. */
+export async function createNotes(
+  rpc: Rpc,
+  project: ProjectId,
+  notes: Iterable<readonly [title: string, text: string]>
+) {
+  const created = [];
+
+  for (const [title, text] of notes) {
+    const note = await rpc.runPromise(
+      rpc.client['notes.createUntitledNote']({
+        project,
+        initialMessage: { text, notebookBody: true }
+      })
+    );
+
+    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
+    created.push(note);
+  }
+
+  return created;
+}
+
 /**
  * The Biology practice library the practice boards list: four notes, the "Glycolysis" quiz
  * last finished with two of three right and its open question unanswered, "Cell division study notes" from four days ago and the
@@ -172,19 +195,7 @@ export async function biologyLibrary(
 ) {
   notes.connect();
   const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
-  const created = [];
-
-  for (const [title, text] of biologyNotes) {
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
-        project: project.id,
-        initialMessage: { text, notebookBody: true }
-      })
-    );
-
-    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
-    created.push(note);
-  }
+  const created = await createNotes(rpc, project.id, biologyNotes);
 
   const respiration = created.at(-1)!;
   const inputs = [

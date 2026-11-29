@@ -22,18 +22,34 @@ import { PracticeWorkspace } from './workspace';
 
 type Kind = 'quiz' | 'flashcards';
 
-function MaterialPage({ kind }: { kind: Kind }) {
+const kinds = {
+  quiz: {
+    route: '/practice/$materialId',
+    icon: <GraduationCapIcon aria-hidden="true" />,
+    label: 'SidebarQuiz'
+  },
+  flashcards: {
+    route: '/flashcards/$materialId',
+    icon: <FlashcardsIcon aria-hidden="true" />,
+    label: 'Flashcards'
+  }
+} as const;
+
+/** The live material, or the route loader's one-off read while its live identity is pending. */
+function useMaterial(kind: Kind) {
   const params = useParams({ strict: false });
   const id = materialId(params.materialId!);
   const state = rpc.materials.get.useQuery({ id });
+  const preview = useLoaderData({ from: kinds[kind].route });
+
+  return { id, state, material: state.data ?? (state.isPending ? preview : undefined) };
+}
+
+function MaterialPage({ kind }: { kind: Kind }) {
+  const { id, state, material } = useMaterial(kind);
   const { t } = useI18n();
   const subjects = rpc.projects.list.useQuery({ limit: 100 });
   const search = useSearch({ from: '__root__' });
-  // The route loader's one-off read names the material while its live identity is still pending.
-  const preview = useLoaderData({
-    from: kind === 'quiz' ? '/practice/$materialId' : '/flashcards/$materialId'
-  });
-  const material = state.data ?? (state.isPending ? preview : undefined);
 
   if (!material)
     return state.isError ? (
@@ -51,14 +67,8 @@ function MaterialPage({ kind }: { kind: Kind }) {
     <PracticeWorkspace
       title={material.title}
       parentMark={owner && <SubjectIdentity name={owner.name} icon={owner.icon} />}
-      icon={
-        kind === 'quiz' ? (
-          <GraduationCapIcon aria-hidden="true" />
-        ) : (
-          <FlashcardsIcon aria-hidden="true" />
-        )
-      }
-      kind={t(kind === 'quiz' ? 'SidebarQuiz' : 'Flashcards')}
+      icon={kinds[kind].icon}
+      kind={t(kinds[kind].label)}
       parent={
         <Link to="/practice" search={project ? { project: String(project) } : {}}>
           {owner ? owner.name : t('Practice')}
