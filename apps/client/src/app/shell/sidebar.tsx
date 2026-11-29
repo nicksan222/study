@@ -19,7 +19,8 @@ type PanelProps = { model: SidebarModel; ready: boolean };
 /** Each section owns its data and rendering; the shell only selects its registered panel. */
 const panels: Record<Section, ComponentType<PanelProps> | null> = {
   notes: null,
-  assistant: ({ model, ready }) => (ready ? <AssistantSidebarChats query={model.query} /> : null),
+  assistant: ({ model, ready }) =>
+    ready ? <AssistantSidebarChats query={model.query} onChosen={model.onToggle} /> : null,
   uploads: ({ model, ready }) =>
     ready ? (
       <UploadedMaterialsSidebar

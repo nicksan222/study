@@ -68,5 +68,12 @@ test.browser.stable(
     await expect(firstChat).toBeFocused();
     await expect(firstReply).toBeVisible();
     await expect(secondReply).toBeHidden();
+
+    // On a phone the chats sit in the navigation drawer, which closes on the chosen chat.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await main.getByRole('button', { name: copy.ToggleSidebar, exact: true }).click();
+    await chats.getByRole('button', { name: secondQuestion }).click();
+    await expect(chats).toBeHidden();
+    await expect(secondReply).toBeVisible();
   }
 );
