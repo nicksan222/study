@@ -78,6 +78,16 @@ test.server.stable(
 
           expect(originals.items.map((source) => source.id)).toEqual([file.id]);
           expect((yield* sources.source(file.id)).projectId).toBeNull();
+          expect(yield* sources.count({ projectId: biology.id })).toBe(0n);
+          const upload = yield* sources.createSource({
+            name: 'lecture.txt',
+            bytes: new TextEncoder().encode('Uploaded for Biology.'),
+            projectId: biology.id
+          });
+          const listed = yield* sources.sources({ projectId: biology.id, limit: 10 });
+
+          expect(listed.items.map((source) => source.id)).toEqual([upload.id]);
+          expect(yield* sources.count({ projectId: biology.id })).toBe(1n);
         }).pipe(Effect.provide(layer))
       );
     } finally {

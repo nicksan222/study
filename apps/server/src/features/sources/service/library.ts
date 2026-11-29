@@ -55,6 +55,7 @@ export function* sourceLibraryOperations() {
     previewSource,
     findSource: sources.findSource,
     sources: (input: SourcePageInput) => pageById(sources.sources, input),
+    count: sources.count,
     sourceProcessing: processing.sourceProcessing,
     sourceProcessingJob: processing.sourceProcessingJob,
     extraction: (v: typeof exactExtractionInputSchema.Type) =>

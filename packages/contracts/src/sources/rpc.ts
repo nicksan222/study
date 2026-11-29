@@ -57,6 +57,8 @@ export const sourcePageInputSchema = Schema.Struct({
   before: Schema.optional(sourceIdSchema)
 });
 
+export const countSourcesInputSchema = Schema.Struct({ projectId: projectIdSchema });
+
 const sourcePageSchema = Schema.Struct({
   items: Schema.Array(sourceSchema),
   next: Schema.NullOr(sourceIdSchema)
@@ -275,6 +277,11 @@ export const sourcesEndpoints = {
       success: sourcePageSchema,
       error: failureSchema
     },
+    { dependencies: allDependencies, refresh: 'database' }
+  ),
+  count: liveQuery(
+    'sources.count',
+    { payload: countSourcesInputSchema, success: Schema.BigInt, error: failureSchema },
     { dependencies: allDependencies, refresh: 'database' }
   ),
   sourceProcessing: liveQuery(

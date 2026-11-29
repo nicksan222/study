@@ -5,6 +5,7 @@ import {
   StudyError,
   contentSnapshotIdSchema,
   correctBlockInputSchema,
+  countSourcesInputSchema,
   projectIdSchema,
   documentSchema,
   encodeBlockContent,
@@ -95,6 +96,17 @@ export function makeSourceStore({ db, clock, timestampClock }: StoreResources) {
             .from(tables.sources)
             .where(and(eq(tables.sources.id, id), inProject(projectId)))
             .get() !== undefined
+      }),
+      count: storeQuery({
+        role: 'required',
+        input: countSourcesInputSchema,
+        output: Schema.BigInt,
+        run: (input) =>
+          db.orm
+            .select({ count: sql<bigint>`count(*)` })
+            .from(tables.sources)
+            .where(eq(tables.sources.project_id, input.projectId))
+            .get()?.count ?? 0n
       }),
       sources: storeQuery({
         role: 'collection',

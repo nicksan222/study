@@ -669,6 +669,7 @@ export {
 } from './sources/document.ts';
 export {
   correctBlockInputSchema,
+  countSourcesInputSchema,
   currentExtractionInputSchema,
   exactExtractionInputSchema,
   exactExtractionSchema,
