@@ -1,4 +1,5 @@
-import { defaultWorkspacePreferences, type NoteId } from '@study/contracts';
+import type { NoteId } from '@study/contracts';
+import { defaultWorkspacePreferences } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
