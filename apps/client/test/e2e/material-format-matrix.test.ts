@@ -70,10 +70,7 @@ test.browser.stable(
     const toggles = reader.locator('button[aria-pressed]');
 
     await page.goto(`/projects/${subject.id}/uploads`);
-    // An empty subject invites its first upload from the page itself.
-    const picker = page
-      .getByRole('region', { name: copy.UploadedMaterialsEmptyTitle })
-      .locator('input[type="file"]');
+    const picker = page.locator('input[type="file"]');
     const upload = page.getByRole('button', { name: copy.UploadedMaterialsAdd, exact: true });
 
     await picker.setInputFiles(

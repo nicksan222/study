@@ -131,14 +131,11 @@ test.browser.stable(
       0
     );
     await page.goto(`/projects/${fixture.project.id}/uploads`);
-    await page
-      .getByRole('region', { name: copy.UploadedMaterialsEmptyTitle })
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name: 'lab-results.txt',
-        mimeType: 'text/plain',
-        buffer: Buffer.from('Lab counts: each daughter cell had the same number of chromosomes.')
-      });
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'lab-results.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Lab counts: each daughter cell had the same number of chromosomes.')
+    });
     await page.getByRole('link', { name: 'lab-results.txt', exact: true }).click();
     await expect(page.locator('[data-materials-reader]').getByText(/Lab counts/)).toBeVisible();
     await page.goto(`/practice?project=${fixture.project.id}`);

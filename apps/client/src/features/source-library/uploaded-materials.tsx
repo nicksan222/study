@@ -17,7 +17,8 @@ import {
   useNowMinute
 } from '@study/ui';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import {
   CursorWindowActions,
@@ -53,7 +54,7 @@ export function UploadedMaterialsPage() {
   const project = useRequestedProject();
   const empty = useNoMaterials();
 
-  if (project !== undefined && empty) return <MaterialsEmpty project={project} />;
+  if (project !== undefined && empty) return <MaterialsEmpty />;
 
   return (
     <SubjectWorkspace.Empty>
@@ -68,9 +69,9 @@ export function UploadedMaterialsPage() {
 }
 
 /** Invites the first upload when a subject has no materials. */
-function MaterialsEmpty({ project }: { project: ProjectId }) {
+function MaterialsEmpty() {
   const { t } = useI18n();
-  const upload = useMaterialUpload(project);
+  const upload = useMaterialUpload();
 
   return (
     <StateMessage
@@ -80,26 +81,45 @@ function MaterialsEmpty({ project }: { project: ProjectId }) {
       title={t('UploadedMaterialsEmptyTitle')}
       body={t('UploadedMaterialsEmptyBody')}
       actions={
-        <>
-          <Button disabled={upload.busy} aria-busy={upload.busy} onClick={upload.choose}>
-            {upload.busy && <Spinner size="xs" label={t('NoteUploading')} aria-hidden="true" />}
-            {t(upload.busy ? 'NoteUploading' : 'UploadedMaterialsAdd')}
-          </Button>
-          {upload.picker}
-        </>
+        <Button disabled={upload.busy} aria-busy={upload.busy} onClick={upload.choose}>
+          {upload.busy && <Spinner size="xs" label={t('NoteUploading')} aria-hidden="true" />}
+          {t(upload.busy ? 'NoteUploading' : 'UploadedMaterialsAdd')}
+        </Button>
       }
     />
   );
 }
 
-/** Uploads the files a person picks into a subject and reports the ones that were not saved. */
-function useMaterialUpload(project: ProjectId) {
-  const { t } = useI18n();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+type MaterialUpload = { busy: boolean; choose: () => void };
 
-  async function upload(files: File[]) {
-    setBusy(true);
+const MaterialUploadContext = createContext<MaterialUpload | null>(null);
+
+function useMaterialUpload() {
+  const upload = useContext(MaterialUploadContext);
+
+  if (!upload) throw new Error('Material upload controls need a MaterialUploadProvider');
+
+  return upload;
+}
+
+/**
+ * Owns the one file picker that the sidebar's add button and the empty materials page share,
+ * uploading what a person picks into the requested subject and reporting the files not saved.
+ */
+export function MaterialUploadProvider({
+  enabled,
+  children
+}: {
+  enabled: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const project = useRequestedProject();
+  const input = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState<ProjectId>();
+
+  async function upload(target: ProjectId, files: File[]) {
+    setUploading(target);
     const failed: string[] = [];
 
     for (const file of files) {
@@ -107,14 +127,14 @@ function useMaterialUpload(project: ProjectId) {
         await rpc.sources.create.call({
           name: file.name,
           bytes: new Uint8Array(await file.arrayBuffer()),
-          projectId: project
+          projectId: target
         });
       } catch {
         failed.push(file.name);
       }
     }
 
-    setBusy(false);
+    setUploading(undefined);
 
     if (failed.length)
       toastManager.add({
@@ -124,49 +144,52 @@ function useMaterialUpload(project: ProjectId) {
       });
   }
 
-  return {
-    busy,
-    choose: () => input.current?.click(),
-    picker: (
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        onChange={(event) => {
-          const files = Array.from(event.currentTarget.files ?? []);
+  return (
+    <MaterialUploadContext
+      value={{
+        busy: uploading !== undefined && uploading === project,
+        choose: () => input.current?.click()
+      }}
+    >
+      {children}
+      {enabled && project !== undefined && (
+        <input
+          ref={input}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []);
 
-          event.currentTarget.value = '';
+            event.currentTarget.value = '';
 
-          if (files.length) void upload(files);
-        }}
-      />
-    )
-  };
+            if (files.length) void upload(project, files);
+          }}
+        />
+      )}
+    </MaterialUploadContext>
+  );
 }
 
-export function UploadMaterialAction({ project }: { project: ProjectId }) {
+export function UploadMaterialAction() {
   const { t } = useI18n();
-  const upload = useMaterialUpload(project);
+  const upload = useMaterialUpload();
 
   return (
-    <>
-      <IconButton
-        size="icon"
-        variant="ghost-muted"
-        label={t(upload.busy ? 'NoteUploading' : 'UploadedMaterialsAdd')}
-        disabled={upload.busy}
-        aria-busy={upload.busy}
-        onClick={upload.choose}
-      >
-        {upload.busy ? (
-          <Spinner size="xs" label={t('NoteUploading')} aria-hidden="true" />
-        ) : (
-          <AddIcon aria-hidden="true" />
-        )}
-      </IconButton>
-      {upload.picker}
-    </>
+    <IconButton
+      size="icon"
+      variant="ghost-muted"
+      label={t(upload.busy ? 'NoteUploading' : 'UploadedMaterialsAdd')}
+      disabled={upload.busy}
+      aria-busy={upload.busy}
+      onClick={upload.choose}
+    >
+      {upload.busy ? (
+        <Spinner size="xs" label={t('NoteUploading')} aria-hidden="true" />
+      ) : (
+        <AddIcon aria-hidden="true" />
+      )}
+    </IconButton>
   );
 }
 

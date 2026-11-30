@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { NewSubjectContext, useNewSubjectState } from '#client/features/collections/index.ts';
 import { WrittenExamProvider } from '#client/features/practice/index.ts';
-import { useNoMaterials } from '#client/features/source-library/index.ts';
+import { MaterialUploadProvider, useNoMaterials } from '#client/features/source-library/index.ts';
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { TopbarScope, useTopbar } from '#client/lib/topbar.tsx';
@@ -342,47 +342,49 @@ function ShellContent() {
 
   return (
     <NewSubjectContext value={newSubject}>
-      <DefaultContextMenu project={project} disabled={shortcutsDisabled}>
-        <SidebarUI.Frame
-          variant={notebook ? 'note-entry' : 'default'}
-          data-entry-navigation={navigation.open}
-          data-phone-navigation={navigation.phone}
-          data-phone-library={navigation.phone && navigation.library}
-          collapsed={navigation.collapsed}
-          defaultWidth={280}
-          minWidth={224}
-          minContentWidth={360}
-          storageKey="study-sidebar-width"
-          resizeLabel={t('ResizeSidebar')}
-          resizeHint={t('ResizeSidebarHint')}
-        >
-          <Sidebar
-            metadata={metadata}
+      <MaterialUploadProvider enabled={section === 'uploads'}>
+        <DefaultContextMenu project={project} disabled={shortcutsDisabled}>
+          <SidebarUI.Frame
+            variant={notebook ? 'note-entry' : 'default'}
+            data-entry-navigation={navigation.open}
+            data-phone-navigation={navigation.phone}
+            data-phone-library={navigation.phone && navigation.library}
             collapsed={navigation.collapsed}
-            hidden={!navigation.visible}
-            primary={navigation.phone && navigation.library}
-            onToggle={navigation.toggle}
-            toggleRef={drawerToggle}
-          />
-          <SidebarUI.Scrim open={navigation.scrim} onDismiss={navigation.toggle} />
-          <SidebarUI.Main data-section={section} inert={navigation.phone && navigation.open}>
-            <ShellHeader
-              header={header}
-              materials={section === 'uploads'}
-              parentSubject={section === 'uploads' ? subject : undefined}
-              notes={notebook}
-              identity={heading.identity}
-              visible={navigation.visible}
-              title={heading.title}
+            defaultWidth={280}
+            minWidth={224}
+            minContentWidth={360}
+            storageKey="study-sidebar-width"
+            resizeLabel={t('ResizeSidebar')}
+            resizeHint={t('ResizeSidebarHint')}
+          >
+            <Sidebar
+              metadata={metadata}
+              collapsed={navigation.collapsed}
+              hidden={!navigation.visible}
+              primary={navigation.phone && navigation.library}
               onToggle={navigation.toggle}
-              toggleRef={revealToggle}
+              toggleRef={drawerToggle}
             />
-            <PageShell.PageBody layout={layout}>
-              <Outlet />
-            </PageShell.PageBody>
-          </SidebarUI.Main>
-        </SidebarUI.Frame>
-      </DefaultContextMenu>
+            <SidebarUI.Scrim open={navigation.scrim} onDismiss={navigation.toggle} />
+            <SidebarUI.Main data-section={section} inert={navigation.phone && navigation.open}>
+              <ShellHeader
+                header={header}
+                materials={section === 'uploads'}
+                parentSubject={section === 'uploads' ? subject : undefined}
+                notes={notebook}
+                identity={heading.identity}
+                visible={navigation.visible}
+                title={heading.title}
+                onToggle={navigation.toggle}
+                toggleRef={revealToggle}
+              />
+              <PageShell.PageBody layout={layout}>
+                <Outlet />
+              </PageShell.PageBody>
+            </SidebarUI.Main>
+          </SidebarUI.Frame>
+        </DefaultContextMenu>
+      </MaterialUploadProvider>
     </NewSubjectContext>
   );
 }
