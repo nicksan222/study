@@ -8,7 +8,7 @@ import type {
   transformPublicationSchema,
   transformSnapshotSchema
 } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
+import { publicationTransaction, atomic } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { Pages } from '#server/features/pages/index';
@@ -120,16 +120,16 @@ export function studyNotesContext(
 }
 
 export const studyNotesOperations = {
-  generateStudyNotes: (settings: StudyNotes) =>
-    transaction((tx) => {
-      const { created, request } = Pages.requestStudyNotesInTransaction(tx, settings);
+  generateStudyNotes: atomic((tx, settings: StudyNotes) => {
+    const { created, request } = Pages.requestStudyNotesInTransaction(tx, settings);
 
-      if (created) studyNotesContext(tx, request, true);
+    if (created) studyNotesContext(tx, request, true);
 
-      return request;
-    }),
-  studyNotesContext: (input: typeof transformKeySchema.Type) =>
-    transaction((tx) => studyNotesContext(tx, Pages.transformInTransaction(tx, input))),
+    return request;
+  }),
+  studyNotesContext: atomic((tx, input: typeof transformKeySchema.Type) =>
+    studyNotesContext(tx, Pages.transformInTransaction(tx, input))
+  ),
   publishStudyNotes: (input: typeof transformPublicationSchema.Type) =>
     publicationTransaction((tx) => {
       const request = Pages.transformInTransaction(tx, input);

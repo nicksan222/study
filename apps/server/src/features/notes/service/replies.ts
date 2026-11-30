@@ -7,7 +7,7 @@ import type {
   replyVersionInputSchema
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { publicationTransaction, transaction, useStore } from '@study/server';
+import { publicationTransaction, atomic, useStore } from '@study/server';
 import { Effect, Option } from 'effect';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
@@ -34,21 +34,21 @@ export function* noteReplyOperations() {
   const readReplyWakeStore = yield* useStore(ReplyWakeStore);
 
   return {
-    replySnapshot: (input: { requestId: string }) =>
-      transaction((tx) => {
-        tx.store(QuestionStore).assertQuestionAnswer(input);
-        const snapshot = tx.store(ReplyStore).replySnapshot(input);
+    replySnapshot: atomic((tx, input: { requestId: string }) => {
+      tx.store(QuestionStore).assertQuestionAnswer(input);
+      const snapshot = tx.store(ReplyStore).replySnapshot(input);
 
-        if (snapshot.context) {
-          tx.store(NoteContextStore).noteContext(input);
+      if (snapshot.context) {
+        tx.store(NoteContextStore).noteContext(input);
 
-          for (const target of snapshot.context.inputs) assertCapturedTarget(tx, target);
-        }
+        for (const target of snapshot.context.inputs) assertCapturedTarget(tx, target);
+      }
 
-        return snapshot;
-      }),
-    inspectReplySnapshot: (input: { requestId: string }) =>
-      transaction((tx) => tx.store(RetainedReplySnapshotStore).retainedReplySnapshot(input)),
+      return snapshot;
+    }),
+    inspectReplySnapshot: atomic((tx, input: { requestId: string }) =>
+      tx.store(RetainedReplySnapshotStore).retainedReplySnapshot(input)
+    ),
     replyReadiness: readReplyReadinessStore.replyReadiness,
     replyWakes: readReplyWakeStore.replyWakes,
     sealReplyAttachments: (input: { requestId: string }) =>
@@ -87,79 +87,76 @@ export function* noteReplyOperations() {
         return versionId;
       });
     }),
-    messageVersionCitations: (input: typeof replyVersionInputSchema.Type) =>
-      transaction((tx) => {
-        if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
-          throw new StudyError('not_found', 'Note is unavailable');
+    messageVersionCitations: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
+      if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
+        throw new StudyError('not_found', 'Note is unavailable');
 
-        const value = tx.store(MessageVersionCitationsStore).messageVersionCitations(input);
+      const value = tx.store(MessageVersionCitationsStore).messageVersionCitations(input);
 
-        return { ...value, citations: resolveVersionCitations(tx, value.citations) };
-      }),
-    noteGenerations: (input: typeof noteGenerationPageInputSchema.Type) =>
-      transaction((tx) => {
-        requireAvailableNote(tx, input.noteId);
+      return { ...value, citations: resolveVersionCitations(tx, value.citations) };
+    }),
+    noteGenerations: atomic((tx, input: typeof noteGenerationPageInputSchema.Type) => {
+      requireAvailableNote(tx, input.noteId);
 
-        const items = Pages.transformsInTransaction(tx, input)
-          .map((request) => ({
-            requestId: request.id,
-            contextRequestId: request.contextRequestId,
-            state: 'available' as 'available' | 'unavailable' | 'retired',
-            cancelled: request.cancelled,
-            resultVersionId:
-              request.editTargetVersionId === undefined ? request.resultVersionId : null,
-            proposedVersionId:
-              request.editTargetVersionId === undefined ? null : request.resultVersionId,
-            baseVersionId: request.editTargetVersionId ?? null
-          }))
-          .map((item) => {
-            if (item.state !== 'available' || item.contextRequestId === null) return item;
+      const items = Pages.transformsInTransaction(tx, input)
+        .map((request) => ({
+          requestId: request.id,
+          contextRequestId: request.contextRequestId,
+          state: 'available' as 'available' | 'unavailable' | 'retired',
+          cancelled: request.cancelled,
+          resultVersionId:
+            request.editTargetVersionId === undefined ? request.resultVersionId : null,
+          proposedVersionId:
+            request.editTargetVersionId === undefined ? null : request.resultVersionId,
+          baseVersionId: request.editTargetVersionId ?? null
+        }))
+        .map((item) => {
+          if (item.state !== 'available' || item.contextRequestId === null) return item;
 
-            try {
-              readCapturedContext(tx, item.contextRequestId);
+          try {
+            readCapturedContext(tx, item.contextRequestId);
 
-              return item;
-            } catch (error) {
-              if (
-                error instanceof StudyError &&
-                (error.kind === 'not_found' || error.kind === 'invalid_input')
-              )
-                return { ...item, state: 'unavailable' as const };
+            return item;
+          } catch (error) {
+            if (
+              error instanceof StudyError &&
+              (error.kind === 'not_found' || error.kind === 'invalid_input')
+            )
+              return { ...item, state: 'unavailable' as const };
 
-              throw error;
-            }
-          });
-        const last = items.at(-1);
-        const more =
-          last && items.length === input.limit
-            ? Pages.transformsInTransaction(tx, {
-                ...input,
-                limit: 1,
-                before: last.requestId
-              })
-            : [];
+            throw error;
+          }
+        });
+      const last = items.at(-1);
+      const more =
+        last && items.length === input.limit
+          ? Pages.transformsInTransaction(tx, {
+              ...input,
+              limit: 1,
+              before: last.requestId
+            })
+          : [];
 
-        return { items, next: more.length && last ? last.requestId : null };
-      }),
-    replyVersion: (input: typeof replyVersionInputSchema.Type) =>
-      transaction((tx) => {
-        const provenance = tx.store(ReplyVersionStore).replyVersion(input);
+      return { items, next: more.length && last ? last.requestId : null };
+    }),
+    replyVersion: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
+      const provenance = tx.store(ReplyVersionStore).replyVersion(input);
 
-        if (provenance.state !== 'available') return provenance;
+      if (provenance.state !== 'available') return provenance;
 
-        try {
-          readCapturedContext(tx, provenance.requestId);
+      try {
+        readCapturedContext(tx, provenance.requestId);
 
-          return provenance;
-        } catch (error) {
-          if (
-            error instanceof StudyError &&
-            (error.kind === 'not_found' || error.kind === 'invalid_input')
-          )
-            return { state: 'unavailable' as const, requestId: provenance.requestId };
+        return provenance;
+      } catch (error) {
+        if (
+          error instanceof StudyError &&
+          (error.kind === 'not_found' || error.kind === 'invalid_input')
+        )
+          return { state: 'unavailable' as const, requestId: provenance.requestId };
 
-          throw error;
-        }
-      })
+        throw error;
+      }
+    })
   };
 }

@@ -9,7 +9,7 @@ import type {
   renameNoteInputSchema
 } from '@study/contracts';
 import { text } from '@study/localization';
-import { transaction, useStore } from '@study/server';
+import { atomic, transaction, useStore } from '@study/server';
 import { Effect } from 'effect';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
@@ -79,38 +79,39 @@ export function* noteLibraryOperations() {
     }),
     ensureNote,
     notebookNote,
-    renameNote: (input: typeof renameNoteInputSchema.Type) =>
-      transaction((tx) => tx.store(NoteStore).renameNote(input)),
-    noteWork: (input: typeof noteWorkInputSchema.Type) =>
-      transaction((tx) => {
-        requireAvailableNote(tx, input.noteId);
+    renameNote: atomic((tx, input: typeof renameNoteInputSchema.Type) =>
+      tx.store(NoteStore).renameNote(input)
+    ),
+    noteWork: atomic((tx, input: typeof noteWorkInputSchema.Type) => {
+      requireAvailableNote(tx, input.noteId);
 
-        const rows = tx.store(NoteWorkStore).noteWorkItems(input);
-        const items = rows.map(({ executionId, createdAtMs: _, ...item }) => ({
-          ...item,
-          execution: Workflows.executionInTransaction(tx, executionId)
-        }));
-        const last = items.at(-1)?.execution;
-        const cursor = last ? { id: last.id, createdAtMs: last.createdAtMs } : null;
-        const more =
-          cursor && rows.length === input.limit
-            ? tx.store(NoteWorkStore).noteWorkItems({ ...input, before: cursor, limit: 1 })
-            : [];
+      const rows = tx.store(NoteWorkStore).noteWorkItems(input);
+      const items = rows.map(({ executionId, createdAtMs: _, ...item }) => ({
+        ...item,
+        execution: Workflows.executionInTransaction(tx, executionId)
+      }));
+      const last = items.at(-1)?.execution;
+      const cursor = last ? { id: last.id, createdAtMs: last.createdAtMs } : null;
+      const more =
+        cursor && rows.length === input.limit
+          ? tx.store(NoteWorkStore).noteWorkItems({ ...input, before: cursor, limit: 1 })
+          : [];
 
-        return { items, next: more.length ? cursor : null };
-      }),
+      return { items, next: more.length ? cursor : null };
+    }),
     noteSummaries: summaries.noteSummary,
     count: store.count,
     note: store.note,
     findNote: store.findNote,
-    notes: Effect.fnUntraced(function* (input: typeof notePageInputSchema.Type) {
-      const items = yield* store.notes(input);
+    notes: atomic((tx, input: typeof notePageInputSchema.Type) => {
+      const store = tx.store(NoteStore);
+      const items = store.notes(input);
 
       const last = items.at(-1);
 
       const more =
         last && items.length === input.limit
-          ? yield* store.notes({
+          ? store.notes({
               project: input.project,
               limit: 1,
               before: { updatedAt: last.updatedAt, id: last.id }
@@ -122,7 +123,8 @@ export function* noteLibraryOperations() {
         next: more.length && last ? { updatedAt: last.updatedAt, id: last.id } : null
       };
     }),
-    createNote: (input: typeof createNoteInputSchema.Type) =>
-      transaction((tx) => tx.store(NoteStore).createNote({ ...input, titleSource: 'user' }))
+    createNote: atomic((tx, input: typeof createNoteInputSchema.Type) =>
+      tx.store(NoteStore).createNote({ ...input, titleSource: 'user' })
+    )
   };
 }

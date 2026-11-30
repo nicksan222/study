@@ -11,7 +11,7 @@ import type {
   runSelectionContextSchema
 } from '@study/contracts';
 import { NoteMode, StudyError } from '@study/contracts';
-import { transaction, impactToken } from '@study/server';
+import { atomic, transaction, impactToken } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Effect, Option } from 'effect';
 
@@ -173,62 +173,60 @@ export function* noteRequestOperations() {
 
       return result;
     }),
-    requestReply: (input: typeof replyRequestInputSchema.Type) =>
-      transaction((tx) => {
-        const intent = {
-          noteId: input.noteId,
-          threadRoot: input.threadRoot,
-          intentKey: input.intentKey ?? crypto.randomUUID(),
-          instruction: input.instruction ?? '',
-          preferences: input.preferences ?? {}
-        };
+    requestReply: atomic((tx, input: typeof replyRequestInputSchema.Type) => {
+      const intent = {
+        noteId: input.noteId,
+        threadRoot: input.threadRoot,
+        intentKey: input.intentKey ?? crypto.randomUUID(),
+        instruction: input.instruction ?? '',
+        preferences: input.preferences ?? {}
+      };
 
-        const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(intent);
+      const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(intent);
 
-        if (Option.isSome(existing)) {
-          const previous = tx
-            .store(ReplyRequestStore)
-            .findReplyRequest({ requestId: existing.value.requestId });
+      if (Option.isSome(existing)) {
+        const previous = tx
+          .store(ReplyRequestStore)
+          .findReplyRequest({ requestId: existing.value.requestId });
 
-          if (Option.isSome(previous)) {
-            for (const target of existing.value.inputs) assertCapturedTarget(tx, target);
+        if (Option.isSome(previous)) {
+          for (const target of existing.value.inputs) assertCapturedTarget(tx, target);
 
-            return previous.value;
-          }
-
-          throw new StudyError('not_found', 'Captured reply request is unavailable');
+          return previous.value;
         }
 
-        tx.store(ReplyStore).prepareReply(input);
+        throw new StudyError('not_found', 'Captured reply request is unavailable');
+      }
 
-        const context = captureContext(tx, intent, crypto.randomUUID(), true);
+      tx.store(ReplyStore).prepareReply(input);
 
-        const requestId = context.requestId;
+      const context = captureContext(tx, intent, crypto.randomUUID(), true);
 
-        const previous = tx.store(ReplyRequestStore).findReplyRequest({ requestId });
+      const requestId = context.requestId;
 
-        if (Option.isSome(previous)) return previous.value;
+      const previous = tx.store(ReplyRequestStore).findReplyRequest({ requestId });
 
-        const result = tx.store(ReplyStore).requestReply({ ...input, requestId, context });
+      if (Option.isSome(previous)) return previous.value;
 
-        const target = context.messages.at(-1);
+      const result = tx.store(ReplyStore).requestReply({ ...input, requestId, context });
 
-        if (target?.role === 'user')
-          retainExplicitQuestionAnswer(
-            tx,
-            tx.store(MessageStore).message(target.messageId),
-            result
-          );
+      const target = context.messages.at(-1);
 
-        emitReplyRequest(tx, result, 'reply');
+      if (target?.role === 'user')
+        retainExplicitQuestionAnswer(tx, tx.store(MessageStore).message(target.messageId), result);
 
-        return result;
-      }),
-    reanswer: (input: typeof reanswerInputSchema.Type) =>
-      transaction((tx) => requestTarget(tx, { ...input, origin: 'answer' })),
-    convertMessage: (input: typeof convertMessageInputSchema.Type) =>
-      transaction((tx) => requestConversion(tx, input)),
-    rewriteMessage: (input: typeof rewriteMessageInputSchema.Type) =>
-      transaction((tx) => requestTarget(tx, input))
+      emitReplyRequest(tx, result, 'reply');
+
+      return result;
+    }),
+    reanswer: atomic((tx, input: typeof reanswerInputSchema.Type) =>
+      requestTarget(tx, { ...input, origin: 'answer' })
+    ),
+    convertMessage: atomic((tx, input: typeof convertMessageInputSchema.Type) =>
+      requestConversion(tx, input)
+    ),
+    rewriteMessage: atomic((tx, input: typeof rewriteMessageInputSchema.Type) =>
+      requestTarget(tx, input)
+    )
   };
 }

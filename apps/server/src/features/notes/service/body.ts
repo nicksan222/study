@@ -3,7 +3,7 @@
 import type { noteBodyInputSchema, saveNoteBodyInputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import type { Transaction } from '@study/server';
-import { transaction } from '@study/server';
+import { atomic } from '@study/server';
 
 import { NoteBodyStore } from '#server/features/notes/store/body';
 import { NotebookStore } from '#server/features/notes/store/notebooks';
@@ -25,13 +25,13 @@ export function saveBodyInTransaction(tx: Transaction, input: typeof saveNoteBod
 
 export function noteBodyOperations() {
   return {
-    body: (input: typeof noteBodyInputSchema.Type) =>
-      transaction((tx) => {
-        requireNotebook(tx, input);
+    body: atomic((tx, input: typeof noteBodyInputSchema.Type) => {
+      requireNotebook(tx, input);
 
-        return tx.store(NoteBodyStore).body(input);
-      }),
-    saveBody: (input: typeof saveNoteBodyInputSchema.Type) =>
-      transaction((tx) => saveBodyInTransaction(tx, input))
+      return tx.store(NoteBodyStore).body(input);
+    }),
+    saveBody: atomic((tx, input: typeof saveNoteBodyInputSchema.Type) =>
+      saveBodyInTransaction(tx, input)
+    )
   };
 }

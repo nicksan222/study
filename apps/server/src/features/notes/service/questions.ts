@@ -8,7 +8,7 @@ import type {
   setMessageKindInputSchema
 } from '@study/contracts';
 import { NoteMode, StudyError } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
+import { publicationTransaction, atomic } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Effect, Option } from 'effect';
 
@@ -160,18 +160,19 @@ function questionEligible(message: ChatMessage) {
 export function noteQuestionOperations() {
   return {
     /** A manual question mark commits its answer request with the classification. */
-    setMessageKind: (input: typeof setMessageKindInputSchema.Type) =>
-      transaction((tx) => {
-        tx.store(QuestionStore).setQuestionKind(input);
+    setMessageKind: atomic((tx, input: typeof setMessageKindInputSchema.Type) => {
+      tx.store(QuestionStore).setQuestionKind(input);
 
-        if (input.kind === 'question') answerQuestion(tx, input);
+      if (input.kind === 'question') answerQuestion(tx, input);
 
-        return tx.store(MessageStore).message(input.messageId);
-      }),
-    answerQuestion: (input: typeof questionVersionInputSchema.Type) =>
-      transaction((tx) => answerQuestion(tx, input)),
-    questionSnapshot: (input: typeof questionVersionInputSchema.Type) =>
-      transaction((tx) => tx.store(QuestionStore).questionSnapshot(input)),
+      return tx.store(MessageStore).message(input.messageId);
+    }),
+    answerQuestion: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
+      answerQuestion(tx, input)
+    ),
+    questionSnapshot: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
+      tx.store(QuestionStore).questionSnapshot(input)
+    ),
     /** Commits detection independently so rejected automatic answers cannot erase the saved kind. */
     publishQuestion: Effect.fnUntraced(function* (
       input: typeof questionVersionInputSchema.Type & typeof questionClassificationSchema.Type

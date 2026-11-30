@@ -22,7 +22,7 @@ import type {
   assistantNoteInputSchema
 } from '@study/contracts';
 import { NoteMode } from '@study/contracts';
-import { transaction, publicationTransaction, useStore } from '@study/server';
+import { atomic, transaction, publicationTransaction, useStore } from '@study/server';
 import { Effect, Option } from 'effect';
 
 import {
@@ -48,7 +48,6 @@ export const makeAssistantNotes = Effect.gen(function* () {
   /** A new chat is named in the app language until its first question names it. */
   const newChatTitle = settings.language().pipe(Effect.map(assistantChatTitle));
   const scopes = yield* useStore(AssistantScopeStore);
-  const states = yield* useStore(AssistantStateStore);
   const compaction = yield* useStore(AssistantCompactionStore);
   const assistantNote = Effect.fnUntraced(function* (
     input: typeof assistantNoteInputSchema.Type = {}
@@ -122,39 +121,40 @@ export const makeAssistantNotes = Effect.gen(function* () {
         return note;
       });
     }),
-    assistantChats: (input: typeof assistantChatsInputSchema.Type) =>
-      transaction((tx) => {
-        const ids = tx.store(AssistantChatsStore).assistantChats(input);
-        const last = ids.at(-1);
-        const more =
-          last !== undefined && ids.length === input.limit
-            ? tx.store(AssistantChatsStore).assistantChats({ limit: 1, before: last })
-            : [];
+    assistantChats: atomic((tx, input: typeof assistantChatsInputSchema.Type) => {
+      const ids = tx.store(AssistantChatsStore).assistantChats(input);
+      const last = ids.at(-1);
+      const more =
+        last !== undefined && ids.length === input.limit
+          ? tx.store(AssistantChatsStore).assistantChats({ limit: 1, before: last })
+          : [];
 
-        return {
-          items: ids.map((id) => ({
-            ...tx.store(NoteStore).note(id),
-            preview: Option.getOrNull(
-              Option.map(tx.store(AssistantChatsStore).assistantChatPreview(id), plainPreview)
-            )
-          })),
-          next: more.length ? last! : null
-        };
-      }),
-    assistantMemory: (noteId: NoteId) =>
-      states.assistantState(noteId).pipe(Effect.map((state) => state.memory)),
+      return {
+        items: ids.map((id) => ({
+          ...tx.store(NoteStore).note(id),
+          preview: Option.getOrNull(
+            Option.map(tx.store(AssistantChatsStore).assistantChatPreview(id), plainPreview)
+          )
+        })),
+        next: more.length ? last! : null
+      };
+    }),
+    assistantMemory: atomic(
+      (tx, noteId: NoteId) => tx.store(AssistantStateStore).assistantState(noteId).memory
+    ),
     saveAssistantMemory: (input: typeof assistantMemorySchema.Type) =>
       publicationTransaction((tx) => tx.store(AssistantStateStore).saveMemory(input)),
-    assistantContext: ({ noteId }: { noteId: NoteId }) =>
-      states.assistantState(noteId).pipe(
-        Effect.map(({ memory, characters }) => ({
-          estimatedTokens: Math.ceil(
-            (characters + (memory?.summary.length ?? 0) + assistantContextBudget.reserve) / 4
-          ),
-          maxTokens: assistantContextBudget.characters / 4,
-          autoCompact: true as const,
-          lastCompactedAtMs: memory?.updatedAtMs ?? null
-        }))
-      )
+    assistantContext: atomic((tx, { noteId }: { noteId: NoteId }) => {
+      const { memory, characters } = tx.store(AssistantStateStore).assistantState(noteId);
+
+      return {
+        estimatedTokens: Math.ceil(
+          (characters + (memory?.summary.length ?? 0) + assistantContextBudget.reserve) / 4
+        ),
+        maxTokens: assistantContextBudget.characters / 4,
+        autoCompact: true as const,
+        lastCompactedAtMs: memory?.updatedAtMs ?? null
+      };
+    })
   };
 });

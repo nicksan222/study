@@ -13,7 +13,7 @@ import type {
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { mentionLabel } from '@study/localization';
-import { publicationTransaction, transaction } from '@study/server';
+import { atomic, publicationTransaction, transaction } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Effect } from 'effect';
 
@@ -53,33 +53,33 @@ export function postMessage(tx: Transaction, input: typeof postMessageInputSchem
 
 export function noteMessageOperations() {
   return {
-    message: (id: MessageId) =>
-      transaction((tx) => resolveMessageCitations(tx, tx.store(MessageStore).message(id))),
-    thread: (input: typeof threadInputSchema.Type) =>
-      transaction((tx) => {
-        const messages = tx.store(MessageStore);
+    message: atomic((tx, id: MessageId) =>
+      resolveMessageCitations(tx, tx.store(MessageStore).message(id))
+    ),
+    thread: atomic((tx, input: typeof threadInputSchema.Type) => {
+      const messages = tx.store(MessageStore);
 
-        const items = messages.messages(input);
+      const items = messages.messages(input);
 
-        for (const message of items) scheduleSectionTitle(tx, message);
+      for (const message of items) scheduleSectionTitle(tx, message);
 
-        const first = items[0];
+      const first = items[0];
 
-        const more =
-          first && items.length === input.limit
-            ? messages.messages({
-                noteId: input.noteId,
-                threadRoot: input.threadRoot,
-                limit: 1,
-                before: first.id
-              })
-            : [];
+      const more =
+        first && items.length === input.limit
+          ? messages.messages({
+              noteId: input.noteId,
+              threadRoot: input.threadRoot,
+              limit: 1,
+              before: first.id
+            })
+          : [];
 
-        return {
-          items: items.map((message) => resolveMessageCitations(tx, message)),
-          next: more.length && first ? first.id : null
-        };
-      }),
+      return {
+        items: items.map((message) => resolveMessageCitations(tx, message)),
+        next: more.length && first ? first.id : null
+      };
+    }),
     postRecordingMessage: (input: {
       requestId: string;
       noteId: NoteId;
@@ -158,65 +158,60 @@ export function noteMessageOperations() {
         return tx.store(MessageStore).message(message.id);
       });
     }),
-    updateMessageDescription: (input: typeof updateMessageDescriptionInputSchema.Type) =>
-      transaction((tx) =>
-        resolveMessageCitations(tx, tx.store(MessageStore).updateMessageDescription(input))
-      ),
-    editNoteNote: (noteId: NoteId, input: typeof editMessageInputSchema.Type) =>
-      transaction((tx) => {
-        requireAvailableNote(tx, noteId);
-        const note = tx.store(MessageStore).message(input.messageId);
+    updateMessageDescription: atomic((tx, input: typeof updateMessageDescriptionInputSchema.Type) =>
+      resolveMessageCitations(tx, tx.store(MessageStore).updateMessageDescription(input))
+    ),
+    editNoteNote: atomic((tx, noteId: NoteId, input: typeof editMessageInputSchema.Type) => {
+      requireAvailableNote(tx, noteId);
+      const note = tx.store(MessageStore).message(input.messageId);
 
-        if (
-          note.noteId !== noteId ||
-          note.role !== 'user' ||
-          note.parts.length ||
-          input.expectedActiveVersionId === undefined
-        )
-          throw new StudyError('not_found', 'Editable text note is not in this note');
+      if (
+        note.noteId !== noteId ||
+        note.role !== 'user' ||
+        note.parts.length ||
+        input.expectedActiveVersionId === undefined
+      )
+        throw new StudyError('not_found', 'Editable text note is not in this note');
 
-        const edited = tx.store(MessageStore).editMessage(input);
+      const edited = tx.store(MessageStore).editMessage(input);
 
-        scheduleQuestion(tx, edited);
-        scheduleSectionTitle(tx, edited);
+      scheduleQuestion(tx, edited);
+      scheduleSectionTitle(tx, edited);
 
-        return resolveMessageCitations(tx, edited);
-      }),
-    editMessage: (input: typeof editMessageInputSchema.Type) =>
-      transaction((tx) => {
-        const message = tx.store(MessageStore).editMessage(input);
+      return resolveMessageCitations(tx, edited);
+    }),
+    editMessage: atomic((tx, input: typeof editMessageInputSchema.Type) => {
+      const message = tx.store(MessageStore).editMessage(input);
 
-        scheduleQuestion(tx, message);
-        scheduleSectionTitle(tx, message);
+      scheduleQuestion(tx, message);
+      scheduleSectionTitle(tx, message);
 
-        return resolveMessageCitations(tx, message);
-      }),
+      return resolveMessageCitations(tx, message);
+    }),
     /** Preserves classification on no-op selections and requeues changed content versions. */
-    setActiveVersion: (input: typeof setActiveVersionInputSchema.Type) =>
-      transaction((tx) => {
-        const previous = tx.store(MessageStore).message(input.messageId).activeVersionId;
-        const message = tx.store(MessageStore).setActiveVersion(input);
+    setActiveVersion: atomic((tx, input: typeof setActiveVersionInputSchema.Type) => {
+      const previous = tx.store(MessageStore).message(input.messageId).activeVersionId;
+      const message = tx.store(MessageStore).setActiveVersion(input);
 
-        if (previous !== message.activeVersionId) {
-          scheduleQuestion(tx, message, true);
-          scheduleSectionTitle(tx, message);
-        }
+      if (previous !== message.activeVersionId) {
+        scheduleQuestion(tx, message, true);
+        scheduleSectionTitle(tx, message);
+      }
 
-        return resolveMessageCitations(tx, message);
-      }),
+      return resolveMessageCitations(tx, message);
+    }),
     /** Reclassifies only when version deletion selects different active content. */
-    deleteMessageVersion: (input: typeof setActiveVersionInputSchema.Type) =>
-      transaction((tx) => {
-        const previous = tx.store(MessageStore).message(input.messageId).activeVersionId;
-        const message = tx.store(MessageStore).deleteMessageVersion(input);
+    deleteMessageVersion: atomic((tx, input: typeof setActiveVersionInputSchema.Type) => {
+      const previous = tx.store(MessageStore).message(input.messageId).activeVersionId;
+      const message = tx.store(MessageStore).deleteMessageVersion(input);
 
-        if (previous !== message.activeVersionId) {
-          scheduleQuestion(tx, message, true);
-          scheduleSectionTitle(tx, message);
-        }
+      if (previous !== message.activeVersionId) {
+        scheduleQuestion(tx, message, true);
+        scheduleSectionTitle(tx, message);
+      }
 
-        return resolveMessageCitations(tx, message);
-      }),
-    deleteMessage: (id: MessageId) => transaction((tx) => tx.store(MessageStore).deleteMessage(id))
+      return resolveMessageCitations(tx, message);
+    }),
+    deleteMessage: atomic((tx, id: MessageId) => tx.store(MessageStore).deleteMessage(id))
   };
 }
