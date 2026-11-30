@@ -84,40 +84,13 @@ function Tool({
         <span className="study-assistant-tool-icon">{icon}</span>
         <span className="study-assistant-tool-label">{label}</span>{' '}
         <span className="study-assistant-tool-detail">{detail}</span>{' '}
-        {status === 'running' ? (
-          <Spinner size="xs" label={statusLabel} />
-        ) : status === 'failed' ? (
-          <span className="study-assistant-tool-failed" role="img" aria-label={statusLabel}>
-            <ErrorIcon size={14} aria-hidden="true" />
-          </span>
-        ) : status === 'stopped' ? (
-          <span className="study-assistant-tool-time">{statusLabel}</span>
-        ) : (
-          <>
-            <span className="sr-only">{statusLabel}</span>{' '}
-            {time && <span className="study-assistant-tool-time">{time}</span>}
-          </>
-        )}
+        <ToolStatusMark status={status} label={statusLabel} time={time} />
         <DisclosureIcon className="study-assistant-tool-chevron" size={12} aria-hidden="true" />
       </button>
       <div id={panel} hidden={!open} className="study-assistant-tool-panel">
         <dl>
-          {input !== undefined && (
-            <>
-              <dt>{inputLabel}</dt>
-              <dd>
-                <code>{input}</code>
-              </dd>
-            </>
-          )}
-          {result !== undefined && (
-            <>
-              <dt>{resultLabel}</dt>
-              <dd>
-                <code>{result}</code>
-              </dd>
-            </>
-          )}
+          <ToolField label={inputLabel} value={input} />
+          <ToolField label={resultLabel} value={result} />
         </dl>
         {notes?.map((note) => (
           <p key={note} className="study-assistant-tool-note">
@@ -126,6 +99,48 @@ function Tool({
         ))}
       </div>
     </li>
+  );
+}
+
+/** Running calls spin, failures and stops say so, and finished calls show how long they ran. */
+function ToolStatusMark({
+  status,
+  label,
+  time
+}: {
+  status: ToolStatus;
+  label: string;
+  time?: string;
+}) {
+  if (status === 'running') return <Spinner size="xs" label={label} />;
+
+  if (status === 'failed')
+    return (
+      <span className="study-assistant-tool-failed" role="img" aria-label={label}>
+        <ErrorIcon size={14} aria-hidden="true" />
+      </span>
+    );
+
+  if (status === 'stopped') return <span className="study-assistant-tool-time">{label}</span>;
+
+  return (
+    <>
+      <span className="sr-only">{label}</span>{' '}
+      {time && <span className="study-assistant-tool-time">{time}</span>}
+    </>
+  );
+}
+
+function ToolField({ label, value }: { label: string; value?: ReactNode }) {
+  if (value === undefined) return null;
+
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>
+        <code>{value}</code>
+      </dd>
+    </>
   );
 }
 

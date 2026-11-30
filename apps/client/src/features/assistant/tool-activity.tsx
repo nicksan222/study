@@ -93,21 +93,15 @@ function AssistantTool({ tool, earlier }: { tool: Tool; earlier: readonly Tool[]
   const { t } = localization;
   const [open, setOpen] = useState<boolean>();
   const state = statuses[tool.status];
-  const known = Schema.is(assistantToolNameSchema)(tool.toolName);
-  const name = known ? toolLabels[tool.toolName] : 'AssistantToolOther';
+  const identity = toolIdentity(tool);
   const input = tool.input && toolSummary(tool.input.text);
-  const output = tool.output && toolSummary(tool.output.text);
   const failed = tool.status === 'failed';
 
   return (
     <Assistant.Tool
       icon={<ToolIcon name={tool.toolName} />}
-      label={t(name)}
-      detail={
-        toolDetail(tool, earlier, localization) ??
-        input?.inline ??
-        (known ? undefined : tool.toolName)
-      }
+      label={t(identity.label)}
+      detail={toolDetail(tool, earlier, localization) ?? input?.inline ?? identity.name}
       status={state.status}
       statusLabel={t(state.label)}
       time={toolElapsed(tool, localization)}
@@ -116,14 +110,24 @@ function AssistantTool({ tool, earlier }: { tool: Tool; earlier: readonly Tool[]
       inputLabel={t('AssistantToolInput')}
       input={input?.lines}
       resultLabel={t(failed ? 'AssistantToolErrorLabel' : 'AssistantToolOutput')}
-      result={
-        failed
-          ? t(failures[tool.errorKind ?? 'internal'])
-          : toolResult(tool, output?.lines, localization)
-      }
+      result={toolOutcome(tool, localization)}
       notes={toolNotes(tool).map((note) => t(note))}
     />
   );
+}
+
+/** Known tools have a localized label; any other tool is shown by its own name. */
+function toolIdentity(tool: Tool) {
+  return Schema.is(assistantToolNameSchema)(tool.toolName)
+    ? { label: toolLabels[tool.toolName] }
+    : { label: 'AssistantToolOther' as const, name: tool.toolName };
+}
+
+/** A failure explains its kind; a result is described from the call's bounded output. */
+function toolOutcome(tool: Tool, localization: ReturnType<typeof useI18n>) {
+  if (tool.status === 'failed') return localization.t(failures[tool.errorKind ?? 'internal']);
+
+  return toolResult(tool, tool.output && toolSummary(tool.output.text).lines, localization);
 }
 
 /** How long a finished call ran, in tenths of a second. */
