@@ -4,11 +4,14 @@ export function safeName(name: string): string {
   return name;
 }
 
+/** The kebab-case form of a journey title, before it is checked as a baseline directory. */
+export function titleSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
 export function workflowName(title: string): string {
-  return safeName(
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-  );
+  return safeName(titleSlug(title));
 }
