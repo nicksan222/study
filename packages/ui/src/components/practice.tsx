@@ -179,6 +179,7 @@ export const Practice = {
   ShortAnswer: semanticPart('div', 'study-practice-short-answer'),
   Choice: semanticPart('label', 'study-practice-choice'),
   ChoiceLetterText: semanticPart('span', 'study-practice-choice-letter'),
+  ChoiceBody: semanticPart('span', 'study-practice-choice-body'),
   ChoiceStatus: semanticPart('span', 'study-practice-choice-status'),
   Results: semanticPart('section', 'study-practice-results'),
   ReviewHeading: semanticPart('div', 'study-practice-review-heading'),
@@ -231,13 +232,11 @@ function ChoiceOption({
     <Practice.Choice data-selected={selected} data-tone={tone}>
       <input {...input} checked={selected} />
       <Practice.ChoiceLetterText aria-hidden="true">{number}</Practice.ChoiceLetterText>
-      <span>{text}</span>
-      {status &&
-        (tone ? (
-          <Practice.ChoiceStatus>{status}</Practice.ChoiceStatus>
-        ) : (
-          <Practice.MutedText>{status}</Practice.MutedText>
-        ))}
+      <Practice.ChoiceBody>
+        <span>{text}</span>
+        {status && tone && <Practice.ChoiceStatus>{status}</Practice.ChoiceStatus>}
+      </Practice.ChoiceBody>
+      {status && !tone && <Practice.MutedText>{status}</Practice.MutedText>}
       {tone === 'incorrect' ? (
         <IncorrectIcon aria-hidden="true" />
       ) : (
