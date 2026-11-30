@@ -66,6 +66,29 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
         .all()
         .map((link) => link.project_id)
     );
+  // A provisional title alone does not make a note with work reusable, and an
+  // Assistant chat is never reused because each start or notebook owns its own chat.
+  const reusableDraft = (titleSource: 'user' | 'provisional', mode: NoteMode) =>
+    titleSource === 'provisional' && mode === NoteMode.Notebook
+      ? db.orm
+          .select()
+          .from(notes)
+          .where(
+            and(
+              eq(notes.title_source, 'provisional'),
+              sql`${notes.archived_at} IS NULL`,
+              eq(notes.mode, mode),
+              sql`json_array_length(${notes.selection}) = 0`,
+              sql`NOT EXISTS (SELECT 1 FROM ${messages} WHERE ${messages.note_id} = ${notes.id})`,
+              sql`NOT EXISTS (SELECT 1 FROM ${recordings} WHERE ${recordings.note_id} = ${notes.id})`,
+              sql`NOT EXISTS (SELECT 1 FROM ${note_pages} WHERE ${note_pages.note_id} = ${notes.id})`,
+              sql`NOT EXISTS (SELECT 1 FROM ${note_run_contexts} WHERE ${note_run_contexts.note_id} = ${notes.id})`,
+              sql`NOT EXISTS (SELECT 1 FROM ${note_deletions} WHERE ${note_deletions.note_id} = ${notes.id})`
+            )
+          )
+          .orderBy(desc(notes.id))
+          .get()
+      : undefined;
 
   return {
     queries: {
@@ -177,29 +200,7 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
             throw new StudyError('not_found', 'Collection not found');
 
           // This lookup and insertion share the caller's immediate transaction.
-          // A provisional title alone does not make a note with work reusable, and an
-          // Assistant chat is never reused because each start or notebook owns its own chat.
-          const draft =
-            input.titleSource === 'provisional' && mode === NoteMode.Notebook
-              ? db.orm
-                  .select()
-                  .from(notes)
-                  .where(
-                    and(
-                      eq(notes.title_source, 'provisional'),
-                      sql`${notes.archived_at} IS NULL`,
-                      eq(notes.mode, mode),
-                      sql`json_array_length(${notes.selection}) = 0`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${messages} WHERE ${messages.note_id} = ${notes.id})`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${recordings} WHERE ${recordings.note_id} = ${notes.id})`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${note_pages} WHERE ${note_pages.note_id} = ${notes.id})`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${note_run_contexts} WHERE ${note_run_contexts.note_id} = ${notes.id})`,
-                      sql`NOT EXISTS (SELECT 1 FROM ${note_deletions} WHERE ${note_deletions.note_id} = ${notes.id})`
-                    )
-                  )
-                  .orderBy(desc(notes.id))
-                  .get()
-              : undefined;
+          const draft = reusableDraft(input.titleSource, mode);
 
           if (draft) {
             db.orm.delete(project_notes).where(eq(project_notes.note_id, draft.id)).run();
