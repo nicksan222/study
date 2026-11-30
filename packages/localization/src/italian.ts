@@ -2282,7 +2282,7 @@ export const italian = Object.freeze({
   PracticeDueCards: '{count} da ripassare',
   PracticeGenerationStopShort: 'Interrompi',
   PracticeGenerationLoadError: 'Impossibile caricare gli esercizi in generazione.',
-  PracticeGenerationStop: 'Ferma la generazione di {title}',
+  PracticeGenerationStop: 'Interrompi la generazione di {title}',
   PracticeGenerationStopAction: 'Interrompi generazione',
   PracticeGenerationStopping: 'Interruzione…',
   PracticeGenerationStopError: 'Impossibile interrompere la generazione. Riprova.',

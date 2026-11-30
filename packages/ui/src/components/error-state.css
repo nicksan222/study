@@ -139,8 +139,13 @@
 .ui-error-state[data-layout='callout'] .ui-error-state-description {
   max-width: none;
   margin-top: 0;
-  color: var(--text-muted);
+  /* Muted text on the light error tint falls below 4.5:1, so it leans toward the foreground. */
+  color: color-mix(in oklab, var(--text-muted) 65%, var(--foreground));
   line-height: 1.25rem;
+
+  @variant dark {
+    color: var(--text-muted);
+  }
 }
 
 .ui-error-state-description > p {
