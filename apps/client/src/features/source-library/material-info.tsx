@@ -219,6 +219,7 @@ export function MaterialInfo({
   job,
   downloadRevision,
   actions,
+  footer,
   onOpenHistory,
   onOpenText
 }: {
@@ -227,6 +228,8 @@ export function MaterialInfo({
   job?: ExtractionJob;
   downloadRevision?: bigint;
   actions?: ReactNode;
+  /** Actions that remove the material, kept apart from the reading actions. */
+  footer?: ReactNode;
   /** Opens version history, which the owner keeps open across layouts; absent when there is none. */
   onOpenHistory?: () => void;
   /** Opens the extracted text, which stays open when the side card moves between layouts. */
@@ -274,6 +277,7 @@ export function MaterialInfo({
         )}
         {job && <ExtractionRow job={job} onOpenText={onOpenText} />}
       </SourceReader.InfoSection>
+      {footer && <SourceReader.InfoFooter>{footer}</SourceReader.InfoFooter>}
     </SourceReader.Info>
   );
 }

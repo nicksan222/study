@@ -269,6 +269,24 @@ function CopyToPagesRow({
   );
 }
 
+/** Removes the material from the side card through the same confirmation as the top bar menu. */
+function DeleteMaterialRow({ source, onDeleted }: { source: Source; onDeleted: () => void }) {
+  const { t } = useI18n();
+
+  return (
+    <SourceDeletion
+      source={source}
+      onDeleted={onDeleted}
+      renderTrigger={(show) => (
+        <SourceReader.InfoAction type="button" data-variant="destructive" onClick={show}>
+          <DeleteIcon aria-hidden="true" />
+          {t('SourceDeleteTitle')}
+        </SourceReader.InfoAction>
+      )}
+    />
+  );
+}
+
 type Exact = { revision: bigint; snapshotId: ContentSnapshotId };
 
 /** Names the open material, with its kind and icon, in the shell top bar. */
@@ -329,6 +347,7 @@ function MaterialChrome({
       job={job}
       downloadRevision={downloadRevision}
       actions={extraction.data && <CopyToPagesRow copy={copy} onCopy={onCopy} />}
+      footer={!source.error && <DeleteMaterialRow source={data} onDeleted={onDeleted} />}
       onOpenHistory={history}
       onOpenText={() => setTextOpen(true)}
     />

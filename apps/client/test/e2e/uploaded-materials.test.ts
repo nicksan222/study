@@ -517,11 +517,13 @@ test.browser.stable(
 
       await expect(item.getByText(copy.MaterialOriginalOnly, { exact: true })).toBeVisible();
       await item.click();
-      const details = page.getByRole('region', { name: copy.MaterialFileInformation });
-      const download = page.getByRole('button', { name: copy.ReaderOriginal, exact: true });
-
-      await expect(details).toBeVisible();
-      await expect(download).toHaveCount(1);
+      const message = page.getByRole('region', {
+        name:
+          original.name === 'files.zip'
+            ? copy.MaterialNoPreviewArchiveTitle
+            : copy.MaterialNoPreviewFileTitle
+      });
+      const download = message.getByRole('button', { name: copy.ReaderOriginal, exact: true });
 
       await expect(download).toBeInViewport();
       await expect(

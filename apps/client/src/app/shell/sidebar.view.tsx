@@ -810,9 +810,7 @@ function SidebarCreationControl({
 
   return (
     <>
-      {metadata.section === 'uploads' && project && (
-        <UploadMaterialAction key={String(project)} project={project} />
-      )}
+      {metadata.section === 'uploads' && project && <UploadMaterialAction />}
       {metadata.section === 'practice' && (
         <>
           <ArchivedPracticeAction key={String(project)} projectId={project} disabled={disabled} />

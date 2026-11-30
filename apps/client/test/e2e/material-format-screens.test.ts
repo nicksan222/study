@@ -73,7 +73,13 @@ function readiness(context: CaptureContext) {
   const reader = page.locator('[data-materials-reader]');
   const heading = (name: string) => reader.getByRole('heading', { name, exact: true });
   const content = (value: string) => reader.getByText(value, { exact: true });
-  const details = reader.getByRole('region', { name: copy.MaterialFileInformation });
+  const noPreview = (title: string) => {
+    const message = reader.getByRole('region', { name: title });
+
+    return expect(
+      message.getByRole('button', { name: copy.ReaderOriginal, exact: true })
+    ).toBeInViewport();
+  };
 
   return {
     docx: async () => {
@@ -122,18 +128,8 @@ function readiness(context: CaptureContext) {
       await expect(grid.getByRole('gridcell', { name: 'Metafase', exact: true })).toBeInViewport();
       await expect(grid.getByRole('gridcell', { name: '12', exact: true })).toBeInViewport();
     },
-    zip: async () => {
-      await expect(details.getByText('Archivio · ZIP', { exact: true })).toBeInViewport();
-      await expect(
-        reader.getByRole('button', { name: copy.ReaderOriginal, exact: true })
-      ).toBeInViewport();
-    },
-    bin: async () => {
-      await expect(details.getByText('File · BIN', { exact: true })).toBeInViewport();
-      await expect(
-        reader.getByRole('button', { name: copy.ReaderOriginal, exact: true })
-      ).toBeInViewport();
-    },
+    zip: () => noPreview(copy.MaterialNoPreviewArchiveTitle),
+    bin: () => noPreview(copy.MaterialNoPreviewFileTitle),
     mp3: () => expectMedia(context, 'mp3'),
     wav: () => expectMedia(context, 'wav'),
     mp4: () => expectMedia(context, 'mp4')

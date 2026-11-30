@@ -5,6 +5,7 @@ export { SourcePage } from './reader-page';
 export { useExtractionJob } from './source-panel.queries';
 
 export {
+  MaterialUploadProvider,
   UploadedMaterialsPage,
   UploadedMaterialsSidebar,
   UploadMaterialAction,

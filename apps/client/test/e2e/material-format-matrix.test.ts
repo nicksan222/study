@@ -28,7 +28,6 @@ function transitionOrder() {
 
 function materialViews(reader: ReturnType<test.browser.Context['page']['locator']>) {
   const preview = reader.getByRole('region', { name: copy.MaterialPreview });
-  const details = reader.getByRole('region', { name: copy.MaterialFileInformation });
   const pdf = reader.getByRole('region', { name: copy.PdfDocument });
 
   return {
@@ -41,8 +40,8 @@ function materialViews(reader: ReturnType<test.browser.Context['page']['locator'
     png: reader.getByRole('img', { name: materialFormats.png.name, exact: true }),
     json: reader.locator('pre').getByText(/"vetrino": "B-08"/),
     csv: preview.getByRole('grid').getByRole('gridcell', { name: 'Vetrino A', exact: true }),
-    zip: details.getByText('Archive · ZIP', { exact: true }),
-    bin: details.getByText('File · BIN', { exact: true }),
+    zip: reader.getByRole('region', { name: copy.MaterialNoPreviewArchiveTitle }),
+    bin: reader.getByRole('region', { name: copy.MaterialNoPreviewFileTitle }),
     mp3: reader.locator(`audio[aria-label="${materialFormats.mp3.name}"]`),
     wav: reader.locator(`audio[aria-label="${materialFormats.wav.name}"]`),
     mp4: reader.locator(`video[aria-label="${materialFormats.mp4.name}"]`)

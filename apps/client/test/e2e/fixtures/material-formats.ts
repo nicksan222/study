@@ -30,6 +30,13 @@ export const materialFormats = {
   mp4: material('division.mp4', 'video/mp4')
 } as const;
 
+/** The seed's Office originals with their Italian text runs translated, for the English boards. */
+export const englishOffice = {
+  docx: new URL('english/laboratory.docx', import.meta.url),
+  pptx: new URL('english/phases.pptx', import.meta.url),
+  xlsx: new URL('english/counts.xlsx', import.meta.url)
+} as const;
+
 // Hide only the variable timestamp during reference comparison, including at non-default CSS zoom.
 export function hideExtractionTime(heading: string) {
   return `section[aria-label=${JSON.stringify(heading)}] time[datetime] { visibility: hidden !important; }`;

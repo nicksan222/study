@@ -1506,11 +1506,15 @@ export const english = Object.freeze({
   UploadedMaterialsDetails: 'Details',
   UploadedMaterialsSize: 'Size',
   MaterialMediaDuration: 'Duration',
-  MaterialFileInformation: 'File information',
   MaterialSidePanel: 'Material details and actions',
-  MaterialPageCount: 'Pages',
   UploadedMaterialsFormat: 'Format',
   UploadedMaterialsAdded: 'Added',
+  MaterialNoPreviewArchiveTitle: 'No preview for archives',
+  MaterialNoPreviewArchiveBody:
+    'Study keeps the original file but can’t read inside it. Unzip it and add the files you want to study from.',
+  MaterialNoPreviewFileTitle: 'No preview for this file',
+  MaterialNoPreviewFileBody:
+    'Study keeps the original file but can’t read it. Download the original to open it in another app.',
   UploadedMaterialsPreviewUnavailable: 'Original preview unavailable',
   UploadedMaterialsAdd: 'Upload materials',
   UploadedMaterialsBack: 'Back to materials',
