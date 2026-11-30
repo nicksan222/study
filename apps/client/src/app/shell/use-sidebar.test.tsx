@@ -882,15 +882,15 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'retries a failed note owner read from the subject picker error',
-  async ({ screen, userEvent, expect, render, rpcTestTransport }) => {
-    api.note.mockRejectedValue(new Error('offline'));
+  'keeps the requested subject when the note itself cannot be read',
+  async ({ screen, userEvent, expect, within, render, rpcTestTransport }) => {
+    api.note.mockRejectedValue(new Error('missing'));
     await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
-    const retry = await screen.findByRole('button', { name: en.SubjectsLoadError });
+    const sidebar = within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
 
-    api.note.mockResolvedValue({ id: 42n, projectIds: [1n] });
-    await userEvent.setup().click(retry);
-    expect(await screen.findByLabelText('Biology')).toBeVisible();
+    expect(await sidebar.findByLabelText('Biology')).toBeVisible();
+    expect(await sidebar.findByRole('link', { name: /Cell division/ })).toBeVisible();
+    expect(sidebar.queryByText(en.SubjectsLoadError)).not.toBeInTheDocument();
   }
 );
 

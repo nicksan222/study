@@ -38,7 +38,7 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
   const subjectList = useSidebarSubjects(requestedId);
   const { subjects } = subjectList;
   const noteList = useSidebarNoteList(global, requestedProject, requestedId);
-  const subjectState = ready ? subjectList.state : loadingState(context.status);
+  const subjectState = ready ? subjectList.state : 'loading';
   const noteState = loadingState(listStatus(noteList.query));
   const [settingsProject, setSettingsProject] = useState<ProjectId>();
   const [query, setSearchQuery] = useState('');
@@ -145,10 +145,7 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
     selectSubject,
     createNote,
     createSubject,
-    reloadSubjects: () => {
-      context.reload();
-      subjectList.reload();
-    },
+    reloadSubjects: subjectList.reload,
     reloadNotes: () => {
       void noteList.query.refetch();
     }
