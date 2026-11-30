@@ -273,6 +273,23 @@ function SubjectStats({ project }: { project: ProjectId }) {
   const summary = rpc.learning.studySummary.useQuery({ projectId: project });
   const notes = rpc.notes.count.useQuery({ project });
   const sources = rpc.sources.count.useQuery({ projectId: project });
+  const failed = [summary, notes, sources].filter((query) => query.isError);
+
+  if (failed.length)
+    return (
+      <ErrorState
+        layout="compact"
+        title={t('SubjectStatsLoadFailed')}
+        action={
+          <RetryButton
+            onClick={() => {
+              for (const query of failed) void query.refetch();
+            }}
+            label={t('Retry')}
+          />
+        }
+      />
+    );
 
   if (!summary.data || notes.data === undefined || sources.data === undefined) return null;
 

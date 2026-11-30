@@ -78,8 +78,8 @@ export function AssistantSidebarChats({
           />
         );
       })}
-      {chats.isSuccess && needle && items.length === 0 && (
-        <Sidebar.Message>{t('SearchNoResults')}</Sidebar.Message>
+      {chats.isSuccess && items.length === 0 && (
+        <Sidebar.Message>{t(needle ? 'SearchNoResults' : 'AssistantNoChats')}</Sidebar.Message>
       )}
       {chats.hasNextPage && (
         <Button

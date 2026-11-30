@@ -1,14 +1,17 @@
 import type { BrowserContext } from 'playwright';
 
-/** What the emulated desktop shell reports through its native commands. */
+/** The fixed values the native-only settings rows present. */
 export type NativeHost = {
   version: string;
   diagnosticLog: string;
 };
 
 /**
- * Presents the browser client as hosted by the desktop shell, answering only the native commands
- * the shell implements. RPC still reaches the real web stack; unknown commands fail loudly.
+ * Makes the browser client present the settings rows that only the desktop shell shows, such as
+ * updates and the diagnostic log, by answering their native commands with fixed values. It
+ * establishes how those rows look, not native behaviour: the shell, its updater and its log are
+ * never exercised, and need native inspection. RPC still reaches the real web stack; any other
+ * native command fails loudly.
  */
 export async function emulateNativeHost(context: BrowserContext, host: NativeHost) {
   await context.addInitScript((native: NativeHost) => {

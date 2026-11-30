@@ -33,7 +33,7 @@ type Fixtures = {
   aiEnabled: boolean;
   modelUpdateNotices: boolean;
   microphoneEnabled: boolean;
-  /** Host the client in an emulated desktop shell instead of a plain browser tab. */
+  /** Present the native-only settings rows from fixed values; native behaviour is not exercised. */
   nativeHost: NativeHost | undefined;
   microphone: Awaited<ReturnType<typeof createMicrophone>>;
   chatGpt: Pick<NonNullable<Parameters<typeof openWebStack>[0]>, 'chatGptReleases'>;

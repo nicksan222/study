@@ -169,6 +169,7 @@ export const english = Object.freeze({
 
   AssistantNewChat: 'New chat',
   AssistantOlderChats: 'Older chats',
+  AssistantNoChats: 'No chats yet.',
   AssistantContextUsage:
     'Estimated context: {used} / {max} tokens. Auto compact is on; earlier messages are summarized when needed.',
   AssistantCompacting: 'Compacting earlier context…',
@@ -1691,6 +1692,7 @@ export const english = Object.freeze({
   SubjectLastStudied: 'last studied {age} ago',
   SubjectLastStudiedNow: 'last studied just now',
   SubjectStatsLabel: 'Subject progress',
+  SubjectStatsLoadFailed: 'Could not load subject progress.',
   SubjectUpNext: 'Up next',
   SubjectReviewDue: 'Review {cards}',
   SubjectRetry: 'Retry {title}',

@@ -12,7 +12,7 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import type { dueCardsInputSchema } from '@study/contracts';
+import type { dueCardsInputSchema, MaterialId } from '@study/contracts';
 import { and, asc, eq, gt, isNull, lte, or, sql } from '@study/db';
 import * as s from '@study/db';
 import type { StoreResources } from '@study/server';
@@ -24,7 +24,9 @@ type Input = typeof dueCardsInputSchema.Type & {
   newCardsPerDay: number;
 };
 
-type Eligibility = Pick<Input, 'projectId' | 'before' | 'newCardsPerDay'>;
+/** The cards a review session offers, in one subject or one material. */
+type Eligibility = Partial<Pick<Input, 'projectId' | 'before'>> &
+  Pick<Input, 'newCardsPerDay'> & { materialId?: MaterialId };
 
 export function makeDueCards(resources: StoreResources) {
   const { db, clock } = resources;
@@ -49,6 +51,9 @@ export function makeDueCards(resources: StoreResources) {
 
     return [
       scope,
+      input.materialId === undefined
+        ? undefined
+        : eq(s.material_versions.material_id, input.materialId),
       eq(s.material_versions.status, 'published'),
       isNull(s.materials.archived_at),
       sql`${s.material_versions.number} = (SELECT max(latest.number) FROM material_versions latest WHERE latest.material_id = ${s.material_versions.material_id} AND latest.status = 'published')`,

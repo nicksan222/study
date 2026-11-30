@@ -5,13 +5,15 @@ import { and, desc, eq, sql } from '@study/db';
 import * as s from '@study/db';
 import type { StoreResources } from '@study/server';
 
-import { makeQuiz, now } from './quiz.ts';
+import { makeDueCards } from './due-cards.ts';
+import { makeQuiz } from './quiz.ts';
 
 type Progress = typeof materialProgressSchema.Type;
 
 export function makeMaterialProgress(resources: StoreResources) {
-  const { db, clock } = resources;
+  const { db } = resources;
   const { attemptView } = makeQuiz(resources);
+  const { dueCount } = makeDueCards(resources);
 
   function publishedVersion(materialId: MaterialId) {
     return db.orm
@@ -56,7 +58,7 @@ export function makeMaterialProgress(resources: StoreResources) {
     };
   }
 
-  function progress(materialId: MaterialId): Progress {
+  function progress(materialId: MaterialId, newCardsPerDay: number): Progress {
     const version = publishedVersion(materialId);
 
     if (!version) return { materialId, items: 0, lastAttempt: null, dueCards: 0 };
@@ -77,15 +79,8 @@ export function makeMaterialProgress(resources: StoreResources) {
     }
 
     const cards = db.orm
-      .select({
-        n: sql<number>`count(*)`,
-        due: sql<number>`coalesce(sum(coalesce(${s.material_card_schedules.due}, 0) <= ${now(clock)}), 0)`
-      })
+      .select({ n: sql<number>`count(*)` })
       .from(s.material_flashcard_entries)
-      .leftJoin(
-        s.material_card_schedules,
-        eq(s.material_card_schedules.card_id, s.material_flashcard_entries.card_id)
-      )
       .where(eq(s.material_flashcard_entries.version_id, version.id))
       .get();
 
@@ -93,11 +88,12 @@ export function makeMaterialProgress(resources: StoreResources) {
       materialId,
       items: Number(cards?.n ?? 0),
       lastAttempt: null,
-      dueCards: Number(cards?.due ?? 0)
+      dueCards: dueCount({ materialId, newCardsPerDay })
     };
   }
 
   return {
-    materialProgress: (materialIds: readonly MaterialId[]) => materialIds.map(progress)
+    materialProgress: (materialIds: readonly MaterialId[], newCardsPerDay: number) =>
+      materialIds.map((id) => progress(id, newCardsPerDay))
   };
 }

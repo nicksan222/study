@@ -14,6 +14,7 @@ import {
   quizAttemptIdSchema,
   quizAttemptInProgressSchema,
   quizAttemptSchema,
+  reviewSettingsSchema,
   startQuizInputSchema
 } from '@study/contracts';
 import * as s from '@study/db';
@@ -74,9 +75,12 @@ export function makeAttemptStore(resources: StoreResources) {
       }),
       materialProgress: storeQuery({
         role: 'required',
-        input: materialProgressInputSchema,
+        input: Schema.Struct({
+          ...materialProgressInputSchema.fields,
+          ...reviewSettingsSchema.fields
+        }),
         output: Schema.Array(materialProgressSchema),
-        run: (input) => materialProgress(input.materialIds)
+        run: (input) => materialProgress(input.materialIds, input.newCardsPerDay)
       })
     },
     mutations: {

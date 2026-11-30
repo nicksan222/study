@@ -582,6 +582,38 @@ test.server.stable(
 );
 
 test.server.stable(
+  'Assistant names a chat from its first question unless the user named it',
+  async ({ databases, expect }) => {
+    const location = await databases();
+    const context = new ServerContext(await location.open());
+
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const c = yield* Notes;
+          const fresh = yield* c.newAssistantNote({ key: 'fresh-chat' });
+          const named = yield* c.newAssistantNote({ key: 'named-chat' });
+
+          expect(fresh).toMatchObject({ title: 'New chat', titleSource: 'provisional' });
+          yield* c.renameNote({ id: named.id, title: 'New chat' });
+          yield* c.assistantAsk({ noteId: fresh.id, text: 'Compare mitosis', intentKey: 'a' });
+          yield* c.assistantAsk({ noteId: named.id, text: 'Krebs cycle', intentKey: 'c' });
+
+          expect(yield* c.note(fresh.id)).toMatchObject({
+            title: 'Compare mitosis',
+            titleSource: 'user'
+          });
+          expect((yield* c.note(named.id)).title).toBe('New chat');
+        }).pipe(Effect.provide(Notes.layer), Effect.provideService(Database, { store: context }))
+      );
+    } finally {
+      context.close();
+      await location.cleanup();
+    }
+  }
+);
+
+test.server.stable(
   'Assistant retries an unfinished first reply while retaining its message identity',
   async ({ databases, expect }) => {
     const location = await databases();

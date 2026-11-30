@@ -1,5 +1,6 @@
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
+import { Dialog, DialogHeading, DialogPopup, DialogTrigger } from '@study/ui';
 
 import { PracticeWorkspace } from './workspace';
 
@@ -132,5 +133,45 @@ test.unit.stable(
         vi.unstubAllGlobals();
       }
     }
+  }
+);
+
+test.unit.stable(
+  'keeps the phone details sheet open for actions that open their own dialog',
+  async ({ vi, render, screen, userEvent, expect }) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(540);
+    render(
+      <div>
+        <PracticeWorkspace
+          title="Recall"
+          actions={
+            <>
+              <Dialog>
+                <DialogTrigger>Attempts</DialogTrigger>
+                <DialogPopup closeLabel="Close attempts">
+                  <DialogHeading title="Attempt history" />
+                  <button>Earlier attempt</button>
+                </DialogPopup>
+              </Dialog>
+              <button>Show hint</button>
+            </>
+          }
+        >
+          <h2>Core question</h2>
+        </PracticeWorkspace>
+      </div>
+    );
+    const details = { name: catalogs.english.PracticeDetails };
+    const toggle = screen.getByRole('button', { name: catalogs.english.PracticeActions });
+
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('button', { name: 'Attempts' }));
+    expect(screen.getByRole('dialog', { name: 'Attempt history' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Earlier attempt' }));
+    expect(screen.getByRole('dialog', { name: 'Attempt history' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Close attempts' }));
+    expect(screen.getByRole('dialog', details)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Show hint' }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
   }
 );

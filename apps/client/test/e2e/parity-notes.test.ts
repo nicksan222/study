@@ -329,11 +329,11 @@ test.browser.stable(
 
 test.browser.stable(
   'Parity notes error',
-  async ({ page, rpc, study, liveReads, expect, expectScreenshot }) => {
-    const { path } = await seedBiology({ rpc, study });
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    const { noteId, path } = await seedBiology({ rpc, study });
 
-    liveReads.redirect('notes.note', { id: '9007199254740000' });
-    await page.goto(path);
+    // No note has this identity, so the real server fails the read beside the subject's notes.
+    await page.goto(path.replace(`/notes/${noteId}`, '/notes/9007199254740000'));
     const failed = page.getByRole('heading', { name: copy.NoteOpenErrorTitle });
 
     await expectScreenshot('NotesError', {
