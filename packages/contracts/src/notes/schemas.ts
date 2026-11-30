@@ -337,7 +337,8 @@ const noteSummarySchema = Schema.Struct({
   id: noteIdSchema,
   generatedPageCount: Schema.BigInt,
   running: Schema.Boolean,
-  activity: Schema.Literals(['idle', 'generating', 'processing', 'answering'])
+  activity: Schema.Literals(['idle', 'generating', 'processing', 'answering']),
+  excerpt: Schema.NullOr(Schema.String)
 });
 
 export const noteSummariesSchema = Schema.Struct({ items: Schema.Array(noteSummarySchema) });

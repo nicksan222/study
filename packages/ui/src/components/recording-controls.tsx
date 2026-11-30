@@ -1,4 +1,4 @@
-import { AcceptIcon } from '@study/icons';
+import { AcceptIcon, MicrophoneIcon } from '@study/icons';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -78,15 +78,26 @@ function RecordingTime({ label }: { label: string }) {
     return () => clearInterval(timer);
   }, [started]);
 
-  const minutes = Math.floor(elapsed / 60);
-  const seconds = String(elapsed % 60).padStart(2, '0');
-
   return (
     <span className="voice-capture-time">
       <span className="voice-capture-indicator" aria-hidden="true" />
       <span className="sr-only">{label} </span>
-      <time dateTime={`PT${elapsed}S`}>{`${minutes}:${seconds}`}</time>
+      <time dateTime={`PT${elapsed}S`}>{recordingTime(elapsed)}</time>
     </span>
+  );
+}
+
+export function recordingTime(elapsed: number) {
+  return `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+}
+
+/** A kept recording that has not reached its destination yet. */
+export function RecordingSummary({ children }: { children: ReactNode }) {
+  return (
+    <p className="voice-capture-summary">
+      <MicrophoneIcon size={16} aria-hidden="true" />
+      {children}
+    </p>
   );
 }
 

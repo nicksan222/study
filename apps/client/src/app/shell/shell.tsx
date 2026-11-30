@@ -1,3 +1,4 @@
+import type { projectSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { BookIcon } from '@study/icons';
 import { Shell as PageShell, Sidebar as SidebarUI } from '@study/ui';
@@ -7,8 +8,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { NewSubjectContext, useNewSubjectState } from '#client/features/collections/index.ts';
 import { WrittenExamProvider } from '#client/features/practice/index.ts';
+import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { TopbarActionsScope, useTopbarActionsSlot } from '#client/lib/topbar-actions.tsx';
+import { TopbarScope, useTopbar } from '#client/lib/topbar.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { DefaultContextMenu } from './default-context-menu';
@@ -130,6 +132,8 @@ function useDrawerFocus(narrow: boolean, visible: boolean) {
   return { drawerToggle, revealToggle };
 }
 
+type Identity = { icon: ReactNode; kind: ReactNode };
+
 /** Keeps a page heading accessible when the note layout hides its visual top bar. */
 function ShellHeader({
   notes,
@@ -138,14 +142,14 @@ function ShellHeader({
   onToggle,
   toggleRef,
   header,
-  parentTitle,
+  parentSubject,
   materials,
   identity
 }: {
   header?: 'workspace';
-  identity?: { icon: ReactNode; kind: string };
+  identity?: Identity;
   materials: boolean;
-  parentTitle?: string;
+  parentSubject?: typeof projectSchema.Type;
   notes: boolean;
   visible: boolean;
   title: string;
@@ -170,7 +174,7 @@ function ShellHeader({
   if (!notes)
     return (
       <ShellTopbar
-        parent={parentTitle ?? t('AppName')}
+        parentSubject={parentSubject}
         identity={identity}
         title={title}
         toggle={toggle}
@@ -185,25 +189,35 @@ function ShellHeader({
   );
 }
 
-/** The visible top bar: the sidebar toggle leads, and the open page places its commands at the end. */
+/**
+ * The visible top bar: the sidebar toggle leads, and the open page names itself under its
+ * subject and places its commands at the end.
+ */
 function ShellTopbar({
-  parent,
+  parentSubject,
   identity,
   title,
   toggle
 }: {
-  parent: string;
-  identity?: { icon: ReactNode; kind: string };
+  parentSubject?: typeof projectSchema.Type;
+  identity?: Identity;
   title: string;
   toggle: ReactNode;
 }) {
-  const actionsRef = useTopbarActionsSlot();
+  const { t } = useI18n();
+  const { page, actionsRef } = useTopbar();
+  const shown = page ?? { ...identity, title };
+  const mark = page && parentSubject && (
+    <SubjectIdentity name={parentSubject.name} icon={parentSubject.icon} />
+  );
 
   return (
     <SidebarUI.Topbar
-      parent={parent}
-      {...identity}
-      title={title}
+      parent={parentSubject?.name ?? t('AppName')}
+      parentMark={mark}
+      icon={shown.icon}
+      kind={shown.kind}
+      title={shown.title}
       toggle={toggle}
       actionsRef={actionsRef}
     />
@@ -237,7 +251,7 @@ function useSubjectHeading(
   if (title !== 'Projects') return { title: t(title), emptyOverview: false };
 
   return {
-    title: scope.projectName ?? t(title),
+    title: scope.subject?.name ?? t(title),
     identity: { icon: <BookIcon aria-hidden="true" />, kind: t('SubjectKind') },
     emptyOverview: !requested && scope.noSubjects
   };
@@ -267,9 +281,9 @@ function useNavigation(
 export function Shell() {
   return (
     <WrittenExamProvider>
-      <TopbarActionsScope>
+      <TopbarScope>
         <ShellContent />
-      </TopbarActionsScope>
+      </TopbarScope>
     </WrittenExamProvider>
   );
 }
@@ -308,7 +322,7 @@ function ShellContent() {
   const notebook = ['Notes', 'Assistant'].includes(title);
   const context = useSidebarContext(metadata);
   const scope = useContextMenuScope(metadata.scope, context);
-  const { project, projectName, shortcutsDisabled } = scope;
+  const { project, subject, shortcutsDisabled } = scope;
   const heading = useSubjectHeading(title, scope, Boolean(context.requestedProject));
   const layout = usePageLayout(
     notes,
@@ -353,7 +367,7 @@ function ShellContent() {
             <ShellHeader
               header={header}
               materials={section === 'uploads'}
-              parentTitle={section === 'uploads' ? projectName : undefined}
+              parentSubject={section === 'uploads' ? subject : undefined}
               notes={notebook}
               identity={heading.identity}
               visible={navigation.visible}
@@ -388,7 +402,7 @@ function useContextMenuScope(
 
   return {
     project: subject?.id,
-    projectName: subject?.name,
+    subject,
     noSubjects: subjects.data?.items.length === 0,
     shortcutsDisabled
   };

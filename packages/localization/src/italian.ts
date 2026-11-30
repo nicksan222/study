@@ -16,6 +16,9 @@ export const italian = Object.freeze({
   VoiceTranscriptionFailedTitle: 'Trascrizione non riuscita',
   VoiceTranscriptionFailed:
     'Trascrizione non riuscita. Riprova oppure annulla per scartare la registrazione.',
+  VoiceTranscriptionFailedHelp:
+    'La registrazione resta su questo dispositivo. Riprova o annulla per eliminarla.',
+  VoiceRecordingPending: 'Registrazione · {duration} · non ancora nella nota',
   VoiceTranscriptionModelMissing:
     'Il modello vocale non era disponibile. Installalo per riprovare a trascrivere questa registrazione.',
   VoiceRecoveredTitle: 'Il dettato è al sicuro',
@@ -872,15 +875,14 @@ export const italian = Object.freeze({
   NoteEditLatest: 'Continua a modificare l’ultima versione',
   NoteEditConflictHelp:
     'La nota è cambiata. Controlla il testo salvato più recente qui sotto prima di continuare con la bozza. Il salvataggio creerà una nuova versione.',
-  NoteBackToNotebookShort: 'Torna',
   NoteBackToNotebook: 'Torna al quaderno',
-  NoteDiscardEditsShort: 'Scarta',
   NoteDiscardEdits: 'Scarta modifiche',
   NoteContinueEditing: 'Continua a modificare',
   NoteEditUnsaved: 'Modifiche non salvate',
   NoteEditUnchanged: 'Nessuna modifica',
   NoteEditBackHelp: 'La bozza viene conservata mentre torni al quaderno.',
   NoteEditNote: 'Modifica nota',
+  NoteMarkdownFormat: 'Markdown',
   NoteMarkdownSource: 'Sorgente Markdown',
   NoteReanswer: 'Rispondi di nuovo',
   NoteImprove: 'Migliora',
@@ -1489,7 +1491,6 @@ export const italian = Object.freeze({
     'Impossibile confermare l’importazione. Chiudi e aggiorna Tutti i materiali prima di riprovare: potrebbe essere stata accettata.',
   LibraryImporting: 'Importazione dell’originale…',
   UploadedMaterials: 'Materiali',
-  AttachmentReaderView: 'Vista allegato',
   MaterialEditFile: 'Modifica file',
   MaterialSaveRevision: 'Salva revisione',
   MaterialUnsavedRevision:
@@ -1501,9 +1502,7 @@ export const italian = Object.freeze({
   UploadedMaterialsSearch: 'Cerca materiali',
   UploadedMaterialsChoose: 'Seleziona un materiale',
   UploadedMaterialsAll: 'Tutti i materiali',
-  UploadedMaterialsOriginal: 'Originale',
   UploadedMaterialsText: 'Testo estratto',
-  UploadedMaterialsTranscript: 'Trascrizione',
   UploadedMaterialsDetails: 'Dettagli',
   UploadedMaterialsSize: 'Dimensione',
   MaterialMediaDuration: 'Durata',
@@ -1544,6 +1543,16 @@ export const italian = Object.freeze({
   UploadedMaterialsReady: 'Pronto',
   UploadedMaterialsRetry: 'Riprova estrazione',
   UploadedMaterialsRetryFailed: 'Impossibile riavviare l’estrazione. Riprova.',
+  MaterialExtractionReadyForAi: 'Pronto per l’IA',
+  MaterialExtractedTextOpen: 'Vedi il testo estratto',
+  MaterialExtractionFailedTitle: 'Non è stato possibile estrarre il testo.',
+  MaterialExtractionFailedBody:
+    'Questo file non ha ancora testo leggibile, quindi l’IA non può usarlo.',
+  MaterialExtractedTextUse:
+    'Quando una chat o una serie di esercizi usa questo materiale, l’IA riceve questo testo, non il file originale. Le parti pertinenti vengono scelte a ogni richiesta.',
+  MaterialExtractedTextLeftOut: 'Escluso:',
+  MaterialExtractedTextAt: 'Estratto il',
+  MaterialExtractedTextDone: 'Fatto',
   'sourceKind.audio': 'Audio',
   'sourceKind.video': 'Video',
   'sourceKind.image': 'Immagine',
@@ -1565,6 +1574,7 @@ export const italian = Object.freeze({
   ReaderCurrent: 'Attuale',
   ReaderHistorical: 'Versione precedente',
   ReaderOriginal: 'Scarica originale',
+  MaterialOpening: 'Apertura di “{name}”…',
   PdfLoading: 'Caricamento PDF…',
   PdfPageLoading: 'Rendering della pagina…',
   PdfMissing: 'Il PDF originale non è disponibile.',
@@ -1756,6 +1766,11 @@ export const italian = Object.freeze({
   SearchPrompt:
     'Scrivi per cercare ovunque: nomi, messaggi e ciò che Study ha letto dai tuoi file.',
   SearchNoResults: 'Nessun risultato.',
+  SearchNoResultsFor: 'Nessun risultato per “{query}”',
+  SearchNoResultsHint:
+    "La ricerca guarda in note, materiali ed esercizi di {subject}. Controlla l'ortografia o prova una parola più corta.",
+  SearchNoResultsHintGlobal:
+    "La ricerca guarda in note, materiali ed esercizi di tutte le tue materie. Controlla l'ortografia o prova una parola più corta.",
   SearchFailed: 'La ricerca non è disponibile al momento.',
   SearchProjects: 'Materie',
   SearchNotes: 'Note',
@@ -1769,6 +1784,7 @@ export const italian = Object.freeze({
   SearchKeyDown: '↓',
   SearchKeyEnter: '↵',
   SearchKeyEscape: 'esc',
+  SearchResultsHint: '{results} · ↑↓ per spostarti, Invio per aprire',
   SearchKindProject: 'Materia',
   SearchKindNote: 'Nota',
   SearchKindMaterial: 'Materiale di studio',

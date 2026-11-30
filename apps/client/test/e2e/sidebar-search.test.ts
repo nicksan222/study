@@ -29,7 +29,9 @@ test.browser.stable(
       ready: () => expect(search).toBeFocused()
     });
     await search.fill('no-such-river-928');
-    const empty = page.getByRole('status').filter({ hasText: copy.SearchNoResults });
+    const empty = page
+      .getByRole('status')
+      .filter({ hasText: copy.SearchNoResultsFor.replace('{query}', 'no-such-river-928') });
 
     await expect(empty).toBeVisible();
     await expect(result).toHaveCount(0);

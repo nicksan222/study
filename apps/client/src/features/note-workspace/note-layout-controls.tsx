@@ -25,6 +25,7 @@ export function NoteLayoutControls({ id }: { id: NoteId }) {
         label={t('NoteActions')}
         open={model.cardVisible}
         onOpenChange={model.toggleCard}
+        compactIcon={<DockBesideIcon aria-hidden="true" />}
       />
       <Desk.DesktopControls>
         <IconButton

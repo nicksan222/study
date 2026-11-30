@@ -68,7 +68,11 @@ const plurals = {
     second_one: '{count} second',
     second_other: '{count} seconds',
     pixel_one: '{count} pixel',
-    pixel_other: '{count} pixels'
+    pixel_other: '{count} pixels',
+    searchResult_one: '{count} result',
+    searchResult_other: '{count} results',
+    slide_one: '{count} slide',
+    slide_other: '{count} slides'
   },
   it: {
     row_one: '{count} riga',
@@ -110,7 +114,11 @@ const plurals = {
     second_one: '{count} secondo',
     second_other: '{count} secondi',
     pixel_one: '{count} pixel',
-    pixel_other: '{count} pixel'
+    pixel_other: '{count} pixel',
+    searchResult_one: '{count} risultato',
+    searchResult_other: '{count} risultati',
+    slide_one: '{count} slide',
+    slide_other: '{count} slide'
   }
 } as const;
 

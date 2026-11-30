@@ -133,6 +133,18 @@
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
 }
+.study-loading-skeleton-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.study-loading-skeleton-heading:has(.study-loading-skeleton-label) {
+  margin-block-end: 1.5rem;
+}
+
 .study-loading-skeleton-heading > [data-slot='button'] {
   flex-shrink: 0;
 }

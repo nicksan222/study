@@ -16,10 +16,12 @@ const respiration = [
     '| Electron transport chain | Inner membrane | 26 to 28 |'
 ].join('\n\n');
 
+const hour = 3600;
+
 const neighbours = [
-  ['Membrane transport', 'Passive vs active transport'],
-  ['Enzyme kinetics', 'Km is the substrate level at half of Vmax.'],
-  ['Lecture 7: Krebs cycle', 'Acetyl-CoA enters the cycle in the mitochondrial matrix.']
+  ['Membrane transport', 'Passive vs active transport', 72 * hour],
+  ['Enzyme kinetics', 'Km is the substrate level at half of Vmax', 24 * hour],
+  ['Lecture 7: Krebs cycle', 'Acetyl-CoA enters the cycle in the matrix', 2 * hour]
 ] as const;
 
 const sections = [
@@ -56,18 +58,24 @@ export async function seedBiology(
 ) {
   study.notes.connectAccount();
   const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
-  let opened: { id: NoteId } | undefined;
+  let opened: { readonly id: NoteId } | undefined;
 
-  for (const [title, text] of [...neighbours, ['Cellular respiration', body ?? respiration]]) {
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
-        project: project.id,
-        initialMessage: { text, notebookBody: true }
-      })
-    );
+  for (const [title, text, age] of [
+    ...neighbours,
+    ['Cellular respiration', body ?? respiration, 0] as const
+  ]) {
+    opened = await rpc.ago(age, async () => {
+      const note = await rpc.runPromise(
+        rpc.client['notes.createUntitledNote']({
+          project: project.id,
+          initialMessage: { text, notebookBody: true }
+        })
+      );
 
-    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
-    opened = note;
+      await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
+
+      return note;
+    });
   }
 
   if (!opened) throw new Error('Biology has no notes');

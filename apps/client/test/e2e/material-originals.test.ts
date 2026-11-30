@@ -114,7 +114,7 @@ test.browser.stable(
     }
 
     await library.getByRole('link', { name: 'two-pages.pdf', exact: true }).click();
-    await panel.getByRole('button', { name: copy.UploadedMaterialsOriginal, exact: true }).click();
+    // A PDF material opens on its original.
     await expect(
       panel.getByRole('region', { name: copy.PdfDocument }).locator('canvas')
     ).toBeVisible();

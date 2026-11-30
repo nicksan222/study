@@ -111,12 +111,30 @@
 .study-sidebar-search:not(:has(input:focus-visible)) {
   box-shadow: none;
 }
+.study-sidebar:has(.study-search-results, .study-search-empty) .study-sidebar-toolbar:first-child {
+  gap: 8px;
+  padding-block: 12px 8px;
+}
+.study-sidebar:has(.study-search-results, .study-search-empty) .study-sidebar-search {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  padding-inline: 12px 8px;
+}
 .study-sidebar-scroll {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 var(--sidebar-content-inset);
+}
+/* A short window keeps at least one detailed row in the list and scrolls the sidebar around it. */
+@media (max-height: 560px) {
+  .study-sidebar {
+    overflow: hidden auto;
+  }
+  .study-sidebar-scroll {
+    min-height: 7rem;
+  }
 }
 .study-sidebar-footer {
   display: flex;
@@ -326,8 +344,9 @@
 }
 .study-workspace-parent {
   display: inline-flex;
-  min-width: 0;
-  flex: none;
+  min-width: 20px;
+  /* A crowded top bar shortens the parent before the page's own name. */
+  flex: 0 0.2 auto;
   align-items: center;
   gap: 7px;
 }
@@ -351,8 +370,18 @@
   width: 12px;
   height: 12px;
 }
+/* Page commands end the top bar; menus portalled here keep the trigger's zoomed coordinates. */
 .study-topbar-actions {
-  display: contents;
+  contain: layout;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.study-topbar-actions:empty {
+  display: none;
 }
 .study-workspace-icon {
   display: inline-flex;
@@ -380,6 +409,8 @@
   opacity: 0.6;
 }
 .study-workspace-header h1 {
+  /* Enough to recognise the page's name in a crowded top bar. */
+  min-width: 4.5rem;
   overflow: hidden;
   margin: 0;
   color: var(--contrast-foreground);
@@ -432,6 +463,51 @@
   line-height: 1.25rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.study-search-results .study-note-row {
+  min-height: 0;
+  gap: 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+}
+.study-search-results .study-note-row[data-active] {
+  background: var(--accent);
+}
+.study-search-results .study-note-meta {
+  line-height: 1.25rem;
+}
+.study-search-results .study-item-kind {
+  font-size: 0.8125rem;
+}
+.study-search-results .study-item-kind strong {
+  color: var(--foreground);
+}
+.study-search-results-hint {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--sidebar-supporting);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.study-search-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 10px;
+  color: var(--sidebar-label);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.study-search-empty > span:first-child {
+  font-weight: 500;
+}
+.study-search-empty > span:last-child {
+  color: var(--sidebar-supporting);
+  font-size: 0.8125rem;
+}
+.study-shell[data-sidebar-collapsed='true'] .study-search-results-hint,
+.study-shell[data-sidebar-collapsed='true'] .study-search-empty {
+  display: none;
 }
 .study-note-row[data-activity] .study-item-kind {
   display: flex;

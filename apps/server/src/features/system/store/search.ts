@@ -32,6 +32,21 @@ export function makeSystemStore({ db, clock, timestampClock }: StoreResources) {
       : [];
   }
 
+  /** A note's title, body and sections share one destination, so only its best-ranked hit is kept. */
+  function firstPerNote() {
+    const seen = new Set<bigint>();
+
+    return (hit: typeof searchHitSchema.Type) => {
+      if (hit.target.type !== 'note') return true;
+
+      if (seen.has(hit.target.noteId)) return false;
+
+      seen.add(hit.target.noteId);
+
+      return true;
+    };
+  }
+
   function presentNote(
     hit: SearchHit,
     target: Extract<SearchHit['target'], { type: 'note' | 'message' }>
@@ -168,24 +183,26 @@ export function makeSystemStore({ db, clock, timestampClock }: StoreResources) {
             projectId: input.project ?? undefined,
             kinds: input.kinds,
             limit: input.limit
-          }).flatMap((hit): (typeof searchHitSchema.Type)[] => {
-            const target = hit.target;
-
-            if (target.type === 'page') return presentPage(hit, target);
-
-            if (target.type === 'project') return presentProject(target);
-
-            if (target.type === 'note' || target.type === 'message')
-              return presentNote(hit, target);
-
-            if (target.type === 'source' || target.type === 'passage')
-              return presentSource(hit, target);
-
-            if (target.type === 'material' || target.type === 'question')
-              return presentMaterial(hit, target);
-
-            return [];
           })
+            .flatMap((hit): (typeof searchHitSchema.Type)[] => {
+              const target = hit.target;
+
+              if (target.type === 'page') return presentPage(hit, target);
+
+              if (target.type === 'project') return presentProject(target);
+
+              if (target.type === 'note' || target.type === 'message')
+                return presentNote(hit, target);
+
+              if (target.type === 'source' || target.type === 'passage')
+                return presentSource(hit, target);
+
+              if (target.type === 'material' || target.type === 'question')
+                return presentMaterial(hit, target);
+
+              return [];
+            })
+            .filter(firstPerNote())
       })
     },
     mutations: {}

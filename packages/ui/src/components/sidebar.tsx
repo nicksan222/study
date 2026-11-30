@@ -351,7 +351,7 @@ function Topbar({
   ...props
 }: Omit<ComponentProps<'header'>, 'title'> & {
   /** Receives the element where a page portals its own top-bar commands. */
-  actionsRef?: Ref<HTMLSpanElement>;
+  actionsRef?: Ref<HTMLDivElement>;
   /** The sidebar toggle, which leads the bar while the sidebar is hidden. */
   toggle?: ReactNode;
   variant?: 'notebook';
@@ -399,7 +399,7 @@ function Topbar({
         <h1>{title}</h1>
       )}
       {kind && <span className="study-workspace-kind">{kind}</span>}
-      {actionsRef && <span ref={actionsRef} className="study-topbar-actions" />}
+      {actionsRef && <div ref={actionsRef} className="study-topbar-actions" />}
       {children}
     </header>
   );
