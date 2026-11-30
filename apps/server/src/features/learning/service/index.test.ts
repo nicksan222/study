@@ -590,9 +590,25 @@ test.server.stable(
             (yield* learning.dueCards({ projectId: project.id, limit: 10 })).items.length,
             2
           );
+          assert.strictEqual(
+            (yield* learning.materialProgress({ materialIds: [material.id] }))[0]?.dueCards,
+            2
+          );
+          db.update(s.materials)
+            .set({ archived_at: 2n })
+            .where(eq(s.materials.id, material.id))
+            .run();
+          assert.strictEqual(
+            (yield* learning.materialProgress({ materialIds: [material.id] }))[0]?.dueCards,
+            0
+          );
+          db.update(s.materials)
+            .set({ archived_at: null })
+            .where(eq(s.materials.id, material.id))
+            .run();
           yield* settings.saveReviewSettings({ newCardsPerDay: 1 });
           assert.deepStrictEqual(yield* learning.materialProgress({ materialIds: [material.id] }), [
-            { materialId: material.id, items: 2, lastAttempt: null, dueCards: 2 }
+            { materialId: material.id, items: 2, lastAttempt: null, dueCards: 1 }
           ]);
           const cardId = page.items[0]!.snapshot.card_id;
 
@@ -612,7 +628,7 @@ test.server.stable(
           );
           assert.strictEqual(
             (yield* learning.materialProgress({ materialIds: [material.id] }))[0]?.dueCards,
-            1
+            0
           );
 
           const studied = yield* learning.studySummary({ projectId: project.id });
