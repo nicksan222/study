@@ -3,9 +3,14 @@ type Line = { text: string; size: number; top: number; bold?: boolean; color?: s
 
 type Page = { lines: Line[]; rule?: number };
 
-const width = 1024;
+/** The text one page shows, which a scripted transcription returns as well. */
+type PageText = { heading: string; paragraphs: string[] };
 
-const height = 768;
+type Size = { width: number; height: number };
+
+const slide: Size = { width: 1024, height: 768 };
+
+const sheet: Size = { width: 595, height: 842 };
 
 const margin = 94;
 
@@ -14,7 +19,7 @@ const ink = '0.122 0.161 0.216';
 const accent = '0.2 0.478 0.392';
 
 /** The text each lecture page shows, which the scripted transcription returns as well. */
-function lecturePages(count: number) {
+function lecturePages(count: number): PageText[] {
   return Array.from({ length: count }, (_, index) => {
     const page = index + 1;
 
@@ -43,7 +48,7 @@ function escape(text: string) {
   return text.replace(/[\\()]/g, (match) => `\\${match}`);
 }
 
-function stream(page: Page) {
+function stream(page: Page, { width, height }: Size) {
   const text = page.lines.map(
     ({ text, size, top, bold, color = ink }) =>
       `BT ${color} rg /${bold ? 'F2' : 'F1'} ${size} Tf ${margin} ${height - top} Td (${escape(text)}) Tj ET`
@@ -58,17 +63,60 @@ function stream(page: Page) {
   return [...rule, ...text].join('\n');
 }
 
+/** Landscape lecture slides under one kicker and title. */
+function slides(kicker: string, title: string, texts: PageText[]) {
+  return pdf(
+    slide,
+    texts.map(({ heading, paragraphs }) => ({
+      rule: 233,
+      lines: [
+        { text: kicker, size: 18, top: 110, bold: true, color: accent },
+        { text: title, size: 57, top: 199, bold: true },
+        { text: heading, size: 36, top: 306, bold: true },
+        ...paragraphs.map((text, line) => ({ text, size: 23, top: 365 + line * 60 }))
+      ]
+    }))
+  );
+}
+
 /** A minimal text PDF of landscape lecture slides, with the reader's board content on page 4. */
 export function lecturePdf(count = 24) {
-  const pages: Page[] = lecturePages(count).map(({ heading, paragraphs }) => ({
-    rule: 233,
-    lines: [
-      { text: 'BIOLOGY 101 · LECTURE 7', size: 18, top: 110, bold: true, color: accent },
-      { text: 'Cellular respiration', size: 57, top: 199, bold: true },
-      { text: heading, size: 36, top: 306, bold: true },
-      ...paragraphs.map((text, line) => ({ text, size: 23, top: 365 + line * 60 }))
-    ]
+  return slides('BIOLOGY 101 · LECTURE 7', 'Cellular respiration', lecturePages(count));
+}
+
+const mitosisPhases = ['Prophase', 'Prometaphase', 'Metaphase', 'Anaphase', 'Telophase'];
+
+/** The eighteen slides of the cell division lecture. */
+function cellDivisionPages(): PageText[] {
+  return Array.from({ length: 18 }, (_, index) => ({
+    heading: `${index + 1}. ${mitosisPhases[index % mitosisPhases.length]}`,
+    paragraphs: ['Chromosomes, spindle fibres and the cell cycle checkpoints.']
   }));
+}
+
+/** An eighteen-slide lecture whose transcription is still in progress on the extracting board. */
+export function cellDivisionPdf() {
+  return slides('BIOLOGY 101 · LECTURE 8', 'Cell division', cellDivisionPages());
+}
+
+/** A four-page portrait lab report, as a scan of printed pages arrives. */
+export function labReportPdf() {
+  return pdf(
+    sheet,
+    ['Aim', 'Method', 'Observations', 'Discussion'].map((heading, index) => ({
+      rule: 150,
+      lines: [
+        { text: 'LAB REPORT · ONION ROOT TIP', size: 12, top: 80, bold: true, color: accent },
+        { text: 'Mitosis under the microscope', size: 24, top: 125, bold: true },
+        { text: `${index + 1}. ${heading}`, size: 16, top: 200, bold: true },
+        { text: 'Root tips were stained and observed at 400x.', size: 11, top: 235 }
+      ]
+    }))
+  );
+}
+
+function pdf(size: Size, pages: Page[]) {
+  const { width, height } = size;
   const objects: string[] = [];
   // PDF object numbers start at 1, which is the array length after each push.
   const add = (body: string) => objects.push(body);
@@ -81,7 +129,7 @@ export function lecturePdf(count = 24) {
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
   );
   const kids = pages.map((page) => {
-    const content = stream(page);
+    const content = stream(page, size);
     const contents = add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
 
     return add(
@@ -111,10 +159,9 @@ export function lecturePdf(count = 24) {
   return Uint8Array.from(body, (char) => char.charCodeAt(0));
 }
 
-/** The scripted transcription of {@link lecturePdf}, as the vision model returns it. */
-export function lectureTranscription(count = 24) {
+function transcription(texts: PageText[]) {
   return JSON.stringify({
-    pages: lecturePages(count).map(({ heading, paragraphs }, index) => ({
+    pages: texts.map(({ heading, paragraphs }, index) => ({
       page: index + 1,
       blocks: [
         { kind: 'heading', text: heading },
@@ -122,4 +169,14 @@ export function lectureTranscription(count = 24) {
       ]
     }))
   });
+}
+
+/** The scripted transcription of {@link lecturePdf}, as the vision model returns it. */
+export function lectureTranscription(count = 24) {
+  return transcription(lecturePages(count));
+}
+
+/** The scripted transcription of {@link cellDivisionPdf}. */
+export function cellDivisionTranscription() {
+  return transcription(cellDivisionPages());
 }

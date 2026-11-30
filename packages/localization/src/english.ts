@@ -1495,6 +1495,9 @@ export const english = Object.freeze({
     'Upload could not be confirmed. Check this list before uploading again.',
   UploadedMaterialsEmpty: 'Upload files to keep your original study materials together.',
   UploadedMaterialsEmptyGlobal: 'Choose a subject to upload materials.',
+  UploadedMaterialsEmptyTitle: 'Bring in what you study from',
+  UploadedMaterialsEmptyBody:
+    'PDFs, slides, recordings and Markdown all work. Study extracts the text so you can search it, quote it and practise from it.',
   UploadedMaterialsStatusUnavailable: 'Status unavailable',
   MaterialExtractionHeading: 'Extraction',
   MaterialExtractionStatus: 'Status',
