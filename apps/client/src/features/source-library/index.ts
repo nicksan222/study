@@ -7,5 +7,6 @@ export { useExtractionJob } from './source-panel.queries';
 export {
   UploadedMaterialsPage,
   UploadedMaterialsSidebar,
-  UploadMaterialAction
+  UploadMaterialAction,
+  useNoMaterials
 } from './uploaded-materials';

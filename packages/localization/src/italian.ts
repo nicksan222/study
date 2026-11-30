@@ -1534,6 +1534,9 @@ export const italian = Object.freeze({
     'Caricamento non confermato. Controlla l’elenco prima di caricare di nuovo.',
   UploadedMaterialsEmpty: 'Carica i file per tenere insieme i materiali di studio originali.',
   UploadedMaterialsEmptyGlobal: 'Scegli una materia per caricare i materiali.',
+  UploadedMaterialsEmptyTitle: 'Porta qui ciò su cui studi',
+  UploadedMaterialsEmptyBody:
+    'Funzionano PDF, slide, registrazioni e Markdown. Study estrae il testo così puoi cercarlo, citarlo ed esercitarti.',
   UploadedMaterialsStatusUnavailable: 'Stato non disponibile',
   MaterialExtractionHeading: 'Estrazione',
   MaterialExtractionStatus: 'Stato',
