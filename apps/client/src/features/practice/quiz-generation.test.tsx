@@ -349,6 +349,44 @@ test.unit.stable(
 );
 
 test.unit.stable(
+  'moves the practice kind with arrow keys across one radio group',
+  async ({ userEvent, screen, within, expect, vi, render, rpcHandlersTransport }) => {
+    const rpc = rpcFixture({ vi });
+    const user = userEvent.setup();
+
+    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+
+    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+    const kinds = within(dialog).getByRole('radiogroup', { name: en.PracticeGenerateKind });
+    const radios = within(kinds).getAllByRole('radio');
+    const quiz = within(kinds).getByRole('radio', { name: en.SidebarQuiz });
+    const flashcards = within(kinds).getByRole('radio', { name: en.Flashcards });
+    const exam = within(kinds).getByRole('radio', { name: en.WrittenExam });
+
+    // Only the checked tile is a tab stop, so Tab enters and leaves the group once.
+    expect(radios.filter((radio) => radio.tabIndex === 0)).toEqual([quiz]);
+    quiz.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(flashcards).toHaveFocus();
+    expect(flashcards).toBeChecked();
+    expect(radios.filter((radio) => radio.tabIndex === 0)).toEqual([flashcards]);
+    // The exercise and study sections share one group, so End reaches the last study kind.
+    await user.keyboard('{End}');
+    expect(exam).toHaveFocus();
+    expect(exam).toBeChecked();
+    await user.keyboard('{ArrowDown}');
+    expect(quiz).toHaveFocus();
+    expect(quiz).toBeChecked();
+    await user.keyboard('{ArrowUp}');
+    expect(exam).toBeChecked();
+    await user.keyboard('{Home}');
+    expect(quiz).toHaveFocus();
+    expect(quiz).toBeChecked();
+  }
+);
+
+test.unit.stable(
   'selects subject notes to create a quiz when the existing material has no provenance',
   async ({ userEvent, screen, within, expect, waitFor, vi, render, rpcHandlersTransport }) => {
     const rpc = rpcFixture({ vi }, false);

@@ -92,6 +92,53 @@ test.unit.stable(
 );
 
 test.unit.stable(
+  'sub-steps list beside their parent and work in progress opens at its deepest step',
+  async ({ react, expect }) => {
+    const { screen } = react;
+    const root: Run = { ...base, status: 'running' };
+    const plan: Run = {
+      ...base,
+      runId: agentRunIdSchema.make('plan'),
+      trace: { ...base.trace!, purpose: 'plan', parentRunId: base.runId }
+    };
+    const draft: Run = {
+      ...base,
+      status: 'running',
+      runId: agentRunIdSchema.make('draft'),
+      trace: { ...base.trace!, purpose: 'draft', parentRunId: base.runId }
+    };
+    const agent: Run = {
+      ...base,
+      status: 'running',
+      runId: agentRunIdSchema.make('agent'),
+      trace: { ...base.trace!, kind: 'agent', purpose: 'flashcards', parentRunId: draft.runId }
+    };
+
+    react.render(<RunHistory runs={[root, plan, draft, agent]} />);
+    const running = `${en['workspace.state.running']}`;
+
+    expect(screen.getByRole('button', { name: `${en.AgentRunQuiz} ${running}` })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+    expect(
+      screen.getByRole('button', { name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}` })
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: `${en.AgentRunDraft} ${running}` })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    expect(
+      screen.queryByRole('button', { name: `${en.AgentRunFlashcards} ${running}` })
+    ).not.toBeInTheDocument();
+    await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
+    expect(
+      await screen.findByRole('button', { name: `${en.AgentRunFlashcards} ${running}` })
+    ).toHaveAttribute('aria-expanded', 'true');
+  }
+);
+
+test.unit.stable(
   'nested expansion choices survive a parent panel unmounting',
   async ({ react, expect, waitFor }) => {
     const { screen } = react;
@@ -100,24 +147,31 @@ test.unit.stable(
       runId: agentRunIdSchema.make('nested'),
       trace: { ...base.trace!, purpose: 'plan', parentRunId: base.runId }
     };
+    const grandchild: Run = {
+      ...base,
+      runId: agentRunIdSchema.make('deeper'),
+      trace: { ...base.trace!, purpose: 'draft', parentRunId: child.runId }
+    };
 
-    react.render(<RunHistory runs={[base, child]} />);
+    react.render(<RunHistory runs={[base, child, grandchild]} />);
     const parent = screen.getByRole('button', {
-      name: `${en.AgentRunQuiz} ${en.AgentActivityStepComplete}`
+      name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}`
     });
 
     await react.user.click(parent);
-    const nested = screen.getByRole('button', {
-      name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}`
+    await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
+    const nested = await screen.findByRole('button', {
+      name: `${en.AgentRunDraft} ${en.AgentActivityStepComplete}`
     });
 
     await react.user.click(nested);
     await react.user.click(parent);
     await waitFor(() => expect(nested).not.toBeInTheDocument());
     await react.user.click(parent);
+    await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
     expect(
-      screen.getByRole('button', {
-        name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}`
+      await screen.findByRole('button', {
+        name: `${en.AgentRunDraft} ${en.AgentActivityStepComplete}`
       })
     ).toHaveAttribute('aria-expanded', 'true');
   }
@@ -156,7 +210,8 @@ test.unit.stable(
     expect(
       screen.queryByRole('button', { name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}` })
     ).not.toBeInTheDocument();
-    const tool = screen.getByRole('button', {
+    await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
+    const tool = await screen.findByRole('button', {
       name: `${en.AssistantCallReadSettings} ${en.AssistantToolDone}`
     });
 

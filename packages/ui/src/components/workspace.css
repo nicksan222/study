@@ -472,6 +472,11 @@
     box-shadow: 0 16px 40px -18px color-mix(in srgb, var(--theme-black) 55%, transparent);
   }
 }
+@container practice-workspace (max-width: 639px) {
+  .ui-workspace[data-variant='practice'] {
+    row-gap: 1rem;
+  }
+}
 @media (max-height: 700px) {
   .ui-workspace[data-variant='practice'] > .ui-workspace-card {
     overflow-y: auto;

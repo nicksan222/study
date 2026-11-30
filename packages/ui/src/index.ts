@@ -238,6 +238,8 @@ export {
   AccordionTitle,
   AccordionContent
 } from './components/accordion.tsx';
+export { RunSteps } from './components/run-steps.tsx';
+export type { RunStepStatus } from './components/run-steps.tsx';
 export { observeVisibleAnimation } from './visible-animation.ts';
 
 export { ColorSchemeControls, InterfaceControls } from './components/appearance-controls.tsx';

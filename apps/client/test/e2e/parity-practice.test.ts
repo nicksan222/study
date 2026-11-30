@@ -122,6 +122,37 @@ test.browser.stable(
 );
 
 test.browser.stable(
+  'Parity practice loading',
+  async ({ page, expect, rpc, study, liveReads, expectScreenshot }) => {
+    const { project, quiz: material } = await biologyLibrary(rpc, study.notes);
+
+    liveReads.withhold('materials.material');
+    await page.goto(`/practice/${material.id}?project=${project.id}`);
+    const opening = page
+      .getByRole('main')
+      .getByText(copy.PracticeOpening.replace('{name}', material.title));
+
+    await expectScreenshot('PracticeLoading', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('PracticeLoading', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('PracticeLoadingTablet', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('PracticeLoadingPhone', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+  }
+);
+
+test.browser.stable(
   'Parity practice empty',
   async ({ page, expect, rpc, study, expectScreenshot }) => {
     study.notes.connect();

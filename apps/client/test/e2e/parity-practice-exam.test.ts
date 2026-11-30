@@ -71,7 +71,7 @@ async function examSession(
   });
   await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
   await expect(log.getByText(hint)).toBeVisible();
-  const history = [{ question, hint, answer: incomplete }];
+  const history = [{ question, hint, answer: incomplete }] as const;
 
   ai.next(agent, {
     input: { step: { kind: 'answer', concept, history }, evidence },
@@ -94,7 +94,7 @@ async function examSession(
   const step = {
     kind: 'answer' as const,
     concept,
-    history: [...history, { question: followup, reply, answer: final }]
+    history: [...history, { question: followup, reply, answer: final }] as const
   };
 
   ai.failNext(agent, {

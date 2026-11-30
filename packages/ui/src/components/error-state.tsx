@@ -11,7 +11,15 @@ export function ErrorState({
   title: string;
   description?: ReactNode;
   action?: ReactNode;
-  layout?: 'screen' | 'page' | 'inline' | 'sidebar' | 'compact' | 'banner' | 'announcement';
+  layout?:
+    | 'screen'
+    | 'page'
+    | 'inline'
+    | 'sidebar'
+    | 'compact'
+    | 'callout'
+    | 'banner'
+    | 'announcement';
 }) {
   const id = useId();
 

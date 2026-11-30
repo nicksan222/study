@@ -1,18 +1,31 @@
 import type { PageId, ContentInput, summarySchema } from '@study/contracts';
 import type { rpc } from '@study/contracts/react';
-import { RetryButton, Button, ErrorState, Loading, Practice, Settings } from '@study/ui';
+import { PageIcon } from '@study/icons';
+import {
+  RetryButton,
+  Button,
+  ErrorState,
+  Loading,
+  Practice,
+  Settings,
+  useNowMinute
+} from '@study/ui';
 import type { Dispatch, SetStateAction } from 'react';
 
 import type { useCursorWindow } from '#client/lib/cursor-window.tsx';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
+import { matchesSourceQuery, useSourceAge } from './source-row-details';
+
 export function QuizInputPicker({
   pages,
+  query,
   inputs,
   onChange,
   disabled
 }: {
+  query: string;
   pages: ReturnType<typeof rpc.pages.list.useQuery> & {
     pagination: ReturnType<typeof useCursorWindow<PageId>>;
   };
@@ -21,7 +34,8 @@ export function QuizInputPicker({
   disabled: boolean;
 }) {
   const { t } = useI18n();
-  const rows = pages.data?.items ?? [];
+  const loaded = pages.data?.items ?? [];
+  const rows = loaded.filter((page) => matchesSourceQuery(page.title, query));
 
   return (
     <Settings.Section title={t('SourcePage')}>
@@ -32,22 +46,7 @@ export function QuizInputPicker({
         pending={pages.isFetching}
       />
       <Practice.PageChoices>
-        {pages.isPending && <Loading label={t('LoadingPractice')} layout="panel" />}
-        {pages.isError && (
-          <ErrorState
-            layout="inline"
-            title={t('QuizInputsError')}
-            action={
-              <RetryButton
-                variant="outline"
-                onClick={() => {
-                  void pages.refetch();
-                }}
-                label={t('Retry')}
-              />
-            }
-          />
-        )}
+        <PageListStatus pages={pages} />
         <Settings.Group>
           {rows.map((page) => (
             <PageInput
@@ -60,7 +59,9 @@ export function QuizInputPicker({
           ))}
         </Settings.Group>
         {rows.length === 0 && pages.isSuccess && (
-          <Settings.Feedback>{t('QuizNoProjectInputs')}</Settings.Feedback>
+          <Settings.Feedback>
+            {t(loaded.length ? 'PracticeSourcesNoMatch' : 'QuizNoProjectInputs')}
+          </Settings.Feedback>
         )}
       </Practice.PageChoices>
       {pages.isSuccess && rows.length > 0 && (
@@ -75,6 +76,30 @@ export function QuizInputPicker({
   );
 }
 
+function PageListStatus({ pages }: { pages: ReturnType<typeof rpc.pages.list.useQuery> }) {
+  const { t } = useI18n();
+
+  if (pages.isPending) return <Loading label={t('LoadingPractice')} layout="panel" />;
+
+  if (!pages.isError) return null;
+
+  return (
+    <ErrorState
+      layout="inline"
+      title={t('QuizInputsError')}
+      action={
+        <RetryButton
+          variant="outline"
+          onClick={() => {
+            void pages.refetch();
+          }}
+          label={t('Retry')}
+        />
+      }
+    />
+  );
+}
+
 function PageInput({
   page,
   inputs,
@@ -86,14 +111,16 @@ function PageInput({
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
 }) {
+  const age = useSourceAge(useNowMinute());
   const selected = inputs.some(
     (input) => input.kind === 'page' && input.versionId === page.headVersionId
   );
 
   return (
     <Settings.ToggleRow
+      icon={<PageIcon />}
       title={page.title}
-      description={page.description ?? undefined}
+      description={age(page.createdAt, 'PracticeSourceGenerated', 'PracticeSourceGeneratedNow')}
       checked={selected}
       disabled={disabled || (!selected && inputs.length >= 20)}
       onCheckedChange={(checked) => {

@@ -89,6 +89,8 @@ export interface PracticePresentation {
   cardsReviewed: (completed: number, total: number) => string;
   pickAnswerHint: (choices: number) => string;
   questionCount: (count: number) => string;
+  correctCount: (correct: number, total: number) => string;
+  answeredCount: (answered: number, total: number) => string;
   percentage: (score: number) => string;
 }
 

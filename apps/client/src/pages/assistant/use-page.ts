@@ -1,8 +1,9 @@
 import { rpc } from '@study/contracts/react';
 import { useSearch } from '@tanstack/react-router';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useAssistant, useAssistantComposer } from '#client/features/assistant/index.ts';
+import { sidePanelWidth, useContainerWidth } from '#client/lib/container-width.ts';
 
 /**
  * Follows the available width for the details panel until the learner toggles it; a chat
@@ -20,35 +21,11 @@ export function usePage() {
   const workspace = useRef<HTMLDivElement>(null);
   const detailsPanel = useRef<HTMLElement>(null);
   const detailsToggle = useRef<HTMLButtonElement>(null);
-  const [wide, setWide] = useState(false);
+  const wide =
+    useContainerWidth({ workspace, panel: detailsPanel, toggle: detailsToggle }) >= sidePanelWidth;
   const [chosen, setChosen] = useState<boolean>();
   const empty = note.history.isSuccess && note.messages.length === 0;
   const cardVisible = chosen ?? (wide && !empty);
-
-  useLayoutEffect(() => {
-    const container = workspace.current?.parentElement;
-
-    if (!container) return;
-
-    const measure = () => {
-      const nextWide = container.clientWidth >= 960;
-
-      if (!nextWide && detailsPanel.current?.contains(document.activeElement))
-        detailsToggle.current?.focus();
-
-      setWide(nextWide);
-    };
-
-    measure();
-
-    if (typeof ResizeObserver === 'undefined') return;
-
-    const observer = new ResizeObserver(measure);
-
-    observer.observe(container);
-
-    return () => observer.disconnect();
-  }, []);
 
   return {
     ...note,

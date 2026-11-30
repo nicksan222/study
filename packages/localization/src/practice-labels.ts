@@ -1,6 +1,8 @@
 import type { Locale } from './catalog.ts';
 import {
+  answeredCount,
   cardsReviewed,
+  correctCount,
   questionCount,
   questionNumber,
   pickAnswerHint,
@@ -25,6 +27,8 @@ export function createPracticePresentation(locale: Locale) {
     cardsReviewed: (completed: number, total: number) => cardsReviewed(locale, completed, total),
     pickAnswerHint: (choices: number) => pickAnswerHint(locale, choices),
     questionCount: (count: number) => questionCount(locale, count),
+    correctCount: (correct: number, total: number) => correctCount(locale, correct, total),
+    answeredCount: (answered: number, total: number) => answeredCount(locale, answered, total),
     percentage: (score: number) => percentage.format(score)
   };
 }
