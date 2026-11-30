@@ -1735,6 +1735,7 @@ export const italian = Object.freeze({
   SubjectLastStudied: 'ultimo studio {age} fa',
   SubjectLastStudiedNow: 'ultimo studio poco fa',
   SubjectStatsLabel: 'Andamento della materia',
+  SubjectStatsLoadFailed: "Impossibile caricare l'andamento della materia.",
   SubjectUpNext: 'Prossimi passi',
   SubjectReviewDue: 'Ripassa {cards}',
   SubjectRetry: 'Riprova {title}',

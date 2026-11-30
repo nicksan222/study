@@ -1691,6 +1691,7 @@ export const english = Object.freeze({
   SubjectLastStudied: 'last studied {age} ago',
   SubjectLastStudiedNow: 'last studied just now',
   SubjectStatsLabel: 'Subject progress',
+  SubjectStatsLoadFailed: 'Could not load subject progress.',
   SubjectUpNext: 'Up next',
   SubjectReviewDue: 'Review {cards}',
   SubjectRetry: 'Retry {title}',

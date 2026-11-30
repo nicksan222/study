@@ -135,6 +135,35 @@ test.unit.stable.for(['english', 'italian'] as const)(
 );
 
 test.unit.stable.for(['english', 'italian'] as const)(
+  'explains subject progress that did not load and retries it in %s',
+  async (locale, { page, rpc, expect, screen, userEvent }) => {
+    const user = userEvent.setup();
+    const copy = catalogs[locale];
+    let fail = true;
+
+    rpc.given({
+      'projects.project': biology,
+      'learning.studySummary': { dueToday: 3, lastStudiedAt: null, retry: null },
+      'sources.count': 2n
+    });
+    rpc.handle({
+      'notes.count': () => {
+        if (fail) throw new StudyError('transient', 'Offline');
+
+        return 4n;
+      }
+    });
+    await page.open('/projects?project=9007199254740993', { locale });
+
+    expect(await screen.findByRole('heading', { name: copy.SubjectStatsLoadFailed })).toBeVisible();
+    fail = false;
+    await user.click(screen.getByRole('button', { name: copy.Retry }));
+    expect(await screen.findByRole('list', { name: copy.SubjectStatsLabel })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: copy.SubjectStatsLoadFailed })).toBeNull();
+  }
+);
+
+test.unit.stable.for(['english', 'italian'] as const)(
   'opens the subject details from the top bar in %s',
   async (locale, { page, rpc, expect, screen, within, userEvent }) => {
     const user = userEvent.setup();
