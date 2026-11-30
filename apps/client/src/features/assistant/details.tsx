@@ -1,4 +1,4 @@
-import type { ChatMessage, Note, projectSchema } from '@study/contracts';
+import type { ChatMessage, Note, NoteId, projectSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import {
   AddIcon,
@@ -22,8 +22,8 @@ import {
 } from '@study/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useState } from 'react';
+import type { ComponentType } from 'react';
 
-import { NoteDeleteDialog } from '#client/features/note-workspace/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolContext } from './tool-details';
@@ -33,16 +33,25 @@ import { useToolActivity } from './use-tool-activity';
 
 type Model = Pick<ReturnType<typeof useAssistant>, 'createChat' | 'newChat' | 'note' | 'messages'>;
 
+/** A chat is a note, so its deletion is the notes workspace's dialog, supplied by the page. */
+type DeleteDialog = ComponentType<{
+  id: NoteId;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}>;
+
 /**
  * Chat-level actions and the chat's context: its subject, then the pages its replies read and
  * the settings they changed, each opening where it lives.
  */
 export function AssistantDetails({
   model,
-  subject
+  subject,
+  deleteDialog: DeleteChatDialog
 }: {
   model: Model;
   subject?: typeof projectSchema.Type;
+  deleteDialog: DeleteDialog;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -126,7 +135,7 @@ export function AssistantDetails({
         </Dialog>
       )}
       {chat && (
-        <NoteDeleteDialog
+        <DeleteChatDialog
           id={chat.id}
           open={dialog === 'delete'}
           onOpenChange={(open) => setDialog(open ? 'delete' : undefined)}
