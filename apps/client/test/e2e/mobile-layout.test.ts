@@ -95,6 +95,9 @@ test.browser.stable(
     const main = page.getByRole('main');
     const reveal = main.getByRole('button', drawerToggle);
     const subject = `?project=${project.id}`;
+    // The top bar repeats the subject's name above the page's own title, as the boards show.
+    const subjectTitle = (name: string) =>
+      main.getByRole('heading', { level: 2, name, exact: true });
 
     const quiz = await rpc.runPromise(
       rpc.client['materials.create']({
@@ -147,12 +150,7 @@ test.browser.stable(
       `/notes/${note.id}`,
       page.getByRole('textbox', { name: copy.NotePageEditor })
     );
-    await capture(
-      captureContext,
-      'subjects',
-      `/projects${subject}`,
-      main.getByRole('heading', { name: project.name, exact: true })
-    );
+    await capture(captureContext, 'subjects', `/projects${subject}`, subjectTitle(project.name));
     await capture(
       captureContext,
       'page-reader',
@@ -278,14 +276,12 @@ test.browser.stable(
     await picker.tap();
     await page.getByRole('option', { name: project.name, exact: true }).tap();
     await expect(drawer).toBeHidden();
-    await expect(main.getByRole('heading', { name: project.name, exact: true })).toBeInViewport();
+    await expect(subjectTitle(project.name)).toBeInViewport();
     await reveal.tap();
     await drawer.getByRole('combobox', { name: project.name, exact: true }).tap();
     await page.getByRole('option', { name: otherSubject.name, exact: true }).tap();
     await expect(drawer).toBeHidden();
-    await expect(
-      main.getByRole('heading', { name: otherSubject.name, exact: true })
-    ).toBeInViewport();
+    await expect(subjectTitle(otherSubject.name)).toBeInViewport();
 
     await verifyDrawerFocus({ desktopPage, expect });
   }
