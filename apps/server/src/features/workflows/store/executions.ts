@@ -6,12 +6,18 @@ import {
   executionSchema,
   executionsInputSchema
 } from '@study/contracts';
-import { and, desc, eq, inArray, lt, or, sql, workflow_executions } from '@study/db';
+import { and, desc, eq, inArray, sql, workflow_executions } from '@study/db';
 import { storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Option, Schema } from 'effect';
 
 import { columns, makeHelpers, view } from './execution-rows.ts';
+
+/**
+ * Execution ids are hashes and timestamps can repeat within a millisecond (or under a fixed
+ * clock), so SQLite's insertion rowid breaks ties: newer admissions list first.
+ */
+const admission = sql`${workflow_executions}.rowid`;
 
 export function makeExecutionStore({ db, clock, timestampClock }: StoreResources) {
   const { find } = makeHelpers({ db, clock, timestampClock });
@@ -63,16 +69,10 @@ export function makeExecutionStore({ db, clock, timestampClock }: StoreResources
                     ),
                 input.before === undefined
                   ? undefined
-                  : or(
-                      lt(workflow_executions.created_at, input.before.createdAtMs),
-                      and(
-                        eq(workflow_executions.created_at, input.before.createdAtMs),
-                        lt(workflow_executions.execution_id, input.before.id)
-                      )
-                    )
+                  : sql`(${workflow_executions.created_at}, ${admission}) < (${input.before.createdAtMs}, (SELECT cursor.rowid FROM ${workflow_executions} cursor WHERE cursor.${sql.identifier(workflow_executions.execution_id.name)} = ${input.before.id}))`
               )
             )
-            .orderBy(desc(workflow_executions.created_at), desc(workflow_executions.execution_id))
+            .orderBy(desc(workflow_executions.created_at), desc(admission))
             .limit(input.limit)
             .all()
             .map(view)

@@ -286,8 +286,8 @@ const flashcards = (front: string) => ({
 test.browser.stable(
   'Parity settings activity',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
-    // Workflow executions are stamped by the live store clock rather than the capture clock,
-    // so these runs all read as recent instead of spanning the board's day of activity.
+    // Workflow executions share the fixed capture instant, so these runs all read as recent
+    // and list newest admission first instead of spanning the board's day of activity.
     const fixture = await study.seed();
     const generation = (title: string, history?: Parameters<typeof study.generate>[2]) =>
       study.generate(
