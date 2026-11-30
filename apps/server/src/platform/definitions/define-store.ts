@@ -385,6 +385,16 @@ export function transaction<T>(
   );
 }
 
+/**
+ * Declare a service operation as plain synchronous code over one transaction. The body reads
+ * and writes through `tx`, throws to reject, and returns its result; nothing is yielded.
+ */
+export function atomic<A extends unknown[], T>(
+  work: (tx: Transaction, ...args: A) => T & SyncResult<T>
+): (...args: A) => Effect.Effect<T, StudyError, Database> {
+  return (...args) => transaction<T>((tx) => work(tx, ...args));
+}
+
 /** Assert the current activity owner inside the same transaction as publication. */
 export function publicationTransaction<T>(
   work: (tx: Transaction) => T & SyncResult<T>

@@ -3,13 +3,14 @@
 import { StudyError } from '@study/contracts';
 import {
   acquireSignIn,
+  atomic,
   decodeAccount,
   encodeAccount,
   ChatGptSession,
   transaction,
   useStore
 } from '@study/server';
-import type { Account, SignIn } from '@study/server';
+import type { Account, SignIn, Transaction } from '@study/server';
 import { Effect, Exit, Option, Scope } from 'effect';
 
 import { AuthGenerationStore, AuthStore } from '#server/features/auth/store/index';
@@ -26,9 +27,13 @@ const same = (a: Account, b: Account) =>
 
 const cancelled = () => new StudyError('cancelled', 'Sign-in cancelled');
 
-export function* makeAuth() {
-  const readAuthGenerationStore = yield* useStore(AuthGenerationStore);
+function savedAccount(tx: Transaction) {
+  const value = tx.store(AuthStore).findAccount(undefined);
 
+  return Option.isSome(value) ? decodeAccount(value.value) : undefined;
+}
+
+export function* makeAuth() {
   const { manager, issuer, hostId, request } = yield* ChatGptSession;
 
   const store = yield* useStore(AuthStore);
@@ -74,15 +79,6 @@ export function* makeAuth() {
   const saved = yield* read();
 
   if (saved) yield* Effect.tryPromise({ try: () => manager.replace(saved), catch: authFailure });
-
-  const status = () =>
-    read().pipe(
-      Effect.map((account) => ({
-        signedIn: !!account,
-        email: account?.email ?? null,
-        sharing: account?.sharing ?? false
-      }))
-    );
 
   function* signOutAccount() {
     if (closing || transition) return yield* Effect.fail(invalid('Auth transition in progress'));
@@ -212,16 +208,25 @@ export function* makeAuth() {
       closing = true;
       yield* cancel();
     }),
-    credentialGeneration: () => readAuthGenerationStore.credentialGeneration(undefined),
-    status,
-    publicAccount: () =>
-      read().pipe(
-        Effect.map((account) =>
-          account
-            ? { subject: account.subject, email: account.email, sharing: account.sharing }
-            : undefined
-        )
-      ),
+    credentialGeneration: atomic((tx) =>
+      tx.store(AuthGenerationStore).credentialGeneration(undefined)
+    ),
+    status: atomic((tx) => {
+      const account = savedAccount(tx);
+
+      return {
+        signedIn: !!account,
+        email: account?.email ?? null,
+        sharing: account?.sharing ?? false
+      };
+    }),
+    publicAccount: atomic((tx) => {
+      const account = savedAccount(tx);
+
+      return account
+        ? { subject: account.subject, email: account.email, sharing: account.sharing }
+        : undefined;
+    }),
     startSignIn: (input: { reconsent?: boolean; callbackUrl?: string }) =>
       Effect.uninterruptibleMask(
         Effect.fnUntraced(function* (restore) {
@@ -275,22 +280,19 @@ export function* makeAuth() {
     cancelSignIn: (input: { attemptId?: string }) =>
       cancel(input.attemptId).pipe(Effect.map((result) => result.cancelled)),
     signOut: () => Effect.uninterruptibleMask(() => Effect.gen(signOutAccount)),
-    rotateRefreshToken: (input: { previous: Account; token: string }) =>
-      transaction((tx) => {
-        const value = tx.store(AuthStore).findAccount(undefined);
+    rotateRefreshToken: atomic((tx, input: { previous: Account; token: string }) => {
+      const saved = savedAccount(tx);
 
-        const saved = Option.isSome(value) ? decodeAccount(value.value) : undefined;
+      if (!saved) throw invalid('Sign-in changed during refresh');
 
-        if (!saved) throw invalid('Sign-in changed during refresh');
+      const next = { ...input.previous, refreshToken: input.token };
 
-        const next = { ...input.previous, refreshToken: input.token };
+      if (same(saved, next)) return;
 
-        if (same(saved, next)) return;
+      if (!same(saved, input.previous)) throw invalid('Sign-in changed during refresh');
 
-        if (!same(saved, input.previous)) throw invalid('Sign-in changed during refresh');
-
-        tx.store(AuthStore).saveAccount(encodeAccount(next));
-      }),
-    ...(yield* authApiKeyOperations())
+      tx.store(AuthStore).saveAccount(encodeAccount(next));
+    }),
+    ...authApiKeyOperations()
   };
 }

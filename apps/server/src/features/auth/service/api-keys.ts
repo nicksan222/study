@@ -1,40 +1,36 @@
 /** @file Owns api keys within this feature. */
 
 import { StudyError, apiKeyInputSchema } from '@study/contracts';
-import { getApiKeyProvider, providerCatalog, transaction, useStore } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { atomic, getApiKeyProvider, providerCatalog } from '@study/server';
+import { Schema } from 'effect';
 
 import { ApiKeyStore } from '#server/features/auth/store/index';
 
-import { authFailure, invalid } from './errors.ts';
+import { invalid } from './errors.ts';
 
-export function* authApiKeyOperations() {
-  const keysStore = yield* useStore(ApiKeyStore);
-
+export function authApiKeyOperations() {
   return {
-    providers: () =>
-      keysStore
-        .apiKeys(undefined)
-        .pipe(
-          Effect.map((keys) =>
-            providerCatalog().map((provider) => ({ ...provider, configured: !!keys[provider.id] }))
-          )
-        ),
-    apiKey: Effect.fnUntraced(function* (provider: string) {
-      yield* Effect.try({ try: () => getApiKeyProvider(provider), catch: authFailure });
-      const keys = yield* keysStore.apiKeys(undefined);
-      const key = keys[provider];
+    providers: atomic((tx) => {
+      const keys = tx.store(ApiKeyStore).apiKeys(undefined);
 
-      return key
-        ? key
-        : yield* Effect.fail(new StudyError('auth', 'AI provider API key is missing'));
+      return providerCatalog().map((provider) => ({
+        ...provider,
+        configured: !!keys[provider.id]
+      }));
     }),
-    saveApiKey: Effect.fnUntraced(function* (input: typeof apiKeyInputSchema.Type) {
-      if (!Schema.is(apiKeyInputSchema)(input))
-        return yield* Effect.fail(invalid('Invalid API key'));
+    apiKey: atomic((tx, provider: string) => {
+      getApiKeyProvider(provider);
+      const key = tx.store(ApiKeyStore).apiKeys(undefined)[provider];
 
-      yield* Effect.try({ try: () => getApiKeyProvider(input.provider), catch: authFailure });
-      yield* transaction((tx) => tx.store(ApiKeyStore).saveApiKey(input));
+      if (!key) throw new StudyError('auth', 'AI provider API key is missing');
+
+      return key;
+    }),
+    saveApiKey: atomic((tx, input: typeof apiKeyInputSchema.Type) => {
+      if (!Schema.is(apiKeyInputSchema)(input)) throw invalid('Invalid API key');
+
+      getApiKeyProvider(input.provider);
+      tx.store(ApiKeyStore).saveApiKey(input);
     })
   };
 }

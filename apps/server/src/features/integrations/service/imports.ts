@@ -12,7 +12,7 @@ import {
   previewIntegrationInputSchema
 } from '@study/contracts';
 import { integrationProvider, integrationProviders } from '@study/integrations';
-import { publicationTransaction, transaction, useStore } from '@study/server';
+import { atomic, publicationTransaction, transaction } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Effect, Schema } from 'effect';
 
@@ -85,9 +85,7 @@ function beginImport(tx: Transaction, input: typeof startIntegrationImportSchema
   });
 }
 
-export function* integrationImportOperations() {
-  const imports = yield* useStore(IntegrationImportsStore);
-
+export function integrationImportOperations() {
   return {
     providers: () => Effect.sync(integrationProviders),
     previewImport: Effect.fnUntraced(function* (input: typeof previewIntegrationInputSchema.Type) {
@@ -134,38 +132,39 @@ export function* integrationImportOperations() {
 
       return state;
     }),
-    import: (input: Key) => imports.integrationImport(input.id),
-    imports: imports.integrationImports,
-    startImport: (input: typeof startIntegrationImportSchema.Type) =>
-      transaction((tx) => beginImport(tx, input)),
-    cancelImport: (input: Key) =>
-      transaction((tx) => {
-        const state = tx.store(IntegrationImportsStore).integrationImport(input.id);
-        const next: State = ['preview', 'running', 'failed'].includes(state.status)
-          ? { ...state, status: 'cancelled' }
-          : state;
+    import: atomic((tx, input: Key) =>
+      tx.store(IntegrationImportsStore).integrationImport(input.id)
+    ),
+    imports: atomic((tx, input: { readonly limit: number }) =>
+      tx.store(IntegrationImportsStore).integrationImports(input)
+    ),
+    startImport: atomic(beginImport),
+    cancelImport: atomic((tx, input: Key) => {
+      const state = tx.store(IntegrationImportsStore).integrationImport(input.id);
+      const next: State = ['preview', 'running', 'failed'].includes(state.status)
+        ? { ...state, status: 'cancelled' }
+        : state;
 
-        tx.store(IntegrationImportsStore).progress(next);
+      tx.store(IntegrationImportsStore).progress(next);
 
-        return next;
-      }),
-    retryImport: (input: Key) =>
-      transaction((tx) => {
-        const state = tx.store(IntegrationImportsStore).integrationImport(input.id);
+      return next;
+    }),
+    retryImport: atomic((tx, input: Key) => {
+      const state = tx.store(IntegrationImportsStore).integrationImport(input.id);
 
-        if ((state.status !== 'failed' && state.status !== 'cancelled') || state.attempt === 0)
-          throw new StudyError('invalid_input', 'Import is not retryable');
+      if ((state.status !== 'failed' && state.status !== 'cancelled') || state.attempt === 0)
+        throw new StudyError('invalid_input', 'Import is not retryable');
 
-        return requestImport(tx, {
-          ...state,
-          status: 'running',
-          errorKind: null,
-          attempt: state.attempt + 1,
-          items: state.items.map((item) =>
-            item.status === 'failed' ? { ...item, status: 'pending', errorKind: null } : item
-          )
-        });
-      }),
+      return requestImport(tx, {
+        ...state,
+        status: 'running',
+        errorKind: null,
+        attempt: state.attempt + 1,
+        items: state.items.map((item) =>
+          item.status === 'failed' ? { ...item, status: 'pending', errorKind: null } : item
+        )
+      });
+    }),
     reserveImport: (input: Attempt) =>
       publicationTransaction((tx) => advanceImport(tx, input, (state) => reserveImport(tx, state))),
     publishImportItem: (input: Attempt & { key: string }) =>

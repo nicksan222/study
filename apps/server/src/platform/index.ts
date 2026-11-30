@@ -65,6 +65,7 @@ export { defineRpc } from './definitions/define-rpc.ts';
 export { defineService } from './definitions/define-service.ts';
 export {
   defineStore,
+  atomic,
   publicationTransaction,
   storeMutation,
   storeQuery,

@@ -2,48 +2,55 @@
 
 import type { themePageInputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { transaction, useStore, pageById } from '@study/server';
+import { atomic } from '@study/server';
+import type { Transaction } from '@study/server';
 import { parseTheme, serializeTheme } from '@study/theme';
-import { Effect } from 'effect';
 
 import { ThemeSelectionStore, ThemeStore } from '#server/features/themes/store/index';
 
-export function* themeOperations() {
-  const themes = yield* useStore(ThemeStore);
+function parse(json: string) {
+  try {
+    return parseTheme(json);
+  } catch (error) {
+    throw new StudyError('invalid_input', 'Invalid theme file', { cause: error });
+  }
+}
 
-  const selection = yield* useStore(ThemeSelectionStore);
+const save = (tx: Transaction, json: string, replace: boolean) =>
+  tx.store(ThemeStore).saveTheme({ theme: parse(json), replace });
 
-  const save = (json: string, replace: boolean) =>
-    Effect.try({
-      try: () => parseTheme(json),
-      catch: (error) => new StudyError('invalid_input', 'Invalid theme file', { cause: error })
-    }).pipe(
-      Effect.flatMap((theme) =>
-        transaction((tx) => tx.store(ThemeStore).saveTheme({ theme, replace }))
-      )
-    );
-
+export function themeOperations() {
   return {
-    theme: themes.theme,
-    findTheme: themes.findTheme,
-    themes: (input: typeof themePageInputSchema.Type) => pageById(themes.themes, input),
-    selectedTheme: () => selection.selection(undefined).pipe(Effect.map((value) => value.selected)),
-    exportTheme: ({ id }: { id: string }) => themes.theme(id).pipe(Effect.map(serializeTheme)),
-    importTheme: ({ json }: { json: string }) => save(json, false),
-    saveTheme: ({ json }: { json: string }) => save(json, true),
-    deleteTheme: ({ id }: { id: string }) =>
-      transaction((tx) => {
-        tx.store(ThemeStore).deleteTheme(id);
+    theme: atomic((tx, id: string) => tx.store(ThemeStore).theme(id)),
+    findTheme: atomic((tx, id: string) => tx.store(ThemeStore).findTheme(id)),
+    themes: atomic((tx, input: typeof themePageInputSchema.Type) => {
+      const themes = tx.store(ThemeStore);
+      const items = themes.themes(input);
+      const last = items.at(-1);
+      const more =
+        last && items.length === input.limit
+          ? themes.themes({ ...input, limit: 1, before: last.id })
+          : [];
 
-        const selected = tx.store(ThemeSelectionStore);
+      return { items, next: more.length && last ? last.id : null };
+    }),
+    selectedTheme: atomic((tx) => tx.store(ThemeSelectionStore).selection(undefined).selected),
+    exportTheme: atomic((tx, { id }: { id: string }) =>
+      serializeTheme(tx.store(ThemeStore).theme(id))
+    ),
+    importTheme: atomic((tx, { json }: { json: string }) => save(tx, json, false)),
+    saveTheme: atomic((tx, { json }: { json: string }) => save(tx, json, true)),
+    deleteTheme: atomic((tx, { id }: { id: string }) => {
+      tx.store(ThemeStore).deleteTheme(id);
 
-        if (selected.selection(undefined).selected === id) selected.setSelection(null);
-      }),
-    selectTheme: ({ id }: { id: string | null }) =>
-      transaction((tx) => {
-        if (id !== null) tx.store(ThemeStore).theme(id);
+      const selected = tx.store(ThemeSelectionStore);
 
-        tx.store(ThemeSelectionStore).setSelection(id);
-      })
+      if (selected.selection(undefined).selected === id) selected.setSelection(null);
+    }),
+    selectTheme: atomic((tx, { id }: { id: string | null }) => {
+      if (id !== null) tx.store(ThemeStore).theme(id);
+
+      tx.store(ThemeSelectionStore).setSelection(id);
+    })
   };
 }

@@ -17,16 +17,39 @@
 import type { StudyError } from '@study/contracts';
 import { Context, Effect, Layer } from 'effect';
 
+import { Database } from '#server/platform/database/database';
 import { normalizeError } from '#server/platform/errors/classify-error';
 import { observeOperation } from '#server/platform/observability/index';
 
-type Operation = (...args: never[]) => Effect.Effect<unknown, unknown, unknown>;
+type Steps = Generator<Effect.Effect<any, any, any>, unknown, never>;
+
+type Operation = (...args: never[]) => Effect.Effect<unknown, unknown, unknown> | Steps;
 
 type Wrapped<T> = {
   [K in keyof T]: T[K] extends (...args: infer A) => Effect.Effect<infer V, infer E, infer R>
-    ? (...args: A) => Effect.Effect<V, E | StudyError, R>
-    : never;
+    ? (...args: A) => Effect.Effect<V, E | StudyError, Exclude<R, Database>>
+    : T[K] extends (...args: infer A) => Generator<infer Y, infer V, never>
+      ? (
+          ...args: A
+        ) => Effect.Effect<
+          V,
+          ([Y] extends [never] ? never : Effect.Error<Y>) | StudyError,
+          [Y] extends [never] ? never : Exclude<Effect.Services<Y>, Database>
+        >
+      : never;
 };
+
+/**
+ * Run one operation behind the service boundary. Operations may be plain generators that call
+ * throwing code directly: anything thrown, at any step, becomes a typed `StudyError` failure.
+ */
+function runOperation(handler: Operation, args: never[]) {
+  return Effect.suspend(() => {
+    const result = handler(...args);
+
+    return Effect.isEffect(result) ? result : Effect.gen(() => result);
+  }).pipe(Effect.catchDefect((defect) => Effect.fail(normalizeError(defect))));
+}
 
 /** Construct a native Effect service from its dependencies and instrument its operations. */
 export function defineService<
@@ -74,17 +97,15 @@ function serviceDefinition<
   P extends Record<string, (...args: never[]) => unknown> = Record<never, never>
 >(name: Name, make: Effect.Effect<T, E, R>, transactionParticipants?: P) {
   const key = Context.Service<Context.ServiceClass.Shape<Name, Wrapped<T>>>()(name, {
-    make: make.pipe(
-      Effect.map((operations) => {
+    make: Effect.all([make, Database]).pipe(
+      Effect.map(([operations, database]) => {
         const wrapped = Object.fromEntries(
           Object.entries(operations).map(([operation, handler]) => [
             operation,
             (...args: never[]) =>
               observeOperation(
                 `${name}.${operation}`,
-                Effect.try({ try: () => handler(...args), catch: normalizeError }).pipe(
-                  Effect.flatten
-                )
+                runOperation(handler, args).pipe(Effect.provideService(Database, database))
               )
           ])
         );

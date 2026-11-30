@@ -14,8 +14,8 @@ import { Effect, Result } from 'effect';
 import { selectedModel } from './models.ts';
 
 export const makeModelCatalogRefresh = (
-  settings: () => Effect.Effect<LlmSettings, StudyError>,
-  identities: () => Effect.Effect<CatalogIdentities, StudyError>,
+  settings: () => Effect.Effect<LlmSettings, StudyError, Database>,
+  identities: () => Effect.Effect<CatalogIdentities, StudyError, Database>,
   save: (
     catalog: Readonly<Record<string, readonly string[]>>,
     notices: readonly ModelUpdate[],

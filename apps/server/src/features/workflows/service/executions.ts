@@ -4,10 +4,11 @@ import type {
   agentProgressInputSchema,
   agentProgressSchema,
   cancelExecutionInputSchema,
+  executionIdSchema,
   executionsInputSchema
 } from '@study/contracts';
 import { agentProgressLimit } from '@study/contracts';
-import { databaseChanges, useStore, WorkflowControl } from '@study/server';
+import { atomic, databaseChanges, useStore, WorkflowControl } from '@study/server';
 import type { Cause } from 'effect';
 import { Effect, Queue, Stream } from 'effect';
 
@@ -77,8 +78,12 @@ export function* makeWorkflows() {
           )
         )
       ),
-    execution: store.execution,
-    findExecution: store.findExecution,
+    execution: atomic((tx, id: typeof executionIdSchema.Type) =>
+      tx.store(ExecutionStore).execution(id)
+    ),
+    findExecution: atomic((tx, id: typeof executionIdSchema.Type) =>
+      tx.store(ExecutionStore).findExecution(id)
+    ),
     executions,
     subscribeExecutions: (input: typeof executionsInputSchema.Type) =>
       Effect.succeed(updates.pipe(Stream.mapEffect(() => executions(input)))),
