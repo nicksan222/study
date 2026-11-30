@@ -6,7 +6,7 @@ import type {
   SourcePublicationRequested,
   correctBlockInputSchema
 } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
+import { atomic, publicationTransaction } from '@study/server';
 
 import {
   SourceFailureNoticeStore,
@@ -18,39 +18,37 @@ import { requested } from './processing-events.ts';
 
 export function sourceProcessingOperations() {
   return {
-    requestSourceProcessing: (input: { id: SourceId; expectedRevision: number }) =>
-      transaction((tx) => {
-        const requestId = crypto.randomUUID();
+    requestSourceProcessing: atomic((tx, input: { id: SourceId; expectedRevision: number }) => {
+      const requestId = crypto.randomUUID();
 
-        const result = tx.store(SourceStore).requestSourceProcessing({ ...input, requestId });
+      const result = tx.store(SourceStore).requestSourceProcessing({ ...input, requestId });
 
-        requested(tx, input.id, result.revision, requestId);
+      requested(tx, input.id, result.revision, requestId);
 
-        return result;
-      }),
-    correctBlock: (input: typeof correctBlockInputSchema.Type) =>
-      transaction((tx) => {
-        const requestId = crypto.randomUUID();
+      return result;
+    }),
+    correctBlock: atomic((tx, input: typeof correctBlockInputSchema.Type) => {
+      const requestId = crypto.randomUUID();
 
-        const result = tx.store(SourceStore).requestCorrection({ ...input, requestId });
+      const result = tx.store(SourceStore).requestCorrection({ ...input, requestId });
 
-        tx.emit({
-          type: 'SourceCorrectionRequested',
-          eventId: crypto.randomUUID(),
-          causationId: null,
-          correlationId: requestId,
-          inputVersion: result.revision,
-          depth: 0,
-          sourceId: input.id,
-          requestId,
-          documentId: input.documentId,
-          ordinal: input.ordinal,
-          before: input.before,
-          after: input.after
-        });
+      tx.emit({
+        type: 'SourceCorrectionRequested',
+        eventId: crypto.randomUUID(),
+        causationId: null,
+        correlationId: requestId,
+        inputVersion: result.revision,
+        depth: 0,
+        sourceId: input.id,
+        requestId,
+        documentId: input.documentId,
+        ordinal: input.ordinal,
+        before: input.before,
+        after: input.after
+      });
 
-        return result;
-      }),
+      return result;
+    }),
     noticeSourceProcessingFailure: (event: SourcePublicationRequested) =>
       publicationTransaction((tx) => {
         const state = tx.store(SourceProcessingStore).sourceProcessing(event.sourceId);

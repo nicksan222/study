@@ -1,7 +1,7 @@
 /** @file Owns deletion within this feature. */
 
 import type { SourceId } from '@study/contracts';
-import { transaction } from '@study/server';
+import { atomic, transaction } from '@study/server';
 import { Effect } from 'effect';
 
 import { SourceStore } from '#server/features/sources/store/index';
@@ -13,8 +13,9 @@ import { Workflows } from '#server/features/workflows/index';
 
 export function sourceDeletionOperations() {
   return {
-    previewDeletion: ({ id }: { id: SourceId }) =>
-      transaction((tx) => tx.store(SourceDeletionPreviewStore).sourceDeletion(id)),
+    previewDeletion: atomic((tx, { id }: { id: SourceId }) =>
+      tx.store(SourceDeletionPreviewStore).sourceDeletion(id)
+    ),
     deleteSource: (input: { id: SourceId }) =>
       transaction((tx) => {
         const { ids } = tx.store(SourceRetirementStore).sourceRetirement(input.id);

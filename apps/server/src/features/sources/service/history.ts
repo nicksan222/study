@@ -1,7 +1,7 @@
 /** @file Owns history within this feature. */
 
 import type { sourceHistoryInputSchema, sourceHistoryRetireSchema } from '@study/contracts';
-import { transaction, useStore } from '@study/server';
+import { atomic, transaction } from '@study/server';
 import { Effect } from 'effect';
 
 import {
@@ -10,11 +10,11 @@ import {
 } from '#server/features/sources/store/history';
 import { Workflows } from '#server/features/workflows/index';
 
-export function* sourceHistoryOperations() {
-  const histories = yield* useStore(SourceHistoryStore);
-
+export function sourceHistoryOperations() {
   return {
-    previewHistory: (input: typeof sourceHistoryInputSchema.Type) => histories.sourceHistory(input),
+    previewHistory: atomic((tx, input: typeof sourceHistoryInputSchema.Type) =>
+      tx.store(SourceHistoryStore).sourceHistory(input)
+    ),
     retireHistory: (input: typeof sourceHistoryRetireSchema.Type) =>
       transaction((tx) => {
         const preview = tx.store(SourceHistoryStore).sourceHistory(input);

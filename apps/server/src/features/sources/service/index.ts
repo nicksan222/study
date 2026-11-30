@@ -9,7 +9,7 @@ import type {
 import { sniff } from '@study/contracts';
 import { defineService } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Option } from 'effect';
+import { Effect, Option } from 'effect';
 
 import { decodeText } from '#server/features/sources/decoders/text';
 import { conversions } from '#server/features/sources/service/conversion/strategies';
@@ -30,16 +30,14 @@ import { sourceProcessingOperations } from './processing.ts';
 
 export const Sources = defineService(
   'study/Sources',
-  function* () {
-    return {
-      ...sourceCapabilityOperations(),
-      ...(yield* sourceLibraryOperations()),
-      ...sourceAcquisitionOperations(),
-      ...(yield* sourceHistoryOperations()),
-      ...sourceDeletionOperations(),
-      ...sourceProcessingOperations()
-    };
-  },
+  Effect.sync(() => ({
+    ...sourceCapabilityOperations(),
+    ...sourceLibraryOperations(),
+    ...sourceAcquisitionOperations(),
+    ...sourceHistoryOperations(),
+    ...sourceDeletionOperations(),
+    ...sourceProcessingOperations()
+  })),
   {
     decodeImportedMarkdown: (bytes: Uint8Array) =>
       decodeText({ bytes, kind: 'text', mime: 'text/markdown' }),
