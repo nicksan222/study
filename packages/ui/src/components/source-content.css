@@ -337,6 +337,11 @@
 
 @media (min-width: 72rem) {
   .source-reader[data-materials-aside] {
+    /*
+     * The sticky aside is composited while the reader scrolls and sits flush right, so its
+     * width sets its device-pixel phase. 272px never lands on a half pixel at a 5% zoom step;
+     * 270px does at 125%, where Chromium rasterizes the aside's text rows 1px apart at random.
+     */
     grid-template-columns: minmax(0, var(--material-column)) 17rem;
     grid-template-rows: auto minmax(0, 1fr);
     justify-content: space-between;
@@ -365,10 +370,6 @@
 
   .source-reader[data-materials-aside] > .source-reader-aside:has(> .source-info) {
     padding: 0.375rem 0;
-  }
-
-  .source-reader[data-materials-aside]:has(> .source-reader-aside > .source-info) {
-    grid-template-columns: minmax(0, var(--material-column)) 16.875rem;
   }
 
   .source-reader[data-materials-aside]:not(:has(> .source-reader-header)) > .source-reader-main {
