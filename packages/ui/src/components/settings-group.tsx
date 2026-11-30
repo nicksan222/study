@@ -26,10 +26,13 @@ export function SettingsFacts({
 export function SettingsRow({
   title,
   description,
+  width,
   children
 }: {
   title: string;
   description?: string;
+  /** Free-text values, such as a name, need room for their typical length. */
+  width?: 'wide';
   children: ReactNode;
 }) {
   const id = useId();
@@ -46,7 +49,11 @@ export function SettingsRow({
         <h4 id={id}>{title}</h4>
         {description && <p id={`${id}-description`}>{description}</p>}
       </div>
-      {children != null && <div className="settings-row-control">{children}</div>}
+      {children != null && (
+        <div className="settings-row-control" data-width={width}>
+          {children}
+        </div>
+      )}
     </div>
   );
 }
