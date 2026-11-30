@@ -20,6 +20,20 @@ const meta = {
 
 type Line = string | [Parameters<typeof plainBlock>[0], string];
 
+/** Creates a titled note in a subject whose notebook starts with the given text. */
+export async function notebook(rpc: Rpc, project: ProjectId, title: string, text: string) {
+  const note = await rpc.runPromise(
+    rpc.client['notes.createUntitledNote']({
+      project,
+      initialMessage: { text, notebookBody: true }
+    })
+  );
+
+  await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
+
+  return note;
+}
+
 /** Creates a page of authored blocks in a subject; plain strings are paragraphs. */
 export function studyPage(rpc: Rpc, projectId: ProjectId, title: string, lines: Line[]) {
   return rpc.runPromise(
@@ -174,17 +188,8 @@ export async function biologyLibrary(
   const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
   const created = [];
 
-  for (const [title, text] of biologyNotes) {
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
-        project: project.id,
-        initialMessage: { text, notebookBody: true }
-      })
-    );
-
-    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
-    created.push(note);
-  }
+  for (const [title, text] of biologyNotes)
+    created.push(await notebook(rpc, project.id, title, text));
 
   const respiration = created.at(-1)!;
   const inputs = [
