@@ -9,10 +9,104 @@ import { validSettingsNumber, isPersistedNumberDraft } from '#client/lib/setting
 import { useConversionStrategies } from '#client/lib/study-client/conversion.queries.ts';
 import { useWorkspacePreferenceControls } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
+import { unsavedSettingDetail } from './unsaved-setting.ts';
+import type { SavedSettingValue } from './unsaved-setting.ts';
+
 const PreferenceContext = createContext<{
   data: WorkspacePreferences;
   mutation: ReturnType<typeof useWorkspacePreferenceControls>['mutation'];
 } | null>(null);
+
+type BooleanField =
+  | 'spellcheck'
+  | 'autoTitleNotes'
+  | 'autoAnswerQuestions'
+  | 'sidebarCompactNavigation'
+  | 'expandPages';
+
+type NumberField = 'autosaveIntervalSeconds' | 'editorFontSize' | 'readerFontSize';
+
+type SelectField =
+  | 'defaultExportFormat'
+  | 'textConversionMode'
+  | 'defaultAiDetail'
+  | 'sidebarDensity'
+  | 'sidebarTimeFormat';
+
+const preferenceTitles: Record<keyof WorkspacePreferences, StaticMessageKey> = {
+  autosaveIntervalSeconds: 'WorkspaceAutosave',
+  editorFontSize: 'WorkspaceEditorFont',
+  readerFontSize: 'WorkspaceReaderFont',
+  spellcheck: 'WorkspaceSpellcheck',
+  expandPages: 'WorkspaceExpandPages',
+  autoTitleNotes: 'WorkspaceAutoTitles',
+  autoAnswerQuestions: 'WorkspaceAutoAnswerQuestions',
+  sidebarCompactNavigation: 'SidebarCompactNavigation',
+  sidebarDensity: 'WorkspaceDensity',
+  sidebarTimeFormat: 'WorkspaceTimeFormat',
+  defaultExportFormat: 'WorkspaceExportFormat',
+  defaultAiDetail: 'WorkspaceAiDetail',
+  textConversionMode: 'WorkspaceConversionMode',
+  textConversionStrategy: 'WorkspaceConversionStrategy'
+};
+
+const numberUnits: Record<NumberField, 'second' | 'pixel'> = {
+  autosaveIntervalSeconds: 'second',
+  editorFontSize: 'pixel',
+  readerFontSize: 'pixel'
+};
+
+const selectOptions: {
+  [K in SelectField]: readonly { value: WorkspacePreferences[K]; label: StaticMessageKey }[];
+} = {
+  sidebarDensity: [
+    { value: 'comfortable', label: 'WorkspaceComfortable' },
+    { value: 'compact', label: 'WorkspaceCompact' }
+  ],
+  sidebarTimeFormat: [
+    { value: 'relative', label: 'WorkspaceRelativeTime' },
+    { value: 'absolute', label: 'WorkspaceAbsoluteTime' }
+  ],
+  defaultExportFormat: [
+    { value: 'markdown', label: 'WorkspaceMarkdown' },
+    { value: 'html', label: 'WorkspaceHtml' },
+    { value: 'aid_json', label: 'WorkspacePageJson' },
+    { value: 'csv', label: 'ExportCsv' }
+  ],
+  defaultAiDetail: [
+    { value: 'brief', label: 'NoteDetailBrief' },
+    { value: 'balanced', label: 'NoteDetailBalanced' },
+    { value: 'detailed', label: 'NoteDetailDetailed' }
+  ],
+  textConversionMode: [
+    { value: 'manual', label: 'WorkspaceConversionManual' },
+    { value: 'automatic', label: 'WorkspaceConversionAutomatic' }
+  ]
+};
+
+/** Describes the persisted value of a preference whose latest change failed to save. */
+function savedPreference(
+  data: WorkspacePreferences,
+  field: keyof WorkspacePreferences
+): SavedSettingValue {
+  if (field in numberUnits) {
+    const number = field as NumberField;
+
+    return { kind: 'count', unit: numberUnits[number], value: data[number] };
+  }
+
+  const value = data[field];
+
+  if (typeof value === 'boolean') return { kind: 'switch', value };
+
+  const label = (
+    selectOptions[field as SelectField] as
+      | readonly { value: unknown; label: StaticMessageKey }[]
+      | undefined
+  )?.find((option) => option.value === value)?.label;
+
+  return label ? { kind: 'choice', label } : { kind: 'unknown' };
+}
 
 function useControls() {
   const model = useContext(PreferenceContext);
@@ -32,30 +126,45 @@ function PreferenceSection({
   description: StaticMessageKey;
   children: ReactNode;
 }) {
-  const { t } = useI18n();
+  const localization = useI18n();
+  const { t } = localization;
   const { query, mutation } = useWorkspacePreferenceControls();
+  const unsaved = query.data && !query.error ? mutation.failedFields[0] : undefined;
 
   return (
     <Settings.Section title={t(title)} busy={mutation.isPending}>
       <Settings.Intro>{t(description)}</Settings.Intro>
-      {(query.error || mutation.error) && (
+      {unsaved && query.data ? (
         <Settings.Status
-          action={
-            <RetryButton
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                mutation.reset();
-                void query.refetch();
-              }}
-              label={t('Retry')}
-            />
-          }
+          title={t('SettingUnsavedTitle')}
+          action={<RetryButton onClick={mutation.reset} label={t('SettingUnsavedRetry')} />}
         >
-          {t('WorkspaceSettingsFailed')}
+          {unsavedSettingDetail(
+            localization,
+            t(preferenceTitles[unsaved]),
+            savedPreference(query.data, unsaved)
+          )}
         </Settings.Status>
+      ) : (
+        (query.error || mutation.error) && (
+          <Settings.Status
+            action={
+              <RetryButton
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  mutation.reset();
+                  void query.refetch();
+                }}
+                label={t('Retry')}
+              />
+            }
+          >
+            {t('WorkspaceSettingsFailed')}
+          </Settings.Status>
+        )
       )}
-      {query.isPending && <Loading label={t('LoadingSettings')} layout="panel" />}
+      {query.isPending && <Settings.Skeleton label={t('LoadingSettings')} />}
       {query.data && (
         <PreferenceContext value={{ data: query.data, mutation }}>
           <Settings.Group>{children}</Settings.Group>
@@ -65,21 +174,12 @@ function PreferenceSection({
   );
 }
 
-type BooleanField =
-  | 'spellcheck'
-  | 'autoTitleNotes'
-  | 'autoAnswerQuestions'
-  | 'sidebarCompactNavigation'
-  | 'expandPages';
-
 /** Saves one switch while preserving unrelated preferences from other windows. */
 function PreferenceToggle({
   field,
-  title,
   description
 }: {
   field: BooleanField;
-  title: StaticMessageKey;
   description: StaticMessageKey;
 }) {
   const { t } = useI18n();
@@ -87,7 +187,7 @@ function PreferenceToggle({
 
   return (
     <Settings.ToggleRow
-      title={t(title)}
+      title={t(preferenceTitles[field])}
       description={t(description)}
       checked={data[field]}
       disabled={mutation.isPending}
@@ -96,18 +196,14 @@ function PreferenceToggle({
   );
 }
 
-type NumberField = 'autosaveIntervalSeconds' | 'editorFontSize' | 'readerFontSize';
-
 /** Keeps a rejected numeric draft editable and clears it only after a confirmed save. */
 function PreferenceNumber({
   field,
-  title,
   description,
   min,
   max
 }: {
   field: NumberField;
-  title: StaticMessageKey;
   description: StaticMessageKey;
   min: number;
   max: number;
@@ -124,7 +220,7 @@ function PreferenceNumber({
 
   return (
     <Settings.NumberRow
-      title={t(title)}
+      title={t(preferenceTitles[field])}
       description={t(description)}
       min={min}
       max={max}
@@ -135,35 +231,29 @@ function PreferenceNumber({
         if (validSettingsNumber(value, min, max)) mutation.mutate({ [field]: Number(value) });
       }}
       error={valid ? undefined : t('WorkspaceNumberValidation')}
+      invalid={mutation.failedFields.includes(field)}
     />
   );
 }
 
-type SelectField =
-  | 'defaultExportFormat'
-  | 'textConversionMode'
-  | 'defaultAiDetail'
-  | 'sidebarDensity'
-  | 'sidebarTimeFormat';
-
 /** Maps select values through the allowed typed options before saving them. */
 function PreferenceSelect<K extends SelectField>({
   field,
-  title,
-  description,
-  options
+  description
 }: {
   field: K;
-  title: StaticMessageKey;
   description: StaticMessageKey;
-  options: readonly { value: WorkspacePreferences[K]; label: StaticMessageKey }[];
 }) {
   const { t } = useI18n();
   const { data, mutation } = useControls();
+  const options = selectOptions[field] as readonly {
+    value: WorkspacePreferences[K];
+    label: StaticMessageKey;
+  }[];
 
   return (
     <Settings.SelectRow
-      title={t(title)}
+      title={t(preferenceTitles[field])}
       description={t(description)}
       value={data[field]}
       disabled={mutation.isPending}
@@ -182,28 +272,18 @@ export function WritingSettings() {
     <PreferenceSection title="WorkspaceWritingTitle" description="WorkspaceWritingDescription">
       <PreferenceNumber
         field="autosaveIntervalSeconds"
-        title="WorkspaceAutosave"
         description="WorkspaceAutosaveHelp"
         min={1}
         max={30}
       />
       <PreferenceNumber
         field="editorFontSize"
-        title="WorkspaceEditorFont"
         description="WorkspaceEditorFontHelp"
         min={14}
         max={24}
       />
-      <PreferenceToggle
-        field="spellcheck"
-        title="WorkspaceSpellcheck"
-        description="WorkspaceSpellcheckHelp"
-      />
-      <PreferenceToggle
-        field="expandPages"
-        title="WorkspaceExpandPages"
-        description="WorkspaceExpandPagesHelp"
-      />
+      <PreferenceToggle field="spellcheck" description="WorkspaceSpellcheckHelp" />
+      <PreferenceToggle field="expandPages" description="WorkspaceExpandPagesHelp" />
     </PreferenceSection>
   );
 }
@@ -211,27 +291,10 @@ export function WritingSettings() {
 export function SidebarDisplaySettings() {
   return (
     <PreferenceSection title="WorkspaceSidebarTitle" description="WorkspaceSidebarDescription">
-      <PreferenceSelect
-        field="sidebarDensity"
-        title="WorkspaceDensity"
-        description="WorkspaceDensityHelp"
-        options={[
-          { value: 'comfortable', label: 'WorkspaceComfortable' },
-          { value: 'compact', label: 'WorkspaceCompact' }
-        ]}
-      />
-      <PreferenceSelect
-        field="sidebarTimeFormat"
-        title="WorkspaceTimeFormat"
-        description="WorkspaceTimeFormatHelp"
-        options={[
-          { value: 'relative', label: 'WorkspaceRelativeTime' },
-          { value: 'absolute', label: 'WorkspaceAbsoluteTime' }
-        ]}
-      />
+      <PreferenceSelect field="sidebarDensity" description="WorkspaceDensityHelp" />
+      <PreferenceSelect field="sidebarTimeFormat" description="WorkspaceTimeFormatHelp" />
       <PreferenceToggle
         field="sidebarCompactNavigation"
-        title="SidebarCompactNavigation"
         description="SidebarCompactNavigationHelp"
       />
     </PreferenceSection>
@@ -243,22 +306,11 @@ export function ReadingSettings() {
     <PreferenceSection title="WorkspaceReadingTitle" description="WorkspaceReadingDescription">
       <PreferenceNumber
         field="readerFontSize"
-        title="WorkspaceReaderFont"
         description="WorkspaceReaderFontHelp"
         min={14}
         max={24}
       />
-      <PreferenceSelect
-        field="defaultExportFormat"
-        title="WorkspaceExportFormat"
-        description="WorkspaceExportFormatHelp"
-        options={[
-          { value: 'markdown', label: 'WorkspaceMarkdown' },
-          { value: 'html', label: 'WorkspaceHtml' },
-          { value: 'aid_json', label: 'WorkspacePageJson' },
-          { value: 'csv', label: 'ExportCsv' }
-        ]}
-      />
+      <PreferenceSelect field="defaultExportFormat" description="WorkspaceExportFormatHelp" />
     </PreferenceSection>
   );
 }
@@ -267,36 +319,14 @@ export function ReadingSettings() {
 export function AiWritingSettings() {
   return (
     <PreferenceSection title="WorkspaceAiTitle" description="WorkspaceAiDescription">
-      <PreferenceSelect
-        field="defaultAiDetail"
-        title="WorkspaceAiDetail"
-        description="WorkspaceAiDetailHelp"
-        options={[
-          { value: 'brief', label: 'NoteDetailBrief' },
-          { value: 'balanced', label: 'NoteDetailBalanced' },
-          { value: 'detailed', label: 'NoteDetailDetailed' }
-        ]}
-      />
-      <PreferenceSelect
-        field="textConversionMode"
-        title="WorkspaceConversionMode"
-        description="WorkspaceConversionModeHelp"
-        options={[
-          { value: 'manual', label: 'WorkspaceConversionManual' },
-          { value: 'automatic', label: 'WorkspaceConversionAutomatic' }
-        ]}
-      />
+      <PreferenceSelect field="defaultAiDetail" description="WorkspaceAiDetailHelp" />
+      <PreferenceSelect field="textConversionMode" description="WorkspaceConversionModeHelp" />
       <ConversionStrategySetting />
       <PreferenceToggle
         field="autoAnswerQuestions"
-        title="WorkspaceAutoAnswerQuestions"
         description="WorkspaceAutoAnswerQuestionsHelp"
       />
-      <PreferenceToggle
-        field="autoTitleNotes"
-        title="WorkspaceAutoTitles"
-        description="WorkspaceAutoTitlesHelp"
-      />
+      <PreferenceToggle field="autoTitleNotes" description="WorkspaceAutoTitlesHelp" />
     </PreferenceSection>
   );
 }
@@ -327,7 +357,7 @@ function ConversionStrategySetting() {
     <>
       {!available && <Settings.Status>{t('WorkspaceConversionUnavailable')}</Settings.Status>}
       <Settings.SelectRow
-        title={t('WorkspaceConversionStrategy')}
+        title={t(preferenceTitles.textConversionStrategy)}
         description={t('WorkspaceConversionStrategyHelp')}
         value={available ? selected : ''}
         disabled={mutation.isPending || (available && options.length === 1)}

@@ -75,7 +75,6 @@ function BackupControls({ state, owner, mutable }: DataView) {
       title={t('DataSettingsTitle')}
       actions={
         <Button
-          size="sm"
           variant="outline"
           disabled={state.busy}
           onClick={() => {

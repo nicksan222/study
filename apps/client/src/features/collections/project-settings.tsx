@@ -58,7 +58,7 @@ export function ProjectSettings({
           title={project.name}
           actions={
             <PreviousButton
-              variant="ghost-muted"
+              variant="ghost"
               size="sm"
               onClick={() => setSelected(undefined)}
               label={t('Projects')}
