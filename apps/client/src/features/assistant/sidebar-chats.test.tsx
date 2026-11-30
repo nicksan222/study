@@ -1,4 +1,4 @@
-import { defaultWorkspacePreferences } from '@study/contracts';
+import { defaultWorkspacePreferences, type NoteId } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
@@ -8,10 +8,10 @@ import { AssistantSidebarChats } from './sidebar-chats.tsx';
 const en = catalogs.english;
 
 const chat = {
-  id: 7n,
+  id: 7n as NoteId,
   projectIds: [],
   title: 'Mitosis',
-  titleSource: 'user',
+  titleSource: 'user' as const,
   archivedAt: null,
   createdAt: 1n,
   updatedAt: 1n,
@@ -27,7 +27,7 @@ for (const { name, page, query, shown } of [
   },
   {
     name: 'keeps older chats reachable when the loaded chats do not match',
-    page: { items: [chat], next: 3n },
+    page: { items: [chat], next: 3n as NoteId },
     query: 'meiosis',
     shown: { message: en.SearchNoResults, older: true }
   }
