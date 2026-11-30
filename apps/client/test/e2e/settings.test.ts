@@ -7,6 +7,24 @@ import type { ExpectScreenshot } from './harness/screenshots.ts';
 
 const copy = catalogs.english;
 
+/**
+ * Success notices close on a live timer, so captures taken after one would otherwise show however
+ * many earlier notices are still open. Confirm the notice, then dismiss it before the next capture.
+ */
+async function dismissNotice(
+  { expect }: Pick<test.browser.Context, 'expect'>,
+  page: Page,
+  title: string
+) {
+  const notice = page.locator('.ui-toast').filter({ has: page.getByText(title, { exact: true }) });
+
+  await expect(notice).toHaveCount(1);
+  // Hovering pauses the close timer, so the notice stays put until it is dismissed.
+  await notice.hover();
+  await notice.getByRole('button', { name: copy.Close, exact: true }).click();
+  await expect(notice).toHaveCount(0);
+}
+
 test.browser.stable(
   'Closing Settings preserves the underlying route',
   async ({ page, expectScreenshot, expectAccessibility, expect }) => {
@@ -2405,6 +2423,7 @@ test.browser.stable(
     });
     await creator.getByRole('button', { name: copy.Save, exact: true }).click();
     await expect(creator).toBeHidden();
+    await dismissNotice({ expect }, page, copy.Saved);
     const custom = dialog.getByRole('button', { name: reviewTheme.name, exact: true });
 
     await expect(custom).toBeVisible();
@@ -2432,6 +2451,7 @@ test.browser.stable(
     });
     await editor.getByRole('button', { name: copy.Save, exact: true }).click();
     await expect(editor).toBeHidden();
+    await dismissNotice({ expect }, page, copy.Saved);
     const downloadEvent = page.waitForEvent('download');
 
     await dialog
@@ -2466,6 +2486,7 @@ test.browser.stable(
       .fill(JSON.stringify(duplicate, null, 2));
     await creator.getByRole('button', { name: copy.Save, exact: true }).click();
     await expect(creator).toBeHidden();
+    await dismissNotice({ expect }, page, copy.Saved);
     await expectScreenshot('theme-duplicate-saved', {
       target: dialog,
       ready: () =>
@@ -2504,6 +2525,7 @@ test.browser.stable(
     });
     await confirm.click();
     await expect(removal).toBeHidden();
+    await dismissNotice({ expect }, page, copy.ThemeDeleted);
     await expect(dialog.getByRole('button', { name: edited.name, exact: true })).toHaveCount(0);
     await expectScreenshot('theme-deleted', {
       target: dialog,
@@ -2912,6 +2934,7 @@ test.browser.stable(
 
     await expect(preview).toHaveCount(1);
     await expect(preview).toBeEnabled();
+    await dismissNotice({ expect }, page, copy.DataBackupCreated);
     await expectScreenshot('data-created', {
       target: dialog,
       ready: () => expect(preview).toBeEnabled()
@@ -2968,6 +2991,7 @@ test.browser.stable(
     });
     await confirmDelete.click();
     await expect(deletion).toBeHidden();
+    await dismissNotice({ expect }, page, copy.DataBackupDeleted);
     await expect(dialog.getByText(copy.DataEmptyTitle, { exact: true })).toBeVisible();
     await expectScreenshot('data-deleted', {
       target: dialog,
@@ -2983,6 +3007,7 @@ test.browser.stable(
       });
     await expect(preview).toHaveCount(1);
     await expect(preview).toBeEnabled();
+    await dismissNotice({ expect }, page, copy.DataBackupImported);
     await expectScreenshot('data-imported', {
       target: dialog,
       ready: () => expect(preview).toBeEnabled()
@@ -3004,6 +3029,7 @@ test.browser.stable(
     });
     await accept.click();
     await expect(restore).toBeHidden();
+    await dismissNotice({ expect }, page, copy.DataRestoreStaged);
     await expect(
       dialog.getByText(copy['DataStaterestart-required'], { exact: true })
     ).toBeVisible();

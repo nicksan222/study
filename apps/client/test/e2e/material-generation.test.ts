@@ -303,10 +303,11 @@ test.browser.stable(
     const settings = page.getByRole('dialog', { name: copy.Settings });
 
     await settings.getByRole('button', { name: copy.AiActivityTitle, exact: true }).click();
+    // Every run here starts at the fixed capture time, so the list order among them is arbitrary.
     const stoppedTask = settings
       .getByRole('button')
       .filter({ hasText: copy['workspace.task.material-generation'] })
-      .first();
+      .filter({ has: page.getByText(copy['workspace.state.cancelled'], { exact: true }) });
 
     await expect(stoppedTask).toBeVisible();
     await stoppedTask.click();
