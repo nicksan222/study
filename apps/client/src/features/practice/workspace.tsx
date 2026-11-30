@@ -7,9 +7,10 @@ import {
   WorkspaceCard,
   WorkspaceSurface
 } from '@study/ui';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { sidePanelWidth, useContainerWidth } from '#client/lib/container-width.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 /** Follows available layout width until the learner explicitly toggles the context panel; phones present it as a sheet. */
@@ -35,48 +36,19 @@ export function PracticeWorkspace({
   const workspace = useRef<HTMLDivElement>(null);
   const contextPanel = useRef<HTMLElement>(null);
   const contextToggle = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [sheet, setSheet] = useState(false);
-  const manuallyToggled = useRef(false);
-
-  useLayoutEffect(() => {
-    const container = workspace.current?.parentElement;
-
-    if (!container) return;
-
-    const measure = () => {
-      setSheet(container.clientWidth > 0 && container.clientWidth < 600);
-
-      if (manuallyToggled.current) return;
-
-      const nextOpen = container.clientWidth >= 960;
-
-      if (!nextOpen && contextPanel.current?.contains(document.activeElement))
-        contextToggle.current?.focus();
-
-      setOpen(nextOpen);
-    };
-
-    measure();
-
-    if (typeof ResizeObserver === 'undefined') return;
-
-    const observer = new ResizeObserver(measure);
-
-    observer.observe(container);
-
-    return () => observer.disconnect();
-  }, []);
+  const [chosen, setChosen] = useState<boolean>();
+  const width = useContainerWidth({
+    workspace,
+    panel: contextPanel,
+    toggle: contextToggle,
+    keepsFocus: () => chosen !== undefined
+  });
+  const sheet = width > 0 && width < 600;
+  const open = chosen ?? width >= sidePanelWidth;
+  const setOpen = (nextOpen: boolean) => setChosen(nextOpen);
 
   return (
-    <WorkspaceCard.Provider
-      open={open}
-      triggerRef={contextToggle}
-      onOpenChange={(nextOpen) => {
-        manuallyToggled.current = true;
-        setOpen(nextOpen);
-      }}
-    >
+    <WorkspaceCard.Provider open={open} triggerRef={contextToggle} onOpenChange={setOpen}>
       <WorkspaceSurface.Root ref={workspace} variant="practice">
         <Sidebar.Topbar
           parent={parent ?? t('AppName')}
@@ -98,13 +70,7 @@ export function PracticeWorkspace({
         )}
       </WorkspaceSurface.Root>
       {sheet && (
-        <Dialog
-          open={open}
-          onOpenChange={(nextOpen) => {
-            manuallyToggled.current = true;
-            setOpen(nextOpen);
-          }}
-        >
+        <Dialog open={open} onOpenChange={setOpen}>
           <DialogPopup
             variant="practice-details"
             closeLabel={t('Close')}
