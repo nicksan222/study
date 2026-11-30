@@ -160,23 +160,28 @@ const deck = [
   }))
 ];
 
-/** Creates titled notebook notes in a subject, in order. */
+/** Creates titled notebook notes in a subject, in order, each optionally backdated by seconds. */
 export async function createNotes(
   rpc: Rpc,
   project: ProjectId,
-  notes: Iterable<readonly [title: string, text: string]>
+  notes: Iterable<readonly [title: string, text: string, age?: number]>
 ) {
   const created = [];
 
-  for (const [title, text] of notes) {
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
-        project,
-        initialMessage: { text, notebookBody: true }
-      })
-    );
+  for (const [title, text, age = 0] of notes) {
+    const note = await rpc.ago(age, async () => {
+      const untitled = await rpc.runPromise(
+        rpc.client['notes.createUntitledNote']({
+          project,
+          initialMessage: { text, notebookBody: true }
+        })
+      );
 
-    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
+      await rpc.runPromise(rpc.client['notes.renameNote']({ id: untitled.id, title }));
+
+      return untitled;
+    });
+
     created.push(note);
   }
 

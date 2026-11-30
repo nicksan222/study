@@ -1,3 +1,4 @@
+import type { projectSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { BookIcon } from '@study/icons';
 import { Shell as PageShell, Sidebar as SidebarUI } from '@study/ui';
@@ -7,8 +8,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { NewSubjectContext, useNewSubjectState } from '#client/features/collections/index.ts';
 import { WrittenExamProvider } from '#client/features/practice/index.ts';
+import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { TopbarActionsScope, useTopbarActionsSlot } from '#client/lib/topbar-actions.tsx';
+import { TopbarScope, useTopbar } from '#client/lib/topbar.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { DefaultContextMenu } from './default-context-menu';
@@ -89,10 +91,26 @@ function usePhoneNavigation(route: string, library: boolean) {
   };
 }
 
+/**
+ * Moves focus to the visible sidebar toggle when the drawer hides or reveals the focused
+ * control. Nothing moves when the person had not focused anything yet, such as when a wide
+ * window narrows: script focus from a fresh page would draw a stray focus ring.
+ */
 function useDrawerFocus(narrow: boolean, visible: boolean) {
   const drawerToggle = useRef<HTMLButtonElement>(null);
   const revealToggle = useRef<HTMLButtonElement>(null);
   const previous = useRef({ narrow, visible });
+  const lastFocused = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      lastFocused.current = event.target instanceof Element ? event.target : null;
+    };
+
+    document.addEventListener('focusin', remember);
+
+    return () => document.removeEventListener('focusin', remember);
+  }, []);
 
   useLayoutEffect(() => {
     const before = previous.current;
@@ -102,13 +120,19 @@ function useDrawerFocus(narrow: boolean, visible: boolean) {
     if (!(narrow || before.narrow) || before.visible === visible) return;
 
     const active = document.activeElement;
+    const lost = lastFocused.current;
+    const displaced =
+      active === document.body
+        ? lost !== null && (!lost.isConnected || lost.closest('[hidden], [inert]') !== null)
+        : active?.closest('[hidden], [inert]');
 
-    if (active === document.body || active?.closest('[hidden], [inert]'))
-      (visible ? drawerToggle : revealToggle).current?.focus({ preventScroll: true });
+    if (displaced) (visible ? drawerToggle : revealToggle).current?.focus({ preventScroll: true });
   }, [narrow, visible]);
 
   return { drawerToggle, revealToggle };
 }
+
+type Identity = { icon: ReactNode; kind: ReactNode };
 
 /** Keeps a page heading accessible when the note layout hides its visual top bar. */
 function ShellHeader({
@@ -118,14 +142,14 @@ function ShellHeader({
   onToggle,
   toggleRef,
   header,
-  parentTitle,
+  parentSubject,
   materials,
   identity
 }: {
   header?: 'workspace';
-  identity?: { icon: ReactNode; kind: string };
+  identity?: Identity;
   materials: boolean;
-  parentTitle?: string;
+  parentSubject?: typeof projectSchema.Type;
   notes: boolean;
   visible: boolean;
   title: string;
@@ -149,9 +173,12 @@ function ShellHeader({
 
   if (!notes)
     return (
-      <ShellTopbar parent={parentTitle ?? t('AppName')} identity={identity} title={title}>
-        {toggle}
-      </ShellTopbar>
+      <ShellTopbar
+        parentSubject={parentSubject}
+        identity={identity}
+        title={title}
+        toggle={toggle}
+      />
     );
 
   return (
@@ -162,24 +189,38 @@ function ShellHeader({
   );
 }
 
-/** The visible top bar, with the slot where the open page places its own commands. */
+/**
+ * The visible top bar: the sidebar toggle leads, and the open page names itself under its
+ * subject and places its commands at the end.
+ */
 function ShellTopbar({
-  parent,
+  parentSubject,
   identity,
   title,
-  children
+  toggle
 }: {
-  parent: string;
-  identity?: { icon: ReactNode; kind: string };
+  parentSubject?: typeof projectSchema.Type;
+  identity?: Identity;
   title: string;
-  children: ReactNode;
+  toggle: ReactNode;
 }) {
-  const actionsRef = useTopbarActionsSlot();
+  const { t } = useI18n();
+  const { page, actionsRef } = useTopbar();
+  const shown = page ?? { ...identity, title };
+  const mark = page && parentSubject && (
+    <SubjectIdentity name={parentSubject.name} icon={parentSubject.icon} />
+  );
 
   return (
-    <SidebarUI.Topbar parent={parent} {...identity} title={title} actionsRef={actionsRef}>
-      {children}
-    </SidebarUI.Topbar>
+    <SidebarUI.Topbar
+      parent={parentSubject?.name ?? t('AppName')}
+      parentMark={mark}
+      icon={shown.icon}
+      kind={shown.kind}
+      title={shown.title}
+      toggle={toggle}
+      actionsRef={actionsRef}
+    />
   );
 }
 
@@ -210,7 +251,7 @@ function useSubjectHeading(
   if (title !== 'Projects') return { title: t(title), emptyOverview: false };
 
   return {
-    title: scope.projectName ?? t(title),
+    title: scope.subject?.name ?? t(title),
     identity: { icon: <BookIcon aria-hidden="true" />, kind: t('SubjectKind') },
     emptyOverview: !requested && scope.noSubjects
   };
@@ -233,16 +274,16 @@ function useNavigation(
 
   useSearchShortcut(phone || notebook, navigation.open, navigation.toggle);
 
-  return { ...navigation, phone, library };
+  return { ...navigation, phone, library, scrim: phone && navigation.open && !library };
 }
 
 /** Selects the note layout from route metadata and composes the shared application shell. */
 export function Shell() {
   return (
     <WrittenExamProvider>
-      <TopbarActionsScope>
+      <TopbarScope>
         <ShellContent />
-      </TopbarActionsScope>
+      </TopbarScope>
     </WrittenExamProvider>
   );
 }
@@ -281,7 +322,7 @@ function ShellContent() {
   const notebook = ['Notes', 'Assistant'].includes(title);
   const context = useSidebarContext(metadata);
   const scope = useContextMenuScope(metadata.scope, context);
-  const { project, projectName, shortcutsDisabled } = scope;
+  const { project, subject, shortcutsDisabled } = scope;
   const heading = useSubjectHeading(title, scope, Boolean(context.requestedProject));
   const layout = usePageLayout(
     notes,
@@ -321,11 +362,12 @@ function ShellContent() {
             onToggle={navigation.toggle}
             toggleRef={drawerToggle}
           />
+          <SidebarUI.Scrim open={navigation.scrim} onDismiss={navigation.toggle} />
           <SidebarUI.Main data-section={section} inert={navigation.phone && navigation.open}>
             <ShellHeader
               header={header}
               materials={section === 'uploads'}
-              parentTitle={section === 'uploads' ? projectName : undefined}
+              parentSubject={section === 'uploads' ? subject : undefined}
               notes={notebook}
               identity={heading.identity}
               visible={navigation.visible}
@@ -360,7 +402,7 @@ function useContextMenuScope(
 
   return {
     project: subject?.id,
-    projectName: subject?.name,
+    subject,
     noSubjects: subjects.data?.items.length === 0,
     shortcutsDisabled
   };

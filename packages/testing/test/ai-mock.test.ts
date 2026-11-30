@@ -1,6 +1,6 @@
 import { test } from '@study/testing';
 import { Effect, Exit, Fiber, Schema, Stream } from 'effect';
-import { LanguageModel } from 'effect/ai';
+import { LanguageModel, Tool, Toolkit } from 'effect/ai';
 
 const agent = {
   id: 'counter',
@@ -314,3 +314,69 @@ test.unit.stable('interruption cancels held native streams', async ({ createAiMo
   expect(Exit.hasInterrupts(await Effect.runPromise(Fiber.await(fiber)))).toBe(true);
   mock.verify();
 });
+
+test.unit.stable(
+  'scripted tool calls precede the output and run the real tool behind their hold',
+  async ({ createAiMock, expect }) => {
+    const mock = createAiMock();
+    const definition = { ...agent, mode: 'text' as const, output: Schema.String };
+    const planned = mock.next(definition, {
+      input: { text: 'one' },
+      output: 'Counted.',
+      tools: [{ name: 'count', params: { id: 1 }, hold: true }]
+    });
+    const model = await Effect.runPromise(
+      mock.runtime.model('tiny', { definition, input: { text: 'one' } })
+    );
+    const count = Tool.make('count', {
+      parameters: Schema.Struct({ id: Schema.Int }),
+      success: Schema.String
+    });
+    const toolkit = Toolkit.make(count);
+    const first = await Effect.runPromise(
+      toolkit.pipe(
+        Effect.flatMap((tools) =>
+          LanguageModel.streamText({
+            prompt: [],
+            toolkit: tools,
+            disableToolCallResolution: true
+          }).pipe(Stream.runCollect)
+        ),
+        Effect.provide(toolkit.toLayer({ count: () => Effect.succeed('unused') })),
+        Effect.provide(model)
+      )
+    );
+
+    expect(first.map((part) => part.type)).toEqual(['tool-call', 'finish']);
+    expect(first[0]).toMatchObject({ name: 'count', params: { id: 1 } });
+    expect(() => mock.verify()).toThrow('AI mock verification failed');
+    const execution = Effect.runPromise(
+      mock.runtime.executeTool({ definition: tool, input: { id: 1 } }, () => Effect.succeed('real'))
+    );
+
+    await planned.tools[0]?.called;
+    planned.tools[0]?.release();
+    expect(await execution).toBe('real');
+    const answer = await Effect.runPromise(
+      LanguageModel.generateText({
+        prompt: [
+          {
+            role: 'tool',
+            content: [
+              {
+                type: 'tool-result',
+                id: 'counter-tool-0',
+                name: 'count',
+                isFailure: false,
+                result: 'real'
+              }
+            ]
+          }
+        ]
+      }).pipe(Effect.provide(model))
+    );
+
+    expect(answer.text).toBe('Counted.');
+    mock.verify();
+  }
+);

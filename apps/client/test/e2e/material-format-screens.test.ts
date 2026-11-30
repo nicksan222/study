@@ -40,21 +40,10 @@ function mediaReady(element: Element) {
   );
 }
 
-async function openOriginal({ page, expect }: CaptureContext) {
-  const original = page.getByRole('button', { name: copy.UploadedMaterialsOriginal, exact: true });
-
-  await expect(original).toBeVisible();
-
-  if ((await original.getAttribute('aria-pressed')) !== 'true') await original.click();
-
-  await expect(original).toHaveAttribute('aria-pressed', 'true');
-}
-
 async function expectMedia(context: CaptureContext, format: 'png' | 'mp3' | 'wav' | 'mp4') {
   const { page, expect } = context;
 
-  await openOriginal(context);
-
+  // Materials open on their original whenever Study can render it.
   if (format === 'png') {
     const image = page.getByRole('img', { name: materialFormats.png.name });
 
@@ -95,7 +84,6 @@ function readiness(context: CaptureContext) {
       await expect(heading('Preparati')).toBeVisible();
     },
     pdf: async () => {
-      await openOriginal(context);
       const viewer = reader.getByRole('region', { name: copy.PdfDocument });
 
       await expect(viewer.locator('canvas')).toBeInViewport();
@@ -117,7 +105,6 @@ function readiness(context: CaptureContext) {
       ).toBeInViewport(),
     png: () => expectMedia(context, 'png'),
     json: async () => {
-      await openOriginal(context);
       const original = reader.locator('pre');
 
       await expect(original).toContainText('"vetrino": "B-08"');
@@ -195,12 +182,19 @@ test.browser.stable(
       else await expect(html).not.toHaveClass(/\bdark\b/);
 
       await ready[format]();
-      await expect(reader.locator('[data-material-extraction-status]')).toHaveAttribute(
-        'data-material-extraction-status',
-        expectedStatus[format]
-      );
 
-      return reader.getByRole('heading', { name: materialFormats[format].name, exact: true });
+      // Phones keep the extraction status in the details sheet instead of beside the material.
+      if (viewport === desktop)
+        await expect(reader.locator('[data-material-extraction-status]').first()).toHaveAttribute(
+          'data-material-extraction-status',
+          expectedStatus[format]
+        );
+
+      return page.getByRole('heading', {
+        level: 1,
+        name: materialFormats[format].name,
+        exact: true
+      });
     };
 
     const open = (format: Format) => page.goto(sources.get(format)!);

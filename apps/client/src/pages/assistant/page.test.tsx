@@ -7,7 +7,7 @@ test.unit.stable.for(['english', 'italian'] as const)(
     await page.open('/assistant', { locale });
     const copy = catalogs[locale];
 
-    expect(await screen.findByRole('heading', { name: copy.Assistant })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: copy.AssistantNewChat })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: copy.Assistant })).toHaveAttribute(
       'aria-current',
       'page'

@@ -59,10 +59,12 @@ const plurals = {
     question_other: '{count} questions',
     section_one: '{count} section',
     section_other: '{count} sections',
-    minute_one: 'About {count} min',
-    minute_other: 'About {count} min',
+    subject_one: '{count} subject',
+    subject_other: '{count} subjects',
     page_one: '{count} page',
     page_other: '{count} pages',
+    minute_one: 'About {count} min',
+    minute_other: 'About {count} min',
     sentence_one: '{count} sentence',
     sentence_other: '{count} sentences',
     sequence_one: '{count} sequence',
@@ -70,7 +72,11 @@ const plurals = {
     matchingSet_one: '{count} matching set',
     matchingSet_other: '{count} matching sets',
     statement_one: '{count} statement',
-    statement_other: '{count} statements'
+    statement_other: '{count} statements',
+    searchResult_one: '{count} result',
+    searchResult_other: '{count} results',
+    slide_one: '{count} slide',
+    slide_other: '{count} slides'
   },
   it: {
     row_one: '{count} riga',
@@ -103,10 +109,12 @@ const plurals = {
     question_other: '{count} domande',
     section_one: '{count} sezione',
     section_other: '{count} sezioni',
-    minute_one: 'Circa {count} min',
-    minute_other: 'Circa {count} min',
+    subject_one: '{count} materia',
+    subject_other: '{count} materie',
     page_one: '{count} pagina',
     page_other: '{count} pagine',
+    minute_one: 'Circa {count} min',
+    minute_other: 'Circa {count} min',
     sentence_one: '{count} frase',
     sentence_other: '{count} frasi',
     sequence_one: '{count} sequenza',
@@ -114,7 +122,11 @@ const plurals = {
     matchingSet_one: '{count} serie di abbinamenti',
     matchingSet_other: '{count} serie di abbinamenti',
     statement_one: '{count} affermazione',
-    statement_other: '{count} affermazioni'
+    statement_other: '{count} affermazioni',
+    searchResult_one: '{count} risultato',
+    searchResult_other: '{count} risultati',
+    slide_one: '{count} slide',
+    slide_other: '{count} slide'
   }
 } as const;
 

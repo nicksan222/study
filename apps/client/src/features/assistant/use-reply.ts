@@ -1,4 +1,4 @@
-import type { MessageId, executionSchema } from '@study/contracts';
+import type { ErrorKind, MessageId, executionSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 
 import { useAgentProgress } from '#client/features/agent-progress/index.tsx';
@@ -11,9 +11,7 @@ export function useReply(requestId: string, messageId: MessageId) {
   const work = rpc.workflows.executions.useQuery({ correlationId: requestId, limit: 1 });
   const execution = work.data?.items[0];
   const outcome = replyOutcome(execution);
-  const account = rpc.auth.status.useQuery({}, { enabled: outcome.suspended });
   const retry = rpc.notes.reanswer.useMutation();
-  const stop = rpc.workflows.cancelExecution.useMutation();
 
   return {
     run: progress.runs.findLast(
@@ -22,28 +20,34 @@ export function useReply(requestId: string, messageId: MessageId) {
     compacting: progress.runs.some(
       (run) => run.agentId === 'assistant-compaction' && run.status === 'running'
     ),
-    needsSignIn: account.data?.signedIn === false,
     ...outcome,
-    actionError: [retry, stop, work].some((result) => result.isError),
-    stopping: stop.isPending || outcome.cancelling,
+    actionError: [retry, work].some((result) => result.isError),
     readiness,
     retrying: retry.isPending,
     retry: () => {
       if (readiness === 'ready') void retry.mutateAsync({ messageId }).catch(() => {});
-    },
-    stop: () => {
-      if (execution) void stop.mutateAsync({ id: execution.id, mode: 'safe' }).catch(() => {});
     }
   };
 }
 
+/** A reply waiting on provider configuration resumes by itself once setup is fixed. */
 function replyOutcome(execution: typeof executionSchema.Type | undefined) {
+  const waiting = execution?.status === 'suspended' && execution.configurationWaitReason !== null;
+
   return {
-    failed: execution?.outcome === 'failure' || execution?.status === 'cancelled',
+    failed: waiting || execution?.outcome === 'failure' || execution?.status === 'cancelled',
+    waiting,
     stopped: execution?.status === 'cancelled',
-    auth: execution?.failureKind === 'auth',
-    suspended: execution?.status === 'suspended',
-    cancelling: execution?.status === 'cancelling',
-    canStop: execution?.canCancel
+    failure: waiting ? ('setup' as const) : failurePresentation(execution?.failureKind)
   };
+}
+
+/** Credentials and configuration need setup; provider faults are worth sending again as-is. */
+function failurePresentation(kind: ErrorKind | null | undefined) {
+  if (kind === 'auth' || kind === 'config') return 'setup' as const;
+
+  if (kind === 'transient' || kind === 'model_unavailable' || kind === 'rate_limited')
+    return 'provider' as const;
+
+  return 'reply' as const;
 }

@@ -13,6 +13,8 @@ import {
   Notebook,
   RecordingControls,
   RecordingFeedback,
+  RecordingSummary,
+  recordingTime,
   RetryButton,
   StatusMessage,
   Textarea
@@ -319,9 +321,16 @@ function DictationRetry({
         <DialogHeading
           title={t('VoiceTranscriptionFailedTitle')}
           description={t(
-            requiresModel ? 'VoiceTranscriptionModelMissing' : 'VoiceTranscriptionFailed'
+            requiresModel ? 'VoiceTranscriptionModelMissing' : 'VoiceTranscriptionFailedHelp'
           )}
         />
+        {state.recordedSeconds !== undefined && (
+          <DialogBody>
+            <RecordingSummary>
+              {t('VoiceRecordingPending', { duration: recordingTime(state.recordedSeconds) })}
+            </RecordingSummary>
+          </DialogBody>
+        )}
         {requiresModel && (
           <DialogBody>
             <VoiceModelControls layout="recovery" />
@@ -419,7 +428,7 @@ function DictationSetup({ model }: { model: Model }) {
 
   return (
     <Dialog open={model.setup} onOpenChange={model.setSetup}>
-      <DialogPopup closeLabel={t('Close')}>
+      <DialogPopup size="lg" closeLabel={t('Close')}>
         <DialogHeading title={t('VoiceSetupTitle')} description={t('VoiceSetupHelp')} />
         <VoiceModelSetup
           close={

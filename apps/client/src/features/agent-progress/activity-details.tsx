@@ -40,7 +40,7 @@ export function AgentActivityDetails({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup closeLabel={t('Close')}>
+      <DialogPopup size="lg" closeLabel={t('Close')}>
         <DialogHeading density="compact" title={t('AgentActivityDetails')} description={title} />
         <DialogBody>
           {children}

@@ -1,6 +1,7 @@
 import { useParams } from '@tanstack/react-router';
 import type { ComponentType, Ref } from 'react';
 
+import { AssistantSidebarChats } from '#client/features/assistant/index.ts';
 import { LibraryList } from '#client/features/library/index.ts';
 import { PagesSidebar } from '#client/features/pages/index.ts';
 import { PracticeSidebarGenerations } from '#client/features/practice/index.ts';
@@ -18,7 +19,8 @@ type PanelProps = { model: SidebarModel; ready: boolean };
 /** Each section owns its data and rendering; the shell only selects its registered panel. */
 const panels: Record<Section, ComponentType<PanelProps> | null> = {
   notes: null,
-  assistant: null,
+  assistant: ({ model, ready }) =>
+    ready ? <AssistantSidebarChats query={model.query} onChosen={model.onToggle} /> : null,
   uploads: ({ model, ready }) =>
     ready ? (
       <UploadedMaterialsSidebar

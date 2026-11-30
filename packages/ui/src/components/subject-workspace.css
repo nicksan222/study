@@ -319,16 +319,6 @@
   }
   .study-topbar-actions > :has(> .ui-subject-details-trigger) {
     display: inline-flex;
-    margin-inline-start: auto;
-  }
-  .study-content:has(.ui-subject-workspace)
-    > .study-workspace-header
-    :is(.study-workspace-parent, .study-workspace-separator, .study-workspace-kind) {
-    display: none;
-  }
-  .study-content:has(.ui-subject-workspace) > .study-workspace-header > .study-sidebar-toggle {
-    order: -1;
-    margin-inline-start: 0;
   }
 }
 @media (max-width: 640px) {

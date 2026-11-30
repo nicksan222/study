@@ -64,7 +64,7 @@
 .writing-surface .rich-note-ribbon[data-minimal] {
   min-height: 3.5rem;
   margin-block-end: 1.25rem;
-  border-color: var(--ui-divider-border);
+  border-color: var(--border);
 }
 
 .writing-surface .rich-note-toolbar-end {
@@ -112,6 +112,7 @@
   border-radius: 0.25rem;
   background: var(--card);
   font-size: 0.86em;
+  line-height: normal;
 }
 
 .writing-surface .rich-note-content a {
@@ -126,6 +127,11 @@
 .writing-surface .rich-note-content table {
   width: 100%;
   margin-block: 0;
+  table-layout: auto;
+}
+
+.writing-surface .rich-note-content .tiptap > h2:first-child {
+  margin-block-start: 0.5rem;
 }
 
 .writing-surface .rich-note-content h2 {
@@ -146,11 +152,20 @@
   color: var(--muted-foreground);
 }
 
+.writing-surface .rich-note-content blockquote > p:last-child {
+  margin-block-end: 0;
+}
+
 .writing-surface .rich-note-content :is(td, th) {
   padding: 0.75rem;
   font-size: 1rem;
   line-height: 1.625rem;
   text-align: start;
+  vertical-align: middle;
+}
+
+.writing-surface .rich-note-content :is(td, th) > p {
+  margin: 0;
 }
 
 .writing-surface .rich-note-content th {

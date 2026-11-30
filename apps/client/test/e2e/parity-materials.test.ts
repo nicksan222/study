@@ -3,7 +3,8 @@ import type { ProjectId } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
-import { hideExtractionTime, materialFormats } from './fixtures/material-formats.ts';
+import { lecturePdf, lectureTranscription } from './fixtures/lecture-pdf.ts';
+import { materialFormats } from './fixtures/material-formats.ts';
 
 const copy = catalogs.english;
 
@@ -62,6 +63,29 @@ const observations = `{
 }
 `;
 
+/** The vision model's structured reading of the mitosis diagram. */
+const mitosisReading = JSON.stringify({
+  pages: [
+    {
+      page: 1,
+      blocks: [
+        { kind: 'heading', text: 'From metaphase to anaphase' },
+        {
+          kind: 'paragraph',
+          text: 'In metaphase the chromosomes line up at the centre of the cell. In anaphase the sister chromatids separate and move to opposite poles.'
+        },
+        { kind: 'heading', text: 'Figure' },
+        {
+          kind: 'paragraph',
+          text: 'Two cells drawn side by side. Left, labelled Metaphase: chromosomes in a single column on the equator, spindle fibres reaching both poles. Right, labelled Anaphase: two columns of chromatids moving apart.'
+        },
+        { kind: 'heading', text: 'Labels' },
+        { kind: 'paragraph', text: 'Biology 101 · Lecture 08 · Cell division' }
+      ]
+    }
+  ]
+});
+
 type Rpc = test.browser.Context['rpc'];
 
 function fixture(format: keyof typeof materialFormats) {
@@ -73,12 +97,21 @@ async function addMaterial(rpc: Rpc, projectId: ProjectId, name: string, bytes: 
 }
 
 /** The boards' sidebar lists the same four Biology materials, newest first. */
-async function biologyLibrary(rpc: Rpc, open?: { name: string; bytes: Uint8Array }) {
+async function biologyLibrary(
+  rpc: Rpc,
+  open?: { name: string; bytes: Uint8Array },
+  lectureBytes?: Uint8Array
+) {
   const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
 
   await addMaterial(rpc, project.id, 'Lab report scan.pdf', await fixture('pdf'));
   await addMaterial(rpc, project.id, 'Lecture 8 slides.pptx', await fixture('pptx'));
-  const lecture = await addMaterial(rpc, project.id, 'Lecture 7.pdf', await fixture('pdf'));
+  const lecture = await addMaterial(
+    rpc,
+    project.id,
+    'Lecture 7.pdf',
+    lectureBytes ?? (await fixture('pdf'))
+  );
   const summary = await addMaterial(
     rpc,
     project.id,
@@ -129,11 +162,10 @@ test.browser.stable(
   'Parity materials inline editor',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const library = await biologyLibrary(rpc);
-    const reader = page.locator('[data-materials-reader]');
     const contents = page.getByRole('textbox', { name: copy.MaterialFileContents });
 
     await page.goto(library.path(library.summary));
-    await reader.getByRole('button', { name: copy.MaterialEditFile, exact: true }).click();
+    await page.getByRole('button', { name: copy.MaterialEditFile, exact: true }).click();
     await contents.fill(glycolysisDraft);
     const visible = page.getByText(copy.MaterialUnsavedRevision);
 
@@ -166,7 +198,12 @@ test.browser.stable(
     await page.goto(library.path(library.summary));
     await page.getByRole('button', { name: copy.ReaderHistory, exact: true }).click();
     await expectScreenshot('DialogVersionHistory', {
-      target: 'viewport',
+      target: history,
+      ready: () => expect(history.getByText(copy.ReaderCurrent, { exact: true })).toBeVisible()
+    });
+    await expectScreenshot('DialogVersionHistory', {
+      target: history,
+      theme: 'light',
       ready: () => expect(history.getByText(copy.ReaderCurrent, { exact: true })).toBeVisible()
     });
     await expectScreenshot('DialogVersionHistoryPhone', {
@@ -176,42 +213,81 @@ test.browser.stable(
   }
 );
 
-test.browser.stable(
-  'Parity materials PDF original',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const library = await biologyLibrary(rpc);
-    const reader = page.locator('[data-materials-reader]');
-    const pdf = reader.getByRole('region', { name: copy.PdfDocument }).locator('canvas').first();
+test.browser.describe('Parity materials read by the model', () => {
+  const model = 'gpt-6.1-sol';
 
-    await page.goto(library.path(library.lecture));
-    await reader.getByRole('button', { name: copy.UploadedMaterialsOriginal, exact: true }).click();
-    const visible = pdf;
+  test.browser.use({
+    chatGpt: { chatGptReleases: [{ model, text: lectureTranscription() }] }
+  });
 
-    await expectScreenshot('MaterialsPdf', {
-      target: 'viewport',
-      ready: () => expect(visible).toBeVisible()
-    });
-    await expectScreenshot('MaterialsPdf', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(visible).toBeVisible()
-    });
-    await expectScreenshot('MaterialsPdfTablet', {
-      target: 'viewport',
-      ready: () => expect(visible).toBeVisible()
-    });
-    await expectScreenshot('MaterialsPdfPhone', {
-      target: 'viewport',
-      ready: () => expect(visible).toBeVisible()
-    });
-    await reader.getByRole('button', { name: copy.UploadedMaterialsDetails, exact: true }).click();
-    await expectScreenshot('MaterialsPdfDetailsMobile', {
-      target: 'viewport',
-      ready: () =>
-        expect(reader.getByRole('region', { name: copy.MaterialFileInformation })).toBeVisible()
-    });
-  }
-);
+  test.browser.stable(
+    'Parity materials PDF original',
+    async ({ page, rpc, selectChatGptRelease, expect, expectScreenshot }) => {
+      const llm = await rpc.runPromise(rpc.client['settings.llmSettings']({}));
+      const chatGpt = { provider: LlmProvider.CHAT_GPT, model };
+
+      await rpc.runPromise(
+        rpc.client['settings.saveLlmSettings']({ ...llm, tiny: chatGpt, medium: chatGpt })
+      );
+      await selectChatGptRelease(model);
+      const library = await biologyLibrary(rpc, undefined, lecturePdf());
+      const reader = page.locator('[data-materials-reader]');
+      const pdf = reader.getByRole('region', { name: copy.PdfDocument });
+      const status = reader.locator('[data-material-extraction-status]');
+      const stepper = reader.getByRole('group', { name: copy.PdfPages });
+      const shown = async () => {
+        await expect(stepper.getByText('Page 4 of 24', { exact: true })).toBeVisible();
+        await expect(pdf.locator('canvas')).toBeVisible();
+        await expect(
+          pdf.getByText('The net yield is 2 ATP and 2 NADH per glucose.')
+        ).toBeAttached();
+      };
+
+      await page.goto(library.path(library.lecture));
+      await expect(status).toHaveAttribute('data-material-extraction-status', 'complete');
+
+      for (let step = 1; step < 4; step++)
+        await stepper.getByRole('button', { name: copy.PdfNextPage, exact: true }).click();
+
+      await expectScreenshot('MaterialsPdf', { target: 'viewport', ready: shown });
+      await expectScreenshot('MaterialsPdf', { target: 'viewport', theme: 'light', ready: shown });
+
+      const text = page.getByRole('dialog', { name: copy.UploadedMaterialsText });
+      const opened = async () => {
+        await expect(text.getByText('Glycolysis', { exact: true })).toBeVisible();
+        await expect(text.getByText('24 pages', { exact: true })).toBeVisible();
+      };
+
+      await status.getByRole('button', { name: copy.MaterialExtractedTextOpen }).click();
+      await page.addStyleTag({
+        content: '[role="dialog"] time { visibility: hidden !important; }'
+      });
+      await expectScreenshot('DialogAiContextPdf', {
+        target: text,
+        ready: async () => {
+          await opened();
+          await expect(text).not.toHaveAttribute('data-starting-style');
+        }
+      });
+      await expectScreenshot('DialogAiContextPdfPhone', { target: 'viewport', ready: opened });
+      await text.getByRole('button', { name: copy.MaterialExtractedTextDone }).click();
+      await expect(text).toHaveCount(0);
+      await expectScreenshot('MaterialsPdfTablet', { target: 'viewport', ready: shown });
+      await expectScreenshot('MaterialsPdfPhone', { target: 'viewport', ready: shown });
+
+      const details = page.getByRole('dialog', { name: copy.UploadedMaterialsDetails });
+
+      await page.getByRole('button', { name: copy.UploadedMaterialsDetails, exact: true }).click();
+      await expectScreenshot('MaterialsPdfDetailsMobile', {
+        target: 'viewport',
+        ready: () =>
+          expect(
+            details.getByText(copy.MaterialExtractionReadyForAi, { exact: true })
+          ).toBeVisible()
+      });
+    }
+  );
+});
 
 test.browser.stable(
   'Parity materials extracted table text',
@@ -220,18 +296,25 @@ test.browser.stable(
       name: 'Cell counts.csv',
       bytes: encoder.encode(cellCounts)
     });
-    const reader = page.locator('[data-materials-reader]');
-    const text = reader.getByRole('button', { name: copy.UploadedMaterialsText, exact: true });
+    const status = page.locator('[data-materials-reader] [data-material-extraction-status]');
+    const text = page.getByRole('dialog', { name: copy.UploadedMaterialsText });
+    // The model reads delimited data as its comma-separated rows.
+    const row = text.getByText('Interphase,36,42,38');
 
     await page.goto(library.path(library.target!));
-    await text.click();
+    await expect(status).toHaveAttribute('data-material-extraction-status', 'complete');
+    await status.getByRole('button', { name: copy.MaterialExtractedTextOpen }).click();
+    await page.addStyleTag({ content: '[role="dialog"] time { visibility: hidden !important; }' });
     await expectScreenshot('DialogAiContextCsv', {
-      target: 'viewport',
-      ready: () => expect(text).toHaveAttribute('aria-pressed', 'true')
+      target: text,
+      ready: async () => {
+        await expect(row).toBeVisible();
+        await expect(text).not.toHaveAttribute('data-starting-style');
+      }
     });
     await expectScreenshot('DialogAiContextCsvPhone', {
       target: 'viewport',
-      ready: () => expect(text).toHaveAttribute('aria-pressed', 'true')
+      ready: () => expect(row).toBeVisible()
     });
   }
 );
@@ -256,9 +339,10 @@ test.browser.stable(
     await page.goto(library.path(slides));
     await app.workers.start();
     await reading.called;
-    await page.addStyleTag({ content: hideExtractionTime(copy.MaterialExtractionHeading) });
     const visible = status.and(page.locator('[data-material-extraction-status="running"]'));
+    const details = page.getByRole('button', { name: copy.UploadedMaterialsDetails, exact: true });
 
+    await expect(visible).toBeVisible();
     await expectScreenshot('MaterialsExtracting', {
       target: 'viewport',
       ready: () => expect(visible).toBeVisible()
@@ -268,13 +352,14 @@ test.browser.stable(
       theme: 'light',
       ready: () => expect(visible).toBeVisible()
     });
+    // Narrow layouts move the running status into the details sheet.
     await expectScreenshot('MaterialsExtractingTablet', {
       target: 'viewport',
-      ready: () => expect(visible).toBeVisible()
+      ready: () => expect(details).toBeVisible()
     });
     await expectScreenshot('MaterialsExtractingPhone', {
       target: 'viewport',
-      ready: () => expect(visible).toBeVisible()
+      ready: () => expect(details).toBeVisible()
     });
 
     reading.release();
@@ -307,7 +392,9 @@ test.browser.stable(
     await expect(status).toHaveAttribute('data-material-extraction-status', 'failed', {
       timeout: 15_000
     });
-    const visible = status.and(page.locator('[data-material-extraction-status="failed"]'));
+    const visible = page
+      .locator('[data-materials-reader]')
+      .getByRole('alert', { name: copy.MaterialExtractionFailedTitle });
 
     await expectScreenshot('MaterialsFailed', {
       target: 'viewport',
@@ -354,43 +441,106 @@ test.browser.stable('Parity materials empty', async ({ page, rpc, expect, expect
   });
 });
 
+test.browser.stable(
+  'Parity materials loading',
+  async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
+    const library = await biologyLibrary(rpc, undefined, lecturePdf());
+    // The page's socket holds the query for the original's bytes until the boards are captured.
+    const original = liveReads.withhold('sources.sourceExport');
+
+    await page.goto(library.path(library.lecture));
+    await original.requested;
+    const opening = page
+      .locator('[data-materials-reader]')
+      .getByText(copy.MaterialOpening.replace('{name}', 'Lecture 7.pdf'), { exact: true });
+
+    await expectScreenshot('MaterialsLoading', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('MaterialsLoading', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('MaterialsLoadingTablet', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('MaterialsLoadingPhone', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    original.release();
+    await expect(
+      page.locator('[data-materials-reader]').getByRole('region', { name: copy.PdfDocument })
+    ).toBeVisible();
+  }
+);
+
+type Reader = ReturnType<test.browser.Context['page']['locator']>;
+
+/** Each format board names its material and what the reader shows once that material is open. */
 const formatScreens = [
-  ['FormatImage', 'Mitosis diagram.png', () => fixture('png'), 'preview'],
-  ['FormatSlidesText', 'Cell division.pptx', () => fixture('pptx'), 'text'],
-  ['FormatDocText', 'Lab handout.docx', () => fixture('docx'), 'text'],
-  ['FormatSheetText', 'Cell counts.xlsx', () => fixture('xlsx'), 'text'],
-  ['FormatCsv', 'Cell counts.csv', async () => encoder.encode(cellCounts), 'preview'],
-  ['FormatCode', 'observations.json', async () => encoder.encode(observations), 'preview'],
-  ['FormatAudioText', 'Lecture 8 recording.mp3', () => fixture('mp3'), 'preview'],
-  ['FormatVideo', 'Cell division.mp4', () => fixture('mp4'), 'preview'],
-  ['FormatArchive', 'Lab data.zip', () => fixture('zip'), 'file']
+  [
+    'FormatImage',
+    'Mitosis diagram.png',
+    () => fixture('png'),
+    (reader: Reader) => reader.getByRole('img', { name: 'Mitosis diagram.png' })
+  ],
+  ['FormatSlidesText', 'Cell division.pptx', () => fixture('pptx'), extractedText],
+  ['FormatDocText', 'Lab handout.docx', () => fixture('docx'), extractedText],
+  ['FormatSheetText', 'Cell counts.xlsx', () => fixture('xlsx'), extractedText],
+  [
+    'FormatCsv',
+    'Cell counts.csv',
+    async () => encoder.encode(cellCounts),
+    (reader: Reader) => reader.getByRole('grid')
+  ],
+  [
+    'FormatCode',
+    'observations.json',
+    async () => encoder.encode(observations),
+    (reader: Reader) => reader.getByText('"sample": "Onion root tip"', { exact: false })
+  ],
+  // Transcription is unavailable, so the recording shows its player rather than a transcript.
+  [
+    'FormatAudioText',
+    'Lecture 8 recording.mp3',
+    () => fixture('mp3'),
+    (reader: Reader) => reader.getByLabel('Lecture 8 recording.mp3', { exact: true })
+  ],
+  [
+    'FormatVideo',
+    'Cell division.mp4',
+    () => fixture('mp4'),
+    (reader: Reader) => reader.getByLabel('Cell division.mp4', { exact: true })
+  ],
+  [
+    'FormatArchive',
+    'Lab data.zip',
+    () => fixture('zip'),
+    (reader: Reader) => reader.getByRole('region', { name: copy.MaterialFileInformation })
+  ]
 ] as const;
 
-/** Opens a format board's material in the reader view the board shows. */
+function extractedText(reader: Reader) {
+  return reader.getByRole('document', { name: copy.NotePageEditor });
+}
+
+/** Opens a format board's material and returns what the board shows of it. */
 async function openFormat(
   { page, rpc, expect }: Pick<test.browser.Context, 'page' | 'rpc' | 'expect'>,
   board: (typeof formatScreens)[number]
 ) {
-  const [, name, bytes, view] = board;
+  const [, name, bytes, shown] = board;
   const library = await biologyLibrary(rpc, { name, bytes: await bytes() });
   const reader = page.locator('[data-materials-reader]');
-  const original = reader.getByRole('button', {
-    name: copy.UploadedMaterialsOriginal,
-    exact: true
-  });
-  const text = reader.getByRole('button', { name: copy.UploadedMaterialsText, exact: true });
 
   await page.goto(library.path(library.target!));
   await expect(reader).toHaveAttribute('data-source-kind');
 
-  if (view === 'file') return reader.getByRole('region', { name: copy.MaterialFileInformation });
-
-  const selected = view === 'text' ? text : original;
-  const control = (await selected.count()) ? selected : text;
-
-  await control.click();
-
-  return control.and(page.locator('[aria-pressed="true"]'));
+  return shown(reader);
 }
 
 test.browser.stable(
@@ -658,9 +808,15 @@ test.browser.describe('Parity materials image reading', () => {
         '[data-materials-reader] [data-material-extraction-status="running"]'
       );
 
+      const image = page.getByRole('img', { name: 'Mitosis diagram.png' });
+      const details = page.getByRole('button', {
+        name: copy.UploadedMaterialsDetails,
+        exact: true
+      });
+
       await requested.promise;
       await page.goto(library.path(library.target!));
-      await page.addStyleTag({ content: hideExtractionTime(copy.MaterialExtractionHeading) });
+      await expect(status).toBeVisible();
       const visible = status;
 
       await expectScreenshot('FormatImageReading', {
@@ -672,15 +828,58 @@ test.browser.describe('Parity materials image reading', () => {
         theme: 'light',
         ready: () => expect(visible).toBeVisible()
       });
-      await expectScreenshot('FormatImageReadingTablet', {
-        target: 'viewport',
-        ready: () => expect(visible).toBeVisible()
+      // Narrow layouts move the running status into the details sheet.
+      const narrow = async () => {
+        await expect(details).toBeVisible();
+        await expect(image).toBeVisible();
+      };
+
+      await expectScreenshot('FormatImageReadingTablet', { target: 'viewport', ready: narrow });
+      await expectScreenshot('FormatImageReadingPhone', { target: 'viewport', ready: narrow });
+      reply.resolve(mitosisReading);
+    }
+  );
+
+  test.browser.stable(
+    'Parity materials image extracted text',
+    async ({ page, rpc, selectChatGptRelease, expect, expectScreenshot }) => {
+      const llm = await rpc.runPromise(rpc.client['settings.llmSettings']({}));
+
+      await rpc.runPromise(
+        rpc.client['settings.saveLlmSettings']({
+          ...llm,
+          medium: { provider: LlmProvider.CHAT_GPT, model }
+        })
+      );
+      await selectChatGptRelease(model);
+      // This reading needs no held reply, so the model answers as soon as it is asked.
+      reply.resolve(mitosisReading);
+      const library = await biologyLibrary(rpc, {
+        name: 'Mitosis diagram.png',
+        bytes: await fixture('png')
       });
-      await expectScreenshot('FormatImageReadingPhone', {
-        target: 'viewport',
-        ready: () => expect(visible).toBeVisible()
+      const complete = page.locator(
+        '[data-materials-reader] [data-material-extraction-status="complete"]'
+      );
+      const text = page.getByRole('dialog', { name: copy.UploadedMaterialsText });
+      const heading = text.getByText('From metaphase to anaphase', { exact: true });
+
+      await page.goto(library.path(library.target!));
+      await complete.getByRole('button', { name: copy.MaterialExtractedTextOpen }).click();
+      await page.addStyleTag({
+        content: '[role="dialog"] time { visibility: hidden !important; }'
       });
-      reply.resolve('Prophase, metaphase, anaphase and telophase.');
+      await expectScreenshot('DialogAiContextImage', {
+        target: text,
+        ready: async () => {
+          await expect(heading).toBeVisible();
+          await expect(text).not.toHaveAttribute('data-starting-style');
+        }
+      });
+      await expectScreenshot('DialogAiContextImagePhone', {
+        target: 'viewport',
+        ready: () => expect(heading).toBeVisible()
+      });
     }
   );
 });

@@ -307,6 +307,31 @@ test.unit.stable(
 );
 
 test.unit.stable(
+  'moves through search results from the keyboard and opens the chosen one',
+  async ({ userEvent, screen, expect, waitFor, render, rpcTestTransport }) => {
+    api.search.mockResolvedValue({
+      hits: [
+        { kind: 'note', title: 'Cell division', at: 0n, target: { type: 'note', noteId: 9n } },
+        { kind: 'note', title: 'Cell membrane', at: 0n, target: { type: 'note', noteId: 4n } }
+      ]
+    });
+    const user = userEvent.setup();
+
+    await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
+    await screen.findByLabelText('Biology');
+    await user.type(screen.getByRole('searchbox'), 'cell');
+    await screen.findByText('2 results · ↑↓ to move, Enter to open');
+    expect(screen.queryByLabelText('Biology')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Cell division/ })).toHaveAttribute('data-active');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{ArrowDown}');
+    expect(screen.getByRole('link', { name: /Cell membrane/ })).toHaveAttribute('data-active');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(location.pathname + location.search).toBe('/projects/1/notes/4'));
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+  }
+);
+
+test.unit.stable(
   'opens one local draft in the selected subject without persisting an empty note',
   async ({ userEvent, screen, within, waitFor, expect, render, rpcTestTransport }) => {
     const user = userEvent.setup();

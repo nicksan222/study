@@ -212,6 +212,9 @@
   margin-inline-start: auto;
   flex: none;
 }
+.ui-workspace-context-toggle-compact {
+  display: none;
+}
 .ui-workspace-card[hidden] {
   display: none;
 }

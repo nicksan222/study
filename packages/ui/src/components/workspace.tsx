@@ -60,11 +60,14 @@ function Provider({
 function Toggle({
   label,
   open,
-  onOpenChange
+  onOpenChange,
+  compactIcon
 }: {
   label: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Replaces the outline glyph where the header collapses to a phone layout. */
+  compactIcon?: ReactNode;
 }) {
   const context = useContext(CardContext);
 
@@ -78,7 +81,7 @@ function Toggle({
       ref={context.trigger}
       size="icon-sm"
       variant={expanded ? 'secondary' : 'ghost-muted'}
-      className="ui-workspace-context-toggle"
+      className="ui-workspace-context-toggle study-topbar-details"
       aria-label={label}
       title={label}
       aria-expanded={expanded}
@@ -91,7 +94,8 @@ function Toggle({
         setOpen(false);
       }}
     >
-      <DescriptionIcon aria-hidden="true" />
+      <DescriptionIcon aria-hidden="true" data-compact={compactIcon ? 'hide' : undefined} />
+      {compactIcon && <span className="ui-workspace-context-toggle-compact">{compactIcon}</span>}
     </Button>
   );
 }
@@ -102,7 +106,7 @@ function Root({
   className,
   variant,
   ...props
-}: ComponentProps<'div'> & { variant: 'welcome' | 'note' | 'desk' | 'practice' }) {
+}: ComponentProps<'div'> & { variant: 'welcome' | 'note' | 'desk' | 'practice' | 'assistant' }) {
   return (
     <div
       className={cn('ui-workspace', variant !== 'welcome' && 'note-canvas', className)}

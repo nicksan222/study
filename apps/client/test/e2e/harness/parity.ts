@@ -62,9 +62,18 @@ export function boardScreenshots(
   };
 
   const screen = async (board: string, width: number, height: number, viewport: boolean) => {
-    if (!viewport) throw new Error(`Screen board ${board} captures the viewport`);
-
     const handheld = handheldWidths.has(width);
+
+    if (!viewport) {
+      if (handheld || !board.startsWith('Dialog'))
+        throw new Error(`Screen board ${board} captures the viewport`);
+
+      if (touch) throw new Error('Capture desktop boards before handheld boards');
+
+      await page.setViewportSize(desktopWindow);
+
+      return;
+    }
 
     // Chromium keeps coarse-pointer media results after touch emulation ends.
     if (touch && !handheld) throw new Error('Capture desktop boards before handheld boards');

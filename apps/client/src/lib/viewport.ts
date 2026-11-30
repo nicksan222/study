@@ -28,3 +28,8 @@ export function useNarrowLayout() {
 export function usePhoneViewport() {
   return useViewport(phoneViewportQuery);
 }
+
+/** Material readers keep their side card beside the content from this width. */
+export function useWideMaterialLayout() {
+  return useViewport('(min-width: 72rem)');
+}

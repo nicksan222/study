@@ -1,45 +1,54 @@
-import {
-  MessageScrollerLayout,
-  Sidebar,
-  WorkspaceCard,
-  WorkspaceSurface,
-  WorkspaceDeskSurface as Desk
-} from '@study/ui';
+import { AssistantMessageIcon } from '@study/icons';
+import { Assistant, Sidebar, WorkspaceCard, WorkspaceSurface } from '@study/ui';
 
 import {
-  AssistantHistory,
-  AssistantThread,
-  AssistantComposer
+  AssistantComposer,
+  AssistantDetails,
+  AssistantThread
 } from '#client/features/assistant/index.ts';
+import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import type { usePage } from './use-page';
 
 export function PageView({ model }: { model: ReturnType<typeof usePage> }) {
   const { t } = useI18n();
+  const subject = model.subject;
 
   return (
     <WorkspaceCard.Provider
       open={model.cardVisible}
       onOpenChange={model.setCardVisible}
-      triggerRef={model.historyToggle}
+      triggerRef={model.detailsToggle}
     >
-      <WorkspaceSurface.Root variant="desk" data-note="assistant">
-        <Sidebar.Topbar parent={t('AppName')} title={t('Assistant')}>
-          <Desk.LayoutControls aria-label={t('AssistantHistory')}>
-            <WorkspaceCard.Toggle label={t('AssistantHistory')} />
-          </Desk.LayoutControls>
+      <WorkspaceSurface.Root ref={model.workspace} variant="assistant">
+        <Sidebar.Topbar
+          parent={subject?.name ?? t('AppName')}
+          parentMark={subject && <SubjectIdentity name={subject.name} icon={subject.icon} />}
+          icon={<AssistantMessageIcon aria-hidden="true" />}
+          kind={t('AssistantChatKind')}
+          title={model.title || t('AssistantNewChat')}
+        >
+          <WorkspaceCard.Toggle label={t('AssistantDetails')} />
         </Sidebar.Topbar>
-        <Desk.Root open={false} expanded={false} cardOpen={model.cardVisible}>
-          <Desk.Notebook>
-            <MessageScrollerLayout>
-              <AssistantThread model={model} />
-              <AssistantHistory panelRef={model.historyPanel} model={model} />
-            </MessageScrollerLayout>
-            <Desk.NavigationHost />
+        <WorkspaceSurface.Body>
+          <AssistantThread model={model} subject={subject} onSuggest={model.suggest} />
+          <Assistant.Dock>
             <AssistantComposer model={model} />
-          </Desk.Notebook>
-        </Desk.Root>
+          </Assistant.Dock>
+        </WorkspaceSurface.Body>
+        <Assistant.Scrim
+          hidden={!model.cardVisible || model.wide}
+          onClick={() => model.setCardVisible(false)}
+        />
+        <WorkspaceCard.Root ref={model.detailsPanel} aria-label={t('AssistantDetails')}>
+          <Assistant.SheetHeader
+            title={t('AssistantDetails')}
+            closeLabel={t('Close')}
+            onClose={() => model.setCardVisible(false)}
+          />
+          <AssistantDetails model={model} subject={subject} />
+        </WorkspaceCard.Root>
       </WorkspaceSurface.Root>
     </WorkspaceCard.Provider>
   );

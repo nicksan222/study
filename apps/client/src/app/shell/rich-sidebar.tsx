@@ -217,9 +217,11 @@ function NoteTime({ at }: { at: bigint }) {
   );
 }
 
-/** Idle notes leave the third line free; running or generated work reports itself there. */
+/** Idle notes preview their opening line; running or generated work reports itself there. */
 function progressDescription(progress: Progress | undefined) {
-  if (!progress || (!progress.running && progress.generatedPageCount === 0n)) return undefined;
+  if (!progress) return undefined;
+
+  if (!progress.running && progress.generatedPageCount === 0n) return progress.excerpt ?? undefined;
 
   return <NoteProgress progress={progress} />;
 }

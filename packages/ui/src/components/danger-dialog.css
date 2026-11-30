@@ -55,12 +55,32 @@
   border-radius: 0 0 1rem 1rem;
   background: color-mix(in srgb, var(--muted) 60%, transparent);
 }
-@media (max-width: 479px) {
-  .ui-danger-footer {
-    flex-direction: column-reverse;
+@media (width < 40rem) {
+  .ui-danger-viewport {
+    place-items: end stretch;
+    padding: 3rem 0 0;
   }
-  .ui-danger-footer > [data-slot='button'] {
+  .ui-danger-dialog {
     width: 100%;
+    max-height: 100%;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-bottom: 0;
+    border-radius: 1rem 1rem 0 0;
+  }
+  .ui-danger-dialog:is([data-starting-style], [data-ending-style]) {
+    translate: 0 100%;
+    scale: 1;
+    opacity: 1;
+  }
+  .ui-danger-header {
+    padding: 1rem 1rem 1rem;
+  }
+  .ui-danger-body {
+    padding-inline: 1rem;
+  }
+  .ui-danger-footer {
+    padding-inline: 1rem;
+    border-radius: 0;
   }
 }
 

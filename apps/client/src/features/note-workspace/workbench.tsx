@@ -1,6 +1,7 @@
 import type { NoteId, PageId, ProjectId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { Button, WorkspaceDeskSurface as Desk } from '@study/ui';
+import { BackIcon } from '@study/icons';
+import { Notebook, WorkspaceDeskSurface as Desk } from '@study/ui';
 import { useRef, useState } from 'react';
 
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
@@ -63,9 +64,6 @@ function HistoryBoard({
 
   return (
     <>
-      <Button size="sm" variant="ghost-muted" onClick={onBack}>
-        {t('NoteBackToEditor')}
-      </Button>
       <BoardFeedback listError={pages.error} reload={() => void pages.refetch()} />
       <History
         id={id}
@@ -77,6 +75,12 @@ function HistoryBoard({
         }
         activePage={model.visible ? model.active : undefined}
         onOpen={(message) => model.open({ kind: 'message', message })}
+        lead={
+          <Notebook.HistoryBack size="xs" variant="ghost-muted" onClick={onBack}>
+            <BackIcon size={14} aria-hidden="true" />
+            {t('NoteBackToEditor')}
+          </Notebook.HistoryBack>
+        }
       />
       <CursorWindowActions
         hasPrevious={pages.pagination.hasPrevious}

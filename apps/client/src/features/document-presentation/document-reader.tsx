@@ -184,6 +184,17 @@ export function DocumentReader({ document }: { document: typeof documentSchema.T
   );
 }
 
+/** Copy for each kind of content an extraction reports leaving out. */
+export const omissionLabels = {
+  formatting: 'ReaderOmitFormatting',
+  nested_table: 'ReaderOmitNestedTable',
+  embedded_media: 'ReaderOmitMedia',
+  layout: 'ReaderOmitLayout',
+  provider_structure: 'ReaderOmitProvider',
+  structure: 'ReaderOmitStructure',
+  unsupported_markup: 'ReaderOmitMarkup'
+} as const satisfies Record<(typeof documentSchema.Type)['meta']['omissions'][number], string>;
+
 export function DocumentOmissions({ document }: { document: typeof documentSchema.Type }) {
   const { t } = useI18n();
 
@@ -194,21 +205,7 @@ export function DocumentOmissions({ document }: { document: typeof documentSchem
           {t('ReaderOmissions')}
           <ul>
             {document.meta.omissions.map((omission) => (
-              <li key={omission}>
-                {t(
-                  (
-                    {
-                      formatting: 'ReaderOmitFormatting',
-                      nested_table: 'ReaderOmitNestedTable',
-                      embedded_media: 'ReaderOmitMedia',
-                      layout: 'ReaderOmitLayout',
-                      provider_structure: 'ReaderOmitProvider',
-                      structure: 'ReaderOmitStructure',
-                      unsupported_markup: 'ReaderOmitMarkup'
-                    } as const
-                  )[omission]
-                )}
-              </li>
+              <li key={omission}>{t(omissionLabels[omission])}</li>
             ))}
           </ul>
         </MaterialLibrary.NoticeAside>

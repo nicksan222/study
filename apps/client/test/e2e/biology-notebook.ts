@@ -17,10 +17,12 @@ const respiration = [
     '| Electron transport chain | Inner membrane | 26 to 28 |'
 ].join('\n\n');
 
+const hour = 3600;
+
 const neighbours = [
-  ['Membrane transport', 'Passive vs active transport'],
-  ['Enzyme kinetics', 'Km is the substrate level at half of Vmax.'],
-  ['Lecture 7: Krebs cycle', 'Acetyl-CoA enters the cycle in the mitochondrial matrix.']
+  ['Membrane transport', 'Passive vs active transport', 72 * hour],
+  ['Enzyme kinetics', 'Km is the substrate level at half of Vmax', 24 * hour],
+  ['Lecture 7: Krebs cycle', 'Acetyl-CoA enters the cycle in the matrix', 2 * hour]
 ] as const;
 
 const sections = [

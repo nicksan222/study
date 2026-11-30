@@ -154,7 +154,12 @@ test.browser.stable(
     const download = setup.getByRole('button', { name: copy.VoiceDownload });
 
     await expectScreenshot('DialogDictationDownload', {
-      target: 'viewport',
+      target: setup,
+      ready: () => expect(download).toBeEnabled()
+    });
+    await expectScreenshot('DialogDictationDownload', {
+      target: setup,
+      theme: 'light',
       ready: () => expect(download).toBeEnabled()
     });
     await expectScreenshot('DialogDictationDownloadPhone', {

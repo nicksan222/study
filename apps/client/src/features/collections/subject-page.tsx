@@ -48,7 +48,7 @@ import {
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceLocation } from '#client/lib/navigation/source-location.ts';
 import { sourceIcons } from '#client/lib/source-icons.ts';
-import { InTopbarActions } from '#client/lib/topbar-actions.tsx';
+import { InTopbarActions } from '#client/lib/topbar.tsx';
 
 import { usePageBrowse } from '../pages';
 import { SubjectIconDialog, SubjectIdentity } from '../subjects';
@@ -160,7 +160,7 @@ function SubjectActions(props: SubjectActionProps) {
       </InTopbarActions>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup closeLabel={t('Close')}>
-          <DialogHeading title={t('SubjectDetails')} density="compact" />
+          <DialogHeading title={t('SubjectDetails')} density="details" />
           <DialogBody>
             <SubjectWorkspace.DetailsCard>
               <SubjectActionItems

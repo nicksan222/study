@@ -1,5 +1,5 @@
 import type { NoteId } from '@study/contracts';
-import { MessageScrollerLayout, WorkspaceDeskSurface as Desk } from '@study/ui';
+import { MessageScrollerLayout, WorkspaceDeskSurface as Desk, WorkspaceSurface } from '@study/ui';
 
 import { AssistantThread, AssistantComposer } from './chat';
 import { useAssistant } from './use-assistant';
@@ -15,7 +15,11 @@ export function NoteAssistantPanel({ noteId }: { noteId: NoteId }) {
       <MessageScrollerLayout>
         <AssistantThread model={note} scoped />
       </MessageScrollerLayout>
-      <AssistantComposer model={{ ...note, ...composer }} />
+      <Desk.FloatingComposer>
+        <WorkspaceSurface.Dock>
+          <AssistantComposer model={{ ...note, ...composer }} />
+        </WorkspaceSurface.Dock>
+      </Desk.FloatingComposer>
     </Desk.Notebook>
   );
 }
