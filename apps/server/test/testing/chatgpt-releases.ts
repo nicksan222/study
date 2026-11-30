@@ -9,7 +9,8 @@ import { textResponseEvents } from './responses.ts';
 
 interface Release {
   readonly model: string;
-  readonly text: string | (() => Promise<string>);
+  /** The reply, or a reply chosen from the request's serialized Responses API body. */
+  readonly text: string | ((request: string) => string | Promise<string>);
 }
 
 const readModel = Schema.decodeUnknownSync(Schema.Struct({ model: Schema.String }));
@@ -37,13 +38,14 @@ export function createChatGptReleasePeer(releases: readonly Release[]) {
       if (request.url !== 'https://api.openai.com/v1/responses' || request.method !== 'POST')
         throw new Error(`Unexpected provider request: ${request.method} ${request.url}`);
 
-      const { model } = readModel(await request.json());
+      const body = await request.text();
+      const { model } = readModel(JSON.parse(body));
 
       const response = releases.find((release) => release.model === model);
 
       if (!response) throw new Error(`Unexpected model ${model}`);
 
-      const text = typeof response.text === 'function' ? await response.text() : response.text;
+      const text = typeof response.text === 'function' ? await response.text(body) : response.text;
 
       return new Response(
         textResponseEvents(text)

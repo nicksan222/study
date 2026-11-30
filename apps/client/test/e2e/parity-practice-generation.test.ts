@@ -149,17 +149,25 @@ test.browser.stable(
     });
 
     await generation.called;
-    await page.goto(`/practice?project=${fixture.project.id}`);
+    await page.goto(`/practice/generations/${request.id}?project=${fixture.project.id}`);
+    const main = page.getByRole('main');
+    const steps = main.getByLabel(copy.AgentActivitySteps);
     const status = page.getByRole('status', { name: copy.AgentRunFlashcards });
 
     await expectScreenshot('PracticeGenerating', {
       target: 'viewport',
-      ready: () => expect(status).toBeVisible()
+      ready: async () => {
+        await expect(status).toBeVisible();
+        await expect(steps).toBeVisible();
+      }
     });
     await expectScreenshot('PracticeGenerating', {
       target: 'viewport',
       theme: 'light',
-      ready: () => expect(status).toBeVisible()
+      ready: async () => {
+        await expect(status).toBeVisible();
+        await expect(steps).toBeVisible();
+      }
     });
     await status.click({ button: 'right' });
     await page.getByRole('menuitem', { name: copy.AgentActivityDetails }).click();
@@ -180,11 +188,11 @@ test.browser.stable(
     await expect(details).toBeHidden();
     await expectScreenshot('PracticeGeneratingTablet', {
       target: 'viewport',
-      ready: () => expect(page.getByRole('main')).toBeVisible()
+      ready: () => expect(steps).toBeVisible()
     });
     await expectScreenshot('PracticeGeneratingPhone', {
       target: 'viewport',
-      ready: () => expect(page.getByRole('main')).toBeVisible()
+      ready: () => expect(steps).toBeVisible()
     });
     generation.release();
     await expect
@@ -195,36 +203,54 @@ test.browser.stable(
 
 test.browser.stable(
   'Parity practice generation failed',
-  async ({ page, study, expect, expectScreenshot }) => {
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
     const fixture = await study.seed();
 
-    study.failGeneration(study.agents.flashcards, {
+    const failure = study.failGeneration(study.agents.flashcards, {
       input,
-      error: new StudyError('invalid_input', 'The model stopped answering while writing the cards')
+      error: new StudyError('invalid_input', 'The model stopped answering while writing the cards'),
+      hold: true
     });
-    const request = await study.request({
-      title,
-      projectId: fixture.project.id,
-      kind: 'flashcards',
-      inputs: [fixture.input]
+    // The draft runs for twelve seconds before the model stops answering, as on the board.
+    const request = await rpc.ago(12, async () => {
+      const started = await study.request({
+        title,
+        projectId: fixture.project.id,
+        kind: 'flashcards',
+        inputs: [fixture.input]
+      });
+
+      await failure.called;
+
+      return started;
     });
 
+    failure.release();
     await expect
       .poll(async () => (await study.snapshot(request.id)).errorKind)
       .toBe('invalid_input');
-    await page.goto(`/practice?project=${fixture.project.id}`);
+    await page.goto(`/practice/generations/${request.id}?project=${fixture.project.id}`);
+    const failed = page
+      .getByRole('main')
+      .getByRole('heading', { name: copy.PracticeGenerationFailedFlashcards });
     const status = page.getByRole('status', { name: copy.PracticeGenerationFailedStatus });
 
     await expectScreenshot('PracticeFailed', {
       target: 'viewport',
-      ready: () => expect(status).toBeVisible()
+      ready: async () => {
+        await expect(status).toBeVisible();
+        await expect(failed).toBeVisible();
+      }
     });
     await expectScreenshot('PracticeFailed', {
       target: 'viewport',
       theme: 'light',
-      ready: () => expect(status).toBeVisible()
+      ready: async () => {
+        await expect(status).toBeVisible();
+        await expect(failed).toBeVisible();
+      }
     });
-    await page.getByText(title, { exact: true }).click({ button: 'right' });
+    await status.click({ button: 'right' });
     await page.getByRole('menuitem', { name: copy.AgentActivityDetails }).click();
     const details = page.getByRole('dialog', { name: copy.AgentActivityDetails });
 
@@ -243,11 +269,11 @@ test.browser.stable(
     await expect(details).toBeHidden();
     await expectScreenshot('PracticeFailedTablet', {
       target: 'viewport',
-      ready: () => expect(page.getByRole('main')).toBeVisible()
+      ready: () => expect(failed).toBeVisible()
     });
     await expectScreenshot('PracticeFailedPhone', {
       target: 'viewport',
-      ready: () => expect(page.getByRole('main')).toBeVisible()
+      ready: () => expect(failed).toBeVisible()
     });
   }
 );

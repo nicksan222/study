@@ -143,7 +143,9 @@ async function startExam(
   await study.settings({ language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH });
   await page.setViewportSize(viewport);
   await page.goto(`/practice?project=${fixture.project.id}`);
-  const generate = page.getByRole('button', { name: copy.PracticeGenerate, exact: true });
+  const generate = page
+    .getByRole('main')
+    .getByRole('button', { name: copy.PracticeGenerate, exact: true });
 
   await generate.click();
   const setup = page.getByRole('dialog', { name: copy.PracticeGenerate });

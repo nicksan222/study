@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { NewSubjectContext, useNewSubjectState } from '#client/features/collections/index.ts';
 import { WrittenExamProvider } from '#client/features/practice/index.ts';
+import { useNoMaterials } from '#client/features/source-library/index.ts';
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { TopbarScope, useTopbar } from '#client/lib/topbar.tsx';
@@ -232,12 +233,12 @@ function usePageLayout(notes: boolean, workspace: boolean, noSubjects: boolean) 
   return notes || editingPage || workspace || noSubjects ? 'bleed' : 'padded';
 }
 
-function libraryRoute(path: string, project: boolean, noSubjects: boolean) {
-  if (path === '/uploads') return project;
+function libraryRoute(path: string, project: boolean, noSubjects: boolean, noMaterials: boolean) {
+  if (path === '/uploads') return project && !noMaterials;
 
   if (path === '/projects') return !project && !noSubjects;
 
-  return ['/practice', '/flashcards'].includes(path);
+  return path === '/flashcards';
 }
 
 /** Names the subject overview in the top bar and detects the workspace before its first subject. */
@@ -266,7 +267,8 @@ function useNavigation(
   const phone = useNarrowLayout();
   const search = useSearch({ from: '__root__' });
   const path = pathname.replace(/\/$/, '');
-  const library = libraryRoute(path, Boolean(search.project), noSubjects);
+  const noMaterials = useNoMaterials(path === '/uploads');
+  const library = libraryRoute(path, Boolean(search.project), noSubjects, noMaterials);
   const desktop = useShellNavigation(notebook && !phone, practice && !phone);
   const drawer = usePhoneNavigation(`${path}:${search.project ?? ''}`, library);
 

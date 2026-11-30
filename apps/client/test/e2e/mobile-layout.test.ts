@@ -212,6 +212,9 @@ test.browser.stable(
     });
     await drawer.getByRole('link', { name: copy.Practice, exact: false }).tap();
     await expect(page).toHaveURL(/\/practice/);
+    // Practice opens on its landing; the saved study notes stay in the drawer.
+    await expect(drawer).toBeHidden();
+    await reveal.tap();
     const studyNotes = drawer.getByRole('link', { name: savedPage.title, exact: false });
 
     await expect(studyNotes).toBeVisible();
@@ -261,6 +264,7 @@ test.browser.stable(
 
     await page.setViewportSize(phone);
     await page.goto(`/practice${subject}`);
+    await reveal.tap();
     await drawer.getByRole('link', { name: quiz.title }).tap();
     await expect(drawer).toBeHidden();
     await expect(main.getByRole('button', { name: copy.PracticeStartQuiz })).toBeInViewport();

@@ -582,7 +582,10 @@ test.browser.describe('Practice dictation', () => {
       await submit.click();
       await grading.called;
       await page.goto(`/practice?project=${fixture.project.id}`);
-      await page.getByRole('button', { name: copy.PracticeGenerate, exact: true }).click();
+      await page
+        .getByRole('main')
+        .getByRole('button', { name: copy.PracticeGenerate, exact: true })
+        .click();
       const generation = page.getByRole('dialog', { name: copy.PracticeGenerate });
 
       await generation.getByRole('radio', { name: copy.Flashcards, exact: true }).click();

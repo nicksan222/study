@@ -44,7 +44,7 @@ export function AgentActivityDetails({
         <DialogHeading density="compact" title={t('AgentActivityDetails')} description={title} />
         <DialogBody>
           {children}
-          <ActivityHistory {...input} />
+          <AgentActivityHistory {...input} />
         </DialogBody>
         {footer && <DialogFooter>{footer}</DialogFooter>}
       </DialogPopup>
@@ -52,7 +52,8 @@ export function AgentActivityDetails({
   );
 }
 
-function ActivityHistory({
+/** The steps of one owner's work, settled to the owner's status. */
+export function AgentActivityHistory({
   status,
   ...input
 }: typeof agentProgressInputSchema.Type & { status: Status }) {
