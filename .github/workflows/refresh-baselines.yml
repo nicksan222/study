@@ -90,9 +90,11 @@ jobs:
           out="$PWD/target/refresh-baselines"
           summary="$out/summary.md"
 
-          PLAYWRIGHT_JSON_OUTPUT_FILE="$out/report.json" \
-            bun run web:e2e:compare "--shard=$shard/3" --reporter=list,json
+          # A blob report keeps the JSON reporter's environment away from the harness preflight,
+          # which parses its own `--list --reporter=json` stdout.
+          bun run web:e2e:compare "--shard=$shard/3" --reporter=list,blob
           echo "Comparison exited with $?"
+          (cd apps/client && bun --bun playwright merge-reports --reporter=json blob-report) > "$out/report.json"
 
           bun "$out/failures.ts" "$out/report.json" "$out/workflows.txt" "$out/compare.md"
           {
