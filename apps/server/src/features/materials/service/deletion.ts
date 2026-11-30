@@ -17,7 +17,7 @@ import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import type { MaterialVersionId, MaterialId } from '@study/contracts';
 import type { requestMaterialDeletionSchema, materialDeletionSchema } from '@study/contracts';
-import { transaction, publicationTransaction } from '@study/server';
+import { atomic, transaction, publicationTransaction } from '@study/server';
 import type { Transaction } from '@study/server';
 import { CryptoHasher } from 'bun';
 import { Context, Layer, Option } from 'effect';
@@ -100,8 +100,9 @@ export function materialDeletionOperations() {
       DeletionParticipants.use((participants) =>
         transaction((tx) => preview(tx, materialId, participants))
       ),
-    deletion: ({ materialId }: { materialId: MaterialId }) =>
-      transaction((tx) => tx.store(MaterialDeletionStore).materialDeletion(materialId)),
+    deletion: atomic((tx, { materialId }: { materialId: MaterialId }) =>
+      tx.store(MaterialDeletionStore).materialDeletion(materialId)
+    ),
     requestDeletion: (input: typeof requestMaterialDeletionSchema.Type) =>
       DeletionParticipants.use((participants) =>
         transaction((tx) => {
@@ -150,28 +151,27 @@ export function materialDeletionOperations() {
           return status;
         })
       ),
-    retryDeletion: ({ materialId }: { materialId: MaterialId }) =>
-      transaction((tx) => {
-        const previous = tx.store(MaterialDeletionStore).materialDeletion(materialId);
+    retryDeletion: atomic((tx, { materialId }: { materialId: MaterialId }) => {
+      const previous = tx.store(MaterialDeletionStore).materialDeletion(materialId);
 
-        const runs = Workflows.correlatedExecutions(
-          tx,
-          previous.operationId,
-          `${previous.operationId}/${previous.attempt}`
-        );
+      const runs = Workflows.correlatedExecutions(
+        tx,
+        previous.operationId,
+        `${previous.operationId}/${previous.attempt}`
+      );
 
-        const pendingTerminal =
-          runs.length > 0 &&
-          runs.every((r) => r.status === 'completed' || r.status === 'cancelled');
+      const pendingTerminal =
+        runs.length > 0 && runs.every((r) => r.status === 'completed' || r.status === 'cancelled');
 
-        const status = tx.store(MaterialDeletionStore).retry({ materialId, pendingTerminal });
+      const status = tx.store(MaterialDeletionStore).retry({ materialId, pendingTerminal });
 
-        if (status.attempt !== previous.attempt) emit(tx, status);
+      if (status.attempt !== previous.attempt) emit(tx, status);
 
-        return status;
-      }),
-    materialDeletionExecutions: (id: MaterialId) =>
-      transaction((tx) => Workflows.retireCorrelations(tx, correlations(tx, id), eventTypes)),
+      return status;
+    }),
+    materialDeletionExecutions: atomic((tx, id: MaterialId) =>
+      Workflows.retireCorrelations(tx, correlations(tx, id), eventTypes)
+    ),
     finishMaterialDeletion: (input: { materialId: MaterialId; attempt: number }) =>
       DeletionParticipants.use((participants) =>
         publicationTransaction((tx) => {
@@ -193,10 +193,9 @@ export function materialDeletionOperations() {
           return tx.store(MaterialDeletionStore).settle({ ...input, errorKind: null });
         })
       ),
-    failMaterialDeletion: (input: {
-      materialId: MaterialId;
-      attempt: number;
-      errorKind: ErrorKind;
-    }) => transaction((tx) => tx.store(MaterialDeletionStore).settle(input))
+    failMaterialDeletion: atomic(
+      (tx, input: { materialId: MaterialId; attempt: number; errorKind: ErrorKind }) =>
+        tx.store(MaterialDeletionStore).settle(input)
+    )
   };
 }

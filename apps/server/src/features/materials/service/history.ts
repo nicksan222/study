@@ -14,7 +14,7 @@
 import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import type * as h from '@study/contracts';
-import { transaction, publicationTransaction } from '@study/server';
+import { atomic, transaction, publicationTransaction } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -80,8 +80,9 @@ export function materialHistoryOperations() {
       DeletionParticipants.use((participants) =>
         transaction((tx) => preview(tx, input, participants))
       ),
-    historyPrune: (input: typeof h.historyOperationKeySchema.Type) =>
-      transaction((tx) => tx.store(MaterialHistoryStore).materialHistory(input)),
+    historyPrune: atomic((tx, input: typeof h.historyOperationKeySchema.Type) =>
+      tx.store(MaterialHistoryStore).materialHistory(input)
+    ),
     requestHistoryPrune: (input: typeof h.requestHistoryPruneSchema.Type) =>
       DeletionParticipants.use((participants) =>
         transaction((tx) => {
@@ -134,29 +135,28 @@ export function materialHistoryOperations() {
           return state;
         })
       ),
-    retryHistoryPrune: (input: typeof h.historyOperationKeySchema.Type) =>
-      transaction((tx) => {
-        const old = tx.store(MaterialHistoryStore).materialHistory(input);
+    retryHistoryPrune: atomic((tx, input: typeof h.historyOperationKeySchema.Type) => {
+      const old = tx.store(MaterialHistoryStore).materialHistory(input);
 
-        const runs = Workflows.correlatedExecutions(
-          tx,
-          old.operationId,
-          `${old.operationId}/${old.attempt}`
-        );
+      const runs = Workflows.correlatedExecutions(
+        tx,
+        old.operationId,
+        `${old.operationId}/${old.attempt}`
+      );
 
-        const state = tx.store(MaterialHistoryStore).retry({
-          ...input,
-          pendingTerminal:
-            runs.length > 0 &&
-            runs.every((r) => r.status === 'completed' || r.status === 'cancelled')
-        });
+      const state = tx.store(MaterialHistoryStore).retry({
+        ...input,
+        pendingTerminal:
+          runs.length > 0 && runs.every((r) => r.status === 'completed' || r.status === 'cancelled')
+      });
 
-        if (state.attempt !== old.attempt) emit(tx, state);
+      if (state.attempt !== old.attempt) emit(tx, state);
 
-        return state;
-      }),
-    materialHistoryExecutions: (operationId: string) =>
-      transaction((tx) => Workflows.retireCorrelations(tx, requests(tx, operationId), eventTypes)),
+      return state;
+    }),
+    materialHistoryExecutions: atomic((tx, operationId: string) =>
+      Workflows.retireCorrelations(tx, requests(tx, operationId), eventTypes)
+    ),
     finishMaterialHistory: (input: { operationId: string; attempt: number }) =>
       DeletionParticipants.use((participants) =>
         publicationTransaction((tx) => {
@@ -178,7 +178,9 @@ export function materialHistoryOperations() {
           return tx.store(MaterialHistoryStore).settle({ ...input, errorKind: null });
         })
       ),
-    failMaterialHistory: (input: { operationId: string; attempt: number; errorKind: ErrorKind }) =>
-      transaction((tx) => tx.store(MaterialHistoryStore).settle(input))
+    failMaterialHistory: atomic(
+      (tx, input: { operationId: string; attempt: number; errorKind: ErrorKind }) =>
+        tx.store(MaterialHistoryStore).settle(input)
+    )
   };
 }

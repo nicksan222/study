@@ -8,7 +8,7 @@ import type {
   materialGenerationHistoryReferencesSchema,
   materialGenerationPublicationSchema
 } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
+import { atomic, publicationTransaction, transaction } from '@study/server';
 import { Effect } from 'effect';
 
 import {
@@ -23,11 +23,14 @@ import { assertGenerationActive, emitGenerationPublication } from './generation.
 
 export function materialGenerationOperations() {
   return {
-    materialGenerationHistory: (value: {
-      requestId: string;
-      snapshot?: typeof materialGenerationHistoryReferencesSchema.Type;
-    }) =>
-      transaction((tx) => {
+    materialGenerationHistory: atomic(
+      (
+        tx,
+        value: {
+          requestId: string;
+          snapshot?: typeof materialGenerationHistoryReferencesSchema.Type;
+        }
+      ) => {
         assertGenerationActive(tx, value.requestId);
         const store = tx.store(MaterialGenerationStore);
         const request = store.materialGeneration(value);
@@ -35,27 +38,29 @@ export function materialGenerationOperations() {
         assertContentInputs(tx, request.inputs, request.projectId, true);
 
         return store.generationHistory({ request, snapshot: value.snapshot });
-      }),
-    openGenerationScope: (value: { scopeId: string; projectId: ProjectId }) =>
-      transaction((tx) => tx.store(MaterialGenerationStore).openScope(value)),
-    closeGenerationScope: (value: { scopeId: string; projectId: ProjectId }) =>
-      transaction((tx) => tx.store(MaterialGenerationStore).closeScope(value)),
-    activeMaterialGenerations: (value: { projectId?: ProjectId }) =>
-      transaction((tx) =>
-        tx
-          .store(MaterialActiveGenerationsStore)
-          .activeGenerations(value)
-          .filter(
-            (request) =>
-              !Workflows.correlatedExecutions(tx, request.id).some(
-                (run) =>
-                  run.workflow === 'material-generation/v1' &&
-                  (run.status === 'cancelled' || run.status === 'cancelling')
-              )
-          )
-      ),
-    materialGeneration: (value: { requestId: string; eventId?: string; verifyOnly?: boolean }) =>
-      transaction((tx) => {
+      }
+    ),
+    openGenerationScope: atomic((tx, value: { scopeId: string; projectId: ProjectId }) =>
+      tx.store(MaterialGenerationStore).openScope(value)
+    ),
+    closeGenerationScope: atomic((tx, value: { scopeId: string; projectId: ProjectId }) =>
+      tx.store(MaterialGenerationStore).closeScope(value)
+    ),
+    activeMaterialGenerations: atomic((tx, value: { projectId?: ProjectId }) =>
+      tx
+        .store(MaterialActiveGenerationsStore)
+        .activeGenerations(value)
+        .filter(
+          (request) =>
+            !Workflows.correlatedExecutions(tx, request.id).some(
+              (run) =>
+                run.workflow === 'material-generation/v1' &&
+                (run.status === 'cancelled' || run.status === 'cancelling')
+            )
+        )
+    ),
+    materialGeneration: atomic(
+      (tx, value: { requestId: string; eventId?: string; verifyOnly?: boolean }) => {
         const request = tx.store(MaterialGenerationStore).materialGeneration(value);
 
         const cancelled =
@@ -73,7 +78,8 @@ export function materialGenerationOperations() {
         }
 
         return { ...request, cancelled };
-      }),
+      }
+    ),
     cancelMaterialGeneration: Effect.fnUntraced(function* (value: { requestId: string }) {
       const request = yield* transaction((tx) =>
         tx.store(MaterialGenerationStore).cancelGeneration(value)
@@ -109,30 +115,29 @@ export function materialGenerationOperations() {
 
         return result.versionId;
       }),
-    retryMaterialGenerationOnce: (value: { requestId: string; retryId: string }) =>
-      transaction((tx) => {
-        const { request, created } = tx.store(MaterialGenerationStore).prepareRetry(value);
+    retryMaterialGenerationOnce: atomic((tx, value: { requestId: string; retryId: string }) => {
+      const { request, created } = tx.store(MaterialGenerationStore).prepareRetry(value);
 
-        if (request.resultVersionId === null) {
-          assertGenerationActive(tx, request.id);
-          assertContentInputs(tx, request.inputs, request.projectId, true);
-        }
+      if (request.resultVersionId === null) {
+        assertGenerationActive(tx, request.id);
+        assertContentInputs(tx, request.inputs, request.projectId, true);
+      }
 
-        if (created)
-          tx.emit({
-            type: 'MaterialGenerationRequested',
-            eventId: value.retryId,
-            causationId: null,
-            correlationId: request.id,
-            inputVersion: 1,
-            depth: 0,
-            requestId: request.id,
-            projectId: request.projectId,
-            kind: request.kind
-          });
+      if (created)
+        tx.emit({
+          type: 'MaterialGenerationRequested',
+          eventId: value.retryId,
+          causationId: null,
+          correlationId: request.id,
+          inputVersion: 1,
+          depth: 0,
+          requestId: request.id,
+          projectId: request.projectId,
+          kind: request.kind
+        });
 
-        return request;
-      }),
+      return request;
+    }),
     notifyMaterialGenerationFailed: (value: {
       requestId: string;
       generationEventId: string;
@@ -158,8 +163,8 @@ export function materialGenerationOperations() {
             errorKind: value.errorKind
           });
       }),
-    requestMaterialGeneration: (value: typeof input.requestMaterialGenerationInputSchema.Type) =>
-      transaction((tx) => {
+    requestMaterialGeneration: atomic(
+      (tx, value: typeof input.requestMaterialGenerationInputSchema.Type) => {
         const requestId = crypto.randomUUID();
 
         assertContentInputs(tx, value.inputs, value.projectId, true);
@@ -179,13 +184,17 @@ export function materialGenerationOperations() {
         });
 
         return result;
-      }),
-    requestMaterialGenerationAttemptOnce: (value: {
-      requestId: string;
-      generationEventId: string;
-      request: typeof materialGenerationInputSchema.Type;
-    }) =>
-      transaction((tx) => {
+      }
+    ),
+    requestMaterialGenerationAttemptOnce: atomic(
+      (
+        tx,
+        value: {
+          requestId: string;
+          generationEventId: string;
+          request: typeof materialGenerationInputSchema.Type;
+        }
+      ) => {
         assertContentInputs(tx, value.request.inputs, value.request.projectId, true);
         const initial = tx.store(MaterialGenerationStore).requestOnce(value);
 
@@ -210,12 +219,10 @@ export function materialGenerationOperations() {
           });
 
         return prepared.request;
-      }),
-    requestMaterialGenerationOnce: (value: {
-      requestId: string;
-      request: typeof materialGenerationInputSchema.Type;
-    }) =>
-      transaction((tx) => {
+      }
+    ),
+    requestMaterialGenerationOnce: atomic(
+      (tx, value: { requestId: string; request: typeof materialGenerationInputSchema.Type }) => {
         assertContentInputs(tx, value.request.inputs, value.request.projectId, true);
         const { request, created } = tx.store(MaterialGenerationStore).requestOnce(value);
 
@@ -233,6 +240,7 @@ export function materialGenerationOperations() {
           });
 
         return request;
-      })
+      }
+    )
   };
 }

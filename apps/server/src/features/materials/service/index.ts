@@ -2,8 +2,9 @@
 
 import type * as input from '@study/contracts';
 import type { ContentInput } from '@study/contracts';
-import { defineService, transaction } from '@study/server';
+import { atomic, defineService } from '@study/server';
 import type { Transaction } from '@study/server';
+import { Effect } from 'effect';
 
 import { MaterialBackupStore } from '#server/features/materials/store/backup';
 import { MaterialGenerationStore, MaterialsStore } from '#server/features/materials/store/index';
@@ -17,19 +18,19 @@ import { materialHistoryOperations } from './history.ts';
 import { materialLibraryOperations } from './library.ts';
 import { writtenExamOperations } from './written-exam.ts';
 
-function* makeMaterials() {
+function makeMaterials() {
   return {
     ...materialDeletionOperations(),
     ...materialHistoryOperations(),
-    contentInput: (input: ContentInput) => transaction((tx) => readContentInput(tx, input)),
+    contentInput: atomic((tx, input: ContentInput) => readContentInput(tx, input)),
     ...materialGenerationOperations(),
     ...writtenExamOperations(),
     ...materialExportOperations(),
-    ...(yield* materialLibraryOperations())
+    ...materialLibraryOperations()
   };
 }
 
-export const Materials = defineService('study/Materials', makeMaterials, {
+export const Materials = defineService('study/Materials', Effect.sync(makeMaterials), {
   attachInTransaction: (tx: Transaction, value: typeof input.attachInputSchema.Type) =>
     tx.store(MaterialsStore).attach(value),
   validateContentInputsInTransaction: assertContentInputs,
