@@ -80,6 +80,80 @@ for (const hinted of [true, false]) {
 }
 
 test.server.stable(
+  'a first reader does not reread writes committed while the registry was idle',
+  async ({ databases, expect }) => {
+    const fixture = await databases();
+    const reader = new ServerContext(await fixture.open());
+    const insert = (scope: 'settings' | 'projects', key: string) =>
+      reader.transaction([scope], (tx) =>
+        tx.db.orm.run(sql`INSERT INTO preferences VALUES (${scope}, ${key}, '1')`)
+      );
+
+    try {
+      const result = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const live = yield* LiveQueries;
+            const snapshots = (
+              scope: 'settings' | 'projects',
+              until: bigint,
+              first: Deferred.Deferred<void>
+            ) =>
+              live
+                .watch(
+                  [scope],
+                  Effect.sync(
+                    () =>
+                      reader.db.orm.get<{ n: bigint }>(
+                        sql`SELECT count(*) AS n FROM preferences WHERE scope = ${scope}`
+                      )?.n
+                  )
+                )
+                .pipe(
+                  Stream.filter((frame) => frame._tag === 'Snapshot'),
+                  Stream.map((frame) => Result.getOrThrow(frame.result)),
+                  Stream.tap(() => Deferred.succeed(first, undefined)),
+                  Stream.takeUntil((count) => count === until),
+                  Stream.runCollect,
+                  Effect.forkChild
+                );
+
+            const settingsRead = yield* Deferred.make<void>();
+            const projectsRead = yield* Deferred.make<void>();
+
+            insert('settings', 'idle');
+            const settings = yield* snapshots('settings', 2n, settingsRead);
+            const projects = yield* snapshots('projects', 1n, projectsRead);
+
+            yield* Deferred.await(settingsRead);
+            yield* Deferred.await(projectsRead);
+
+            // The unrelated commit's reread completes the reconciliation it shares with settings.
+            insert('projects', 'unrelated');
+            yield* Fiber.join(projects);
+            insert('settings', 'live');
+
+            return yield* Fiber.join(settings);
+          })
+        ).pipe(
+          Effect.provide(
+            liveQueriesLayer({ reconciliationMs: 60_000 }).pipe(
+              Layer.provide(Layer.succeed(Database, { store: reader }))
+            )
+          ),
+          Effect.timeout('3 seconds')
+        )
+      );
+
+      expect(result).toEqual([1n, 2n]);
+    } finally {
+      reader.close();
+      await fixture.cleanup();
+    }
+  }
+);
+
+test.server.stable(
   'a write racing a composed snapshot cannot publish mixed committed state',
   async ({ databases, expect }) => {
     const fixture = await databases();
