@@ -771,7 +771,8 @@
   max-width: 64ch;
 }
 /* Separate cards in one section stack with the section's rhythm. */
-.settings-group + .settings-group {
+.settings-group + .settings-group,
+.settings-feedback + .settings-group {
   margin-top: 1rem;
 }
 .settings-group + .settings-intro {
