@@ -97,6 +97,26 @@ test.server.stable(
       );
 
       expect(hits.map((hit) => hit.target)).toStrictEqual([{ type: 'note', noteId: 1n }]);
+
+      context.db.orm.run(
+        sql`INSERT INTO notes (id,title,title_source,mode,created_at,updated_at) VALUES (2,'Krebs cycle','user','notebook',2,2)`
+      );
+      context.db.orm.run(
+        sql`INSERT INTO messages (id,note_id,role,created_at) VALUES (3,2,'user',3)`
+      );
+      context.db.orm.run(
+        sql`INSERT INTO message_versions (id,message_id,number,origin,status,text,created_at) VALUES (3,3,1,'typed','complete','Acetyl coenzyme A is made from pyruvate after a long series of steps in the matrix.',3)`
+      );
+      context.db.orm.run(sql`UPDATE messages SET active_version_id=3 WHERE id=3`);
+
+      const limited = await Effect.runPromise(
+        store.searches({ query: 'pyruvate', limit: 2, kinds: ['note', 'message'] })
+      );
+
+      expect(limited.map((hit) => hit.target)).toStrictEqual([
+        { type: 'note', noteId: 1n },
+        { type: 'note', noteId: 2n }
+      ]);
     } finally {
       context.close();
       await location.cleanup();

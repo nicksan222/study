@@ -34,7 +34,7 @@ type SearchTarget =
   | { type: 'project'; id: ProjectId }
   | { type: 'note'; id: NoteId }
   | { type: 'source'; id: SourceId }
-  | { type: 'message'; id: MessageId }
+  | { type: 'message'; id: MessageId; noteId: NoteId }
   | {
       type: 'passage';
       id: ChunkId;
@@ -89,7 +89,10 @@ export function makeSearch({ db }: StoreResources) {
     searchNames(query, kinds, project, limit, hits);
     searchPages(tokens, kinds, project, limit, hits);
 
-    return hits.sort((a, b) => a.rank - b.rank).slice(0, limit);
+    return hits
+      .sort((a, b) => a.rank - b.rank)
+      .filter(firstPerNote())
+      .slice(0, limit);
   }
 
   function searchPassages(
@@ -129,14 +132,15 @@ export function makeSearch({ db }: StoreResources) {
   ) {
     if (kinds.includes('message')) {
       const rows = db.orm.all(
-        sql`SELECT m.id,m.note_id,NULL AS project_id,v.text,bm25(message_fts) AS rank FROM message_fts JOIN message_versions v ON v.id=message_fts.rowid JOIN messages m ON m.active_version_id=v.id JOIN notes s ON s.id=m.note_id WHERE message_fts MATCH ${expression} AND s.mode = ${NoteMode.Notebook} AND (${project} IS NULL OR EXISTS(SELECT 1 FROM project_notes ps WHERE ps.note_id=s.id AND ps.project_id=${project})) ORDER BY rank LIMIT ${limit}`
+        sql`SELECT id,note_id,project_id,text,rank FROM (SELECT *,row_number() OVER (PARTITION BY note_id ORDER BY rank,id) AS place FROM (SELECT m.id,m.note_id,NULL AS project_id,v.text,bm25(message_fts) AS rank FROM message_fts JOIN message_versions v ON v.id=message_fts.rowid JOIN messages m ON m.active_version_id=v.id JOIN notes s ON s.id=m.note_id WHERE message_fts MATCH ${expression} AND s.mode = ${NoteMode.Notebook} AND (${project} IS NULL OR EXISTS(SELECT 1 FROM project_notes ps WHERE ps.note_id=s.id AND ps.project_id=${project})))) WHERE place=1 ORDER BY rank,id LIMIT ${limit}`
       );
 
       for (const r of rows)
         hits.push({
           target: {
             type: 'message',
-            id: r.id as MessageId
+            id: r.id as MessageId,
+            noteId: r.note_id as NoteId
           },
           projectId: r.project_id as ProjectId,
           text: r.text as string,
@@ -277,6 +281,31 @@ export function makeSearch({ db }: StoreResources) {
   }
 
   return { search };
+}
+
+/**
+ * A note's title and its sections open the same note, so only its best-ranked hit is kept.
+ * Each query already returns one row per note; this merges the queries before the limit.
+ */
+function firstPerNote() {
+  const seen = new Set<NoteId>();
+
+  return (hit: SearchHit) => {
+    const note =
+      hit.target.type === 'note'
+        ? hit.target.id
+        : hit.target.type === 'message'
+          ? hit.target.noteId
+          : undefined;
+
+    if (note === undefined) return true;
+
+    if (seen.has(note)) return false;
+
+    seen.add(note);
+
+    return true;
+  };
 }
 
 function catalogTarget(kind: unknown, id: bigint): SearchTarget | undefined {
