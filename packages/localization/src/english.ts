@@ -477,6 +477,14 @@ export const english = Object.freeze({
 
   WorkspaceSettingsFailed: 'Could not save or load these preferences. Try again.',
   SettingsSaveFailed: 'Could not save your changes. Try again.',
+  SettingUnsavedTitle: 'Your change wasn’t saved',
+  SettingUnsavedDetail:
+    '{setting} is still {value}. Check the connection to the Study server and try again.',
+  SettingUnsavedKeptDetail:
+    '{setting} kept its saved value. Check the connection to the Study server and try again.',
+  SettingUnsavedRetry: 'Try again',
+  SettingSwitchOn: 'on',
+  SettingSwitchOff: 'off',
   VoiceSettingsLoadFailed: 'Could not load voice settings. Try again.',
   Saved: 'Saved',
   WorkspaceNumberValidation: 'Enter a whole number within the allowed range.',
@@ -2392,6 +2400,8 @@ export const english = Object.freeze({
   AiActivityEmpty: 'No activity yet. Runs will appear here when Study starts work.',
   AiActivityOlder: 'Older activity',
   AiActivityRecent: 'Newer activity',
+  AiActivityStarted: 'Started {time}',
+  AiActivityStopped: 'Stopped after {duration}',
   SettingsAi: 'AI',
   Language: 'Language',
   LanguageDescription: 'Choose the language used throughout Study.',

@@ -119,7 +119,11 @@ function ImportControls({ model }: { model: Model }) {
           disabled={model.busy}
           onValueChange={model.setProviderId}
         />
-        <Settings.Row title={t('IntegrationVaultName')} description={t('IntegrationIdentityHelp')}>
+        <Settings.Row
+          title={t('IntegrationVaultName')}
+          description={t('IntegrationIdentityHelp')}
+          width="wide"
+        >
           <Input
             aria-label={t('IntegrationVaultName')}
             value={model.sourceKey}
@@ -175,23 +179,6 @@ function ImportDetail({ model, run }: { model: Model; run: Run }) {
       <Settings.Feedback role="status" aria-live="polite">
         {t('IntegrationProgress', { completed: imported, total })} · {t(statuses[run.status])}
       </Settings.Feedback>
-      {preview && (
-        <Settings.Group>
-          <Settings.SelectRow
-            title={t('IntegrationDestination')}
-            value={model.project}
-            options={[
-              { value: 'none', label: t('IntegrationNoProject') },
-              ...(model.projects.data ?? []).map((project) => ({
-                value: String(project.id),
-                label: project.name
-              }))
-            ]}
-            disabled={model.busy}
-            onValueChange={model.setProject}
-          />
-        </Settings.Group>
-      )}
       {run.status === 'cancelled' && run.attempt > 0 && (
         <Settings.Intro>{t('IntegrationCancelHelp')}</Settings.Intro>
       )}
@@ -211,6 +198,21 @@ function ImportItems({ model, run }: { model: Model; run: Run }) {
 
   return (
     <Settings.Group>
+      {preview && (
+        <Settings.SelectRow
+          title={t('IntegrationDestination')}
+          value={model.project}
+          options={[
+            { value: 'none', label: t('IntegrationNoProject') },
+            ...(model.projects.data ?? []).map((project) => ({
+              value: String(project.id),
+              label: project.name
+            }))
+          ]}
+          disabled={model.busy}
+          onValueChange={model.setProject}
+        />
+      )}
       {run.items.map((item) =>
         preview ? (
           <Settings.ToggleRow

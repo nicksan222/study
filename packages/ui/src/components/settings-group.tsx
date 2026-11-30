@@ -27,12 +27,15 @@ export function SettingsRow({
   title,
   description,
   icon,
+  width,
   children
 }: {
   title: string;
   description?: string;
   /** Decorative glyph that identifies the row's kind; it is hidden from assistive technology. */
   icon?: ReactNode;
+  /** Free-text values, such as a name, need room for their typical length. */
+  width?: 'wide';
   children: ReactNode;
 }) {
   const id = useId();
@@ -55,7 +58,11 @@ export function SettingsRow({
         <h4 id={id}>{title}</h4>
         {description && <p id={`${id}-description`}>{description}</p>}
       </div>
-      {children != null && <div className="settings-row-control">{children}</div>}
+      {children != null && (
+        <div className="settings-row-control" data-width={width}>
+          {children}
+        </div>
+      )}
     </div>
   );
 }

@@ -14,7 +14,8 @@ export function useWorkspacePreferenceControls() {
   const write = rpc.settings.saveWorkspacePreferences.useMutation();
   const autosave = useSettingsAutosave(
     () => rpc.settings.workspacePreferences.read({}),
-    write.mutateAsync
+    write.mutateAsync,
+    { inline: true }
   );
 
   return {
@@ -22,6 +23,7 @@ export function useWorkspacePreferenceControls() {
     mutation: {
       isPending: autosave.pending,
       error: autosave.error,
+      failedFields: autosave.failedFields,
       reset: autosave.retry,
       mutate: autosave.update
     }

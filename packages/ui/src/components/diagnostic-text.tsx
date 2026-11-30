@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 export function DiagnosticText({ children }: { children: ReactNode }) {
   return (
     <pre
-      className="rounded-lg border border-border bg-muted/30 p-4 font-mono text-xs leading-relaxed"
+      className="rounded-xl border border-border bg-card p-4 font-mono text-[0.78125rem] leading-[1.1875rem]"
       style={{
         whiteSpace: 'pre-wrap',
         overflowWrap: 'anywhere',

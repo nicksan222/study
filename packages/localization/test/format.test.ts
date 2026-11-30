@@ -31,6 +31,8 @@ import {
   examCountdown,
   practiceFigure,
   age,
+  elapsed,
+  duration,
   dayLabel,
   moment,
   recordingClock,
@@ -47,6 +49,12 @@ test.unit.stable('counts, dates, anchors and mentions', ({ assert: assertions, e
   assert.strictEqual(examCountdown('italian', -1), "L'esame è passato");
   assert.strictEqual(practiceFigure('italian', 'correct', 1), '1 corretta');
   assert.strictEqual(age('english', 604800), '1w');
+  assert.strictEqual(elapsed('english', 30), 'just now');
+  assert.strictEqual(elapsed('english', 4 * 60 + 59), '4 minutes ago');
+  assert.strictEqual(elapsed('english', 3600), '1 hour ago');
+  assert.strictEqual(elapsed('italian', 86400), 'ieri');
+  assert.strictEqual(duration('english', 12), '12 seconds');
+  assert.strictEqual(duration('italian', 180), '3 minuti');
   const today = { year: 2026, month: 3, day: 1 },
     yesterday = { year: 2026, month: 2, day: 28 };
 

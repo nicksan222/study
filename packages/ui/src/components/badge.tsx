@@ -14,7 +14,7 @@ const badgeVariants = cva(
         secondary: 'bg-(--ui-neutral-fill-strong) text-foreground',
         destructive: 'bg-destructive/10 text-destructive-foreground',
         outline: 'border-(--ui-field-border) text-muted-foreground',
-        info: 'border-[color-mix(in_srgb,var(--info-foreground)_45%,var(--border))] text-info-foreground'
+        info: 'border-[color-mix(in_srgb,var(--info-foreground)_45%,var(--border))] text-(--info-foreground)'
       }
     },
     defaultVariants: { variant: 'secondary' }

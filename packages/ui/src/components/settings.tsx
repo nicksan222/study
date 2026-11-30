@@ -5,6 +5,7 @@ import type { ReactNode, KeyboardEvent } from 'react';
 import { cn } from '../utils.ts';
 import { Button } from './button.tsx';
 import { Dialog, DialogPopup, DialogTitle, DialogClose } from './dialog.tsx';
+import { Loading } from './loading.tsx';
 import { SearchField } from './search-field';
 import { semanticPart } from './semantic-part';
 import { ToggleRow, SelectRow, NumberRow, RangeRow, TextareaRow } from './settings-controls';
@@ -215,21 +216,26 @@ function Item({
   label,
   description,
   icon,
+  status,
   onClick
 }: {
   label: string;
   description?: string;
   icon: ReactNode;
+  /** A short state shown before the disclosure arrow, such as a badge. */
+  status?: ReactNode;
   onClick: () => void;
 }) {
   const descriptionId = useId();
+  const statusId = useId();
+  const describedBy = [status && statusId, description && descriptionId].filter(Boolean).join(' ');
 
-  // The label names the row; the description is announced as its description instead.
+  // The label names the row; the status and description are announced as its description.
   return (
     <button
       type="button"
       className="settings-drilldown-item"
-      aria-describedby={description ? descriptionId : undefined}
+      aria-describedby={describedBy || undefined}
       onClick={onClick}
     >
       <span className="settings-drilldown-icon" aria-hidden="true">
@@ -243,6 +249,11 @@ function Item({
           </span>
         )}
       </span>
+      {status && (
+        <span id={statusId} className="settings-drilldown-status" aria-hidden="true">
+          {status}
+        </span>
+      )}
       <DisclosureIcon aria-hidden="true" />
     </button>
   );
@@ -444,14 +455,54 @@ function Empty({
   );
 }
 
-/** Presents a settings status with an optional recovery action. */
-function Status({ children, action }: { children: ReactNode; action?: ReactNode }) {
+/** Presents a settings status with an optional headline and recovery action. */
+function Status({
+  children,
+  title,
+  action
+}: {
+  children: ReactNode;
+  title?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
-    <div role="alert" className="settings-status" data-recoverable={action ? '' : undefined}>
+    <div
+      role="alert"
+      className="settings-status"
+      data-recoverable={action ? '' : undefined}
+      data-titled={title ? '' : undefined}
+    >
       {action && <ErrorIcon aria-hidden="true" />}
-      <span>{children}</span>
+      {title ? (
+        <span>
+          <strong className="settings-status-title">{title}</strong>
+          <span className="settings-status-detail">{children}</span>
+        </span>
+      ) : (
+        <span>{children}</span>
+      )}
       {action}
     </div>
+  );
+}
+
+/** Holds the shape of a settings group while its saved values load. */
+function Skeleton({ label, rows = 4 }: { label: string; rows?: number }) {
+  return (
+    <>
+      <div className="settings-skeleton" aria-hidden="true">
+        {Array.from({ length: rows }, (_, row) => (
+          <div key={row} className="settings-skeleton-row">
+            <span className="settings-skeleton-copy">
+              <span className="settings-skeleton-bar" />
+              <span className="settings-skeleton-bar" />
+            </span>
+            <span className="settings-skeleton-bar" data-control="" />
+          </div>
+        ))}
+      </div>
+      <Loading label={label} layout="trailing" className="settings-skeleton-status" />
+    </>
   );
 }
 
@@ -475,6 +526,7 @@ export const Settings = {
   Search,
   Section,
   Status,
+  Skeleton,
   Empty,
   Grid,
   ChoiceGroup,

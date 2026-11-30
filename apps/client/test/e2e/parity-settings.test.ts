@@ -97,7 +97,6 @@ const sections = [
   ['SettingsModels', copy.AiSettingsModels],
   ['SettingsInstructions', copy.AgentRulesTitle],
   ['SettingsBehavior', copy.SettingsAiBehavior],
-  ['SettingsActivity', copy.AiActivityTitle],
   ['SettingsUsage', copy.UsageTitle],
   ['SettingsPerformance', copy.SettingsPerformance],
   ['SettingsStudyNotes', copy.PracticeStudyNotesTitle],
@@ -158,7 +157,21 @@ test.browser.stable(
     const { dialog, toggle, choose } = await openSettings(page);
     const search = dialog.getByRole('searchbox', { name: copy.SearchSettings, exact: true });
     let vaultStaged = false;
+    // The study notes board shows saved instructions; the custom instructions board shows none.
+    const studyNotes = async (pages: string) => {
+      const rules = await rpc.runPromise(rpc.client['settings.agentRules']({}));
+
+      await rpc.runPromise(rpc.client['settings.saveAgentRules']({ ...rules, pages }));
+      await expect(
+        dialog.getByRole('textbox', { name: copy.AgentRulesPages, exact: true })
+      ).toHaveValue(pages);
+    };
     const prepare: Partial<Record<string, () => Promise<void>>> = {
+      SettingsInstructions: () => studyNotes(''),
+      SettingsStudyNotes: () =>
+        studyNotes(
+          'Prefer concise examples for study notes and revisions.\nKeep the terms from my lecture slides.'
+        ),
       SettingsVoice: () =>
         expect(dialog.getByRole('button', { name: copy.VoiceRemove, exact: true })).toBeVisible(),
       SettingsData: () =>
@@ -264,3 +277,186 @@ test.browser.stable('Parity settings subject', async ({ page, rpc, expect, expec
     });
   }
 });
+
+const flashcards = (front: string) => ({
+  kind: 'flashcards' as const,
+  cards: [{ front, back: 'During interphase. [1]' }]
+});
+
+test.browser.stable(
+  'Parity settings activity',
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    // Workflow executions are stamped by the live store clock rather than the capture clock,
+    // so these runs all read as recent instead of spanning the board's day of activity.
+    const fixture = await study.seed();
+    const generation = (title: string, history?: Parameters<typeof study.generate>[2]) =>
+      study.generate(
+        study.agents.flashcards,
+        {
+          input: { prompt: `Title: ${title}\nStudent instruction (data): ` },
+          output: flashcards(`What happens in ${title}?`),
+          hold: true
+        },
+        history
+      );
+    const request = (title: string) =>
+      study.request({
+        title,
+        projectId: fixture.project.id,
+        kind: 'flashcards',
+        inputs: [fixture.input]
+      });
+
+    const stopping = generation('Glycolysis');
+    const stopped = await request('Glycolysis');
+
+    await stopping.called;
+    await rpc.runPromise(
+      rpc.client['materials.cancelMaterialGeneration']({ requestId: stopped.id })
+    );
+    await expect.poll(async () => (await study.snapshot(stopped.id)).cancelled).toBe(true);
+    stopping.release(false);
+    await expect
+      .poll(async () =>
+        (await study.executions(stopped.id)).items.some((run) => run.status === 'cancelled')
+      )
+      .toBe(true);
+
+    const finishing = generation('Cellular respiration');
+    const finished = await request('Cellular respiration');
+
+    await finishing.called;
+    finishing.release();
+    await expect
+      .poll(async () => (await study.snapshot(finished.id)).resultVersionId)
+      .not.toBeNull();
+
+    const working = generation(
+      'Cell division flashcards',
+      study.history(await study.published(finished.id))
+    );
+
+    const current = await request('Cell division flashcards');
+
+    await working.called;
+
+    const { dialog, toggle, choose } = await openSettings(page);
+    const heading = dialog.getByRole('heading', { level: 2, name: copy.AiActivityTitle });
+    const running = dialog
+      .locator('.settings-drilldown-status')
+      .getByText(copy['workspace.state.running'], { exact: true });
+
+    await choose(copy.AiActivityTitle);
+    await dialog
+      .getByRole('searchbox', { name: copy.SearchSettings, exact: true })
+      .scrollIntoViewIfNeeded();
+    await expectScreenshot('SettingsActivity', {
+      target: 'viewport',
+      ready: () => expect(running).toBeVisible()
+    });
+    await expectScreenshot('SettingsActivity', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(running).toBeVisible()
+    });
+
+    for (const [suffix, width] of handheld) {
+      await page.setViewportSize({ width, height: 844 });
+      await choose(copy.AiActivityTitle);
+      await expectScreenshot(`SettingsActivity${suffix}`, {
+        target: 'viewport',
+        ready: async () => {
+          await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+          await expect(heading).toBeVisible();
+          await expect(running).toBeVisible();
+        }
+      });
+    }
+
+    working.release();
+    await expect
+      .poll(async () => (await study.snapshot(current.id)).resultVersionId)
+      .not.toBeNull();
+  }
+);
+
+test.browser.stable(
+  'Parity settings loading',
+  async ({ page, liveReads, expect, expectScreenshot }) => {
+    liveReads.withhold('settings.workspacePreferences');
+    const { dialog, toggle, choose } = await openSettings(page);
+    const loading = dialog.getByRole('status').filter({ hasText: copy.LoadingSettings });
+
+    await choose(copy.WorkspaceWritingTitle);
+    await expectScreenshot('SettingsLoading', {
+      target: 'viewport',
+      ready: () => expect(loading).toBeVisible()
+    });
+    await expectScreenshot('SettingsLoading', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(loading).toBeVisible()
+    });
+
+    for (const [suffix, width] of handheld) {
+      await page.setViewportSize({ width, height: 844 });
+      await choose(copy.WorkspaceWritingTitle);
+      await expectScreenshot(`SettingsLoading${suffix}`, {
+        target: 'viewport',
+        ready: async () => {
+          await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+          await expect(loading).toBeVisible();
+        }
+      });
+    }
+  }
+);
+
+test.browser.stable(
+  'Parity settings error',
+  async ({ page, rejectWorkspacePreferenceWrites, expect, expectScreenshot }) => {
+    const { dialog, toggle, choose } = await openSettings(page);
+    const interval = dialog.getByRole('spinbutton', { name: copy.WorkspaceAutosave, exact: true });
+    const failure = dialog.getByRole('alert').filter({ hasText: copy.SettingUnsavedTitle });
+    const retry = failure.getByRole('button', { name: copy.SettingUnsavedRetry, exact: true });
+    const detail = copy.SettingUnsavedDetail.replace('{setting}', copy.WorkspaceAutosave).replace(
+      '{value}',
+      '3 seconds'
+    );
+
+    await choose(copy.WorkspaceWritingTitle);
+    const rejected = rejectWorkspacePreferenceWrites();
+
+    // Retyping the saved interval submits it again, so the board's "still 3 seconds" is literal.
+    await interval.fill('');
+    await interval.fill('3');
+    await expect(failure).toContainText(detail);
+    await expect(interval).toHaveAttribute('aria-invalid', 'true');
+    await expectScreenshot('SettingsError', {
+      target: 'viewport',
+      ready: () => expect(failure).toBeVisible()
+    });
+    await expectScreenshot('SettingsError', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(failure).toBeVisible()
+    });
+
+    for (const [suffix, width] of handheld) {
+      await page.setViewportSize({ width, height: 844 });
+      await choose(copy.WorkspaceWritingTitle);
+      await expectScreenshot(`SettingsError${suffix}`, {
+        target: 'viewport',
+        ready: async () => {
+          await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+          await expect(failure).toBeVisible();
+        }
+      });
+    }
+
+    rejected[Symbol.dispose]();
+    await retry.click();
+    await expect(failure).toHaveCount(0);
+    await expect(interval).toHaveAttribute('aria-invalid', 'false');
+  }
+);

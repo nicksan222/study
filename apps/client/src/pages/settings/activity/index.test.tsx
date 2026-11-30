@@ -30,7 +30,12 @@ test.unit.stable(
     const saved = execution('private-run-id', 'material-generation/v1');
     const items = [
       saved,
-      execution('cancelled-id', 'conversation-reply/v1', { status: 'cancelled', outcome: null }),
+      // The server reports every cancelled execution as a failure of kind `cancelled`.
+      execution('cancelled-id', 'conversation-reply/v1', {
+        status: 'cancelled',
+        outcome: 'failure',
+        failureKind: 'cancelled'
+      }),
       execution('failed-id', 'quiz-grading/v1', { outcome: 'failure', failureKind: 'not_enough' })
     ];
     const selected = mock.fn(() => []);
@@ -41,9 +46,13 @@ test.unit.stable(
     const savedRow = await screen.findByRole('button', { name: 'Create study material' });
 
     expect(within(savedRow).getByText(/Completed/)).toBeVisible();
+    expect(savedRow).toHaveAccessibleDescription(/^Completed 1 second · /);
     expect(
       within(screen.getByRole('button', { name: 'Generate reply' })).getByText(/Cancelled/)
     ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Generate reply' })).toHaveAccessibleDescription(
+      /^Cancelled Stopped after 1 second · /
+    );
     expect(
       within(screen.getByRole('button', { name: 'Review answer' })).getByText(/Failed/)
     ).toBeVisible();

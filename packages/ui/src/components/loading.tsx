@@ -6,7 +6,8 @@ import { Spinner } from './spinner.tsx';
 
 type LoadingProps = Omit<ComponentPropsWithRef<'span'>, 'children' | 'role'> & {
   label: string;
-  layout?: 'inline' | 'panel' | 'sidebar';
+  /** `trailing` closes a placeholder with a compact, end-aligned status line. */
+  layout?: 'inline' | 'panel' | 'sidebar' | 'trailing';
 };
 
 function Loading({ label, layout = 'inline', className, ...props }: LoadingProps) {
@@ -21,7 +22,7 @@ function Loading({ label, layout = 'inline', className, ...props }: LoadingProps
     >
       <Spinner
         label={label}
-        size={layout === 'panel' ? 'xs' : 'md'}
+        size={layout === 'panel' || layout === 'trailing' ? 'xs' : 'md'}
         aria-hidden="true"
         role="presentation"
       />
