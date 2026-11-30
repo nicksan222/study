@@ -337,18 +337,18 @@ function MaterialChrome({
 
   if (!data) return null;
 
-  const history = hasHistory(data, extraction.data, selected)
-    ? () => setHistoryOpen(true)
-    : undefined;
   const info = (
-    <MaterialInfo
+    <MaterialCard
       source={data}
+      managed={!source.error}
       extraction={extraction.data}
       job={job}
+      copy={copy}
+      selected={selected}
       downloadRevision={downloadRevision}
-      actions={extraction.data && <CopyToPagesRow copy={copy} onCopy={onCopy} />}
-      footer={!source.error && <DeleteMaterialRow source={data} onDeleted={onDeleted} />}
-      onOpenHistory={history}
+      onCopy={onCopy}
+      onDeleted={onDeleted}
+      onOpenHistory={() => setHistoryOpen(true)}
       onOpenText={() => setTextOpen(true)}
     />
   );
@@ -381,6 +381,46 @@ function MaterialChrome({
 }
 
 type Extraction = ReturnType<typeof useSourceExtraction>['data'];
+
+/** The material's information card, with copy, history and deletion where they apply. */
+function MaterialCard({
+  source,
+  managed,
+  extraction,
+  job,
+  copy,
+  selected,
+  downloadRevision,
+  onCopy,
+  onDeleted,
+  onOpenHistory,
+  onOpenText
+}: {
+  source: Source;
+  managed: boolean;
+  extraction: Extraction;
+  job?: ExtractionJob;
+  copy: ReturnType<typeof useSourceCopy>;
+  selected?: Exact;
+  downloadRevision?: bigint;
+  onCopy: () => void;
+  onDeleted: () => void;
+  onOpenHistory: () => void;
+  onOpenText: () => void;
+}) {
+  return (
+    <MaterialInfo
+      source={source}
+      extraction={extraction}
+      job={job}
+      downloadRevision={downloadRevision}
+      actions={extraction && <CopyToPagesRow copy={copy} onCopy={onCopy} />}
+      footer={managed && <DeleteMaterialRow source={source} onDeleted={onDeleted} />}
+      onOpenHistory={hasHistory(source, extraction, selected) ? onOpenHistory : undefined}
+      onOpenText={onOpenText}
+    />
+  );
+}
 
 /** A file Study cannot open has no versions to browse unless one is already pinned. */
 function hasHistory(source: Source, extraction: Extraction, selected?: Exact) {
