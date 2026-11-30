@@ -1,0 +1,214 @@
+name: 🖼️ Refresh browser journey baselines
+
+# Temporary: renders candidate references in the canonical devcontainer for this branch,
+# then commits them back. Remove this workflow once it has run.
+on:
+  push:
+    branches: [ns/adoring-pasteur-k91hun]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-baselines
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    name: 📸 Capture candidates (${{ matrix.shard }}/3)
+    if: ${{ github.ref == 'refs/heads/ns/adoring-pasteur-k91hun' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: ♻️ Restore Turbo task cache
+        uses: ./.github/actions/turbo-cache
+      - name: 🧾 Write capture scripts
+        run: |
+          mkdir -p target/refresh-baselines
+          cat > target/refresh-baselines/failures.ts <<'EOF'
+          import { workflowName } from '../../apps/client/test/e2e/harness/identity.ts';
+
+          type Result = { status: string; errors?: { message?: string }[] };
+          type Spec = { title: string; file: string; tests: { status: string; results: Result[] }[] };
+          type Suite = { title: string; specs?: Spec[]; suites?: Suite[] };
+
+          const [reportPath, listPath, summaryPath] = Bun.argv.slice(2) as [string, string, string];
+          const plain = (text: string) => text.replace(/\u001b\[[0-9;]*m/g, '');
+          const lines: string[] = [];
+          const workflows = new Set<string>();
+          const report = Bun.file(reportPath);
+
+          if (!(await report.exists())) {
+            lines.push('- No Playwright JSON report was written; see the comparison log.');
+          } else {
+            const json = (await report.json()) as { suites: Suite[]; errors?: { message?: string }[] };
+
+            for (const error of json.errors ?? [])
+              lines.push(`- Run error: ${plain(error.message ?? '').split('\n')[0]}`);
+
+            const visit = (suite: Suite) => {
+              for (const spec of suite.specs ?? []) {
+                const failed = spec.tests.filter((test) => test.status === 'unexpected');
+
+                if (!failed.length) continue;
+
+                const message = failed
+                  .flatMap((test) => test.results.flatMap((result) => result.errors ?? []))
+                  .map((error) => plain(error.message ?? '').split('\n')[0])
+                  .find(Boolean);
+                const harness = /(?:^|\/)harness\//.test(spec.file);
+
+                if (!harness) workflows.add(workflowName(spec.title));
+
+                lines.push(`- ${spec.file}: ${spec.title}${harness ? ' (harness)' : ''} — ${message ?? 'failed'}`);
+              }
+
+              for (const child of suite.suites ?? []) visit(child);
+            };
+
+            for (const suite of json.suites) visit(suite);
+          }
+
+          await Bun.write(listPath, [...workflows].map((workflow) => `${workflow}\n`).join(''));
+          await Bun.write(summaryPath, `${lines.join('\n') || '- None'}\n`);
+          console.log(`Comparison failures:\n${lines.join('\n') || '- None'}`);
+          EOF
+          cat > target/refresh-baselines/capture.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          # Candidate generation is an explicit local-style update, never a CI comparison run.
+          unset CI
+          shard="$1"
+          out="$PWD/target/refresh-baselines"
+          summary="$out/summary.md"
+
+          # A blob report keeps the JSON reporter's environment away from the harness preflight,
+          # which parses its own `--list --reporter=json` stdout.
+          bun run web:e2e:compare "--shard=$shard/3" --reporter=list,blob
+          echo "Comparison exited with $?"
+          (cd apps/client && bun --bun playwright merge-reports --reporter=json blob-report) > "$out/report.json"
+
+          bun "$out/failures.ts" "$out/report.json" "$out/workflows.txt" "$out/compare.md"
+          {
+            echo "## Shard $shard/3"
+            echo
+            echo "### Comparison failures"
+            cat "$out/compare.md"
+            echo
+            echo "### Scoped updates"
+          } > "$summary"
+
+          if [ ! -s "$out/workflows.txt" ]; then echo "- None" >> "$summary"; fi
+
+          # Read from fd 3 so the update runs cannot consume the workflow list from stdin.
+          while read -r workflow <&3; do
+            echo "::group::web:e2e:update $workflow"
+            bun run web:e2e:update "$workflow"
+            status=$?
+            echo "::endgroup::"
+            if [ "$status" -eq 0 ]; then
+              echo "- $workflow: updated" >> "$summary"
+            else
+              echo "::warning::web:e2e:update $workflow exited with $status; a non-screenshot failure remains, see its log group"
+              echo "- $workflow: **still failing after update (exit $status)**; see the log group" >> "$summary"
+            fi
+          done 3< "$out/workflows.txt"
+
+          cat "$summary"
+          exit 0
+          EOF
+      - name: 🎭 Compare, then update failing workflows
+        uses: devcontainers/ci@v0.3
+        with:
+          push: never
+          runCmd: bash target/refresh-baselines/capture.sh ${{ matrix.shard }}
+      - name: 📦 Stage changed baselines
+        id: stage
+        run: |
+          if [ -f target/refresh-baselines/summary.md ]; then
+            cat target/refresh-baselines/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          git ls-files --modified --others --exclude-standard -- apps/client/test/e2e/baselines \
+            > target/refresh-baselines/changed.txt
+          echo "Changed baselines:"
+          cat target/refresh-baselines/changed.txt
+          while read -r file; do
+            mkdir -p "target/baseline-candidates/$(dirname "$file")"
+            cp "$file" "target/baseline-candidates/$file"
+          done < target/refresh-baselines/changed.txt
+      - name: 📤 Upload candidate baselines
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline-candidates-${{ matrix.shard }}
+          path: target/baseline-candidates/
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 7
+      - name: 📸 Retain browser diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: refresh-diagnostics-${{ matrix.shard }}
+          path: |
+            target/refresh-baselines/
+            apps/client/test-results/report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  collect:
+    name: 📥 Commit candidate baselines
+    needs: [capture]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/ns/adoring-pasteur-k91hun' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: 📥 Check out branch head
+        uses: actions/checkout@v7
+        with:
+          ref: ns/adoring-pasteur-k91hun
+      - name: 📥 Download candidate baselines
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: baseline-candidates-*
+          path: .
+          merge-multiple: true
+      - name: 📝 Commit and push
+        env:
+          BRANCH: ns/adoring-pasteur-k91hun
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898099+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898099+github-actions[bot]@users.noreply.github.com
+        run: |
+          baselines=apps/client/test/e2e/baselines
+          git add -- "$baselines"
+          if git diff --cached --quiet -- "$baselines"; then
+            echo "No baseline changed." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "## Refreshed baselines"
+            echo
+            git diff --cached --name-status -- "$baselines" | while read -r status file; do
+              echo "- $status \`$file\` ($(file -b "$file" | grep -oE '[0-9]+ x [0-9]+' || echo 'unknown size'))"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          git commit -m 'Refresh browser journey baselines from the devcontainer'
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:$BRANCH"; then exit 0; fi
+            echo "Push attempt $attempt was rejected; rebasing onto the branch."
+            git pull --rebase origin "$BRANCH"
+          done
+          echo "::error::Could not push refreshed baselines"
+          exit 1
