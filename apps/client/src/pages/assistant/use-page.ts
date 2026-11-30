@@ -18,11 +18,10 @@ export function usePage() {
   const subject = subjects.data?.items.find((item) =>
     subjectId === undefined ? String(item.id) === project : item.id === subjectId
   );
-  const workspace = useRef<HTMLDivElement>(null);
   const detailsPanel = useRef<HTMLElement>(null);
   const detailsToggle = useRef<HTMLButtonElement>(null);
-  const wide =
-    useContainerWidth({ workspace, panel: detailsPanel, toggle: detailsToggle }) >= sidePanelWidth;
+  const { workspace, width } = useContainerWidth({ panel: detailsPanel, toggle: detailsToggle });
+  const wide = width >= sidePanelWidth;
   const [chosen, setChosen] = useState<boolean>();
   const empty = note.history.isSuccess && note.messages.length === 0;
   const cardVisible = chosen ?? (wide && !empty);

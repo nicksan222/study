@@ -10,7 +10,11 @@ import {
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { sidePanelWidth, useContainerWidth } from '#client/lib/container-width.ts';
+import {
+  contextSheetWidth,
+  sidePanelWidth,
+  useContainerWidth
+} from '#client/lib/container-width.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 /** Follows available layout width until the learner explicitly toggles the context panel; phones present it as a sheet. */
@@ -33,17 +37,15 @@ export function PracticeWorkspace({
 }) {
   const { t } = useI18n();
   const [progressSlot, setProgressSlot] = useState<HTMLSpanElement | null>(null);
-  const workspace = useRef<HTMLDivElement>(null);
   const contextPanel = useRef<HTMLElement>(null);
   const contextToggle = useRef<HTMLButtonElement>(null);
   const [chosen, setChosen] = useState<boolean>();
-  const width = useContainerWidth({
-    workspace,
+  const { workspace, width } = useContainerWidth({
     panel: contextPanel,
     toggle: contextToggle,
     keepsFocus: () => chosen !== undefined
   });
-  const sheet = width > 0 && width < 600;
+  const sheet = width > 0 && width < contextSheetWidth;
   const open = chosen ?? width >= sidePanelWidth;
   const setOpen = (nextOpen: boolean) => setChosen(nextOpen);
 
