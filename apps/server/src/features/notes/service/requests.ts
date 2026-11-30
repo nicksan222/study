@@ -11,7 +11,6 @@ import type {
   runSelectionContextSchema
 } from '@study/contracts';
 import { NoteMode, StudyError } from '@study/contracts';
-import { text } from '@study/localization';
 import { transaction, impactToken } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Effect, Option } from 'effect';
@@ -164,7 +163,7 @@ export function* noteRequestOperations() {
         expectedSelectionRevision: 0n
       });
 
-      if (note.title === text('english', 'Assistant'))
+      if (note.titleSource !== 'user')
         yield* transaction((tx) =>
           tx.store(NoteStore).renameNote({
             id: note.id,

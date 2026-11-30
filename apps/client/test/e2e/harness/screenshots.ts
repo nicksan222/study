@@ -31,10 +31,12 @@ export type ExpectScreenshot = (
     scrollToEnd?: Locator;
     ready: () => Promise<void>;
     timeoutMs?: number;
-    /** Expected application zoom for journeys that exercise the appearance scale. */
+    /** Applied root zoom to await; defaults to the saved zoom, which phones replace with 100. */
     zoomPercent?: number;
     /** Keep intentional focus snapshots; otherwise normalize only passive notebook entry focus. */
     focus?: 'preserve';
+    /** Parity journeys only: the board theme to emulate; defaults to dark. */
+    theme?: 'dark' | 'light';
   }
 ) => Promise<void>;
 

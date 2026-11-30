@@ -21,7 +21,9 @@ let WritingSettings: typeof __StudyMockType0.WritingSettings;
 
 test.unit.beforeEach(async ({ mock }) => {
   api = createApi(mock);
-  mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+  mock('#client/lib/i18n.tsx', () => ({
+    useI18n: () => ({ t: (key: string) => key, count: (key: string) => key })
+  }));
   const __studyMockModule0 = await import('./workspace-settings');
 
   AiWritingSettings = __studyMockModule0.AiWritingSettings;
@@ -78,10 +80,12 @@ test.unit.stable(
     const input = await screen.findByRole('spinbutton', { name: 'WorkspaceAutosave' });
 
     fireEvent.change(input, { target: { value: '8' } });
-    expect(await screen.findByText('WorkspaceSettingsFailed')).toBeInTheDocument();
+    expect(await screen.findByText('SettingUnsavedTitle')).toBeInTheDocument();
     expect(input).toHaveValue(8);
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(screen.queryByText('WorkspaceSettingsFailed')).toBeNull());
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'SettingUnsavedRetry' }));
+    await waitFor(() => expect(screen.queryByText('SettingUnsavedTitle')).toBeNull());
+    expect(input).toHaveAttribute('aria-invalid', 'false');
     expect(input).toHaveValue(8);
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(2));
     expect(api.save).toHaveBeenNthCalledWith(2, {

@@ -107,7 +107,7 @@ export function MessageActions({
           disabled={model.blocked}
           onClick={() => model.open('edit')}
         >
-          <EditIcon size={15} aria-hidden="true" />
+          <EditIcon size={16} aria-hidden="true" />
           {model.t('NoteContinueEditing')}
         </Button>
       )}
@@ -140,7 +140,7 @@ function MessageToolbar({
             mode="edit"
             disabled={!active}
             label="NoteEditNote"
-            icon={<EditIcon size={15} aria-hidden="true" />}
+            icon={<EditIcon size={16} aria-hidden="true" />}
           />
         )
       }
@@ -159,21 +159,21 @@ function MessageToolbar({
           mode="improve"
           disabled={!active}
           label="NoteImprove"
-          icon={<RewriteIcon size={15} aria-hidden="true" />}
+          icon={<RewriteIcon size={16} aria-hidden="true" />}
         />
         <MessageActionButton
           model={model}
           mode="summarize"
           disabled={!active}
           label="NoteSummarize"
-          icon={<SummarizeIcon size={15} aria-hidden="true" />}
+          icon={<SummarizeIcon size={16} aria-hidden="true" />}
         />
         <MessageActionButton
           model={model}
           mode="instruction"
           disabled={!active}
           label="NoteCustomTransform"
-          icon={<RefineIcon size={15} aria-hidden="true" />}
+          icon={<RefineIcon size={16} aria-hidden="true" />}
         />
       </>
       <MessageActionButton
@@ -181,7 +181,7 @@ function MessageToolbar({
         mode="activate"
         disabled={active}
         label="NoteUseVersion"
-        icon={<AcceptIcon size={15} aria-hidden="true" />}
+        icon={<AcceptIcon size={16} aria-hidden="true" />}
       />
       <MessageConversionButton model={model} />
       <MessageAvailability model={model} />
@@ -212,7 +212,7 @@ function MessageAvailability({ model }: { model: MessageActionsModel }) {
         render={<Button size="icon-sm" variant="ghost-muted" />}
         aria-label={t('NoteAiAvailability')}
       >
-        <InfoIcon size={15} aria-hidden="true" />
+        <InfoIcon size={16} aria-hidden="true" />
         <Notebook.ActionLabel>{t('NoteAiAvailability')}</Notebook.ActionLabel>
       </DialogTrigger>
       <DialogPopup closeLabel={t('Close')}>
@@ -254,7 +254,7 @@ function MessageConversionButton({ model }: { model: MessageActionsModel }) {
           />
         }
       >
-        <ConvertToTextIcon size={15} aria-hidden="true" />
+        <ConvertToTextIcon size={16} aria-hidden="true" />
         <Notebook.ActionLabel>{model.t('NoteConvertText')}</Notebook.ActionLabel>
       </TooltipTrigger>
       <TooltipPopup role="tooltip">{model.t('NoteConvertText')}</TooltipPopup>
@@ -280,7 +280,7 @@ function MessageArchiveButton({ model }: { model: MessageActionsModel }) {
           />
         }
       >
-        <ArchiveIcon size={15} aria-hidden="true" />
+        <ArchiveIcon size={16} aria-hidden="true" />
         <Notebook.ActionLabel>{model.t('NoteArchive')}</Notebook.ActionLabel>
       </TooltipTrigger>
       <TooltipPopup>{model.t('NoteArchive')}</TooltipPopup>

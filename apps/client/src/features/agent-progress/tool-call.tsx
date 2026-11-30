@@ -98,7 +98,7 @@ function CallDetails({ tool }: { tool: typeof agentToolProgressSchema.Type }) {
   );
 }
 
-export function AgentToolOutcome({ tool }: { tool: typeof agentToolProgressSchema.Type }) {
+function AgentToolOutcome({ tool }: { tool: typeof agentToolProgressSchema.Type }) {
   const { t } = useI18n();
 
   return (

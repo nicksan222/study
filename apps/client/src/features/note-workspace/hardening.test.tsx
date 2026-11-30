@@ -1084,7 +1084,7 @@ test.unit.stable(
     const panel = await screen.findByRole('complementary', { name: 'NoteContextPanel' });
 
     expect(within(panel).getByRole('button', { name: 'NoteArchived' })).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'NoteDelete' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'DeleteNote' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'NoteSelection' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'NoteTransform' })).toBeNull();
     expect(view.container.querySelector('.ui-workspace-dock .note-context-actions')).toBeNull();
@@ -1198,7 +1198,7 @@ test.unit.stable(
     const view = mount({ render, rpcHandlersTransport }, <NoteWorkspace id={id} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'NoteActions' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'NoteDelete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'DeleteNote' }));
     const dialog = within(await screen.findByRole('alertdialog'));
 
     fireEvent.change(dialog.getByRole('textbox'), {

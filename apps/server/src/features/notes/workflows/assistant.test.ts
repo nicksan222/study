@@ -109,9 +109,7 @@ test.server.stable(
           return new Response(events, { headers: { 'content-type': 'text/event-stream' } });
         }
 
-        for (const event of textResponseEvents(
-          'Hello **learner**. Index array[0], then consider [1].'
-        ))
+        for (const event of textResponseEvents('Hello learner. Index array[0], then consider [1].'))
           events += `data: ${JSON.stringify(event)}\n\n`;
 
         return new Response(events, { headers: { 'content-type': 'text/event-stream' } });
@@ -257,7 +255,7 @@ test.server.stable(
       );
       expect(bodies[2]).toContain('function_call_output');
       expect(bodies.at(-1)).toContain('Explain gravity.');
-      expect(bodies.at(-1)).toContain('Hello **learner**. Index array[0], then consider [1].');
+      expect(bodies.at(-1)).toContain('Hello learner. Index array[0], then consider [1].');
       expect(bodies.at(-1)).toContain('What did I ask?');
       expect(
         context.db.orm
@@ -345,6 +343,9 @@ test.server.stable(
 
           expect((yield* c.assistantNote()).id).toBe(note.id);
           expect((yield* c.thread({ noteId: note.id, limit: 30 })).items).toHaveLength(13);
+          expect((yield* c.assistantChats({ limit: 1 })).items[0]?.preview).toBe(
+            'Hello learner. Index array[0], then consider [1].'
+          );
         }).pipe(Effect.provide(domain()))
       );
       failTool = true;
@@ -566,11 +567,44 @@ test.server.stable(
           const page = yield* c.assistantChats({ limit: 1 });
 
           expect(page.items[0]?.id).toBe(second.id);
+          expect(page.items[0]?.preview).toBeNull();
           expect((yield* c.assistantChats({ limit: 1, before: page.next! })).items[0]?.id).toBe(
             first.id
           );
           expect((yield* c.notes({ limit: 100 })).items).toHaveLength(0);
         }).pipe(Effect.provide(domain))
+      );
+    } finally {
+      context.close();
+      await location.cleanup();
+    }
+  }
+);
+
+test.server.stable(
+  'Assistant names a chat from its first question unless the user named it',
+  async ({ databases, expect }) => {
+    const location = await databases();
+    const context = new ServerContext(await location.open());
+
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const c = yield* Notes;
+          const fresh = yield* c.newAssistantNote({ key: 'fresh-chat' });
+          const named = yield* c.newAssistantNote({ key: 'named-chat' });
+
+          expect(fresh).toMatchObject({ title: 'New chat', titleSource: 'provisional' });
+          yield* c.renameNote({ id: named.id, title: 'New chat' });
+          yield* c.assistantAsk({ noteId: fresh.id, text: 'Compare mitosis', intentKey: 'a' });
+          yield* c.assistantAsk({ noteId: named.id, text: 'Krebs cycle', intentKey: 'c' });
+
+          expect(yield* c.note(fresh.id)).toMatchObject({
+            title: 'Compare mitosis',
+            titleSource: 'user'
+          });
+          expect((yield* c.note(named.id)).title).toBe('New chat');
+        }).pipe(Effect.provide(Notes.layer), Effect.provideService(Database, { store: context }))
       );
     } finally {
       context.close();

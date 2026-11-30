@@ -14,6 +14,7 @@ import type * as __StudyMockType0 from '#client/features/note-workspace/start.ts
 function createApi(mock: test.Mock) {
   return {
     projects: mock.fn(),
+    findProject: mock.fn(),
     notes: mock.fn(),
     note: mock.fn(),
     sources: mock.fn(),
@@ -55,6 +56,7 @@ test.unit.beforeEach(async ({ mock }) => {
     )
   }));
   mock('#client/features/pages/reader-page.tsx', () => ({ PageReaderPage: () => null }));
+  mock('#client/features/practice/landing.tsx', () => ({ PracticeLanding: () => null }));
   const __studyMockModule0 = await import('#client/features/note-workspace/start.tsx');
 
   NoteStart = __studyMockModule0.NoteStart;
@@ -138,6 +140,7 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
     }
 
     if (tag === 'projects.findProject') {
+      await api.findProject(input);
       const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.BigInt }))(input);
       const project = [...subjects, ...(created ? [created] : [])].find(
         (project) => project.id === id
@@ -195,6 +198,7 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
         updatedAt: 0n,
         archivedAt: null,
         headVersionId: null,
+        sections: 0,
         version: null,
         ...(await api.document(input))
       };
@@ -302,6 +306,31 @@ test.unit.stable(
       kinds: ['note', 'message']
     });
     await waitFor(() => expect(location.pathname + location.search).toBe('/projects/1/notes/9'));
+  }
+);
+
+test.unit.stable(
+  'moves through search results from the keyboard and opens the chosen one',
+  async ({ userEvent, screen, expect, waitFor, render, rpcTestTransport }) => {
+    api.search.mockResolvedValue({
+      hits: [
+        { kind: 'note', title: 'Cell division', at: 0n, target: { type: 'note', noteId: 9n } },
+        { kind: 'note', title: 'Cell membrane', at: 0n, target: { type: 'note', noteId: 4n } }
+      ]
+    });
+    const user = userEvent.setup();
+
+    await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
+    await screen.findByLabelText('Biology');
+    await user.type(screen.getByRole('searchbox'), 'cell');
+    await screen.findByText('2 results · ↑↓ to move, Enter to open');
+    expect(screen.queryByLabelText('Biology')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Cell division/ })).toHaveAttribute('data-active');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{ArrowDown}');
+    expect(screen.getByRole('link', { name: /Cell membrane/ })).toHaveAttribute('data-active');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(location.pathname + location.search).toBe('/projects/1/notes/4'));
+    expect(screen.getByRole('searchbox')).toHaveValue('');
   }
 );
 
@@ -856,15 +885,28 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'retries a failed note owner read from the subject picker error',
-  async ({ screen, userEvent, expect, render, rpcTestTransport }) => {
-    api.note.mockRejectedValue(new Error('offline'));
+  'keeps the requested subject when the note itself cannot be read',
+  async ({ screen, userEvent, expect, within, render, rpcTestTransport }) => {
+    api.note.mockRejectedValue(new Error('missing'));
     await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
-    const retry = await screen.findByRole('button', { name: en.SubjectsLoadError });
+    const sidebar = within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
 
-    api.note.mockResolvedValue({ id: 42n, projectIds: [1n] });
-    await userEvent.setup().click(retry);
-    expect(await screen.findByLabelText('Biology')).toBeVisible();
+    expect(await sidebar.findByLabelText('Biology')).toBeVisible();
+    expect(await sidebar.findByRole('link', { name: /Cell division/ })).toBeVisible();
+    expect(sidebar.queryByText(en.SubjectsLoadError)).not.toBeInTheDocument();
+  }
+);
+
+test.unit.stable(
+  'keeps a listed subject when its own read fails',
+  async ({ screen, userEvent, expect, within, render, rpcTestTransport }) => {
+    api.findProject.mockRejectedValue(new Error('unreadable'));
+    await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
+    const sidebar = within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
+
+    expect(await sidebar.findByLabelText('Biology')).toBeVisible();
+    expect(await sidebar.findByRole('link', { name: /Cell division/ })).toBeVisible();
+    expect(sidebar.queryByText(en.SubjectsLoadError)).not.toBeInTheDocument();
   }
 );
 
@@ -882,7 +924,8 @@ test.unit.stable.for(['/practice/study-notes/10', '/projects/2/pages/10'])(
           createdAt: 0n,
           updatedAt: 0n,
           archivedAt: null,
-          headVersionId: 101n
+          headVersionId: 101n,
+          sections: 0
         }
       ],
       nextCursor: null
@@ -918,7 +961,8 @@ test.unit.stable(
           createdAt: 0n,
           updatedAt: 0n,
           archivedAt: null,
-          headVersionId: 101n
+          headVersionId: 101n,
+          sections: 0
         }
       ],
       nextCursor: null
@@ -946,7 +990,6 @@ test.unit.stable(
 
     await studyNotes.findByRole('link', { name: /Cell notes/ });
     expect(sidebar.queryByRole('link', { name: /Cell division/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: en.PagesOverviewTitle, level: 2 })).toBeVisible();
     await user.type(sidebar.getByRole('searchbox'), 'missing');
     expect(await studyNotes.findByText(en.SearchNoResults)).toBeVisible();
     await user.clear(sidebar.getByRole('searchbox'));

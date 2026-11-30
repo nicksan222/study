@@ -114,13 +114,15 @@ export { NoteStarter } from './components/note-start.tsx';
 export { Notebook } from './components/note-workspace.tsx';
 export { NotebookRail } from './components/notebook-rail.tsx';
 export { NumberControl } from './components/number-control.tsx';
+export { OnboardingPage, OnboardingWorkflow } from './components/onboarding-previews.tsx';
 export {
-  OnboardingPage,
-  OnboardingSubject,
-  OnboardingWorkflow
-} from './components/onboarding-previews.tsx';
-export { Onboarding, OnboardingNotebook, OnboardingSetup } from './components/onboarding.tsx';
+  Onboarding,
+  OnboardingNotebook,
+  OnboardingSetup,
+  OnboardingSubjectField
+} from './components/onboarding.tsx';
 export { PageOverview } from './components/page-overview.tsx';
+export { Assistant } from './components/assistant.tsx';
 export { Practice } from './components/practice.tsx';
 export { RangeControl } from './components/range-control.tsx';
 export type {
@@ -132,7 +134,9 @@ export {
   RichNoteContent,
   RichNoteEditor,
   RichNoteEditorSurface,
-  RichNoteSummary
+  RichNoteSummary,
+  revealRichNoteHeading,
+  richNoteHeadings
 } from './components/rich-note.tsx';
 export { SearchField } from './components/search-field.tsx';
 export type { SelectControlProps } from './components/select-control.tsx';
@@ -152,7 +156,13 @@ export { Shell } from './components/shell.tsx';
 export { Sidebar } from './components/sidebar.tsx';
 export { SignInActions } from './components/sign-in-actions.tsx';
 export { Spinner } from './components/spinner.tsx';
-export { RecordingControls, RecordingFeedback } from './components/recording-controls.tsx';
+export {
+  RecordingControls,
+  RecordingFeedback,
+  RecordingSummary,
+  recordingTime
+} from './components/recording-controls.tsx';
+export { StateMessage } from './components/state-message.tsx';
 export { StatusMessage } from './components/status-message.tsx';
 export { StructuredEditorContextMenu } from './components/structured-editor-context-menu.tsx';
 export { StructuredEditorControls } from './components/structured-editor-controls.tsx';
@@ -228,6 +238,8 @@ export {
   AccordionTitle,
   AccordionContent
 } from './components/accordion.tsx';
+export { RunSteps } from './components/run-steps.tsx';
+export type { RunStepStatus } from './components/run-steps.tsx';
 export { observeVisibleAnimation } from './visible-animation.ts';
 
 export { ColorSchemeControls, InterfaceControls } from './components/appearance-controls.tsx';
@@ -254,7 +266,7 @@ export type {
 export { QuizQuestionView } from './components/quiz-question-view.tsx';
 export { QuizResultsView, QuizQuestionReviewView } from './components/quiz-results-view.tsx';
 export { QuizSessionView, QuizFinishView } from './components/quiz-session-view.tsx';
-export { SidebarSearchResults } from './components/sidebar-search-results.tsx';
+export { SidebarSearchEmpty, SidebarSearchResults } from './components/sidebar-search-results.tsx';
 export type { SidebarSearchItem } from './components/sidebar-search-results.tsx';
 export { DelimitedGrid } from './components/lazy-delimited-grid.ts';
 export { SourceContent, SourceReader } from './components/source-content.tsx';

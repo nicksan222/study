@@ -116,7 +116,7 @@ test.unit.stable(
 
     fireEvent.click(screen.getByRole('button', { name: 'SubjectIconChange' }));
     fireEvent.click(screen.getByRole('button', { name: 'SubjectIconSymbols' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'SubjectIconSearch' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: 'SubjectIconSearch' }), {
       target: { value: 'SubjectSymbolAtom' }
     });
     fireEvent.click(screen.getByRole('radio', { name: 'SubjectSymbolAtom' }));

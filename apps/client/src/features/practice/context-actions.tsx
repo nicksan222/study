@@ -17,33 +17,27 @@ export function MaterialActions({ material }: { material: MaterialDetailDto }) {
   const project =
     material.projectIds.find((value) => String(value) === search.project) ?? material.projectIds[0];
   const scope = project ? { project: String(project) } : {};
-  const attempt = rpc.learning.attempt.useQuery(
-    { attemptId: quizAttemptIdSchema.make(BigInt(search.attempt ?? '1')) },
-    { enabled: search.attempt !== undefined }
-  );
-  const version = search.attempt
-    ? attempt.data?.materialId === material.id
-      ? attempt.data.versionId.toString()
-      : undefined
-    : (search.version ?? material.latestPublishedVersion?.id.toString());
+  const version = useShownVersion(material, search);
 
   return (
     <>
       <WorkspaceCard.Group>
-        <WorkspaceCard.Item
-          disabled={!version}
-          render={
-            <Link
-              to="/materials/$materialId"
-              params={{ materialId: String(material.id) }}
-              search={{ ...scope, version }}
-            />
-          }
-        >
-          <PageIcon aria-hidden="true" />
-          <span>{t('PracticeViewMaterial')}</span>
-          <OpenIcon aria-hidden="true" />
-        </WorkspaceCard.Item>
+        {search.attempt && (
+          <WorkspaceCard.Item
+            disabled={!version}
+            render={
+              <Link
+                to="/materials/$materialId"
+                params={{ materialId: String(material.id) }}
+                search={{ ...scope, version }}
+              />
+            }
+          >
+            <PageIcon aria-hidden="true" />
+            <span>{t('PracticeViewMaterial')}</span>
+            <OpenIcon aria-hidden="true" />
+          </WorkspaceCard.Item>
+        )}
         {material.kind === 'quiz' && (
           <>
             {search.attempt && (
@@ -73,6 +67,21 @@ export function MaterialActions({ material }: { material: MaterialDetailDto }) {
       </WorkspaceCard.Group>
     </>
   );
+}
+
+/** The version a running attempt answers, otherwise the selected or latest published version. */
+function useShownVersion(
+  material: MaterialDetailDto,
+  search: { attempt?: string; version?: string }
+): string | undefined {
+  const attempt = rpc.learning.attempt.useQuery(
+    { attemptId: quizAttemptIdSchema.make(BigInt(search.attempt ?? '1')) },
+    { enabled: search.attempt !== undefined }
+  );
+
+  if (!search.attempt) return search.version ?? material.latestPublishedVersion?.id.toString();
+
+  return attempt.data?.materialId === material.id ? attempt.data.versionId.toString() : undefined;
 }
 
 function ArchiveAction({
@@ -107,7 +116,7 @@ function ArchiveAction({
         }
       >
         {archived ? <RetryIcon aria-hidden="true" /> : <ArchiveIcon aria-hidden="true" />}
-        <span>{t(archived ? 'PracticeRestore' : 'PracticeArchiveMaterial')}</span>
+        <span>{t(archived ? 'PracticeRestore' : 'PracticeArchivePractice')}</span>
       </WorkspaceCard.Item>
       {mutation.isError && <ErrorState layout="inline" title={t('PracticeArchiveError')} />}
     </>

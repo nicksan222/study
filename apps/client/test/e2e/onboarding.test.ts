@@ -12,7 +12,7 @@ test.browser.stable(
     const start = page.getByRole('dialog', { name: english.OnboardingWelcomeTitle, exact: true });
 
     await page.goto('/notes');
-    await start.getByRole('button', { name: english.OnboardingStart, exact: true }).click();
+    await start.getByRole('button', { name: english.OnboardingNext, exact: true }).click();
     const language = page.getByRole('dialog', {
       name: english.GeneralSettingsLanguage,
       exact: true

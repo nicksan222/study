@@ -15,126 +15,219 @@ type Completed = PracticeResultsModel;
 
 type Question = Completed['questions'][number];
 
-/** Reviews persisted completed answers on the page or in history, preserving question navigation and pending scores. */
+/**
+ * Reviews persisted completed answers. The page lists every answer under one summary;
+ * the history preview steps through them one question at a time.
+ */
 export function QuizResultsView({
   attempt,
   presentation = 'page',
+  back,
   retry
 }: {
   attempt: Completed;
   presentation?: 'page' | 'preview';
+  back?: ReactNode;
   retry?: ReactNode;
 }) {
-  const { t, questionCount, reviewProgress } = usePracticePresentation();
-  const [index, setIndex] = useState(0);
-  const question = attempt.questions[index];
+  if (presentation === 'preview') return <QuizResultsPreview attempt={attempt} />;
+
+  return <QuizResultsPage attempt={attempt} back={back} retry={retry} />;
+}
+
+function QuizResultsPage({
+  attempt,
+  back,
+  retry
+}: {
+  attempt: Completed;
+  back?: ReactNode;
+  retry?: ReactNode;
+}) {
+  const { t, answeredCount, correctCount, percentage } = usePracticePresentation();
   const headingId = useId();
-
-  const body = (
-    <Practice.StageBody tabIndex={0}>
-      <Practice.ResultContent>
-        {presentation === 'page' && (
-          <Practice.ResultsHeading>
-            <div>
-              <h2 id={headingId}>{t('PracticeResults')}</h2>
-              <Practice.Muted role="status">
-                {t(attempt.scoring.complete ? 'PracticeResultsReady' : 'PracticeGradingPending')}
-              </Practice.Muted>
-            </div>
-            <OverallScore attempt={attempt} />
-          </Practice.ResultsHeading>
-        )}
-        {question && (
-          <QuizQuestionReviewView
-            key={String(question.id)}
-            question={question}
-            index={index}
-            total={presentation === 'preview' ? attempt.questions.length : undefined}
-          />
-        )}
-      </Practice.ResultContent>
-    </Practice.StageBody>
-  );
-  const last = index >= attempt.questions.length - 1;
-  const previous = () => setIndex((value) => value - 1);
-  const next = () => setIndex((value) => value + 1);
-
-  if (presentation === 'preview')
-    return (
-      <>
-        <Surface.Header>
-          <Surface.DetailHeading>
-            <h2 id={headingId}>{t('PracticeOverallResults')}</h2>
-            <Practice.MutedText>
-              {questionCount(attempt.questions.length)} ·{' '}
-              {t(attempt.scoring.complete ? 'PracticeAttemptCompleted' : 'PracticeGradingPending')}
-            </Practice.MutedText>
-          </Surface.DetailHeading>
-          <OverallScore attempt={attempt} />
-        </Surface.Header>
-        <Surface.ArchiveFrame>
-          <Surface.Scroll>
-            <Surface.Body>
-              <Practice.Results aria-labelledby={headingId} data-presentation={presentation}>
-                {body}
-              </Practice.Results>
-            </Surface.Body>
-          </Surface.Scroll>
-          <Surface.ArchiveFooter>
-            <Surface.ArchiveActions>
-              <Practice.FooterContext>
-                <PreviousButton
-                  variant="ghost"
-                  size="default"
-                  disabled={index === 0}
-                  onClick={previous}
-                  label={t('QuizPrevious')}
-                ></PreviousButton>
-              </Practice.FooterContext>
-              <NextButton
-                variant="outline"
-                disabled={last}
-                onClick={next}
-                label={t('PracticeNextQuestion')}
-              ></NextButton>
-            </Surface.ArchiveActions>
-          </Surface.ArchiveFooter>
-        </Surface.ArchiveFrame>
-      </>
-    );
+  const total = attempt.questions.length;
+  const correct = attempt.questions.filter((question) => question.score === 1).length;
 
   return (
-    <QuizSessionView
-      label={t('PracticeAllAnswered')}
-      answered={attempt.questions.length}
-      total={attempt.questions.length}
-    >
-      <Practice.Results aria-labelledby={headingId} data-presentation={presentation}>
-        {body}
-        <Practice.StageFooter>
-          <Practice.FooterContext>
-            <PreviousButton
-              variant="outline"
-              size="icon-sm"
-              disabled={index === 0}
-              onClick={previous}
-              label={<span className="sr-only">{t('QuizPrevious')}</span>}
-            ></PreviousButton>
-            <Practice.MutedText>
-              {reviewProgress(index + 1, attempt.questions.length)}
-            </Practice.MutedText>
-            <NextButton
-              variant="outline"
-              size="icon-sm"
-              disabled={last}
-              onClick={next}
-              label={<span className="sr-only">{t('PracticeNextQuestion')}</span>}
-            ></NextButton>
-          </Practice.FooterContext>
+    <QuizSessionView label={answeredCount(total, total)} answered={total} total={total}>
+      <Practice.Results aria-labelledby={headingId} data-presentation="page">
+        <Practice.StageBody tabIndex={0}>
+          <Practice.ResultContent>
+            <Practice.ResultSummary>
+              <div>
+                <h2 id={headingId}>{t('PracticeResults')}</h2>
+                <Practice.Muted role="status">
+                  {t(attempt.scoring.complete ? 'PracticeResultsReady' : 'PracticeGradingPending')}
+                </Practice.Muted>
+              </div>
+              {attempt.scoring.score === null ? (
+                <Practice.ResultVerdict tone="pending">
+                  {t('PracticeScorePending')}
+                </Practice.ResultVerdict>
+              ) : (
+                <Practice.Score>
+                  <strong>
+                    {percentage(attempt.scoring.score)}
+                    <span className="sr-only"> {t('PracticeScore')}</span>
+                  </strong>
+                  <span>{correctCount(correct, total)}</span>
+                  <Practice.ResultTally
+                    marks={attempt.questions.map((question) => ({
+                      key: String(question.id),
+                      tone: verdictTone(question)
+                    }))}
+                  />
+                </Practice.Score>
+              )}
+            </Practice.ResultSummary>
+            <Practice.ResultCards>
+              {attempt.questions.map((question, index) => (
+                <QuizResultCard key={String(question.id)} question={question} index={index} />
+              ))}
+            </Practice.ResultCards>
+          </Practice.ResultContent>
+        </Practice.StageBody>
+        <Practice.StageFooter data-actions="end">
+          {back && <Practice.FooterContext>{back}</Practice.FooterContext>}
           {retry}
         </Practice.StageFooter>
       </Practice.Results>
     </QuizSessionView>
+  );
+}
+
+/** Summarizes one completed answer: verdict, what was given, what was expected and why. */
+function QuizResultCard({ question, index }: { question: Question; index: number }) {
+  const { t, questionNumber } = usePracticePresentation();
+  const tone = verdictTone(question);
+  const note = question.feedback ?? (question.score === 1 ? null : question.explanation);
+
+  return (
+    <Practice.ResultCard>
+      <Practice.ResultMark tone={tone} label={t(verdict(question))} />
+      <Practice.ResultCardBody>
+        <Practice.ResultCardKicker>
+          {questionNumber(index + 1)} · {t(kindLabel(question.kind))}
+        </Practice.ResultCardKicker>
+        <Practice.ResultCardPrompt>{question.prompt}</Practice.ResultCardPrompt>
+        {question.kind === 'ordering' ? (
+          <OrderingResult question={question} />
+        ) : question.kind === 'matching' ? (
+          <MatchingReview question={question} />
+        ) : (
+          <ResultFacts question={question} />
+        )}
+        {note && <Practice.ResultCardNote>{note}</Practice.ResultCardNote>}
+      </Practice.ResultCardBody>
+    </Practice.ResultCard>
+  );
+}
+
+type FactQuestion = Exclude<Question, { kind: 'ordering' | 'matching' }>;
+
+/** The learner's answer as text: the picked choices, or the trimmed open answer. */
+function givenAnswer(question: FactQuestion, choiceText: (text: string) => string) {
+  const { answer } = question;
+
+  if (!('choices' in question)) return answer?.type === 'open' ? (answer.answer?.trim() ?? '') : '';
+
+  return question.choices
+    .filter((choice) => answer?.type === 'choice' && answer.choiceIds.includes(choice.id))
+    .map((choice) => choiceText(choice.text))
+    .join(', ');
+}
+
+function ResultFacts({ question }: { question: FactQuestion }) {
+  const { t } = usePracticePresentation();
+  const choiceText = (text: string) =>
+    question.kind === 'true_false' ? t(text === 'true' ? 'PracticeTrue' : 'PracticeFalse') : text;
+  const given = givenAnswer(question, choiceText);
+  const expected =
+    'choices' in question
+      ? question.choices
+          .filter((choice) => choice.isCorrect)
+          .map((choice) => choiceText(choice.text))
+          .join(', ')
+      : (question.referenceAnswer ?? t('PracticeUngraded'));
+  const settled = question.score === 1 || question.score === null;
+
+  return (
+    <Practice.ResultFacts>
+      <dt>{t('YourAnswer')}</dt>
+      <dd data-tone={settled ? undefined : 'incorrect'}>{given || t('PracticeUnanswered')}</dd>
+      {!settled && (
+        <>
+          <dt>{t('RightAnswer')}</dt>
+          <dd>{expected}</dd>
+        </>
+      )}
+    </Practice.ResultFacts>
+  );
+}
+
+/** Steps through completed answers inside the history dialog. */
+function QuizResultsPreview({ attempt }: { attempt: Completed }) {
+  const { t, questionCount } = usePracticePresentation();
+  const [index, setIndex] = useState(0);
+  const question = attempt.questions[index];
+  const headingId = useId();
+  const last = index >= attempt.questions.length - 1;
+  const previous = () => setIndex((value) => value - 1);
+  const next = () => setIndex((value) => value + 1);
+
+  return (
+    <>
+      <Surface.Header>
+        <Surface.DetailHeading>
+          <h2 id={headingId}>{t('PracticeOverallResults')}</h2>
+          <Practice.MutedText>
+            {questionCount(attempt.questions.length)} ·{' '}
+            {t(attempt.scoring.complete ? 'PracticeAttemptCompleted' : 'PracticeGradingPending')}
+          </Practice.MutedText>
+        </Surface.DetailHeading>
+        <OverallScore attempt={attempt} />
+      </Surface.Header>
+      <Surface.ArchiveFrame>
+        <Surface.Scroll>
+          <Surface.Body>
+            <Practice.Results aria-labelledby={headingId} data-presentation="preview">
+              <Practice.StageBody tabIndex={0}>
+                <Practice.ResultContent>
+                  {question && (
+                    <QuizQuestionReviewView
+                      key={String(question.id)}
+                      question={question}
+                      index={index}
+                      total={attempt.questions.length}
+                    />
+                  )}
+                </Practice.ResultContent>
+              </Practice.StageBody>
+            </Practice.Results>
+          </Surface.Body>
+        </Surface.Scroll>
+        <Surface.ArchiveFooter>
+          <Surface.ArchiveActions>
+            <Practice.FooterContext>
+              <PreviousButton
+                variant="ghost"
+                size="default"
+                disabled={index === 0}
+                onClick={previous}
+                label={t('QuizPrevious')}
+              ></PreviousButton>
+            </Practice.FooterContext>
+            <NextButton
+              variant="outline"
+              disabled={last}
+              onClick={next}
+              label={t('PracticeNextQuestion')}
+            ></NextButton>
+          </Surface.ArchiveActions>
+        </Surface.ArchiveFooter>
+      </Surface.ArchiveFrame>
+    </>
   );
 }
 
@@ -240,6 +333,30 @@ function QuestionNotes({ question }: { question: Question }) {
       </Practice.Explanation>
     </>
   );
+}
+
+/** Maps a stored score and answer presence to the shared verdict tone. */
+function verdictTone(question: Question) {
+  if (question.score === null) return question.answer ? 'pending' : 'unanswered';
+
+  if (question.score === 1) return 'correct';
+
+  return question.score === 0 ? 'incorrect' : 'partial';
+}
+
+/** Names each persisted question variant. */
+function kindLabel(kind: Question['kind']) {
+  const labels = {
+    ordering: 'PracticeOrdering',
+    matching: 'PracticeMatching',
+    true_false: 'PracticeTrueFalse',
+    fill_blank: 'PracticeFillBlank',
+    open: 'QuestionOpen',
+    single_choice: 'QuestionChoice',
+    multiple_choice: 'QuestionChoice'
+  } as const;
+
+  return labels[kind];
 }
 
 /** Chooses localized verdict copy from the stored score and answer presence. */

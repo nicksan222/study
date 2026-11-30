@@ -75,6 +75,7 @@ function Provider({
     'notes.thread': ({ noteId, before, limit }) => rpc.thread(noteId, before, limit),
     'notes.messageVersionCitations': async (input) => ({ ...input, citations: [] }),
     'notes.noteWork': async () => ({ items: [], next: null }),
+    'notes.body': async () => ({ text: '', versionId: null }),
     'notes.noteGenerations': rpc.generations
   });
 
@@ -102,7 +103,17 @@ function mount(
   return render(
     <Provider rpcHandlersTransport={rpcHandlersTransport}>
       {board && <Notebook />}
-      {noteId && <WorkspaceContext id={noteId} />}
+      {noteId && (
+        <WorkspaceContext
+          id={noteId}
+          history={false}
+          pages={[]}
+          body={{ current: null }}
+          onHistory={() => undefined}
+          onOpenPage={() => undefined}
+          onDelete={() => undefined}
+        />
+      )}
     </Provider>
   );
 }

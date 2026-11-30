@@ -7,6 +7,24 @@ import type { ExpectScreenshot } from './harness/screenshots.ts';
 
 const copy = catalogs.english;
 
+/**
+ * Success notices close on a live timer, so captures taken after one would otherwise show however
+ * many earlier notices are still open. Confirm the notice, then dismiss it before the next capture.
+ */
+async function dismissNotice(
+  { expect }: Pick<test.browser.Context, 'expect'>,
+  page: Page,
+  title: string
+) {
+  const notice = page.locator('.ui-toast').filter({ has: page.getByText(title, { exact: true }) });
+
+  await expect(notice).toHaveCount(1);
+  // Hovering pauses the close timer, so the notice stays put until it is dismissed.
+  await notice.hover();
+  await notice.getByRole('button', { name: copy.Close, exact: true }).click();
+  await expect(notice).toHaveCount(0);
+}
+
 test.browser.stable(
   'Closing Settings preserves the underlying route',
   async ({ page, expectScreenshot, expectAccessibility, expect }) => {
@@ -380,12 +398,17 @@ test.browser.stable(
     });
 
     await page.goto('/projects/' + subject.id + '/notes');
+    // Inside a subject the switcher names the subject, so each row names the note kind.
+    const switcher = page.getByRole('combobox', { name: 'Biology', exact: true });
+
     await expect(rows).toHaveCount(2);
-    await expect(rows.first().locator('.study-note-meta')).toContainText('Biology');
+    await expect(switcher).toBeVisible();
+    await expect(rows.first().locator('.study-note-meta')).toContainText(copy.NoteEntryNote);
     await expect(rows.last().locator('time')).toBeVisible();
     await expectScreenshot('subject-note-list', {
       target: 'viewport',
-      ready: () => expect(rows.first().locator('.study-note-meta')).toContainText('Biology')
+      ready: () =>
+        expect(rows.first().locator('.study-note-meta')).toContainText(copy.NoteEntryNote)
     });
     await page.goto('/notes');
 
@@ -1749,7 +1772,7 @@ test.browser.stable(
       target: welcome,
       ready: () => expect(welcome).toBeVisible()
     });
-    await welcome.getByRole('button', { name: copy.OnboardingStart, exact: true }).click();
+    await welcome.getByRole('button', { name: copy.OnboardingNext, exact: true }).click();
     const replayLanguage = page.getByRole('dialog', {
       name: copy.GeneralSettingsLanguage,
       exact: true
@@ -1999,7 +2022,9 @@ test.browser.stable(
       .getByRole('button', { name: italian.AnalyticsTitle, exact: true });
 
     await analyticsNavigation.click();
-    await localized.getByRole('heading', { name: italian.AnalyticsTitle, exact: true }).hover();
+    await localized
+      .getByRole('heading', { level: 2, name: italian.AnalyticsTitle, exact: true })
+      .hover();
     await expectScreenshot('analytics-desktop-required-italian-narrow', {
       target: localized.locator('.settings-main'),
       ready: () =>
@@ -2398,6 +2423,7 @@ test.browser.stable(
     });
     await creator.getByRole('button', { name: copy.Save, exact: true }).click();
     await expect(creator).toBeHidden();
+    await dismissNotice({ expect }, page, copy.Saved);
     const custom = dialog.getByRole('button', { name: reviewTheme.name, exact: true });
 
     await expect(custom).toBeVisible();
@@ -2425,6 +2451,7 @@ test.browser.stable(
     });
     await editor.getByRole('button', { name: copy.Save, exact: true }).click();
     await expect(editor).toBeHidden();
+    await dismissNotice({ expect }, page, copy.Saved);
     const downloadEvent = page.waitForEvent('download');
 
     await dialog
@@ -2459,6 +2486,7 @@ test.browser.stable(
       .fill(JSON.stringify(duplicate, null, 2));
     await creator.getByRole('button', { name: copy.Save, exact: true }).click();
     await expect(creator).toBeHidden();
+    await dismissNotice({ expect }, page, copy.Saved);
     await expectScreenshot('theme-duplicate-saved', {
       target: dialog,
       ready: () =>
@@ -2497,6 +2525,7 @@ test.browser.stable(
     });
     await confirm.click();
     await expect(removal).toBeHidden();
+    await dismissNotice({ expect }, page, copy.ThemeDeleted);
     await expect(dialog.getByRole('button', { name: edited.name, exact: true })).toHaveCount(0);
     await expectScreenshot('theme-deleted', {
       target: dialog,
@@ -2765,7 +2794,7 @@ test.browser.stable(
     const { dialog, icon, saveIcon } = await openProjectIconSettings({ expect }, page);
 
     await icon.getByRole('button', { name: copy.SubjectIconSymbols, exact: true }).click();
-    const symbolSearch = icon.getByRole('textbox', { name: copy.SubjectIconSearch, exact: true });
+    const symbolSearch = icon.getByRole('searchbox', { name: copy.SubjectIconSearch, exact: true });
 
     await symbolSearch.fill('no-symbol-928');
     await expect(icon.getByText(copy.SearchNoResults, { exact: true })).toBeVisible();
@@ -2905,6 +2934,7 @@ test.browser.stable(
 
     await expect(preview).toHaveCount(1);
     await expect(preview).toBeEnabled();
+    await dismissNotice({ expect }, page, copy.DataBackupCreated);
     await expectScreenshot('data-created', {
       target: dialog,
       ready: () => expect(preview).toBeEnabled()
@@ -2961,6 +2991,7 @@ test.browser.stable(
     });
     await confirmDelete.click();
     await expect(deletion).toBeHidden();
+    await dismissNotice({ expect }, page, copy.DataBackupDeleted);
     await expect(dialog.getByText(copy.DataEmptyTitle, { exact: true })).toBeVisible();
     await expectScreenshot('data-deleted', {
       target: dialog,
@@ -2976,6 +3007,7 @@ test.browser.stable(
       });
     await expect(preview).toHaveCount(1);
     await expect(preview).toBeEnabled();
+    await dismissNotice({ expect }, page, copy.DataBackupImported);
     await expectScreenshot('data-imported', {
       target: dialog,
       ready: () => expect(preview).toBeEnabled()
@@ -2997,6 +3029,7 @@ test.browser.stable(
     });
     await accept.click();
     await expect(restore).toBeHidden();
+    await dismissNotice({ expect }, page, copy.DataRestoreStaged);
     await expect(
       dialog.getByText(copy['DataStaterestart-required'], { exact: true })
     ).toBeVisible();

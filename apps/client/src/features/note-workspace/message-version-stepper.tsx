@@ -1,5 +1,5 @@
 import type { VersionId, ChatMessage } from '@study/contracts';
-import { PreviousVersionIcon, NextVersionIcon } from '@study/icons';
+import { BackIcon, NextIcon } from '@study/icons';
 import { IconButton, Notebook } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -33,7 +33,7 @@ export function MessageVersionStepper({
           if (previous) onChange(previous.id);
         }}
       >
-        <PreviousVersionIcon size={14} aria-hidden="true" />
+        <BackIcon size={12} aria-hidden="true" />
       </IconButton>
       <Notebook.VersionLabel
         role="status"
@@ -54,7 +54,7 @@ export function MessageVersionStepper({
           if (next) onChange(next.id);
         }}
       >
-        <NextVersionIcon size={14} aria-hidden="true" />
+        <NextIcon size={12} aria-hidden="true" />
       </IconButton>
     </Notebook.VersionStepper>
   );

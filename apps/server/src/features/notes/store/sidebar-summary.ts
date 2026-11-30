@@ -12,10 +12,15 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { noteSummariesSchema } from '@study/contracts';
-import { notes, sql } from '@study/db';
+import { notebookBodyCaptureKey, noteSummariesSchema } from '@study/contracts';
+import { message_versions, messages, notes, sql } from '@study/db';
 import { defineStore, storeQuery } from '@study/server';
 import { Schema } from 'effect';
+
+import { activeMessageCondition } from './archive.ts';
+import { noteExcerpt } from './excerpt.ts';
+
+const excerptSourceLength = 2000;
 
 /** Aggregate the canonical memberships and workflow receipts in a single database read. */
 export const NoteSummaryStore = defineStore({
@@ -58,12 +63,24 @@ export const NoteSummaryStore = defineStore({
               JOIN workflow_executions w ON json_extract(w.payload, '$.event.correlationId') = sp.request_id
               WHERE msg.note_id = ${notes}.${notes.id} AND w.status IN ('running', 'suspended')
                 AND (sp.published_request_id IS NULL OR sp.published_request_id != sp.request_id)
-            ) THEN 'processing' ELSE 'idle' END`
+            ) THEN 'processing' ELSE 'idle' END`,
+              text: sql<string | null>`substr(COALESCE((
+            SELECT v.text FROM ${messages} JOIN ${message_versions} v ON v.id = ${messages.active_version_id}
+            WHERE ${messages.note_id} = ${notes.id} AND ${messages.capture_key} = ${notebookBodyCaptureKey}
+              AND v.status = 'complete'
+          ), (
+            SELECT v.text FROM ${messages} JOIN ${message_versions} v ON v.id = ${messages.active_version_id}
+            WHERE ${messages.note_id} = ${notes.id} AND ${messages.role} = 'user'
+              AND ${messages.thread_root} IS NULL AND v.status = 'complete' AND trim(v.text) != ''
+              AND ${activeMessageCondition()}
+            ORDER BY ${messages.id} LIMIT 1
+          )), 1, ${excerptSourceLength})`
             })
             .from(notes)
             .all()
-            .map((row) => ({
+            .map(({ text, ...row }) => ({
               ...row,
+              excerpt: text === null ? null : noteExcerpt(text),
               running: row.activity !== 'idle'
             }))
         })

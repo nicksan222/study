@@ -29,6 +29,34 @@ async function itemSize(sidebar: Locator, title: string) {
   return { width: box.width, height: box.height };
 }
 
+type Expect = test.browser.Context['expect'];
+
+const runningDraft = `${copy.AgentRunDraft} ${copy['workspace.state.running']}`;
+
+/** Run details open work in progress at its deepest listed step. */
+async function expectDeepestRunningStep(expect: Expect, details: Locator) {
+  const step = details.getByRole('button', { name: runningDraft, exact: true });
+
+  await expect(step).toBeVisible();
+  await expect(step).toHaveAttribute('aria-expanded', 'true');
+
+  return step;
+}
+
+/** The agent working inside the draft step is listed among that step's inputs and output. */
+async function expectRunningAgent(expect: Expect, details: Locator, label: string) {
+  await details
+    .getByRole('region', { name: runningDraft, exact: true })
+    .getByRole('button', { name: copy.AgentRunDetails, exact: true })
+    .click();
+  await expect(
+    details.getByRole('button', {
+      name: `${label} ${copy['workspace.state.running']}`,
+      exact: true
+    })
+  ).toBeVisible();
+}
+
 test.browser.stable(
   'Material generation progress and recovery',
   async ({ page, study, expectScreenshot, expectAccessibility, expect }) => {
@@ -65,14 +93,11 @@ test.browser.stable(
 
     await expectScreenshot('running-details', {
       target: details,
-      ready: () =>
-        expect(
-          details.getByRole('button', {
-            name: `${copy.AgentRunFlashcards} ${copy['workspace.state.running']}`,
-            exact: true
-          })
-        ).toBeVisible()
+      ready: async () => {
+        await expectDeepestRunningStep(expect, details);
+      }
     });
+    await expectRunningAgent(expect, details, copy.AgentRunFlashcards);
     await expectAccessibility('generation-details');
     await details.getByRole('button', { name: copy.Close }).click();
     await expect(details).toHaveCount(0);
@@ -107,9 +132,11 @@ test.browser.stable(
       ready: async () => {
         await expect(notebook).toContainText('Mitosis preserves chromosome number');
         await expect(
-          noteContext.getByRole('heading', { name: copy.NoteWorkHeading })
+          noteContext.getByRole('button', { name: copy.PracticeGenerate, exact: true })
         ).toBeVisible();
-        await expect(noteContext.getByText(copy.NoteWorkEmpty, { exact: true })).toBeVisible();
+        await expect(noteContext.getByRole('region', { name: copy.NoteWorkHeading })).toHaveCount(
+          0
+        );
       }
     });
     await page.goto(practice);
@@ -155,7 +182,9 @@ test.browser.stable(
     await expectScreenshot('failed', {
       target: page.locator('aside.study-sidebar'),
       ready: () =>
-        expect(page.getByRole('button', { name: copy.PracticeGenerate, exact: true })).toBeVisible()
+        expect(
+          sidebar.getByRole('button', { name: copy.PracticeGenerate, exact: true })
+        ).toBeVisible()
     });
     expect(await itemSize(sidebar, failedTitle)).toEqual(workingSize);
     expect(await itemSize(sidebar, title)).toEqual(workingSize);
@@ -274,10 +303,11 @@ test.browser.stable(
     const settings = page.getByRole('dialog', { name: copy.Settings });
 
     await settings.getByRole('button', { name: copy.AiActivityTitle, exact: true }).click();
+    // Every run here starts at the fixed capture time, so the list order among them is arbitrary.
     const stoppedTask = settings
       .getByRole('button')
       .filter({ hasText: copy['workspace.task.material-generation'] })
-      .first();
+      .filter({ has: page.getByText(copy['workspace.state.cancelled'], { exact: true }) });
 
     await expect(stoppedTask).toBeVisible();
     await stoppedTask.click();
@@ -380,14 +410,11 @@ test.browser.stable(
 
     await expectScreenshot('preparation-details', {
       target: details,
-      ready: () =>
-        expect(
-          details.getByRole('button', {
-            name: `${copy.AgentRunFlashcards} ${copy['workspace.state.running']}`,
-            exact: true
-          })
-        ).toBeVisible()
+      ready: async () => {
+        await expectDeepestRunningStep(expect, details);
+      }
     });
+    await expectRunningAgent(expect, details, copy.AgentRunFlashcards);
     await details.getByRole('button', { name: copy.Close }).click();
     await page.setViewportSize({ width: 1280, height: 900 });
     await study.settings({ language: Language.ITALIAN });
@@ -487,7 +514,10 @@ test.browser.stable(
 
     await expect(uploaded.getByText(copy.UploadedMaterialsReady, { exact: true })).toBeVisible();
     await sidebar.getByRole('link', { name: copy.Practice }).click();
-    await page.getByRole('button', { name: copy.PracticeGenerate, exact: true }).click();
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: copy.PracticeGenerate, exact: true })
+      .click();
     const dialog = page.getByRole('dialog', { name: copy.PracticeGenerate });
     const start = dialog.getByRole('button', { name: copy.PracticeGenerateStart, exact: true });
     const generatedNotes = dialog.getByRole('switch', { name: fixture.page.title, exact: true });
@@ -679,11 +709,6 @@ async function noveltyJourney(
     await expect(history).toHaveAttribute('aria-expanded', 'true');
     controlled.firstReview.release();
     await controlled.repair!.called;
-    const activeRepair = details.getByRole('button', {
-      name: `${kind === 'quiz' ? copy.AgentRunQuiz : copy.AgentRunFlashcards} ${copy['workspace.state.running']}`,
-      exact: true
-    });
-
     await expect(history).toHaveAttribute('aria-expanded', 'true');
     await expect(
       details
@@ -697,12 +722,13 @@ async function noveltyJourney(
     await details.getByRole('heading', { name: copy.AgentActivityDetails, exact: true }).click();
     await expectScreenshot('repair-inspector', {
       target: details,
-      ready: async () => {
-        await expect(activeRepair).toBeVisible();
-        await expect(activeRepair).toHaveAttribute('aria-expanded', 'true');
-        await activeRepair.scrollIntoViewIfNeeded();
-      }
+      ready: async () => (await expectDeepestRunningStep(expect, details)).scrollIntoViewIfNeeded()
     });
+    await expectRunningAgent(
+      expect,
+      details,
+      kind === 'quiz' ? copy.AgentRunQuiz : copy.AgentRunFlashcards
+    );
     controlled.repair!.release();
     await controlled.secondReview!.called;
     controlled.secondReview!.release();
@@ -813,13 +839,16 @@ async function reopenPublishedInspector(
       })
       .click();
 
-    for (const draft of await inspector
-      .getByRole('button', {
-        name: `${copy.AgentRunDraft} ${copy.AgentActivityStepComplete}`,
-        exact: true
-      })
-      .all())
+    const draftName = `${copy.AgentRunDraft} ${copy.AgentActivityStepComplete}`;
+    const drafts = inspector.getByRole('region', { name: draftName, exact: true });
+    // Each draft lists the agent that wrote it among its inputs and output.
+    const showDraftAgent = (draft: Locator) =>
+      draft.getByRole('button', { name: copy.AgentRunDetails, exact: true }).click();
+
+    for (const draft of await inspector.getByRole('button', { name: draftName, exact: true }).all())
       await draft.click();
+
+    for (const draft of await drafts.all()) await showDraftAgent(draft);
 
     const completed = inspector.getByRole('button', {
       name: `${label} ${copy.AgentActivityStepComplete}`,
@@ -842,16 +871,12 @@ async function reopenPublishedInspector(
       'readonly',
       ''
     );
-    const parent = inspector
-      .getByRole('button', {
-        name: `${copy.AgentRunDraft} ${copy.AgentActivityStepComplete}`,
-        exact: true
-      })
-      .first();
+    const parent = inspector.getByRole('button', { name: draftName, exact: true }).first();
 
     await parent.press('Space');
     await expect(run).toHaveCount(0);
     await parent.press('Space');
+    await showDraftAgent(drafts.first());
     await expect(completed.first()).toHaveAttribute('aria-expanded', 'true');
     await completed.first().press('Space');
 

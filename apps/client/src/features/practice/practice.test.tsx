@@ -212,7 +212,9 @@ test.unit.stable(
     await user.click(await screen.findByRole('button', { name: en.PracticeNextQuestion }));
     await user.click(await screen.findByRole('button', { name: en.PracticeFinishQuiz }));
     expect(await screen.findByText('100%')).toBeInTheDocument();
-    expect(screen.getByText('Two has exactly two divisors.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: question.prompt })).toBeInTheDocument();
+    // A correct answer needs no explanation on the results page.
+    expect(screen.queryByText('Two has exactly two divisors.')).toBeNull();
     expect(rpc['learning.answerQuestion']).toHaveBeenCalledExactlyOnceWith({
       attemptId: initial.id,
       questionId: question.id,
@@ -476,7 +478,7 @@ test.unit.stable(
     );
 
     await user.click(await screen.findByRole('button', { name: en.PracticeActions }));
-    await user.click(screen.getByRole('button', { name: en.PracticeArchiveMaterial }));
+    await user.click(screen.getByRole('button', { name: en.PracticeArchivePractice }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/practice'));
     expect(router.state.location.search.project).toBe('2');
   }
@@ -600,26 +602,29 @@ test.unit.stable(
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);
 
     const review = await screen.findByRole('region', { name: en.PracticeResults });
+    const definitions = within(review).getAllByRole('definition');
 
-    expect(within(review).getByRole('group', { name: en.YourAnswer })).toHaveTextContent(
-      learnerAnswer.replace('\n', ' ')
-    );
-    expect(within(review).getByRole('group', { name: en.RightAnswer })).toHaveTextContent(
-      referenceAnswer.replace('\n', ' ')
-    );
+    expect(
+      within(review)
+        .getAllByRole('term')
+        .map((term) => term.textContent)
+    ).toEqual([en.YourAnswer, en.RightAnswer]);
+    expect(definitions[0]).toHaveTextContent(learnerAnswer.replace('\n', ' '));
+    expect(definitions[1]).toHaveTextContent(referenceAnswer.replace('\n', ' '));
     expect(within(review).queryByRole('textbox')).toBeNull();
     expect(within(review).getByText(en.VerdictPartly)).toBeInTheDocument();
-    expect(within(review).getByRole('heading', { name: en.PracticeFeedback })).toBeInTheDocument();
     expect(
-      within(review).getByRole('heading', { name: en.PracticeArchiveExplanation })
+      within(review).getByText(
+        'Hai descritto la funzione. Precisa il ruolo della permeabilità selettiva.'
+      )
     ).toBeInTheDocument();
     expect(rpc['learning.answerQuestion']).not.toHaveBeenCalled();
   }
 );
 
 test.unit.stable(
-  'distinguishes pending grading from unanswered text and preserves result navigation',
-  async ({ screen, expect, within, userEvent, vi, render, rpcHandlersTransport }) => {
+  'distinguishes pending grading from unanswered text across the listed results',
+  async ({ screen, expect, within, vi, render, rpcHandlersTransport }) => {
     const rpc = practiceRpc({ vi });
     const result = Schema.decodeUnknownSync(quizAttemptCompletedSchema)({
       ...completed,
@@ -655,24 +660,14 @@ test.unit.stable(
     rpc['learning.attempt'].mockReturnValue(Effect.succeed(result));
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);
     const review = await screen.findByRole('region', { name: en.PracticeResults });
+    const [graded, unanswered] = within(review).getAllByRole('listitem');
 
-    expect(within(review).getByRole('group', { name: en.YourAnswer })).toHaveTextContent(
-      'ribosomes'
-    );
-    expect(within(review).getByText(en.PracticeUngraded)).toBeInTheDocument();
+    expect(within(graded!).getByRole('definition')).toHaveTextContent('ribosomes');
+    expect(within(graded!).getByText(en.PracticeUngraded)).toBeInTheDocument();
     expect(within(review).queryByText('100%')).toBeNull();
     expect(within(review).getByText(en.PracticeScorePending)).toBeInTheDocument();
-    await userEvent
-      .setup()
-      .click(within(review).getByRole('button', { name: en.PracticeNextQuestion }));
-    expect(within(review).getByRole('group', { name: en.YourAnswer })).toHaveTextContent(
-      en.PracticeUnanswered
-    );
-    expect(within(review).getByRole('group', { name: en.RightAnswer })).toHaveTextContent(
-      en.PracticeUngraded
-    );
-    expect(within(review).getByRole('button', { name: en.PracticeNextQuestion })).toBeDisabled();
-    expect(within(review).getByRole('button', { name: en.QuizPrevious })).toBeEnabled();
+    expect(within(unanswered!).getByRole('definition')).toHaveTextContent(en.PracticeUnanswered);
+    expect(within(review).queryByRole('button', { name: en.PracticeNextQuestion })).toBeNull();
   }
 );
 

@@ -1,6 +1,6 @@
 import type { SourceId } from '@study/contracts';
 import { DownloadIcon } from '@study/icons';
-import { Button, ErrorState, IconButton, RetryButton } from '@study/ui';
+import { Button, ErrorState, IconButton, RetryButton, SourceReader } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -9,11 +9,12 @@ import { useSourceExport } from './source-export.queries';
 export function OriginalDownload({
   sourceId,
   revision,
-  withLabel
+  variant = 'icon'
 }: {
   sourceId: SourceId;
   revision?: bigint;
-  withLabel?: boolean;
+  /** Material side cards list the download as a labelled row; a file Study cannot open offers a button. */
+  variant?: 'icon' | 'row' | 'button';
 }) {
   const { t } = useI18n();
   const download = useSourceExport(sourceId, revision);
@@ -21,8 +22,13 @@ export function OriginalDownload({
 
   return (
     <>
-      {withLabel ? (
-        <Button variant="outline" size="sm" {...action}>
+      {variant === 'row' ? (
+        <SourceReader.InfoAction type="button" {...action}>
+          <DownloadIcon aria-hidden="true" />
+          {t('ReaderOriginal')}
+        </SourceReader.InfoAction>
+      ) : variant === 'button' ? (
+        <Button variant="outline" {...action}>
           <DownloadIcon aria-hidden="true" />
           {t('ReaderOriginal')}
         </Button>

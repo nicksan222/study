@@ -1,5 +1,6 @@
 import type { UsageQuery, UsageReport } from '@study/contracts';
 import { Settings, Toggle, ToggleGroup, Usage, UsageChart } from '@study/ui';
+import { useId } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -15,6 +16,7 @@ export function UsageReportView({
   setGroup: (value: string) => void;
 }) {
   const { t, number, date } = useI18n();
+  const breakdownId = useId();
   const compact = (value: number) =>
     number(value, { notation: 'compact', maximumFractionDigits: 1 });
   const total = report.totals.input + report.totals.output;
@@ -73,75 +75,81 @@ export function UsageReportView({
             <dt>{t(key)}</dt>
             <dd title={number(value)}>
               {key === 'UsageCacheRate'
-                ? number(value, { style: 'percent', maximumFractionDigits: 1 })
+                ? number(value, { style: 'percent', maximumFractionDigits: 0 })
                 : compact(value)}
             </dd>
           </div>
         ))}
       </Usage.Totals>
-      <ToggleGroup
-        aria-label={t('UsageBreakdown')}
-        value={[group]}
-        onValueChange={(values) => {
-          if (values[0]) setGroup(values[0]);
-        }}
-      >
-        <Toggle value="models">{t('UsageModels')}</Toggle>
-        <Toggle value="agents">{t('UsageAgents')}</Toggle>
-        <Toggle value="days">{t('UsageByDay')}</Toggle>
-      </ToggleGroup>
-      <Usage.Scroll>
-        <Usage.Table>
-          <caption>{t('UsageBreakdown')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">
-                {t(
-                  group === 'models'
-                    ? 'UsageModels'
-                    : group === 'agents'
-                      ? 'UsageAgents'
-                      : 'UsageByDay'
-                )}
-              </th>
-              <th scope="col">{t('UsageRequests')}</th>
-              <th scope="col">{t('UsageTokens')}</th>
-              <th scope="col">{t('UsageShare')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.length === 0 && (
+      <Usage.Breakdown>
+        <Usage.Heading>
+          <h4 id={breakdownId}>{t('UsageBreakdown')}</h4>
+          <ToggleGroup
+            aria-labelledby={breakdownId}
+            value={[group]}
+            onValueChange={(values) => {
+              if (values[0]) setGroup(values[0]);
+            }}
+          >
+            <Toggle value="models">{t('UsageModels')}</Toggle>
+            <Toggle value="agents">{t('UsageAgents')}</Toggle>
+            <Toggle value="days">{t('UsageByDay')}</Toggle>
+          </ToggleGroup>
+        </Usage.Heading>
+        <Usage.Scroll>
+          <Usage.Table aria-labelledby={breakdownId}>
+            <thead>
               <tr>
-                <td colSpan={4}>
-                  <Usage.Caption>{t('UsageEmpty')}</Usage.Caption>
-                </td>
+                <th scope="col">
+                  {t(
+                    group === 'models'
+                      ? 'UsageModels'
+                      : group === 'agents'
+                        ? 'UsageAgents'
+                        : 'UsageByDay'
+                  )}
+                </th>
+                <th scope="col">{t('UsageRequests')}</th>
+                <th scope="col">{t('UsageTokens')}</th>
+                <th scope="col">{t('UsageShare')}</th>
               </tr>
-            )}
-            {sorted.map((row) => (
-              <tr key={`${row.provider}/${row.key}`}>
-                <td>
-                  {group === 'days'
-                    ? date(Date.parse(row.key) / 1000, {
-                        month: 'short',
-                        day: 'numeric',
-                        timeZone: 'UTC'
-                      })
-                    : row.key}
-                  {row.provider && <Usage.Caption>{row.provider}</Usage.Caption>}
-                </td>
-                <td>{number(row.requests)}</td>
-                <td title={number(row.input + row.output)}>{compact(row.input + row.output)}</td>
-                <td>
-                  {number(total ? (row.input + row.output) / total : 0, {
-                    style: 'percent',
-                    maximumFractionDigits: 1
-                  })}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Usage.Table>
-      </Usage.Scroll>
+            </thead>
+            <tbody>
+              {sorted.length === 0 && (
+                <tr>
+                  <td colSpan={4}>
+                    <Usage.Caption>{t('UsageEmpty')}</Usage.Caption>
+                  </td>
+                </tr>
+              )}
+              {sorted.map((row) => (
+                <tr key={`${row.provider}/${row.key}`}>
+                  <td>
+                    {group === 'days'
+                      ? date(Date.parse(row.key) / 1000, {
+                          month: 'short',
+                          day: 'numeric',
+                          timeZone: 'UTC'
+                        })
+                      : row.key}
+                    {row.provider && report.providers.length > 1 && (
+                      <Usage.Caption>{row.provider}</Usage.Caption>
+                    )}
+                  </td>
+                  <td>{number(row.requests)}</td>
+                  <td title={number(row.input + row.output)}>{compact(row.input + row.output)}</td>
+                  <td>
+                    {number(total ? (row.input + row.output) / total : 0, {
+                      style: 'percent',
+                      maximumFractionDigits: 1
+                    })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Usage.Table>
+        </Usage.Scroll>
+      </Usage.Breakdown>
       <Usage.Note>{t('UsageExplanation')}</Usage.Note>
     </>
   );

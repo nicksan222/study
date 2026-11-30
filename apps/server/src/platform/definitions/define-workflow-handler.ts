@@ -55,8 +55,8 @@ function admitExecution(identity: {
             version: identity.version,
             payload: identity.payload,
             status: 'running',
-            created_at: BigInt(store.clock.currentTimeMillisUnsafe()),
-            updated_at: BigInt(store.clock.currentTimeMillisUnsafe())
+            created_at: BigInt(store.timestampClock.currentTimeMillisUnsafe()),
+            updated_at: BigInt(store.timestampClock.currentTimeMillisUnsafe())
           })
           .onConflictDoNothing()
           .run();

@@ -70,6 +70,11 @@
   max-height: min(36rem, 80dvh);
 }
 
+.source-reader-popup-wide {
+  width: min(45rem, 100%);
+  max-height: min(44rem, 90dvh);
+}
+
 .source-history-versions {
   display: grid;
   gap: 2px;
@@ -278,17 +283,118 @@
 
 :where(.source-reader[data-materials-reader]) {
   --material-column: 53rem;
-  padding: 1rem var(--material-gutter) clamp(2rem, 5vw, 2.5rem);
+  padding: var(--material-gutter) var(--material-gutter) 2.5rem;
   overflow: auto;
   overscroll-behavior: contain;
   container-type: inline-size;
 }
 
-.source-reader[data-materials-reader] > * {
+.source-reader[data-materials-reader] > *,
+.source-reader-main > *,
+.source-reader-aside > :not(.source-reader-actions) {
   inline-size: 100%;
   max-inline-size: var(--material-column);
   min-inline-size: 0;
-  align-self: center;
+  align-self: flex-start;
+}
+
+.source-reader[data-materials-aside] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+}
+
+.source-reader[data-materials-aside] > *,
+.source-reader-aside > * {
+  grid-column: 1 / -1;
+}
+
+.source-reader[data-materials-aside] > .source-reader-header {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.source-reader[data-materials-aside] > .source-reader-aside {
+  display: contents;
+}
+
+.source-reader-aside > .source-reader-actions {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  margin-block-start: 0.25rem;
+}
+
+.source-reader[data-materials-aside] > .source-reader-main {
+  display: flex;
+  flex-direction: column;
+  grid-row: 4;
+  align-self: stretch;
+  min-block-size: 0;
+  max-inline-size: none;
+}
+
+@media (min-width: 72rem) {
+  .source-reader[data-materials-aside] {
+    /*
+     * The sticky aside is composited while the reader scrolls and sits flush right, so its
+     * width sets its device-pixel phase. 272px never lands on a half pixel at a 5% zoom step;
+     * 270px does at 125%, where Chromium rasterizes the aside's text rows 1px apart at random.
+     */
+    grid-template-columns: minmax(0, var(--material-column)) 17rem;
+    grid-template-rows: auto minmax(0, 1fr);
+    justify-content: space-between;
+    column-gap: 1.5rem;
+  }
+
+  .source-reader[data-materials-aside] > .source-reader-main {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .source-reader[data-materials-aside] > .source-reader-aside {
+    position: sticky;
+    inset-block-start: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
+  }
+
+  .source-reader[data-materials-aside] > .source-reader-aside:has(> .source-info) {
+    padding: 0.375rem 0;
+  }
+
+  .source-reader[data-materials-aside]:not(:has(> .source-reader-header)) > .source-reader-main {
+    grid-row: 1 / span 2;
+  }
+
+  .source-reader-aside > * {
+    grid-column: auto;
+    margin: 0;
+  }
+
+  .source-reader[data-materials-reader] .source-reader-aside > .source-reader-actions {
+    justify-content: flex-start;
+    margin: 0 -0.25rem;
+  }
+
+  .source-reader[data-materials-reader] .source-reader-aside > .source-reader-views {
+    padding: 0;
+  }
+
+  .source-reader-aside > .material-extraction-summary {
+    margin: 0;
+    padding: 0.75rem 0 0;
+    border-block-start: 1px solid var(--border);
+  }
 }
 
 .source-reader[data-materials-reader] > .source-reader-header {
@@ -365,11 +471,13 @@
   font-family: var(--font-mono, monospace);
 }
 
-.source-reader[data-materials-reader] > :is(.source-markdown, .source-reader-original-text) {
+:is(.source-reader[data-materials-reader], .source-reader-main)
+  > :is(.source-markdown, .source-reader-original-text) {
   padding: 1rem 0 0;
 }
 
-.source-reader[data-materials-reader] > .source-reader-original-text[data-code] {
+:is(.source-reader[data-materials-reader], .source-reader-main)
+  > .source-reader-original-text[data-code] {
   margin-block-start: 1rem;
   padding: 0.875rem 1.125rem;
   overflow-x: auto;
@@ -382,7 +490,7 @@
   overflow-wrap: normal;
 }
 
-.source-reader[data-materials-reader] > .workspace-desk-editor {
+:is(.source-reader[data-materials-reader], .source-reader-main) > .workspace-desk-editor {
   flex: none;
   margin-block-start: 1rem;
   background: var(--background);
@@ -475,4 +583,295 @@
   color: var(--contrast-muted-foreground);
   font-size: 0.8125rem;
   line-height: 1.25rem;
+}
+
+.source-reader-main > .ui-error-state[data-layout='banner'] {
+  margin-block-end: 0.75rem;
+}
+
+.source-info {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.source-info-actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.source-info-action {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0.375rem;
+  padding: 0.5625rem 0.625rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.source-info-action:hover {
+  background: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+.source-info-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.source-info-action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.source-info-action[data-variant='destructive'] {
+  color: var(--destructive-foreground);
+}
+
+.source-info-action > svg,
+.source-info-icon > svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--icon-muted);
+}
+
+.source-info-section {
+  margin-block-start: 0.375rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.source-info-section > h2 {
+  margin: 0;
+  padding: 0.75rem 1rem 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1rem;
+}
+
+.source-info-section > dl {
+  margin: 0;
+}
+
+.source-info-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-inline-size: 0;
+  padding: 0.375rem 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.source-info-row > dt {
+  flex: 0 0 3.875rem;
+  color: var(--muted-foreground);
+}
+
+.source-info-row > dd {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.375rem;
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.source-info-row > .source-info-icon {
+  display: flex;
+}
+
+.source-info-row > .source-info-icon > svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.source-info-row[data-tone] {
+  min-block-size: 1.875rem;
+  padding-block: 0;
+}
+
+.source-info-row[data-tone='ok'] {
+  margin: 0 0.375rem;
+  padding-inline: 0.625rem 0.375rem;
+  border-radius: 0.5rem;
+}
+
+.source-info-row[data-tone='ok']:hover {
+  background: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+.source-info-row[data-tone='ok'] > .source-info-icon > svg {
+  color: var(--success-foreground);
+}
+
+.source-info-row[data-tone='failed'] > .source-info-icon > svg,
+.source-info-row[data-tone='failed'] > dd {
+  color: color-mix(in oklab, var(--error) 86%, var(--foreground));
+}
+
+.source-info-status {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  min-inline-size: 0;
+}
+
+.source-info-status > [data-slot='button'] {
+  margin-inline-start: auto;
+}
+
+.source-info-status > button.source-info-open {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.source-info-status > button.source-info-open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+}
+
+.source-info-status > button.source-info-open:focus-visible {
+  outline: none;
+}
+
+.source-info-row:has(> dd > .source-info-status > button.source-info-open:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.source-info-status > button.source-info-open > svg {
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  color: var(--icon-muted);
+}
+
+.source-info-footer {
+  display: flex;
+  flex-direction: column;
+  margin-block-start: 0.375rem;
+  padding-block-start: 0.375rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.source-reader-popup .source-info {
+  margin-inline: -0.375rem;
+}
+
+.source-reader-popup .source-info-section:first-child {
+  margin-block-start: 0;
+  border-block-start: 0;
+}
+
+.source-text-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-text-facts > li {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+
+.source-text-panel {
+  max-block-size: min(26rem, 55vh);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--background);
+}
+
+.source-text-panel > .workspace-desk-editor {
+  background: transparent;
+}
+
+.source-text-panel .workspace-desk-editor .rich-note-content,
+.source-text-panel .workspace-desk-editor .rich-note-content .tiptap {
+  inline-size: 100%;
+  min-height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  scrollbar-gutter: auto;
+}
+
+.source-text-panel .workspace-desk-editor .rich-note-content {
+  padding: 1rem;
+}
+
+.source-text-panel .workspace-desk-editor .tiptap {
+  font-size: 0.875rem;
+}
+
+.source-text-panel .workspace-desk-editor .tiptap > :first-child {
+  margin-block-start: 0;
+}
+
+.source-text-panel .workspace-desk-editor .rich-note-content :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.25rem 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
+.source-text-omitted {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.source-text-omitted > svg {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 1.125rem;
+  color: var(--icon-muted);
+}
+
+.source-text-omitted strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.source-text-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
 }

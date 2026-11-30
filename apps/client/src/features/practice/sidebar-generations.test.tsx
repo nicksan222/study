@@ -8,7 +8,14 @@ import type { executionSchema } from '@study/contracts';
 import type { StudyClient } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider
+} from '@tanstack/react-router';
 import { Effect, Schema } from 'effect';
+import type { ReactNode } from 'react';
 
 import { PracticeSidebarGenerations } from './sidebar-generations';
 
@@ -64,11 +71,20 @@ function mount(
   };
 
   const fixture = rpcHandlersTransport(rpc);
+  // Cards link to their generation page, so they render inside a router.
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ['/practice'] })
+  });
 
   const mounted = render(
     <PracticeSidebarGenerations project={project} subjects={[]} query="" enabled />,
     {
-      wrapper: fixture.wrapper
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <fixture.wrapper>
+          <RouterContextProvider router={router}>{children}</RouterContextProvider>
+        </fixture.wrapper>
+      )
     }
   );
 
@@ -91,7 +107,10 @@ test.unit.stable(
     const user = userEvent.setup();
     const { stop, list } = mount({ vi, rpcHandlersTransport, render });
 
-    expect(await screen.findByText(generation.title)).toBeVisible();
+    expect(await screen.findByRole('link', { name: generation.title })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/practice/generations/quiz-request')
+    );
     expect(list).toHaveBeenCalledWith({ projectId: project });
     await user.click(screen.getByRole('button', { name: 'Stop generating Cell division quiz' }));
     await waitFor(() => expect(stop).toHaveBeenCalledWith({ requestId: generation.id }));
@@ -120,15 +139,13 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'replaces a failed stop with the current retry status',
+  'replaces a failed dismissal with the current retry status',
   async ({ userEvent, screen, expect, vi, rpcHandlersTransport, render }) => {
     const user = userEvent.setup();
 
     mount({ vi, rpcHandlersTransport, render }, true, true);
 
-    await user.click(
-      await screen.findByRole('button', { name: 'Stop generating Cell division quiz' })
-    );
+    await user.click(await screen.findByRole('button', { name: 'Dismiss Cell division quiz' }));
     await screen.findByRole('status', { name: en.PracticeGenerationStopStatus });
     await user.click(screen.getByRole('button', { name: en.Retry }));
 
@@ -143,8 +160,10 @@ test.unit.stable(
 
 test.unit.stable(
   'retains failed work with recovery actions and keeps history out of the sidebar',
-  async ({ expect, screen, vi, rpcHandlersTransport, render }) => {
-    mount({ vi, rpcHandlersTransport, render }, false, true);
+  async ({ userEvent, expect, screen, waitFor, vi, rpcHandlersTransport, render }) => {
+    const user = userEvent.setup();
+    const { stop } = mount({ vi, rpcHandlersTransport, render }, false, true);
+
     expect(await screen.findByText(generation.title)).toBeVisible();
     expect(
       await screen.findByRole('status', { name: en.PracticeGenerationFailedStatus })
@@ -152,13 +171,17 @@ test.unit.stable(
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: en.Retry })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Dismiss Cell division quiz' })).toBeEnabled();
     expect(
-      screen.getByRole('button', { name: 'Stop generating Cell division quiz' })
-    ).toBeEnabled();
+      screen.queryByRole('button', { name: 'Stop generating Cell division quiz' })
+    ).not.toBeInTheDocument();
     expect(screen.queryByLabelText(en.AgentActivitySteps)).not.toBeInTheDocument();
     expect(
       screen.queryByRole('status', { name: en.PracticeGenerationRunning })
     ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Dismiss Cell division quiz' }));
+    await waitFor(() => expect(stop).toHaveBeenCalledWith({ requestId: generation.id }));
+    await waitFor(() => expect(screen.queryByText(generation.title)).not.toBeInTheDocument());
   }
 );
 

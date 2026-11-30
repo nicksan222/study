@@ -3,7 +3,8 @@ import type { SourceId } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
-import { hideExtractionTime } from './fixtures/material-formats.ts';
+/** The extraction time changes on every run, so captures hide it. */
+const hideExtractionTime = '[role="dialog"] time[datetime] { visibility: hidden !important; }';
 
 test.browser.use({
   video: process.env.E2E_REVIEW ? { mode: 'on', size: { width: 1440, height: 900 } } : 'off'
@@ -24,33 +25,62 @@ function extractionReader({
   copy: (typeof catalogs)['english' | 'italian'];
 }) {
   const reader = page.locator('[data-materials-reader]');
-  const status = reader.getByRole('status').and(page.locator('[data-material-extraction-status]'));
-  const toggle = reader.getByRole('button', { name: copy.UploadedMaterialsDetails, exact: true });
-  const details = reader.getByRole('region', { name: copy.MaterialExtractionHeading, exact: true });
-  const time = details.locator('time');
+  const side = reader.getByRole('complementary', { name: copy.MaterialSidePanel, exact: true });
+  const status = side.getByRole('status').and(page.locator('[data-material-extraction-status]'));
+  const text = page.getByRole('dialog', { name: copy.UploadedMaterialsText, exact: true });
+  const details = text.getByRole('region', { name: copy.MaterialExtractionHeading, exact: true });
+  const time = text.locator('time');
+
+  // The side card names the extraction state; its extracted-text dialog explains it.
+  async function open() {
+    await status.getByRole('button', { name: copy.MaterialExtractedTextOpen, exact: true }).click();
+    await expect(text).toBeVisible();
+  }
+
+  async function close() {
+    await text.getByRole('button', { name: copy.MaterialExtractedTextDone, exact: true }).click();
+    await expect(text).toBeHidden();
+  }
 
   async function check(state: string, label: string, capture?: { name: string; id: SourceId }) {
     await expect(status).toHaveAttribute('data-material-extraction-status', state, {
       timeout: state === 'failed' ? 15_000 : undefined
     });
-
-    if ((await toggle.count()) && (await toggle.getAttribute('aria-pressed')) !== 'true')
-      await toggle.click();
+    await expect(status).toHaveText(
+      state === 'complete' ? copy.MaterialExtractionReadyForAi : label
+    );
+    // The open dialog hides the page behind it, so its own copy is checked from here on.
+    await open();
 
     const ready = async () => {
-      await expect(status).toHaveText(label);
+      if (state === 'complete') {
+        await expect(details).toHaveCount(0);
+        await expect(
+          text
+            .getByRole('listitem')
+            .filter({ hasText: copy.MaterialExtractedTextAt })
+            .locator('time')
+        ).toHaveAttribute('datetime', /\d/);
+
+        return;
+      }
+
       await expect(details.getByText(copy.MaterialExtractionStatus, { exact: true })).toBeVisible();
       await expect(details.getByText(label, { exact: true })).toBeVisible();
     };
 
     await ready();
 
-    if (!capture) return;
+    if (!capture) return close();
 
     const { client, runPromise } = rpc;
     const processing = await runPromise(client['sources.sourceProcessing']({ id: capture.id }));
 
-    await expect(details.getByText(copy.MaterialExtractionUpdated, { exact: true })).toBeVisible();
+    if (state !== 'complete')
+      await expect(
+        details.getByText(copy.MaterialExtractionUpdated, { exact: true })
+      ).toBeVisible();
+
     await expect
       .poll(async () => {
         const runs = processing.requestId
@@ -71,19 +101,26 @@ function extractionReader({
       .toBe(true);
     await expectScreenshot(capture.name, {
       target: 'viewport',
-      style: hideExtractionTime(copy.MaterialExtractionHeading),
+      style: hideExtractionTime,
       ready
     });
+    await close();
   }
 
-  return { reader, check, time };
+  return { reader, check, open, close, text, details, time };
 }
 
 test.browser.stable(
   'Materials show live extraction and preserve retained revisions',
   async ({ page, app, rpc, sourcePeer, expect, expectScreenshot }) => {
     const copy = catalogs.italian;
-    const { reader, check } = extractionReader({ page, expect, expectScreenshot, rpc, copy });
+    const { reader, check, open, close, text } = extractionReader({
+      page,
+      expect,
+      expectScreenshot,
+      rpc,
+      copy
+    });
     const { client, runPromise } = rpc;
     const settings = await runPromise(client['settings.appSettings']({}));
 
@@ -144,7 +181,9 @@ test.browser.stable(
     );
     await failure.called;
     await check('failed', copy.SourceExtractionFailed, { name: 'failed', id: source.id });
-    await expect(reader.getByText(copy.MaterialExtractionRetained, { exact: true })).toBeVisible();
+    await open();
+    await expect(text.getByText(copy.MaterialExtractionRetained, { exact: true })).toBeVisible();
+    await close();
 
     const retry = sourcePeer.next('A second reading.', { hold: true });
 
@@ -153,7 +192,7 @@ test.browser.stable(
     await check('running', copy.MaterialExtractionRunning);
     retry.release();
     await check('complete', copy.MaterialExtractionComplete, { name: 'recovered', id: source.id });
-    await reader.getByRole('button', { name: copy.UploadedMaterialsText, exact: true }).click();
+    // A web page has no original preview, so the reader shows its extracted text in place.
     await expect(reader.getByText('A second reading.', { exact: true })).toBeVisible();
 
     const pinned = `${current}&sourceRevision=${extraction.revision}&sourceSnapshot=${extraction.snapshotId}`;
@@ -174,7 +213,13 @@ test.browser.stable(
   'Materials show provider wait and cancelled extraction',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const copy = catalogs.english;
-    const { reader, check, time } = extractionReader({ page, expect, expectScreenshot, rpc, copy });
+    const { check, open, close, time } = extractionReader({
+      page,
+      expect,
+      expectScreenshot,
+      rpc,
+      copy
+    });
     const { client, runPromise } = rpc;
     const project = await runPromise(client['projects.createProject']({ name: 'Microscopy' }));
     const source = await runPromise(
@@ -223,19 +268,19 @@ test.browser.stable(
     await check('cancelled', copy.MaterialExtractionCancelled);
     const cancelled = await runPromise(client['workflows.execution']({ id: execution.id }));
 
+    await open();
     await expect(time).toHaveAttribute(
       'datetime',
       new Date(Number(cancelled.updatedAtMs)).toISOString()
     );
     await expectScreenshot('cancelled', {
-      style: hideExtractionTime(copy.MaterialExtractionHeading),
+      style: hideExtractionTime,
       target: 'viewport',
       ready: async () => {
-        await expect(reader.locator('[data-material-extraction-status]')).toHaveText(
-          copy.MaterialExtractionCancelled
-        );
+        await expect(time).toBeVisible();
       }
     });
+    await close();
     await page.reload();
     await check('cancelled', copy.MaterialExtractionCancelled);
     const settings = await runPromise(client['settings.appSettings']({}));
@@ -245,21 +290,23 @@ test.browser.stable(
       client['settings.saveAppSettings']({ ...settings, language: Language.ITALIAN })
     );
     await page.reload();
-    await reader
-      .getByRole('button', { name: italian.UploadedMaterialsDetails, exact: true })
-      .press('Enter');
-    const localized = reader.getByRole('region', {
-      name: italian.MaterialExtractionHeading,
-      exact: true
+    const localizedReader = extractionReader({
+      page,
+      expect,
+      expectScreenshot,
+      rpc,
+      copy: italian
     });
+    const localized = localizedReader.details;
 
+    await localizedReader.open();
     await expectScreenshot('cancelled-italian', {
       target: 'viewport',
-      style: hideExtractionTime(italian.MaterialExtractionHeading),
+      style: hideExtractionTime,
       ready: async () => {
-        await expect(reader.locator('[data-material-extraction-status]')).toHaveText(
-          italian.MaterialExtractionCancelled
-        );
+        await expect(
+          localized.getByText(italian.MaterialExtractionCancelled, { exact: true })
+        ).toBeVisible();
         await expect(
           localized.getByText(italian.MaterialExtractionStatus, { exact: true })
         ).toBeVisible();
@@ -299,7 +346,7 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
     'Materials show the real image extraction phase',
     async ({ page, rpc, selectChatGptRelease, expect, expectScreenshot }) => {
       const copy = catalogs.italian;
-      const { reader, check, time } = extractionReader({
+      const { reader, check, open, close, text, details, time } = extractionReader({
         page,
         expect,
         expectScreenshot,
@@ -374,14 +421,10 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
             })
           ])
         );
-        const details = reader.getByRole('region', {
-          name: copy.MaterialExtractionHeading,
-          exact: true
-        });
-
+        await open();
         await expectScreenshot('generating', {
           target: 'viewport',
-          style: hideExtractionTime(copy.MaterialExtractionHeading),
+          style: hideExtractionTime,
           ready: async () => {
             await expect(page.getByText(copy.ModelUpdateAvailable, { exact: true })).toHaveCount(0);
             await expect(
@@ -396,6 +439,7 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
             );
           }
         });
+        await close();
       } finally {
         reply.resolve(
           JSON.stringify({
@@ -407,8 +451,9 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
       await check('complete', copy.MaterialExtractionComplete);
       await expect(announcement).toContainText(copy.UploadedMaterialsReady);
       await expect(reader.getByText(copy.MaterialExtractionStage, { exact: true })).toHaveCount(0);
-      await reader.getByRole('button', { name: copy.UploadedMaterialsText, exact: true }).click();
-      await expect(reader.getByText(transcription, { exact: true })).toBeVisible();
+      // An image opens on its original, so its transcription is read in the extracted-text dialog.
+      await open();
+      await expect(text.getByText(transcription, { exact: true })).toBeVisible();
     }
   );
 });

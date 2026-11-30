@@ -1,6 +1,6 @@
 import type { NoteId } from '@study/contracts';
-import { AnswerQuestionIcon, BulletListIcon, ComposeIcon, PageIcon, ReplyIcon } from '@study/icons';
-import { Button, Loading, WorkspaceAttachments } from '@study/ui';
+import { AnswerQuestionIcon, ComposeIcon, PageIcon, ReplyIcon } from '@study/icons';
+import { Button, Loading, WorkspaceAttachments, WorkspaceCard } from '@study/ui';
 import { useLayoutEffect, useState } from 'react';
 
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
@@ -19,7 +19,7 @@ import { messageSectionTitle } from './section-title';
 import { NoteReadError } from './status';
 import { usePhoneLayout } from './use-phone-layout';
 
-/** Uses the board's exact query windows so every outline target is present in the notebook. */
+/** Lists the loaded notebook entries; linked pages are listed by the card's linked materials. */
 export function NotebookOutline({
   id,
   thread,
@@ -39,18 +39,12 @@ export function NotebookOutline({
   useLayoutEffect(() => {
     if (navigation) jumpToNotebookTarget(navigation.target);
   }, [navigation]);
-  const entries = notebookTimeline(
-    notebookMessages(id, thread.data?.items ?? []),
-    pages.data?.items ?? []
-  );
+  const entries = notebookTimeline(notebookMessages(id, thread.data?.items ?? []), []);
 
   return (
     <WorkspaceAttachments.Outline aria-label={t('NoteOutline')}>
-      <WorkspaceAttachments.Heading>
-        <BulletListIcon size={13} aria-hidden="true" />
-        <h2>{t('NoteOutline')}</h2>
-      </WorkspaceAttachments.Heading>
-      <OutlineScope thread={thread} pages={pages} />
+      <WorkspaceCard.SectionHeading>{t('NoteOutline')}</WorkspaceCard.SectionHeading>
+      <OutlineScope thread={thread} />
       <WorkspaceAttachments.OutlineList>
         {entries.map((entry) => {
           const target = notebookTargetId(
@@ -94,19 +88,9 @@ function OutlineIcon({ entry }: { entry: ReturnType<typeof notebookTimeline>[num
   return <ComposeIcon aria-hidden="true" />;
 }
 
-function OutlineScope({
-  thread,
-  pages
-}: {
-  thread: ReturnType<typeof useThreadPage>;
-  pages: ReturnType<typeof useLinkedPages>;
-}) {
+function OutlineScope({ thread }: { thread: ReturnType<typeof useThreadPage> }) {
   const { t } = useI18n();
-  const partial =
-    thread.pagination.hasPrevious ||
-    thread.hasNextPage ||
-    pages.pagination.hasPrevious ||
-    pages.data?.nextCursor != null;
+  const partial = thread.pagination.hasPrevious || thread.hasNextPage;
 
   return partial ? (
     <WorkspaceAttachments.OutlineScope>{t('NoteOutlineScope')}</WorkspaceAttachments.OutlineScope>

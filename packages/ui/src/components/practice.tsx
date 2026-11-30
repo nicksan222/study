@@ -7,8 +7,9 @@ import {
   AwaitingGradeIcon,
   UnansweredIcon
 } from '@study/icons';
-import { useId } from 'react';
+import { createContext, useContext, useId } from 'react';
 import type { ReactNode, ComponentProps } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Button } from './button';
 import { semanticPart } from './semantic-part';
@@ -39,7 +40,63 @@ function ExamPage(props: ComponentProps<'section'>) {
   return <ExamPageSurface {...props} ref={fitExamPage} />;
 }
 
+const TopbarTarget = createContext<HTMLElement | null>(null);
+
+/** Shows session progress in the workspace topbar when one provides a slot, else above the session. */
+function SessionProgress({
+  label,
+  status,
+  topbarLabel,
+  compactLabel,
+  value,
+  max,
+  progressLabel
+}: {
+  label: string;
+  status: string;
+  topbarLabel: string;
+  compactLabel: string;
+  value: number;
+  max: number;
+  progressLabel: string;
+}) {
+  const target = useContext(TopbarTarget);
+  const bar = (
+    <progress
+      className="study-practice-progress"
+      max={max}
+      value={value}
+      aria-label={progressLabel}
+    />
+  );
+
+  if (!target)
+    return (
+      <>
+        <div className="study-practice-progress-heading">
+          <span>{label}</span>
+          <span>{status}</span>
+        </div>
+        {bar}
+      </>
+    );
+
+  return createPortal(
+    <span className="study-practice-topbar-progress">
+      <span className="study-practice-topbar-progress-label">{topbarLabel}</span>
+      <span aria-hidden="true" className="study-practice-topbar-progress-compact">
+        {compactLabel}
+      </span>
+      {bar}
+    </span>,
+    target
+  );
+}
+
 export const Practice = {
+  TopbarTarget: TopbarTarget.Provider,
+  TopbarSlot: semanticPart('span', 'study-practice-topbar-slot'),
+  SessionProgress,
   Ordering,
   MatchingRow: semanticPart('div', 'study-practice-matching-row'),
   MatchingReview: semanticPart('div', 'study-practice-matching-review'),
@@ -47,27 +104,44 @@ export const Practice = {
   ChoiceOption,
   AnswerComparison,
   ResultVerdict,
+  ResultMark,
+  ResultSummary: semanticPart('div', 'study-practice-result-summary'),
+  ResultTally,
+  ResultCards: semanticPart('ol', 'study-practice-result-cards'),
+  ResultCard: semanticPart('li', 'study-practice-result-card'),
+  ResultCardBody: semanticPart('div', 'study-practice-result-card-body'),
+  ResultCardKicker: semanticPart('p', 'study-practice-result-card-kicker'),
+  ResultCardPrompt: semanticPart('h3', 'study-practice-result-card-prompt'),
+  ResultFacts: semanticPart('dl', 'study-practice-result-facts'),
+  ResultCardNote: semanticPart('p', 'study-practice-result-card-note'),
   ResultNote: semanticPart('div', 'study-practice-result-note'),
   OpenAnswers: semanticPart('div', 'study-practice-open-answers'),
   Preview: semanticPart('section', 'study-practice-preview'),
   PreviewItems: semanticPart('ol', 'study-practice-preview-items'),
   PreviewItem: semanticPart('li', 'study-practice-preview-item'),
   Explanation: semanticPart('div', 'study-practice-explanation'),
-  Customize: semanticPart('details', 'study-generation-customize'),
-  CustomizeSummary: semanticPart('summary', 'study-generation-customize-summary'),
-  CustomizeBody: semanticPart('div', 'study-generation-customize-body'),
+  /** The selected kind's settings card: header, optional fields, summary chips, instructions. */
+  GenerationSettings: semanticPart('section', 'study-generation-settings'),
+  GenerationSettingsHeader: semanticPart('div', 'study-generation-settings-header'),
+  GenerationSettingsTitle: semanticPart('h3', 'study-generation-settings-title'),
+  GenerationSettingsBody: semanticPart('div', 'study-generation-settings-body'),
+  GenerationChips: semanticPart('ul', 'study-generation-chips'),
+  GenerationChip: semanticPart('li', 'study-generation-chip'),
   PageChoices: semanticPart('div', 'study-generation-page-choices'),
   GenerationLayout: semanticPart('div', 'study-generation-layout'),
   GenerationBrief: semanticPart('div', 'study-generation-brief'),
   GenerationPages: semanticPart('div', 'study-generation-pages'),
   GenerationStatus: semanticPart('div', 'study-generation-status'),
+  GenerationGroupLabel: semanticPart('span', 'study-generation-group-label'),
+  GenerationKindIcon: semanticPart('span', 'study-generation-kind-icon'),
+  SourcesHeading: semanticPart('div', 'study-generation-sources-heading'),
+  FooterNote: semanticPart('p', 'study-generation-footer-note'),
   ExamPage,
-  ExamHeader: semanticPart('header', 'study-exam-header'),
+  ExamSession: semanticPart('div', 'study-exam-session'),
   ExamBody: semanticPart('div', 'study-exam-body'),
   ExamPrompt: semanticPart('h2', 'study-exam-prompt'),
   ExamFeedback: semanticPart('p', 'study-exam-feedback'),
   ExamAnswer: semanticPart('form', 'study-exam-answer'),
-  ExamActions: semanticPart('div', 'study-exam-actions'),
   ExamResult: semanticPart('div', 'study-exam-result'),
   ExamTranscript: semanticPart('div', 'study-exam-transcript'),
   SourceInputs: semanticPart('div', 'study-practice-source-inputs'),
@@ -105,8 +179,9 @@ export const Practice = {
   ShortAnswer: semanticPart('div', 'study-practice-short-answer'),
   Choice: semanticPart('label', 'study-practice-choice'),
   ChoiceLetterText: semanticPart('span', 'study-practice-choice-letter'),
+  ChoiceBody: semanticPart('span', 'study-practice-choice-body'),
+  ChoiceStatus: semanticPart('span', 'study-practice-choice-status'),
   Results: semanticPart('section', 'study-practice-results'),
-  ResultsHeading: semanticPart('div', 'study-practice-results-heading'),
   ReviewHeading: semanticPart('div', 'study-practice-review-heading'),
   Feedback: semanticPart('div', 'study-practice-feedback'),
   ResultContent: semanticPart('div', 'study-practice-result-content'),
@@ -117,6 +192,7 @@ export const Practice = {
   ResultLabelText: semanticPart('span', 'study-practice-result-label'),
   ResultBody: semanticPart('div', 'study-practice-result-body'),
   Intro: semanticPart('div', 'study-practice-intro'),
+  Facts: semanticPart('ul', 'study-practice-facts'),
   SetupActions: semanticPart('div', 'study-practice-setup-actions')
 };
 
@@ -156,13 +232,11 @@ function ChoiceOption({
     <Practice.Choice data-selected={selected} data-tone={tone}>
       <input {...input} checked={selected} />
       <Practice.ChoiceLetterText aria-hidden="true">{number}</Practice.ChoiceLetterText>
-      <span>{text}</span>
-      {status &&
-        (tone ? (
-          <span className="sr-only">{status}</span>
-        ) : (
-          <Practice.MutedText>{status}</Practice.MutedText>
-        ))}
+      <Practice.ChoiceBody>
+        <span>{text}</span>
+        {status && tone && <Practice.ChoiceStatus>{status}</Practice.ChoiceStatus>}
+      </Practice.ChoiceBody>
+      {status && !tone && <Practice.MutedText>{status}</Practice.MutedText>}
       {tone === 'incorrect' ? (
         <IncorrectIcon aria-hidden="true" />
       ) : (
@@ -259,21 +333,42 @@ function AnswerComparison({
   );
 }
 
+type VerdictTone = 'correct' | 'incorrect' | 'partial' | 'pending' | 'unanswered';
+
+const verdictIcons = {
+  correct: CorrectIcon,
+  incorrect: IncorrectIcon,
+  partial: PartiallyCorrectIcon,
+  pending: AwaitingGradeIcon,
+  unanswered: UnansweredIcon
+};
+
+/** Marks one reviewed question with its verdict icon; the label stays available to assistive technology. */
+function ResultMark({ tone, label }: { tone: VerdictTone; label: string }) {
+  const Icon = verdictIcons[tone];
+
+  return (
+    <span className="study-practice-result-mark" data-tone={tone}>
+      <Icon aria-hidden="true" />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/** Shows each question's verdict as one short bar, in question order. */
+function ResultTally({ marks }: { marks: { key: string; tone: VerdictTone }[] }) {
+  return (
+    <span className="study-practice-result-tally" aria-hidden="true">
+      {marks.map(({ key, tone }) => (
+        <span key={key} data-tone={tone} />
+      ))}
+    </span>
+  );
+}
+
 /** Pairs a semantic verdict tone with an icon and caller-supplied localized text. */
-function ResultVerdict({
-  tone,
-  children
-}: {
-  tone: 'correct' | 'incorrect' | 'partial' | 'pending' | 'unanswered';
-  children: ReactNode;
-}) {
-  const Icon = {
-    correct: CorrectIcon,
-    incorrect: IncorrectIcon,
-    partial: PartiallyCorrectIcon,
-    pending: AwaitingGradeIcon,
-    unanswered: UnansweredIcon
-  }[tone];
+function ResultVerdict({ tone, children }: { tone: VerdictTone; children: ReactNode }) {
+  const Icon = verdictIcons[tone];
 
   return (
     <span className="study-practice-result-verdict" data-tone={tone}>

@@ -4,20 +4,24 @@ import { rpc } from '@study/contracts/react';
 import { ErrorState, Loading, RetryButton, Settings } from '@study/ui';
 import type { Dispatch, SetStateAction } from 'react';
 
+import { useExtractionJob } from '#client/features/source-library/index.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,
   useCursorWindow
 } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { sourceIcons } from '#client/lib/source-icons.ts';
 
 export function MaterialInputPicker({
   project,
+  query,
   inputs,
   onChange,
   disabled
 }: {
   project: ProjectId;
+  query: string;
   inputs: ContentInput[];
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
@@ -26,6 +30,7 @@ export function MaterialInputPicker({
   const window = useCursorWindow<SourceId>(String(project));
   const sources = rpc.sources.list.useQuery({
     uploadedFor: project,
+    ...(query ? { nameContains: query } : {}),
     limit: window.limit,
     before: window.cursor
   });
@@ -54,7 +59,9 @@ export function MaterialInputPicker({
         ))}
       </Settings.Group>
       {sources.isSuccess && !sources.data?.items.length && (
-        <Settings.Feedback>{t('UploadedMaterialsEmpty')}</Settings.Feedback>
+        <Settings.Feedback>
+          {t(query ? 'PracticeSourcesNoMatch' : 'UploadedMaterialsEmpty')}
+        </Settings.Feedback>
       )}
       <CursorWindowActions
         {...window}
@@ -77,21 +84,32 @@ function MaterialInput({
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, count } = useI18n();
   const extraction = rpc.sources.currentExtraction.useQuery({ id: source.id });
+  const job = useExtractionJob(source.id, source);
   const current = extraction.data;
   const selected = inputs.find((input) => input.kind === 'source' && input.sourceId === source.id);
   const ready = current?.document.blocks.some((block) => hasTextualContent(block.content));
+  const pages = current?.document.meta.pageCount;
+  const kind = t(`sourceKind.${source.kind}`);
+  const Icon = sourceIcons[source.kind];
   const description = extraction.isPending
-    ? 'LoadingStudy'
+    ? t('LoadingStudy')
     : ready
-      ? 'UploadedMaterialsReady'
-      : 'PracticeMaterialNeedsExtraction';
+      ? [
+          kind,
+          ...(pages ? [count('page', Number(pages))] : []),
+          t('PracticeMaterialTextExtracted')
+        ].join(' · ')
+      : job.status === 'queued' || job.status === 'running'
+        ? t('PracticeMaterialExtracting')
+        : `${kind} · ${t('PracticeMaterialNeedsExtraction')}`;
 
   return (
     <Settings.ToggleRow
+      icon={<Icon />}
       title={source.name}
-      description={t(description)}
+      description={description}
       checked={!!selected}
       disabled={disabled || (!selected && (!ready || inputs.length >= 20))}
       onCheckedChange={(checked) => {

@@ -15,9 +15,9 @@ import type { MaterialVersionId } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { contentInputKey, contentInputSchema } from '@study/contracts';
 import type { materialGenerationInputSchema } from '@study/contracts';
-import type { appSettingsSchema, quizSettingsSchema } from '@study/contracts';
+import type { appSettingsSchema, quizSettingsSchema, usageRecordSchema } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import { planSourcePassages } from '@study/server';
+import { planSourcePassages, transaction, UsageStore } from '@study/server';
 import type { createAiMock } from '@study/testing';
 import { Effect } from 'effect';
 
@@ -103,10 +103,23 @@ async function studyMaterialFixture(app: App, ai: ReturnType<typeof createAiMock
   return fixture;
 }
 
-function materialRequest(app: App, input: typeof materialGenerationInputSchema.Type) {
-  return app.nativeRuntime.runPromise(
-    Effect.flatMap(Materials, (materials) => materials.requestMaterialGeneration(input))
-  );
+/**
+ * Production mints a random request id, which the run inspector renders, so fixtures key each
+ * request with a sequential id to keep captured inputs and results identical between runs.
+ */
+function materialRequests(app: App) {
+  let sequence = 0;
+
+  return (request: typeof materialGenerationInputSchema.Type) => {
+    sequence += 1;
+    const requestId = `00000000-0000-4000-8000-${sequence.toString(16).padStart(12, '0')}`;
+
+    return app.nativeRuntime.runPromise(
+      Effect.flatMap(Materials, (materials) =>
+        materials.requestMaterialGenerationOnce({ requestId, request })
+      )
+    );
+  };
 }
 
 function materialSnapshot(app: App, requestId: string) {
@@ -132,6 +145,8 @@ function publishedMaterial(app: App, requestId: string) {
 
 /** Browser journeys share real feature operations and actual agent contracts. */
 export function createStudyMaterials(app: App, ai: ReturnType<typeof createAiMock>) {
+  const materialRequest = materialRequests(app);
+
   return {
     notes: createNoteWorkspace(app, ai),
     agents: {
@@ -175,8 +190,17 @@ export function createStudyMaterials(app: App, ai: ReturnType<typeof createAiMoc
           yield* settings.saveAppSettings({ ...current, ...patch });
         })
       ),
+    /** Provider accounting arrives only from live model calls, so reports need recorded rows. */
+    usage: (records: readonly (typeof usageRecordSchema.Type)[]) =>
+      app.nativeRuntime.runPromise(
+        transaction((tx) => {
+          const usage = tx.store(UsageStore);
+
+          for (const record of records) usage.record(record);
+        })
+      ),
     seed: (text?: string) => studyMaterialFixture(app, ai, text),
-    request: (input: typeof materialGenerationInputSchema.Type) => materialRequest(app, input),
+    request: materialRequest,
     snapshot: (requestId: string) => materialSnapshot(app, requestId),
     executions: (requestId: string) =>
       app.nativeRuntime.runPromise(

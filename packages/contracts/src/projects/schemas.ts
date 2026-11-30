@@ -31,29 +31,32 @@ export const projectIconColors = [
 
 export const projectSymbols = [
   'book',
-  'notebook',
-  'folder',
-  'graduation-cap',
   'atom',
-  'flask',
   'dna',
   'microscope',
+  'flask',
   'calculator',
   'sigma',
-  'chart',
   'globe',
   'landmark',
   'languages',
-  'palette',
   'music',
-  'code',
-  'cpu',
-  'rocket',
+  'palette',
   'leaf',
   'heart',
+  'cpu',
+  'code',
+  'chart',
+  'compass',
+  'rocket',
   'brain',
-  'sparkles',
-  'compass'
+  'library',
+  'notebook',
+  'graduation-cap',
+  'pen',
+  'microphone',
+  'folder',
+  'sparkles'
 ] as const;
 
 export const projectEmojis = [

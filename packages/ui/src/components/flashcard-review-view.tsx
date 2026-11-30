@@ -26,6 +26,8 @@ export function FlashcardReviewView({
   reveal,
   rate,
   restart,
+  summary,
+  leave,
   error,
   focus,
   keyboardScope = 'local'
@@ -38,11 +40,13 @@ export function FlashcardReviewView({
   reveal: () => void;
   rate: (value: FlashcardRating) => void;
   restart: () => void;
+  summary?: string;
+  leave?: ReactNode;
   error?: ReactNode;
   focus?: RefObject<HTMLDivElement | null>;
   keyboardScope?: 'local' | 'window';
 }) {
-  const { t, reviewProgress } = usePracticePresentation();
+  const { t, reviewProgress, cardsReviewed } = usePracticePresentation();
 
   function onKey(event: KeyboardEvent) {
     if (ignoreShortcut(event) || !card || pending) return;
@@ -74,11 +78,15 @@ export function FlashcardReviewView({
       onKeyDown={keyboardScope === 'local' ? (event) => onKey(event.nativeEvent) : undefined}
       tabIndex={-1}
     >
-      <Practice.ProgressHeading>
-        <span>{t('PracticeReviewProgress')}</span>
-        <span>{reviewProgress(completed, total)}</span>
-      </Practice.ProgressHeading>
-      <Practice.Progress max={total} value={completed} aria-label={t('PracticeProgress')} />
+      <Practice.SessionProgress
+        label={t('PracticeReviewProgress')}
+        status={reviewProgress(completed, total)}
+        topbarLabel={cardsReviewed(completed, total)}
+        compactLabel={reviewProgress(completed, total)}
+        value={completed}
+        max={total}
+        progressLabel={t('PracticeProgress')}
+      />
       {card ? (
         <>
           <Practice.Flashcard key={String(card.key)}>
@@ -94,17 +102,40 @@ export function FlashcardReviewView({
           {error}
         </>
       ) : (
-        <Practice.Complete role="status">
-          <SelectedIcon aria-hidden="true" />
-          <h2>{t('PracticeReviewComplete')}</h2>
-          <p>{t('PracticeReviewSaved')}</p>
-          <Button onClick={restart}>
-            <RetryIcon aria-hidden="true" />
-            {t('PracticeReviewAgain')}
-          </Button>
-        </Practice.Complete>
+        <ReviewComplete summary={summary} leave={leave} restart={restart} />
       )}
     </Practice.Active>
+  );
+}
+
+function ReviewComplete({
+  summary,
+  leave,
+  restart
+}: {
+  summary?: string;
+  leave?: ReactNode;
+  restart: () => void;
+}) {
+  const { t } = usePracticePresentation();
+
+  return (
+    <Practice.Complete role="status">
+      {summary ? (
+        <Practice.MutedText>{summary}</Practice.MutedText>
+      ) : (
+        <SelectedIcon aria-hidden="true" />
+      )}
+      <h2>{t('PracticeReviewComplete')}</h2>
+      <p>{t('PracticeReviewSaved')}</p>
+      <Practice.SetupActions>
+        <Button onClick={restart}>
+          <RetryIcon aria-hidden="true" />
+          {t('PracticeReviewAgain')}
+        </Button>
+        {leave}
+      </Practice.SetupActions>
+    </Practice.Complete>
   );
 }
 

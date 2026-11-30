@@ -655,7 +655,7 @@
   margin-inline-start: 0;
 }
 .workspace-desk[data-card-open] .workspace-desk-notebook-layout {
-  grid-template-columns: minmax(0, 1fr) 20rem;
+  grid-template-columns: minmax(0, 1fr) 19.875rem;
 }
 .workspace-desk .ui-workspace-card {
   position: sticky;
@@ -666,21 +666,84 @@
   right: auto;
   width: auto;
   max-width: none;
-  max-height: calc(var(--notebook-viewport-height, 100dvh) - 2rem);
-  margin: 1rem 1rem 1rem 0;
+  max-height: calc(var(--notebook-viewport-height, 100dvh) - 3rem);
+  margin: 1.5rem;
   overflow-y: auto;
 }
 .workspace-desk .note-workspace-context {
   overflow: hidden;
+  padding-block: 0.375rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.workspace-desk .note-workspace-context .ui-workspace-card-item {
+  justify-content: flex-start;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  gap: 0.75rem;
+  margin-inline: 0.375rem;
+  padding: 0.5625rem 0.625rem;
+  font-weight: 500;
+}
+.workspace-desk
+  .note-workspace-context
+  .ui-workspace-card-item
+  > :is(svg, .ui-ai-icon):first-child {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+.workspace-desk .note-workspace-context .ui-workspace-card-item > .ui-ai-icon:first-child {
+  margin-inline: -0.125rem;
+}
+.workspace-desk .note-workspace-context .ui-workspace-card-item > svg:last-child:not(:first-child) {
+  color: var(--muted-foreground);
 }
 .workspace-desk .note-context-actions {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 0.125rem;
-  padding: 0.625rem;
-  border-top: 0;
-  border-bottom: 1px solid var(--border);
+  gap: 0;
+  padding: 0;
+  border: 0;
+}
+.workspace-desk .note-context-actions > .ui-action-tooltip {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.ui-workspace-card-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ui-workspace-card .ui-workspace-card-section-heading {
+  margin: 0.375rem 0 0;
+  padding: 0.75rem 1rem 0.375rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1rem;
+}
+.workspace-desk .note-workspace-context .ui-workspace-card-section-heading {
+  line-height: 1.25rem;
+}
+.ui-workspace-card-sheet-header {
+  display: none;
+}
+.ui-workspace-card-content {
+  display: contents;
+}
+.ui-workspace-card-footer {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.375rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--border);
 }
 .ui-workspace-card-primary {
   gap: var(--workspace-card-action-gap);
@@ -863,6 +926,26 @@
   .note-workspace-header .study-workspace-title {
     flex: 1;
   }
+  .note-workspace-header :is(.study-workspace-parent-name, .study-workspace-kind) {
+    display: none;
+  }
+  .note-workspace-header .ui-workspace-context-toggle {
+    width: auto;
+    height: 1.875rem;
+    padding-inline: 0.625rem;
+    border-color: var(--border);
+    border-radius: 0.5rem;
+  }
+  .note-workspace-header .ui-workspace-context-toggle > [data-compact='hide'] {
+    display: none;
+  }
+  .note-workspace-header .ui-workspace-context-toggle-compact {
+    display: contents;
+  }
+  .note-workspace-header .ui-workspace-context-toggle-compact > svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
   .note-desktop-layout-control {
     display: none;
   }
@@ -870,30 +953,62 @@
     display: none;
   }
   .workspace-desk .ui-workspace-card {
-    position: absolute;
-    inset: 0;
-    z-index: 5;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
     width: 100%;
-    height: 100%;
-    max-height: none;
+    height: auto;
+    max-height: calc(100% - 3rem);
     margin: 0;
-    padding-block-end: env(safe-area-inset-bottom, 0px);
-    border: 0;
-    border-radius: 0;
-    background: var(--background);
+    padding: 0.5rem 0.75rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: 1rem 1rem 0 0;
+    background: var(--popover);
+    box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--theme-black) 18%, transparent);
     overscroll-behavior: contain;
   }
-  .workspace-desk[data-card-open] :is(.workspace-desk-board, [data-notebook-navigation-host]) {
-    visibility: hidden;
+  .workspace-desk[data-card-open]::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    backdrop-filter: blur(4px);
+  }
+  .workspace-desk .ui-workspace-card-sheet-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 0 0.25rem 0.5rem;
+  }
+  .workspace-desk .ui-workspace-card-sheet-handle {
+    flex: none;
+    width: 2.25rem;
+    height: 0.25rem;
+    margin: 0 calc((100% - 2.25rem) / 2) 0.625rem;
+    border-radius: 0.125rem;
+    background: var(--border);
+  }
+  .workspace-desk .ui-workspace-card-sheet-header > h2 {
+    flex: 1;
+    margin: 0;
+    color: var(--foreground);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+  }
+  .workspace-desk .ui-workspace-card-content {
+    display: flex;
+    flex-direction: column;
+    padding-block: 0.375rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
   }
   .workspace-desk .ui-workspace-card .ui-workspace-card-item {
-    min-height: 2.75rem;
     align-items: center;
   }
-  .workspace-desk .note-context-actions {
-    padding: 0.75rem 1rem;
-  }
-  .workspace-desk :is(.note-outline, .note-attachment-section, .ui-workspace-work) {
+  .workspace-desk :is(.note-outline, .note-attachment-section) {
     padding-inline: 1rem;
   }
   .workspace-desk .workspace-desk-attachment {

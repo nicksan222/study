@@ -13,6 +13,8 @@ import {
   Notebook,
   RecordingControls,
   RecordingFeedback,
+  RecordingSummary,
+  recordingTime,
   RetryButton,
   StatusMessage,
   Textarea
@@ -23,7 +25,7 @@ import type { ReactNode, RefObject } from 'react';
 import { captureMicrophone, microphoneAvailable } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { VoiceModelControls } from './model-controls';
+import { VoiceModelControls, VoiceModelSetup } from './model-controls';
 import { DictationSession } from './session';
 import { useDictationSubmissionOwner } from './submission';
 
@@ -319,9 +321,16 @@ function DictationRetry({
         <DialogHeading
           title={t('VoiceTranscriptionFailedTitle')}
           description={t(
-            requiresModel ? 'VoiceTranscriptionModelMissing' : 'VoiceTranscriptionFailed'
+            requiresModel ? 'VoiceTranscriptionModelMissing' : 'VoiceTranscriptionFailedHelp'
           )}
         />
+        {state.recordedSeconds !== undefined && (
+          <DialogBody>
+            <RecordingSummary>
+              {t('VoiceRecordingPending', { duration: recordingTime(state.recordedSeconds) })}
+            </RecordingSummary>
+          </DialogBody>
+        )}
         {requiresModel && (
           <DialogBody>
             <VoiceModelControls layout="recovery" />
@@ -419,28 +428,29 @@ function DictationSetup({ model }: { model: Model }) {
 
   return (
     <Dialog open={model.setup} onOpenChange={model.setSetup}>
-      <DialogPopup closeLabel={t('Close')}>
+      <DialogPopup size="lg" closeLabel={t('Close')}>
         <DialogHeading title={t('VoiceSetupTitle')} description={t('VoiceSetupHelp')} />
-        <DialogBody>
-          <VoiceModelControls />
-        </DialogBody>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => model.setSetup(false)}>
-            {t('Close')}
-          </Button>
-          {model.ready && (
-            <Button
-              type="button"
-              disabled={model.disabled}
-              onClick={(event) => {
-                model.setSetup(false);
-                model.begin(event.currentTarget);
-              }}
-            >
-              {t('VoiceStart')}
+        <VoiceModelSetup
+          close={
+            <Button type="button" variant="outline" onClick={() => model.setSetup(false)}>
+              {t('Close')}
             </Button>
-          )}
-        </DialogFooter>
+          }
+          start={
+            model.ready && (
+              <Button
+                type="button"
+                disabled={model.disabled}
+                onClick={(event) => {
+                  model.setSetup(false);
+                  model.begin(event.currentTarget);
+                }}
+              >
+                {t('VoiceStart')}
+              </Button>
+            )
+          }
+        />
       </DialogPopup>
     </Dialog>
   );

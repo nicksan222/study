@@ -1,10 +1,6 @@
 import {
   HomeIcon,
-  PageIcon,
-  QuizIcon,
-  NoteIcon,
   SourcesIcon,
-  LibraryIcon,
   ProjectIcon,
   HelpIcon,
   SearchIcon,
@@ -24,6 +20,7 @@ import {
   Input,
   Loading,
   Sidebar as SidebarUI,
+  SidebarSearchEmpty as SearchEmpty,
   SidebarSearchResults as SearchResults,
   Spinner
 } from '@study/ui';
@@ -37,7 +34,11 @@ import {
 import { UploadMaterialAction } from '#client/features/source-library/index.ts';
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { searchResultLocation, searchResultKey } from '#client/lib/navigation/search-results.ts';
+import {
+  searchExcerpt,
+  searchResultLocation,
+  searchResultKey
+} from '#client/lib/navigation/search-results.ts';
 import { Page as SettingsPage } from '#client/pages/settings/page.tsx';
 
 import { RichSidebarNotes } from './rich-sidebar';
@@ -57,79 +58,114 @@ type SidebarViewModel = SidebarModel & {
 
 export function SidebarView(model: SidebarViewModel) {
   const { t } = useI18n();
+  const searching = isSearching(model);
 
   return (
     <SidebarUI.Root aria-label={t('SidebarNavigation')} hidden={model.hidden}>
-      <SidebarHeader {...model} />
+      {!searching && <SidebarHeader {...model} />}
       <SidebarToolbar {...model} />
       <SidebarContent {...model} />
-      <SidebarNavigation
-        counts={model.counts}
-        compact={model.compactNavigation && !model.collapsed}
-        section={model.section}
-        settings={model.metadata.title === 'Settings'}
-        project={model.requestedProject}
-        workspaceProject={model.project}
-        onNavigate={model.clearSearch}
-      />
+      {!searching && (
+        <SidebarNavigation
+          counts={model.counts}
+          compact={model.compactNavigation && !model.collapsed}
+          section={model.section}
+          settings={model.metadata.title === 'Settings'}
+          overview={model.metadata.title === 'Projects'}
+          project={model.requestedProject}
+          workspaceProject={model.project}
+          onNavigate={model.clearSearch}
+        />
+      )}
       <NewProjectDialog {...model} />
     </SidebarUI.Root>
   );
 }
 
-function searchPresentation(kind: SidebarModel['hits'][number]['kind']) {
+function searchLabel(kind: SidebarModel['hits'][number]['kind']) {
   switch (kind) {
     case 'page':
-      return { Icon: PageIcon, label: 'SourcePage' as const };
+      return 'SourcePage';
     case 'material':
-      return { Icon: QuizIcon, label: 'SearchKindMaterial' as const };
+      return 'SearchKindMaterial';
     case 'source':
-      return { Icon: LibraryIcon, label: 'SearchKindFile' as const };
+      return 'SearchKindFile';
     case 'project':
-      return { Icon: ProjectIcon, label: 'SearchKindProject' as const };
+      return 'SearchKindProject';
     default:
-      return { Icon: NoteIcon, label: 'SearchKindNote' as const };
+      return 'SearchKindNote';
   }
 }
 
 function SidebarSearchResults({
   global,
   project,
+  subject,
+  query,
   canSearch,
   result,
   hits,
+  activeHit,
   clearSearch
-}: Pick<SidebarModel, 'global' | 'project' | 'canSearch' | 'result' | 'hits' | 'clearSearch'>) {
-  const { t } = useI18n();
+}: Pick<
+  SidebarModel,
+  | 'global'
+  | 'project'
+  | 'subject'
+  | 'query'
+  | 'canSearch'
+  | 'result'
+  | 'hits'
+  | 'activeHit'
+  | 'clearSearch'
+>) {
+  const { t, count } = useI18n();
+  const active = hits[activeHit];
 
   return (
     <SearchResults
       label={t('Search')}
       pending={canSearch && !result}
+      activeKey={active ? searchResultKey(active) : ''}
+      hint={
+        hits.length > 0 && t('SearchResultsHint', { results: count('searchResult', hits.length) })
+      }
       feedback={
         <>
           {canSearch && !result && <Loading layout="sidebar" label={t('Searching')} />}
-          <SidebarSearchStatus result={result} empty={hits.length === 0} />
+          <SidebarSearchStatus
+            result={result}
+            empty={hits.length === 0}
+            query={query.trim()}
+            subject={global ? undefined : subject?.name}
+          />
         </>
       }
-      items={hits.map((hit) => {
-        const { Icon, label } = searchPresentation(hit.kind);
-
-        return {
-          key: searchResultKey(hit),
-          title: hit.title,
-          excerpt: hit.excerpt,
-          context: t(label),
-          icon: <Icon aria-hidden="true" />,
-          render: (
-            <Link
-              {...searchResultLocation(hit, global ? undefined : project?.toString())}
-              onClick={clearSearch}
-            />
-          )
-        };
-      })}
+      items={hits.map((hit) => ({
+        key: searchResultKey(hit),
+        title: hit.title,
+        excerpt: hit.excerpt && <SearchExcerpt text={hit.excerpt} query={query} />,
+        context: t(searchLabel(hit.kind)),
+        render: (
+          <Link
+            {...searchResultLocation(hit, global ? undefined : project?.toString())}
+            onClick={clearSearch}
+          />
+        )
+      }))}
     />
+  );
+}
+
+function SearchExcerpt({ text, query }: { text: string; query: string }) {
+  const { before, match, after } = searchExcerpt(text, query);
+
+  return (
+    <>
+      {before}
+      {match && <strong>{match}</strong>}
+      {after}
+    </>
   );
 }
 
@@ -182,7 +218,9 @@ function SidebarNotes({
         <LoadMoreButton variant="ghost-muted" onClick={loadMoreNotes} label={t('LibraryMore')} />
       )}
       {noteState === 'ready' && !invalidSubject && notes.length === 0 && (
-        <SidebarUI.Message>{t('DashboardNoNotes')}</SidebarUI.Message>
+        <SidebarUI.Message>
+          {t(subjects.length === 0 ? 'SidebarNoSubjects' : 'DashboardNoNotes')}
+        </SidebarUI.Message>
       )}
     </SidebarUI.Items>
   );
@@ -267,7 +305,9 @@ function SidebarSubjectPicker(model: SidebarModel) {
       open={pickerOpen}
       onOpenChange={pickerOpenChange(setPickerOpen, reloadSubjects)}
       collapsed={collapsed}
-      label={t(materials && !requestedProject ? 'UploadedMaterialsAll' : 'ChooseProject')}
+      label={t(subjectPickerLabel(materials, requestedProject, subjectState, subjects.length))}
+      name={materials && !requestedProject ? undefined : t('ChooseProject')}
+      switchLabel={t('SwitchSubject')}
       fallbackIcon={<ProjectIcon aria-hidden="true" />}
       searchLabel={t('FindSubject')}
       empty={projectPickerEmpty(subjectState, subjects.length, t)}
@@ -440,55 +480,22 @@ function SidebarPickerShortcuts({
   );
 }
 
-function SidebarToolbar({
-  metadata,
-  invalidSubject,
-  subjectState,
-  collapsed,
-  global,
-  project,
-  query,
-  setQuery,
-  setNewSubjectOpen,
-  setActionError,
-  creating,
-  searchRef,
-  openSearch,
-  clearSearch,
-  createNote
-}: Pick<
-  SidebarModel,
-  | 'metadata'
-  | 'invalidSubject'
-  | 'subjectState'
-  | 'collapsed'
-  | 'global'
-  | 'project'
-  | 'query'
-  | 'setQuery'
-  | 'setNewSubjectOpen'
-  | 'setActionError'
-  | 'creating'
-  | 'searchRef'
-  | 'openSearch'
-  | 'clearSearch'
-  | 'createNote'
->) {
+function SidebarToolbar(model: SidebarViewModel) {
+  const {
+    metadata,
+    invalidSubject,
+    subjectState,
+    project,
+    setNewSubjectOpen,
+    setActionError,
+    creating,
+    createNote
+  } = model;
   const { t } = useI18n();
 
   return (
     <SidebarUI.Toolbar>
-      <SidebarSearchControl
-        collapsed={collapsed}
-        openSearch={openSearch}
-        searchRef={searchRef}
-        global={global}
-        project={project}
-        query={query}
-        setQuery={setQuery}
-        clearSearch={clearSearch}
-        materials={metadata.section === 'uploads'}
-      />
+      <SidebarSearchControl {...model} materials={metadata.section === 'uploads'} />
       <IconButton
         size="icon-sm"
         variant="ghost-muted"
@@ -578,6 +585,7 @@ function NewProjectDialog({
             <label htmlFor="study-subject-name">{t('ProjectName')}</label>
             <Input
               id="study-subject-name"
+              size="lg"
               value={name}
               onValueChange={setName}
               maxLength={100}
@@ -601,7 +609,12 @@ function NewProjectDialog({
   );
 }
 
-function SidebarSearchStatus({ result, empty }: Pick<SidebarModel, 'result'> & { empty: boolean }) {
+function SidebarSearchStatus({
+  result,
+  empty,
+  query,
+  subject
+}: Pick<SidebarModel, 'result'> & { empty: boolean; query: string; subject?: string }) {
   const { t } = useI18n();
 
   return (
@@ -609,7 +622,12 @@ function SidebarSearchStatus({ result, empty }: Pick<SidebarModel, 'result'> & {
       {' '}
       {result?.error && <SidebarUI.Message role="alert">{t('SearchFailed')}</SidebarUI.Message>}
       {hasEmptyResults(result, empty) && (
-        <SidebarUI.Message role="status">{t('SearchNoResults')}</SidebarUI.Message>
+        <SearchEmpty
+          title={t('SearchNoResultsFor', { query })}
+          description={
+            subject ? t('SearchNoResultsHint', { subject }) : t('SearchNoResultsHintGlobal')
+          }
+        />
       )}
     </>
   );
@@ -640,6 +658,17 @@ function SidebarProjectStatus({
   );
 }
 
+function subjectPickerLabel(
+  materials: boolean,
+  requestedProject: string | null,
+  state: SidebarModel['subjectState'],
+  count: number
+) {
+  if (materials && !requestedProject) return 'UploadedMaterialsAll';
+
+  return state === 'ready' && count === 0 ? 'NoSubjectYet' : 'ChooseProject';
+}
+
 function projectPickerEmpty(
   state: SidebarModel['subjectState'],
   count: number,
@@ -648,6 +677,16 @@ function projectPickerEmpty(
   if (state !== 'ready') return null;
 
   return t(count === 0 ? 'NoProjectsYet' : 'SearchNoResults');
+}
+
+/** Search results take over the sidebar while the collapsed rail keeps its navigation. */
+
+function isSearching({
+  section,
+  query,
+  collapsed
+}: Pick<SidebarModel, 'section' | 'query' | 'collapsed'>) {
+  return section === 'notes' && !collapsed && query.trim() !== '';
 }
 
 function SidebarContentBody(model: SidebarViewModel) {
@@ -671,6 +710,9 @@ function SidebarSearchControl({
   query,
   setQuery,
   clearSearch,
+  hits,
+  moveActiveHit,
+  openActiveHit,
   materials
 }: Pick<
   SidebarModel,
@@ -682,6 +724,9 @@ function SidebarSearchControl({
   | 'query'
   | 'setQuery'
   | 'clearSearch'
+  | 'hits'
+  | 'moveActiveHit'
+  | 'openActiveHit'
 > & { materials: boolean }) {
   const { t } = useI18n();
 
@@ -706,6 +751,18 @@ function SidebarSearchControl({
       onClear={clearSearch}
       onKeyDown={(event) => {
         if (event.key === 'Escape') clearSearch();
+
+        if (materials || hits.length === 0) return;
+
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          moveActiveHit(event.key === 'ArrowDown' ? 1 : -1);
+        }
+
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          openActiveHit();
+        }
       }}
     />
   );
@@ -753,9 +810,7 @@ function SidebarCreationControl({
 
   return (
     <>
-      {metadata.section === 'uploads' && project && (
-        <UploadMaterialAction key={String(project)} project={project} />
-      )}
+      {metadata.section === 'uploads' && project && <UploadMaterialAction />}
       {metadata.section === 'practice' && (
         <>
           <ArchivedPracticeAction key={String(project)} projectId={project} disabled={disabled} />

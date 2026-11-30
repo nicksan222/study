@@ -56,7 +56,7 @@ test.browser.stable(
     await page.getByRole('link', { name: copy.Practice }).click();
     await expect(page).toHaveURL(/\/practice\/?$/);
     await expect(
-      page.getByRole('heading', { name: copy.PracticeStudyNotesTitle, exact: true })
+      page.getByRole('heading', { name: copy.PracticeLandingTitle, exact: true })
     ).toBeVisible();
     await expect(starter).toBeHidden();
     await page.goBack();

@@ -1,22 +1,25 @@
 import type { ProjectId, materialGenerationSnapshotSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import {
+  CloseIcon,
   QuizIcon,
   FlashcardsIcon,
   StopIcon,
   WorkActivityIcon,
-  CancelIcon,
   RetryIcon
 } from '@study/icons';
 import {
+  Button,
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuPopup,
   ContextMenuItem,
   ErrorState,
   IconButton,
+  RetryButton,
   Sidebar
 } from '@study/ui';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -27,9 +30,13 @@ import { useGenerationRetry } from './sidebar-generations.queries';
 
 type Generation = typeof materialGenerationSnapshotSchema.Type;
 
-const generationKinds = {
-  flashcards: { Icon: FlashcardsIcon, label: 'Flashcards' },
-  quiz: { Icon: QuizIcon, label: 'SidebarQuiz' }
+export const generationKinds = {
+  flashcards: {
+    Icon: FlashcardsIcon,
+    label: 'Flashcards',
+    kind: 'PracticeGenerationKindFlashcards'
+  },
+  quiz: { Icon: QuizIcon, label: 'SidebarQuiz', kind: 'PracticeGenerationKindQuiz' }
 } as const;
 
 /** Recover background practice work from persisted requests, including after navigation. */
@@ -60,74 +67,76 @@ export function PracticeSidebarGenerations({
       {(state.data ?? [])
         .filter((item) => item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
         .map((generation) => (
-          <GenerationCard key={generation.id} generation={generation} subjects={subjects} />
+          <GenerationCard
+            key={generation.id}
+            generation={generation}
+            subjects={subjects}
+            scoped={project !== undefined}
+          />
         ))}
     </Sidebar.Items>
   );
 }
 
-function GenerationCard({ generation, subjects }: { generation: Generation; subjects: Subjects }) {
+function GenerationCard({
+  generation,
+  subjects,
+  scoped
+}: {
+  generation: Generation;
+  subjects: Subjects;
+  scoped: boolean;
+}) {
   const { t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const stop = rpc.materials.cancelMaterialGeneration.useMutation();
   const retry = useGenerationRetry(generation.id);
   const failed = generation.errorKind !== null && !retry.isPending;
   const owner = subjects.find((subject) => subject.id === generation.projectId);
-  const { Icon, label } = generationKinds[generation.kind];
-  const stopLabel = t('PracticeGenerationStop', { title: generation.title });
+  const { Icon, label, kind } = generationKinds[generation.kind];
+  const stopGeneration = () => void stop.mutate({ requestId: generation.id }).catch(() => {});
+  const retryGeneration = () => {
+    stop.reset();
+    retry.retry();
+  };
   const activity = generationActivity({
     stopping: stop.isPending,
     failed,
     retrying: retry.isPending
   });
+  const troubled = stop.isError || retry.isError;
   const status = t(generationLabel(activity.label, stop.isError, retry.isError));
-  const controls = (
-    <>
-      {failed && (
-        <IconButton
-          label={t('Retry')}
-          variant="ghost-muted"
-          size="icon-tiny"
-          disabled={stop.isPending}
-          onClick={() => {
-            stop.reset();
-            retry.retry();
-          }}
-        >
-          <RetryIcon aria-hidden="true" />
-        </IconButton>
-      )}
-      <IconButton
-        label={stopLabel}
-        variant="ghost-muted"
-        size="icon-tiny"
-        disabled={stop.isPending}
-        onClick={() => void stop.mutate({ requestId: generation.id }).catch(() => {})}
-      >
-        <CancelIcon aria-hidden="true" />
-      </IconButton>
-    </>
-  );
+  const actions = {
+    failed,
+    busy: stop.isPending,
+    title: generation.title,
+    onRetry: retryGeneration,
+    onStop: stopGeneration
+  };
 
   return (
     <Sidebar.NoteEntry>
       <ContextMenu>
         <ContextMenuTrigger render={<div />}>
           <Sidebar.Item
-            label={generation.title}
-            activity={
-              activity.status === 'failed' || stop.isError || retry.isError
-                ? 'attention'
-                : activity.status
+            label={
+              <Link
+                to="/practice/generations/$requestId"
+                params={{ requestId: generation.id }}
+                search={{ project: String(generation.projectId) }}
+              >
+                {generation.title}
+              </Link>
             }
-            context={owner?.name ?? t(label)}
+            activity={activity.status === 'failed' || troubled ? 'attention' : activity.status}
+            context={scoped || !owner ? t(label) : owner.name}
             icon={<Icon aria-hidden="true" />}
             description={
               <AgentActivity
                 correlationId={generation.id}
                 label={status}
-                status={stop.isError || retry.isError ? 'failed' : activity.status}
-                action={controls}
+                status={troubled ? 'failed' : activity.status}
+                action={<GenerationControls {...actions} />}
               />
             }
             title={generation.title}
@@ -139,25 +148,97 @@ function GenerationCard({ generation, subjects }: { generation: Generation; subj
             <WorkActivityIcon aria-hidden="true" />
             {t('AgentActivityDetails')}
           </ContextMenuItem>
-          <ContextMenuItem
-            disabled={stop.isPending}
-            onClick={() => void stop.mutate({ requestId: generation.id }).catch(() => {})}
-          >
-            <StopIcon aria-hidden="true" />
-            {t('PracticeGenerationStopAction')}
+          <ContextMenuItem disabled={stop.isPending} onClick={stopGeneration}>
+            {failed ? <CloseIcon aria-hidden="true" /> : <StopIcon aria-hidden="true" />}
+            {t(failed ? 'PracticeGenerationDismiss' : 'PracticeGenerationStopAction')}
           </ContextMenuItem>
         </ContextMenuPopup>
       </ContextMenu>
       <AgentActivityDetails
         correlationId={generation.id}
-        title={generation.title}
+        title={t('PracticeGenerationDetailsTitle', { title: generation.title, kind: t(kind) })}
         status={activity.status}
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
+        footer={<GenerationDetailsFooter {...actions} />}
       >
         <GenerationFailureDetails failed={failed} retry={retry.isError} stop={stop.isError} />
       </AgentActivityDetails>
     </Sidebar.NoteEntry>
+  );
+}
+
+type GenerationActions = {
+  failed: boolean;
+  busy: boolean;
+  title: string;
+  onRetry: () => void;
+  onStop: () => void;
+};
+
+function GenerationControls({ failed, busy, title, onRetry, onStop }: GenerationActions) {
+  const { t } = useI18n();
+
+  return (
+    <>
+      {failed && (
+        <IconButton
+          label={t('Retry')}
+          variant="ghost-muted"
+          size="icon-tiny"
+          disabled={busy}
+          onClick={onRetry}
+        >
+          <RetryIcon aria-hidden="true" />
+        </IconButton>
+      )}
+      {/* A failed generation has nothing left to stop, so the same action dismisses it. */}
+      {failed ? (
+        <IconButton
+          label={t('PracticeGenerationDismissTitle', { title })}
+          variant="ghost-muted"
+          size="icon-tiny"
+          disabled={busy}
+          onClick={onStop}
+        >
+          <CloseIcon aria-hidden="true" />
+        </IconButton>
+      ) : (
+        <Button
+          aria-label={t('PracticeGenerationStop', { title })}
+          variant="ghost-muted"
+          size="micro"
+          disabled={busy}
+          onClick={onStop}
+        >
+          <StopIcon aria-hidden="true" />
+          {t('PracticeGenerationStopShort')}
+        </Button>
+      )}
+    </>
+  );
+}
+
+function GenerationDetailsFooter({ failed, busy, onRetry, onStop }: GenerationActions) {
+  const { t } = useI18n();
+
+  return (
+    <>
+      <Button variant="outline" disabled={busy} onClick={onStop}>
+        {!failed && <StopIcon aria-hidden="true" />}
+        {/* A failed generation has nothing left to stop, so the same action dismisses it. */}
+        {t(failed ? 'PracticeGenerationDismiss' : 'PracticeGenerationStopAction')}
+      </Button>
+      {failed && (
+        <RetryButton
+          variant="default"
+          size="default"
+          label={t('PracticeGenerationRetryAction')}
+          disabled={busy}
+          onClick={onRetry}
+        />
+      )}
+    </>
   );
 }
 
@@ -206,7 +287,7 @@ function GenerationFailureDetails({
     <>
       {failed && (
         <ErrorState
-          layout="compact"
+          layout="callout"
           title={t('PracticeGenerationFailed')}
           description={t('PracticeGenerationFailedDescription')}
         />

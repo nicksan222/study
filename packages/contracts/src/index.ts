@@ -159,6 +159,8 @@ export {
   attemptInputSchema,
   attemptsInputSchema,
   attemptSummarySchema,
+  materialProgressInputSchema,
+  materialProgressSchema,
   cardInputSchema,
   cardSchema,
   dueCardSchema,
@@ -178,7 +180,9 @@ export {
   reviewHistoryInputSchema,
   reviewHistoryItemSchema,
   startPracticeInputSchema,
-  startQuizInputSchema
+  startQuizInputSchema,
+  studySummaryInputSchema,
+  studySummarySchema
 } from './learning/rpc.ts';
 export {
   cardReviewSchema,
@@ -323,6 +327,7 @@ export {
   assistantChatStartSchema,
   assistantCompactionInputSchema,
   assistantCompactionPlanSchema,
+  assistantChatSchema,
   assistantContextBudget,
   assistantContextInputSchema,
   assistantContextSchema,
@@ -667,6 +672,7 @@ export {
 } from './sources/document.ts';
 export {
   correctBlockInputSchema,
+  countSourcesInputSchema,
   currentExtractionInputSchema,
   exactExtractionInputSchema,
   exactExtractionSchema,

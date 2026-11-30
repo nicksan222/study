@@ -51,6 +51,8 @@ test.browser.stable(
       zoomPercent: 100,
       ready: () => expect(more).toHaveAttribute('aria-expanded', 'false')
     });
+    // Touch keeps a section's tools out of the reading flow until its card is tapped.
+    await heading.tap();
     await more.tap();
     await expectScreenshot('section-actions', {
       target: 'viewport',
@@ -62,15 +64,18 @@ test.browser.stable(
     await heading.tap();
     await expect(more).not.toBeFocused();
     await expect(first.locator('.chat-message-actions-toggle:hover')).toHaveCount(0);
+    await expect(heading).toBeInViewport();
+    // Three full-width section cards overflow a 320px phone, so reading the first leaves the end.
+    const latest = page.getByRole('button', { name: copy.JumpToLatest, exact: true });
+
+    await latest.tap();
     await expectScreenshot('narrow-section-reading', {
       target: 'viewport',
       zoomPercent: 100,
       scrollToEnd: page.locator('[data-notebook-scroll-host]'),
       ready: async () => {
-        await expect(heading).toBeInViewport();
-        await expect(
-          page.getByRole('button', { name: copy.JumpToLatest, exact: true })
-        ).toBeHidden();
+        await expect(page.locator('.chat-message').last().getByRole('heading')).toBeInViewport();
+        await expect(latest).toBeHidden();
       }
     });
   }

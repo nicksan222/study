@@ -1,4 +1,4 @@
-import { DescriptionIcon, OpenIcon } from '@study/icons';
+import { CloseIcon, DescriptionIcon, OpenIcon } from '@study/icons';
 import {
   createContext,
   useContext,
@@ -13,6 +13,7 @@ import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { cn } from '../utils.ts';
 import { Button } from './button.tsx';
 import { ComposerSurface } from './composer.tsx';
+import { IconButton } from './icon-button.tsx';
 import { semanticPart as part } from './semantic-part';
 import { AttachmentIcon } from './workspace-desk';
 
@@ -59,11 +60,14 @@ function Provider({
 function Toggle({
   label,
   open,
-  onOpenChange
+  onOpenChange,
+  compactIcon
 }: {
   label: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Replaces the outline glyph where the header collapses to a phone layout. */
+  compactIcon?: ReactNode;
 }) {
   const context = useContext(CardContext);
 
@@ -77,7 +81,7 @@ function Toggle({
       ref={context.trigger}
       size="icon-sm"
       variant={expanded ? 'secondary' : 'ghost-muted'}
-      className="ui-workspace-context-toggle"
+      className="ui-workspace-context-toggle study-topbar-details"
       aria-label={label}
       title={label}
       aria-expanded={expanded}
@@ -90,7 +94,8 @@ function Toggle({
         setOpen(false);
       }}
     >
-      <DescriptionIcon aria-hidden="true" />
+      <DescriptionIcon aria-hidden="true" data-compact={compactIcon ? 'hide' : undefined} />
+      {compactIcon && <span className="ui-workspace-context-toggle-compact">{compactIcon}</span>}
     </Button>
   );
 }
@@ -101,7 +106,7 @@ function Root({
   className,
   variant,
   ...props
-}: ComponentProps<'div'> & { variant: 'welcome' | 'note' | 'desk' | 'practice' }) {
+}: ComponentProps<'div'> & { variant: 'welcome' | 'note' | 'desk' | 'practice' | 'assistant' }) {
   return (
     <div
       className={cn('ui-workspace', variant !== 'welcome' && 'note-canvas', className)}
@@ -180,6 +185,38 @@ function Card({
   );
 }
 
+/** Titles the card when a phone presents it as a bottom sheet; wider layouts hide it. */
+function SheetHeader({
+  title,
+  closeLabel,
+  onClose
+}: {
+  title: string;
+  closeLabel: string;
+  onClose?: () => void;
+}) {
+  const context = useContext(CardContext);
+
+  return (
+    <header className="ui-workspace-card-sheet-header">
+      <span className="ui-workspace-card-sheet-handle" aria-hidden="true" />
+      <h2>{title}</h2>
+      <IconButton
+        label={closeLabel}
+        size="icon-sm"
+        onClick={() => {
+          if (onClose) onClose();
+          else context?.setOpen(false);
+
+          context?.trigger.current?.focus();
+        }}
+      >
+        <CloseIcon size={16} aria-hidden="true" />
+      </IconButton>
+    </header>
+  );
+}
+
 function Group({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('ui-workspace-card-group', className)} {...props} />;
 }
@@ -250,7 +287,7 @@ function OutlineItem({
   ...props
 }: ComponentProps<typeof Button> & { icon: ReactNode }) {
   return (
-    <Item {...props} size="sm" className="note-outline-item">
+    <Item {...props} className="note-outline-item">
       {icon}
       <span>{children}</span>
     </Item>
@@ -282,19 +319,21 @@ export const WorkspaceCard = {
   Group,
   Item,
   Primary,
-  Caption: part('p', 'ui-workspace-card-caption')
+  Caption: part('p', 'ui-workspace-card-caption'),
+  SheetHeader,
+  Content: part('div', 'ui-workspace-card-content'),
+  Section: part('section', 'ui-workspace-card-section'),
+  SectionHeading: part('h2', 'ui-workspace-card-section-heading'),
+  Footer: part('div', 'ui-workspace-card-footer')
 };
 
 export const WorkspaceWork = {
   Icon: AttachmentIcon,
-  Root: part('section', 'ui-workspace-work'),
-  Heading: part('header', 'ui-workspace-work-heading'),
   List: part('ul', 'ui-workspace-work-list'),
   Row: part('li', 'ui-workspace-work-row'),
   ItemIcon: part('span', 'ui-workspace-work-icon'),
   Copy: part('div', 'ui-workspace-work-copy'),
   Status: part('span', 'ui-workspace-work-status'),
   Progress: part('div', 'ui-workspace-work-progress'),
-  Empty: part('p', 'ui-workspace-work-empty'),
   Error: part('div', 'ui-workspace-work-error')
 };

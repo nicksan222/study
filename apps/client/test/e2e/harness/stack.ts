@@ -1,4 +1,5 @@
 import { StudyRpc, Appearance, Language, defaultAppearancePreferences } from '@study/contracts';
+import type { appSettingsSchema } from '@study/contracts';
 import { makeStudyClient } from '@study/server/client';
 import { createChatGptReleasePeer, createServerFixture } from '@study/server/testing';
 import { testPolicy } from '@study/testing';
@@ -9,7 +10,19 @@ import { Effect, Exit, Scope } from 'effect';
 import { preview } from 'vite-plus';
 
 import { creationResponse } from './creation-response.ts';
-import { captureTimestampClock } from './profile.ts';
+import { captureTimestamps } from './profile.ts';
+
+export type JourneySettings = Pick<
+  typeof appSettingsSchema.Type,
+  'language' | 'appearance' | 'zoomPercent'
+>;
+
+/** Journeys start onboarded with these settings unless a file overrides some of them. */
+export const journeySettings: JourneySettings = {
+  language: Language.ENGLISH,
+  appearance: Appearance.DARK,
+  zoomPercent: 125
+};
 
 /** Each test owns a real application, database and preview; disposal follows acquisition order in reverse. */
 export async function openWebStack(
@@ -20,6 +33,7 @@ export async function openWebStack(
     chatGptReleases?: Parameters<typeof createChatGptReleasePeer>[0];
     firstRun?: boolean;
     useDefaultNoteAppearance?: boolean;
+    settings?: Partial<JourneySettings>;
   } = {}
 ) {
   const { ai, voice, chatGptReleases } = options;
@@ -27,8 +41,9 @@ export async function openWebStack(
 
   await using resources = createTestResources();
   const fixture = resources.manage(await createServerFixture());
+  const timestamps = captureTimestamps();
   const { app, server } = await fixture.openRpc({
-    timestampClock: captureTimestampClock(),
+    timestampClock: timestamps.clock,
     modelUpdateNotices: options.modelUpdateNotices ?? false,
     ai,
     voice,
@@ -53,20 +68,25 @@ export async function openWebStack(
   const rpc = {
     client,
     runPromise: <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
-      runTestEffect(Scope.provide(effect, scope), { timeout: testPolicy.processStartupTimeout })
+      runTestEffect(Scope.provide(effect, scope), { timeout: testPolicy.processStartupTimeout }),
+    ago: timestamps.ago
   };
 
   await rpc.runPromise(
     Effect.gen(function* () {
-      if (options.firstRun) return;
-
       const settings = yield* client['settings.appSettings']({});
+
+      if (options.firstRun) {
+        if (options.settings && Object.keys(options.settings).length > 0)
+          yield* client['settings.saveAppSettings']({ ...settings, ...options.settings });
+
+        return;
+      }
 
       yield* client['settings.saveAppSettings']({
         ...settings,
-        language: Language.ENGLISH,
-        appearance: Appearance.DARK,
-        zoomPercent: 125,
+        ...journeySettings,
+        ...options.settings,
         onboarded: true
       });
 

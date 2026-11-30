@@ -1,5 +1,5 @@
 import type { VersionId, ChatMessage } from '@study/contracts';
-import { AnswerQuestionIcon, InsertAnswerIcon, SaveAnswerIcon } from '@study/icons';
+import { AnswerQuestionIcon, HelpIcon, InsertAnswerIcon, SaveAnswerIcon } from '@study/icons';
 import { IconButton, Notebook, Tooltip, TooltipTrigger, TooltipPopup } from '@study/ui';
 import type { ReactNode } from 'react';
 
@@ -93,9 +93,9 @@ function QuestionKindAction({ model }: { model: Model }) {
         }
       >
         {model.isQuestion ? (
-          <SaveAnswerIcon size={15} aria-hidden="true" />
+          <SaveAnswerIcon size={16} aria-hidden="true" />
         ) : (
-          <AnswerQuestionIcon size={15} aria-hidden="true" />
+          <HelpIcon size={16} aria-hidden="true" />
         )}
         <Notebook.ActionLabel>{label}</Notebook.ActionLabel>
       </TooltipTrigger>

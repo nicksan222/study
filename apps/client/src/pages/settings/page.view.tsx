@@ -12,7 +12,8 @@ import {
   AccountIcon,
   OptionsIcon,
   AgentInstructionsIcon,
-  GenerateIcon,
+  BrainIcon,
+  HistoryIcon,
   PerformanceIcon,
   AnalyticsIcon,
   QuizSettingsIcon,
@@ -156,7 +157,7 @@ const sections = [
   {
     id: 'automation',
     label: 'SettingsAiBehavior',
-    Icon: GenerateIcon,
+    Icon: BrainIcon,
     keywords: [
       'WorkspaceAiTitle',
       'WorkspaceAiDetail',
@@ -167,7 +168,7 @@ const sections = [
   {
     id: 'activity',
     label: 'AiActivityTitle',
-    Icon: GenerateIcon,
+    Icon: HistoryIcon,
     keywords: ['AgentActivityDetails', 'AiActivityDescription']
   },
   {

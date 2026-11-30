@@ -1,11 +1,13 @@
 import { projectIdSchema } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
+import { useNavigate } from '@tanstack/react-router';
 import { Option, Schema } from 'effect';
 import { useContext, useState } from 'react';
 
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
+import { searchResultLocation } from '#client/lib/navigation/search-results.ts';
 import { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
 import type { Notes, Subjects } from '#client/lib/study-client/types.ts';
 
@@ -27,6 +29,7 @@ export type SidebarProps = {
 /** Composes route context, scoped lists, search, and navigation without feature-specific branches. */
 export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: SidebarProps) {
   const replay = useContext(ReplayContext);
+  const navigate = useNavigate();
   const context = useSidebarContext(metadata);
   const { requestedProject, ready } = context;
   const global = metadata.scope === 'global';
@@ -35,10 +38,15 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
   const subjectList = useSidebarSubjects(requestedId);
   const { subjects } = subjectList;
   const noteList = useSidebarNoteList(global, requestedProject, requestedId);
-  const subjectState = ready ? subjectList.state : loadingState(context.status);
+  const subjectState = ready ? subjectList.state : 'loading';
   const noteState = loadingState(listStatus(noteList.query));
   const [settingsProject, setSettingsProject] = useState<ProjectId>();
-  const [query, setQuery] = useState('');
+  const [query, setSearchQuery] = useState('');
+  const [activeHit, setActiveHit] = useState(0);
+  const setQuery = (value: string) => {
+    setSearchQuery(value);
+    setActiveHit(0);
+  };
   const {
     subject,
     project,
@@ -61,6 +69,18 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
 
   const clearSearch = () => {
     setQuery('');
+  };
+  const moveActiveHit = (step: 1 | -1) => {
+    setActiveHit((current) => Math.min(Math.max(current + step, 0), Math.max(hits.length - 1, 0)));
+  };
+  const selectedHit = Math.min(activeHit, Math.max(hits.length - 1, 0));
+  const openActiveHit = () => {
+    const hit = hits[selectedHit];
+
+    if (!hit) return;
+
+    clearSearch();
+    void navigate(searchResultLocation(hit, global ? undefined : project?.toString()));
   };
   const {
     pickerOpen,
@@ -117,15 +137,15 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
     canSearch,
     result,
     hits,
+    activeHit: selectedHit,
+    moveActiveHit,
+    openActiveHit,
     openSearch,
     clearSearch,
     selectSubject,
     createNote,
     createSubject,
-    reloadSubjects: () => {
-      context.reload();
-      subjectList.reload();
-    },
+    reloadSubjects: subjectList.reload,
     reloadNotes: () => {
       void noteList.query.refetch();
     }
@@ -195,7 +215,13 @@ function useSidebarSubjects(requested: Option.Option<ProjectId>) {
     selectedProject && !current.some((item) => item.id === selectedProject.id)
       ? [...current, selectedProject]
       : current;
-  const state = projectListState(projects, Option.isSome(requested) ? selected : undefined);
+  // The selected read only completes a subject beyond the listed page; once listed, the page
+  // that opened it reports its own read failure.
+  const listed = current.some((item) => Option.contains(requested, item.id));
+  const state = projectListState(
+    projects,
+    Option.isSome(requested) && !listed ? selected : undefined
+  );
   const next = projects.data?.next;
 
   return {

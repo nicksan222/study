@@ -6,7 +6,8 @@ import { Spinner } from './spinner.tsx';
 
 type LoadingProps = Omit<ComponentPropsWithRef<'span'>, 'children' | 'role'> & {
   label: string;
-  layout?: 'inline' | 'panel' | 'sidebar';
+  /** `trailing` closes a placeholder with a compact, end-aligned status line. */
+  layout?: 'inline' | 'panel' | 'sidebar' | 'trailing';
 };
 
 function Loading({ label, layout = 'inline', className, ...props }: LoadingProps) {
@@ -21,7 +22,7 @@ function Loading({ label, layout = 'inline', className, ...props }: LoadingProps
     >
       <Spinner
         label={label}
-        size={layout === 'panel' ? 'xs' : 'md'}
+        size={layout === 'panel' || layout === 'trailing' ? 'xs' : 'md'}
         aria-hidden="true"
         role="presentation"
       />
@@ -34,12 +35,15 @@ function LoadingSkeleton({
   label,
   layout = 'panel',
   action,
+  showLabel = false,
   className,
   ...props
 }: Omit<ComponentPropsWithRef<'div'>, 'children' | 'role'> & {
   label: string;
   layout?: 'panel' | 'sidebar';
   action?: ReactNode;
+  /** Shows the label beside a spinner, for content that names what is opening. */
+  showLabel?: boolean;
 }) {
   return (
     <div
@@ -51,7 +55,14 @@ function LoadingSkeleton({
       className={cn('study-loading-skeleton', className)}
     >
       <div className="study-loading-skeleton-heading">
-        <span className="sr-only">{label}</span>
+        {showLabel ? (
+          <span className="study-loading-skeleton-label">
+            <Spinner label={label} size="xs" aria-hidden="true" role="presentation" />
+            {label}
+          </span>
+        ) : (
+          <span className="sr-only">{label}</span>
+        )}
         {action}
       </div>
       <div aria-hidden="true" data-slot="loading-placeholder" className="study-loading-placeholder">

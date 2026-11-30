@@ -58,7 +58,7 @@ export function ProjectSettings({
           title={project.name}
           actions={
             <PreviousButton
-              variant="ghost-muted"
+              variant="ghost"
               size="sm"
               onClick={() => setSelected(undefined)}
               label={t('Projects')}
@@ -236,7 +236,7 @@ function ProjectDetails({
   );
 }
 
-/** Requires the current subject name before removing memberships while retaining independent content. */
+/** Offers removal beside the subject details. */
 function ProjectRemoval({
   project,
   editor,
@@ -263,41 +263,99 @@ function ProjectRemoval({
           </Button>
         </Settings.Row>
       </Settings.Group>
-      <DangerDialog
+      <ProjectRemovalDialog
+        project={project}
+        editor={editor}
+        busy={busy}
         open={open}
         onOpenChange={setOpen}
-        title={t('ProjectSettingsDelete')}
-        description={t('ProjectSettingsDeleteHelp')}
-        confirmation={{
-          value: project.name,
-          label: `${t('ProjectSettingsConfirmName')}: ${project.name}`,
-          identity: String(project.id)
-        }}
-        confirmLabel={t('ProjectSettingsDelete')}
-        cancelLabel={t('Cancel')}
-        pending={busy}
-        onConfirm={() => {
-          if (busy) return;
-
-          return editor.mutate(async () => {
-            const deleted = await rpc.projects.delete.call({ id: project.id });
-
-            if (!deleted) throw new StudyError('not_found', 'Subject no longer exists');
-
-            setOpen(false);
-            onDeleted();
-            toastManager.add({ title: t('SubjectDeleted'), type: 'success' });
-          });
-        }}
-      >
-        {editor.state.error && (
-          <ErrorState
-            layout="inline"
-            title={t('ErrorStateTitle')}
-            description={t('collections.mutationError')}
-          />
-        )}
-      </DangerDialog>
+        onDeleted={onDeleted}
+      />
     </Settings.Section>
+  );
+}
+
+/** Opens subject removal from outside the management view. */
+export function SubjectRemovalDialog({
+  project,
+  open,
+  onOpenChange,
+  onDeleted
+}: {
+  project: Project;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDeleted: () => void;
+}) {
+  const editor = useCollectionState();
+  const iconPending = useSubjectIconPending(project.id);
+
+  return (
+    <ProjectRemovalDialog
+      project={project}
+      editor={editor}
+      busy={editor.state.pending || iconPending}
+      open={open}
+      onOpenChange={onOpenChange}
+      onDeleted={onDeleted}
+    />
+  );
+}
+
+/** Requires the current subject name before removing memberships while retaining independent content. */
+function ProjectRemovalDialog({
+  project,
+  editor,
+  busy,
+  open,
+  onOpenChange,
+  onDeleted
+}: {
+  project: Project;
+  editor: Editor;
+  busy: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDeleted: () => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <DangerDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('ProjectSettingsDelete')}
+      description={t('ProjectSettingsDeleteHelp')}
+      confirmation={{
+        value: project.name,
+        label: `${t('ProjectSettingsConfirmName')}: ${project.name}`,
+        mismatch: t('ProjectSettingsConfirmMismatch'),
+        identity: String(project.id)
+      }}
+      confirmLabel={t('ProjectSettingsDelete')}
+      cancelLabel={t('Cancel')}
+      pending={busy}
+      onConfirm={() => {
+        if (busy) return;
+
+        return editor.mutate(async () => {
+          const deleted = await rpc.projects.delete.call({ id: project.id });
+
+          if (!deleted) throw new StudyError('not_found', 'Subject no longer exists');
+
+          onOpenChange(false);
+          onDeleted();
+          toastManager.add({ title: t('SubjectDeleted'), type: 'success' });
+        });
+      }}
+    >
+      {editor.state.error && (
+        <ErrorState
+          layout="inline"
+          title={t('ErrorStateTitle')}
+          description={t('collections.mutationError')}
+        />
+      )}
+    </DangerDialog>
   );
 }

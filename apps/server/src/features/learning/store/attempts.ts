@@ -7,11 +7,14 @@ import {
   attemptSummarySchema,
   attemptsInputSchema,
   gradeResponseInputSchema,
+  materialProgressInputSchema,
+  materialProgressSchema,
   publishGradeInputSchema,
   quizAttemptCompletedSchema,
   quizAttemptIdSchema,
   quizAttemptInProgressSchema,
   quizAttemptSchema,
+  reviewSettingsSchema,
   startQuizInputSchema
 } from '@study/contracts';
 import * as s from '@study/db';
@@ -25,6 +28,7 @@ import { makeFinishQuiz } from '#server/features/learning/store/finish-quiz';
 import { makeGradeResponse } from '#server/features/learning/store/grade-response';
 import { makeGradingSnapshot } from '#server/features/learning/store/grading-snapshot';
 import { makeListAttempts } from '#server/features/learning/store/list-attempts';
+import { makeMaterialProgress } from '#server/features/learning/store/material-progress';
 import { makeQuiz } from '#server/features/learning/store/quiz';
 import { makeStartQuiz } from '#server/features/learning/store/start-quiz';
 
@@ -47,6 +51,7 @@ export function makeAttemptStore(resources: StoreResources) {
   const { startQuiz } = makeStartQuiz(resources);
   const { gradingSnapshot } = makeGradingSnapshot(resources);
   const { listAttempts } = makeListAttempts(resources);
+  const { materialProgress } = makeMaterialProgress(resources);
 
   return {
     queries: {
@@ -67,6 +72,15 @@ export function makeAttemptStore(resources: StoreResources) {
         input: attemptsInputSchema,
         output: Schema.Array(attemptSummarySchema),
         run: (input) => listAttempts(input).items
+      }),
+      materialProgress: storeQuery({
+        role: 'required',
+        input: Schema.Struct({
+          ...materialProgressInputSchema.fields,
+          ...reviewSettingsSchema.fields
+        }),
+        output: Schema.Array(materialProgressSchema),
+        run: (input) => materialProgress(input.materialIds, input.newCardsPerDay)
       })
     },
     mutations: {

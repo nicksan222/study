@@ -8,6 +8,16 @@
   overflow: hidden;
   padding: 0;
   border-radius: 0.875rem;
+  box-shadow: none;
+}
+/* The welcome stands on its own canvas instead of over the workspace it introduces. */
+.ui-onboarding-backdrop[data-slot='dialog-backdrop'] {
+  background: var(--canvas);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ui-onboarding-visual > .settings-group .study-select-trigger {
+  width: 8.75rem;
 }
 .ui-onboarding-top,
 .ui-onboarding-footer {
@@ -162,11 +172,6 @@
     animation: none;
   }
 }
-@media (max-width: 540px) {
-  .ui-onboarding-progress {
-    gap: 0.25rem;
-  }
-}
 .ui-onboarding-visual:empty {
   display: none;
 }
@@ -193,14 +198,6 @@
 .ui-onboarding-preview > figcaption svg {
   width: 1rem;
   height: 1rem;
-}
-.ui-onboarding-subject-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 1.25rem 1rem;
-  font-size: 0.875rem;
-  font-weight: 550;
 }
 .ui-onboarding-page {
   padding: 1.25rem 1.5rem;
@@ -246,4 +243,55 @@
   height: auto;
   min-height: 2rem;
   padding-block: 0.375rem;
+}
+
+.ui-onboarding-subject-field {
+  display: grid;
+  gap: 0.875rem;
+}
+.ui-onboarding-field {
+  display: grid;
+  gap: 0.375rem;
+}
+.ui-onboarding-field > .ui-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.ui-onboarding-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ui-onboarding-suggestions > span,
+.ui-onboarding-hint {
+  margin: 0;
+  color: var(--contrast-muted-foreground);
+  font-size: 0.8125rem;
+}
+.ui-onboarding-suggestion {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--ui-field-border);
+  border-radius: 999px;
+  color: var(--contrast-muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ui-onboarding-suggestion:hover,
+.ui-onboarding-suggestion[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--contrast-foreground);
+}
+.ui-onboarding-suggestion:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ui-onboarding-suggestion:disabled {
+  cursor: default;
+  opacity: 0.64;
 }

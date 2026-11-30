@@ -39,17 +39,34 @@ async function capture(context: BrowserContext, name: string, path: string, cont
   });
 }
 
-async function verifyResizeFocus({
+async function verifyDrawerFocus({
   desktopPage: page,
   expect
 }: Pick<test.browser.Context, 'desktopPage' | 'expect'>) {
   const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
   const reveal = page.getByRole('main').getByRole('button', drawerToggle);
   const dismiss = sidebar.getByRole('button', drawerToggle);
+  const noFocusRing = () => expect(page.locator(':focus-visible')).toHaveCount(0);
 
-  await page.setViewportSize({ width: 620, height: 844 });
+  await page.setViewportSize({ width: 900, height: 844 });
   await page.goto('/');
+  await expect(sidebar).toBeVisible();
+  await page.setViewportSize({ width: 620, height: 844 });
+  await expect(sidebar).toBeHidden();
+  await expect(page.locator('body')).toBeFocused();
   await expect(page.locator('html')).toHaveCSS('zoom', '1.25');
+
+  await reveal.click();
+  await dismiss.click();
+  await expect(reveal).toBeFocused();
+  await noFocusRing();
+  await reveal.click();
+  await expect(dismiss).toBeFocused();
+  await page.locator('.study-sidebar-scrim').click({ position: { x: 600, y: 422 } });
+  await expect(sidebar).toBeHidden();
+  await expect(reveal).toBeFocused();
+  await noFocusRing();
+
   await reveal.press('Enter');
   await expect(dismiss).toBeFocused();
   await page.setViewportSize({ width: 660, height: 844 });
@@ -78,6 +95,9 @@ test.browser.stable(
     const main = page.getByRole('main');
     const reveal = main.getByRole('button', drawerToggle);
     const subject = `?project=${project.id}`;
+    // The top bar repeats the subject's name above the page's own title, as the boards show.
+    const subjectTitle = (name: string) =>
+      main.getByRole('heading', { level: 2, name, exact: true });
 
     const quiz = await rpc.runPromise(
       rpc.client['materials.create']({
@@ -130,12 +150,7 @@ test.browser.stable(
       `/notes/${note.id}`,
       page.getByRole('textbox', { name: copy.NotePageEditor })
     );
-    await capture(
-      captureContext,
-      'subjects',
-      `/projects${subject}`,
-      main.getByRole('heading', { name: project.name, exact: true })
-    );
+    await capture(captureContext, 'subjects', `/projects${subject}`, subjectTitle(project.name));
     await capture(
       captureContext,
       'page-reader',
@@ -197,6 +212,9 @@ test.browser.stable(
     });
     await drawer.getByRole('link', { name: copy.Practice, exact: false }).tap();
     await expect(page).toHaveURL(/\/practice/);
+    // Practice opens on its landing; the saved study notes stay in the drawer.
+    await expect(drawer).toBeHidden();
+    await reveal.tap();
     const studyNotes = drawer.getByRole('link', { name: savedPage.title, exact: false });
 
     await expect(studyNotes).toBeVisible();
@@ -246,6 +264,7 @@ test.browser.stable(
 
     await page.setViewportSize(phone);
     await page.goto(`/practice${subject}`);
+    await reveal.tap();
     await drawer.getByRole('link', { name: quiz.title }).tap();
     await expect(drawer).toBeHidden();
     await expect(main.getByRole('button', { name: copy.PracticeStartQuiz })).toBeInViewport();
@@ -261,15 +280,13 @@ test.browser.stable(
     await picker.tap();
     await page.getByRole('option', { name: project.name, exact: true }).tap();
     await expect(drawer).toBeHidden();
-    await expect(main.getByRole('heading', { name: project.name, exact: true })).toBeInViewport();
+    await expect(subjectTitle(project.name)).toBeInViewport();
     await reveal.tap();
     await drawer.getByRole('combobox', { name: project.name, exact: true }).tap();
     await page.getByRole('option', { name: otherSubject.name, exact: true }).tap();
     await expect(drawer).toBeHidden();
-    await expect(
-      main.getByRole('heading', { name: otherSubject.name, exact: true })
-    ).toBeInViewport();
+    await expect(subjectTitle(otherSubject.name)).toBeInViewport();
 
-    await verifyResizeFocus({ desktopPage, expect });
+    await verifyDrawerFocus({ desktopPage, expect });
   }
 );

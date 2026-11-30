@@ -5,6 +5,7 @@ import type {
   attemptInputSchema,
   attemptsInputSchema,
   gradeResponseInputSchema,
+  materialProgressInputSchema,
   publishGradeInputSchema,
   startQuizInputSchema
 } from '@study/contracts';
@@ -13,16 +14,23 @@ import { CryptoHasher } from 'bun';
 import { Effect } from 'effect';
 
 import { AttemptStore, GradingSnapshotStore } from '#server/features/learning/store/index';
+import { Settings } from '#server/features/settings/index';
 
 export function* learningQuizOperations() {
   const readGradingSnapshotStore = yield* useStore(GradingSnapshotStore);
 
   const attempts = yield* useStore(AttemptStore);
+  const settings = yield* Settings;
 
   return {
     gradingSnapshot: readGradingSnapshotStore.gradingSnapshot,
     attempt: attempts.attempt,
     findAttempt: attempts.findAttempt,
+    materialProgress: Effect.fnUntraced(function* (input: typeof materialProgressInputSchema.Type) {
+      const policy = yield* settings.reviewSettings();
+
+      return yield* attempts.materialProgress({ ...input, ...policy });
+    }),
     answerQuestion: (input: typeof answerQuestionInputSchema.Type) =>
       transaction((tx) => {
         const result = tx.store(AttemptStore).answerQuestion(input);

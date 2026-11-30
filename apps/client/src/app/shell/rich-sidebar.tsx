@@ -174,11 +174,11 @@ function NoteLink({ note, project, subjects, selectedNote, progress, selection }
         layout={preferences.sidebarDensity === 'compact' ? 'compact' : 'detailed'}
         label={note.title}
         data-note-id={String(note.id)}
-        context={owner?.name ?? t('Notes')}
+        context={project ? t('NoteEntryNote') : (owner?.name ?? t('Notes'))}
         icon={<NoteIcon aria-hidden="true" />}
         activity={progress?.running ? 'running' : undefined}
         timestamp={<NoteTime at={note.updatedAt} />}
-        description={<NoteProgress progress={progress} />}
+        description={progressDescription(progress)}
         selection={selection.items?.some((item) => item.id === note.id)}
         aria-current={selectedNote === String(note.id) ? 'page' : undefined}
         title={note.title}
@@ -217,11 +217,17 @@ function NoteTime({ at }: { at: bigint }) {
   );
 }
 
-function NoteProgress({ progress }: { progress?: Progress }) {
-  const { t } = useI18n();
+/** Idle notes preview their opening line; running or generated work reports itself there. */
+function progressDescription(progress: Progress | undefined) {
+  if (!progress) return undefined;
 
-  if (!progress || (!progress.running && progress.generatedPageCount === 0n))
-    return t('NoteEntryNote');
+  if (!progress.running && progress.generatedPageCount === 0n) return progress.excerpt ?? undefined;
+
+  return <NoteProgress progress={progress} />;
+}
+
+function NoteProgress({ progress }: { progress: Progress }) {
+  const { t } = useI18n();
 
   const labels = {
     generating: 'SidebarGenerating',

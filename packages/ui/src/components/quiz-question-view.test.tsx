@@ -14,6 +14,11 @@ test.unit.stable(
           t: (key) => key,
           questionNumber: String,
           questionCount: String,
+          correctCount: (a, b) => `${a}/${b} correct`,
+          answeredCount: (a, b) => `${a}/${b} answered`,
+          pickAnswerHint: String,
+          questionProgress: (a, b) => `${a}/${b}`,
+          cardsReviewed: (a, b) => `${a}/${b}`,
           reviewProgress: (a, b) => `${a}/${b}`,
           percentage: String
         }}

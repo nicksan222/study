@@ -13,7 +13,8 @@ export function NumberControl({
   submitLabel,
   disabled,
   submitDisabled,
-  error
+  error,
+  invalid = false
 }: {
   label: string;
   value: string;
@@ -25,6 +26,8 @@ export function NumberControl({
   disabled?: boolean;
   submitDisabled?: boolean;
   error?: string;
+  /** Marks a value that failed elsewhere, such as a rejected save, when no inline error applies. */
+  invalid?: boolean;
 }) {
   const errorId = useId();
 
@@ -47,7 +50,7 @@ export function NumberControl({
         step={1}
         value={value}
         disabled={disabled}
-        aria-invalid={Boolean(error)}
+        aria-invalid={invalid || Boolean(error)}
         aria-describedby={error ? errorId : undefined}
         onChange={(event) => onValueChange(event.target.value)}
       />

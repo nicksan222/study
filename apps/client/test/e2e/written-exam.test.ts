@@ -45,9 +45,22 @@ async function examActions(
   exam: ReturnType<BrowserContext['page']['getByRole']>,
   copy: (typeof catalogs)[Locale]
 ) {
-  await exam.getByRole('button', { name: copy.WrittenExamActions }).click();
+  const toggle = exam.getByRole('button', { name: copy.PracticeActions, exact: true });
 
-  return page.getByRole('menu', { name: copy.WrittenExamActions });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+
+  return page.getByRole('complementary', { name: copy.PracticeActions });
+}
+
+async function leaveExam(
+  page: BrowserContext['page'],
+  exam: ReturnType<BrowserContext['page']['getByRole']>,
+  copy: (typeof catalogs)[Locale],
+  label: 'WrittenExamExit' | 'BackToPractice'
+) {
+  const actions = await examActions(page, exam, copy);
+
+  return actions.getByRole('button', { name: copy[label], exact: true });
 }
 
 async function checkSetupKeyboard(
@@ -130,7 +143,9 @@ async function startExam(
   await study.settings({ language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH });
   await page.setViewportSize(viewport);
   await page.goto(`/practice?project=${fixture.project.id}`);
-  const generate = page.getByRole('button', { name: copy.PracticeGenerate, exact: true });
+  const generate = page
+    .getByRole('main')
+    .getByRole('button', { name: copy.PracticeGenerate, exact: true });
 
   await generate.click();
   const setup = page.getByRole('dialog', { name: copy.PracticeGenerate });
@@ -226,8 +241,13 @@ async function startExam(
   await expect(
     exam.locator('[data-variant="notebook"]').getByRole('textbox', { name: copy.StudyChatMessage })
   ).toBeVisible();
-  await expect(exam.getByRole('button', { name: copy.WrittenExamHint })).toHaveCount(0);
-  await expect(exam.getByRole('button', { name: copy.WrittenExamFinish })).toHaveCount(0);
+  const panel = exam.getByRole('complementary', { name: copy.PracticeActions });
+
+  for (const name of [copy.WrittenExamHint, copy.WrittenExamFinish]) {
+    const buttons = exam.getByRole('button', { name });
+
+    await expect(buttons).toHaveCount(await buttons.and(panel.getByRole('button')).count());
+  }
 
   if (language === 'english') await expect(answer).toBeFocused();
   else {
@@ -327,7 +347,7 @@ async function continueExam(
   });
 
   const actions = await examActions(page, exam, copy);
-  const hintItem = actions.getByRole('menuitem', { name: copy.WrittenExamHint });
+  const hintItem = actions.getByRole('button', { name: copy.WrittenExamHint });
 
   await expectScreenshot('exam-actions', {
     target: 'viewport',
@@ -353,10 +373,11 @@ async function continueExam(
   await expect(log.getByText(copy.WrittenExamHintRequest)).toBeVisible();
   await examActions(page, exam, copy);
   await expect(hintItem).toBeDisabled();
-  await actions.press('Escape');
+  await actions.getByRole('button', { name: copy.WrittenExamExit, exact: true }).press('Escape');
   await expect(actions).toBeHidden();
+  await expect(exam.getByRole('button', { name: copy.PracticeActions, exact: true })).toBeFocused();
   await expect(answer).toHaveValue(incomplete);
-  await exam.getByRole('button', { name: copy.WrittenExamBack }).click();
+  await (await leaveExam(page, exam, copy, 'WrittenExamExit')).click();
   const confirm = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
 
   await expectScreenshot('confirm-exit', {
@@ -501,7 +522,7 @@ async function finishExam(context: BrowserContext, language: Locale) {
   if (early) {
     const actions = await examActions(page, exam, copy);
 
-    await actions.getByRole('menuitem', { name: copy.WrittenExamSubmitAndFinish }).click();
+    await actions.getByRole('button', { name: copy.WrittenExamSubmitAndFinish }).click();
   } else await send.click();
 
   await ending.called;
@@ -552,14 +573,14 @@ async function checkUnansweredTranscript(
   });
   const actions = await examActions(page, exam, copy);
 
-  await actions.getByRole('menuitem', { name: copy.WrittenExamHint }).click();
+  await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
   await expect(exam.getByText(hint)).toBeVisible();
   ai.next(agent, {
     input: { evidence, step: { kind: 'finish', concept, history } },
     output: { next: { kind: 'summary', understood: false, feedback } }
   });
   await examActions(page, exam, copy);
-  await actions.getByRole('menuitem', { name: copy.WrittenExamFinish }).click();
+  await actions.getByRole('button', { name: copy.WrittenExamFinish }).click();
   await exam.getByText(copy.WrittenExamHistory, { exact: true }).click();
   await expect(exam.getByText(followup, { exact: false })).toHaveCount(1);
   const savedHint = exam.getByText(hint, { exact: true });
@@ -578,11 +599,12 @@ async function checkFinishWithoutAnswer(
   const { concept, question } = cases.english;
   const copy = catalogs.english;
   const actions = await examActions(page, exam, copy);
-  const finish = actions.getByRole('menuitem', { name: copy.WrittenExamFinish, exact: true });
+  const finish = actions.getByRole('button', { name: copy.WrittenExamFinish, exact: true });
 
   await expect(finish).toBeEnabled();
-  await actions.press('Escape');
+  await finish.press('Escape');
   await expect(actions).toBeHidden();
+  await expect(exam.getByRole('button', { name: copy.PracticeActions, exact: true })).toBeFocused();
   const unsent = 'This draft stays out of the recap.';
 
   await answer.fill(unsent);
@@ -592,7 +614,7 @@ async function checkFinishWithoutAnswer(
   });
   await examActions(page, exam, copy);
   await expect(
-    actions.getByRole('menuitem', { name: copy.WrittenExamSubmitAndFinish })
+    actions.getByRole('button', { name: copy.WrittenExamSubmitAndFinish })
   ).toBeEnabled();
   await finish.click();
   await exam.getByText(copy.WrittenExamHistory, { exact: true }).click();
@@ -667,7 +689,7 @@ test.browser.stable(
       ready: () => expect(exam.getByText(cases.english.final, { exact: true })).toBeVisible()
     });
     await assertTranscriptReachable(context, exam, [cases.english.incomplete, cases.english.final]);
-    await exam.getByRole('button', { name: copy.WrittenExamBack }).click();
+    await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
     await expect(exam).toBeHidden();
     await expect(page).toHaveURL(/\/practice\/?$/);
     await expect(generate).toBeFocused();
@@ -700,9 +722,9 @@ test.browser.stable(
 
     const actions = await examActions(page, exam, copy);
 
-    await actions.getByRole('menuitem', { name: copy.WrittenExamHint }).click();
+    await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
     await hint.called;
-    await exam.getByRole('button', { name: copy.WrittenExamBack }).click();
+    await (await leaveExam(page, exam, copy, 'WrittenExamExit')).click();
     const abandon = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
 
     await expectScreenshot('abandon-while-thinking', {
@@ -716,10 +738,10 @@ test.browser.stable(
     await hint.aborted;
     await reopenEnglishExam(context, session);
     await checkUnansweredTranscript(context, { exam, answer, send, evidence });
-    await exam.getByRole('button', { name: copy.WrittenExamBack }).click();
+    await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
     await reopenEnglishExam(context, session);
     await checkFinishWithoutAnswer(context, session);
-    await exam.getByRole('button', { name: copy.WrittenExamBack }).click();
+    await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
     await reopenEnglishExam(context, session);
     await checkSettingsExit(context, { exam, answer });
   }
@@ -794,11 +816,14 @@ test.browser.stable(
 
     const actions = await examActions(page, exam, copy);
 
-    await actions.getByRole('menuitem', { name: copy.WrittenExamHint }).click();
+    await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
     await hint.called;
     await page.setViewportSize({ width: 620, height: 850 });
     await expect(page.locator('#study-sidebar-navigation')).toBeHidden();
-    await expect(exam.getByText(concept)).toHaveCSS('overflow-wrap', 'anywhere');
+    await expect(exam.getByRole('heading', { level: 1, name: concept })).toHaveCSS(
+      'text-overflow',
+      'ellipsis'
+    );
     await expectScreenshot('resize-pending', {
       target: exam,
       ready: () =>
@@ -813,7 +838,7 @@ test.browser.stable(
     });
     await expect(answer).toHaveValue(draft);
     await page.setViewportSize({ width: 620, height: 850 });
-    await exam.getByRole('button', { name: copy.WrittenExamBack, exact: true }).click();
+    await (await leaveExam(page, exam, copy, 'WrittenExamExit')).click();
     await page
       .getByRole('dialog', { name: copy.WrittenExamExitTitle })
       .getByRole('button', { name: copy.WrittenExamExit, exact: true })
@@ -847,7 +872,7 @@ test.browser.describe('mobile browser', () => {
         exam,
         [cases.italian.incomplete, cases.italian.final]
       );
-      await exam.getByRole('button', { name: catalogs.italian.WrittenExamBack }).tap();
+      await (await leaveExam(page, exam, catalogs.italian, 'BackToPractice')).tap();
       await expect(exam).toBeHidden();
       expect((await rpc.runPromise(rpc.client['settings.appSettings']({}))).zoomPercent).toBe(125);
       await expect(page.locator('html')).toHaveCSS('zoom', '1');

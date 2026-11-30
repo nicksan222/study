@@ -42,6 +42,37 @@ export function age(l: Locale, s: number): string {
   return `${v}${l === 'english' ? en : it}`;
 }
 
+const language = (l: Locale) => (l === 'english' ? 'en-US' : 'it-IT');
+
+const largest = (s: number) =>
+  s < 60
+    ? ([Math.floor(s), 'second'] as const)
+    : s < 3600
+      ? ([Math.floor(s / 60), 'minute'] as const)
+      : s < 86400
+        ? ([Math.floor(s / 3600), 'hour'] as const)
+        : ([Math.floor(s / 86400), 'day'] as const);
+
+/** How long ago something happened, in words: "just now", "4 minutes ago", "yesterday". */
+export function elapsed(l: Locale, s: number): string {
+  s = Math.max(0, s);
+
+  if (s < 60) return text(l, 'JustNow');
+
+  const [value, unit] = largest(s);
+
+  return new Intl.RelativeTimeFormat(language(l), { numeric: 'auto' }).format(-value, unit);
+}
+
+/** A length of time in its largest whole unit: "12 seconds", "3 minuti". */
+export function duration(l: Locale, s: number): string {
+  const [value, unit] = largest(Math.max(0, s));
+
+  return new Intl.NumberFormat(language(l), { style: 'unit', unit, unitDisplay: 'long' }).format(
+    value
+  );
+}
+
 export function recordingClock(s: number): string {
   const h = Math.floor(s / 3600),
     m = Math.floor(s / 60) % 60,

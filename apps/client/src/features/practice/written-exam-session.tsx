@@ -1,6 +1,7 @@
 import { writtenExamAnswerLimit } from '@study/contracts';
 import type { WrittenExamInput, WrittenExamResult } from '@study/contracts';
-import { BackIcon, MoreActionsIcon, SendIcon } from '@study/icons';
+import { rpc } from '@study/contracts/react';
+import { AssistantMessageIcon, BackIcon, CompletedIcon, HelpIcon, SendIcon } from '@study/icons';
 import {
   AiActivity,
   Bubble,
@@ -14,11 +15,6 @@ import {
   DialogPopup,
   Disclosure,
   ErrorState,
-  IconButton,
-  Menu,
-  MenuItem,
-  MenuPopup,
-  MenuTrigger,
   Message,
   MessageContent,
   MessageHeader,
@@ -29,16 +25,27 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
   Practice,
+  WorkspaceCard,
   WorkspaceSurface
 } from '@study/ui';
-import { Navigate, useBlocker, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
+import {
+  Link,
+  Navigate,
+  useBlocker,
+  useNavigate,
+  useRouter,
+  useSearch
+} from '@tanstack/react-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
 
+import { EvidenceList } from './material-sources';
+import { PracticeWorkspace } from './workspace';
 import { useWrittenExamRequest } from './written-exam-request';
 import { useWrittenExamOpening } from './written-exam-state';
 import type { ExamOpening } from './written-exam-state';
@@ -162,7 +169,9 @@ function WrittenExamSession({ opening }: { opening: ExamOpening }) {
   const model = useExamConversation(opening);
   const router = useRouter();
   const navigate = useNavigate();
-  const heading = useRef<HTMLHeadingElement>(null);
+  const page = useRef<HTMLElement>(null);
+  const subjects = rpc.projects.list.useQuery({ limit: 100 });
+  const owner = subjects.data?.items.find((subject) => subject.id === opening.projectId);
   const active = !model.summary;
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
@@ -175,7 +184,7 @@ function WrittenExamSession({ opening }: { opening: ExamOpening }) {
   const { composer } = model;
 
   useEffect(() => {
-    const target = window.matchMedia('(pointer: coarse)').matches ? heading : composer;
+    const target = window.matchMedia('(pointer: coarse)').matches ? page : composer;
 
     target.current?.focus({ preventScroll: true });
   }, [composer]);
@@ -186,27 +195,30 @@ function WrittenExamSession({ opening }: { opening: ExamOpening }) {
       : [...model.history, model.current];
 
   return (
-    <Practice.ExamPage aria-label={t('WrittenExam')}>
-      <Practice.ExamHeader>
-        <IconButton variant="ghost" size="icon" label={t('WrittenExamBack')} onClick={leave}>
-          <BackIcon aria-hidden="true" />
-        </IconButton>
-        <div>
-          <h1 ref={heading} tabIndex={-1}>
-            {t('WrittenExam')}
-          </h1>
-          <p>{opening.concept}</p>
-        </div>
-        {active && <ExamActions model={model} />}
-      </Practice.ExamHeader>
-      {model.summary ? (
-        <ExamResult summary={model.summary} transcript={transcript} />
-      ) : (
-        <>
-          <ExamThread model={model} leave={leave} />
-          <ExamComposer model={model} openSettings={() => void navigate({ to: '/settings' })} />
-        </>
-      )}
+    <Practice.ExamPage ref={page} tabIndex={-1} aria-label={t('WrittenExam')}>
+      <PracticeWorkspace
+        title={opening.concept}
+        icon={<AssistantMessageIcon aria-hidden="true" />}
+        kind={t('WrittenExam')}
+        parentMark={owner && <SubjectIdentity name={owner.name} icon={owner.icon} />}
+        parent={
+          <Link to="/practice" search={{ project: String(opening.projectId) }}>
+            {owner ? owner.name : t('Practice')}
+          </Link>
+        }
+        actions={<ExamAside model={model} inputs={opening.inputs} leave={leave} />}
+      >
+        <Practice.ExamSession>
+          {model.summary ? (
+            <ExamResult summary={model.summary} transcript={transcript} />
+          ) : (
+            <>
+              <ExamThread model={model} leave={leave} />
+              <ExamComposer model={model} openSettings={() => void navigate({ to: '/settings' })} />
+            </>
+          )}
+        </Practice.ExamSession>
+      </PracticeWorkspace>
       <ExamExitConfirmation
         open={blocker.status === 'blocked'}
         onOpenChange={(open) => {
@@ -400,39 +412,55 @@ function ExamMessage({ text, fromLearner = false }: { text: string; fromLearner?
   );
 }
 
-function ExamActions({ model }: { model: Conversation }) {
+function ExamAside({
+  model,
+  inputs,
+  leave
+}: {
+  model: Conversation;
+  inputs: ExamOpening['inputs'];
+  leave: () => void;
+}) {
   const { t } = useI18n();
-  const container = useRef<HTMLDivElement>(null);
+  const active = !model.summary;
 
   return (
-    <Practice.ExamActions ref={container}>
-      <Menu modal={false}>
-        <MenuTrigger
-          render={<IconButton label={t('WrittenExamActions')} variant="ghost" size="icon" />}
-        >
-          <MoreActionsIcon aria-hidden="true" />
-        </MenuTrigger>
-        <MenuPopup align="end" aria-label={t('WrittenExamActions')} portalProps={{ container }}>
-          <MenuItem
+    <>
+      {active && (
+        <WorkspaceCard.Group>
+          <WorkspaceCard.Item
             disabled={model.blocked || !!model.current.hint}
             onClick={() => void model.advance('hint')}
           >
-            {t('WrittenExamHint')}
-          </MenuItem>
-          <MenuItem disabled={model.blocked} onClick={() => void model.advance('finish')}>
-            {t('WrittenExamFinish')}
-          </MenuItem>
+            <HelpIcon aria-hidden="true" />
+            <span>{t('WrittenExamHint')}</span>
+          </WorkspaceCard.Item>
+          <WorkspaceCard.Item disabled={model.blocked} onClick={() => void model.advance('finish')}>
+            <CompletedIcon aria-hidden="true" />
+            <span>{t('WrittenExamFinish')}</span>
+          </WorkspaceCard.Item>
           {model.draft && (
-            <MenuItem
+            <WorkspaceCard.Item
               disabled={model.blocked}
               onClick={() => void model.advance('submit-and-finish')}
             >
-              {t('WrittenExamSubmitAndFinish')}
-            </MenuItem>
+              <SendIcon aria-hidden="true" />
+              <span>{t('WrittenExamSubmitAndFinish')}</span>
+            </WorkspaceCard.Item>
           )}
-        </MenuPopup>
-      </Menu>
-    </Practice.ExamActions>
+        </WorkspaceCard.Group>
+      )}
+      <WorkspaceCard.Group>
+        <WorkspaceCard.Caption>{t('PracticeEvidence')}</WorkspaceCard.Caption>
+        <EvidenceList inputs={inputs} />
+      </WorkspaceCard.Group>
+      <WorkspaceCard.Group>
+        <WorkspaceCard.Item onClick={leave}>
+          <BackIcon aria-hidden="true" />
+          <span>{t(active ? 'WrittenExamExit' : 'BackToPractice')}</span>
+        </WorkspaceCard.Item>
+      </WorkspaceCard.Group>
+    </>
   );
 }
 

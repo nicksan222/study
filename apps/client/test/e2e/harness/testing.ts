@@ -7,13 +7,16 @@ import { createTestResources } from '@study/testing/resources';
 import type { Locator, Page } from 'playwright';
 
 import { assertCapturePlatform } from './environment.ts';
-import { workflowName } from './identity.ts';
+import { titleSlug, workflowName } from './identity.ts';
 import { controlMicrophone } from './microphone.ts';
+import { emulateNativeHost } from './native-host.ts';
+import type { NativeHost } from './native-host.ts';
+import { boardScreenshots, paritySettings, parityWorkflow } from './parity.ts';
 import { captureProfile } from './profile.ts';
 import { screenshotAssertions, updateAllowed } from './screenshots.ts';
 import type { ExpectScreenshot } from './screenshots.ts';
 import { openSourcePeer } from './source-fetch.ts';
-import { openWebStack } from './stack.ts';
+import { journeySettings, openWebStack } from './stack.ts';
 
 type VisualBounds = Partial<Pick<VisualViewport, 'height' | 'width' | 'offsetLeft' | 'offsetTop'>>;
 
@@ -30,6 +33,8 @@ type Fixtures = {
   aiEnabled: boolean;
   modelUpdateNotices: boolean;
   microphoneEnabled: boolean;
+  /** Present the native-only settings rows from fixed values; native behaviour is not exercised. */
+  nativeHost: NativeHost | undefined;
   microphone: Awaited<ReturnType<typeof createMicrophone>>;
   chatGpt: Pick<NonNullable<Parameters<typeof openWebStack>[0]>, 'chatGptReleases'>;
   selectChatGptRelease: Awaited<ReturnType<typeof openWebStack>>['selectChatGptRelease'];
@@ -42,7 +47,10 @@ type Fixtures = {
   };
   journey: Journey;
   desktopPage: Page;
+  /** Baseline directory name; overrides the one derived from the title. */
   captureWorkflow: string;
+  /** Whether this test compares captures with design boards. */
+  parity: boolean;
   sourcePeer: ReturnType<typeof openSourcePeer>;
   firstRun: boolean;
   useDefaultNoteAppearance: boolean;
@@ -55,6 +63,7 @@ const testHarness = testBrowser.extend<Fixtures>({
   aiEnabled: [false, { option: true }],
   modelUpdateNotices: [false, { option: true }],
   microphoneEnabled: [false, { option: true }],
+  nativeHost: [undefined, { option: true }],
   microphone: async ({ page, webStack }, provide) => {
     await provide(await webStack.bindMicrophone(page));
   },
@@ -73,6 +82,8 @@ const testHarness = testBrowser.extend<Fixtures>({
     await provide(resources);
   },
   captureWorkflow: ['', { option: true }],
+  parity: async ({ captureWorkflow }, provide, info) =>
+    provide(parityWorkflow(captureWorkflow || titleSlug(info.title))),
   sourcePeer: async ({ browserName: _browserName }, provide) => {
     await using peer = openSourcePeer();
 
@@ -88,6 +99,7 @@ const testHarness = testBrowser.extend<Fixtures>({
       firstRun,
       microphoneEnabled,
       modelUpdateNotices,
+      parity,
       useDefaultNoteAppearance
     },
     provide
@@ -101,6 +113,7 @@ const testHarness = testBrowser.extend<Fixtures>({
       modelUpdateNotices,
       voice: voice?.runtime,
       useDefaultNoteAppearance,
+      settings: parity ? paritySettings : {},
       ...chatGpt
     });
 
@@ -114,8 +127,11 @@ const testHarness = testBrowser.extend<Fixtures>({
     });
   },
   baseURL: async ({ webStack }, provide) => provide(webStack.url),
-  context: async ({ context }, provide) => {
+  context: async ({ context, nativeHost }, provide) => {
     await context.clock.setFixedTime(new Date(captureProfile.wallTime));
+
+    if (nativeHost) await emulateNativeHost(context, nativeHost);
+
     await provide(context);
   },
   desktopPage: async ({ browser, baseURL }, provide) => {
@@ -124,8 +140,9 @@ const testHarness = testBrowser.extend<Fixtures>({
     await context.clock.setFixedTime(new Date(captureProfile.wallTime));
     await provide(await context.newPage());
   },
-  journey: async ({ page, webStack, captureWorkflow, browser }, provide, info) => {
+  journey: async ({ page, webStack, captureWorkflow, parity, browser }, provide, info) => {
     const workflow = captureWorkflow || workflowName(info.title);
+    const settings = { ...journeySettings, ...(parity ? paritySettings : {}) };
 
     updateAllowed(workflow, 'preflight');
     const screenshots = screenshotAssertions(
@@ -141,6 +158,22 @@ const testHarness = testBrowser.extend<Fixtures>({
       body: JSON.stringify({ ...captureProfile, workflow, browser: browser.version() }),
       contentType: 'application/json'
     });
+    const expectScreenshot: ExpectScreenshot = (name, options) => {
+      if (options.theme && !parity) throw new Error('Only parity journeys choose a board theme');
+
+      return screenshots.expectScreenshot(name, {
+        ...options,
+        ready: async () => {
+          await expect(page.locator('html')).toHaveCSS(
+            'zoom',
+            String((options.zoomPercent ?? settings.zoomPercent) / 100),
+            { timeout: testPolicy.processStartupTimeout }
+          );
+          await options.ready();
+        }
+      });
+    };
+
     await provide({
       page,
       loseCreationResponse: webStack.loseCreationResponse,
@@ -161,18 +194,11 @@ const testHarness = testBrowser.extend<Fixtures>({
           },
           { bounds, event }
         ),
-      expectScreenshot: (name, options) =>
-        screenshots.expectScreenshot(name, {
-          ...options,
-          ready: async () => {
-            await expect(page.locator('html')).toHaveCSS(
-              'zoom',
-              String((options.zoomPercent ?? 125) / 100),
-              { timeout: testPolicy.processStartupTimeout }
-            );
-            await options.ready();
-          }
-        })
+      expectScreenshot: parity
+        ? boardScreenshots(page, expectScreenshot, (theme) =>
+            expect(page.locator('html')).toHaveCSS('color-scheme', theme)
+          )
+        : expectScreenshot
     });
 
     if (info.status === info.expectedStatus) {

@@ -5,7 +5,7 @@ import { semanticPart } from './semantic-part';
 export const DataManagement = {
   Description: semanticPart(
     'p',
-    'mb-5 text-[0.8125rem] leading-[1.6] text-(--contrast-muted-foreground)'
+    'mb-3.5 text-[0.8125rem] leading-normal text-(--contrast-muted-foreground)'
   ),
   File: semanticPart('input', 'sr-only'),
   Actions: semanticPart('div', 'flex flex-nowrap items-center justify-end gap-1.5'),

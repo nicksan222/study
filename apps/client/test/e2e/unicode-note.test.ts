@@ -70,7 +70,11 @@ test.browser.stable(
     const result = page.locator(`a[href="${notePath}"]`).filter({ hasText: 'lucciolaperché' });
 
     await search.fill('lucciolacittà');
-    await expect(page.getByRole('status').filter({ hasText: copy.SearchNoResults })).toBeVisible();
+    await expect(
+      page
+        .getByRole('status')
+        .filter({ hasText: copy.SearchNoResultsFor.replace('{query}', 'lucciolacittà') })
+    ).toBeVisible();
     await search.fill('lucciolaperché');
     await expectScreenshot('search-edited', {
       target: 'viewport',

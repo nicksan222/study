@@ -9,23 +9,28 @@ import {
 import { usePage } from './use-page';
 
 function Subject() {
-  return <output>{String(usePage().project ?? '')}</output>;
+  const { project } = usePage();
+
+  return <output>{project === undefined ? 'none' : `subject ${project}`}</output>;
 }
 
-test.unit.stable('reads the active subject as a project ID', async ({ render, screen, expect }) => {
-  const route = createRootRoute({
-    validateSearch: (search): { project?: string } =>
-      typeof search.project === 'string' || typeof search.project === 'number'
-        ? { project: String(search.project) }
-        : {},
-    component: Subject
-  });
-  const router = createRouter({
-    routeTree: route,
-    history: createMemoryHistory({ initialEntries: ['/?project=42'] })
-  });
+test.unit.stable.for([
+  ['/practice?project=7', 'subject 7'],
+  ['/practice', 'none']
+] as const)(
+  'reads the Practice subject from %s',
+  async ([entry, shown], { render, screen, expect }) => {
+    const router = createRouter({
+      routeTree: createRootRoute({
+        validateSearch: (search): { project?: string } =>
+          search.project === undefined ? {} : { project: String(search.project) },
+        component: Subject
+      }),
+      history: createMemoryHistory({ initialEntries: [entry] })
+    });
 
-  render(<RouterProvider router={router} />);
+    render(<RouterProvider router={router} />);
 
-  expect(await screen.findByText('42')).toBeInTheDocument();
-});
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+  }
+);

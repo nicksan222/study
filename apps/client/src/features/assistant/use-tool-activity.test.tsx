@@ -62,38 +62,28 @@ test.unit.stable(
     api.thread.mockResolvedValue(savedThread());
     api.progress.mockResolvedValue(progress());
     const view = await mountAssistant();
-    const summary = await screen.findByRole('button', {
-      name: /Actions (completed|failed|stopped)/
-    });
 
-    expect(summary).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(summary);
-    const label = await screen.findByText('Read settings');
-    const call = label.closest('[data-slot=trace-collapsible]')!;
-
-    expect(call).not.toHaveAttribute('data-open');
-    const trigger = screen.getByRole('button', { name: 'Read settings Completed' });
+    expect(await screen.findByText('Actions completed · 1')).toBeInTheDocument();
+    const trigger = screen.getByRole('button', { name: /^Read settings 1 section Completed/ });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(panel(trigger)).not.toBeVisible();
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(call).toHaveAttribute('data-open');
-    expect(screen.getByRole('region', { name: 'Input' })).toHaveTextContent('{}');
-    expect(screen.getByRole('region', { name: 'Result' })).toHaveTextContent(
-      '{"review":{"newCardsPerDay":12}}'
-    );
-    fireEvent.click(summary);
-    expect(summary).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(summary);
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(panel(trigger)).toBeVisible();
+    expect(panel(trigger)).toHaveTextContent('Input{}');
+    expect(panel(trigger)).toHaveTextContent('Resultreview: {"newCardsPerDay":12}');
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(api.provenance).toHaveBeenCalledWith({ noteId: 91n, messageId: 2n, versionId: 2n });
     expect(api.progress).toHaveBeenCalledWith({ correlationId: 'reply' });
+    fireEvent.click(trigger);
     view.unmount();
     await mountAssistant();
-    expect(await screen.findByText('Read settings')).toBeInTheDocument();
-    expect(
-      screen.getByText('Read settings').closest('[data-slot=trace-collapsible]')
-    ).not.toHaveAttribute('data-open');
+    expect(await screen.findByRole('button', { name: /^Read settings/ })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
   }
 );
 
@@ -106,28 +96,21 @@ test.unit.stable(
     });
     api.progress.mockResolvedValue(progress('running'));
     const { notify } = await mountAssistant();
+    const trigger = await screen.findByRole('button', { name: /^Read settings Running/ });
 
-    await expandSavedActivity({ screen, fireEvent });
-    const label = await screen.findByText('Read settings');
-
-    fireEvent.click(label.closest('button')!);
-    const disclosure = label.closest('[data-slot=trace-collapsible]');
-
-    expect(disclosure).toHaveAttribute('data-open');
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
     api.progress.mockResolvedValue(progress());
     api.thread.mockResolvedValue(savedThread());
     await act(async () => {
       await notify();
     });
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
-    await expandSavedActivity({ screen, fireEvent });
-    expect(screen.getByText('Read settings').closest('[data-slot=trace-collapsible]')).toBe(
-      disclosure
+    expect(screen.getByRole('button', { name: /^Read settings 1 section Completed/ })).toBe(
+      trigger
     );
-    expect(disclosure).toHaveAttribute('data-open');
-    expect(screen.getByRole('region', { name: 'Result' })).toHaveTextContent(
-      '{"review":{"newCardsPerDay":12}}'
-    );
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(panel(trigger)).toHaveTextContent('Resultreview: {"newCardsPerDay":12}');
   }
 );
 
@@ -145,13 +128,17 @@ test.unit.stable.for(['failed', 'cancelled'] as const)(
       }))
     );
     await mountAssistant();
-    await expandSavedActivity({ screen, fireEvent });
-    const label = await screen.findByText('Read settings');
+    const trigger = await screen.findByRole('button', {
+      name: status === 'failed' ? /^Read settings Failed/ : /^Read settings Stopped/
+    });
 
-    expect(await screen.findByText(status === 'failed' ? 'Failed' : 'Stopped')).toBeInTheDocument();
-    fireEvent.click(label.closest('button')!);
-    expect(screen.queryByRole('region', { name: 'Result' })).not.toBeInTheDocument();
-    expect(screen.getByText('No result was returned.')).toBeInTheDocument();
+    if (trigger.getAttribute('aria-expanded') === 'false') fireEvent.click(trigger);
+
+    expect(panel(trigger)).toBeVisible();
+    expect(panel(trigger)).not.toHaveTextContent('Result');
+    expect(panel(trigger)).toHaveTextContent(
+      status === 'failed' ? 'ErrorThat item couldn’t be found.' : 'No result was returned.'
+    );
   }
 );
 
@@ -178,20 +165,15 @@ test.unit.stable(
       ])
     );
     const { container } = await mountAssistant();
-
-    await expandSavedActivity({ screen, fireEvent });
-    const rows = await screen.findAllByText('Read settings');
+    const rows = await screen.findAllByRole('button', { name: /^Read settings/ });
 
     expect(rows).toHaveLength(2);
-    fireEvent.click(rows[1]!.closest('button')!);
-    expect(rows[0]!.closest('[data-slot=trace-collapsible]')).not.toHaveAttribute('data-open');
-    expect(
-      within(rows[1]!.closest('[data-slot=trace-collapsible]')!).getByRole('region', {
-        name: 'Result'
-      })
-    ).toHaveTextContent('<script>window.bad=true</script>');
+    fireEvent.click(rows[1]!);
+    expect(rows[0]).toHaveAttribute('aria-expanded', 'false');
+    expect(panel(rows[1]!)).toHaveTextContent('<script>window.bad=true</script>');
     expect(container.querySelector('script')).toBeNull();
-    expect(screen.getByText('Preview shortened for large content.')).toBeInTheDocument();
+    expect(within(panel(rows[1]!)).getByText('Preview shortened for large content.')).toBeVisible();
+    expect(within(panel(rows[0]!)).queryByText('Preview shortened for large content.')).toBeNull();
   }
 );
 
@@ -227,14 +209,12 @@ test.unit.stable(
       }))
     );
     await mountAssistant();
-    await expandSavedActivity({ screen, fireEvent });
-    const label = await screen.findByText('Study action');
+    const trigger = await screen.findByRole('button', { name: /^Study action retired_tool/ });
 
-    fireEvent.click(label.closest('button')!);
-    expect(screen.getByText('retired_tool')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Input' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Result' })).not.toBeInTheDocument();
-    expect(screen.getByText('Details were not recorded for this call.')).toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(panel(trigger)).toHaveTextContent('Details were not recorded for this call.');
+    expect(panel(trigger)).not.toHaveTextContent('Input');
+    expect(panel(trigger)).not.toHaveTextContent('Result');
   }
 );
 
@@ -252,13 +232,6 @@ test.unit.stable(
   }
 );
 
-async function expandSavedActivity({
-  screen,
-  fireEvent
-}: Pick<test.unit.Context, 'screen' | 'fireEvent'>) {
-  const summary = await screen.findByRole('button', {
-    name: /(?:Actions (?:completed|failed|stopped)|Working) ·/
-  });
-
-  if (summary.getAttribute('aria-expanded') === 'false') fireEvent.click(summary);
+function panel(trigger: HTMLElement) {
+  return document.getElementById(trigger.getAttribute('aria-controls')!)!;
 }

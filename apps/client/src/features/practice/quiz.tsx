@@ -8,7 +8,14 @@ import type {
   MaterialVersionDetailDto
 } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { StartIcon, SavedIcon } from '@study/icons';
+import {
+  CompletedIcon,
+  FileSourceIcon,
+  GraduationCapIcon,
+  HistoryIcon,
+  StartIcon,
+  SavedIcon
+} from '@study/icons';
 import { questionNumber, questionCount } from '@study/localization';
 import { Button, ErrorState, Practice, QuizSessionView, QuizFinishView } from '@study/ui';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -65,24 +72,19 @@ function QuizStart({ version, projectId }: QuizSetupProps) {
     });
   });
 
-  const available =
-    version.content.kind === 'quiz'
-      ? version.content.questions.filter(
-          (question) =>
-            configuration.questionKind === 'all' ||
-            (configuration.questionKind === 'choice'
-              ? question.kind === 'single_choice' || question.kind === 'multiple_choice'
-              : question.kind === configuration.questionKind)
-        ).length
-      : 0;
-  const count = Math.min(available, configuration.questionCount);
+  const available = matchingQuestions(version, configuration.questionKind);
+  const count = Math.min(available.length, configuration.questionCount);
 
   return (
     <Practice.Stage>
       <Practice.StageBody>
         <Practice.Intro>
           <h2>{t('PracticeQuizOverview')}</h2>
-          <p>{t('PracticeQuizIntro')}</p>
+          <QuizFacts
+            questions={available.slice(0, count)}
+            sources={version.inputs.length}
+            feedbackTiming={configuration.feedbackTiming}
+          />
           <Practice.SetupActions>
             <QuizGenerationAction projectId={projectId} />
           </Practice.SetupActions>
@@ -111,6 +113,72 @@ function QuizStart({ version, projectId }: QuizSetupProps) {
         </Button>
       </Practice.StageFooter>
     </Practice.Stage>
+  );
+}
+
+type QuizConfiguration = typeof defaultQuizSettings;
+
+type QuizQuestions = Extract<
+  MaterialVersionDetailDto['content'],
+  { kind: 'quiz' }
+>['questions'][number][];
+
+function matchingQuestions(
+  version: MaterialVersionDetailDto,
+  kind: QuizConfiguration['questionKind']
+): QuizQuestions {
+  if (version.content.kind !== 'quiz') return [];
+
+  return version.content.questions.filter((question) => {
+    if (kind === 'all') return true;
+
+    if (kind === 'choice')
+      return question.kind === 'single_choice' || question.kind === 'multiple_choice';
+
+    return question.kind === kind;
+  });
+}
+
+function QuizFacts({
+  questions,
+  sources,
+  feedbackTiming
+}: {
+  questions: QuizQuestions;
+  sources: number;
+  feedbackTiming: QuizConfiguration['feedbackTiming'];
+}) {
+  const { t, locale, count: plural } = useI18n();
+  const minutes = questions.reduce(
+    (total, question) => total + (question.kind === 'open' ? 2 : 1),
+    0
+  );
+
+  return (
+    <Practice.Facts aria-label={t('PracticeQuizFacts')}>
+      <li>
+        <GraduationCapIcon aria-hidden="true" />
+        {questionCount(locale, questions.length)}
+      </li>
+      {minutes > 0 && (
+        <li>
+          <HistoryIcon aria-hidden="true" />
+          {plural('minute', minutes)}
+        </li>
+      )}
+      {sources > 0 && (
+        <li>
+          <FileSourceIcon aria-hidden="true" />
+          {plural('source', sources)}
+        </li>
+      )}
+      <li>
+        <CompletedIcon aria-hidden="true" />
+        {t(
+          feedbackTiming === 'end' ? 'PracticeQuizExplainAtEnd' : 'PracticeQuizExplainImmediately'
+        )}
+      </li>
+    </Practice.Facts>
   );
 }
 
@@ -270,6 +338,7 @@ function AttemptQuestions({
       <QuizSessionView
         heading={heading}
         label={question ? questionNumber(locale, index + 1) : t('PracticeAllAnswered')}
+        position={question ? index + 1 : undefined}
         answered={answered}
         total={attempt.questions.length}
       >

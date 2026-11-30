@@ -106,19 +106,22 @@ test.unit.stable(
   'reports silence without inserting and retains audio for a failed transcription retry',
   async ({ expect }) => {
     let attempts = 0;
+    let now = 1_000;
     const session = new DictationSession(
       async () => ({ stop: async () => [0.5], cancel: () => {} }),
       async () => {
         if (++attempts === 1) throw new Error('Unavailable');
 
         return { text: '   ' };
-      }
+      },
+      () => now
     );
     const owner = Symbol();
 
     await session.start(owner, ignoreTranscript);
+    now += 42_600;
     await session.stop(owner);
-    expect(session.snapshot().error).toBe('transcribe');
+    expect(session.snapshot()).toMatchObject({ error: 'transcribe', recordedSeconds: 42 });
     await session.retry(owner);
     expect(session.snapshot().error).toBe('empty');
     expect(attempts).toBe(2);

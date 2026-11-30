@@ -29,6 +29,12 @@ const expectedStatus = {
   mp4: 'unsupported'
 } satisfies Record<Format, 'complete' | 'waiting' | 'unsupported'>;
 
+const sidebarStatus = {
+  complete: 'UploadedMaterialsReady',
+  waiting: 'UploadedMaterialsWaiting',
+  unsupported: 'MaterialOriginalOnly'
+} as const;
+
 type CaptureContext = Pick<test.browser.Context, 'page' | 'expect'>;
 
 function mediaReady(element: Element) {
@@ -40,21 +46,10 @@ function mediaReady(element: Element) {
   );
 }
 
-async function openOriginal({ page, expect }: CaptureContext) {
-  const original = page.getByRole('button', { name: copy.UploadedMaterialsOriginal, exact: true });
-
-  await expect(original).toBeVisible();
-
-  if ((await original.getAttribute('aria-pressed')) !== 'true') await original.click();
-
-  await expect(original).toHaveAttribute('aria-pressed', 'true');
-}
-
 async function expectMedia(context: CaptureContext, format: 'png' | 'mp3' | 'wav' | 'mp4') {
   const { page, expect } = context;
 
-  await openOriginal(context);
-
+  // Materials open on their original whenever Study can render it.
   if (format === 'png') {
     const image = page.getByRole('img', { name: materialFormats.png.name });
 
@@ -78,7 +73,13 @@ function readiness(context: CaptureContext) {
   const reader = page.locator('[data-materials-reader]');
   const heading = (name: string) => reader.getByRole('heading', { name, exact: true });
   const content = (value: string) => reader.getByText(value, { exact: true });
-  const details = reader.getByRole('region', { name: copy.MaterialFileInformation });
+  const noPreview = (title: string) => {
+    const message = reader.getByRole('region', { name: title });
+
+    return expect(
+      message.getByRole('button', { name: copy.ReaderOriginal, exact: true })
+    ).toBeInViewport();
+  };
 
   return {
     docx: async () => {
@@ -95,7 +96,6 @@ function readiness(context: CaptureContext) {
       await expect(heading('Preparati')).toBeVisible();
     },
     pdf: async () => {
-      await openOriginal(context);
       const viewer = reader.getByRole('region', { name: copy.PdfDocument });
 
       await expect(viewer.locator('canvas')).toBeInViewport();
@@ -117,7 +117,6 @@ function readiness(context: CaptureContext) {
       ).toBeInViewport(),
     png: () => expectMedia(context, 'png'),
     json: async () => {
-      await openOriginal(context);
       const original = reader.locator('pre');
 
       await expect(original).toContainText('"vetrino": "B-08"');
@@ -129,18 +128,8 @@ function readiness(context: CaptureContext) {
       await expect(grid.getByRole('gridcell', { name: 'Metafase', exact: true })).toBeInViewport();
       await expect(grid.getByRole('gridcell', { name: '12', exact: true })).toBeInViewport();
     },
-    zip: async () => {
-      await expect(details.getByText('Archivio · ZIP', { exact: true })).toBeInViewport();
-      await expect(
-        reader.getByRole('button', { name: copy.ReaderOriginal, exact: true })
-      ).toBeInViewport();
-    },
-    bin: async () => {
-      await expect(details.getByText('File · BIN', { exact: true })).toBeInViewport();
-      await expect(
-        reader.getByRole('button', { name: copy.ReaderOriginal, exact: true })
-      ).toBeInViewport();
-    },
+    zip: () => noPreview(copy.MaterialNoPreviewArchiveTitle),
+    bin: () => noPreview(copy.MaterialNoPreviewFileTitle),
     mp3: () => expectMedia(context, 'mp3'),
     wav: () => expectMedia(context, 'wav'),
     mp4: () => expectMedia(context, 'mp4')
@@ -187,6 +176,18 @@ test.browser.stable(
       await page.goto(sources.get('docx')!);
     };
 
+    // Sidebar rows show every material's status, so captures wait until all extractions settle.
+    const settled = async () => {
+      const materials = page.getByRole('navigation', { name: copy.UploadedMaterials });
+
+      for (const format of formats)
+        await expect(
+          materials.getByRole('link', { name: materialFormats[format].name, exact: true })
+        ).toHaveAccessibleDescription(
+          new RegExp(` · ${copy[sidebarStatus[expectedStatus[format]]]} · `)
+        );
+    };
+
     const show = async (format: Format, viewport: typeof desktop, appearance: Appearance) => {
       await expect(html).toHaveAttribute('lang', 'it');
       await expect(html).toHaveJSProperty('scrollWidth', viewport.width);
@@ -195,12 +196,19 @@ test.browser.stable(
       else await expect(html).not.toHaveClass(/\bdark\b/);
 
       await ready[format]();
-      await expect(reader.locator('[data-material-extraction-status]')).toHaveAttribute(
-        'data-material-extraction-status',
-        expectedStatus[format]
-      );
 
-      return reader.getByRole('heading', { name: materialFormats[format].name, exact: true });
+      // Phones keep the extraction status in the details sheet instead of beside the material.
+      if (viewport === desktop)
+        await expect(reader.locator('[data-material-extraction-status]').first()).toHaveAttribute(
+          'data-material-extraction-status',
+          expectedStatus[format]
+        );
+
+      return page.getByRole('heading', {
+        level: 1,
+        name: materialFormats[format].name,
+        exact: true
+      });
     };
 
     const open = (format: Format) => page.goto(sources.get(format)!);
@@ -211,6 +219,7 @@ test.browser.stable(
     const showPhone = (format: Format) => show(format, phone, Appearance.LIGHT);
 
     await setup(desktop, Appearance.DARK);
+    await settled();
     await expectScreenshot('docx-desktop-dark', {
       ...desktopShot,
       ready: async () => expect(await showDesktop('docx')).toBeInViewport()

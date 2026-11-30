@@ -42,8 +42,8 @@ test.unit.afterEach(({ cleanup, vi }) => {
   vi.clearAllMocks();
 });
 
-function mount({ render }: Pick<test.unit.Context, 'render'>) {
-  render(<MessageDeletion message={message} versionId={message.versions[0]!.id} />, {
+function mount({ render }: Pick<test.unit.Context, 'render'>, item = message) {
+  render(<MessageDeletion message={item} versionId={item.versions[0]!.id} />, {
     wrapper: fixture.wrapper
   });
 }
@@ -91,5 +91,16 @@ test.unit.stable(
     await user.click(within(confirmed).getByRole('button', { name: en.NoteDeleteItem }));
     await waitFor(() => expect(removeItem).toHaveBeenCalledExactlyOnceWith({ id: message.id }));
     expect(removeVersion).toHaveBeenCalledOnce();
+  }
+);
+
+test.unit.stable(
+  'offers only item deletion when no other version can stay active',
+  ({ rpcHandlersTransport, screen, expect, render }) => {
+    fixture = rpcHandlersTransport({});
+    mount({ render }, { ...message, versions: [message.versions[1]!] });
+
+    expect(screen.getByRole('button', { name: en.NoteDeleteItem })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: en.NoteDeleteVersion })).not.toBeInTheDocument();
   }
 );

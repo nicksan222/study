@@ -115,7 +115,11 @@ export class Workers {
         const tick = observeOperation(
           'workflow.tick',
           Effect.gen(function* () {
-            yield* dispatchPending(store, workflowTriggers, store.clock.currentTimeMillisUnsafe());
+            yield* dispatchPending(
+              store,
+              workflowTriggers,
+              store.timestampClock.currentTimeMillisUnsafe()
+            );
             yield* refreshExecutionSnapshots(store, workflowDefinitions);
             const revision = yield* configuration.revision;
 

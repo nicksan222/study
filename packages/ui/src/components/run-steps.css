@@ -1,0 +1,130 @@
+.ui-run-steps {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.ui-run-step {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+}
+
+.ui-run-step[data-nested] {
+  padding-left: 1.75rem;
+}
+
+.ui-run-step-header {
+  display: flex;
+  margin: 0;
+}
+
+.ui-run-step-trigger {
+  display: flex;
+  min-width: 0;
+  min-height: 2.875rem;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--control-radius);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.ui-run-step[data-nested] .ui-run-step-trigger {
+  font-weight: 400;
+}
+
+.ui-run-step-trigger:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+}
+
+.ui-run-step-icon {
+  display: flex;
+  width: 1rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.ui-run-step-icon > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.ui-run-step-icon[data-status='failed'] {
+  color: var(--destructive-foreground);
+}
+
+.ui-run-step-title {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.ui-run-step-disclosure {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  color: var(--text-muted);
+  transition: transform 150ms ease;
+}
+
+.ui-run-step-trigger[aria-expanded='true'] .ui-run-step-disclosure {
+  transform: rotate(90deg);
+}
+
+.ui-run-step-panel {
+  height: var(--accordion-panel-height);
+  min-width: 0;
+  overflow: hidden;
+  transition: height 200ms ease;
+}
+
+.ui-run-step-panel[data-starting-style],
+.ui-run-step-panel[data-ending-style] {
+  height: 0;
+}
+
+.ui-run-step-details {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+  padding: 0 0 0.75rem 1.75rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.ui-run-step-facts {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.ui-run-step-facts [data-slot='trace-collapsible-trigger'] {
+  color: var(--foreground);
+}
+
+.ui-run-step-facts [data-slot='trace-collapsible-trigger'] svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.ui-run-step-fact {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-run-step-disclosure,
+  .ui-run-step-panel {
+    transition: none;
+  }
+}

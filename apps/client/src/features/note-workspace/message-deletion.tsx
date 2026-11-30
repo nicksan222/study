@@ -71,24 +71,24 @@ export function MessageDeletion({
             size="icon-sm"
             variant="ghost-destructive"
             label={t('NoteDeleteItem')}
-
             disabled={disabled || remove.isPending}
             onClick={() => show('item')}
           >
             <DeleteIcon aria-hidden="true" />
             <Notebook.ActionLabel>{t('NoteDeleteItem')}</Notebook.ActionLabel>
           </IconButton>
-          <IconButton
-            size="icon-sm"
-            variant="ghost-destructive"
-            label={t('NoteDeleteVersion')}
-
-            disabled={disabled || last || remove.isPending}
-            onClick={() => show(versionId)}
-          >
-            <RemoveFromPageIcon aria-hidden="true" />
-            <Notebook.ActionLabel>{t('NoteDeleteVersion')}</Notebook.ActionLabel>
-          </IconButton>
+          {!last && (
+            <IconButton
+              size="icon-sm"
+              variant="ghost-destructive"
+              label={t('NoteDeleteVersion')}
+              disabled={disabled || remove.isPending}
+              onClick={() => show(versionId)}
+            >
+              <RemoveFromPageIcon aria-hidden="true" />
+              <Notebook.ActionLabel>{t('NoteDeleteVersion')}</Notebook.ActionLabel>
+            </IconButton>
+          )}
         </>
       )}
       <DangerDialog

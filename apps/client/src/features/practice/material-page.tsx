@@ -6,11 +6,13 @@ import type {
   MaterialVersionDetailDto
 } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { Button, ErrorState, Loading, Practice } from '@study/ui';
-import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { FlashcardsIcon, GraduationCapIcon } from '@study/icons';
+import { Button, ErrorState, Loading, Practice, SubjectWorkspace } from '@study/ui';
+import { Link, useLoaderData, useParams, useSearch } from '@tanstack/react-router';
 import { Schema } from 'effect';
 
 import { materialId } from '#client/features/material-library/index.ts';
+import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { MaterialActions } from './context-actions';
@@ -20,15 +22,36 @@ import { PracticeWorkspace } from './workspace';
 
 type Kind = 'quiz' | 'flashcards';
 
-function MaterialPage({ kind }: { kind: Kind }) {
+const kinds = {
+  quiz: {
+    route: '/practice/$materialId',
+    icon: <GraduationCapIcon aria-hidden="true" />,
+    label: 'SidebarQuiz'
+  },
+  flashcards: {
+    route: '/flashcards/$materialId',
+    icon: <FlashcardsIcon aria-hidden="true" />,
+    label: 'Flashcards'
+  }
+} as const;
+
+/** The live material, or the route loader's one-off read while its live identity is pending. */
+function useMaterial(kind: Kind) {
   const params = useParams({ strict: false });
   const id = materialId(params.materialId!);
   const state = rpc.materials.get.useQuery({ id });
+  const preview = useLoaderData({ from: kinds[kind].route });
+
+  return { id, state, material: state.data ?? (state.isPending ? preview : undefined) };
+}
+
+function MaterialPage({ kind }: { kind: Kind }) {
+  const { id, state, material } = useMaterial(kind);
   const { t } = useI18n();
   const subjects = rpc.projects.list.useQuery({ limit: 100 });
   const search = useSearch({ from: '__root__' });
 
-  if (!state.data)
+  if (!material)
     return state.isError ? (
       <Unavailable retry={state.retry} />
     ) : (
@@ -36,23 +59,29 @@ function MaterialPage({ kind }: { kind: Kind }) {
     );
 
   const project =
-    state.data.projectIds.find((value) => String(value) === search.project) ??
-    state.data.projectIds[0];
+    material.projectIds.find((value) => String(value) === search.project) ?? material.projectIds[0];
 
   const owner = subjects.data?.items.find((subject) => subject.id === project);
 
   return (
     <PracticeWorkspace
-      title={state.data.title}
+      title={material.title}
+      parentMark={owner && <SubjectIdentity name={owner.name} icon={owner.icon} />}
+      icon={kinds[kind].icon}
+      kind={t(kinds[kind].label)}
       parent={
         <Link to="/practice" search={project ? { project: String(project) } : {}}>
           {owner ? owner.name : t('Practice')}
         </Link>
       }
-      actions={<MaterialActions key={String(id)} material={state.data} />}
+      actions={<MaterialActions key={String(id)} material={material} />}
     >
       <Practice.Content>
-        <MaterialContent id={id} kind={kind} material={state.data} project={project} />
+        {state.data ? (
+          <MaterialContent id={id} kind={kind} material={state.data} project={project} />
+        ) : (
+          <SubjectWorkspace.Skeleton label={t('PracticeOpening', { name: material.title })} />
+        )}
       </Practice.Content>
     </PracticeWorkspace>
   );

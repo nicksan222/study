@@ -26,11 +26,13 @@
 }
 .study-sidebar-header {
   display: flex;
-  height: 3.25rem;
+  box-sizing: border-box;
+  height: var(--workspace-topbar-height);
   flex: none;
   align-items: center;
   gap: 4px;
   padding-inline: var(--sidebar-content-inset);
+  border-bottom: 1px solid var(--ui-divider-border);
 }
 .study-subject-switcher {
   min-width: 0;
@@ -38,7 +40,26 @@
   justify-content: flex-start;
   height: 2rem;
   gap: 0.5rem;
-  padding-inline: 0.5rem;
+  padding: 0 0.5rem 0 5px;
+  border: 1px solid var(--contrast-border);
+  border-radius: 8px;
+  background: var(--sidebar-control-surface);
+  box-shadow: inset 0 1px 0 var(--dialog-highlight);
+  color: var(--contrast-sidebar-foreground);
+  font-weight: 500;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    transform 0.1s ease;
+}
+.study-subject-switcher:hover,
+.study-subject-switcher[data-popup-open] {
+  border-color: var(--input);
+  background: var(--sidebar-row-hover);
+  color: var(--contrast-sidebar-foreground);
+}
+.study-subject-switcher:active {
+  transform: scale(0.99);
 }
 .study-subject-mark {
   display: grid;
@@ -80,7 +101,7 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  padding: 2px var(--sidebar-content-inset) 10px;
+  padding: 10px var(--sidebar-content-inset);
 }
 .study-sidebar-search {
   flex: 1;
@@ -90,12 +111,30 @@
 .study-sidebar-search:not(:has(input:focus-visible)) {
   box-shadow: none;
 }
+.study-sidebar:has(.study-search-results, .study-search-empty) .study-sidebar-toolbar:first-child {
+  gap: 8px;
+  padding-block: 12px 8px;
+}
+.study-sidebar:has(.study-search-results, .study-search-empty) .study-sidebar-search {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  padding-inline: 12px 8px;
+}
 .study-sidebar-scroll {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 var(--sidebar-content-inset);
+}
+/* A short window keeps at least one detailed row in the list and scrolls the sidebar around it. */
+@media (max-height: 560px) {
+  .study-sidebar {
+    overflow: hidden auto;
+  }
+  .study-sidebar-scroll {
+    min-height: 7rem;
+  }
 }
 .study-sidebar-footer {
   display: flex;
@@ -284,18 +323,99 @@
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  padding-inline: 24px 12px;
+  position: relative;
+  z-index: 5;
+  padding-inline: 16px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--app-chrome-background);
   color: var(--contrast-muted-foreground);
   font-size: 14px;
+  transition:
+    box-shadow 0.2s ease,
+    border-bottom-color 0.2s ease;
+}
+/* Content scrolled beneath the header lifts it off the page. */
+.study-workspace-header[data-scrolled] {
+  border-bottom-color: transparent;
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--theme-black) 55%, transparent);
+}
+.study-workspace-header > span:first-child {
+  font-size: 13px;
+}
+.study-workspace-parent {
+  display: inline-flex;
+  min-width: 20px;
+  /* A crowded top bar shortens the parent before the page's own name. */
+  flex: 0 0.2 auto;
+  align-items: center;
+  gap: 7px;
+}
+.study-workspace-parent-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.study-workspace-parent > .ui-identity {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11px;
+}
+.study-workspace-parent > .ui-identity:not([data-color]) {
+  background: var(--accent);
+  color: var(--contrast-foreground);
+}
+.study-workspace-parent > .ui-identity > svg {
+  width: 12px;
+  height: 12px;
+}
+/* Page commands end the top bar; menus portalled here keep the trigger's zoomed coordinates. */
+.study-topbar-actions {
+  contain: layout;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.study-topbar-actions:empty {
+  display: none;
+}
+.study-workspace-icon {
+  display: inline-flex;
+  flex: none;
+}
+.study-workspace-icon > svg {
+  width: 16px;
+  height: 16px;
+}
+.study-workspace-kind {
+  flex: none;
+  height: 20px;
+  padding-inline: 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.study-workspace-separator {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  opacity: 0.6;
 }
 .study-workspace-header h1 {
+  /* Enough to recognise the page's name in a crowded top bar. */
+  min-width: 4.5rem;
   overflow: hidden;
   margin: 0;
   color: var(--contrast-foreground);
   font-size: inherit;
-  font-weight: 500;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -343,6 +463,51 @@
   line-height: 1.25rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.study-search-results .study-note-row {
+  min-height: 0;
+  gap: 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+}
+.study-search-results .study-note-row[data-active] {
+  background: var(--accent);
+}
+.study-search-results .study-note-meta {
+  line-height: 1.25rem;
+}
+.study-search-results .study-item-kind {
+  font-size: 0.8125rem;
+}
+.study-search-results .study-item-kind strong {
+  color: var(--foreground);
+}
+.study-search-results-hint {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--sidebar-supporting);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.study-search-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 10px;
+  color: var(--sidebar-label);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.study-search-empty > span:first-child {
+  font-weight: 500;
+}
+.study-search-empty > span:last-child {
+  color: var(--sidebar-supporting);
+  font-size: 0.8125rem;
+}
+.study-shell[data-sidebar-collapsed='true'] .study-search-results-hint,
+.study-shell[data-sidebar-collapsed='true'] .study-search-empty {
+  display: none;
 }
 .study-note-row[data-activity] .study-item-kind {
   display: flex;
@@ -667,9 +832,6 @@
   flex: none;
   transition: transform var(--ui-animation-duration);
 }
-.study-subject-switcher[data-popup-open] .study-subject-chevron {
-  transform: rotate(180deg);
-}
 .study-sidebar-picker-shortcuts {
   display: flex;
   gap: 4px;
@@ -698,14 +860,20 @@
   position: absolute;
   top: 1rem;
   left: 1rem;
-  z-index: 5;
+  z-index: 6;
 }
 .study-shell-note-entry:has(.study-workspace-header) .study-entry-navigation-toggle {
   top: calc((var(--workspace-topbar-height) - 1.75rem) / 2);
   left: 0.5rem;
 }
+/* Practice pages draw their own top bar; centre the reveal toggle in it. */
+.study-content[data-section='practice'] > .study-entry-navigation-toggle {
+  top: calc((var(--workspace-topbar-height) - 1.75rem) / 2);
+  left: 0.75rem;
+}
 @media (max-width: 639px) {
-  .study-shell-note-entry:has(.study-workspace-header) .study-entry-navigation-toggle {
+  .study-shell-note-entry:has(.study-workspace-header) .study-entry-navigation-toggle,
+  .study-content[data-section='practice'] > .study-entry-navigation-toggle {
     top: calc((var(--workspace-topbar-height) - 2rem) / 2);
   }
 }
@@ -752,6 +920,23 @@
   width: min(var(--sidebar-width), calc(100% - 2.5rem));
 }
 
+.study-shell > .study-sidebar-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  animation: study-sidebar-scrim-enter 200ms ease both;
+}
+@keyframes study-sidebar-scrim-enter {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-shell > .study-sidebar-scrim {
+    animation: none;
+  }
+}
+
 .study-shell[data-phone-library='true'] > .study-sidebar {
   width: 100%;
 }
@@ -767,19 +952,67 @@
 .study-shell[data-phone-navigation='true'][data-entry-navigation='false']
   .study-content:has(> .study-entry-navigation-toggle)
   .study-workspace-header {
-  padding-inline-start: 2.75rem;
+  padding-inline-start: 48px;
 }
 
 @media (max-width: 639px) {
   .study-shell[data-phone-navigation='true'][data-entry-navigation='false']
     .study-content:has(> .study-entry-navigation-toggle)
     .study-workspace-header {
-    padding-inline-start: 3rem;
+    padding-inline-start: 52px;
   }
 }
 
-.study-content > .study-workspace-header > .study-sidebar-toggle {
-  margin-inline-start: auto;
+/* Phones and tablets lead with the sidebar toggle, keep only the subject mark before the
+   title, and end the bar with the page's commands. */
+@media (max-width: 1024px) {
+  .study-workspace-header {
+    padding-inline: 12px;
+  }
+  .study-workspace-parent-name,
+  .study-workspace-kind,
+  .study-workspace-parent:not(:has(> .ui-identity)),
+  .study-workspace-parent:not(:has(> .ui-identity)) + .study-workspace-separator {
+    display: none;
+  }
+  .study-content:has(.study-workspace-header) .study-entry-navigation-toggle {
+    top: calc((var(--workspace-topbar-height) - 1.75rem) / 2);
+    left: 12px;
+  }
+  .study-shell[data-entry-navigation='false']
+    .study-content:has(> .study-entry-navigation-toggle)
+    .study-workspace-header {
+    padding-inline-start: 48px;
+  }
+  .study-workspace-header > :is(h1, .study-workspace-title) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .study-workspace-header .study-topbar-details {
+    width: auto;
+    height: 30px;
+    padding-inline: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--foreground);
+  }
+  .study-workspace-header .study-topbar-details:not(:hover, [aria-expanded='true']) {
+    background: transparent;
+  }
+  .study-workspace-header .study-topbar-details > svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+@media (max-width: 639px) {
+  .study-content:has(.study-workspace-header) .study-entry-navigation-toggle {
+    top: calc((var(--workspace-topbar-height) - 2rem) / 2);
+  }
+  .study-shell[data-entry-navigation='false']
+    .study-content:has(> .study-entry-navigation-toggle)
+    .study-workspace-header {
+    padding-inline-start: 52px;
+  }
 }
 
 .study-note-row[data-layout='compact'] {
@@ -840,11 +1073,21 @@
   border-radius: 0.3125rem;
   font-size: 0.625rem;
 }
+.study-subject-switcher .ui-identity {
+  border: 0;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+.study-subject-switcher .ui-identity,
+.study-subject-switcher .ui-identity[data-color] {
+  --identity-ink: var(--foreground);
+  background: var(--accent);
+}
 .study-subject-switcher .study-subject-chevron {
   margin-inline-start: auto;
-  opacity: 0.6;
-  width: 0.75rem;
-  height: 0.75rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--contrast-muted-foreground);
 }
 /* Keep the picker on the same compact scale as the workspace navigation. */
 .study-subject-menu .study-combobox-search {

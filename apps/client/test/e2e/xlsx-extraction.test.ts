@@ -23,9 +23,9 @@ test.browser.stable(
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(path);
     const reader = page.locator('[data-materials-reader]');
-    const extracted = reader.getByRole('button', { name: copy.UploadedMaterialsText, exact: true });
 
-    await expect(extracted).toHaveAttribute('aria-pressed', 'true');
+    // A workbook has no rendered original, so the reader shows its extracted text alone.
+    await expect(reader.locator('button[aria-pressed]')).toHaveCount(0);
     await expect(reader.getByRole('heading', { name: 'Conteggio' })).toBeVisible();
     await expect(reader.getByRole('heading', { name: 'Preparati' })).toBeVisible();
     await expect(reader.getByRole('cell', { name: 'Profase', exact: true })).toBeVisible();
@@ -42,7 +42,7 @@ test.browser.stable(
     await expect(page).toHaveURL(new URL(path, page.url()).href);
     await expectScreenshot('extracted-worksheets', {
       target: 'viewport',
-      ready: () => expect(extracted).toHaveAttribute('aria-pressed', 'true')
+      ready: () => expect(reader.getByRole('heading', { name: 'Conteggio' })).toBeVisible()
     });
   }
 );

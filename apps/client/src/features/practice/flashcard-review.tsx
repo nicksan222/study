@@ -1,7 +1,10 @@
 import type { ProjectId, MaterialVersionDetailDto } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { SelectedIcon, RetryIcon } from '@study/icons';
+import { cardCount } from '@study/localization';
 import { Button, ErrorState, FlashcardReviewView, Loading, Practice } from '@study/ui';
+import type { FlashcardRating } from '@study/ui';
+import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 
 import { useNativeAction } from '#client/lib/effect/native.ts';
@@ -11,6 +14,13 @@ import { ClientPracticePresentation } from './presentation';
 import { OperationError } from './quiz';
 
 type Deck = Extract<MaterialVersionDetailDto, { kind: 'flashcards' }>;
+
+const ratingKeys = [
+  ['again', 'RateAgain'],
+  ['hard', 'RateHard'],
+  ['good', 'RateGood'],
+  ['easy', 'RateEasy']
+] as const;
 
 export function FlashcardReview({ version, project }: { version: Deck; project?: ProjectId }) {
   const [replay, setReplay] = useState(false);
@@ -23,7 +33,13 @@ export function FlashcardReview({ version, project }: { version: Deck; project?:
   return project && !replay ? (
     <ScheduledReview version={version} project={project} replay={replayDeck} />
   ) : (
-    <ReviewCards key={round} version={version} cards={version.content.cards} restart={replayDeck} />
+    <ReviewCards
+      key={round}
+      version={version}
+      cards={version.content.cards}
+      project={project}
+      restart={replayDeck}
+    />
   );
 }
 
@@ -40,6 +56,7 @@ function ScheduledReview({
   const query = rpc.learning.dueCards.useQuery({ projectId: project, limit: 100 });
   const state = { ...query, data: query.data?.items };
   const [round, setRound] = useState(0);
+  const [session, setSession] = useState<Deck['content']['cards']>();
   const refresh = () => {
     state.refetch();
     setRound((value) => value + 1);
@@ -55,13 +72,17 @@ function ScheduledReview({
       />
     );
 
-  const cards = state.data
+  const due = state.data
     .filter((item) => item.snapshot.version_id === version.id)
     .map(({ snapshot }) => ({
       cardId: snapshot.card_id,
       front: snapshot.front,
       back: snapshot.back
     }));
+
+  if (!session && due.length) setSession(due);
+
+  const cards = session ?? due;
 
   if (!cards.length)
     return (
@@ -76,29 +97,36 @@ function ScheduledReview({
       </Practice.Complete>
     );
 
-  return <ReviewCards key={round} version={version} cards={cards} restart={replay} />;
+  return (
+    <ReviewCards key={round} version={version} cards={cards} project={project} restart={replay} />
+  );
 }
 
 function ReviewCards({
   version,
   cards,
+  project,
   restart
 }: {
   version: Deck;
   cards: Deck['content']['cards'];
+  project?: ProjectId;
   restart?: () => void;
 }) {
+  const { t, locale } = useI18n();
   const [queue, setQueue] = useState(() => cards);
+  const [rated, setRated] = useState<FlashcardRating[]>([]);
   const [revealed, setRevealed] = useState(false);
   const [completed, setCompleted] = useState(0);
   const focus = useRef<HTMLDivElement>(null);
   const card = queue[0];
-  const rating = useNativeAction(async (rating: 'again' | 'hard' | 'good' | 'easy') => {
+  const rating = useNativeAction(async (rating: FlashcardRating) => {
     if (!card) return;
 
     await rpc.learning.reviewCard.call({ versionId: version.id, cardId: card.cardId, rating });
     setQueue((previous) => previous.slice(1));
     setCompleted((previous) => previous + 1);
+    setRated((previous) => [...previous, rating]);
     setRevealed(false);
     focus.current?.focus();
   });
@@ -113,6 +141,22 @@ function ReviewCards({
         pending={rating.isPending}
         reveal={() => setRevealed(true)}
         rate={rating.mutate}
+        summary={[
+          cardCount(locale, rated.length),
+          ...ratingKeys.flatMap(([value, key]) => {
+            const count = rated.filter((item) => item === value).length;
+
+            return count ? [`${count} ${t(key).toLocaleLowerCase()}`] : [];
+          })
+        ].join(' · ')}
+        leave={
+          <Button
+            variant="ghost"
+            render={<Link to="/practice" search={project ? { project: String(project) } : {}} />}
+          >
+            {t('BackToPractice')}
+          </Button>
+        }
         focus={focus}
         keyboardScope="window"
         error={rating.isError ? <OperationError /> : undefined}
@@ -121,6 +165,7 @@ function ReviewCards({
           else {
             setQueue(cards);
             setCompleted(0);
+            setRated([]);
           }
         }}
       />

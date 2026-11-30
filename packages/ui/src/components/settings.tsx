@@ -1,14 +1,19 @@
 import { CloseIcon, DisclosureIcon, ErrorIcon } from '@study/icons';
-import { useEffect, useRef } from 'react';
+import { createContext, use, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, KeyboardEvent } from 'react';
 
 import { cn } from '../utils.ts';
 import { Button } from './button.tsx';
 import { Dialog, DialogPopup, DialogTitle, DialogClose } from './dialog.tsx';
+import { Loading } from './loading.tsx';
 import { SearchField } from './search-field';
 import { semanticPart } from './semantic-part';
 import { ToggleRow, SelectRow, NumberRow, RangeRow, TextareaRow } from './settings-controls';
-import { SettingsGroup, SettingsRow } from './settings-group';
+import { SettingsFacts, SettingsGroup, SettingsRow } from './settings-group';
+
+const handheld = '(max-width: 1023px)';
+
+const NavigationChosen = createContext(() => {});
 
 function Root({
   open,
@@ -32,6 +37,11 @@ function Root({
   children: ReactNode;
 }) {
   const popup = useRef<HTMLDivElement>(null);
+  const navigationId = useId();
+  const [navigationOpen, setNavigationOpen] = useState(true);
+  const collapse = () => {
+    if (window.matchMedia(handheld).matches) setNavigationOpen(false);
+  };
 
   return (
     <Dialog
@@ -43,27 +53,38 @@ function Root({
       <DialogPopup
         closeLabel={closeLabel}
         bottomStickOnMobile={false}
-        className="settings-popup"
-        viewportClassName="settings-viewport"
+        className="settings-popup settings-dialog"
+        viewportClassName="settings-viewport settings-dialog-viewport"
+        data-navigation={navigationOpen ? 'open' : 'closed'}
         ref={popup}
         initialFocus={popup}
         showCloseButton={false}
       >
-        <aside className="settings-navigation">
-          <DialogTitle className="sr-only">{title}</DialogTitle>
+        <aside id={navigationId} className="settings-navigation">
           {search}
-          {navigation ?? (
-            <nav aria-label={title}>
-              <span className="settings-navigation-item" aria-current="page">
-                {icon}
-                {section}
-              </span>
-            </nav>
-          )}
+          <NavigationChosen value={collapse}>
+            {navigation ?? (
+              <nav aria-label={title}>
+                <span className="settings-navigation-item" aria-current="page">
+                  {icon}
+                  {section}
+                </span>
+              </nav>
+            )}
+          </NavigationChosen>
         </aside>
         <div className="settings-main">
           <header className="settings-header">
-            <span>{title}</span>
+            <DialogTitle render={<h1>{title}</h1>} className="settings-title" />
+            <button
+              type="button"
+              className="settings-navigation-toggle"
+              aria-controls={navigationId}
+              aria-expanded={navigationOpen}
+              onClick={() => setNavigationOpen((value) => !value)}
+            >
+              {title}
+            </button>
             <span aria-hidden="true">/</span>
             <h2>{section}</h2>
             <DialogClose
@@ -96,6 +117,8 @@ function Navigation<Id extends string>({
   value: Id;
   onValueChange: (id: Id) => void;
 }) {
+  const chosen = use(NavigationChosen);
+
   return (
     <nav className="settings-nav" aria-label={label}>
       {groups.map((group) => (
@@ -108,7 +131,10 @@ function Navigation<Id extends string>({
               className="settings-navigation-item"
               aria-label={item.label}
               aria-current={item.id === value ? 'page' : undefined}
-              onClick={() => onValueChange(item.id)}
+              onClick={() => {
+                onValueChange(item.id);
+                chosen();
+              }}
             >
               {item.icon}
               <span>{item.label}</span>
@@ -190,22 +216,44 @@ function Item({
   label,
   description,
   icon,
+  status,
   onClick
 }: {
   label: string;
   description?: string;
   icon: ReactNode;
+  /** A short state shown before the disclosure arrow, such as a badge. */
+  status?: ReactNode;
   onClick: () => void;
 }) {
+  const descriptionId = useId();
+  const statusId = useId();
+  const describedBy = [status && statusId, description && descriptionId].filter(Boolean).join(' ');
+
+  // The label names the row; the status and description are announced as its description.
   return (
-    <button type="button" className="settings-drilldown-item" aria-label={label} onClick={onClick}>
+    <button
+      type="button"
+      className="settings-drilldown-item"
+      aria-describedby={describedBy || undefined}
+      onClick={onClick}
+    >
       <span className="settings-drilldown-icon" aria-hidden="true">
         {icon}
       </span>
       <span className="settings-drilldown-copy">
         <span className="settings-drilldown-label">{label}</span>
-        {description && <span className="settings-drilldown-description">{description}</span>}
+        {description && (
+          <span id={descriptionId} className="settings-drilldown-description" aria-hidden="true">
+            {description}
+          </span>
+        )}
       </span>
+      {status && (
+        <span id={statusId} className="settings-drilldown-status" aria-hidden="true">
+          {status}
+        </span>
+      )}
       <DisclosureIcon aria-hidden="true" />
     </button>
   );
@@ -252,29 +300,45 @@ function ChoiceGroup({ label, children }: { label: string; children: ReactNode }
 
 function Choice({
   label,
+  description,
   selected,
   disabled,
   onSelect,
   children
 }: {
   label: string;
+  /** A short line under the label; the label alone stays the accessible name. */
+  description?: string;
   selected: boolean;
   disabled?: boolean;
   onSelect: () => void;
   children: ReactNode;
 }) {
+  const descriptionId = useId();
+
   return (
     <button
       type="button"
       role="radio"
       aria-checked={selected}
+      aria-label={description ? label : undefined}
+      aria-describedby={description ? descriptionId : undefined}
       tabIndex={selected ? 0 : -1}
       disabled={disabled}
       onClick={onSelect}
       className={cn('settings-choice', selected && 'settings-selected')}
     >
       {children}
-      <span>{label}</span>
+      {description ? (
+        <span className="settings-choice-copy">
+          <span className="settings-choice-label">{label}</span>
+          <span id={descriptionId} className="settings-choice-description">
+            {description}
+          </span>
+        </span>
+      ) : (
+        <span>{label}</span>
+      )}
     </button>
   );
 }
@@ -391,14 +455,54 @@ function Empty({
   );
 }
 
-/** Presents a settings status with an optional recovery action. */
-function Status({ children, action }: { children: ReactNode; action?: ReactNode }) {
+/** Presents a settings status with an optional headline and recovery action. */
+function Status({
+  children,
+  title,
+  action
+}: {
+  children: ReactNode;
+  title?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
-    <div role="alert" className="settings-status" data-recoverable={action ? '' : undefined}>
+    <div
+      role="alert"
+      className="settings-status"
+      data-recoverable={action ? '' : undefined}
+      data-titled={title ? '' : undefined}
+    >
       {action && <ErrorIcon aria-hidden="true" />}
-      <span>{children}</span>
+      {title ? (
+        <span>
+          <strong className="settings-status-title">{title}</strong>
+          <span className="settings-status-detail">{children}</span>
+        </span>
+      ) : (
+        <span>{children}</span>
+      )}
       {action}
     </div>
+  );
+}
+
+/** Holds the shape of a settings group while its saved values load. */
+function Skeleton({ label, rows = 4 }: { label: string; rows?: number }) {
+  return (
+    <>
+      <div className="settings-skeleton" aria-hidden="true">
+        {Array.from({ length: rows }, (_, row) => (
+          <div key={row} className="settings-skeleton-row">
+            <span className="settings-skeleton-copy">
+              <span className="settings-skeleton-bar" />
+              <span className="settings-skeleton-bar" />
+            </span>
+            <span className="settings-skeleton-bar" data-control="" />
+          </div>
+        ))}
+      </div>
+      <Loading label={label} layout="trailing" className="settings-skeleton-status" />
+    </>
   );
 }
 
@@ -410,6 +514,7 @@ export const Settings = {
   Item,
   Navigation,
   SearchResults,
+  Facts: SettingsFacts,
   Group: SettingsGroup,
   Row: SettingsRow,
   TextareaRow,
@@ -421,6 +526,7 @@ export const Settings = {
   Search,
   Section,
   Status,
+  Skeleton,
   Empty,
   Grid,
   ChoiceGroup,

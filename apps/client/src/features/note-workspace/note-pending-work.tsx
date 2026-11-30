@@ -8,7 +8,8 @@ import {
   Disclosure,
   ErrorState,
   IconButton,
-  Loading,
+  Spinner,
+  WorkspaceCard,
   WorkspaceWork
 } from '@study/ui';
 import { useState } from 'react';
@@ -53,16 +54,16 @@ export function NotePendingWork({ id }: { id: NoteId }) {
     }
   };
 
+  // Idle notes keep the card to their own sections; the section appears with the first work.
+  if (!state.error && !items.length) return null;
+
   return (
-    <WorkspaceWork.Root aria-label={t('NoteWorkHeading')}>
-      <WorkspaceWork.Heading>
-        <WorkActivityIcon size={13} aria-hidden="true" />
-        <h2>{t('NoteWorkHeading')}</h2>
-      </WorkspaceWork.Heading>
-      {state.isPending && <Loading label={t('NoteWorkLoading')} />}
-      {state.error && <NoteReadError error={state.error} retry={() => void state.refetch()} />}
-      {state.isSuccess && !items.length && (
-        <WorkspaceWork.Empty>{t('NoteWorkEmpty')}</WorkspaceWork.Empty>
+    <WorkspaceCard.Section aria-label={t('NoteWorkHeading')}>
+      <WorkspaceCard.SectionHeading>{t('NoteWorkHeading')}</WorkspaceCard.SectionHeading>
+      {state.error && (
+        <WorkspaceWork.Error>
+          <NoteReadError error={state.error} retry={() => void state.refetch()} />
+        </WorkspaceWork.Error>
       )}
       <WorkspaceWork.List>
         {items.map((item) => (
@@ -78,7 +79,19 @@ export function NotePendingWork({ id }: { id: NoteId }) {
           label={t('LibraryMore')}
         />
       )}
-    </WorkspaceWork.Root>
+    </WorkspaceCard.Section>
+  );
+}
+
+function WorkIcon({ running, label }: { running: boolean; label: string }) {
+  return (
+    <WorkspaceWork.ItemIcon>
+      {running ? (
+        <Spinner size="xs" label={label} aria-hidden="true" />
+      ) : (
+        <WorkActivityIcon aria-hidden="true" />
+      )}
+    </WorkspaceWork.ItemIcon>
   );
 }
 
@@ -90,30 +103,29 @@ function WorkRow({ item, refresh }: { item: NoteWorkItem; refresh: () => Promise
   const stateLabel = workStateLabel(item, stopping);
   const { label } = kinds[item.kind];
   const title = item.title || t(label);
+  const activity = workActivityState(item.execution, stopping);
 
   return (
     <WorkspaceWork.Row>
-      <WorkspaceWork.ItemIcon>
-        <WorkActivityIcon aria-hidden="true" />
-      </WorkspaceWork.ItemIcon>
       <WorkspaceWork.Copy>
+        <WorkIcon running={activity === 'running'} label={t(stateLabel)} />
         <strong>{t(label)}</strong>
-        {item.title && <WorkspaceWork.Status title={item.title}>{item.title}</WorkspaceWork.Status>}
-        <AiActivity label={t(stateLabel)} state={workActivityState(item.execution, stopping)} />
-      </WorkspaceWork.Copy>
-      <IconButton
-        size="icon-sm"
-        variant="ghost-muted"
-        label={t('NoteWorkStop', { title })}
+        <IconButton
+          size="icon-sm"
+          variant="ghost-muted"
+          label={t('NoteWorkStop', { title })}
 
-        disabled={stopping || !item.execution.canCancel || cancel.isError}
-        aria-busy={stopping}
-        onClick={() => {
-          void cancel.mutate(item).catch(() => {});
-        }}
-      >
-        <CancelIcon size={14} aria-hidden="true" />
-      </IconButton>
+          disabled={stopping || !item.execution.canCancel || cancel.isError}
+          aria-busy={stopping}
+          onClick={() => {
+            void cancel.mutate(item).catch(() => {});
+          }}
+        >
+          <CancelIcon size={16} aria-hidden="true" />
+        </IconButton>
+      </WorkspaceWork.Copy>
+      {item.title && <WorkspaceWork.Status title={item.title}>{item.title}</WorkspaceWork.Status>}
+      <AiActivity label={t(stateLabel)} state={activity} />
       {!stopping && item.execution.configurationWaitReason && (
         <WorkspaceWork.Progress>
           <ConfigurationWait reason={item.execution.configurationWaitReason} />

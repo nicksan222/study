@@ -2,6 +2,7 @@
 @import './components/onboarding.css';
 @import './components/workspace-desk.css';
 @import './components/chat.css';
+@import './components/assistant.css';
 @import './components/notebook-editor.css';
 @import './components/citation.css';
 @import './components/rich-note.css';
@@ -17,6 +18,8 @@
 @import './components/attachment-preview.css';
 @import './components/workspace.css';
 @import './components/error-state.css';
+@import './components/run-steps.css';
+@import './components/state-message.css';
 @import './components/generation-preview.css';
 @import './components/search-field.css';
 @import './components/sidebar.css';
@@ -334,6 +337,10 @@ code {
 html,
 body {
   height: 100%;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 [data-slot='dialog-popup'],

@@ -22,7 +22,7 @@ export function PagesSidebar({
   subjects: Subjects;
   query?: string;
 }) {
-  const { t, locale, date } = useI18n();
+  const { t, locale, date, count } = useI18n();
   const now = useNowMinute();
   const preferences = useWorkspacePreferences();
   const { pageId } = useParams({ strict: false });
@@ -69,8 +69,12 @@ export function PagesSidebar({
               layout={preferences.sidebarDensity === 'compact' ? 'compact' : 'detailed'}
               label={item.title}
               icon={<PageIcon aria-hidden="true" />}
-              context={owner?.name ?? t('SourcePage')}
-              description={item.description ?? t('SourcePage')}
+              context={project || !owner ? t('SourcePage') : owner.name}
+              description={
+                item.sections > 0
+                  ? count('section', item.sections)
+                  : (item.description ?? t('SourcePage'))
+              }
               timestamp={
                 <time
                   dateTime={new Date(Number(item.updatedAt) * 1000).toISOString()}

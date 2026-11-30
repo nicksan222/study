@@ -1,11 +1,17 @@
+import type { projectSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
+import { BookIcon } from '@study/icons';
 import { Shell as PageShell, Sidebar as SidebarUI } from '@study/ui';
 import { Outlet, useMatches, useSearch, useParams } from '@tanstack/react-router';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { NewSubjectContext, useNewSubjectState } from '#client/features/collections/index.ts';
 import { WrittenExamProvider } from '#client/features/practice/index.ts';
+import { MaterialUploadProvider, useNoMaterials } from '#client/features/source-library/index.ts';
+import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { TopbarScope, useTopbar } from '#client/lib/topbar.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { DefaultContextMenu } from './default-context-menu';
@@ -86,10 +92,26 @@ function usePhoneNavigation(route: string, library: boolean) {
   };
 }
 
+/**
+ * Moves focus to the visible sidebar toggle when the drawer hides or reveals the focused
+ * control. Nothing moves when the person had not focused anything yet, such as when a wide
+ * window narrows: script focus from a fresh page would draw a stray focus ring.
+ */
 function useDrawerFocus(narrow: boolean, visible: boolean) {
   const drawerToggle = useRef<HTMLButtonElement>(null);
   const revealToggle = useRef<HTMLButtonElement>(null);
   const previous = useRef({ narrow, visible });
+  const lastFocused = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      lastFocused.current = event.target instanceof Element ? event.target : null;
+    };
+
+    document.addEventListener('focusin', remember);
+
+    return () => document.removeEventListener('focusin', remember);
+  }, []);
 
   useLayoutEffect(() => {
     const before = previous.current;
@@ -99,13 +121,19 @@ function useDrawerFocus(narrow: boolean, visible: boolean) {
     if (!(narrow || before.narrow) || before.visible === visible) return;
 
     const active = document.activeElement;
+    const lost = lastFocused.current;
+    const displaced =
+      active === document.body
+        ? lost !== null && (!lost.isConnected || lost.closest('[hidden], [inert]') !== null)
+        : active?.closest('[hidden], [inert]');
 
-    if (active === document.body || active?.closest('[hidden], [inert]'))
-      (visible ? drawerToggle : revealToggle).current?.focus({ preventScroll: true });
+    if (displaced) (visible ? drawerToggle : revealToggle).current?.focus({ preventScroll: true });
   }, [narrow, visible]);
 
   return { drawerToggle, revealToggle };
 }
+
+type Identity = { icon: ReactNode; kind: ReactNode };
 
 /** Keeps a page heading accessible when the note layout hides its visual top bar. */
 function ShellHeader({
@@ -115,12 +143,14 @@ function ShellHeader({
   onToggle,
   toggleRef,
   header,
-  parentTitle,
-  materials
+  parentSubject,
+  materials,
+  identity
 }: {
   header?: 'workspace';
+  identity?: Identity;
   materials: boolean;
-  parentTitle?: string;
+  parentSubject?: typeof projectSchema.Type;
   notes: boolean;
   visible: boolean;
   title: string;
@@ -144,9 +174,12 @@ function ShellHeader({
 
   if (!notes)
     return (
-      <SidebarUI.Topbar parent={parentTitle ?? t('AppName')} title={title}>
-        {toggle}
-      </SidebarUI.Topbar>
+      <ShellTopbar
+        parentSubject={parentSubject}
+        identity={identity}
+        title={title}
+        toggle={toggle}
+      />
     );
 
   return (
@@ -157,22 +190,85 @@ function ShellHeader({
   );
 }
 
-function usePageLayout(notes: boolean, workspace: boolean) {
+/**
+ * The visible top bar: the sidebar toggle leads, and the open page names itself under its
+ * subject and places its commands at the end.
+ */
+function ShellTopbar({
+  parentSubject,
+  identity,
+  title,
+  toggle
+}: {
+  parentSubject?: typeof projectSchema.Type;
+  identity?: Identity;
+  title: string;
+  toggle: ReactNode;
+}) {
+  const { t } = useI18n();
+  const { page, actionsRef } = useTopbar();
+  const shown = page ?? { ...identity, title };
+  const mark = page && parentSubject && (
+    <SubjectIdentity name={parentSubject.name} icon={parentSubject.icon} />
+  );
+
+  return (
+    <SidebarUI.Topbar
+      parent={parentSubject?.name ?? t('AppName')}
+      parentMark={mark}
+      icon={shown.icon}
+      kind={shown.kind}
+      title={shown.title}
+      toggle={toggle}
+      actionsRef={actionsRef}
+    />
+  );
+}
+
+function usePageLayout(notes: boolean, workspace: boolean, noSubjects: boolean) {
   const search = useSearch({ from: '__root__' });
   const params = useParams({ strict: false });
   const editingPage = params.pageId !== undefined && !search.pageVersion;
 
-  return notes || editingPage || workspace ? 'bleed' : 'padded';
+  return notes || editingPage || workspace || noSubjects ? 'bleed' : 'padded';
 }
 
-function useNavigation(pathname: string, notebook: boolean, practice: boolean) {
+function libraryRoute(path: string, project: boolean, noSubjects: boolean, noMaterials: boolean) {
+  if (path === '/uploads') return project && !noMaterials;
+
+  if (path === '/projects') return !project && !noSubjects;
+
+  return path === '/flashcards';
+}
+
+/** Names the subject overview in the top bar and detects the workspace before its first subject. */
+function useSubjectHeading(
+  title: ReturnType<typeof useShellRoute>['metadata']['title'],
+  scope: ReturnType<typeof useContextMenuScope>,
+  requested: boolean
+) {
+  const { t } = useI18n();
+
+  if (title !== 'Projects') return { title: t(title), emptyOverview: false };
+
+  return {
+    title: scope.subject?.name ?? t(title),
+    identity: { icon: <BookIcon aria-hidden="true" />, kind: t('SubjectKind') },
+    emptyOverview: !requested && scope.noSubjects
+  };
+}
+
+function useNavigation(
+  pathname: string,
+  notebook: boolean,
+  practice: boolean,
+  noSubjects: boolean
+) {
   const phone = useNarrowLayout();
   const search = useSearch({ from: '__root__' });
   const path = pathname.replace(/\/$/, '');
-  const library =
-    (path === '/uploads' && Boolean(search.project)) ||
-    ['/practice', '/flashcards'].includes(path) ||
-    (path === '/projects' && !search.project);
+  const noMaterials = useNoMaterials(path === '/uploads');
+  const library = libraryRoute(path, Boolean(search.project), noSubjects, noMaterials);
   const desktop = useShellNavigation(notebook && !phone, practice && !phone);
   const drawer = usePhoneNavigation(`${path}:${search.project ?? ''}`, library);
 
@@ -180,14 +276,16 @@ function useNavigation(pathname: string, notebook: boolean, practice: boolean) {
 
   useSearchShortcut(phone || notebook, navigation.open, navigation.toggle);
 
-  return { ...navigation, phone, library };
+  return { ...navigation, phone, library, scrim: phone && navigation.open && !library };
 }
 
 /** Selects the note layout from route metadata and composes the shared application shell. */
 export function Shell() {
   return (
     <WrittenExamProvider>
-      <ShellContent />
+      <TopbarScope>
+        <ShellContent />
+      </TopbarScope>
     </WrittenExamProvider>
   );
 }
@@ -224,54 +322,70 @@ function ShellContent() {
   const { title, section } = metadata;
   const notes = title === 'Notes';
   const notebook = ['Notes', 'Assistant'].includes(title);
-  const layout = usePageLayout(notes, header === 'workspace' || section === 'uploads');
-  const navigation = useNavigation(pathname, notebook, section === 'practice');
-  const { drawerToggle, revealToggle } = useDrawerFocus(navigation.phone, navigation.visible);
   const context = useSidebarContext(metadata);
-  const { project, projectName, shortcutsDisabled } = useContextMenuScope(metadata.scope, context);
+  const scope = useContextMenuScope(metadata.scope, context);
+  const { project, subject, shortcutsDisabled } = scope;
+  const heading = useSubjectHeading(title, scope, Boolean(context.requestedProject));
+  const layout = usePageLayout(
+    notes,
+    header === 'workspace' || section === 'uploads',
+    heading.emptyOverview
+  );
+  const navigation = useNavigation(
+    pathname,
+    notebook,
+    section === 'practice',
+    heading.emptyOverview
+  );
+  const { drawerToggle, revealToggle } = useDrawerFocus(navigation.phone, navigation.visible);
+  const newSubject = useNewSubjectState();
 
   return (
-    <>
-      <DefaultContextMenu project={project} disabled={shortcutsDisabled}>
-        <SidebarUI.Frame
-          variant={notebook ? 'note-entry' : 'default'}
-          data-entry-navigation={navigation.open}
-          data-phone-navigation={navigation.phone}
-          data-phone-library={navigation.phone && navigation.library}
-          collapsed={navigation.collapsed}
-          defaultWidth={280}
-          minWidth={224}
-          minContentWidth={360}
-          storageKey="study-sidebar-width"
-          resizeLabel={t('ResizeSidebar')}
-          resizeHint={t('ResizeSidebarHint')}
-        >
-          <Sidebar
-            metadata={metadata}
+    <NewSubjectContext value={newSubject}>
+      <MaterialUploadProvider enabled={section === 'uploads'}>
+        <DefaultContextMenu project={project} disabled={shortcutsDisabled}>
+          <SidebarUI.Frame
+            variant={notebook ? 'note-entry' : 'default'}
+            data-entry-navigation={navigation.open}
+            data-phone-navigation={navigation.phone}
+            data-phone-library={navigation.phone && navigation.library}
             collapsed={navigation.collapsed}
-            hidden={!navigation.visible}
-            primary={navigation.phone && navigation.library}
-            onToggle={navigation.toggle}
-            toggleRef={drawerToggle}
-          />
-          <SidebarUI.Main data-section={section} inert={navigation.phone && navigation.open}>
-            <ShellHeader
-              header={header}
-              materials={section === 'uploads'}
-              parentTitle={section === 'uploads' ? projectName : undefined}
-              notes={notebook}
-              visible={navigation.visible}
-              title={t(title)}
+            defaultWidth={280}
+            minWidth={224}
+            minContentWidth={360}
+            storageKey="study-sidebar-width"
+            resizeLabel={t('ResizeSidebar')}
+            resizeHint={t('ResizeSidebarHint')}
+          >
+            <Sidebar
+              metadata={metadata}
+              collapsed={navigation.collapsed}
+              hidden={!navigation.visible}
+              primary={navigation.phone && navigation.library}
               onToggle={navigation.toggle}
-              toggleRef={revealToggle}
+              toggleRef={drawerToggle}
             />
-            <PageShell.PageBody layout={layout}>
-              <Outlet />
-            </PageShell.PageBody>
-          </SidebarUI.Main>
-        </SidebarUI.Frame>
-      </DefaultContextMenu>
-    </>
+            <SidebarUI.Scrim open={navigation.scrim} onDismiss={navigation.toggle} />
+            <SidebarUI.Main data-section={section} inert={navigation.phone && navigation.open}>
+              <ShellHeader
+                header={header}
+                materials={section === 'uploads'}
+                parentSubject={section === 'uploads' ? subject : undefined}
+                notes={notebook}
+                identity={heading.identity}
+                visible={navigation.visible}
+                title={heading.title}
+                onToggle={navigation.toggle}
+                toggleRef={revealToggle}
+              />
+              <PageShell.PageBody layout={layout}>
+                <Outlet />
+              </PageShell.PageBody>
+            </SidebarUI.Main>
+          </SidebarUI.Frame>
+        </DefaultContextMenu>
+      </MaterialUploadProvider>
+    </NewSubjectContext>
   );
 }
 
@@ -290,5 +404,10 @@ function useContextMenuScope(
       Boolean(context.requestedProject) &&
       (!subjects.isSuccess || subject === undefined));
 
-  return { project: subject?.id, projectName: subject?.name, shortcutsDisabled };
+  return {
+    project: subject?.id,
+    subject,
+    noSubjects: subjects.data?.items.length === 0,
+    shortcutsDisabled
+  };
 }

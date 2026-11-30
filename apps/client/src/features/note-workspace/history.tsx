@@ -18,6 +18,7 @@ import {
   WorkspaceDeskSurface as Desk
 } from '@study/ui';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -49,6 +50,7 @@ type HistoryProps = {
   pages?: readonly PageSummary[];
   onOpenPage?: (material: PageSummary) => void;
   activeAuthoredPage?: string;
+  lead?: ReactNode;
 };
 
 type ThreadState = ReturnType<typeof useThreadPage>;
@@ -71,6 +73,7 @@ function HistoryContent({
   pages = [],
   onOpenPage,
   activeAuthoredPage,
+  lead,
   state
 }: HistoryProps & { state: ThreadState }) {
   const { t } = useI18n();
@@ -94,6 +97,7 @@ function HistoryContent({
         />
       }
     >
+      {lead}
       <Notebook.History aria-label={t('NoteNotebook')}>
         <NotebookHeading />
         <NotebookHistoryFeedback

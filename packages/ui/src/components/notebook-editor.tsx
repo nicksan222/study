@@ -1,7 +1,9 @@
 import { useLayoutEffect, useState } from 'react';
-import type { ComponentProps, CSSProperties, RefObject } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode, RefObject } from 'react';
 
+import { Badge } from './badge';
 import { DialogPopup } from './dialog';
+import { PreviousButton } from './navigation-button';
 import { semanticPart as part } from './semantic-part';
 
 function notebookBounds(anchor: HTMLElement | null) {
@@ -9,20 +11,26 @@ function notebookBounds(anchor: HTMLElement | null) {
   const viewport = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   const rect = notebook?.getBoundingClientRect() ?? viewport;
   const board = notebook?.querySelector('.workspace-desk-board')?.getBoundingClientRect() ?? rect;
+  const host = notebook?.querySelector('.workspace-desk-navigation-host')?.getBoundingClientRect();
 
-  return { notebook, rect, board };
+  return { notebook, rect, board, host };
 }
 
 function visibleBounds(anchor: HTMLElement | null): CSSProperties {
-  const { rect, board } = notebookBounds(anchor);
+  const { rect, board, host } = notebookBounds(anchor);
   // DOM rectangles use physical pixels; the portal inherits the application's CSS zoom.
   const zoom = Number.parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
   // Use the available screen on compact layouts rather than squeezing writing
   // beside an expanded sidebar.
-  const writing = board.width / zoom < 384 ? { left: 0, width: window.innerWidth } : board;
+  const compact = board.width / zoom < 384;
+  const writing = compact ? { left: 0, width: window.innerWidth } : board;
   const left = Math.max(0, writing.left);
   const top = Math.max(0, rect.top);
-  const width = Math.min(writing.width, window.innerWidth - left);
+  const right = Math.min(
+    writing.left + writing.width,
+    (!compact && host?.right) || Number.POSITIVE_INFINITY
+  );
+  const width = Math.min(right - left, window.innerWidth - left);
   // Zoom can make the shell taller than the viewport; keep return/save controls visible.
   const height = Math.min(rect.height, (window.visualViewport?.height ?? window.innerHeight) - top);
 
@@ -34,7 +42,7 @@ function visibleBounds(anchor: HTMLElement | null): CSSProperties {
   } as CSSProperties;
 }
 
-/** Lifts writing over its notebook while the dialog owns focus, dismissal and scroll locking. */
+/** Edits writing in place of its notebook while the dialog owns focus, dismissal and scroll locking. */
 function Popup({
   anchor,
   open,
@@ -78,24 +86,38 @@ function Popup({
   );
 }
 
-function Label({ full, compact }: { full: string; compact: string }) {
+function Back(
+  props: Omit<ComponentProps<typeof PreviousButton>, 'className' | 'size' | 'variant'>
+) {
+  return <PreviousButton {...props} className="notebook-editor-back" size="sm" variant="ghost" />;
+}
+
+/** Names the edited writing beside the format toggle that switches its editing surface. */
+function Subject({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
-    <>
-      <span className="notebook-editor-label-wide">{full}</span>
-      <span className="notebook-editor-label-compact" aria-hidden="true">
-        {compact}
-      </span>
-    </>
+    <Badge className="notebook-editor-subject">
+      <span className="notebook-editor-subject-title">{title}</span>
+      <span aria-hidden="true">·</span>
+      {children}
+    </Badge>
+  );
+}
+
+function Format({
+  pressed,
+  ...props
+}: Omit<ComponentProps<'button'>, 'className' | 'type' | 'aria-pressed'> & { pressed: boolean }) {
+  return (
+    <button {...props} type="button" className="notebook-editor-format" aria-pressed={pressed} />
   );
 }
 
 export const NotebookEditor = {
   Popup,
-  Label,
+  Back,
+  Subject,
+  Format,
   Header: part('header', 'notebook-editor-header'),
-  Identity: part('div', 'notebook-editor-identity'),
-  Subject: part('div', 'notebook-editor-subject'),
-  Metadata: part('div', 'notebook-editor-metadata'),
   Body: part('div', 'notebook-editor-body'),
   Text: part('textarea', 'notebook-editor-text'),
   Footer: part('footer', 'notebook-editor-footer'),

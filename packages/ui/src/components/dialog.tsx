@@ -84,13 +84,22 @@ function DialogViewport({
   );
 }
 
+/** Desktop widths of the designed dialogs; phones present every size as a full-width sheet. */
+const popupSizes = {
+  sm: 'max-w-[27.5rem]',
+  default: 'max-w-[30rem]',
+  lg: 'max-w-[35rem]',
+  xl: 'max-w-[45rem]'
+} as const;
+
 const popupClasses = {
   default: '',
   media: '',
   identity: 'ui-identity-dialog',
   'notebook-editor': 'notebook-editor-dialog',
   'workspace-context': 'note-context-dialog',
-  'practice-generation': 'study-generation-dialog'
+  'practice-generation': 'study-generation-dialog',
+  'practice-details': 'study-practice-details-dialog'
 } as const;
 
 /** Keep the mobile composer inside the visible viewport when the keyboard opens. */
@@ -118,45 +127,66 @@ const viewports = {
   identity: defaultViewport,
   'notebook-editor': defaultViewport,
   'workspace-context': defaultViewport,
-  'practice-generation': practiceViewport
+  'practice-generation': practiceViewport,
+  'practice-details': defaultViewport
 } satisfies Record<keyof typeof popupClasses, unknown>;
+
+/** The corner close button; phone sheets pull it toward the edge, or beside a grab handle's title. */
+function DialogCornerClose({ label, sheet }: { label: string; sheet: boolean }) {
+  return (
+    <DialogPrimitive.Close
+      aria-label={label}
+      className={cn(
+        'absolute end-3 top-4',
+        sheet && 'max-sm:end-1 max-sm:top-2',
+        'max-sm:group-has-[[data-slot=dialog-grab-handle]]/dialog:end-4 max-sm:group-has-[[data-slot=dialog-grab-handle]]/dialog:top-[1.375rem]'
+      )}
+      render={<Button size="icon-sm" variant="ghost" />}
+    >
+      <CloseIcon />
+    </DialogPrimitive.Close>
+  );
+}
 
 /** Composes the portal surface with the chosen size, backdrop and dismissal control. */
 function DialogPopup({
   className,
   viewportClassName,
+  backdropClassName,
   children,
   showCloseButton = true,
   keepMounted = false,
   closeLabel,
   bottomStickOnMobile = true,
   variant = 'default',
+  size = 'default',
   ...props
 }: DialogPrimitive.Popup.Props & {
   viewportClassName?: string;
+  backdropClassName?: string;
   showCloseButton?: boolean;
   keepMounted?: boolean;
   closeLabel: string;
   bottomStickOnMobile?: boolean;
+  size?: keyof typeof popupSizes;
   variant?:
     | 'default'
     | 'media'
     | 'identity'
     | 'workspace-context'
     | 'practice-generation'
+    | 'practice-details'
     | 'notebook-editor';
 }) {
   return (
     <DialogPortal keepMounted={keepMounted}>
       {/* Media opens from inside other overlays (a composer chip, a popover), so it sits above them. */}
       <DialogBackdrop
-        className={
-          variant === 'media'
-            ? 'z-[60]'
-            : variant === 'notebook-editor'
-              ? 'notebook-editor-backdrop'
-              : undefined
-        }
+        className={cn(
+          variant === 'media' && 'z-[60]',
+          variant === 'notebook-editor' && 'notebook-editor-backdrop',
+          backdropClassName
+        )}
         variant={variant === 'media' ? 'media' : 'default'}
       />
       <DialogViewport
@@ -173,8 +203,8 @@ function DialogPopup({
           data-study-ui-portal=""
           className={cn(
             variant === 'media' ? DIALOG_MEDIA_POPUP_CLASS : DIALOG_POPUP_CLASS,
-            'row-start-2 text-popover-foreground',
-            variant !== 'media' && 'max-h-full max-w-lg',
+            'group/dialog row-start-2 text-popover-foreground',
+            variant !== 'media' && ['max-h-full', popupSizes[size]],
             popupClasses[variant],
             bottomStickOnMobile && DIALOG_MOBILE_SHEET_CLASS,
             className
@@ -184,15 +214,7 @@ function DialogPopup({
           {...props}
         >
           {children}
-          {showCloseButton && (
-            <DialogPrimitive.Close
-              aria-label={closeLabel}
-              className="absolute end-2 top-2"
-              render={<Button size="icon" variant="ghost" />}
-            >
-              <CloseIcon />
-            </DialogPrimitive.Close>
-          )}
+          {showCloseButton && <DialogCornerClose label={closeLabel} sheet={bottomStickOnMobile} />}
         </DialogPrimitive.Popup>
       </DialogViewport>
     </DialogPortal>
@@ -203,7 +225,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       className={cn(
-        'flex flex-col gap-2 p-6 in-[[data-slot=dialog-popup]:has([data-slot=dialog-panel])]:pb-3 max-sm:pb-4',
+        'flex flex-col gap-2 p-6 pb-4 max-sm:px-4 max-sm:pt-4 in-[[data-slot=dialog-popup]:has([data-slot=dialog-panel])]:pb-3',
         className
       )}
       data-slot="dialog-header"
@@ -215,7 +237,13 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
 /** Scrollable dialog content keeps shared padding and leaves its heading visible. */
 function DialogBody({ className, ...props }: ComponentProps<'div'>) {
   return (
-    <div {...props} className={cn('min-h-0 space-y-3 overflow-y-auto px-6 pb-6', className)} />
+    <div
+      {...props}
+      className={cn(
+        'min-h-0 space-y-3 overflow-y-auto px-6 pb-6 max-sm:px-4 max-sm:pb-4',
+        className
+      )}
+    />
   );
 }
 
@@ -229,7 +257,7 @@ function DialogFooter({
   return (
     <div
       className={cn(
-        'flex flex-col-reverse gap-2 px-6 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]',
+        'flex flex-wrap justify-end gap-2 px-6 max-sm:px-4 sm:rounded-b-[calc(var(--radius-2xl)-1px)]',
         variant === 'default' && 'border-t bg-muted/60 py-3.5',
         variant === 'bare' && 'py-4',
         className

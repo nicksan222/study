@@ -27,6 +27,8 @@ import { Route as PracticeIndexRouteImport } from './routes/practice.index'
 import { Route as PracticeMaterialIdRouteImport } from './routes/practice.$materialId'
 import { Route as PracticeWrittenExamRouteImport } from './routes/practice.written-exam'
 import { Route as SourcesSourceIdRouteImport } from './routes/sources.$sourceId'
+import { Route as PracticeGenerationsRequestIdRouteImport } from './routes/practice.generations.$requestId'
+import { Route as PracticeStudyNotesIndexRouteImport } from './routes/practice.study-notes.index'
 import { Route as PracticeStudyNotesPageIdRouteImport } from './routes/practice.study-notes.$pageId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -119,6 +121,17 @@ const SourcesSourceIdRoute = SourcesSourceIdRouteImport.update({
   path: '/sources/$sourceId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PracticeGenerationsRequestIdRoute =
+  PracticeGenerationsRequestIdRouteImport.update({
+    id: '/practice/generations/$requestId',
+    path: '/practice/generations/$requestId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const PracticeStudyNotesIndexRoute = PracticeStudyNotesIndexRouteImport.update({
+  id: '/practice/study-notes/',
+  path: '/practice/study-notes/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PracticeStudyNotesPageIdRoute =
   PracticeStudyNotesPageIdRouteImport.update({
     id: '/practice/study-notes/$pageId',
@@ -145,7 +158,9 @@ export interface FileRoutesByFullPath {
   '/notes/': typeof NotesIndexRoute
   '/pages/': typeof PagesIndexRoute
   '/practice/': typeof PracticeIndexRoute
+  '/practice/generations/$requestId': typeof PracticeGenerationsRequestIdRoute
   '/practice/study-notes/$pageId': typeof PracticeStudyNotesPageIdRoute
+  '/practice/study-notes/': typeof PracticeStudyNotesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -165,7 +180,9 @@ export interface FileRoutesByTo {
   '/notes': typeof NotesIndexRoute
   '/pages': typeof PagesIndexRoute
   '/practice': typeof PracticeIndexRoute
+  '/practice/generations/$requestId': typeof PracticeGenerationsRequestIdRoute
   '/practice/study-notes/$pageId': typeof PracticeStudyNotesPageIdRoute
+  '/practice/study-notes': typeof PracticeStudyNotesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -187,7 +204,9 @@ export interface FileRoutesById {
   '/notes/': typeof NotesIndexRoute
   '/pages/': typeof PagesIndexRoute
   '/practice/': typeof PracticeIndexRoute
+  '/practice/generations/$requestId': typeof PracticeGenerationsRequestIdRoute
   '/practice/study-notes/$pageId': typeof PracticeStudyNotesPageIdRoute
+  '/practice/study-notes/': typeof PracticeStudyNotesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -210,7 +229,9 @@ export interface FileRouteTypes {
     | '/notes/'
     | '/pages/'
     | '/practice/'
+    | '/practice/generations/$requestId'
     | '/practice/study-notes/$pageId'
+    | '/practice/study-notes/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -230,7 +251,9 @@ export interface FileRouteTypes {
     | '/notes'
     | '/pages'
     | '/practice'
+    | '/practice/generations/$requestId'
     | '/practice/study-notes/$pageId'
+    | '/practice/study-notes'
   id:
     | '__root__'
     | '/'
@@ -251,7 +274,9 @@ export interface FileRouteTypes {
     | '/notes/'
     | '/pages/'
     | '/practice/'
+    | '/practice/generations/$requestId'
     | '/practice/study-notes/$pageId'
+    | '/practice/study-notes/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -271,7 +296,9 @@ export interface RootRouteChildren {
   FlashcardsIndexRoute: typeof FlashcardsIndexRoute
   PagesIndexRoute: typeof PagesIndexRoute
   PracticeIndexRoute: typeof PracticeIndexRoute
+  PracticeGenerationsRequestIdRoute: typeof PracticeGenerationsRequestIdRoute
   PracticeStudyNotesPageIdRoute: typeof PracticeStudyNotesPageIdRoute
+  PracticeStudyNotesIndexRoute: typeof PracticeStudyNotesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -402,6 +429,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SourcesSourceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/practice/generations/$requestId': {
+      id: '/practice/generations/$requestId'
+      path: '/practice/generations/$requestId'
+      fullPath: '/practice/generations/$requestId'
+      preLoaderRoute: typeof PracticeGenerationsRequestIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/practice/study-notes/': {
+      id: '/practice/study-notes/'
+      path: '/practice/study-notes'
+      fullPath: '/practice/study-notes/'
+      preLoaderRoute: typeof PracticeStudyNotesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/practice/study-notes/$pageId': {
       id: '/practice/study-notes/$pageId'
       path: '/practice/study-notes/$pageId'
@@ -441,7 +482,9 @@ const rootRouteChildren: RootRouteChildren = {
   FlashcardsIndexRoute: FlashcardsIndexRoute,
   PagesIndexRoute: PagesIndexRoute,
   PracticeIndexRoute: PracticeIndexRoute,
+  PracticeGenerationsRequestIdRoute: PracticeGenerationsRequestIdRoute,
   PracticeStudyNotesPageIdRoute: PracticeStudyNotesPageIdRoute,
+  PracticeStudyNotesIndexRoute: PracticeStudyNotesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

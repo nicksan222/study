@@ -65,6 +65,15 @@ export const dueCardsInputSchema = Schema.Struct({
   cursor: Schema.optional(Schema.Struct({ due: learningTimeSchema, cardId: materialCardIdSchema }))
 });
 
+export const studySummaryInputSchema = Schema.Struct({ projectId: projectIdSchema });
+
+/** What a subject's overview says about studying it: cards due today, recency and a retry. */
+export const studySummarySchema = Schema.Struct({
+  dueToday: Schema.Int,
+  lastStudiedAt: Schema.NullOr(learningTimeSchema),
+  retry: Schema.NullOr(Schema.Struct({ materialId: materialIdSchema, title: Schema.String }))
+});
+
 export const attemptsInputSchema = Schema.Struct({
   projectId: Schema.optional(projectIdSchema),
   materialId: Schema.optional(materialIdSchema),
@@ -94,6 +103,18 @@ export const dueCardSchema = Schema.Struct({ ...cardSchema.fields, due: Schema.B
 const dueCardsPageSchema = Schema.Struct({
   items: Schema.Array(dueCardSchema),
   nextCursor: Schema.NullOr(Schema.Struct({ due: Schema.BigInt, cardId: materialCardIdSchema }))
+});
+
+export const materialProgressInputSchema = Schema.Struct({
+  materialIds: Schema.mutable(Schema.Array(materialIdSchema)).check(Schema.isMaxLength(100))
+});
+
+/** Learner progress shown beside a practice material: its size, last score and due cards. */
+export const materialProgressSchema = Schema.Struct({
+  materialId: materialIdSchema,
+  items: Schema.Number,
+  lastAttempt: Schema.NullOr(Schema.Struct({ correct: Schema.Number, total: Schema.Number })),
+  dueCards: Schema.Number
 });
 
 export const attemptSummarySchema = Schema.Struct({
@@ -305,11 +326,29 @@ export const learningEndpoints = {
     },
     { dependencies: allDependencies, refresh: 'database' }
   ),
+  studySummary: liveQuery(
+    'learning.studySummary',
+    {
+      payload: studySummaryInputSchema,
+      success: studySummarySchema,
+      error: failureSchema
+    },
+    { dependencies: allDependencies, refresh: 'database' }
+  ),
   attempts: liveQuery(
     'learning.attempts',
     {
       payload: attemptsInputSchema,
       success: attemptsPageSchema,
+      error: failureSchema
+    },
+    { dependencies: allDependencies, refresh: 'database' }
+  ),
+  materialProgress: liveQuery(
+    'learning.materialProgress',
+    {
+      payload: materialProgressInputSchema,
+      success: Schema.Array(materialProgressSchema),
       error: failureSchema
     },
     { dependencies: allDependencies, refresh: 'database' }

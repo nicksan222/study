@@ -47,6 +47,7 @@ test.unit.beforeEach(async ({ mock }) => {
   });
   mock('#client/lib/host.ts', () => ({
     microphoneAvailable: () => true,
+    serverOnThisDevice: () => true,
     captureMicrophone: async ({
       onChunk,
       onLevel
@@ -370,7 +371,10 @@ test.unit.stable(
 
     expect(recovery).toHaveFocus();
     await userEvent.keyboard('{Enter}');
-    expect(await screen.findByRole('dialog')).toBeVisible();
+    const dialog = await screen.findByRole('dialog');
+
+    expect(dialog).toBeVisible();
+    expect(dialog).toHaveTextContent(/Recording · 0:\d\d · not yet in your note/);
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(recovery).toHaveFocus());
   }

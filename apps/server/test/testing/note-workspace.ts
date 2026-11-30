@@ -18,11 +18,13 @@ import type { App } from '#server/runtime/index';
 
 export function createNoteWorkspace(app: App, ai: ReturnType<typeof createAiMock>) {
   return {
+    connect: () => connectStudyAccount(app),
     seed: async () => {
       connectStudyAccount(app);
 
       return app.nativeRuntime.runPromise(studyNotebook('Cell division research dump'));
     },
+    connectAccount: () => connectStudyAccount(app),
     capture: (text: string, title: string) => {
       const classification = ai.next(questionAgent, {
         input: { text: text.trim() },

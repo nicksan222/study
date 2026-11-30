@@ -1,6 +1,14 @@
 import type { agentProgressInputSchema, agentProgressSchema } from '@study/contracts';
 import { agentProgressLimit } from '@study/contracts';
-import { Dialog, DialogPopup, DialogBody, DialogHeading, Trace, TraceDescription } from '@study/ui';
+import {
+  Dialog,
+  DialogPopup,
+  DialogBody,
+  DialogFooter,
+  DialogHeading,
+  Trace,
+  TraceDescription
+} from '@study/ui';
 import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -17,6 +25,7 @@ export function AgentActivityDetails({
   onOpenChange,
   title,
   children,
+  footer,
   ...input
 }: typeof agentProgressInputSchema.Type & {
   open: boolean;
@@ -24,23 +33,27 @@ export function AgentActivityDetails({
   title: string;
   status: Status;
   children?: ReactNode;
+  /** Actions for the owner's work, such as stopping or retrying it. */
+  footer?: ReactNode;
 }) {
   const { t } = useI18n();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup closeLabel={t('Close')}>
+      <DialogPopup size="lg" closeLabel={t('Close')}>
         <DialogHeading density="compact" title={t('AgentActivityDetails')} description={title} />
         <DialogBody>
           {children}
-          <ActivityHistory {...input} />
+          <AgentActivityHistory {...input} />
         </DialogBody>
+        {footer && <DialogFooter>{footer}</DialogFooter>}
       </DialogPopup>
     </Dialog>
   );
 }
 
-function ActivityHistory({
+/** The steps of one owner's work, settled to the owner's status. */
+export function AgentActivityHistory({
   status,
   ...input
 }: typeof agentProgressInputSchema.Type & { status: Status }) {

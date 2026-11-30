@@ -22,14 +22,16 @@ import {
   QuizIcon,
   FlashcardsIcon,
   OptionsIcon,
-  ExpandIcon,
   OrderingIcon,
   FillBlankIcon,
   TrueFalseIcon,
-  AssistantIcon
+  AssistantIcon,
+  CompletedIcon
 } from '@study/icons';
 import {
+  Button,
   RetryButton,
+  SearchField,
   Dialog,
   DialogTrigger,
   DialogPopup,
@@ -44,7 +46,7 @@ import {
 } from '@study/ui';
 import { useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import type { SetStateAction } from 'react';
-import { useState, useCallback, useEffect, useId, useRef } from 'react';
+import { Fragment, useState, useCallback, useEffect, useId, useRef } from 'react';
 
 import {
   DictationSubmissionScope,
@@ -69,7 +71,17 @@ import { useWrittenExamOpening } from './written-exam-state';
 import type { ExamOpening } from './written-exam-state';
 
 export function QuizGenerationAction({ projectId }: { projectId?: ProjectId }) {
-  return <GenerationDialog projectId={projectId} inline />;
+  return <GenerationDialog projectId={projectId} launcher="inline" />;
+}
+
+/** Starts practice generation from a note's context card. */
+export function NotePracticeGenerationAction({ projectId }: { projectId: ProjectId }) {
+  return <GenerationDialog projectId={projectId} launcher="card" />;
+}
+
+/** Starts practice generation from the Practice landing. */
+export function PracticeLandingGenerationAction({ projectId }: { projectId?: ProjectId }) {
+  return <GenerationDialog key={String(projectId)} projectId={projectId} launcher="page" />;
 }
 
 export function PracticeGenerationAction({
@@ -147,7 +159,41 @@ function focusAfterGeneration(trigger: HTMLButtonElement | null) {
   );
 }
 
-function restoreLauncherFocus(launcher: 'inline' | 'sidebar') {
+const appearances = {
+  inline: {
+    size: 'default',
+    variant: 'outline',
+    action: 'PracticeGenerateFromPages',
+    text: true,
+    mark: true
+  },
+  card: {
+    size: 'default',
+    variant: 'ghost-muted',
+    action: 'PracticeGenerate',
+    text: true,
+    mark: true
+  },
+  // The landing's primary call to action is a plain text button on the board.
+  page: {
+    size: 'default',
+    variant: 'default',
+    action: 'PracticeGenerate',
+    text: true,
+    mark: false
+  },
+  sidebar: {
+    size: 'icon',
+    variant: 'ghost-muted',
+    action: 'PracticeGenerate',
+    text: false,
+    mark: true
+  }
+} as const;
+
+type Launcher = keyof typeof appearances;
+
+function restoreLauncherFocus(launcher: Launcher) {
   const trigger = document.querySelector<HTMLButtonElement>(
     `button[data-written-exam-launcher="${launcher}"]`
   );
@@ -158,11 +204,11 @@ function restoreLauncherFocus(launcher: 'inline' | 'sidebar') {
 
 function GenerationDialog({
   projectId,
-  inline = false,
+  launcher = 'sidebar',
   disabled
 }: {
   projectId?: ProjectId;
-  inline?: boolean;
+  launcher?: Launcher;
   disabled?: boolean;
 }) {
   const { t } = useI18n();
@@ -170,21 +216,8 @@ function GenerationDialog({
   const { setSession } = useWrittenExamOpening();
   const origin = useLocation({ select: ({ href }) => href });
   const enteringExam = useRef(false);
-  const appearance = inline
-    ? ({
-        launcher: 'inline',
-        size: 'default',
-        variant: 'outline',
-        action: 'PracticeGenerateFromPages'
-      } as const)
-    : ({
-        launcher: 'sidebar',
-        size: 'icon',
-        variant: 'ghost-muted',
-        action: 'PracticeGenerate'
-      } as const);
+  const appearance = appearances[launcher];
   const label = t(appearance.action);
-  const triggerText = inline ? label : undefined;
   const dialog = useGenerationDialog();
   const [requests, setRequests] = useState<string[]>([]);
   const settled = useCallback(
@@ -199,7 +232,7 @@ function GenerationDialog({
     setSession({
       opening,
       origin,
-      restoreFocus: () => restoreLauncherFocus(appearance.launcher)
+      restoreFocus: () => restoreLauncherFocus(launcher)
     });
     void navigate({
       to: '/practice/written-exam',
@@ -220,18 +253,20 @@ function GenerationDialog({
         render={
           <AiButton
             ref={dialog.trigger}
-            data-written-exam-launcher={appearance.launcher}
+            data-written-exam-launcher={launcher}
+            className={launcher === 'card' ? 'ui-workspace-card-item' : undefined}
             tier="medium"
             provider="configured-or-chatgpt"
             size={appearance.size}
             variant={appearance.variant}
+            mark={appearance.mark}
             label={label}
             disabled={disabled || projectId === undefined}
             disabledReason={projectId === undefined ? t('PracticeChooseSubject') : undefined}
             pending={requests.length > 0}
             workingLabel={t('QuizGenerating')}
           >
-            {triggerText}
+            {appearance.text && <span>{label}</span>}
           </AiButton>
         }
       />
@@ -254,7 +289,10 @@ function GenerationDialog({
             notesAccepted={() => {
               if (projectId === undefined || !dialog.closeAccepted()) return;
 
-              void navigate({ to: '/practice', search: { project: String(projectId) } });
+              void navigate({
+                to: '/practice/study-notes',
+                search: { project: String(projectId) }
+              });
             }}
             examOpened={openExam}
             trackRequest={dialog.trackRequest}
@@ -268,9 +306,9 @@ function GenerationDialog({
   );
 }
 
-const generationKinds = [
-  { kind: 'quiz', label: 'SidebarQuiz', icon: QuizIcon, help: undefined },
-  { kind: 'flashcards', label: 'Flashcards', icon: FlashcardsIcon, help: undefined },
+const exerciseKinds = [
+  { kind: 'quiz', label: 'SidebarQuiz', icon: QuizIcon, help: 'PracticeQuizHelp' },
+  { kind: 'flashcards', label: 'Flashcards', icon: FlashcardsIcon, help: 'PracticeFlashcardsHelp' },
   {
     kind: 'fill_blank',
     label: 'PracticeFillBlank',
@@ -284,7 +322,10 @@ const generationKinds = [
     label: 'PracticeTrueFalse',
     icon: TrueFalseIcon,
     help: 'PracticeTrueFalseHelp'
-  },
+  }
+] as const;
+
+const studyKinds = [
   {
     kind: 'study_notes',
     label: 'PracticeStudyNotes',
@@ -293,6 +334,13 @@ const generationKinds = [
   },
   { kind: 'exam', label: 'WrittenExam', icon: AssistantIcon, help: 'WrittenExamHelp' }
 ] as const;
+
+const generationGroups = [
+  { label: 'PracticeGenerateExercises', kinds: exerciseKinds },
+  { label: 'PracticeGenerateStudy', kinds: studyKinds }
+] as const;
+
+const generationKinds = [...exerciseKinds, ...studyKinds];
 
 type GenerationKind = (typeof generationKinds)[number]['kind'];
 
@@ -491,55 +539,39 @@ function GenerationPanel({
   examOpened: (opening: ExamOpening) => void;
   trackRequest: TrackExamRequest;
 }) {
-  const { t } = useI18n();
+  const { t, count } = useI18n();
   const model = useGeneration(projectId, accepted, notesAccepted, examOpened, trackRequest);
-  const topicId = useId();
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLocaleLowerCase();
 
   return (
     <>
       <Practice.GenerationLayout>
         <Practice.GenerationBrief>
-          <Settings.Section title={t('PracticeGenerateKind')}>
-            <Settings.ChoiceGroup label={t('PracticeGenerateKind')}>
-              {generationKinds.map(({ kind, label, icon: Icon }) => (
-                <Settings.Choice
-                  key={kind}
-                  label={t(label)}
-                  selected={model.kind === kind}
-                  disabled={model.busy}
-                  onSelect={() => model.setKind(kind)}
-                >
-                  <Icon aria-hidden="true" />
-                </Settings.Choice>
-              ))}
-            </Settings.ChoiceGroup>
-            {model.option.help && <Settings.Intro>{t(model.option.help)}</Settings.Intro>}
+          <Settings.Section>
+            <GenerationKinds model={model} />
           </Settings.Section>
-          {model.isExam ? (
-            <Settings.Section>
-              <Label htmlFor={topicId}>{t('WrittenExamTopic')}</Label>
-              <Input
-                id={topicId}
-                value={model.exam.topic}
-                maxLength={writtenExamTopicLimit}
-                placeholder={t('WrittenExamTopicHint')}
-                disabled={model.busy}
-                onChange={(event) => model.exam.changeTopic(event.target.value)}
-              />
-            </Settings.Section>
-          ) : (
-            <GenerationInstructions model={model} projectId={projectId} />
-          )}
+          <GenerationSettings model={model} projectId={projectId} />
         </Practice.GenerationBrief>
         <Practice.GenerationPages>
           <Practice.SourceInputs>
-            <Settings.Section title={t('QuizChooseInputs')}>
-              <Settings.Intro>{t('QuizChooseInputsHelp')}</Settings.Intro>
-            </Settings.Section>
+            <Practice.SourcesHeading>
+              <h3>{t('QuizChooseInputs')}</h3>
+              <Practice.MutedText>
+                {t('PracticeSourcesSelected', { count: model.inputs.length, limit: 20 })}
+              </Practice.MutedText>
+            </Practice.SourcesHeading>
+            <SearchField
+              value={search}
+              aria-label={t('PracticeSearchSources')}
+              placeholder={t('PracticeSearchSources')}
+              onChange={(event) => setSearch(event.target.value)}
+            />
             {projectId !== undefined && (
               <>
                 <NoteInputPicker
                   project={projectId}
+                  query={query}
                   inputs={model.inputs}
                   onChange={model.setInputs}
                   disabled={model.inputSelectionBusy}
@@ -547,6 +579,7 @@ function GenerationPanel({
                 />
                 <MaterialInputPicker
                   project={projectId}
+                  query={query}
                   inputs={model.inputs}
                   onChange={model.setInputs}
                   disabled={model.inputSelectionBusy}
@@ -555,6 +588,7 @@ function GenerationPanel({
             )}
             <QuizInputPicker
               pages={model.pages}
+              query={query}
               inputs={model.inputs}
               onChange={model.setInputs}
               disabled={model.inputSelectionBusy}
@@ -570,6 +604,13 @@ function GenerationPanel({
         <GenerationStatus model={model} />
       </Practice.GenerationStatus>
       <DialogFooter>
+        {!model.isExam && model.inputs.length > 0 && (
+          <Practice.FooterNote>
+            {t('PracticeGenerateBackground', {
+              sources: count('source', model.inputs.length)
+            })}
+          </Practice.FooterNote>
+        )}
         <DialogDismissButton label={t('Close')} disabled={model.exam.isPending} />
         <GenerationAction model={model} />
       </DialogFooter>
@@ -577,7 +618,37 @@ function GenerationPanel({
   );
 }
 
-function GenerationInstructions({
+function GenerationKinds({ model }: { model: GenerationModel }) {
+  const { t } = useI18n();
+
+  return (
+    <Settings.ChoiceGroup label={t('PracticeGenerateKind')}>
+      {generationGroups.map((group) => (
+        <Fragment key={group.label}>
+          <Practice.GenerationGroupLabel>{t(group.label)}</Practice.GenerationGroupLabel>
+          {group.kinds.map(({ kind, label, help, icon: Icon }) => (
+            <Settings.Choice
+              key={kind}
+              label={t(label)}
+              description={t(help)}
+              selected={model.kind === kind}
+              disabled={model.busy}
+              onSelect={() => model.setKind(kind)}
+            >
+              <Practice.GenerationKindIcon>
+                <Icon aria-hidden="true" />
+              </Practice.GenerationKindIcon>
+              {model.kind === kind && <CompletedIcon aria-hidden="true" />}
+            </Settings.Choice>
+          ))}
+        </Fragment>
+      ))}
+    </Settings.ChoiceGroup>
+  );
+}
+
+/** The selected kind's settings: a summary of what will be generated and optional instructions. */
+function GenerationSettings({
   model,
   projectId
 }: {
@@ -586,45 +657,141 @@ function GenerationInstructions({
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const topicId = useId();
+  const bodyId = useId();
+  const chips = useGenerationChips(model);
 
   return (
-    <Practice.Customize onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <Practice.CustomizeSummary>
-        <OptionsIcon aria-hidden="true" />
-        <span>{t('PracticeCustomize')}</span>
-        <ExpandIcon aria-hidden="true" />
-      </Practice.CustomizeSummary>
-      <Practice.CustomizeBody>
-        {model.isStudyNotes && (
-          <Label>
-            {t('PracticeStudyNotesCustomTitle')}
-            <Input
-              value={model.studyNotesTitle}
-              placeholder={t('PracticeStudyNotesTitle')}
-              maxLength={200}
-              disabled={model.busy}
-              onChange={(event) => model.setStudyNotesTitle(event.target.value)}
-            />
-          </Label>
+    <Practice.GenerationSettings>
+      <Practice.GenerationSettingsHeader>
+        <Practice.GenerationSettingsTitle>
+          {t('PracticeKindSettings', { kind: t(model.option.label) })}
+        </Practice.GenerationSettingsTitle>
+        {!model.isExam && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => setOpen((current) => !current)}
+          >
+            <OptionsIcon aria-hidden="true" />
+            {t('PracticeCustomize')}
+          </Button>
         )}
-        <DictationSubmissionScope value={model.submission.scope}>
-          <DictationTextarea
-            targetKey={`${projectId}:${model.kind}`}
-            toolbarLabel={t('PracticeGeneratePrompt')}
-            placeholder={t('PracticeGeneratePromptHint')}
-            value={model.instruction}
-            maxLength={model.isStudyNotes ? studyNotesInstructionLimit : 100000}
-            disabled={model.busy || !open}
-            onValueChange={model.setInstruction}
+      </Practice.GenerationSettingsHeader>
+      {model.isExam && (
+        <Label htmlFor={topicId}>
+          {t('WrittenExamTopic')}
+          <Input
+            id={topicId}
+            value={model.exam.topic}
+            maxLength={writtenExamTopicLimit}
+            placeholder={t('WrittenExamTopicHint')}
+            disabled={model.busy}
+            onChange={(event) => model.exam.changeTopic(event.target.value)}
           />
-        </DictationSubmissionScope>
-        {!model.isStudyNotes && (
-          <Settings.Intro>{t('PracticeGenerateAutomaticTitle')}</Settings.Intro>
-        )}
-      </Practice.CustomizeBody>
-    </Practice.Customize>
+        </Label>
+      )}
+      <Practice.GenerationChips>
+        {chips.map((chip) => (
+          <Practice.GenerationChip key={chip}>{chip}</Practice.GenerationChip>
+        ))}
+      </Practice.GenerationChips>
+      {!model.isExam && (
+        <Practice.GenerationSettingsBody id={bodyId} hidden={!open}>
+          {model.isStudyNotes && (
+            <Label>
+              {t('PracticeStudyNotesCustomTitle')}
+              <Input
+                value={model.studyNotesTitle}
+                placeholder={t('PracticeStudyNotesTitle')}
+                maxLength={200}
+                disabled={model.busy}
+                onChange={(event) => model.setStudyNotesTitle(event.target.value)}
+              />
+            </Label>
+          )}
+          <DictationSubmissionScope value={model.submission.scope}>
+            <DictationTextarea
+              targetKey={`${projectId}:${model.kind}`}
+              toolbarLabel={t('PracticeGeneratePrompt')}
+              placeholder={t('PracticeGeneratePromptHint')}
+              value={model.instruction}
+              maxLength={model.isStudyNotes ? studyNotesInstructionLimit : 100000}
+              disabled={model.busy || !open}
+              onValueChange={model.setInstruction}
+            />
+          </DictationSubmissionScope>
+          {!model.isStudyNotes && (
+            <Settings.Intro>{t('PracticeGenerateAutomaticTitle')}</Settings.Intro>
+          )}
+        </Practice.GenerationSettingsBody>
+      )}
+    </Practice.GenerationSettings>
   );
 }
+
+const difficultyChips = {
+  easy: 'PracticeChipDifficultyEasy',
+  balanced: 'PracticeChipDifficultyBalanced',
+  challenging: 'PracticeChipDifficultyChallenging'
+} as const;
+
+const practiceCountKeys = {
+  fill_blank: 'sentence',
+  ordering: 'sequence',
+  matching: 'matchingSet',
+  true_false: 'statement'
+} as const;
+
+/** Summarize the saved preferences the selected kind will be generated with. */
+function useGenerationChips(model: GenerationModel): string[] {
+  const { t, count } = useI18n();
+  const custom = model.instruction.trim() ? [t('PracticeChipCustomInstructions')] : [];
+
+  if (model.kind === 'exam') return [t('PracticeChipFollowUps'), t('PracticeChipHints')];
+
+  if (model.kind === 'study_notes')
+    return custom.length ? custom : [t('PracticeChipAutomaticInstructions')];
+
+  if (model.kind === 'flashcards') return [t('PracticeChipCardCount'), ...custom];
+
+  const settings = model.preferences.data ?? defaultQuizSettings;
+
+  if (model.kind === 'quiz') {
+    return [
+      count('question', settings.questionCount),
+      settings.questionKind === 'all'
+        ? t('PracticeChipMixedTypes')
+        : t(questionKindLabels[settings.questionKind]),
+      t(difficultyChips[settings.difficulty]),
+      t(
+        settings.feedbackTiming === 'end'
+          ? 'PracticeChipFeedbackEnd'
+          : 'PracticeChipFeedbackImmediate'
+      ),
+      ...custom
+    ];
+  }
+
+  const practice = practiceGenerationSettings(settings, model.kind);
+
+  return [
+    count(practiceCountKeys[model.kind], practice.questionCount),
+    t(difficultyChips[practice.difficulty]),
+    ...custom
+  ];
+}
+
+const questionKindLabels = {
+  choice: 'QuestionChoice',
+  open: 'QuestionOpen',
+  fill_blank: 'PracticeFillBlank',
+  ordering: 'PracticeOrdering',
+  matching: 'PracticeMatching',
+  true_false: 'PracticeTrueFalse'
+} as const;
 
 function GenerationStatus({ model }: { model: GenerationModel }) {
   const { t } = useI18n();

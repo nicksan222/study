@@ -1,0 +1,137 @@
+.ui-state-message {
+  --ui-state-art-strong: color-mix(in oklab, var(--foreground) 34%, transparent);
+  --ui-state-art-soft: color-mix(in oklab, var(--foreground) 16%, transparent);
+  --ui-state-art-error: color-mix(in oklab, var(--error) 86%, var(--foreground));
+  --ui-state-art-error-fill: color-mix(in oklab, var(--error) 11%, var(--card));
+
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.ui-state-message > * {
+  animation: ui-state-message-rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.ui-state-message > :nth-child(2) {
+  animation-delay: 0.04s;
+}
+
+.ui-state-message > :nth-child(3) {
+  animation-delay: 0.08s;
+}
+
+.ui-state-message > :nth-child(4) {
+  animation-delay: 0.12s;
+}
+
+.ui-state-message > :nth-child(n + 5) {
+  animation-delay: 0.16s;
+}
+
+.ui-state-message > svg {
+  display: block;
+  flex: none;
+}
+
+.ui-state-message-text {
+  display: flex;
+  max-width: 460px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.ui-state-message-text h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  text-wrap: balance;
+}
+
+.ui-state-message-text p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+
+.ui-state-message-fact {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ui-state-message-fact > svg {
+  flex: none;
+  color: color-mix(in oklab, var(--success) 86%, var(--foreground));
+}
+
+.ui-state-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ui-state-message-detail {
+  max-width: 460px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.ui-state-message-page {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+}
+
+/* A page that is only a message centres it in the visible page; the padded body's bottom
+   reserve exists for scrolling content. */
+.groam-shell-page-body[data-layout='padded']:has(> .ui-state-message-page) {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.ui-state-message-column {
+  width: 100%;
+  max-width: 520px;
+}
+
+@media (max-width: 640px) {
+  .ui-state-message-page {
+    padding: 20px 16px;
+  }
+}
+
+@keyframes ui-state-message-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-state-message > * {
+    animation: none;
+  }
+}
