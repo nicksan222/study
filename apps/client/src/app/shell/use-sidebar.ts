@@ -215,7 +215,13 @@ function useSidebarSubjects(requested: Option.Option<ProjectId>) {
     selectedProject && !current.some((item) => item.id === selectedProject.id)
       ? [...current, selectedProject]
       : current;
-  const state = projectListState(projects, Option.isSome(requested) ? selected : undefined);
+  // The selected read only completes a subject beyond the listed page; once listed, the page
+  // that opened it reports its own read failure.
+  const listed = current.some((item) => Option.contains(requested, item.id));
+  const state = projectListState(
+    projects,
+    Option.isSome(requested) && !listed ? selected : undefined
+  );
   const next = projects.data?.next;
 
   return {

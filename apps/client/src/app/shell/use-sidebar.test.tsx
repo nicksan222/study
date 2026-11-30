@@ -14,6 +14,7 @@ import type * as __StudyMockType0 from '#client/features/note-workspace/start.ts
 function createApi(mock: test.Mock) {
   return {
     projects: mock.fn(),
+    findProject: mock.fn(),
     notes: mock.fn(),
     note: mock.fn(),
     sources: mock.fn(),
@@ -138,6 +139,7 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
     }
 
     if (tag === 'projects.findProject') {
+      await api.findProject(input);
       const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.BigInt }))(input);
       const project = [...subjects, ...(created ? [created] : [])].find(
         (project) => project.id === id
@@ -885,6 +887,19 @@ test.unit.stable(
   'keeps the requested subject when the note itself cannot be read',
   async ({ screen, userEvent, expect, within, render, rpcTestTransport }) => {
     api.note.mockRejectedValue(new Error('missing'));
+    await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
+    const sidebar = within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
+
+    expect(await sidebar.findByLabelText('Biology')).toBeVisible();
+    expect(await sidebar.findByRole('link', { name: /Cell division/ })).toBeVisible();
+    expect(sidebar.queryByText(en.SubjectsLoadError)).not.toBeInTheDocument();
+  }
+);
+
+test.unit.stable(
+  'keeps a listed subject when its own read fails',
+  async ({ screen, userEvent, expect, within, render, rpcTestTransport }) => {
+    api.findProject.mockRejectedValue(new Error('unreadable'));
     await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
     const sidebar = within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
 
