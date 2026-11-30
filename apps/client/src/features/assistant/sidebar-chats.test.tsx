@@ -1,5 +1,4 @@
 import { defaultWorkspacePreferences } from '@study/contracts';
-import { rpcTestTransport } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
@@ -33,24 +32,17 @@ for (const { name, page, query, shown } of [
     shown: { message: en.SearchNoResults, older: true }
   }
 ]) {
-  test.unit.stable(`the chat list ${name}`, async ({ render, screen, expect }) => {
-    const handlers: Record<string, () => Promise<unknown>> = {
-      'notes.assistantChats': async () => page,
-      'settings.workspacePreferences': async () => defaultWorkspacePreferences
-    };
-    const fixture = rpcTestTransport(async (tag) => {
-      const handler = handlers[tag];
-
-      if (!handler) throw new Error(`Unexpected endpoint ${tag}`);
-
-      return handler();
+  test.unit.stable(`the chat list ${name}`, async ({ rpc, react, expect }) => {
+    rpc.given({
+      'notes.assistantChats': page,
+      'settings.workspacePreferences': defaultWorkspacePreferences
     });
+    const { screen } = react;
 
-    render(
+    react.render(
       <AssistantProvider>
         <AssistantSidebarChats query={query} />
-      </AssistantProvider>,
-      { wrapper: fixture.wrapper }
+      </AssistantProvider>
     );
 
     expect(await screen.findByText(shown.message)).toBeInTheDocument();
