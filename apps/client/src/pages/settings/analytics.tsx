@@ -60,7 +60,7 @@ export function AnalyticsSettings() {
           {t('AnalyticsDesktop')}
         </Settings.Empty>
       ) : (
-        <>
+        <Usage.Root>
           <Usage.Toolbar>
             <SearchField
               aria-label={t('AnalyticsSearch')}
@@ -105,7 +105,9 @@ export function AnalyticsSettings() {
           {query.isError && <Settings.Status>{t('AnalyticsError')}</Settings.Status>}
           {query.data !== undefined && (
             <>
-              <p>{t('AnalyticsCount', { shown: filtered.length, total: entries.length })}</p>
+              <Usage.Count>
+                {t('AnalyticsCount', { shown: filtered.length, total: entries.length })}
+              </Usage.Count>
               {entries.length === 0 ? (
                 <Settings.Status>{t('AnalyticsEmpty')}</Settings.Status>
               ) : filtered.length === 0 ? (
@@ -115,7 +117,7 @@ export function AnalyticsSettings() {
               )}
             </>
           )}
-        </>
+        </Usage.Root>
       )}
     </Settings.Section>
   );

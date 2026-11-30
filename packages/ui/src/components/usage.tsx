@@ -17,6 +17,7 @@ export const Usage = {
   Summary: semanticPart('div', 'usage-summary'),
   Value: semanticPart('p', 'usage-value'),
   Caption: semanticPart('p', 'usage-caption'),
+  Count: semanticPart('p', 'usage-count'),
   Totals: semanticPart('dl', 'usage-totals'),
   Breakdown: semanticPart('section', 'usage-breakdown'),
   Heading: semanticPart('div', 'usage-heading'),
