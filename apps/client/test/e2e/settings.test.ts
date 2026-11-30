@@ -2004,7 +2004,9 @@ test.browser.stable(
       .getByRole('button', { name: italian.AnalyticsTitle, exact: true });
 
     await analyticsNavigation.click();
-    await localized.getByRole('heading', { name: italian.AnalyticsTitle, exact: true }).hover();
+    await localized
+      .getByRole('heading', { level: 2, name: italian.AnalyticsTitle, exact: true })
+      .hover();
     await expectScreenshot('analytics-desktop-required-italian-narrow', {
       target: localized.locator('.settings-main'),
       ready: () =>

@@ -7,7 +7,7 @@ import { createTestResources } from '@study/testing/resources';
 import type { Locator, Page } from 'playwright';
 
 import { assertCapturePlatform } from './environment.ts';
-import { workflowName } from './identity.ts';
+import { titleSlug, workflowName } from './identity.ts';
 import { controlMicrophone } from './microphone.ts';
 import { emulateNativeHost } from './native-host.ts';
 import type { NativeHost } from './native-host.ts';
@@ -47,9 +47,10 @@ type Fixtures = {
   };
   journey: Journey;
   desktopPage: Page;
+  /** Baseline directory name; overrides the one derived from the title. */
   captureWorkflow: string;
-  /** Baseline directory name; `captureWorkflow` overrides the one derived from the title. */
-  workflow: string;
+  /** Whether this test compares captures with design boards. */
+  parity: boolean;
   sourcePeer: ReturnType<typeof openSourcePeer>;
   firstRun: boolean;
   useDefaultNoteAppearance: boolean;
@@ -81,8 +82,8 @@ const testHarness = testBrowser.extend<Fixtures>({
     await provide(resources);
   },
   captureWorkflow: ['', { option: true }],
-  workflow: async ({ captureWorkflow }, provide, info) =>
-    provide(captureWorkflow || workflowName(info.title)),
+  parity: async ({ captureWorkflow }, provide, info) =>
+    provide(parityWorkflow(captureWorkflow || titleSlug(info.title))),
   sourcePeer: async ({ browserName: _browserName }, provide) => {
     await using peer = openSourcePeer();
 
@@ -98,8 +99,8 @@ const testHarness = testBrowser.extend<Fixtures>({
       firstRun,
       microphoneEnabled,
       modelUpdateNotices,
-      useDefaultNoteAppearance,
-      workflow
+      parity,
+      useDefaultNoteAppearance
     },
     provide
   ) => {
@@ -112,7 +113,7 @@ const testHarness = testBrowser.extend<Fixtures>({
       modelUpdateNotices,
       voice: voice?.runtime,
       useDefaultNoteAppearance,
-      settings: parityWorkflow(workflow) ? paritySettings : {},
+      settings: parity ? paritySettings : {},
       ...chatGpt
     });
 
@@ -139,8 +140,8 @@ const testHarness = testBrowser.extend<Fixtures>({
     await context.clock.setFixedTime(new Date(captureProfile.wallTime));
     await provide(await context.newPage());
   },
-  journey: async ({ page, webStack, workflow, browser }, provide, info) => {
-    const parity = parityWorkflow(workflow);
+  journey: async ({ page, webStack, captureWorkflow, parity, browser }, provide, info) => {
+    const workflow = captureWorkflow || workflowName(info.title);
     const settings = { ...journeySettings, ...(parity ? paritySettings : {}) };
 
     updateAllowed(workflow, 'preflight');
