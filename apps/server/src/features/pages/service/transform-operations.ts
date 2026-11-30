@@ -3,7 +3,7 @@
 import type * as t from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { publicationTransaction, transaction, useStore } from '@study/server';
+import { atomic, publicationTransaction, transaction, useStore } from '@study/server';
 import { Effect } from 'effect';
 
 import { PageMergesStore } from '#server/features/pages/store/merges';
@@ -16,29 +16,23 @@ import { publishTransform, retryTransform } from './transforms.ts';
 export function* pageTransformOperations() {
   const transforms = yield* useStore(PageTransformsStore);
 
-  const merges = yield* useStore(PageMergesStore);
-
   return {
-    merges: Effect.fnUntraced(function* (v: { projectId?: ProjectId; studyNotes?: boolean }) {
+    merges: atomic((tx, v: { projectId?: ProjectId; studyNotes?: boolean }) => {
+      const merges = tx.store(PageMergesStore);
       const pending: (typeof t.transformSnapshotSchema.Type)[] = [];
       let page;
 
       do {
-        page = yield* merges.merges({
-          ...v,
-          pending: true,
-          offset: pending.length,
-          limit: 1000
-        });
+        page = merges.merges({ ...v, pending: true, offset: pending.length, limit: 1000 });
         pending.push(...page);
       } while (page.length === 1000);
 
-      const completed = yield* merges.merges({ ...v, pending: false, offset: 0, limit: 3 });
+      const completed = merges.merges({ ...v, pending: false, offset: 0, limit: 3 });
 
       return [...pending, ...completed];
     }),
-    merge: (v: typeof t.mergeRequestSchema.Type) => transaction((tx) => requestMerge(tx, v)),
-    mergeContext: (v: typeof t.transformKeySchema.Type) => transaction((tx) => mergeContext(tx, v)),
+    merge: atomic((tx, v: typeof t.mergeRequestSchema.Type) => requestMerge(tx, v)),
+    mergeContext: atomic((tx, v: typeof t.transformKeySchema.Type) => mergeContext(tx, v)),
     publishMerge: (v: typeof t.transformPublicationSchema.Type) =>
       publicationTransaction((tx) => {
         const request = tx.store(PageTransformsStore).transform(v);
@@ -51,15 +45,14 @@ export function* pageTransformOperations() {
           v
         );
       }),
-    retryMerge: (v: { requestId: string; retryId: string }) =>
-      transaction((tx) => {
-        const request = tx.store(PageTransformsStore).transform(v);
+    retryMerge: atomic((tx, v: { requestId: string; retryId: string }) => {
+      const request = tx.store(PageTransformsStore).transform(v);
 
-        if (!request.merge && !request.studyNotes)
-          throw new StudyError('invalid_input', 'Not a standalone generation');
+      if (!request.merge && !request.studyNotes)
+        throw new StudyError('invalid_input', 'Not a standalone generation');
 
-        return retryTransform(tx, v);
-      }),
+      return retryTransform(tx, v);
+    }),
     transform: transforms.transform,
     cancelTransform: Effect.fnUntraced(function* (v: typeof t.transformKeySchema.Type) {
       const request = yield* transaction((tx) =>

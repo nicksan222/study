@@ -1,7 +1,7 @@
 /** @file Owns library within this feature. */
 
 import type { exportPageInputSchema } from '@study/contracts';
-import { transaction, useStore } from '@study/server';
+import { atomic, useStore } from '@study/server';
 
 import {
   PageComparisonsStore,
@@ -32,10 +32,9 @@ export function* pageLibraryOperations() {
     count: docs.count,
     ...versions,
     ...exports,
-    exportFile: (v: typeof exportPageInputSchema.Type) =>
-      transaction((tx) =>
-        serializePageVersion(tx.store(PageVersionsStore).version({ id: v.id }), v.format)
-      ),
+    exportFile: atomic((tx, v: typeof exportPageInputSchema.Type) =>
+      serializePageVersion(tx.store(PageVersionsStore).version({ id: v.id }), v.format)
+    ),
     ...history,
     ...deletion,
     compare: comparisons.comparison

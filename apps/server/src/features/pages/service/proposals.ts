@@ -2,7 +2,7 @@
 
 import type * as e from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { transaction, useStore } from '@study/server';
+import { atomic, useStore } from '@study/server';
 import { Option } from 'effect';
 
 import { PageComparisonsStore, PageProposalsStore } from '#server/features/pages/store/index';
@@ -15,35 +15,32 @@ export function* pageProposalOperations() {
 
   return {
     proposal: proposals.proposal,
-    compareProposal: (v: typeof e.proposalKeySchema.Type) =>
-      transaction((tx) => {
-        const p = tx.store(PageProposalsStore).proposal(v);
+    compareProposal: atomic((tx, v: typeof e.proposalKeySchema.Type) => {
+      const p = tx.store(PageProposalsStore).proposal(v);
 
-        return tx.store(PageComparisonsStore).comparison({
-          beforeVersionId: p.baseVersionId,
-          proposedVersionId: p.proposedVersionId,
-          currentVersionId: p.currentVersionId
-        });
-      }),
-    applyProposal: (v: typeof e.applyProposalSchema.Type) =>
-      transaction((tx) => {
-        if (Option.isSome(tx.store(PageTransformsStore).findTransform(v)))
-          throw new StudyError(
-            'unsupported',
-            'Note proposal application requires captured context coordination'
-          );
+      return tx.store(PageComparisonsStore).comparison({
+        beforeVersionId: p.baseVersionId,
+        proposedVersionId: p.proposedVersionId,
+        currentVersionId: p.currentVersionId
+      });
+    }),
+    applyProposal: atomic((tx, v: typeof e.applyProposalSchema.Type) => {
+      if (Option.isSome(tx.store(PageTransformsStore).findTransform(v)))
+        throw new StudyError(
+          'unsupported',
+          'Note proposal application requires captured context coordination'
+        );
 
-        return proposalCommitted(tx, tx.store(PageProposalsStore).applyProposal(v));
-      }),
-    keepProposal: (v: typeof e.keepProposalSchema.Type) =>
-      transaction((tx) => {
-        if (Option.isSome(tx.store(PageTransformsStore).findTransform(v)))
-          throw new StudyError(
-            'unsupported',
-            'Note proposal retention requires captured context coordination'
-          );
+      return proposalCommitted(tx, tx.store(PageProposalsStore).applyProposal(v));
+    }),
+    keepProposal: atomic((tx, v: typeof e.keepProposalSchema.Type) => {
+      if (Option.isSome(tx.store(PageTransformsStore).findTransform(v)))
+        throw new StudyError(
+          'unsupported',
+          'Note proposal retention requires captured context coordination'
+        );
 
-        return proposalCommitted(tx, tx.store(PageProposalsStore).keepProposal(v));
-      })
+      return proposalCommitted(tx, tx.store(PageProposalsStore).keepProposal(v));
+    })
   };
 }
