@@ -120,6 +120,10 @@ test.browser.stable(
     ).toBeVisible();
 
     const originalOnly = library.getByRole('link', { name: 'unsupported.bin', exact: true });
+    // The no-preview state offers the original beside the side card's own download.
+    const download = panel
+      .getByRole('region', { name: copy.MaterialNoPreviewFileTitle })
+      .getByRole('button', { name: copy.ReaderOriginal, exact: true });
 
     await originalOnly.click();
     await expectScreenshot('original-only', {
@@ -129,17 +133,15 @@ test.browser.stable(
         await expect(
           originalOnly.getByText(copy.MaterialOriginalOnly, { exact: true })
         ).toBeVisible();
-        await expect(
-          panel.getByRole('button', { name: copy.ReaderOriginal, exact: true })
-        ).toBeEnabled();
+        await expect(download).toBeEnabled();
         await expect(library.getByRole('link')).toHaveCount(originals.length);
       }
     });
 
-    const download = page.waitForEvent('download');
+    const saved = page.waitForEvent('download');
 
-    await panel.getByRole('button', { name: copy.ReaderOriginal, exact: true }).click();
-    expect(await Bun.file(await (await download).path()).bytes()).toEqual(originals.at(-1)!.bytes);
+    await download.click();
+    expect(await Bun.file(await (await saved).path()).bytes()).toEqual(originals.at(-1)!.bytes);
 
     await page.reload();
     await expect(library.getByRole('link')).toHaveCount(originals.length);
