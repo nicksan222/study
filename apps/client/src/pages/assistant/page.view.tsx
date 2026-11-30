@@ -6,6 +6,7 @@ import {
   AssistantDetails,
   AssistantThread
 } from '#client/features/assistant/index.ts';
+import { NoteDeleteDialog } from '#client/features/note-workspace/index.ts';
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -47,7 +48,7 @@ export function PageView({ model }: { model: ReturnType<typeof usePage> }) {
             closeLabel={t('Close')}
             onClose={() => model.setCardVisible(false)}
           />
-          <AssistantDetails model={model} subject={subject} />
+          <AssistantDetails model={model} subject={subject} deleteDialog={NoteDeleteDialog} />
         </WorkspaceCard.Root>
       </WorkspaceSurface.Root>
     </WorkspaceCard.Provider>

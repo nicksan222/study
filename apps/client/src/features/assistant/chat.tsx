@@ -55,7 +55,6 @@ export function AssistantThread({
   onSuggest?: (prompt: string) => void;
 }) {
   const { t } = useI18n();
-  const title = model.note.data?.title;
 
   return (
     <Assistant.Thread>
@@ -67,25 +66,7 @@ export function AssistantThread({
         <MessageScroller>
           <MessageScrollerViewport data-notebook-scroll-host aria-label={t('Assistant')}>
             <MessageScrollerContent aria-label={t('Assistant')}>
-              {model.error && (
-                <ErrorState
-                  layout="inline"
-                  title={t('AssistantLoadFailed')}
-                  action={
-                    <RetryButton
-                      size="sm"
-                      variant="outline"
-                      label={t('Retry')}
-                      onClick={model.retry}
-                    />
-                  }
-                />
-              )}
-              {model.history.isPending && !model.error && (
-                <Assistant.Skeleton
-                  label={title ? t('AssistantOpening', { title }) : t('AssistantLoading')}
-                />
-              )}
+              <ThreadLoad model={model} />
               {model.history.hasNextPage && (
                 <Button
                   size="sm"
@@ -126,6 +107,29 @@ export function AssistantThread({
         </MessageScroller>
       </MessageScrollerProvider>
     </Assistant.Thread>
+  );
+}
+
+/** A failed read offers a retry; a first read shows the chat's skeleton. */
+function ThreadLoad({ model }: { model: Model }) {
+  const { t } = useI18n();
+  const title = model.note.data?.title;
+
+  if (model.error)
+    return (
+      <ErrorState
+        layout="inline"
+        title={t('AssistantLoadFailed')}
+        action={
+          <RetryButton size="sm" variant="outline" label={t('Retry')} onClick={model.retry} />
+        }
+      />
+    );
+
+  if (!model.history.isPending) return null;
+
+  return (
+    <Assistant.Skeleton label={title ? t('AssistantOpening', { title }) : t('AssistantLoading')} />
   );
 }
 

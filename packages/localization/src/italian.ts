@@ -748,6 +748,16 @@ export const italian = Object.freeze({
   NoteRunAwaitingOutput: 'Nessun risultato pubblicato per ora',
   NoteActionErrorTitle: 'Il tuo lavoro è ancora qui.',
   NoteReadErrorTitle: 'Non è stato possibile aprire il quaderno.',
+  NoteOpening: 'Apertura di “{title}”…',
+  NoteOpenErrorTitle: 'Questa nota non si è aperta',
+  NoteOpenErrorBody:
+    'Study non è riuscito a leggere “{title}” da questo dispositivo. Non è stato modificato nulla e puoi continuare a lavorare sulle altre note.',
+  NoteOpenErrorUnnamed:
+    'Study non è riuscito a leggere questa nota da questo dispositivo. Non è stato modificato nulla e puoi continuare a lavorare sulle altre note.',
+  NoteLastSaved: 'Ultimo salvataggio {age} fa',
+  NoteLastSavedNow: 'Ultimo salvataggio poco fa',
+  NoteReadFailed: 'Lettura non riuscita · notes/{id}',
+  AllNotes: 'Tutte le note',
   ErrorStateTitle: 'Qualcosa non ha funzionato.',
   PageErrorTitle: 'Non è stato possibile caricare la pagina.',
   NoteLayout: 'Disposizione della nota',

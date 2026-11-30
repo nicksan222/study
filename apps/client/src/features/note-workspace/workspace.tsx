@@ -1,7 +1,7 @@
 import { RegistryContext, useAtomValue } from '@effect/atom-react';
 import type { ProjectId, NoteId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { Loading, toastManager, WorkspaceCard, WorkspaceSurface } from '@study/ui';
+import { toastManager, WorkspaceCard, WorkspaceSurface } from '@study/ui';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { DragEvent, ClipboardEvent, ReactNode } from 'react';
 import { useContext, useEffect, useState } from 'react';
@@ -10,6 +10,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 
 import { NoteDeletion, NoteDeleteDialog, deletionAttempt, useDeletionReceipt } from './deletion';
 import { NoteLayoutControls } from './note-layout-controls';
+import { NoteOpenError, NoteOpening, useListedNote } from './opening';
 import { NoteStart } from './start';
 import { creationFlow } from './start.queries';
 import { NoteReadError } from './status';
@@ -81,9 +82,13 @@ function useNoteWorkspace(id: NoteId) {
   const state = rpc.notes.get.useQuery({ id: id });
   const search = useSearch({ from: '__root__' });
   const subjects = rpc.projects.list.useQuery({ limit: 100 });
-  const project =
-    state.data?.projectIds.find((id) => String(id) === search.project) ?? state.data?.projectIds[0];
+  const requested = subjects.data?.items.find((subject) => String(subject.id) === search.project);
+  const project = state.data
+    ? (state.data.projectIds.find((id) => String(id) === search.project) ??
+      state.data.projectIds[0])
+    : requested?.id;
   const owner = subjects.data?.items.find((subject) => subject.id === project);
+  const listed = useListedNote(id, project);
   const cache = useContext(RegistryContext);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const attempt = useAtomValue(deletionAttempt(id));
@@ -107,6 +112,7 @@ function useNoteWorkspace(id: NoteId) {
     state,
     owner,
     project,
+    listed,
     deleteDialogOpen,
     setDeleteDialogOpen,
     deletion,
@@ -121,12 +127,14 @@ function NoteBody({ id }: { id: NoteId }) {
     state,
     owner,
     project,
+    listed,
     deleteDialogOpen,
     setDeleteDialogOpen,
     deletion,
     editable,
     completed
   } = useNoteWorkspace(id);
+  const title = state.data?.title ?? listed?.title;
 
   return (
     <NoteUploadRedirect project={project}>
@@ -135,11 +143,18 @@ function NoteBody({ id }: { id: NoteId }) {
         <NoteStart />
       ) : (
         <WorkspaceSurface.Root variant="desk">
-          <WorkspaceHeader owner={owner} title={state.data?.title}>
+          <WorkspaceHeader owner={owner} title={title}>
             {editable && <NoteLayoutControls id={id} />}
           </WorkspaceHeader>
           {deletion.data && <NoteDeletion id={id} />}
-          <NoteFeedback state={state} deletion={deletion} />
+          <NoteFeedback
+            id={id}
+            project={project}
+            state={state}
+            deletion={deletion}
+            title={title}
+            savedAt={listed?.updatedAt}
+          />
           {editable && state.data && (
             <NoteWorkbench
               id={id}
@@ -171,20 +186,32 @@ function useCompletedDeletion(completed: boolean, project: ProjectId | undefined
 
 /** Presents independent note and deletion read failures without exposing editable content. */
 function NoteFeedback({
+  id,
+  project,
   state,
-  deletion
-}: Pick<ReturnType<typeof useNoteWorkspace>, 'state' | 'deletion'>) {
-  const { t } = useI18n();
-
+  deletion,
+  title,
+  savedAt
+}: Pick<ReturnType<typeof useNoteWorkspace>, 'state' | 'deletion' | 'project'> & {
+  id: NoteId;
+  title?: string;
+  savedAt?: bigint;
+}) {
   return (
     <>
-      {(state.isPending || deletion.isPending) && (
-        <Loading label={t('LoadingStudy')} layout="panel" />
-      )}
+      {(state.isPending || (deletion.isPending && !state.error)) && <NoteOpening title={title} />}
       {deletion.error && (
         <NoteReadError error={deletion.error} retry={() => void deletion.refetch()} />
       )}
-      {state.error && <NoteReadError error={state.error} retry={() => void state.refetch()} />}
+      {state.error && (
+        <NoteOpenError
+          id={id}
+          project={project}
+          title={title}
+          savedAt={savedAt}
+          onRetry={() => void state.refetch()}
+        />
+      )}
     </>
   );
 }

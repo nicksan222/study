@@ -730,6 +730,16 @@ export const english = Object.freeze({
   NoteRunAwaitingOutput: 'No published output yet',
   NoteActionErrorTitle: 'Your work is still here.',
   NoteReadErrorTitle: 'We couldn’t open your notebook.',
+  NoteOpening: 'Opening “{title}”…',
+  NoteOpenErrorTitle: 'This note didn’t open',
+  NoteOpenErrorBody:
+    'Study couldn’t read “{title}” from this device. Nothing was changed, and you can keep working in your other notes.',
+  NoteOpenErrorUnnamed:
+    'Study couldn’t read this note from this device. Nothing was changed, and you can keep working in your other notes.',
+  NoteLastSaved: 'Last saved {age} ago',
+  NoteLastSavedNow: 'Last saved just now',
+  NoteReadFailed: 'Read failed · notes/{id}',
+  AllNotes: 'All notes',
   ErrorStateTitle: 'Something went wrong.',
   PageErrorTitle: 'This page couldn’t load.',
   NoteLayout: 'Note layout',

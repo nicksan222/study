@@ -1,5 +1,5 @@
 import { StudyError } from '@study/contracts';
-import type { NoteId, ChatMessage, executionSchema } from '@study/contracts';
+import type { NoteId, ChatMessage, Note, executionSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { useEffect } from 'react';
 
@@ -12,53 +12,26 @@ import { useAssistantDraft, useAssistantSelection } from './note';
 /** Reads committed history and keeps idempotent sends recoverable after transport failures. */
 export function useAssistant(scope?: NoteId) {
   const readiness = useAiReadiness('smart');
-  const { selectedId, select, takeNewChatKey, clearNewChatKey, clearSentDraft } =
-    useAssistantSelection();
-  const globalNote = rpc.notes.assistantNote.useQuery(
-    scope === undefined ? { id: selectedId } : undefined
-  );
-  const scopedNote = rpc.notes.noteAssistant.useQuery(
-    scope === undefined ? undefined : { noteId: scope }
-  );
-  const note = scope === undefined ? globalNote : scopedNote;
-  const { draft, setDraft } = useAssistantDraft(note.data?.id);
-
-  useEffect(() => {
-    if (scope !== undefined || selectedId !== undefined || !note.data) return;
-
-    select(note.data.id);
-  }, [select, selectedId, note.data, scope]);
-  const removed = globalNote.error instanceof StudyError && globalNote.error.kind === 'not_found';
-
-  useEffect(() => {
-    if (removed) select(undefined);
-  }, [removed, select]);
+  const { select, takeNewChatKey, clearNewChatKey, clearSentDraft } = useAssistantSelection();
+  const note = useAssistantNote(scope);
+  const noteId = note.data?.id;
+  const { draft, setDraft } = useAssistantDraft(noteId);
   const chats = useAssistantChats(scope === undefined);
   const createChat = rpc.notes.newAssistantNote.useMutation();
-  const history = useAssistantThread(note.data?.id);
-  const latest = rpc.notes.thread.useQuery(
-    note.data ? { noteId: note.data.id, limit: 30 } : undefined
-  );
-  const messages = orderedMessages(history.data?.pages.flatMap((page) => page.items));
-  const pending = latest.data?.items.findLast(pendingReply);
-  const provenance = useAssistantReply(pending);
-  const { requestId, work } = useReplyExecution(provenance.data);
-  const execution = work.data?.items[0];
-  const busy = replyBusy(pending, execution);
+  const reply = useReplyState(noteId);
+  const { history, latest, provenance, work, execution, busy } = reply;
   const context = rpc.notes.assistantContext.useQuery(
-    note.data ? { noteId: note.data.id } : undefined
+    noteId === undefined ? undefined : { noteId }
   );
   const mutation = rpc.notes.assistantAsk.useMutation();
   const cancel = rpc.workflows.cancelExecution.useMutation();
   const blocked = sendBlocked(readiness, busy, mutation.isPending, history.isSuccess);
-  const untouched =
-    history.isSuccess && messages.length === 0 && note.data?.createdAt === note.data?.updatedAt;
 
   return {
     chats,
     context,
     createChat,
-    selectChat: (id: NonNullable<typeof selectedId>) => {
+    selectChat: (id: NoteId) => {
       mutation.reset();
       select(id);
     },
@@ -74,21 +47,20 @@ export function useAssistant(scope?: NoteId) {
         })
         .catch(() => {});
     },
-    messages,
+    messages: reply.messages,
     busy,
-    canStop: busy && !!execution?.canCancel && execution.status !== 'cancelling',
+    canStop: busy && cancellable(execution),
     stop: () => {
       if (execution?.canCancel)
         void cancel.mutateAsync({ id: execution.id, mode: 'safe' }).catch(() => {});
     },
     stopping: cancel.isPending || execution?.status === 'cancelling',
-    pending,
-    requestId,
+    pending: reply.pending,
+    requestId: reply.requestId,
     execution,
     history,
     note,
-    /** A chat nobody has written in or renamed has no title of its own yet. */
-    title: untouched ? undefined : note.data?.title,
+    title: chatTitle(note.data, history.isSuccess && reply.messages.length === 0),
     mutation,
     draft: draft.text,
     readiness,
@@ -113,7 +85,6 @@ export function useAssistant(scope?: NoteId) {
       const intentKey = draft.intent?.text === text ? draft.intent.key : crypto.randomUUID();
 
       setDraft({ ...draft, intent: { text, key: intentKey } });
-      const noteId = note.data?.id;
 
       void mutation
         .mutateAsync({ text, intentKey, noteId })
@@ -125,6 +96,61 @@ export function useAssistant(scope?: NoteId) {
       return true;
     }
   };
+}
+
+/** A scoped panel's own chat, or the selected global chat, which starts at the latest one. */
+function useAssistantNote(scope: NoteId | undefined) {
+  const { selectedId, select } = useAssistantSelection();
+  const global = scope === undefined;
+  const globalNote = rpc.notes.assistantNote.useQuery(global ? { id: selectedId } : undefined);
+  const scopedNote = rpc.notes.noteAssistant.useQuery(global ? undefined : { noteId: scope });
+  const note = global ? globalNote : scopedNote;
+  const latestId = global && selectedId === undefined ? note.data?.id : undefined;
+  const removed = globalNote.error instanceof StudyError && globalNote.error.kind === 'not_found';
+
+  useEffect(() => {
+    if (latestId !== undefined) select(latestId);
+  }, [select, latestId]);
+
+  useEffect(() => {
+    if (removed) select(undefined);
+  }, [removed, select]);
+
+  return note;
+}
+
+/** The chat's committed thread and the execution of the reply still being written, if any. */
+function useReplyState(noteId: NoteId | undefined) {
+  const history = useAssistantThread(noteId);
+  const latest = rpc.notes.thread.useQuery(
+    noteId === undefined ? undefined : { noteId, limit: 30 }
+  );
+  const messages = orderedMessages(history.data?.pages.flatMap((page) => page.items));
+  const pending = latest.data?.items.findLast(pendingReply);
+  const provenance = useAssistantReply(pending);
+  const { requestId, work } = useReplyExecution(provenance.data);
+  const execution = work.data?.items[0];
+
+  return {
+    history,
+    latest,
+    messages,
+    pending,
+    provenance,
+    requestId,
+    work,
+    execution,
+    busy: replyBusy(pending, execution)
+  };
+}
+
+function cancellable(execution: typeof executionSchema.Type | undefined) {
+  return !!execution?.canCancel && execution.status !== 'cancelling';
+}
+
+/** A chat nobody has written in or renamed has no title of its own yet. */
+function chatTitle(note: Note | undefined, empty: boolean) {
+  return empty && note?.createdAt === note?.updatedAt ? undefined : note?.title;
 }
 
 function sendBlocked(

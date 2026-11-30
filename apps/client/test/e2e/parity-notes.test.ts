@@ -294,3 +294,64 @@ test.browser.stable(
     });
   }
 );
+
+test.browser.stable(
+  'Parity notes loading',
+  async ({ page, rpc, study, liveReads, expect, expectScreenshot }) => {
+    const { path } = await seedBiology({ rpc, study });
+
+    liveReads.withhold('notes.note');
+    await page.goto(path);
+    const opening = page
+      .getByRole('main')
+      .getByRole('status')
+      .filter({ hasText: copy.NoteOpening.replace('{title}', 'Cellular respiration') });
+
+    await expectScreenshot('NotesLoading', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('NotesLoading', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('NotesLoadingTablet', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+    await expectScreenshot('NotesLoadingPhone', {
+      target: 'viewport',
+      ready: () => expect(opening).toBeVisible()
+    });
+  }
+);
+
+test.browser.stable(
+  'Parity notes error',
+  async ({ page, rpc, study, liveReads, expect, expectScreenshot }) => {
+    const { path } = await seedBiology({ rpc, study });
+
+    liveReads.redirect('notes.note', { id: '9007199254740000' });
+    await page.goto(path);
+    const failed = page.getByRole('heading', { name: copy.NoteOpenErrorTitle });
+
+    await expectScreenshot('NotesError', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('NotesError', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('NotesErrorTablet', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('NotesErrorPhone', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+  }
+);
