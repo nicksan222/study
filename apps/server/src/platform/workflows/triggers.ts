@@ -318,7 +318,7 @@ export function refreshExecutionSnapshots(
               .set({
                 status: 'blocked',
                 blocked_reason: 'unsupported',
-                updated_at: BigInt(context.clock.currentTimeMillisUnsafe())
+                updated_at: BigInt(context.timestampClock.currentTimeMillisUnsafe())
               })
               .where(eq(workflow_executions.execution_id, row.execution_id))
               .run();
@@ -383,7 +383,11 @@ export function refreshExecutionSnapshots(
 
           tx.db.orm
             .update(workflow_executions)
-            .set({ status, result, updated_at: BigInt(context.clock.currentTimeMillisUnsafe()) })
+            .set({
+              status,
+              result,
+              updated_at: BigInt(context.timestampClock.currentTimeMillisUnsafe())
+            })
             .where(eq(workflow_executions.execution_id, row.execution_id))
             .run();
         })

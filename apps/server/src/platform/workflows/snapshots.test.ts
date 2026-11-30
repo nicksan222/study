@@ -5,6 +5,7 @@ import { eq } from '@study/db';
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
  * │ - Checks typed blocked reasons across real database reopening.                           │
+ * │ - Stamps snapshot transitions with the committed timestamp clock, not the live one.      │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses official embedded infrastructure and real SQLite domain state.                      │
@@ -12,7 +13,8 @@ import { eq } from '@study/db';
  */
 import { workflow_executions, workflow_retired_executions } from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Layer, ManagedRuntime, Option, Schema, Schedule } from 'effect';
+import { Clock, Effect, Layer, ManagedRuntime, Option, Schema, Schedule } from 'effect';
+import { TestClock } from 'effect/testing';
 import { DurableDeferred, WorkflowEngine } from 'effect/workflow';
 
 import { ServerContext } from '#server/platform/database/context';
@@ -22,12 +24,22 @@ import { scrubRetiredExecution } from '#server/platform/workflows/store';
 import { refreshExecutionSnapshots } from '#server/platform/workflows/triggers';
 import { admitTestExecution } from '#testing/workflow-admission';
 
+/** A committed timestamp clock held apart from the live clock that runs the engine. */
+const timestamps = () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      yield* TestClock.setTime(42_000);
+
+      return yield* Clock.Clock;
+    }).pipe(Effect.provide(TestClock.layer()))
+  );
+
 test.server.stable(
   'unsupported workflow versions become durably blocked',
   async ({ databases, expect }) => {
     const location = await databases();
     const db = await location.open();
-    const context = new ServerContext(db);
+    const context = new ServerContext(db, undefined, await timestamps());
     const runtime = ManagedRuntime.make(workflowEngineLayer(context));
 
     try {
@@ -62,6 +74,7 @@ test.server.stable(
       await runtime.runPromise(refreshExecutionSnapshots(context, []));
       expect(db.orm.select().from(workflow_executions).get()?.status).toBe('blocked');
       expect(db.orm.select().from(workflow_executions).get()?.blocked_reason).toBe('unsupported');
+      expect(db.orm.select().from(workflow_executions).get()?.updated_at).toBe(42_000n);
       expect(
         db.orm
           .select()
@@ -96,7 +109,7 @@ test.server.stable(
   async ({ databases, expect }) => {
     const location = await databases();
     const db = await location.open();
-    const context = new ServerContext(db);
+    const context = new ServerContext(db, undefined, await timestamps());
     const workflow = defineWorkflow({
       name: 'idle',
       version: 1,
@@ -146,6 +159,7 @@ test.server.stable(
       );
       expect(hints).toBe(1);
       expect(db.orm.select().from(workflow_executions).get()?.status).toBe('suspended');
+      expect(db.orm.select().from(workflow_executions).get()?.updated_at).toBe(42_000n);
       hints = 0;
       await runtime.runPromise(refreshExecutionSnapshots(context, [workflow]));
       await runtime.runPromise(refreshExecutionSnapshots(context, [workflow]));
