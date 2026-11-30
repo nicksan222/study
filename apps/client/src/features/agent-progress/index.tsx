@@ -56,7 +56,6 @@ export function AgentProgress({
 
 export { useAgentProgress } from './use-agent-progress';
 
-
 export { settledAgentTool } from './tool-state';
 
 export { AgentActivity } from './activity';
