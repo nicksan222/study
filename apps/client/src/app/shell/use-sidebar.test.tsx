@@ -56,6 +56,7 @@ test.unit.beforeEach(async ({ mock }) => {
     )
   }));
   mock('#client/features/pages/reader-page.tsx', () => ({ PageReaderPage: () => null }));
+  mock('#client/features/practice/landing.tsx', () => ({ PracticeLanding: () => null }));
   const __studyMockModule0 = await import('#client/features/note-workspace/start.tsx');
 
   NoteStart = __studyMockModule0.NoteStart;
@@ -989,7 +990,6 @@ test.unit.stable(
 
     await studyNotes.findByRole('link', { name: /Cell notes/ });
     expect(sidebar.queryByRole('link', { name: /Cell division/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: en.PagesOverviewTitle, level: 2 })).toBeVisible();
     await user.type(sidebar.getByRole('searchbox'), 'missing');
     expect(await studyNotes.findByText(en.SearchNoResults)).toBeVisible();
     await user.clear(sidebar.getByRole('searchbox'));

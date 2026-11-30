@@ -17,7 +17,7 @@ const panelWidth = Math.min(...handheldWidths);
 /** Dialog boards specify a dialog over a desktop window rather than the window itself. */
 const dialogWidths = new Set([760, 900]);
 
-/** The desktop window a dialog board's dialog opens over. */
+/** The desktop window that component and dialog boards are drawn in. */
 const desktopWindow = { width: 1440, height: 900 };
 
 function locatorBoard(area: string, width: number): boolean {
@@ -44,7 +44,7 @@ function boardCaptureName(board: string, theme: 'dark' | 'light' = 'dark'): stri
  * In parity journeys each screenshot name is a design board. Screen boards set the board's
  * viewport (and touch input for tablets and phones) and capture it; panel boards set only the
  * board's height and capture their locator target; component and dialog boards capture their
- * locator target at the current viewport. Boards default to the designs' dark theme.
+ * locator target in a desktop window at least the board's height. Boards default to the designs' dark theme.
  */
 export function boardScreenshots(
   page: Page,
@@ -95,7 +95,12 @@ export function boardScreenshots(
     if (locatorBoard(area, width)) {
       if (viewport) throw new Error(`Component or dialog board ${board} needs a locator target`);
 
-      if (dialogWidths.has(width) && !touch) await page.setViewportSize(desktopWindow);
+      // Components and dialogs are drawn in a desktop window; full-height panels set its height.
+      if (!touch)
+        await page.setViewportSize({
+          width: desktopWindow.width,
+          height: Math.max(desktopWindow.height, height)
+        });
     } else if (width < panelWidth) await panel(board, height, viewport);
     else await screen(board, width, height, viewport);
 

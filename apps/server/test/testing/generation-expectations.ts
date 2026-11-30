@@ -86,7 +86,7 @@ export function expectMaterialGeneration<A extends MaterialAgent>(
 export function failMaterialGeneration(
   ai: AiMock,
   target: MaterialAgent,
-  options: { input: { prompt: string }; error: Error },
+  options: { input: { prompt: string }; error: Error; hold?: boolean },
   history: History = emptyGenerationHistory
 ) {
   return ai.failNext(target, {

@@ -140,7 +140,7 @@ test.browser.stable(
   async ({ page, rpc, expect, expectScreenshot }) => {
     const { project } = await studyNotes({ rpc });
 
-    await page.goto(`/practice?project=${project.id}`);
+    await page.goto(`/practice/study-notes?project=${project.id}`);
     const saved = page.getByRole('main').getByText('Glycolysis in one page');
 
     await expectScreenshot('PracticeStudyNotesList', {

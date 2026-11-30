@@ -182,7 +182,9 @@ test.browser.stable(
     await expectScreenshot('failed', {
       target: page.locator('aside.study-sidebar'),
       ready: () =>
-        expect(page.getByRole('button', { name: copy.PracticeGenerate, exact: true })).toBeVisible()
+        expect(
+          sidebar.getByRole('button', { name: copy.PracticeGenerate, exact: true })
+        ).toBeVisible()
     });
     expect(await itemSize(sidebar, failedTitle)).toEqual(workingSize);
     expect(await itemSize(sidebar, title)).toEqual(workingSize);
@@ -511,7 +513,10 @@ test.browser.stable(
 
     await expect(uploaded.getByText(copy.UploadedMaterialsReady, { exact: true })).toBeVisible();
     await sidebar.getByRole('link', { name: copy.Practice }).click();
-    await page.getByRole('button', { name: copy.PracticeGenerate, exact: true }).click();
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: copy.PracticeGenerate, exact: true })
+      .click();
     const dialog = page.getByRole('dialog', { name: copy.PracticeGenerate });
     const start = dialog.getByRole('button', { name: copy.PracticeGenerateStart, exact: true });
     const generatedNotes = dialog.getByRole('switch', { name: fixture.page.title, exact: true });

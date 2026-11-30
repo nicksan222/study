@@ -238,7 +238,7 @@ function libraryRoute(path: string, project: boolean, noSubjects: boolean, noMat
 
   if (path === '/projects') return !project && !noSubjects;
 
-  return ['/practice', '/flashcards'].includes(path);
+  return path === '/flashcards';
 }
 
 /** Names the subject overview in the top bar and detects the workspace before its first subject. */

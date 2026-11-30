@@ -12,6 +12,7 @@ import {
   RetryButton,
   Sidebar
 } from '@study/ui';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -22,7 +23,7 @@ import { useGenerationRetry } from './sidebar-generations.queries';
 
 type Generation = typeof materialGenerationSnapshotSchema.Type;
 
-const generationKinds = {
+export const generationKinds = {
   flashcards: {
     Icon: FlashcardsIcon,
     label: 'Flashcards',
@@ -111,7 +112,15 @@ function GenerationCard({
       <ContextMenu>
         <ContextMenuTrigger render={<div />}>
           <Sidebar.Item
-            label={generation.title}
+            label={
+              <Link
+                to="/practice/generations/$requestId"
+                params={{ requestId: generation.id }}
+                search={{ project: String(generation.projectId) }}
+              >
+                {generation.title}
+              </Link>
+            }
             activity={activity.status === 'failed' || troubled ? 'attention' : activity.status}
             context={scoped || !owner ? t(label) : owner.name}
             icon={<Icon aria-hidden="true" />}
