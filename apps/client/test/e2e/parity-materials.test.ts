@@ -3,7 +3,13 @@ import type { ProjectId } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
-import { lecturePdf, lectureTranscription } from './fixtures/lecture-pdf.ts';
+import {
+  cellDivisionPdf,
+  cellDivisionTranscription,
+  labReportPdf,
+  lecturePdf,
+  lectureTranscription
+} from './fixtures/lecture-pdf.ts';
 import { materialFormats } from './fixtures/material-formats.ts';
 
 const copy = catalogs.english;
@@ -100,12 +106,23 @@ async function addMaterial(rpc: Rpc, projectId: ProjectId, name: string, bytes: 
 async function biologyLibrary(
   rpc: Rpc,
   open?: { name: string; bytes: Uint8Array },
-  lectureBytes?: Uint8Array
+  lectureBytes?: Uint8Array,
+  originals: { scan?: Uint8Array; slides?: { name: string; bytes: Uint8Array } } = {}
 ) {
   const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
 
-  await addMaterial(rpc, project.id, 'Lab report scan.pdf', await fixture('pdf'));
-  await addMaterial(rpc, project.id, 'Lecture 8 slides.pptx', await fixture('pptx'));
+  const scan = await addMaterial(
+    rpc,
+    project.id,
+    'Lab report scan.pdf',
+    originals.scan ?? (await fixture('pdf'))
+  );
+  const slides = await addMaterial(
+    rpc,
+    project.id,
+    originals.slides?.name ?? 'Lecture 8 slides.pptx',
+    originals.slides?.bytes ?? (await fixture('pptx'))
+  );
   const lecture = await addMaterial(
     rpc,
     project.id,
@@ -122,6 +139,8 @@ async function biologyLibrary(
 
   return {
     project,
+    scan,
+    slides,
     summary,
     lecture,
     target,
@@ -319,108 +338,152 @@ test.browser.stable(
   }
 );
 
-test.browser.stable(
-  'Parity materials extracting',
-  async ({ page, app, rpc, sourcePeer, expect, expectScreenshot }) => {
-    const library = await biologyLibrary(rpc);
-    const reader = page.locator('[data-materials-reader]');
-    const status = reader.locator('[data-material-extraction-status]');
-    const reading = sourcePeer.next('Slide 7 · Anaphase', { hold: true });
+test.browser.describe('Parity materials transcription states', () => {
+  const model = 'gpt-6.1-sol';
+  let slidesRead = Promise.withResolvers<void>();
+  let slidesReleased = Promise.withResolvers<void>();
 
-    await app.workers.stop();
-    const slides = await rpc.runPromise(
-      rpc.client['sources.addLink']({
-        name: 'Lecture 8 slides.pptx',
-        projectId: library.project.id,
-        url: sourcePeer.url
-      })
-    );
+  // Requests are told the page count: the slides stay in progress and the scan has no readable text.
+  const transcribe = async (request: string) => {
+    const pages = Number(/Transcribe all (\d+) page/.exec(request)?.[1]);
 
-    await page.goto(library.path(slides));
-    await app.workers.start();
-    await reading.called;
-    const visible = status.and(page.locator('[data-material-extraction-status="running"]'));
-    const details = page.getByRole('button', { name: copy.UploadedMaterialsDetails, exact: true });
+    if (pages === 18) {
+      slidesRead.resolve();
+      await slidesReleased.promise;
 
-    await expect(visible).toBeVisible();
-    await expectScreenshot('MaterialsExtracting', {
-      target: 'viewport',
-      ready: () => expect(visible).toBeVisible()
-    });
-    await expectScreenshot('MaterialsExtracting', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(visible).toBeVisible()
-    });
-    // Narrow layouts move the running status into the details sheet.
-    await expectScreenshot('MaterialsExtractingTablet', {
-      target: 'viewport',
-      ready: () => expect(details).toBeVisible()
-    });
-    await expectScreenshot('MaterialsExtractingPhone', {
-      target: 'viewport',
-      ready: () => expect(details).toBeVisible()
-    });
+      return cellDivisionTranscription();
+    }
 
-    reading.release();
-  }
-);
+    return pages === 4 ? JSON.stringify({ pages: [] }) : lectureTranscription(pages);
+  };
 
-test.browser.stable(
-  'Parity materials extraction failed',
-  async ({ page, rpc, sourcePeer, expect, expectScreenshot }) => {
-    const library = await biologyLibrary(rpc);
-    const status = page.locator('[data-materials-reader] [data-material-extraction-status]');
-    const first = sourcePeer.next('Lab report');
-    const scan = await rpc.runPromise(
-      rpc.client['sources.addLink']({
-        name: 'Lab report scan.pdf',
-        projectId: library.project.id,
-        url: sourcePeer.url
-      })
-    );
+  test.browser.use({ chatGpt: { chatGptReleases: [{ model, text: transcribe }] } });
 
-    await first.called;
-    await page.goto(library.path(scan));
-    await expect(status).toHaveAttribute('data-material-extraction-status', 'complete');
-    const failure = sourcePeer.next('Unavailable', { status: 503 });
+  test.browser.beforeEach(async ({ rpc, selectChatGptRelease }) => {
+    slidesRead = Promise.withResolvers<void>();
+    slidesReleased = Promise.withResolvers<void>();
+    const llm = await rpc.runPromise(rpc.client['settings.llmSettings']({}));
+    const chatGpt = { provider: LlmProvider.CHAT_GPT, model };
 
     await rpc.runPromise(
-      rpc.client['sources.requestSourceProcessing']({ id: scan.id, expectedRevision: 1 })
+      rpc.client['settings.saveLlmSettings']({ ...llm, tiny: chatGpt, medium: chatGpt })
     );
-    await failure.called;
-    await expect(status).toHaveAttribute('data-material-extraction-status', 'failed', {
-      timeout: 15_000
-    });
-    const visible = page
-      .locator('[data-materials-reader]')
-      .getByRole('alert', { name: copy.MaterialExtractionFailedTitle });
+    await selectChatGptRelease(model);
+  });
 
-    await expectScreenshot('MaterialsFailed', {
-      target: 'viewport',
-      ready: () => expect(visible).toBeVisible()
-    });
-    await expectScreenshot('MaterialsFailed', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(visible).toBeVisible()
-    });
-    await expectScreenshot('MaterialsFailedTablet', {
-      target: 'viewport',
-      ready: () => expect(visible).toBeVisible()
-    });
-    await expectScreenshot('MaterialsFailedPhone', {
-      target: 'viewport',
-      ready: () => expect(visible).toBeVisible()
-    });
-  }
-);
+  test.browser.afterEach(() => slidesReleased.resolve());
+
+  test.browser.stable(
+    'Parity materials extracting',
+    async ({ page, rpc, expect, expectScreenshot }) => {
+      const library = await biologyLibrary(rpc, undefined, undefined, {
+        slides: { name: 'Lecture 8 slides.pdf', bytes: cellDivisionPdf() }
+      });
+      const reader = page.locator('[data-materials-reader]');
+      const pdf = reader.getByRole('region', { name: copy.PdfDocument });
+      const running = reader.locator('[data-material-extraction-status="running"]');
+      const details = page.getByRole('button', {
+        name: copy.UploadedMaterialsDetails,
+        exact: true
+      });
+      const shown = async () => {
+        await expect(pdf.locator('canvas')).toBeVisible();
+        await expect(
+          reader
+            .getByRole('group', { name: copy.PdfPages })
+            .getByText('Page 1 of 18', { exact: true })
+        ).toBeVisible();
+      };
+
+      await slidesRead.promise;
+      await page.goto(library.path(library.slides));
+      await expect(running).toBeVisible();
+      await expectScreenshot('MaterialsExtracting', {
+        target: 'viewport',
+        ready: async () => {
+          await shown();
+          await expect(running).toBeVisible();
+        }
+      });
+      await expectScreenshot('MaterialsExtracting', {
+        target: 'viewport',
+        theme: 'light',
+        ready: async () => {
+          await shown();
+          await expect(running).toBeVisible();
+        }
+      });
+      // Narrow layouts move the running status into the details sheet.
+      await expectScreenshot('MaterialsExtractingTablet', {
+        target: 'viewport',
+        ready: async () => {
+          await shown();
+          await expect(details).toBeVisible();
+        }
+      });
+      await expectScreenshot('MaterialsExtractingPhone', {
+        target: 'viewport',
+        ready: async () => {
+          await shown();
+          await expect(details).toBeVisible();
+        }
+      });
+    }
+  );
+
+  test.browser.stable(
+    'Parity materials extraction failed',
+    async ({ page, rpc, expect, expectScreenshot }) => {
+      const library = await biologyLibrary(rpc, undefined, undefined, { scan: labReportPdf() });
+      const reader = page.locator('[data-materials-reader]');
+      const pdf = reader.getByRole('region', { name: copy.PdfDocument });
+      const alert = reader.getByRole('alert', { name: copy.MaterialExtractionFailedTitle });
+
+      await page.goto(library.path(library.scan));
+      await expect(reader.locator('[data-material-extraction-status]')).toHaveAttribute(
+        'data-material-extraction-status',
+        'failed'
+      );
+      await expectScreenshot('MaterialsFailed', {
+        target: 'viewport',
+        ready: async () => {
+          await expect(alert).toBeVisible();
+          await expect(pdf.locator('canvas')).toBeVisible();
+        }
+      });
+      await expectScreenshot('MaterialsFailed', {
+        target: 'viewport',
+        theme: 'light',
+        ready: async () => {
+          await expect(alert).toBeVisible();
+          await expect(pdf.locator('canvas')).toBeVisible();
+        }
+      });
+      await expectScreenshot('MaterialsFailedTablet', {
+        target: 'viewport',
+        ready: async () => {
+          await expect(alert).toBeVisible();
+          await expect(pdf.locator('canvas')).toBeVisible();
+        }
+      });
+      await expectScreenshot('MaterialsFailedPhone', {
+        target: 'viewport',
+        ready: async () => {
+          await expect(alert).toBeVisible();
+          await expect(pdf.locator('canvas')).toBeVisible();
+        }
+      });
+    }
+  );
+});
 
 test.browser.stable('Parity materials empty', async ({ page, rpc, expect, expectScreenshot }) => {
   const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
 
   await page.goto(`/uploads?project=${project.id}`);
-  const visible = page.getByRole('main').getByText(copy.UploadedMaterialsChoose, { exact: true });
+  const visible = page
+    .getByRole('main')
+    .getByRole('button', { name: copy.UploadedMaterialsAdd, exact: true });
 
   await expectScreenshot('MaterialsEmpty', {
     target: 'viewport',

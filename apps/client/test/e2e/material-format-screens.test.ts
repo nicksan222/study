@@ -29,6 +29,12 @@ const expectedStatus = {
   mp4: 'unsupported'
 } satisfies Record<Format, 'complete' | 'waiting' | 'unsupported'>;
 
+const sidebarStatus = {
+  complete: 'UploadedMaterialsReady',
+  waiting: 'UploadedMaterialsWaiting',
+  unsupported: 'MaterialOriginalOnly'
+} as const;
+
 type CaptureContext = Pick<test.browser.Context, 'page' | 'expect'>;
 
 function mediaReady(element: Element) {
@@ -174,6 +180,18 @@ test.browser.stable(
       await page.goto(sources.get('docx')!);
     };
 
+    // Sidebar rows show every material's status, so captures wait until all extractions settle.
+    const settled = async () => {
+      const materials = page.getByRole('navigation', { name: copy.UploadedMaterials });
+
+      for (const format of formats)
+        await expect(
+          materials.getByRole('link', { name: materialFormats[format].name, exact: true })
+        ).toHaveAccessibleDescription(
+          new RegExp(` · ${copy[sidebarStatus[expectedStatus[format]]]} · `)
+        );
+    };
+
     const show = async (format: Format, viewport: typeof desktop, appearance: Appearance) => {
       await expect(html).toHaveAttribute('lang', 'it');
       await expect(html).toHaveJSProperty('scrollWidth', viewport.width);
@@ -205,6 +223,7 @@ test.browser.stable(
     const showPhone = (format: Format) => show(format, phone, Appearance.LIGHT);
 
     await setup(desktop, Appearance.DARK);
+    await settled();
     await expectScreenshot('docx-desktop-dark', {
       ...desktopShot,
       ready: async () => expect(await showDesktop('docx')).toBeInViewport()
