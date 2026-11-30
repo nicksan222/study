@@ -13,6 +13,10 @@ test.browser.stable(
     const compose = page.getByRole('textbox', { name: copy.NoteCompose, exact: true });
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
     const picker = page.locator('input[type="file"]');
+    // An empty subject invites its first upload from the page itself.
+    const firstUpload = page
+      .getByRole('region', { name: copy.UploadedMaterialsEmptyTitle })
+      .locator('input[type="file"]');
     const fileName = 'samples.txt';
 
     await page.goto(notes);
@@ -30,7 +34,7 @@ test.browser.stable(
     await expect(toast.getByText(copy.NoteUploadFromMaterials, { exact: true })).toBeVisible();
     await materials.click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/uploads$`));
-    await picker.setInputFiles({
+    await firstUpload.setInputFiles({
       name: fileName,
       mimeType: 'text/plain',
       buffer: Buffer.from('Sample counts')
@@ -75,11 +79,14 @@ test.browser.stable(
     const reader = page.locator('[data-materials-reader]');
 
     await page.goto(`${subject}/uploads`);
-    await page.locator('input[type="file"]').setInputFiles({
-      name: fileName,
-      mimeType: 'text/markdown',
-      buffer: Buffer.from(fileText)
-    });
+    await page
+      .getByRole('region', { name: copy.UploadedMaterialsEmptyTitle })
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name: fileName,
+        mimeType: 'text/markdown',
+        buffer: Buffer.from(fileText)
+      });
     const library = page.getByRole('navigation', { name: copy.UploadedMaterials });
     const material = library.getByRole('link', { name: fileName, exact: true });
 

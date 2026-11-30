@@ -501,11 +501,14 @@ test.browser.stable(
     });
 
     await page.goto(`/projects/${fixture.project.id}/uploads`);
-    await page.locator('input[type="file"]').setInputFiles({
-      name: materialName,
-      mimeType: 'text/plain',
-      buffer: Buffer.from(materialText)
-    });
+    await page
+      .getByRole('region', { name: copy.UploadedMaterialsEmptyTitle })
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name: materialName,
+        mimeType: 'text/plain',
+        buffer: Buffer.from(materialText)
+      });
     const sidebar = page.locator('aside.study-sidebar');
     const uploaded = sidebar.getByRole('link', { name: materialName, exact: true });
 
