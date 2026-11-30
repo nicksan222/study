@@ -36,6 +36,30 @@ test.unit.stable(
 );
 
 test.unit.stable(
+  "shows an unmarked action's working mark only while it runs",
+  ({ render, screen, expect }) => {
+    const { rerender } = render(
+      <TooltipProvider delay={0}>
+        <AiButton label="Generate practice" mark={false}>
+          Generate practice
+        </AiButton>
+      </TooltipProvider>
+    );
+    const button = screen.getByRole('button', { name: 'Generate practice' });
+
+    expect(button.querySelector('.ui-ai-icon')).toBeNull();
+    rerender(
+      <TooltipProvider delay={0}>
+        <AiButton label="Generate practice" mark={false} pending>
+          Generate practice
+        </AiButton>
+      </TooltipProvider>
+    );
+    expect(button.querySelector('.ui-ai-icon')).toHaveAttribute('data-working', 'true');
+  }
+);
+
+test.unit.stable(
   'shows the current task without requiring hover or keyboard discovery',
   async ({ render, screen, expect, within }) => {
     render(

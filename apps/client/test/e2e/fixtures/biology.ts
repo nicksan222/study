@@ -261,5 +261,5 @@ export async function biologyLibrary(
 
   await rpc.runPromise(rpc.client['learning.finishQuiz']({ attemptId: attempt.id }));
 
-  return { project, inputs, quiz, concepts };
+  return { project, inputs, quiz, concepts, notes: created };
 }

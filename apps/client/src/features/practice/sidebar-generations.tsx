@@ -1,6 +1,13 @@
 import type { ProjectId, materialGenerationSnapshotSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { QuizIcon, FlashcardsIcon, StopIcon, WorkActivityIcon, RetryIcon } from '@study/icons';
+import {
+  CloseIcon,
+  QuizIcon,
+  FlashcardsIcon,
+  StopIcon,
+  WorkActivityIcon,
+  RetryIcon
+} from '@study/icons';
 import {
   Button,
   ContextMenu,
@@ -142,8 +149,8 @@ function GenerationCard({
             {t('AgentActivityDetails')}
           </ContextMenuItem>
           <ContextMenuItem disabled={stop.isPending} onClick={stopGeneration}>
-            <StopIcon aria-hidden="true" />
-            {t('PracticeGenerationStopAction')}
+            {failed ? <CloseIcon aria-hidden="true" /> : <StopIcon aria-hidden="true" />}
+            {t(failed ? 'PracticeGenerationDismiss' : 'PracticeGenerationStopAction')}
           </ContextMenuItem>
         </ContextMenuPopup>
       </ContextMenu>
@@ -185,16 +192,29 @@ function GenerationControls({ failed, busy, title, onRetry, onStop }: Generation
           <RetryIcon aria-hidden="true" />
         </IconButton>
       )}
-      <Button
-        aria-label={t('PracticeGenerationStop', { title })}
-        variant="ghost-muted"
-        size="micro"
-        disabled={busy}
-        onClick={onStop}
-      >
-        <StopIcon aria-hidden="true" />
-        {t('PracticeGenerationStopShort')}
-      </Button>
+      {/* A failed generation has nothing left to stop, so the same action dismisses it. */}
+      {failed ? (
+        <IconButton
+          label={t('PracticeGenerationDismissTitle', { title })}
+          variant="ghost-muted"
+          size="icon-tiny"
+          disabled={busy}
+          onClick={onStop}
+        >
+          <CloseIcon aria-hidden="true" />
+        </IconButton>
+      ) : (
+        <Button
+          aria-label={t('PracticeGenerationStop', { title })}
+          variant="ghost-muted"
+          size="micro"
+          disabled={busy}
+          onClick={onStop}
+        >
+          <StopIcon aria-hidden="true" />
+          {t('PracticeGenerationStopShort')}
+        </Button>
+      )}
     </>
   );
 }

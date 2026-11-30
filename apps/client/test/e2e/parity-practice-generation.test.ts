@@ -4,7 +4,7 @@ import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
-import { studyPage } from './fixtures/biology.ts';
+import { biologyLibrary, studyPage } from './fixtures/biology.ts';
 import { materialFormats } from './fixtures/material-formats.ts';
 
 const copy = catalogs.english;
@@ -36,6 +36,25 @@ function note(rpc: Rpc, project: ProjectId, title: string, text: string) {
       initialMessage: { text, notebookBody: true }
     }).pipe(Effect.tap((created) => rpc.client['notes.renameNote']({ id: created.id, title })))
   );
+}
+
+/**
+ * The Biology library of the practice boards, with "Membrane transport" requested from three
+ * of its notes; the earlier deck is the history the draft is checked against.
+ */
+async function membraneTransport(rpc: Rpc, study: test.browser.Context['study']) {
+  const library = await biologyLibrary(rpc, study.notes);
+  const [membrane, , krebs] = library.notes;
+  const inputs = [...library.inputs];
+
+  for (const note of [membrane!, krebs!])
+    inputs.push(
+      await rpc.runPromise(
+        rpc.client['notes.captureStudyEvidence']({ noteId: note.id, projectId: library.project.id })
+      )
+    );
+
+  return { ...library, inputs, history: study.history(library.concepts.version) };
 }
 
 test.browser.stable(
@@ -134,22 +153,22 @@ test.browser.stable(
 
 test.browser.stable(
   'Parity practice generating',
-  async ({ page, study, expect, expectScreenshot }) => {
-    const fixture = await study.seed();
-    const generation = study.generate(study.agents.flashcards, {
-      input,
-      output: cards,
-      hold: true
-    });
+  async ({ page, rpc, study, expect, expectScreenshot }) => {
+    const library = await membraneTransport(rpc, study);
+    const generation = study.generate(
+      study.agents.flashcards,
+      { input, output: cards, hold: true },
+      library.history
+    );
     const request = await study.request({
       title,
-      projectId: fixture.project.id,
+      projectId: library.project.id,
       kind: 'flashcards',
-      inputs: [fixture.input]
+      inputs: library.inputs
     });
 
     await generation.called;
-    await page.goto(`/practice/generations/${request.id}?project=${fixture.project.id}`);
+    await page.goto(`/practice/generations/${request.id}?project=${library.project.id}`);
     const main = page.getByRole('main');
     const steps = main.getByLabel(copy.AgentActivitySteps);
     const status = page.getByRole('status', { name: copy.AgentRunFlashcards });
@@ -204,20 +223,26 @@ test.browser.stable(
 test.browser.stable(
   'Parity practice generation failed',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
-    const fixture = await study.seed();
-
-    const failure = study.failGeneration(study.agents.flashcards, {
-      input,
-      error: new StudyError('invalid_input', 'The model stopped answering while writing the cards'),
-      hold: true
-    });
+    const library = await membraneTransport(rpc, study);
+    const failure = study.failGeneration(
+      study.agents.flashcards,
+      {
+        input,
+        error: new StudyError(
+          'invalid_input',
+          'The model stopped answering while writing the cards'
+        ),
+        hold: true
+      },
+      library.history
+    );
     // The draft runs for twelve seconds before the model stops answering, as on the board.
     const request = await rpc.ago(12, async () => {
       const started = await study.request({
         title,
-        projectId: fixture.project.id,
+        projectId: library.project.id,
         kind: 'flashcards',
-        inputs: [fixture.input]
+        inputs: library.inputs
       });
 
       await failure.called;
@@ -229,7 +254,7 @@ test.browser.stable(
     await expect
       .poll(async () => (await study.snapshot(request.id)).errorKind)
       .toBe('invalid_input');
-    await page.goto(`/practice/generations/${request.id}?project=${fixture.project.id}`);
+    await page.goto(`/practice/generations/${request.id}?project=${library.project.id}`);
     const failed = page
       .getByRole('main')
       .getByRole('heading', { name: copy.PracticeGenerationFailedFlashcards });

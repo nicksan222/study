@@ -160,10 +160,35 @@ function focusAfterGeneration(trigger: HTMLButtonElement | null) {
 }
 
 const appearances = {
-  inline: { size: 'default', variant: 'outline', action: 'PracticeGenerateFromPages', text: true },
-  card: { size: 'default', variant: 'ghost-muted', action: 'PracticeGenerate', text: true },
-  page: { size: 'default', variant: 'default', action: 'PracticeGenerate', text: true },
-  sidebar: { size: 'icon', variant: 'ghost-muted', action: 'PracticeGenerate', text: false }
+  inline: {
+    size: 'default',
+    variant: 'outline',
+    action: 'PracticeGenerateFromPages',
+    text: true,
+    mark: true
+  },
+  card: {
+    size: 'default',
+    variant: 'ghost-muted',
+    action: 'PracticeGenerate',
+    text: true,
+    mark: true
+  },
+  // The landing's primary call to action is a plain text button on the board.
+  page: {
+    size: 'default',
+    variant: 'default',
+    action: 'PracticeGenerate',
+    text: true,
+    mark: false
+  },
+  sidebar: {
+    size: 'icon',
+    variant: 'ghost-muted',
+    action: 'PracticeGenerate',
+    text: false,
+    mark: true
+  }
 } as const;
 
 type Launcher = keyof typeof appearances;
@@ -234,6 +259,7 @@ function GenerationDialog({
             provider="configured-or-chatgpt"
             size={appearance.size}
             variant={appearance.variant}
+            mark={appearance.mark}
             label={label}
             disabled={disabled || projectId === undefined}
             disabledReason={projectId === undefined ? t('PracticeChooseSubject') : undefined}

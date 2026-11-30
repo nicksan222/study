@@ -59,7 +59,12 @@ test.unit.stable.for(['english', 'italian'] as const)(
     expect(
       await main.findByRole('heading', { name: copy.PracticeGenerationFailedFlashcards })
     ).toBeVisible();
-    expect(main.getByText(copy.PracticeGenerationFailedKept)).toBeVisible();
+    expect(
+      main.getByText(
+        `${copy.PracticeGenerationFailureInvalidInput} ${copy.PracticeGenerationFailedKept}`
+      )
+    ).toBeVisible();
+    expect(main.queryByText('invalid_input')).not.toBeInTheDocument();
     expect(main.getByRole('button', { name: copy.PracticeGenerationRetryAction })).toBeEnabled();
     expect(main.getByRole('button', { name: copy.PracticeGenerationDismiss })).toBeEnabled();
   }

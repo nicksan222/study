@@ -18,11 +18,15 @@ export function AiIcon({ working = false }: { working?: boolean }) {
   );
 }
 
-/** One AI action with task-specific hover feedback, including while disabled. */
+/**
+ * One AI action with task-specific hover feedback, including while disabled. A page's primary
+ * call to action may drop the idle mark; the working mark always shows while it runs.
+ */
 export function AiButton({
   label,
   workingLabel = label,
   pending = false,
+  mark = true,
   children,
   disabled,
   disabledReason,
@@ -31,6 +35,7 @@ export function AiButton({
   label: string;
   workingLabel?: string;
   pending?: boolean;
+  mark?: boolean;
   disabledReason?: string;
 }) {
   const description = pending ? workingLabel : disabled && disabledReason ? disabledReason : label;
@@ -48,7 +53,7 @@ export function AiButton({
         aria-busy={pending}
         data-ai-working={pending}
       >
-        <AiIcon working={pending} />
+        {(mark || pending) && <AiIcon working={pending} />}
         {children}
       </Button>
       {pending && (

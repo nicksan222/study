@@ -615,6 +615,21 @@ export const italian = Object.freeze({
   PracticeGenerationDismiss: 'Rimuovi',
   PracticeGenerationFailedFlashcards: 'Queste flashcard non sono state create',
   PracticeGenerationFailedQuiz: 'Questo quiz non è stato creato',
+  PracticeGenerationFailureAuth: 'L’accesso a ChatGPT va rinnovato.',
+  PracticeGenerationFailureCancelled: 'La generazione è stata interrotta.',
+  PracticeGenerationFailureConfig: 'Un’impostazione del modello richiede attenzione.',
+  PracticeGenerationFailureInternal:
+    'Qualcosa è andato storto durante la scrittura degli esercizi.',
+  PracticeGenerationFailureInvalidInput:
+    'La risposta del modello non può essere trasformata in esercizi.',
+  PracticeGenerationFailureModelUnavailable: 'Il modello non è disponibile al momento.',
+  PracticeGenerationFailureNotEnough:
+    'Le tue fonti non contengono abbastanza materiale per questi esercizi.',
+  PracticeGenerationFailureNotFound: 'Una delle tue fonti non è più disponibile.',
+  PracticeGenerationFailureRateLimited: 'Il tuo piano ChatGPT ha raggiunto il limite per ora.',
+  PracticeGenerationFailureTransient: 'Il modello ha smesso di rispondere durante la scrittura.',
+  PracticeGenerationFailureUnsupported:
+    'Questi esercizi non si possono ancora creare da queste fonti.',
   PracticeGenerationFailedKept:
     'Fonti e impostazioni sono conservate, quindi un nuovo tentativo riparte dalla stessa configurazione.',
   PracticeGenerationKeptSources: '{sources} e le tue impostazioni sono conservate',
@@ -767,8 +782,8 @@ export const italian = Object.freeze({
     'Study non è riuscito a leggere “{title}” da questo dispositivo. Non è stato modificato nulla e puoi continuare a lavorare sulle altre note.',
   NoteOpenErrorUnnamed:
     'Study non è riuscito a leggere questa nota da questo dispositivo. Non è stato modificato nulla e puoi continuare a lavorare sulle altre note.',
-  NoteLastSaved: 'Ultimo salvataggio {age} fa',
-  NoteLastSavedNow: 'Ultimo salvataggio poco fa',
+  NoteLastSaved: 'L’ultima copia salvata è intatta · {age} fa',
+  NoteLastSavedNow: 'L’ultima copia salvata è intatta · poco fa',
   NoteReadFailed: 'Lettura non riuscita · notes/{id}',
   AllNotes: 'Tutte le note',
   ErrorStateTitle: 'Qualcosa non ha funzionato.',
@@ -2297,6 +2312,7 @@ export const italian = Object.freeze({
   PracticeDueCards: '{count} da ripassare',
   PracticeGenerationStopShort: 'Interrompi',
   PracticeGenerationLoadError: 'Impossibile caricare gli esercizi in generazione.',
+  PracticeGenerationDismissTitle: 'Rimuovi {title}',
   PracticeGenerationStop: 'Interrompi la generazione di {title}',
   PracticeGenerationStopAction: 'Interrompi generazione',
   PracticeGenerationStopping: 'Interruzione…',

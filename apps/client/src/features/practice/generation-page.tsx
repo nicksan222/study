@@ -1,4 +1,8 @@
-import type { materialGenerationSnapshotSchema, MaterialVersionId } from '@study/contracts';
+import type {
+  ErrorKind,
+  materialGenerationSnapshotSchema,
+  MaterialVersionId
+} from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { StopIcon } from '@study/icons';
 import { sourceCount } from '@study/localization';
@@ -21,6 +25,20 @@ import { generationKinds } from './sidebar-generations';
 import { useGenerationRetry } from './sidebar-generations.queries';
 
 type Generation = typeof materialGenerationSnapshotSchema.Type;
+
+const failures = {
+  auth: 'PracticeGenerationFailureAuth',
+  cancelled: 'PracticeGenerationFailureCancelled',
+  config: 'PracticeGenerationFailureConfig',
+  internal: 'PracticeGenerationFailureInternal',
+  invalid_input: 'PracticeGenerationFailureInvalidInput',
+  model_unavailable: 'PracticeGenerationFailureModelUnavailable',
+  not_enough: 'PracticeGenerationFailureNotEnough',
+  not_found: 'PracticeGenerationFailureNotFound',
+  rate_limited: 'PracticeGenerationFailureRateLimited',
+  transient: 'PracticeGenerationFailureTransient',
+  unsupported: 'PracticeGenerationFailureUnsupported'
+} as const satisfies Record<ErrorKind, string>;
 
 /** One practice generation: its steps while it works, and its recovery once it fails. */
 export function PracticeGenerationPage() {
@@ -101,11 +119,11 @@ function GenerationProgress({ generation }: { generation: Generation }) {
   const { t, locale } = useI18n();
   const stop = rpc.materials.cancelMaterialGeneration.useMutation();
   const retry = useGenerationRetry(generation.id);
-  const failed = generation.errorKind !== null && !retry.isPending;
+  const failure = retry.isPending ? null : generation.errorKind;
   const stopGeneration = () => void stop.mutate({ requestId: generation.id }).catch(() => {});
   const { kind } = generationKinds[generation.kind];
 
-  if (failed)
+  if (failure)
     return (
       <StateMessage
         placement="page"
@@ -116,7 +134,7 @@ function GenerationProgress({ generation }: { generation: Generation }) {
             ? 'PracticeGenerationFailedQuiz'
             : 'PracticeGenerationFailedFlashcards'
         )}
-        body={t('PracticeGenerationFailedKept')}
+        body={`${t(failures[failure])} ${t('PracticeGenerationFailedKept')}`}
         fact={t('PracticeGenerationKeptSources', {
           sources: sourceCount(locale, generation.inputs.length)
         })}
@@ -137,7 +155,6 @@ function GenerationProgress({ generation }: { generation: Generation }) {
             </Button>
           </>
         }
-        detail={generation.errorKind}
       />
     );
 
