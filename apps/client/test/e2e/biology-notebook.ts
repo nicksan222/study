@@ -95,5 +95,9 @@ export async function seedBiology(
     })
   );
 
-  return { noteId: opened.id, path: `/notes/${opened.id}?project=${project.id}` };
+  return {
+    projectId: project.id,
+    noteId: opened.id,
+    path: `/notes/${opened.id}?project=${project.id}`
+  };
 }

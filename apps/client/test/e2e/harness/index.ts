@@ -3,6 +3,7 @@ import { createBrowserTestApi } from '@study/testing/playwright';
 import { placeCaretAtEnd, selectEditorText } from './editor-selection.ts';
 import { transferFile } from './file-transfer.ts';
 import { routeLiveReads } from './live-reads.ts';
+import { failRowReads } from './read-faults.ts';
 import type { ExpectScreenshot } from './screenshots.ts';
 import { rejectWorkspacePreferenceWrites } from './settings-faults.ts';
 import { test as harness } from './testing.ts';
@@ -12,6 +13,8 @@ import type { Journey } from './testing.ts';
 const testE2e = harness.browser.stable.extend<{
   expectScreenshot: ExpectScreenshot;
   liveReads: Awaited<ReturnType<typeof routeLiveReads>>;
+  /** Makes the real server fail reads of one note or subject until the returned owner is disposed. */
+  failRowReads: (table: 'notes' | 'projects', id: bigint) => ReturnType<typeof failRowReads>;
   /** Makes the real server reject workspace preference saves until the returned owner is disposed. */
   rejectWorkspacePreferenceWrites: () => ReturnType<typeof rejectWorkspacePreferenceWrites>;
   loseCreationResponse: Journey['loseCreationResponse'];
@@ -22,6 +25,7 @@ const testE2e = harness.browser.stable.extend<{
 }>({
   expectScreenshot: async ({ journey }, provide) => provide(journey.expectScreenshot),
   liveReads: async ({ page }, provide) => provide(await routeLiveReads(page)),
+  failRowReads: async ({ app }, provide) => provide((table, id) => failRowReads(app, table, id)),
   rejectWorkspacePreferenceWrites: async ({ app }, provide) =>
     provide(() => rejectWorkspacePreferenceWrites(app)),
   loseCreationResponse: async ({ journey }, provide) => provide(journey.loseCreationResponse),

@@ -5,7 +5,11 @@ import { useMatches, useParams, useSearch } from '@tanstack/react-router';
 
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 
-/** Resolves route-owned subject membership without knowing any feature's entity types. */
+/**
+ * Resolves route-owned subject membership without knowing any feature's entity types.
+ * An item that cannot be read has no known owner, so the requested subject stays in scope
+ * and only the page reports the failure.
+ */
 export function useSidebarContext(metadata: PageMetadata) {
   const search = useSearch({ from: '__root__' });
   const params = useParams({ strict: false });
@@ -13,19 +17,16 @@ export function useSidebarContext(metadata: PageMetadata) {
   const resolve = metadata.sidebar?.owner;
   const identity = matched ? resolve?.(params) : undefined;
   const owner = useOwner(identity);
-  const ready = !resolve || (matched && owner.isSuccess);
-  const requestedProject = resolve
-    ? ownerProject(owner.data?.projectIds, search.project)
-    : (search.project ?? null);
+  const unknownOwner = !resolve || owner.isError;
+  const ready = unknownOwner || (matched && owner.isSuccess);
+  const requestedProject = unknownOwner
+    ? (search.project ?? null)
+    : ownerProject(owner.data?.projectIds, search.project);
 
   return {
     requestedProject,
     ready,
-    status: ownerStatus(matched, owner),
-    owned: resolve !== undefined,
-    reload: () => {
-      if (identity) owner.refetch();
-    }
+    owned: resolve !== undefined
   };
 }
 
@@ -33,12 +34,6 @@ function ownerProject(ids: readonly ProjectId[] | undefined, preferred?: string)
   if (!ids?.length) return null;
 
   return String(ids.find((id) => String(id) === preferred) ?? ids[0]);
-}
-
-function ownerStatus(matched: boolean, owner: { isPending: boolean; isError: boolean }) {
-  if (!matched || owner.isPending) return 'pending' as const;
-
-  return owner.isError ? ('error' as const) : ('success' as const);
 }
 
 function useOwner(identity: { kind: 'note' | 'page' | 'material'; id: bigint } | undefined) {

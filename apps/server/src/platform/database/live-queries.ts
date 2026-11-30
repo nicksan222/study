@@ -115,8 +115,9 @@ export function liveQueriesLayer(settings: LiveQuerySettings = { reconciliationM
         )
       );
 
+      // A first reader reads current state, so idle commits must not invalidate it again.
       const retainSubscriber = Effect.sync(() => {
-        subscribers++;
+        if (subscribers++ === 0) observed = store.revisions();
       });
       const releaseSubscriber = () =>
         Effect.sync(() => {

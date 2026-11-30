@@ -38,7 +38,7 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
   const subjectList = useSidebarSubjects(requestedId);
   const { subjects } = subjectList;
   const noteList = useSidebarNoteList(global, requestedProject, requestedId);
-  const subjectState = ready ? subjectList.state : loadingState(context.status);
+  const subjectState = ready ? subjectList.state : 'loading';
   const noteState = loadingState(listStatus(noteList.query));
   const [settingsProject, setSettingsProject] = useState<ProjectId>();
   const [query, setSearchQuery] = useState('');
@@ -145,10 +145,7 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
     selectSubject,
     createNote,
     createSubject,
-    reloadSubjects: () => {
-      context.reload();
-      subjectList.reload();
-    },
+    reloadSubjects: subjectList.reload,
     reloadNotes: () => {
       void noteList.query.refetch();
     }
@@ -218,7 +215,13 @@ function useSidebarSubjects(requested: Option.Option<ProjectId>) {
     selectedProject && !current.some((item) => item.id === selectedProject.id)
       ? [...current, selectedProject]
       : current;
-  const state = projectListState(projects, Option.isSome(requested) ? selected : undefined);
+  // The selected read only completes a subject beyond the listed page; once listed, the page
+  // that opened it reports its own read failure.
+  const listed = current.some((item) => Option.contains(requested, item.id));
+  const state = projectListState(
+    projects,
+    Option.isSome(requested) && !listed ? selected : undefined
+  );
   const next = projects.data?.next;
 
   return {

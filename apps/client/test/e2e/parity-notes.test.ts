@@ -329,13 +329,24 @@ test.browser.stable(
 
 test.browser.stable(
   'Parity notes error',
-  async ({ page, rpc, study, expect, expectScreenshot }) => {
-    const { noteId, path } = await seedBiology({ rpc, study });
+  async ({ page, rpc, study, failRowReads, expect, expectScreenshot }) => {
+    const { projectId, noteId } = await seedBiology(
+      { rpc, study },
+      'Glycolysis splits one glucose into two pyruvate in the cytoplasm.'
+    );
+    const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
+    const note = sidebar.getByRole('link', { name: /Cellular respiration/ });
 
-    // No note has this identity, so the real server fails the read beside the subject's notes.
-    await page.goto(path.replace(`/notes/${noteId}`, '/notes/9007199254740000'));
+    await page.goto(`/projects?project=${projectId}`);
+    await expect(note).toBeVisible();
+    // The subject's notes are already listed when the note's own row becomes unreadable.
+    using _unreadable = failRowReads('notes', noteId);
+
+    await note.click();
     const failed = page.getByRole('heading', { name: copy.NoteOpenErrorTitle });
+    const named = page.getByText(copy.NoteOpenErrorBody.replace('{title}', 'Cellular respiration'));
 
+    await expect(named).toBeVisible();
     await expectScreenshot('NotesError', {
       target: 'viewport',
       ready: () => expect(failed).toBeVisible()

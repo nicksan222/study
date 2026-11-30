@@ -291,28 +291,46 @@ test.browser.stable(
   }
 );
 
-test.browser.stable('Parity subject error', async ({ page, rpc, expect, expectScreenshot }) => {
-  await seedBiology({ rpc });
+test.browser.stable(
+  'Parity subject error',
+  async ({ page, rpc, failRowReads, expect, expectScreenshot }) => {
+    // The server's health probe reads the first subject row, so an earlier subject keeps it
+    // readable while Biology's own row fails.
+    await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Chemistry' }));
+    const project = await seedBiology({ rpc });
+    const picker = page.getByRole('combobox', { name: copy.ChooseProject });
+    const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
 
-  // No subject has this identity, so the real server fails the read.
-  await page.goto('/projects?project=9007199254740000');
-  const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });
+    await page.goto('/projects');
+    await picker.click();
+    const biology = page.getByRole('option', { name: /Biology/ });
 
-  await expectScreenshot('SubjectError', {
-    target: 'viewport',
-    ready: () => expect(failed).toBeVisible()
-  });
-  await expectScreenshot('SubjectError', {
-    target: 'viewport',
-    theme: 'light',
-    ready: () => expect(failed).toBeVisible()
-  });
-  await expectScreenshot('SubjectErrorTablet', {
-    target: 'viewport',
-    ready: () => expect(failed).toBeVisible()
-  });
-  await expectScreenshot('SubjectErrorPhone', {
-    target: 'viewport',
-    ready: () => expect(failed).toBeVisible()
-  });
-});
+    await expect(biology).toBeVisible();
+    // Study has already listed the subject when its own row becomes unreadable.
+    using _unreadable = failRowReads('projects', project.id);
+
+    await biology.click();
+    const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });
+    const named = page.getByText(copy.SubjectOpenErrorBody.replace('{name}', 'Biology'));
+
+    await expect(named).toBeVisible();
+    await expect(sidebar.getByRole('link', { name: /Cellular respiration/ })).toBeVisible();
+    await expectScreenshot('SubjectError', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('SubjectError', {
+      target: 'viewport',
+      theme: 'light',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('SubjectErrorTablet', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+    await expectScreenshot('SubjectErrorPhone', {
+      target: 'viewport',
+      ready: () => expect(failed).toBeVisible()
+    });
+  }
+);
