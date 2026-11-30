@@ -2,7 +2,7 @@
 
 import { test } from '@study/testing';
 
-import { assistantChatTitle, isNewChatTitle, plainPreview } from './assistant-text.ts';
+import { assistantChatTitle, plainPreview } from './assistant-text.ts';
 
 test.unit.stable('chat previews show the visible text of a Markdown reply', ({ expect }) => {
   const cases: [markdown: string, preview: string][] = [
@@ -38,6 +38,4 @@ test.unit.stable('chat previews end on a whole word within the list measure', ({
 test.unit.stable('new chats carry the default title of the app language', ({ expect }) => {
   expect(assistantChatTitle('english')).toBe('New chat');
   expect(assistantChatTitle('italian')).toBe('Nuova chat');
-  expect(isNewChatTitle('Nuova chat')).toBe(true);
-  expect(isNewChatTitle('Compare mitosis and meiosis')).toBe(false);
 });

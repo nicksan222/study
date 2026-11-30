@@ -1,14 +1,10 @@
 /** @file Owns the plain-text presentation of Assistant chats: default titles and list previews. */
 
 import type { Locale } from '@study/localization';
-import { catalogs, text } from '@study/localization';
+import { text } from '@study/localization';
 
-/** The name a chat carries until its first question renames it. */
+/** The name a chat carries until its first question names it. */
 export const assistantChatTitle = (language: Locale) => text(language, 'AssistantNewChat');
-
-/** Whether a chat still carries the default name of any app language. */
-export const isNewChatTitle = (title: string) =>
-  (Object.keys(catalogs) as Locale[]).some((language) => assistantChatTitle(language) === title);
 
 const previewLength = 160;
 

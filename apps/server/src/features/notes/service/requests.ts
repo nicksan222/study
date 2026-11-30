@@ -24,7 +24,6 @@ import { ReplyRequestStore } from '#server/features/notes/store/reply-requests';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
 import { NoteSelectionStore } from '#server/features/notes/store/selection';
 
-import { isNewChatTitle } from './assistant-text.ts';
 import { makeAssistantNotes } from './assistant.ts';
 import { assertCapturedTarget, captureContext } from './context.ts';
 import { emitReplyRequest } from './generation-events.ts';
@@ -164,7 +163,7 @@ export function* noteRequestOperations() {
         expectedSelectionRevision: 0n
       });
 
-      if (isNewChatTitle(note.title))
+      if (note.titleSource !== 'user')
         yield* transaction((tx) =>
           tx.store(NoteStore).renameNote({
             id: note.id,

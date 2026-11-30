@@ -177,9 +177,10 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
             throw new StudyError('not_found', 'Collection not found');
 
           // This lookup and insertion share the caller's immediate transaction.
-          // A provisional title alone does not make a note with work reusable.
+          // A provisional title alone does not make a note with work reusable, and an
+          // Assistant chat is never reused because each start or notebook owns its own chat.
           const draft =
-            input.titleSource === 'provisional'
+            input.titleSource === 'provisional' && mode === NoteMode.Notebook
               ? db.orm
                   .select()
                   .from(notes)

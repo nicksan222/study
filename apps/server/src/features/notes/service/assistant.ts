@@ -70,7 +70,9 @@ export const makeAssistantNotes = Effect.gen(function* () {
 
       return Option.isSome(existing)
         ? tx.store(NoteStore).note(existing.value)
-        : tx.store(NoteStore).createNote({ title, titleSource: 'user', mode: NoteMode.Assistant });
+        : tx
+            .store(NoteStore)
+            .createNote({ title, titleSource: 'provisional', mode: NoteMode.Assistant });
     });
   });
 
@@ -90,7 +92,7 @@ export const makeAssistantNotes = Effect.gen(function* () {
 
         const chat = tx.store(NoteStore).createNote({
           title,
-          titleSource: 'user',
+          titleSource: 'provisional',
           mode: NoteMode.Assistant
         });
 
@@ -114,7 +116,7 @@ export const makeAssistantNotes = Effect.gen(function* () {
 
         const note = tx.store(NoteStore).createNote({
           title,
-          titleSource: 'user',
+          titleSource: 'provisional',
           mode: NoteMode.Assistant
         });
 
