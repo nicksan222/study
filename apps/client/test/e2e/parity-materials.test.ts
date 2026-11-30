@@ -10,7 +10,7 @@ import {
   lecturePdf,
   lectureTranscription
 } from './fixtures/lecture-pdf.ts';
-import { materialFormats } from './fixtures/material-formats.ts';
+import { englishOffice, materialFormats } from './fixtures/material-formats.ts';
 
 const copy = catalogs.english;
 
@@ -94,8 +94,13 @@ const mitosisReading = JSON.stringify({
 
 type Rpc = test.browser.Context['rpc'];
 
-function fixture(format: keyof typeof materialFormats) {
-  return Bun.file(materialFormats[format].path).bytes();
+async function fixture(format: keyof typeof materialFormats) {
+  const path =
+    format in englishOffice
+      ? englishOffice[format as keyof typeof englishOffice]
+      : materialFormats[format].path;
+
+  return Bun.file(path).bytes();
 }
 
 async function addMaterial(rpc: Rpc, projectId: ProjectId, name: string, bytes: Uint8Array) {
@@ -583,7 +588,7 @@ const formatScreens = [
     'FormatArchive',
     'Lab data.zip',
     () => fixture('zip'),
-    (reader: Reader) => reader.getByRole('region', { name: copy.MaterialFileInformation })
+    (reader: Reader) => reader.getByRole('region', { name: copy.MaterialNoPreviewArchiveTitle })
   ]
 ] as const;
 
