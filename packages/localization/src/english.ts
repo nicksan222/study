@@ -169,6 +169,7 @@ export const english = Object.freeze({
 
   AssistantNewChat: 'New chat',
   AssistantOlderChats: 'Older chats',
+  AssistantNoChats: 'No chats yet.',
   AssistantContextUsage:
     'Estimated context: {used} / {max} tokens. Auto compact is on; earlier messages are summarized when needed.',
   AssistantCompacting: 'Compacting earlier context…',

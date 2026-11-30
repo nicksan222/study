@@ -175,6 +175,7 @@ export const italian = Object.freeze({
 
   AssistantNewChat: 'Nuova chat',
   AssistantOlderChats: 'Chat precedenti',
+  AssistantNoChats: 'Non ci sono ancora chat.',
   AssistantContextUsage:
     'Contesto stimato: {used} / {max} token. La compattazione automatica è attiva; i messaggi precedenti vengono riassunti quando necessario.',
   AssistantCompacting: 'Compattazione del contesto precedente…',
