@@ -83,7 +83,17 @@ export function PracticeWorkspace({
               ref={contextPanel}
               aria-label={t('PracticeActions')}
               onClick={(event) => {
-                if ((event.target as Element).closest('button, a')) setOpen(false);
+                // An action dismisses the sheet so its result shows, except one that opens its own
+                // dialog: that dialog is rendered inside the sheet, and clicks in it bubble here
+                // through its portal.
+                const action = (event.target as Element).closest('button, a');
+
+                if (
+                  action &&
+                  event.currentTarget.contains(action) &&
+                  !action.hasAttribute('aria-haspopup')
+                )
+                  setOpen(false);
               }}
             >
               {actions}
