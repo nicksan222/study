@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef } from 'react';
 
 import { ActionGroup } from './action-group';
 import { Button } from './button';
+import { Loading } from './loading';
 import { semanticPart as part } from './semantic-part';
 import { Textarea } from './textarea';
 
@@ -9,7 +10,55 @@ function BlockText(props: Omit<ComponentPropsWithRef<typeof Textarea>, 'classNam
   return <Textarea {...props} className="note-block-text" />;
 }
 
+const skeletonBullets = [0, 1, 2];
+
+const skeletonRows = [0, 1, 2];
+
+/** Placeholder title, prose, list and table shown while a note is read, with what is opening. */
+function Skeleton({ label }: { label: string }) {
+  return (
+    <div className="note-skeleton" aria-busy="true">
+      <div aria-hidden="true" className="note-skeleton-heading">
+        <span />
+        <span>
+          <span />
+          <span />
+        </span>
+      </div>
+      <div aria-hidden="true" className="note-skeleton-lines">
+        <span />
+        <span />
+        <span />
+      </div>
+      <span aria-hidden="true" className="note-skeleton-subheading" />
+      <ul aria-hidden="true" className="note-skeleton-bullets">
+        {skeletonBullets.map((bullet) => (
+          <li key={bullet}>
+            <span />
+            <span />
+          </li>
+        ))}
+      </ul>
+      <div aria-hidden="true" className="note-skeleton-table">
+        {skeletonRows.map((row) => (
+          <div key={row}>
+            <span />
+            <span />
+            <span />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden="true" className="note-skeleton-lines note-skeleton-closing">
+        <span />
+        <span />
+      </div>
+      <Loading label={label} className="note-skeleton-status" />
+    </div>
+  );
+}
+
 export const Notebook = {
+  Skeleton,
   SectionTitle: part('h3', 'note-section-title'),
   FieldHeading: part('div', 'note-field-heading'),
   AttemptRecovery: part('section', 'note-attempt-recovery'),
