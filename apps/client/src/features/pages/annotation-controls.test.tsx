@@ -55,6 +55,7 @@ test.unit.beforeEach(async ({ mock, vi }) => {
   captureCancelled = vi.fn();
   mock('#client/lib/host.ts', () => ({
     microphoneAvailable: () => true,
+    serverOnThisDevice: () => true,
     captureMicrophone: async () => ({ stop: async () => [0.4], cancel: captureCancelled })
   }));
   mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
