@@ -157,7 +157,21 @@ test.browser.stable(
     const { dialog, toggle, choose } = await openSettings(page);
     const search = dialog.getByRole('searchbox', { name: copy.SearchSettings, exact: true });
     let vaultStaged = false;
+    // The study notes board shows saved instructions; the custom instructions board shows none.
+    const studyNotes = async (pages: string) => {
+      const rules = await rpc.runPromise(rpc.client['settings.agentRules']({}));
+
+      await rpc.runPromise(rpc.client['settings.saveAgentRules']({ ...rules, pages }));
+      await expect(
+        dialog.getByRole('textbox', { name: copy.AgentRulesPages, exact: true })
+      ).toHaveValue(pages);
+    };
     const prepare: Partial<Record<string, () => Promise<void>>> = {
+      SettingsInstructions: () => studyNotes(''),
+      SettingsStudyNotes: () =>
+        studyNotes(
+          'Prefer concise examples for study notes and revisions.\nKeep the terms from my lecture slides.'
+        ),
       SettingsVoice: () =>
         expect(dialog.getByRole('button', { name: copy.VoiceRemove, exact: true })).toBeVisible(),
       SettingsData: () =>
