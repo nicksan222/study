@@ -58,9 +58,10 @@ export function VoiceModelControls({ layout }: { layout: 'settings' | 'recovery'
           title={model?.name ?? t('VoiceModelTitle')}
           description={sizeLabel ? [stateLabel, sizeLabel].join(' ') : stateLabel}
           status={controls.status.data}
-        />
+        >
+          <ModelAction controls={controls} />
+        </ModelSettingsRow>
         {feedback}
-        <ModelActions controls={controls} allowRemoval />
       </>
     );
   }
@@ -70,7 +71,7 @@ export function VoiceModelControls({ layout }: { layout: 'settings' | 'recovery'
       <ModelFacts controls={controls} />
       {feedback}
       <DownloadProgress status={controls.status.data} />
-      <ModelActions controls={controls} allowRemoval={false} />
+      <ModelActions controls={controls} />
     </>
   );
 }
@@ -117,19 +118,23 @@ function ModelFacts({ controls }: { controls: ModelControls }) {
   return <Settings.Facts items={items} />;
 }
 
+/** The model row keeps its status and its install or removal action together. */
 function ModelSettingsRow({
   title,
   description,
-  status
+  status,
+  children
 }: {
   title: string;
   description: string | undefined;
   status: VoiceStatus;
+  children: ReactNode;
 }) {
   return (
     <Settings.Group>
       <Settings.Row title={title} description={description}>
         {status?.state === 'downloading' && <DownloadProgress status={status} />}
+        {children}
       </Settings.Row>
     </Settings.Group>
   );
@@ -251,14 +256,9 @@ function DownloadProgress({ status }: { status: VoiceStatus }) {
   );
 }
 
-function ModelActions({
-  controls,
-  allowRemoval
-}: {
-  controls: ModelControls;
-  allowRemoval: boolean;
-}) {
-  if (!controls.state || (!allowRemoval && controls.state === 'ready')) return null;
+/** Recovery offers setup only; removing a ready model belongs to settings. */
+function ModelActions({ controls }: { controls: ModelControls }) {
+  if (!controls.state || controls.state === 'ready') return null;
 
   return (
     <Settings.Actions>

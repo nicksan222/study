@@ -18,47 +18,43 @@ export function VoiceSettings() {
   const disabled = busy || preferences.stale || !preferences.data;
 
   return (
-    <>
-      <Settings.Section title={t('VoiceTitle')} busy={busy}>
-        <Settings.Intro>{t('VoicePrivacy')}</Settings.Intro>
-        <Settings.Group>
-          <VoiceLanguageRow />
-          <ChunkDuration
-            current={preferences.data?.chunkSeconds ?? 30}
-            disabled={disabled}
-            onChange={(chunkSeconds) => save.update({ chunkSeconds })}
-          />
-          <Settings.ToggleRow
-            title={t('VoiceDenoise')}
-            description={t('VoiceDenoiseHelp')}
-            checked={preferences.data?.denoise ?? false}
-            disabled={disabled}
-            onCheckedChange={(denoise) => save.update({ denoise })}
-          />
-          {preferences.isPending && <Loading label={t('LoadingSettings')} />}
-          {preferences.data && (
-            <Settings.ToggleRow
-              title={t('VoiceFilterSilence')}
-              description={t('VoiceFilterSilenceHelp')}
-              checked={preferences.data.filterSilence}
-              disabled={disabled}
-              onCheckedChange={(filterSilence) => save.update({ filterSilence })}
-            />
-          )}
-        </Settings.Group>
-        <VoiceSettingsError
-          loadFailed={preferences.isError}
-          saveFailed={save.error}
-          onRetry={() => {
-            save.retry();
-            preferences.refetch();
-          }}
+    <Settings.Section title={t('VoiceTitle')} busy={busy}>
+      <Settings.Intro>{t('VoicePrivacy')}</Settings.Intro>
+      <Settings.Group>
+        <VoiceLanguageRow />
+        <ChunkDuration
+          current={preferences.data?.chunkSeconds ?? 30}
+          disabled={disabled}
+          onChange={(chunkSeconds) => save.update({ chunkSeconds })}
         />
-      </Settings.Section>
-      <Settings.Section>
-        <VoiceModelControls layout="settings" />
-      </Settings.Section>
-    </>
+        <Settings.ToggleRow
+          title={t('VoiceDenoise')}
+          description={t('VoiceDenoiseHelp')}
+          checked={preferences.data?.denoise ?? false}
+          disabled={disabled}
+          onCheckedChange={(denoise) => save.update({ denoise })}
+        />
+        {preferences.isPending && <Loading label={t('LoadingSettings')} />}
+        {preferences.data && (
+          <Settings.ToggleRow
+            title={t('VoiceFilterSilence')}
+            description={t('VoiceFilterSilenceHelp')}
+            checked={preferences.data.filterSilence}
+            disabled={disabled}
+            onCheckedChange={(filterSilence) => save.update({ filterSilence })}
+          />
+        )}
+      </Settings.Group>
+      <VoiceSettingsError
+        loadFailed={preferences.isError}
+        saveFailed={save.error}
+        onRetry={() => {
+          save.retry();
+          preferences.refetch();
+        }}
+      />
+      <VoiceModelControls layout="settings" />
+    </Settings.Section>
   );
 }
 
