@@ -1,18 +1,27 @@
 import { RpcSerialization } from 'effect/rpc';
 import type { Page } from 'playwright';
 
-type Frame = { _tag?: string; tag?: string; payload?: unknown };
+type Frame = { _tag?: string; tag?: string };
 
-type Rule = (frame: Frame, forward: () => void) => Frame | undefined;
+type Rule = (forward: () => void) => void;
 
-/** Withholds or redirects named live queries between the page and the real server; other frames pass unchanged. */
+/**
+ * Withholds named live queries between the page and the real server; other frames pass unchanged.
+ *
+ * The real server answers reads faster than a capture can settle, so delaying its request frames
+ * is the only deterministic way to observe a loading state. A withheld request is forwarded as
+ * sent once released, and responses are never touched, so payloads always come from real data.
+ */
 export async function routeLiveReads(page: Page) {
   const rules = new Map<string, Rule>();
   const route = (frame: Frame, send: (frames: Frame[]) => void) => {
     const rule = frame._tag === 'Request' && frame.tag ? rules.get(frame.tag) : undefined;
-    const next = rule ? rule(frame, () => send([frame])) : frame;
 
-    return next ? [next] : [];
+    if (!rule) return [frame];
+
+    rule(() => send([frame]));
+
+    return [];
   };
 
   await page.routeWebSocket(/\/rpc\/live$/, (socket) => {
@@ -40,11 +49,9 @@ export async function routeLiveReads(page: Page) {
       const requested = Promise.withResolvers<void>();
       const held: (() => void)[] = [];
 
-      rules.set(live, (_frame, forward) => {
+      rules.set(live, (forward) => {
         held.push(forward);
         requested.resolve();
-
-        return undefined;
       });
 
       return {
@@ -55,10 +62,6 @@ export async function routeLiveReads(page: Page) {
           for (const forward of held.splice(0)) forward();
         }
       };
-    },
-    /** The server answers the query for a different payload, such as a missing identity. */
-    redirect(tag: string, payload: unknown) {
-      rules.set(`${tag}.live`, (frame) => ({ ...frame, payload }));
     }
   };
 }

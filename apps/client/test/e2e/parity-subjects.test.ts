@@ -291,31 +291,28 @@ test.browser.stable(
   }
 );
 
-test.browser.stable(
-  'Parity subject error',
-  async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
-    const project = await seedBiology({ rpc });
+test.browser.stable('Parity subject error', async ({ page, rpc, expect, expectScreenshot }) => {
+  await seedBiology({ rpc });
 
-    liveReads.redirect('projects.project', { id: '9007199254740000' });
-    await page.goto(`/projects?project=${project.id}`);
-    const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });
+  // No subject has this identity, so the real server fails the read.
+  await page.goto('/projects?project=9007199254740000');
+  const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });
 
-    await expectScreenshot('SubjectError', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('SubjectError', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('SubjectErrorTablet', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('SubjectErrorPhone', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('SubjectError', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('SubjectError', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('SubjectErrorTablet', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('SubjectErrorPhone', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+});
