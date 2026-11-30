@@ -1522,11 +1522,15 @@ export const italian = Object.freeze({
   UploadedMaterialsDetails: 'Dettagli',
   UploadedMaterialsSize: 'Dimensione',
   MaterialMediaDuration: 'Durata',
-  MaterialFileInformation: 'Informazioni sul file',
   MaterialSidePanel: 'Dettagli e azioni del materiale',
-  MaterialPageCount: 'Pagine',
   UploadedMaterialsFormat: 'Formato',
   UploadedMaterialsAdded: 'Aggiunto',
+  MaterialNoPreviewArchiveTitle: 'Nessuna anteprima per gli archivi',
+  MaterialNoPreviewArchiveBody:
+    'Study conserva il file originale ma non può leggerne il contenuto. Estrailo e aggiungi i file da cui vuoi studiare.',
+  MaterialNoPreviewFileTitle: 'Nessuna anteprima per questo file',
+  MaterialNoPreviewFileBody:
+    'Study conserva il file originale ma non può leggerlo. Scarica l’originale per aprirlo con un’altra app.',
   UploadedMaterialsPreviewUnavailable: 'Anteprima originale non disponibile',
   UploadedMaterialsAdd: 'Carica materiale',
   UploadedMaterialsBack: 'Torna ai materiali',

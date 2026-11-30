@@ -7,6 +7,7 @@ import {
   ErrorState,
   Loading,
   SourceReader,
+  StateMessage,
   useAttachmentPreviewUrl
 } from '@study/ui';
 import { Schema } from 'effect';
@@ -15,10 +16,8 @@ import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
-import { useWideMaterialLayout } from '#client/lib/viewport.ts';
 
 import { ContentReadError } from '../document-presentation';
-import { AttachmentDetails } from './attachment-details';
 import { DataAttachmentPreview } from './data-attachment-preview';
 import type { ExtractionJob } from './extraction-job';
 import { ExtractionFailureNotice } from './material-info';
@@ -52,7 +51,7 @@ export function SourceAttachmentView({
   inMaterials,
   ...props
 }: AttachmentProps & { pinned: boolean; inMaterials: boolean }) {
-  const { source, children, extraction, job } = props;
+  const { source, children, extraction } = props;
 
   if (pinned) return children;
 
@@ -61,20 +60,24 @@ export function SourceAttachmentView({
 
   const preview = previewKind(source);
 
-  if (isFileOnlyMaterial(source, extraction)) return <FileOnlyMaterial source={source} job={job} />;
+  if (isFileOnlyMaterial(source, extraction)) return <FileOnlyMaterial source={source} />;
 
   return <MaterialView {...props} preview={preview} />;
 }
 
-/** Without a side card, a file Study cannot open offers its download beside its facts. */
-function FileOnlyMaterial({ source, job }: { source: Source; job?: ExtractionJob }) {
-  const wide = useWideMaterialLayout();
+/** A file Study cannot open says so and offers its original; its facts stay in the side card. */
+function FileOnlyMaterial({ source }: { source: Source }) {
+  const { t } = useI18n();
+  const archive = source.kind === 'archive';
 
   return (
-    <>
-      <AttachmentDetails source={source} job={job} />
-      {!wide && <OriginalDownload sourceId={source.id} variant="row" />}
-    </>
+    <StateMessage
+      tone="empty"
+      art="file"
+      title={t(archive ? 'MaterialNoPreviewArchiveTitle' : 'MaterialNoPreviewFileTitle')}
+      body={t(archive ? 'MaterialNoPreviewArchiveBody' : 'MaterialNoPreviewFileBody')}
+      actions={<OriginalDownload sourceId={source.id} variant="button" />}
+    />
   );
 }
 
