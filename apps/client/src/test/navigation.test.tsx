@@ -22,12 +22,14 @@ test.unit.stable.for(pages)(
     const title = catalogs.english[page];
 
     if (page === 'Practice' || page === 'Flashcards') {
-      expect(await screen.findByRole('main')).toHaveTextContent(
-        page === 'Practice' ? catalogs.english.PagesOverviewTitle : /^$/
+      const main = await screen.findByRole('main');
+
+      expect(main).toHaveTextContent(
+        page === 'Practice' ? catalogs.english.PracticeLandingTitle : /^$/
       );
       expect(
-        screen.getByRole('button', { name: catalogs.english.PracticeGenerate })
-      ).toBeInTheDocument();
+        screen.getAllByRole('button', { name: catalogs.english.PracticeGenerate }).length
+      ).toBeGreaterThan(0);
     } else {
       expect(await screen.findByRole('heading', { name: title, level: 1 })).toBeInTheDocument();
 

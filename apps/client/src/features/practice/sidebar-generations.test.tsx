@@ -8,7 +8,14 @@ import type { executionSchema } from '@study/contracts';
 import type { StudyClient } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider
+} from '@tanstack/react-router';
 import { Effect, Schema } from 'effect';
+import type { ReactNode } from 'react';
 
 import { PracticeSidebarGenerations } from './sidebar-generations';
 
@@ -64,11 +71,20 @@ function mount(
   };
 
   const fixture = rpcHandlersTransport(rpc);
+  // Cards link to their generation page, so they render inside a router.
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ['/practice'] })
+  });
 
   const mounted = render(
     <PracticeSidebarGenerations project={project} subjects={[]} query="" enabled />,
     {
-      wrapper: fixture.wrapper
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <fixture.wrapper>
+          <RouterContextProvider router={router}>{children}</RouterContextProvider>
+        </fixture.wrapper>
+      )
     }
   );
 
@@ -91,7 +107,10 @@ test.unit.stable(
     const user = userEvent.setup();
     const { stop, list } = mount({ vi, rpcHandlersTransport, render });
 
-    expect(await screen.findByText(generation.title)).toBeVisible();
+    expect(await screen.findByRole('link', { name: generation.title })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/practice/generations/quiz-request')
+    );
     expect(list).toHaveBeenCalledWith({ projectId: project });
     await user.click(screen.getByRole('button', { name: 'Stop generating Cell division quiz' }));
     await waitFor(() => expect(stop).toHaveBeenCalledWith({ requestId: generation.id }));

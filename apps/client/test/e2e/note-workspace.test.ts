@@ -351,7 +351,10 @@ async function openHistory(
 }
 
 async function openStudyNotes(page: test.browser.Context['page']) {
-  await page.getByRole('button', { name: copy.PracticeGenerate, exact: true }).click();
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: copy.PracticeGenerate, exact: true })
+    .click();
   const dialog = page.getByRole('dialog', { name: copy.PracticeGenerate });
 
   await dialog.getByRole('radio', { name: copy.PracticeStudyNotes, exact: true }).click();

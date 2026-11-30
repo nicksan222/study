@@ -79,6 +79,11 @@ export function NotePracticeGenerationAction({ projectId }: { projectId: Project
   return <GenerationDialog projectId={projectId} launcher="card" />;
 }
 
+/** Starts practice generation from the Practice landing. */
+export function PracticeLandingGenerationAction({ projectId }: { projectId?: ProjectId }) {
+  return <GenerationDialog key={String(projectId)} projectId={projectId} launcher="page" />;
+}
+
 export function PracticeGenerationAction({
   projectId,
   disabled
@@ -157,6 +162,7 @@ function focusAfterGeneration(trigger: HTMLButtonElement | null) {
 const appearances = {
   inline: { size: 'default', variant: 'outline', action: 'PracticeGenerateFromPages', text: true },
   card: { size: 'default', variant: 'ghost-muted', action: 'PracticeGenerate', text: true },
+  page: { size: 'default', variant: 'default', action: 'PracticeGenerate', text: true },
   sidebar: { size: 'icon', variant: 'ghost-muted', action: 'PracticeGenerate', text: false }
 } as const;
 
@@ -257,7 +263,10 @@ function GenerationDialog({
             notesAccepted={() => {
               if (projectId === undefined || !dialog.closeAccepted()) return;
 
-              void navigate({ to: '/practice', search: { project: String(projectId) } });
+              void navigate({
+                to: '/practice/study-notes',
+                search: { project: String(projectId) }
+              });
             }}
             examOpened={openExam}
             trackRequest={dialog.trackRequest}

@@ -596,6 +596,18 @@ export const english = Object.freeze({
   PracticeGenerationKindQuiz: 'quiz',
   PracticeGenerationRetryAction: 'Retry generation',
   PracticeGenerationDismiss: 'Dismiss',
+  PracticeGenerationFailedFlashcards: 'These flashcards weren’t created',
+  PracticeGenerationFailedQuiz: 'This quiz wasn’t created',
+  PracticeGenerationFailedKept:
+    'Your sources and settings are kept, so a retry starts from the same setup.',
+  PracticeGenerationKeptSources: '{sources} and your settings are kept',
+  PracticeGenerationOpening: 'Opening the generation…',
+  PracticeGenerationUnavailable: 'This generation is no longer available',
+  PracticeGenerationUnavailableBody:
+    'It may have been dismissed. Your other practice is unchanged.',
+  PracticeLandingTitle: 'Turn your notes into practice',
+  PracticeLandingBody:
+    'Create quizzes, flashcards, exercises or study notes from your notes, materials and pages.',
   PracticeGenerationRetrying: 'Retrying…',
   PracticeGenerationRetryError: 'Could not confirm the retry',
   PracticeGenerationRetryErrorDescription:

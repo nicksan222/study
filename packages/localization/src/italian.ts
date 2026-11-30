@@ -613,6 +613,18 @@ export const italian = Object.freeze({
   PracticeGenerationKindQuiz: 'quiz',
   PracticeGenerationRetryAction: 'Riprova la generazione',
   PracticeGenerationDismiss: 'Rimuovi',
+  PracticeGenerationFailedFlashcards: 'Queste flashcard non sono state create',
+  PracticeGenerationFailedQuiz: 'Questo quiz non è stato creato',
+  PracticeGenerationFailedKept:
+    'Fonti e impostazioni sono conservate, quindi un nuovo tentativo riparte dalla stessa configurazione.',
+  PracticeGenerationKeptSources: '{sources} e le tue impostazioni sono conservate',
+  PracticeGenerationOpening: 'Apertura della generazione…',
+  PracticeGenerationUnavailable: 'Questa generazione non è più disponibile',
+  PracticeGenerationUnavailableBody:
+    'Potrebbe essere stata rimossa. Gli altri esercizi non sono cambiati.',
+  PracticeLandingTitle: 'Trasforma i tuoi appunti in esercizi',
+  PracticeLandingBody:
+    'Crea quiz, flashcard, esercizi o appunti di studio da appunti, materiali e pagine.',
   PracticeGenerationRetrying: 'Nuovo tentativo…',
   PracticeGenerationRetryError: 'Impossibile confermare il nuovo tentativo',
   PracticeGenerationRetryErrorDescription:
