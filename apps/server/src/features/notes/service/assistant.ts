@@ -43,13 +43,10 @@ import { Settings } from '#server/features/settings/index';
 
 import { assistantChatTitle, plainPreview } from './assistant-text.ts';
 
-/** A new chat is named in the app language until the first question renames it. */
-const newChatTitle = Settings.use((settings) => settings.language()).pipe(
-  Effect.provide(Settings.layer),
-  Effect.map(assistantChatTitle)
-);
-
 export const makeAssistantNotes = Effect.gen(function* () {
+  const settings = yield* Settings.pipe(Effect.provide(Settings.layer));
+  /** A new chat is named in the app language until its first question names it. */
+  const newChatTitle = settings.language().pipe(Effect.map(assistantChatTitle));
   const scopes = yield* useStore(AssistantScopeStore);
   const states = yield* useStore(AssistantStateStore);
   const compaction = yield* useStore(AssistantCompactionStore);
