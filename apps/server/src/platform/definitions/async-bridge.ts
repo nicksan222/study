@@ -349,10 +349,11 @@ export function fromAsync<T>(callback: () => Promise<T>): Effect.Effect<T, Study
   return runAsync(() => callback());
 }
 
-function promisify(value: unknown, invocation: Invocation): unknown {
-  if (value === null || typeof value !== 'object') return value;
+/** `value` with each effect-returning member awaited through `run`. */
+export function promisified<S>(value: S, run: Run): Promisified<S> {
+  if (value === null || typeof value !== 'object') return value as Promisified<S>;
 
-  if (bind in value) return (value as Bindable<unknown>)[bind]((effect) => invocation.run(effect));
+  if (bind in value) return (value as Bindable<Promisified<S>>)[bind](run);
 
   return new Proxy(value, {
     get(target, key) {
@@ -363,10 +364,10 @@ function promisify(value: unknown, invocation: Invocation): unknown {
       return (...args: unknown[]) => {
         const result = (member as (...input: unknown[]) => unknown).apply(target, args);
 
-        return Effect.isEffect(result) ? invocation.run(result) : result;
+        return Effect.isEffect(result) ? run(result) : result;
       };
     }
-  });
+  }) as Promisified<S>;
 }
 
 /** Reject dependency names that would shadow the async context. */
@@ -399,7 +400,7 @@ export function asyncContext<D extends Uses>(
   const bound = Object.fromEntries(
     Object.entries(dependencies).map(([name, dependency]) => [
       name,
-      promisify(dependency, invocation)
+      promisified(dependency, (effect) => invocation.run(effect))
     ])
   );
 

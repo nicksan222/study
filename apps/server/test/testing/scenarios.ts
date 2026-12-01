@@ -1,7 +1,7 @@
 import { StudyRpc } from '@study/contracts';
 import { snapshotValues } from '@study/contracts/testing';
 import { createTestDatabase } from '@study/db/testing';
-import { Database, ServerContext } from '@study/server';
+import { Database, promisified, ServerContext } from '@study/server';
 import type { Promisified } from '@study/server';
 import { createTestResources } from '@study/testing/resources';
 import { createTestApi, test as baseTest } from '@study/testing/vitest';
@@ -49,21 +49,9 @@ async function openFeature<Out, E>(location: Location, layer: Layer.Layer<Out, E
       const { runtime } = current;
       const service = await runtime.runPromise(key);
 
-      return new Proxy(service, {
-        get(target, name) {
-          const member = Reflect.get(target, name, target) as unknown;
-
-          if (typeof member !== 'function') return member;
-
-          return (...args: unknown[]) => {
-            const result = (member as (...input: unknown[]) => unknown).apply(target, args);
-
-            return Effect.isEffect(result)
-              ? runtime.runPromise(result as Effect.Effect<unknown, unknown, Out | Database>)
-              : result;
-          };
-        }
-      }) as Promisified<S>;
+      return promisified(service, (effect) =>
+        runtime.runPromise(effect as Effect.Effect<never, unknown, Out | Database>)
+      );
     },
     async reopen() {
       await close();

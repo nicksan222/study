@@ -53,7 +53,13 @@ export {
 } from './definitions/define-activity.ts';
 export { defineAgent, defineTool } from './definitions/define-agent.ts';
 export { agentGeneration, agentRunner } from './definitions/agent-generation.ts';
-export { bindable, fromAsync, isFailure, perCall } from './definitions/async-bridge.ts';
+export {
+  bindable,
+  fromAsync,
+  isFailure,
+  perCall,
+  promisified
+} from './definitions/async-bridge.ts';
 export type { AsyncContext, Promisified } from './definitions/async-bridge.ts';
 export type { AgentDefinition, AiRuntimeAdapters, ToolWiki } from './definitions/define-agent.ts';
 export { defineProcedure, runProcedure, procedureTool } from './definitions/define-procedure.ts';
