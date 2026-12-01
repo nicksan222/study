@@ -1,17 +1,6 @@
+/** @file Checks workflow failures map to configuration waits, delayed retries, or terminal failure by their typed StudyError kind. */
+
 import { StudyError } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks workflow failures map to configuration waits, delayed retries, or terminal  │
- * │ failure by their typed StudyError kind.                                                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: classifies workflow failures without retrying terminal errors.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Invokes #server/platform/workflows/retry directly with Vitest   ; no application or      │
- * │ database fixture is involved.                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 
 import { retryDisposition } from '#server/platform/workflows/retry';

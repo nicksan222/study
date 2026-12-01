@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Maps unsuccessful OAuth token endpoint responses to typed StudyError kinds. Shared │
- * │ classification keeps sign-in and refresh failures in the same domain error boundary.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports assertTokenResponse. Shared classification keeps sign-in and refresh failures  │
- * │   in the same domain error boundary.                                                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ ChatGptSession and model construction consume this provider API; OAuth transport uses    │
- * │ platform/http and persisted credentials remain in Auth-owned storage.                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Maps unsuccessful OAuth token endpoint responses to typed StudyError kinds. Shared classification keeps sign-in and refresh failures in the same domain error boundary. */
 
 import { StudyError } from '@study/contracts';
 

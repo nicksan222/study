@@ -5,7 +5,8 @@ import { test } from '@study/testing';
 import { Cause, Context, Effect, Exit, Fiber, Layer } from 'effect';
 
 import { Database } from '#server/platform/database/database';
-import { defineService } from '#server/platform/definitions/define-service';
+import { perCall } from '#server/platform/definitions/async-bridge';
+import { asyncOperation, defineService } from '#server/platform/definitions/define-service';
 
 // Every service captures the database once and supplies it to its operations.
 const database = Effect.provideService(Database, { store: {} as Database['Service']['store'] });
@@ -361,5 +362,54 @@ test.unit.stable(
     assert.strictEqual(acquisitions, 1);
     assert.strictEqual(result[0], 'hello');
     assert.strictEqual(result[1], failure);
+  }
+);
+
+test.unit.stable(
+  'async operations bind function uses and resolve perCall dependencies in each caller context',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    let resolutions = 0;
+    const greet = asyncOperation(
+      {
+        greeting: perCall(
+          Effect.map(Greeting, (greeting) => {
+            resolutions++;
+
+            return greeting;
+          })
+        ),
+        owner: (suffix: string) => Effect.map(Publication, (owner) => `${owner}${suffix}`),
+        reject: () => Effect.fail(new StudyError('not_found', 'Missing'))
+      },
+      async ({ greeting, owner, reject }, name: string) => {
+        const failure = await reject().then(
+          () => 'resolved',
+          (error: StudyError) => error.kind
+        );
+
+        return `${greeting}, ${name} from ${await owner('!')} (${failure})`;
+      }
+    );
+    const call = (greeting: string, owner: string) =>
+      Effect.runPromise(
+        greet('Ada').pipe(
+          Effect.provideService(Greeting, greeting),
+          Effect.provideService(Publication, owner)
+        )
+      );
+
+    assert.strictEqual(await call('Hello', 'first'), 'Hello, Ada from first! (not_found)');
+    assert.strictEqual(await call('Ciao', 'second'), 'Ciao, Ada from second! (not_found)');
+    assert.strictEqual(resolutions, 2);
+
+    const unavailable = new StudyError('unsupported', 'Unavailable here');
+    const failing = asyncOperation(
+      { control: perCall(Effect.fail(unavailable)) },
+      async () => 'ran'
+    );
+
+    assert.strictEqual(await Effect.runPromise(Effect.flip(failing())), unavailable);
   }
 );

@@ -1,3 +1,5 @@
+/** @file Tests the agent toolkit adapter: bounded previews, input validation, cancellation and typed tool failures. */
+
 import type { agentUpdateSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { test } from '@study/testing';

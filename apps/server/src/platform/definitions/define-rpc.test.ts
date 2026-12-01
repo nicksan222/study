@@ -85,15 +85,12 @@ for (const [wrapper, wrap] of [
         )
       });
       let released = 0;
+      const release = Effect.sync(() => {
+        released++;
+      });
       const handlers = defineRpc(snapshots, {}, () => ({
         'test.snapshot': () =>
-          wrap(
-            Effect.acquireRelease(Effect.succeed('snapshot'), () =>
-              Effect.sync(() => {
-                released++;
-              })
-            )
-          )
+          wrap(Effect.acquireRelease(Effect.succeed('snapshot'), () => release))
       })).pipe(
         Layer.provide(testLiveQueries),
         Layer.provide(Layer.succeed(Database, { store: context }))
@@ -240,15 +237,13 @@ test.unit.stable(
       Effect.scoped(
         Effect.gen(function* () {
           const started = yield* Deferred.make<void>();
+          const stream = Stream.unwrap(
+            Effect.acquireRelease(Deferred.succeed(started, undefined), () => release).pipe(
+              Effect.as(Stream.never)
+            )
+          );
           const layer = defineRpc(Streams, {}, () => ({
-            'test.stream': () =>
-              Effect.succeed(
-                Stream.unwrap(
-                  Effect.acquireRelease(Deferred.succeed(started, undefined), () => release).pipe(
-                    Effect.as(Stream.never)
-                  )
-                )
-              )
+            'test.stream': () => Effect.succeed(stream)
           }));
 
           yield* Effect.gen(function* () {

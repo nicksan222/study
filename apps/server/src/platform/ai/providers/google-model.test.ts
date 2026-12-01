@@ -1,3 +1,5 @@
+/** @file Tests the Google provider against a local peer: native schemas, streaming, grounding, tool arguments and typed authentication failures. */
+
 import { test } from '@study/testing';
 import { Effect, Schema, Stream } from 'effect';
 import { LanguageModel, Prompt, Tool, Toolkit } from 'effect/ai';

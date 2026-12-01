@@ -1,18 +1,6 @@
+/** @file Exercises bounded HTTP page fetching and streaming transport against local peers. Coverage checks redirects, size and time limits, cancellation, and typed transport/status failures. */
+
 import { test } from '@study/testing';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises bounded HTTP page fetching and streaming transport against local peers.  │
- * │ Coverage checks redirects, size and time limits, cancellation, and typed                 │
- * │ transport/status failures.                                                               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: HTTP transport failures preserve their private cause; HTTP redirects,         │
- * │   response size, timeout and cancellation are bounded.                                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Starts ./index.ts against a local HTTP peer; the test owns and closes that peer.         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { Effect } from 'effect';
 
 import { fetchPage as fetchPageEffect, requestBytes, streamingFetch } from './index.ts';

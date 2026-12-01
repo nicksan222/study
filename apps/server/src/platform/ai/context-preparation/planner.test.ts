@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies exact bounded document views preserve original canonical input identity.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exercises complete reconstruction, Unicode safety and explicit selected scope.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Tests use canonical documents without provider calls or substitute checkpoint            │
- * │ persistence.                                                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Verifies exact bounded document views preserve original canonical input identity. */
 
 import { contentInputSchema } from '@study/contracts';
 import type { Document } from '@study/contracts';

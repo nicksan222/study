@@ -1,3 +1,5 @@
+/** @file Tests token usage normalization: cached and reasoning subsets, missing counts and inconsistent totals. */
+
 import { test } from '@study/testing';
 import { Response } from 'effect/ai';
 

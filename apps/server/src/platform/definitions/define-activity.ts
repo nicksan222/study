@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Constructs canonical native workflow activities from effects or lazy generators.   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps failure codecs and generator adaptation in one typed harness.                    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Effect Activity owns execution, checkpoint identity and replay.                   │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Constructs canonical native workflow activities from effects or lazy generators. */
 
 import { failureSchema } from '@study/contracts';
 import type { Failure } from '@study/contracts';

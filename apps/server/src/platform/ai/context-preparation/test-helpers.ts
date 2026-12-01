@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Supplies canonical document fixtures for context preparation behavior tests.       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Creates original canonical blocks with explicit authored source anchors.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Fixtures serve tests only and never provide production execution or persistence.         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Supplies canonical document fixtures for context preparation behavior tests. */
 
 import type { Document } from '@study/contracts';
 import { plainBlock } from '@study/contracts';

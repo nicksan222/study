@@ -14,7 +14,7 @@ import type {
 } from '#server/platform/ai/context-preparation/agent';
 import { Database } from '#server/platform/database/database';
 import { bindable, fromAsync } from '#server/platform/definitions/async-bridge';
-import type { Run } from '#server/platform/definitions/async-bridge';
+import type { Bindable, Run } from '#server/platform/definitions/async-bridge';
 import type {
   AgentDefinition,
   AgentEnvironment,
@@ -93,6 +93,13 @@ interface AgentRun<Provided> {
   ): Promise<AwaitedContextResult<O['Type'], Ref>>;
 }
 
+/** Resolving it captures the agent environment, database and the services its layer needs. */
+type AgentRunner<Provided, LayerServices> = Effect.Effect<
+  Bindable<{ readonly generate: AgentRun<Provided> }>,
+  never,
+  Agents | Database | LayerServices
+>;
+
 /**
  * Dependency that generates from a definition chosen at run time. Put it in a `uses` record and
  * await `generate(definition, input, options)` from a workflow step or procedure body; a
@@ -101,9 +108,16 @@ interface AgentRun<Provided> {
  * dependency resolves; `layer` is provided to every generation for the other services its
  * definitions require.
  */
-export function agentRunner<Provided = never, LayerError = never, LayerServices = never>(
+export function agentRunner(): AgentRunner<never, never>;
+
+/** `agentRunner` whose generations also receive `layer`. */
+export function agentRunner<Provided, LayerError, LayerServices>(
+  layer: Layer.Layer<Provided, LayerError, LayerServices>
+): AgentRunner<Provided, LayerServices>;
+
+export function agentRunner<Provided, LayerError, LayerServices>(
   layer?: Layer.Layer<Provided, LayerError, LayerServices>
-) {
+): AgentRunner<Provided, LayerServices> {
   return Effect.map(
     Effect.all([Agents, Database, Effect.context<LayerServices>()]),
     ([agents, database, services]) =>

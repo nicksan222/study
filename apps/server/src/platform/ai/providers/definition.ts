@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines the shared contract for provider identity, suggested models and Effect model  │
- * │ construction.                                                                            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps provider metadata and model factory inputs statically checked.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Provider modules implement this interface; Auth owns private API key persistence.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines the shared contract for provider identity, suggested models and Effect model construction. */
 
 import type { StudyError } from '@study/contracts';
 import type { Effect, Schema } from 'effect';

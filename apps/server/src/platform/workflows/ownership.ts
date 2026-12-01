@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads native workflow identity for domain publication authorization.               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports the current native workflow identity accessor.                                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Effect owns execution; this module creates no leases or checkpoints.                     │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads native workflow identity for domain publication authorization. */
 
 import { StudyError } from '@study/contracts';
 import { Effect, Option } from 'effect';

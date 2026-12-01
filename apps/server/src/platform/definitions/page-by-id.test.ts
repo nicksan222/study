@@ -1,18 +1,6 @@
+/** @file Verifies ID-based pagination performs lookahead only for full pages and returns no cursor at the end. It also checks that a failure in the lookahead query is preserved. */
+
 import { test } from '@study/testing';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies ID-based pagination performs lookahead only for full pages and returns no │
- * │ cursor at the end. It also checks that a failure in the lookahead query is preserved.    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: ID pages only probe full pages and never expose a cursor for the final page;  │
- * │   ID pages preserve lookahead failures.                                                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Invokes #server/platform/definitions/page-by-id directly with Vitest   ; no application  │
- * │ or database fixture is involved.                                                         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { Effect } from 'effect';
 
 import { pageById } from '#server/platform/definitions/page-by-id';

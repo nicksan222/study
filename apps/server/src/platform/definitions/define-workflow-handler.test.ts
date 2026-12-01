@@ -10,7 +10,7 @@ import {
 import type { ErrorKind } from '@study/contracts';
 import { sql, workflowReceipts } from '@study/db';
 import { test } from '@study/testing';
-import { Cause, Context, Effect, Exit, Layer, Schedule, Schema } from 'effect';
+import { Cause, Context, Effect, Exit, Layer, Result, Schedule, Schema } from 'effect';
 import type { Scope } from 'effect';
 import { TestClock } from 'effect/testing';
 import { DurableDeferred, WorkflowEngine } from 'effect/workflow';
@@ -18,12 +18,15 @@ import type { Workflow } from 'effect/workflow';
 
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
+import { asyncOperation } from '#server/platform/definitions/define-service';
 import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
+import type { Transaction } from '#server/platform/definitions/define-store';
 import { defineWorkflow } from '#server/platform/definitions/define-workflow';
 import { defineWorkflowHandler } from '#server/platform/definitions/define-workflow-handler';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { WorkflowControl } from '#server/platform/workflows/control';
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
+import { workflowExecution } from '#server/platform/workflows/execution';
 import { workflowStore } from '#server/platform/workflows/store';
 import { dispatchPending } from '#server/platform/workflows/triggers';
 
@@ -372,6 +375,9 @@ const marks = defineStore({
   })
 });
 
+/** Records `key` in the marks store inside an atomic block. */
+const mark = (key: string) => (tx: Transaction) => tx.store(marks).insert(key);
+
 function labelled(name: string) {
   return defineWorkflow({
     name,
@@ -436,7 +442,7 @@ test.server.stable(
         times.push(now());
         await step({ name: 'guarded' }, ({ guarded }) =>
           guarded(async ({ atomic }) => {
-            atomic((tx) => tx.store(marks).insert(`${label}-step`));
+            atomic(mark(`${label}-step`));
           })
         );
         const key = await publish(
@@ -444,7 +450,7 @@ test.server.stable(
           async ({ atomic }) => {
             if (++attempts === 1) throw new StudyError('transient', 'busy');
 
-            return atomic((tx) => tx.store(marks).insert(`${label}-published`));
+            return atomic(mark(`${label}-published`));
           }
         );
 
@@ -492,7 +498,7 @@ test.server.stable(
           workflowStore(database.store).requestCancellation(executionId, 'safe');
           await guarded(async ({ atomic }) => {
             entered++;
-            atomic((tx) => tx.store(marks).insert(label));
+            atomic(mark(label));
           });
         });
 
@@ -540,7 +546,8 @@ test.server.stable(
         } catch (error) {
           return settle(error, 'settled', async ({ atomic }, kind) => {
             kinds.push(kind);
-            atomic((tx) => tx.store(marks).insert(`${label}-${kind}`));
+            atomic(mark(`${label}-${kind}`));
+
             throw new StudyError('internal', 'settlement failed');
           });
         }
@@ -557,11 +564,11 @@ test.server.stable(
           publish: async ({ atomic }) => {
             if (fail) throw new StudyError('unsupported', 'refused');
 
-            return atomic((tx) => tx.store(marks).insert(`${label}-cleaned`));
+            return atomic(mark(`${label}-cleaned`));
           },
           settle: async ({ atomic }, kind) => {
             kinds.push(kind);
-            atomic((tx) => tx.store(marks).insert(`${label}-${kind}`));
+            atomic(mark(`${label}-${kind}`));
           },
           failureMessage: 'cleanup failed'
         }),
@@ -696,5 +703,57 @@ test.server.stable(
       approved: 'yes:approved',
       denied: { kind: 'not_enough', message: 'denied' }
     });
+  }
+);
+
+test.server.stable(
+  'workflow execution awaits the caller engine, falls back to its control and is otherwise unsupported',
+  async ({ databases, expect }) => {
+    const target = labelled('test-execution-target');
+    const handler = defineWorkflowHandler(target, {
+      uses: {},
+      execute: async (_context, { label }) => {
+        if (label === 'denied') throw new StudyError('not_enough', 'denied');
+
+        return `ran:${label}`;
+      },
+      triggers: []
+    });
+    const start = asyncOperation(
+      { workflows: workflowExecution },
+      async ({ workflows }, label: string) =>
+        workflows.execute(target, { executionId: label, payload: { label } })
+    );
+    const outcome = (label: string) =>
+      Effect.map(Effect.result(start(label)), (result) =>
+        Result.isSuccess(result)
+          ? result.success
+          : `${result.failure instanceof StudyError}:${result.failure.kind}`
+      );
+    const withoutEngine = <A, E>(effect: Effect.Effect<A, E>) =>
+      Effect.updateContext(effect, (context: Context.Context<never>) =>
+        Context.omit(WorkflowEngine.WorkflowEngine)(context)
+      );
+
+    const { value } = await onMemoryEngine(
+      await databases(),
+      handler.layer,
+      Effect.gen(function* () {
+        const engine = yield* WorkflowEngine.WorkflowEngine;
+        const delegated = { run: Effect.provideService(WorkflowEngine.WorkflowEngine, engine) };
+
+        return [
+          yield* outcome('engine'),
+          yield* outcome('denied'),
+          yield* outcome('control').pipe(
+            withoutEngine,
+            Effect.provideService(WorkflowControl, { cancel: () => Effect.void, ...delegated })
+          ),
+          yield* outcome('unavailable').pipe(withoutEngine)
+        ];
+      })
+    );
+
+    expect(value).toEqual(['ran:engine', 'true:not_enough', 'ran:control', 'true:unsupported']);
   }
 );

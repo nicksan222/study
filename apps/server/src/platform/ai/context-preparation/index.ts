@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes bounded source planning and durable context preparation to features.       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Publishes reusable plan schemas, typed views and processing callbacks.                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature modules retain ownership of model prompts and final publication authority.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exposes bounded source planning and durable context preparation to features. */
 
 export { planSourcePassages, splitTextRanges, sourcePassagePlanSchema } from './planner.ts';
 export type { SourceInput, SourcePlanLimits, SourceSelection } from './planner.ts';

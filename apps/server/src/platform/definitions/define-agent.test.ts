@@ -1,22 +1,11 @@
+/** @file Tests agent and tool declarations: schemas, rule selection, wikis and async tool execution. */
+
 import { assistantToolNameSchema } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks that defineAgent retains its input schema and rejects invalid agent         │
- * │ identifiers. This covers the declaration boundary used by feature-owned agents.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: defineAgent preserves schemas and rejects invalid identifiers.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Invokes #server/platform/definitions/define-agent directly with Vitest   ; no            │
- * │ application or database fixture is involved.                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import type { AssistantToolName } from '@study/contracts';
 import { noteIdSchema } from '@study/contracts';
-import { AgentRule } from '@study/contracts';
+import { AgentRule, StudyError } from '@study/contracts';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
+import { Context, Effect, Layer, Schema } from 'effect';
 
 import { assistantAgent } from '#server/features/notes/agents/assistant';
 import { noteAssistantAgent } from '#server/features/notes/agents/note-assistant';
@@ -117,5 +106,57 @@ test.unit.stable(
     expect(Object.keys({ ...assistantAgent.tools, ...scoped.tools }).sort()).toEqual(
       [...assistantToolNameSchema.literals].sort()
     );
+  }
+);
+
+class Offset extends Context.Service<Offset, number>()('test/Offset') {}
+
+test.unit.stable(
+  'async tools resolve their uses inside per-call layers and keep typed failures',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    let builds = 0;
+    const offsetLayer = Layer.effect(
+      Offset,
+      Effect.sync(() => {
+        builds++;
+
+        return 10 * builds;
+      })
+    );
+    const tool = defineTool({
+      description: 'Shift a count',
+      wiki: { when: 'Shift a count', examples: ['Shift my count'], limits: 'Only counts' },
+      input: Schema.Struct({ count: Schema.Int }),
+      output: Schema.Int,
+      mutates: false,
+      uses: {
+        offset: Offset,
+        check: (count: number) =>
+          count < 0 ? Effect.fail(new StudyError('invalid_input', 'Negative count')) : Effect.void
+      },
+      provide: [offsetLayer],
+      execute: async ({ offset, check }, { count }, { language }) => {
+        await check(count);
+
+        return count + offset + (language === 'it' ? 1 : 0);
+      }
+    });
+    const environment = {
+      language: 'it',
+      searchSources: () => Effect.succeed([])
+    };
+    const call = (count: number) =>
+      Effect.runPromise(Effect.result(tool.execute({ count }, environment)));
+
+    const first = await call(1);
+    const second = await call(1);
+    const rejected = await call(-1);
+
+    assert.ok(first._tag === 'Success' && first.success === 12);
+    assert.ok(second._tag === 'Success' && second.success === 22);
+    assert.ok(rejected._tag === 'Failure' && rejected.failure.kind === 'invalid_input');
+    assert.strictEqual(builds, 3);
   }
 );

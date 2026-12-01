@@ -39,7 +39,9 @@ interface Procedure<I extends Schema.Constraint, O extends Schema.Constraint, R>
 
 /** Platform services an async procedure body may await besides its dependencies. */
 type ProcedureServices =
-  | Effect.Services<ReturnType<typeof runProcedure<Schema.Constraint, Schema.Constraint, never>>>
+  | Effect.Services<
+      ReturnType<typeof runProcedure<Schema.Codec<unknown>, Schema.Codec<unknown>, never>>
+    >
   | Agents
   | ContextServices;
 

@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Holds exclusive process-lifetime ownership before database startup or restore.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Rejects overlapping runtime owners of one canonical database path.                     │
- * │ - Uses an OS-owned endpoint that releases on process exit without stale lock files.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This is a local lifetime fence, not a transport; no application data is exchanged.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Holds exclusive process-lifetime ownership before database startup or restore. */
 
 import { BunFileSystem, BunPath } from '@effect/platform-bun';
 import { StudyError } from '@study/contracts';

@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Declares the optional web search capability independently of the selected provider │
- * │ implementation.                                                                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Supplies the read only declaration and agent facing capability guide.                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Only agents selecting this tool receive search when their provider supports it.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Declares the optional web search capability independently of the selected provider implementation. */
 
 import { defineProviderTool } from '#server/platform/definitions/define-agent';
 

@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Owns private bounded backup artifacts and recoverable SQLite activation at         │
- * │ controlled application startup.                                                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates artifact bytes and coordinates staging, replacement and explicit recovery    │
- * │   retention.                                                                             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Runtime injects feature policy; storage never replaces an open application database      │
- * │ connection.                                                                              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Owns private bounded backup artifacts and recoverable SQLite activation at controlled application startup. */
 
 import { StudyError } from '@study/contracts';
 import {

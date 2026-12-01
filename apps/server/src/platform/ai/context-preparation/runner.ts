@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Executes bounded context preparation through official native workflow Activities.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checkpoints plans, mapped outputs and deterministic bounded reduction trees.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature callbacks own semantics, current authority checks and final domain publication.  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Executes bounded context preparation through official native workflow Activities. */
 
 import { StudyError } from '@study/contracts';
 import type { Failure } from '@study/contracts';

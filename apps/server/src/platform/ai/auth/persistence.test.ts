@@ -1,17 +1,6 @@
+/** @file Checks schema validation and JSON encoding for privately stored ChatGPT account credentials. Malformed persisted values must be rejected. */
+
 import { test } from '@study/testing';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks schema validation and JSON encoding for privately stored ChatGPT account    │
- * │ credentials. Malformed persisted values must be rejected.                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: stored account round trips and rejects malformed credentials.                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Invokes #server/platform/ai/auth/persistence directly with Vitest   ; no application or  │
- * │ database fixture is involved.                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 
 import { decodeAccount, encodeAccount } from '#server/platform/ai/auth/persistence';
 

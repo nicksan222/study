@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises automatic document preparation with reusable typed agent policies.       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies bounded generation, source isolation and original passage provenance.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native workflows own checkpoints and provider fixtures replace only model responses.     │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Tests context preparation for typed agents: bounded generation, source isolation and original provenance. */
 
 import type { agentObservationSchema } from '@study/contracts';
 import { promptInputSchema } from '@study/contracts';
@@ -29,8 +19,10 @@ import { sourcesTool } from '#server/platform/ai/captured-sources-tool';
 import type { AiModel } from '#server/platform/ai/model';
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
+import { agentRunner } from '#server/platform/definitions/agent-generation';
 import { defineAgent } from '#server/platform/definitions/define-agent';
 import type { AgentDefinition } from '#server/platform/definitions/define-agent';
+import { asyncOperation } from '#server/platform/definitions/define-service';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 
 import { defineContextPreparation } from './agent.ts';
@@ -147,6 +139,54 @@ test.server.stable(
 
     assert.equal(await run(databases, execute, Schema.String, prompts), 'invalid_input');
     assert.lengthOf(prompts, 0);
+  }
+);
+
+test.server.stable(
+  'agent runner awaits context loaders and preflight and resolves original citations',
+  async ({ databases, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const steps: string[] = [];
+    const generate = asyncOperation({ runner: agentRunner() }, async ({ runner }) => {
+      const result = await runner.generate(
+        { ...replyAgent, context: preparation },
+        { request: 'Learn' },
+        {
+          scope: 'awaited-context',
+          maxRetries: 0,
+          preflight: async () => {
+            steps.push('preflight');
+          },
+          sources: {
+            referenceSchema: Schema.String,
+            documents: [
+              {
+                key: 'one',
+                reference: 'original',
+                load: async () => {
+                  steps.push('load');
+
+                  return { name: 'Original', document: document(['Original exact evidence']) };
+                }
+              }
+            ]
+          }
+        }
+      );
+      const [citation] = await result.evidence.citations(result.output);
+
+      return `${result.output}|${result.coverage.mode}|${citation?.reference}|${citation?.quote}`;
+    });
+    const prompts: string[] = [];
+
+    assert.equal(
+      await run(databases, generate(), Schema.String, prompts),
+      'Final [1]|complete|original|Original exact evidence'
+    );
+    assert.include(steps, 'load');
+    assert.equal(steps[0], 'preflight');
+    assert.include(prompts.at(-1)!, 'Original agent prompt: Learn');
   }
 );
 

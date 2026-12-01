@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines the schema boundary for ChatGPT account credentials stored in preferences. │
- * │ Decoding validates persisted data and encoding returns a JSON-compatible representation. │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports decodeAccount, encodeAccount. Decoding validates persisted data and encoding   │
- * │   returns a JSON-compatible representation.                                              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Auth feature and runtime wiring consume these exports; persistence codecs validate       │
- * │ stored account data while ChatGptSession owns live tokens.                               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines the schema boundary for ChatGPT account credentials stored in preferences. Decoding validates persisted data and encoding returns a JSON-compatible representation. */
 
 import { Schema } from 'effect';
 

@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Composes official embedded Effect infrastructure in the shared application         │
- * │ database.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies official persistence and scoped lifecycle boundaries.                         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Domain initialization and exclusive process ownership precede building this scoped       │
- * │ layer.                                                                                   │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Composes official embedded Effect infrastructure in the shared application database. */
 
 import { BunCrypto } from '@effect/platform-bun';
 import { StudyError } from '@study/contracts';

@@ -247,14 +247,20 @@ function transaction(context: any, node: any): boolean {
 
 /** `atomic` destructured from, or read on, an async context parameter. */
 function contextAtomic(context: any, callee: any): boolean {
-  if (callee?.type === 'MemberExpression') {
-    const owner = parameterBinding(context, callee.object);
+  if (callee?.type === 'MemberExpression') return memberAtomic(context, callee);
 
-    return property(callee) === 'atomic' && owner?.parent?.params?.includes(owner) === true;
-  }
+  return callee?.type === 'Identifier' && destructuredAtomic(context, callee);
+}
 
-  if (callee?.type !== 'Identifier') return false;
+/** `context.atomic` where `context` is a function parameter. */
+function memberAtomic(context: any, callee: any): boolean {
+  const owner = parameterBinding(context, callee.object);
 
+  return property(callee) === 'atomic' && owner?.parent?.params?.includes(owner) === true;
+}
+
+/** `atomic` bound by an object pattern in a parameter list. */
+function destructuredAtomic(context: any, callee: any): boolean {
   const pattern = parameterBinding(context, callee)?.parent;
 
   return (

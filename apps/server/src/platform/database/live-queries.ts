@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Bridges persisted dependency revisions to scoped authoritative live RPC snapshots. │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Owns typed revision observation and lifetime checks.                                   │
- * │ - Preserves failures, successful snapshots and subscriber resource ownership.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ SQLite stays authoritative; official Effect scopes, queues and Reactivity own readers.   │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Bridges persisted dependency revisions to scoped authoritative live RPC snapshots. */
 
 import type { Failure } from '@study/contracts';
 import { allDependencies } from '@study/contracts';

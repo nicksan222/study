@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Initializes official execution infrastructure for owned application databases.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Registers trusted schema validation through the official SQL migrator.                 │
- * │ - Exposes initialization for offline database lifecycle tooling.                         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Callers own exclusive database access; domain migrations precede this initialization.    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Initializes official execution infrastructure for owned application databases. */
 
 import { Db, sql } from '@study/db';
 import { initializeWorkflowInfrastructure } from '@study/server';

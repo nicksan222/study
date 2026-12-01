@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks scoped domain authorization within publication transactions.                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Captures generation and rejects cancelled or obsolete publication.                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Domain transactions validate authorization independently of upstream execution           │
- * │ ownership.                                                                               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Checks scoped domain authorization within publication transactions. */
 
 import { StudyError } from '@study/contracts';
 import { Context, Effect } from 'effect';

@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines Anthropic defaults and API key model construction for the shared provider  │
- * │ registry.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Owns Anthropic identity, suggested models and provider configuration.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Provider credentials are supplied by Auth; feature agents consume the shared model       │
- * │ interface.                                                                               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines Anthropic defaults and API key model construction for the shared provider registry. */
 
 import { AnthropicClient, AnthropicLanguageModel, AnthropicTool } from '@effect/ai-anthropic';
 import { Effect, Layer, Schema } from 'effect';

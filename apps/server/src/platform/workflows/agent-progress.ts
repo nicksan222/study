@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists authoritative agent progress snapshots for reconnecting viewers.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks domain generation before committing agent text and tools.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Domain authorization protects snapshots independently of native execution ownership.     │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists authoritative agent progress snapshots for reconnecting viewers. */
 
 import {
   agentObservationSchema,

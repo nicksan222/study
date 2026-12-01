@@ -1,3 +1,5 @@
+/** @file Tests validated agent generation, streaming, tools, provider failures and the awaited agent runner. */
+
 import {
   agentRunIdSchema,
   failureSchema,
@@ -6,25 +8,9 @@ import {
   defaultAgentRules,
   titledFlashcardsGenerationOutputSchema
 } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises validated agent generation and streaming against a local Responses API   │
- * │ peer. Coverage includes structured output, tool calls, provider failures, and            │
- * │ cancellation behavior.                                                                   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: generates validated output through the Responses provider; rejects malformed  │
- * │   structured output.                                                                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Starts #server/platform/ai/agents, #server/platform/ai/providers/chatgpt/model,          │
- * │ #server/platform/ai/providers/chatgpt/session against a local HTTP peer; the test owns   │
- * │ and closes that peer.                                                                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { workflow_agent_progress } from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Fiber, Schema, Stream } from 'effect';
+import { Effect, Fiber, Result, Schema, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
@@ -37,12 +23,14 @@ import { deepseek } from '#server/platform/ai/providers/deepseek';
 import { ProcedureTraceScope } from '#server/platform/ai/trace';
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
+import { agentRunner } from '#server/platform/definitions/agent-generation';
 import { defineAgent, defineTool } from '#server/platform/definitions/define-agent';
 import {
   defineProcedure,
   procedureTool,
   runProcedure
 } from '#server/platform/definitions/define-procedure';
+import { asyncOperation } from '#server/platform/definitions/define-service';
 import { normalizeError } from '#server/platform/errors/classify-error';
 import { observeAgentProgress } from '#server/platform/workflows/agent-progress';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
@@ -1903,3 +1891,54 @@ for (const phase of ['prompt', 'schema'] as const) {
     }
   );
 }
+
+test.server.stable(
+  'agent runner awaits preflight before one provider request and stops when it rejects',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const steps: string[] = [];
+    const reply = asyncOperation(
+      { runner: agentRunner() },
+      async ({ runner }, input: string, admitted: boolean) =>
+        runner.generate(definition, input, {
+          maxRetries: 0,
+          preflight: async () => {
+            steps.push(`preflight:${input}`);
+
+            if (!admitted) throw new StudyError('cancelled', 'Ownership lost');
+          }
+        })
+    );
+
+    await peer(
+      { assert },
+      () => {
+        steps.push('request');
+
+        return send('Cells divide');
+      },
+      async (base, auth) => {
+        const generate = (input: string, admitted: boolean) =>
+          Effect.runPromise(
+            Effect.result(reply(input, admitted)).pipe(
+              Effect.provide(service(base, auth)),
+              Effect.provideService(Database, { store: {} as Database['Service']['store'] })
+            )
+          );
+
+        const admitted = await generate('cells', true);
+        const rejected = await generate('atoms', false);
+
+        assert.ok(Result.isSuccess(admitted) && admitted.success === 'Cells divide');
+        assert.ok(Result.isFailure(rejected) && rejected.failure.kind === 'cancelled');
+        const request = steps.indexOf('request');
+
+        // Every check before the one request admitted it; the rejected call never reached the peer.
+        assert.isAbove(request, 0);
+        assert.ok(steps.slice(0, request).every((step) => step === 'preflight:cells'));
+        assert.deepEqual(steps.slice(request), ['request', 'preflight:atoms']);
+      }
+    );
+  }
+);

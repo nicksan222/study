@@ -1,18 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Serves native Effect RPC on a loopback Bun HTTP listener . The returned Effect     │
- * │ scope owns the server and active requests, with CORS origin checks applied before        │
- * │ dispatch.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports serveRpc. The returned Effect scope owns the server and active requests, with  │
- * │   CORS origin checks applied before dispatch.                                            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Runtime/server mounts these routes using canonical RPC contracts; caller Effect scopes   │
- * │ own the listener and in-flight requests.                                                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Serves native Effect RPC on a loopback Bun HTTP listener . The returned Effect scope owns the server and active requests, with CORS origin checks applied before dispatch. */
 
 import { BunHttpServer } from '@effect/platform-bun';
 import { Context, Effect, Layer } from 'effect';

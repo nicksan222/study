@@ -1,18 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Maps Study learning ratings and durable memory values to and from the ts-fsrs      │
- * │ scheduler. Dates are represented as Unix seconds and invalid times or ratings become     │
- * │ typed input errors.                                                                      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports Rating, Memory, newMemory, reviewMemory. Dates are represented as Unix seconds │
- * │   and invalid times or ratings become typed input errors.                                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Learning stores persist these memory values; this adapter maps canonical ratings to ts-  │
- * │ fsrs without owning review records.                                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Maps Study learning ratings and durable memory values to and from the ts-fsrs scheduler. Dates are represented as Unix seconds and invalid times or ratings become typed input errors. */
 
 import { StudyError } from '@study/contracts';
 import type { learningRatingSchema } from '@study/contracts';

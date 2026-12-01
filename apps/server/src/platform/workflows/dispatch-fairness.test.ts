@@ -1,15 +1,6 @@
+/** @file Verifies terminal domain intent cannot monopolize bounded dispatch. */
+
 import { workflowEventSchema } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies terminal domain intent cannot monopolize bounded dispatch.                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks eligible work passes a full cancelled batch.                                    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses official SQL acceptance with canonical events and durable receipts.                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { workflow_executions, workflowReceipts } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Layer, ManagedRuntime, Schema } from 'effect';

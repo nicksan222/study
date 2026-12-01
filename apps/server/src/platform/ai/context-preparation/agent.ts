@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Prepares bounded original documents automatically for typed feature agents.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses feature preparation policies and binds original passage evidence per run.       │
- * │ - Bounds prompts while preserving native checkpoints and final agent behavior.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Features own intermediate meaning, generation constraints and final domain publication.  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Prepares bounded original documents automatically for typed feature agents. */
 
 import type { promptInputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';

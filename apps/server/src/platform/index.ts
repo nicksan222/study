@@ -1,6 +1,4 @@
-/** @file Shared server capabilities for feature declarations and runtime composition.
- * Platform implementations import their dependencies directly to keep this entry point acyclic.
- */
+/** @file Shared server capabilities for feature declarations and runtime composition; platform modules import each other directly to keep this entry point acyclic. */
 
 export {
   AiAdmission,

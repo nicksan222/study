@@ -1,3 +1,5 @@
+/** @file Tests voice model installation: verified publication, integrity failures, cancellation and staging cleanup. */
+
 import { BunFileSystem } from '@effect/platform-bun';
 import { test } from '@study/testing';
 import { CryptoHasher } from 'bun';

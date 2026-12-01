@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Owns domain admission state and scoped publication authority.                      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks durable generation and cancellation before domain publication.                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Official Effect infrastructure owns scheduling and execution persistence independently.  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Owns domain admission state and scoped publication authority. */
 
 import { StudyError } from '@study/contracts';
 import type { Db, DbTransaction } from '@study/db';

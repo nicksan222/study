@@ -1,16 +1,6 @@
+/** @file Verifies live read convergence, race handling and scoped reader cleanup. */
+
 import { sql } from '@study/db';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies live read convergence, race handling and scoped reader cleanup.           │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Owns typed revision observation and lifetime checks.                                   │
- * │ - Preserves failures, successful snapshots and subscriber resource ownership.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Real temporary SQLite connections exercise reactive reads without a mocked database.     │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Deferred, Effect, Fiber, Layer, Result, Stream } from 'effect';
 
