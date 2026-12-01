@@ -4,6 +4,7 @@ import { StudyError } from '@study/contracts';
 import { cancelExecutionInputSchema } from '@study/contracts';
 import {
   classifyError,
+  orStudyError,
   observeOperation,
   safeMetadata,
   discardInterruptedAgentProgress,
@@ -17,8 +18,6 @@ import {
 import type { ServerContext } from '@study/server';
 import { Cause, Effect, Fiber, Queue, Semaphore, Schema } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
-
-import { orStudyError } from '#server/platform/errors/classify-error';
 
 import { createWorkflowRuntime } from './layers.ts';
 import type { createNativeRuntime } from './layers.ts';

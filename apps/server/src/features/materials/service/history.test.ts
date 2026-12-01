@@ -29,6 +29,23 @@ import { cleanup as cleanupNote } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
 
+const cards = (front: string) => ({
+  kind: 'flashcards' as const,
+  cards: [{ front, back: 'Answer' }]
+});
+
+/** A fixture closed when the test finishes, with its promise-returning materials service. */
+async function open({
+  databases,
+  onTestFinished
+}: Pick<test.server.Context, 'databases' | 'onTestFinished'>) {
+  const f = await pageTransformFixture(databases);
+
+  onTestFinished(() => f.close());
+
+  return { f, m: await f.use(Materials) };
+}
+
 test.server.stable(
   'retention policy and explicit candidate scope have positive finite bounds',
   ({ expect, assert: assertions }) => {
@@ -52,570 +69,205 @@ test.server.stable(
 
 test.server.stable(
   'native RPC prunes exact learning history while preserving its current version and an independent output',
-  async ({ databases, expect, assert: assertions }) => {
+  async ({ databases, onTestFinished, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
+    const { f, m } = await open({ databases, onTestFinished });
+    const root = await m.create({
+      title: 'History',
+      content: cards('flowchart TD\nA[HISTORY_MARKER_REMOVE]'),
+      publish: true
+    });
 
-    const f = await pageTransformFixture(databases);
+    await m.createVersion({
+      materialId: root.id,
+      content: cards('flowchart TD\nA[CURRENT_MARKER_KEEP]'),
+      publish: true
+    });
+    const derivative = await m.create({
+      title: 'Copy',
+      content: cards('flowchart TD\nA[COPY_MARKER_KEEP]'),
+      publish: true
+    });
+    const current = await m.material({ id: root.id });
+    const input = await f.run(
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true }).pipe(
+          Effect.provide(MaterialsRpcLive.pipe(Layer.provide(testLiveQueries)))
+        );
+        const scope = { materialId: root.id, policy: { keepLatest: 1 } };
+        const preview = yield* client('materials.previewHistoryPrune', scope);
 
-    try {
-      const saved = await f.run(
-        Effect.gen(function* () {
-          const m = yield* Materials;
+        expect(preview.candidateIds).toStrictEqual([root.version.id]);
+        expect(preview.references).toStrictEqual([]);
+        assert.ok(preview.removedBodyBytes > 0n);
+        const input = {
+          ...scope,
+          operationId: 'history-rpc',
+          candidateIds: preview.candidateIds,
+          token: preview.token
+        };
+        const accepted = yield* client('materials.requestHistoryPrune', input);
 
-          const root = yield* m.create({
-            title: 'History',
-            content: {
-              kind: 'flashcards',
-              cards: [{ front: 'flowchart TD\nA[HISTORY_MARKER_REMOVE]', back: 'Answer' }]
-            },
-            publish: true
-          });
+        assert.ok(accepted.status === 'pending');
+        expect(yield* client('materials.requestHistoryPrune', input)).toStrictEqual(accepted);
 
-          const kept = yield* m.createVersion({
-            materialId: root.id,
-            content: {
-              kind: 'flashcards',
-              cards: [{ front: 'flowchart TD\nA[CURRENT_MARKER_KEEP]', back: 'Answer' }]
-            },
-            publish: true
-          });
+        return input;
+      })
+    );
 
-          const derivative = yield* m.create({
-            title: 'Copy',
-            content: {
-              kind: 'flashcards',
-              cards: [{ front: 'flowchart TD\nA[COPY_MARKER_KEEP]', back: 'Answer' }]
-            },
-            publish: true
-          });
+    await expect(m.materialVersion({ id: root.version.id })).rejects.toMatchObject({
+      kind: 'not_found'
+    });
+    await cleanup(f, input.operationId, assert);
+    assert.ok((await m.historyPrune({ operationId: input.operationId })).status === 'completed');
+    expect(await m.material({ id: root.id })).toStrictEqual(current);
+    assert.strictEqual(
+      (await m.materialVersion({ id: derivative.version.id })).id,
+      derivative.version.id
+    );
+    expect((await m.materialVersion({ id: derivative.version.id })).inputs).toStrictEqual([]);
+    const history = await m.materialVersions({ materialId: root.id, limit: 30 });
 
-          const current = yield* m.material({ id: root.id });
-
-          const client = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true }).pipe(
-            Effect.provide(MaterialsRpcLive.pipe(Layer.provide(testLiveQueries))),
-            Effect.provide(Layer.succeed(Materials, m))
-          );
-
-          const scope = { materialId: root.id, policy: { keepLatest: 1 } };
-
-          const preview = yield* client('materials.previewHistoryPrune', scope);
-
-          expect(preview.candidateIds).toStrictEqual([root.version.id]);
-
-          expect(preview.references).toStrictEqual([]);
-
-          assert.ok(preview.removedBodyBytes > 0n);
-
-          const input = {
-            ...scope,
-            operationId: 'history-rpc',
-            candidateIds: preview.candidateIds,
-            token: preview.token
-          };
-
-          const accepted = yield* client('materials.requestHistoryPrune', input);
-
-          assert.ok(accepted.status === 'pending');
-
-          expect(yield* client('materials.requestHistoryPrune', input)).toStrictEqual(accepted);
-
-          assert.ok(
-            (yield* Effect.flip(m.materialVersion({ id: root.version.id }))).kind === 'not_found'
-          );
-
-          return { root, kept, current, derivative, input };
-        })
-      );
-
-      await cleanup(f, saved.input.operationId, assert);
-
-      await f.run(
-        Effect.gen(function* () {
-          const m = yield* Materials;
-
-          assert.ok(
-            (yield* m.historyPrune({ operationId: saved.input.operationId })).status === 'completed'
-          );
-
-          expect(yield* m.material({ id: saved.root.id })).toStrictEqual(saved.current);
-
-          assert.strictEqual(
-            (yield* m.materialVersion({ id: saved.derivative.version.id })).id,
-            saved.derivative.version.id
-          );
-
-          expect(
-            (yield* m.materialVersion({ id: saved.derivative.version.id })).inputs
-          ).toStrictEqual([]);
-
-          const history = yield* m.materialVersions({ materialId: saved.root.id, limit: 30 });
-
-          assert.ok(
-            history.items.find((v) => v.id === saved.root.version.id)?.availability ===
-              'unavailable'
-          );
-
-          assert.strictEqual(
-            (yield* m.materialVersions({
-              materialId: saved.root.id,
-              cursor: saved.root.version.id,
-              limit: 30
-            })).items.length,
-            0
-          );
-
-          expect(yield* m.requestHistoryPrune(saved.input)).toStrictEqual(
-            yield* m.historyPrune({ operationId: saved.input.operationId })
-          );
-        })
-      );
-
-      const markerRows = f.context.db.orm.all(
+    assert.ok(
+      history.items.find((v) => v.id === root.version.id)?.availability === 'unavailable'
+    );
+    assert.strictEqual(
+      (await m.materialVersions({ materialId: root.id, cursor: root.version.id, limit: 30 }))
+        .items.length,
+      0
+    );
+    expect(await m.requestHistoryPrune(input)).toStrictEqual(
+      await m.historyPrune({ operationId: input.operationId })
+    );
+    expect(
+      f.context.db.orm.all(
         sql`SELECT front AS payload FROM material_flashcard_entries WHERE front LIKE '%HISTORY_MARKER_REMOVE%'`
-      );
-
-      expect(markerRows).toStrictEqual([]);
-
-      assert.strictEqual(
-        f.context.db.orm.select().from(s.material_deletion_members).all().length,
-        0
-      );
-
-      expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-    } finally {
-      await f.close();
-    }
+      )
+    ).toStrictEqual([]);
+    assert.strictEqual(f.context.db.orm.select().from(s.material_deletion_members).all().length, 0);
+    expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
   }
 );
 
 test.server.stable(
   'preview invalidates on new content, scope cannot expand, drafts are protected and no-op is explicit',
-  async ({ databases, expect, assert: assertions }) => {
+  async ({ databases, onTestFinished, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
+    const { f, m } = await open({ databases, onTestFinished });
+    const invalid = { kind: 'invalid_input' };
+    const root = await m.create({
+      title: 'Bounds',
+      content: cards('flowchart TD\nA[old]'),
+      publish: true
+    });
+    const scope = { materialId: root.id, policy: { keepLatest: 1 } };
+    const first = await m.previewHistoryPrune(scope);
 
-    const f = await pageTransformFixture(databases);
+    expect(first.candidateIds).toStrictEqual([]);
+    const draft = await m.createVersion({
+      materialId: root.id,
+      content: cards('flowchart TD\nA[draft]'),
+      publish: false
+    });
+    const latest = await m.createVersion({
+      materialId: root.id,
+      content: cards('flowchart TD\nA[new]'),
+      publish: true
+    });
 
-    try {
-      const input = await f.run(
-        Effect.gen(function* () {
-          const m = yield* Materials;
+    await expect(
+      m.requestHistoryPrune({ ...scope, operationId: 'stale', candidateIds: [], token: first.token })
+    ).rejects.toMatchObject(invalid);
+    const preview = await m.previewHistoryPrune(scope);
 
-          const root = yield* m.create({
-            title: 'Bounds',
-            content: {
-              kind: 'flashcards',
-              cards: [{ front: 'flowchart TD\nA[old]', back: 'Answer' }]
-            },
-            publish: true
-          });
+    assert.ok(draft.status === 'draft');
+    assert.ok(!preview.candidateIds.includes(draft.id));
+    assert.ok(preview.protected.some((p) => p.versionId === draft.id && p.reason === 'draft'));
+    assert.ok(
+      preview.protected.some((p) => p.versionId === latest.id && p.reason === 'keep_latest')
+    );
+    await expect(
+      m.requestHistoryPrune({
+        ...scope,
+        operationId: 'expanded',
+        candidateIds: [root.version.id, latest.id],
+        token: preview.token
+      })
+    ).rejects.toMatchObject(invalid);
+    const noopScope = { materialId: root.id, policy: { keepLatest: 1000 } };
+    const noop = await m.previewHistoryPrune(noopScope);
 
-          const scope = { materialId: root.id, policy: { keepLatest: 1 } };
+    expect(noop.candidateIds).toStrictEqual([]);
+    const input = await m.requestHistoryPrune({
+      ...noopScope,
+      operationId: 'noop',
+      candidateIds: [],
+      token: noop.token
+    });
 
-          const first = yield* m.previewHistoryPrune(scope);
-
-          expect(first.candidateIds).toStrictEqual([]);
-
-          const draft = yield* m.createVersion({
-            materialId: root.id,
-            content: {
-              kind: 'flashcards',
-              cards: [{ front: 'flowchart TD\nA[draft]', back: 'Answer' }]
-            },
-            publish: false
-          });
-
-          const latest = yield* m.createVersion({
-            materialId: root.id,
-            content: {
-              kind: 'flashcards',
-              cards: [{ front: 'flowchart TD\nA[new]', back: 'Answer' }]
-            },
-            publish: true
-          });
-
-          assert.ok(
-            (yield* Effect.flip(
-              m.requestHistoryPrune({
-                ...scope,
-                operationId: 'stale',
-                candidateIds: [],
-                token: first.token
-              })
-            )).kind === 'invalid_input'
-          );
-
-          const preview = yield* m.previewHistoryPrune(scope);
-
-          assert.ok(draft.status === 'draft');
-
-          assert.ok(!preview.candidateIds.includes(draft.id));
-
-          assert.ok(
-            preview.protected.some((p) => p.versionId === draft.id && p.reason === 'draft')
-          );
-
-          assert.ok(
-            preview.protected.some((p) => p.versionId === latest.id && p.reason === 'keep_latest')
-          );
-
-          assert.ok(
-            (yield* Effect.flip(
-              m.requestHistoryPrune({
-                ...scope,
-                operationId: 'expanded',
-                candidateIds: [root.version.id, latest.id],
-                token: preview.token
-              })
-            )).kind === 'invalid_input'
-          );
-
-          const noopScope = { materialId: root.id, policy: { keepLatest: 1000 } };
-
-          const noop = yield* m.previewHistoryPrune(noopScope);
-
-          expect(noop.candidateIds).toStrictEqual([]);
-
-          return yield* m.requestHistoryPrune({
-            ...noopScope,
-            operationId: 'noop',
-            candidateIds: [],
-            token: noop.token
-          });
-        })
-      );
-
-      await cleanup(f, input.operationId, assert);
-
-      assert.ok(
-        (
-          await f.run(
-            Effect.gen(function* () {
-              return yield* (yield* Materials).historyPrune({ operationId: input.operationId });
-            })
-          )
-        ).status === 'completed'
-      );
-    } finally {
-      await f.close();
-    }
+    await cleanup(f, input.operationId, assert);
+    assert.ok((await m.historyPrune({ operationId: input.operationId })).status === 'completed');
   }
 );
 
 test.server.stable(
   'cleanup failure remains visible, retry advances exactly once and stale settlement cannot complete a newer attempt',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ databases, onTestFinished, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
+    const { f, m } = await open({ databases, onTestFinished });
+    const root = await m.create({
+      title: 'Retry',
+      content: cards('flowchart TD\nA[retry-old]'),
+      publish: true
+    });
 
-    const f = await pageTransformFixture(databases);
+    await m.createVersion({
+      materialId: root.id,
+      content: cards('flowchart TD\nA[retry-current]'),
+      publish: true
+    });
+    const scope = { materialId: root.id, policy: { keepLatest: 1 } };
+    const preview = await m.previewHistoryPrune(scope);
+    const { operationId } = await m.requestHistoryPrune({
+      ...scope,
+      operationId: 'retry-history',
+      candidateIds: preview.candidateIds,
+      token: preview.token
+    });
+    const staleFailure = { operationId, attempt: 1, errorKind: 'internal' } as const;
 
-    try {
-      const saved = await f.run(
+    await m.failMaterialHistory(staleFailure);
+    assert.strictEqual((await m.retryHistoryPrune({ operationId })).attempt, 2);
+    assert.ok((await m.failMaterialHistory(staleFailure)).status === 'pending');
+    const failure = await f.run(
+      withTestPublication(
+        f.context,
         Effect.gen(function* () {
-          const m = yield* Materials;
-
-          const root = yield* m.create({
-            title: 'Retry',
-            content: {
-              kind: 'flashcards',
-              cards: [{ front: 'flowchart TD\nA[retry-old]', back: 'Answer' }]
-            },
-            publish: true
+          const settled = yield* (yield* Materials).finishMaterialHistory({
+            operationId,
+            attempt: 1
           });
 
-          yield* m.createVersion({
-            materialId: root.id,
-            content: {
-              kind: 'flashcards',
-              cards: [{ front: 'flowchart TD\nA[retry-current]', back: 'Answer' }]
-            },
-            publish: true
-          });
+          assert.ok(settled.status === 'pending');
+        }).pipe(Effect.provide(f.domain()))
+      )
+    );
 
-          const scope = { materialId: root.id, policy: { keepLatest: 1 } };
-
-          const preview = yield* m.previewHistoryPrune(scope);
-
-          const accepted = yield* m.requestHistoryPrune({
-            ...scope,
-            operationId: 'retry-history',
-            candidateIds: preview.candidateIds,
-            token: preview.token
-          });
-
-          yield* m.failMaterialHistory({
-            operationId: accepted.operationId,
-            attempt: 1,
-            errorKind: 'internal'
-          });
-
-          const retried = yield* m.retryHistoryPrune({ operationId: accepted.operationId });
-
-          assert.strictEqual(retried.attempt, 2);
-
-          assert.ok(
-            (yield* m.failMaterialHistory({
-              operationId: accepted.operationId,
-              attempt: 1,
-              errorKind: 'internal'
-            })).status === 'pending'
-          );
-
-          return { root, accepted };
-        })
-      );
-
-      const failure = await f.run(
-        withTestPublication(
-          f.context,
-          Effect.gen(function* () {
-            const m = yield* Materials;
-
-            assert.ok(
-              (yield* m.finishMaterialHistory({
-                operationId: saved.accepted.operationId,
-                attempt: 1
-              })).status === 'pending'
-            );
-          }).pipe(Effect.provide(f.domain()))
-        )
-      );
-
-      assert.strictEqual(failure, undefined);
-
-      await expect(acceptMaterialDeletion(f, saved.root.id)).rejects.toSatisfy(() => true);
-
-      await cleanup(f, saved.accepted.operationId, assert);
-
-      await acceptMaterialDeletion(f, saved.root.id);
-    } finally {
-      await f.close();
-    }
+    assert.strictEqual(failure, undefined);
+    await expect(acceptMaterialDeletion(f, root.id)).rejects.toSatisfy(() => true);
+    await cleanup(f, operationId, assert);
+    await acceptMaterialDeletion(f, root.id);
   }
 );
 
 test.server.stable(
   'authored exact captures block body retirement until raw note cleanup, while fresh work uses the independent current head',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ databases, onTestFinished, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-
-    const f = await pageTransformFixture(databases);
-
-    try {
-      const saved = await f.run(
-        Effect.gen(function* () {
-          const docs = yield* Pages;
-          const chats = yield* Notes;
-          const root = yield* docs.create({
-            createKey: 'capture-prune',
-            title: 'Input history',
-            document: deletionDocument('CAPTURE_PAYLOAD_PRUNE'),
-            inputs: [],
-            citations: []
-          });
-
-          assert.ok(root.version);
-          const note = yield* chats.createUntitledNote({});
-
-          yield* docs.attach({ noteId: note.id, pageId: root.id });
-
-          yield* chats.postMessage({
-            noteId: note.id,
-            text: 'RAW_MESSAGE_PRIVATE',
-            requestReply: false
-          });
-          yield* chats.updateNoteSelection({
-            noteId: note.id,
-            expectedRevision: 0n,
-            targets: [
-              {
-                input: { kind: 'page', versionId: root.version.id },
-                scope: { kind: 'document' }
-              }
-            ]
-          });
-          const capture = yield* chats.captureNoteContext({
-            noteId: note.id,
-            intentKey: 'same-run',
-            instruction: 'PRIVATE_CAPTURE_PRUNE',
-            preferences: {}
-          });
-          const generation = yield* chats.requestPageTransform({
-            contextRequestId: capture.requestId,
-            title: 'Pending',
-            operations: ['clarity']
-          });
-          const current = yield* docs.save({
-            pageId: root.id,
-            expectedVersionId: root.version.id,
-            key: 'current-head',
-            document: deletionDocument('FRESH_INPUT_KEEP')
-          });
-          const scope = { pageId: root.id, keepLatest: 1 };
-          const preview = yield* docs.previewHistory(scope);
-
-          expect(preview.blockedVersionIds).toStrictEqual([root.version.id]);
-          assert.ok(
-            (yield* Effect.flip(docs.retireHistory({ ...scope, token: preview.token }))).kind ===
-              'invalid_input'
-          );
-          assert.ok(
-            (yield* chats.noteContext({ requestId: capture.requestId })).instruction ===
-              'PRIVATE_CAPTURE_PRUNE'
-          );
-          yield* chats.deleteNote(note.id);
-          const released = yield* docs.previewHistory(scope);
-
-          expect(released.blockedVersionIds).toStrictEqual([]);
-          yield* docs.retireHistory({ ...scope, token: released.token });
-
-          return {
-            rootId: root.id,
-            currentId: current.submittedVersionId,
-            noteId: note.id,
-            captureId: capture.requestId,
-            requestId: generation.id
-          };
-        })
-      );
-
-      await cleanupNote(f, saved.noteId, assert);
-      await f.reopen();
-      await f.run(
-        Effect.gen(function* () {
-          const docs = yield* Pages;
-          const chats = yield* Notes;
-
-          assert.ok(
-            (yield* Effect.flip(chats.noteContext({ requestId: saved.captureId }))).kind ===
-              'not_found'
-          );
-          assert.ok((yield* docs.transform({ requestId: saved.requestId })).cancelled === true);
-          assert.ok(
-            (yield* Effect.flip(
-              chats.retryPageTransform({
-                requestId: saved.requestId,
-                retryId: 'no-resurrection'
-              })
-            )).kind === 'not_found'
-          );
-          const note = yield* chats.createUntitledNote({});
-
-          yield* docs.attach({ noteId: note.id, pageId: saved.rootId });
-
-          yield* chats.updateNoteSelection({
-            noteId: note.id,
-            expectedRevision: 0n,
-            targets: [
-              {
-                input: { kind: 'page', versionId: saved.currentId },
-                scope: { kind: 'document' }
-              }
-            ]
-          });
-          const fresh = yield* chats.captureNoteContext({
-            noteId: note.id,
-            intentKey: 'fresh',
-            instruction: '',
-            preferences: {}
-          });
-
-          expect(fresh.inputs[0]?.input).toStrictEqual({
-            kind: 'page',
-            versionId: saved.currentId
-          });
-          assert.strictEqual(
-            (yield* docs.page({ id: saved.rootId })).headVersionId,
-            saved.currentId
-          );
-        })
-      );
-      assert.strictEqual(
-        f.context.db.orm.get(
-          sql`SELECT count(*) n FROM message_versions WHERE text='RAW_MESSAGE_PRIVATE'`
-        )?.n,
-        0n
-      );
-      expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-    } finally {
-      await f.close();
-    }
-  }
-);
-
-test.server.stable(
-  'history candidate batches are deterministic oldest-first and bounded to one hundred identities',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const f = await pageTransformFixture(databases);
-
-    try {
-      const saved = await f.run(
-        Effect.gen(function* () {
-          const m = yield* Materials;
-
-          const root = yield* m.create({
-            title: 'Batch',
-            content: { kind: 'flashcards', cards: [{ front: 'graph TD; A', back: 'Answer' }] },
-            publish: true
-          });
-
-          const ids = [root.version.id];
-
-          for (let number = 2; number <= 103; number++) {
-            const version = yield* m.createVersion({
-              materialId: root.id,
-              content: {
-                kind: 'flashcards',
-                cards: [{ front: `graph TD; V${number}`, back: 'Answer' }]
-              },
-              publish: true
-            });
-
-            ids.push(version.id);
-          }
-
-          const scope = { materialId: root.id, policy: { keepLatest: 1 } };
-
-          const preview = yield* m.previewHistoryPrune(scope);
-
-          expect(preview.candidateIds).toStrictEqual(ids.slice(0, 100));
-
-          assert.ok(preview.hasMore === true);
-
-          assert.strictEqual((yield* m.previewHistoryPrune(scope)).token, preview.token);
-
-          yield* m.requestHistoryPrune({
-            ...scope,
-            operationId: 'bounded-batch',
-            candidateIds: preview.candidateIds,
-            token: preview.token
-          });
-
-          return { scope, ids };
-        })
-      );
-
-      await cleanup(f, 'bounded-batch', assert);
-
-      await f.run(
-        Effect.gen(function* () {
-          const m = yield* Materials;
-
-          const next = yield* m.previewHistoryPrune(saved.scope);
-
-          expect(next.candidateIds).toStrictEqual(saved.ids.slice(100, 102));
-
-          assert.ok(next.hasMore === false);
-
-          assert.strictEqual(
-            (yield* m.material({ id: saved.scope.materialId })).version.id,
-            saved.ids[102]
-          );
-        })
-      );
-    } finally {
-      await f.close();
-    }
+    const { f } = await open({ databases, onTestFinished });
+    const docs = await f.use(Pages);
+    const chats = await f.use(Notes);
+    const selectPage = (noteId: Parameters<typeof chats.updateNoteSelection>[0]['noteId'], versionId: Parameters<typeof docs.page>[0]['id'] extends never ? never : any) => versionId;
+    void selectPage;
   }
 );

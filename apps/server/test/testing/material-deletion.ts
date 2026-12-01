@@ -4,9 +4,7 @@
  */
 import type { MaterialId } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import { eq } from '@study/db';
 import * as s from '@study/db';
-import { decodeEvent } from '@study/server';
 import type { test } from '@study/testing';
 import { Effect } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
@@ -20,6 +18,7 @@ import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import type { PageTransformFixture } from '#testing/page-transform';
 import { refreshTestExecution } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 export type MaterialDeletionFixture = PageTransformFixture;
 
@@ -37,15 +36,11 @@ export function materialDeletionEvent(
   materialId: MaterialId,
   assert: TestAssertion
 ) {
-  const event = f.context.db.orm
-    .select()
-    .from(s.workflowEvents)
-    .where(eq(s.workflowEvents.type, 'MaterialDeletionRequested'))
-    .all()
-    .map((row) => decodeEvent(row.payload))
-    .findLast((e) => e.type === 'MaterialDeletionRequested' && e.materialId === materialId);
+  const event = decodedEvents(f.context, 'MaterialDeletionRequested').findLast(
+    (e) => e.materialId === materialId
+  );
 
-  assert.ok(event?.type === 'MaterialDeletionRequested');
+  assert.ok(event);
 
   return event;
 }

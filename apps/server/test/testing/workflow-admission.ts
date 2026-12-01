@@ -14,6 +14,7 @@
 import { StudyError } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import { workflow_executions } from '@study/db';
+import { Database } from '@study/server';
 import type { ServerContext } from '@study/server';
 import { Effect, Option, Schema } from 'effect';
 import { WorkflowEngine, Workflow } from 'effect/workflow';
@@ -76,6 +77,31 @@ export function withTestAdmission<A, E, R>(
   return Effect.sync(() => admitTestExecution(context, workflow, id, payload)).pipe(
     Effect.andThen(execution),
     Effect.onExit(() => refreshTestExecution(context, workflow, id))
+  );
+}
+
+/** Admits `payload` and executes `workflow` for it on the current engine, as dispatch would. */
+export function executeAdmitted<
+  P extends Workflow.AnyStructSchema,
+  S extends Schema.Top,
+  E extends Schema.Top,
+  const Discard extends boolean = false
+>(
+  workflow: Workflow.Workflow<string, P, S, E>,
+  executionId: string,
+  payload: P['Type'],
+  options?: { readonly discard?: Discard }
+) {
+  return Database.use(({ store }) =>
+    withTestAdmission(
+      store,
+      workflow,
+      executionId,
+      payload,
+      WorkflowEngine.WorkflowEngine.use((engine) =>
+        engine.execute(workflow, { executionId, payload, discard: options?.discard })
+      )
+    )
   );
 }
 

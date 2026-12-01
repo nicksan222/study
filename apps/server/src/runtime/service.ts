@@ -6,12 +6,12 @@ import {
   AuthManager,
   ManagedBackups,
   ServerContext,
-  acquireDatabaseOwnership
+  acquireDatabaseOwnership,
+  orStudyError
 } from '@study/server';
 import { Cause, Clock, Effect, Exit, Queue, Scope } from 'effect';
 
 import { Auth } from '#server/features/auth/index';
-import { orStudyError } from '#server/platform/errors/classify-error';
 
 import { backupPolicy } from './backups.ts';
 import { initializeDatabaseInfrastructure } from './database.ts';

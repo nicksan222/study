@@ -1,6 +1,12 @@
-/** @file The production workflow engine over the `feature` fixture database, and execution waits. */
+/**
+ * @file The production workflow engine over the `feature` fixture database, execution waits and
+ * the decoded workflow event log.
+ */
 
-import { Database, workflowEngineLayer } from '@study/server';
+import type { WorkflowEvent } from '@study/contracts';
+import { workflowEvents } from '@study/db';
+import { Database, decodeEvent, workflowEngineLayer } from '@study/server';
+import type { ServerContext } from '@study/server';
 import { pollUntil } from '@study/testing/effect';
 import { Effect, Layer, Option } from 'effect';
 import type { Schema } from 'effect';
@@ -37,3 +43,19 @@ export const hasOneConfigurationWait = ({
 }: {
   readonly items: readonly { readonly configurationWaitReason: string | null }[];
 }) => items.filter((item) => item.configurationWaitReason !== null).length === 1;
+
+/** Committed workflow events, decoded in commit order and narrowed to `type` when given. */
+export function decodedEvents<T extends WorkflowEvent['type'] = WorkflowEvent['type']>(
+  context: ServerContext,
+  type?: T
+) {
+  return context.db.orm
+    .select()
+    .from(workflowEvents)
+    .all()
+    .filter((row) => row.payload !== '{}')
+    .map((row) => decodeEvent(row.payload))
+    .filter((event): event is Extract<WorkflowEvent, { type: T }> =>
+      type === undefined ? true : event.type === type
+    );
+}

@@ -33,21 +33,16 @@ import {
 import { testLiveQueries } from '#testing/live-queries';
 import type { MaterialDeletionFixture } from '#testing/material-deletion';
 import { admitTestExecution, refreshTestExecution } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 type TestAssertion = Pick<test.server.Context, 'assert'>['assert'];
 
 function historyEvent(f: MaterialDeletionFixture, operationId: string, assert: TestAssertion) {
-  const event = f.context.db.orm
-    .select()
-    .from(s.workflowEvents)
-    .where(eq(s.workflowEvents.type, 'MaterialHistoryPruneRequested'))
-    .all()
-    .map((row) => decodeEvent(row.payload))
-    .findLast(
-      (event) => event.type === 'MaterialHistoryPruneRequested' && event.operationId === operationId
-    );
+  const event = decodedEvents(f.context, 'MaterialHistoryPruneRequested').findLast(
+    (event) => event.operationId === operationId
+  );
 
-  assert.ok(event?.type === 'MaterialHistoryPruneRequested');
+  assert.ok(event);
 
   return event;
 }
@@ -186,16 +181,11 @@ export function processSource(
                   )
                 );
 
-        const indexed = f.context.db.orm
-          .select()
-          .from(s.workflowEvents)
-          .where(eq(s.workflowEvents.type, 'SourceIndexed'))
-          .all()
-          .filter((row) => row.payload !== '{}')
-          .map((row) => decodeEvent(row.payload))
-          .findLast((e) => e.type === 'SourceIndexed' && e.documentId === documentId);
+        const indexed = decodedEvents(f.context, 'SourceIndexed').findLast(
+          (e) => e.documentId === documentId
+        );
 
-        assert.ok(indexed?.type === 'SourceIndexed');
+        assert.ok(indexed);
 
         return { documentId };
       }).pipe(Effect.provide(materialHistoryRegistration.layer), Effect.provide(f.services()))

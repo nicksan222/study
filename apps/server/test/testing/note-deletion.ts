@@ -3,9 +3,9 @@
  * logical persistence marker scans over the controlled provider fixture.
  */
 import type { NoteId, PageVersionId, pageTransformOutputSchema } from '@study/contracts';
-import { eq, sql } from '@study/db';
+import { sql } from '@study/db';
 import * as s from '@study/db';
-import { decodeEvent, workflowStore } from '@study/server';
+import { workflowStore } from '@study/server';
 import type { test } from '@study/testing';
 import { pollUntil } from '@study/testing/effect';
 import { Effect, Schema } from 'effect';
@@ -21,6 +21,7 @@ import { workflowDefinitions } from '#server/runtime/workflows';
 import { deletionDocument } from '#testing/material-deletion';
 import type { PageTransformFixture } from '#testing/page-transform';
 import { refreshTestExecution } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 type TestAssertion = Pick<test.server.Context, 'assert'>['assert'];
 
@@ -95,17 +96,9 @@ export async function setup(
 }
 
 export function deletionEvent(f: PageTransformFixture, id: NoteId, assert: TestAssertion) {
-  const row = f.context.db.orm
-    .select()
-    .from(s.workflowEvents)
-    .where(eq(s.workflowEvents.type, 'NoteDeletionRequested'))
-    .all()
-    .at(-1);
+  const event = decodedEvents(f.context, 'NoteDeletionRequested').at(-1);
 
-  assert.ok(row);
-  const event = decodeEvent(row.payload);
-
-  assert.ok(event.type === 'NoteDeletionRequested');
+  assert.ok(event);
   assert.strictEqual(event.noteId, id);
 
   return event;
