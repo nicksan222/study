@@ -14,12 +14,15 @@ import type { ProjectId } from '@study/contracts';
  * │ by the feature implementation.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { MaterialsRpc, requestMaterialGenerationInputSchema } from '@study/contracts';
+import {
+  MaterialsRpc,
+  quizGenerationConfigSchema,
+  requestMaterialGenerationInputSchema
+} from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
 import { workflowEvents } from '@study/db';
 import { decodeEvent, emitEvent, transaction } from '@study/server';
-import type { Promisified } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -60,7 +63,10 @@ const services = materialRpcHandlers.pipe(
     )
   )
 );
+
 const invalid = { kind: 'invalid_input' };
+
+type Publication = Parameters<typeof withTestPublication>[1];
 
 async function open(feature: test.server.Context['feature'], assert: test.Assert) {
   const host = await feature(services);
@@ -88,7 +94,7 @@ async function open(feature: test.server.Context['feature'], assert: test.Assert
       return { ...page, version: page.version };
     },
     /** Runs a guarded publication with the Materials service. */
-    publish: (action: (materials: Materials['Service']) => Effect.Effect<void, StudyError, Database | PublicationGuard>) =>
+    publish: (action: (materials: (typeof Materials)['Service']) => Publication) =>
       host.run(Materials.use((materials) => withTestPublication(host.context, action(materials)))),
     generationEvents: () =>
       host.context.db.orm
@@ -100,8 +106,6 @@ async function open(feature: test.server.Context['feature'], assert: test.Assert
       host.context.db.orm.all(sql`SELECT * FROM ${sql.raw(table)}`).length
   };
 }
-
-type Opened = Awaited<ReturnType<typeof open>>;
 
 test.server.stable(
   'Practice publishes exact evidence from a file kept in Materials after its note moves',
@@ -166,21 +170,19 @@ test.server.stable(
     });
 
     await publish((service) =>
-      service
-        .publishMaterialGeneration({
+      Effect.gen(function* () {
+        const id = yield* service.publishMaterialGeneration({
           requestId: queued.id,
           content: {
             kind: 'flashcards',
             cards: [{ front: 'What do cells have?', back: 'Membranes [1]' }]
           },
           citations: [{ marker: 1n, input, quote: 'Cells have membranes.', blockOrdinal: 0 }]
-        })
-        .pipe(Effect.asVoid)
+        });
+
+        expect((yield* service.materialVersion({ id })).inputs).toEqual([input]);
+      })
     );
-    expect(
-      (await materials.materials({ projectId: biology.id, archived: false, limit: 10 })).items[0]
-        ?.version.inputs
-    ).toEqual([input]);
   }
 );
 
@@ -190,11 +192,11 @@ test.server.stable(
     const { projects, materials, evidence } = await open(feature, assertions);
     const project = await projects.createProject({ name: 'Configured quizzes' });
     const doc = await evidence({ projectId: project.id, title: 'Evidence' });
-    const quizConfig = {
+    const quizConfig: typeof quizGenerationConfigSchema.Type = {
       questionCount: 2,
       choiceCount: 3,
-      questionKind: 'choice' as const,
-      difficulty: 'challenging' as const
+      questionKind: 'choice',
+      difficulty: 'challenging'
     };
     const request = {
       projectId: project.id,
@@ -253,8 +255,7 @@ test.server.stable(
   'generation validation, rollback, RPC, and persistent snapshots',
   async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
-    const opened: Opened = await open(feature, assert);
-    const { host, projects, materials, docs, evidence, count } = opened;
+    const { host, projects, materials, docs, evidence, count } = await open(feature, assert);
     const project = await projects.createProject({ name: 'One' });
     const other = await projects.createProject({ name: 'Two' });
     const doc = await evidence({ projectId: project.id, title: 'Doc' });
@@ -470,9 +471,9 @@ test.server.stable(
     await retry('request', 'retry');
     await retry('request', 'retry');
     expect(generationEvents()).toHaveLength(2);
-    expect((await materials.materialGeneration({ requestId: 'request', eventId: 'retry' })).id).toBe(
-      'request'
-    );
+    expect(
+      (await materials.materialGeneration({ requestId: 'request', eventId: 'retry' })).id
+    ).toBe('request');
     await expect(
       materials.materialGeneration({ requestId: 'request', eventId: 'forged' })
     ).rejects.toMatchObject(invalid);
@@ -574,8 +575,8 @@ test.server.stable(
       materials.requestMaterialGeneration({ ...request, projectId: other.id, inputs: [input] })
     ).rejects.toMatchObject(invalid);
     await publish((service) =>
-      service
-        .publishMaterialGeneration({
+      Effect.gen(function* () {
+        const id = yield* service.publishMaterialGeneration({
           requestId: queued.id,
           content: {
             kind: 'quiz',
@@ -589,18 +590,12 @@ test.server.stable(
             ]
           },
           citations: [{ marker: 1n, input, quote: 'Original observation', blockOrdinal: 0 }]
-        })
-        .pipe(Effect.asVoid)
-    );
-    const [published] = (
-      await materials.materials({ projectId: project.id, archived: false, limit: 10 })
-    ).items;
+        });
 
-    assert.ok(published);
-    expect(published.version.inputs).toEqual(request.inputs);
-    expect(
-      (await materials.citations({ id: published.version.id, limit: 10 })).items[0]?.input
-    ).toEqual(input);
+        expect((yield* service.materialVersion({ id })).inputs).toEqual(request.inputs);
+        expect((yield* service.citations({ id, limit: 10 })).items[0]?.input).toEqual(input);
+      })
+    );
     await expect(notes.deleteNote(note.id)).rejects.toMatchObject({
       kind: 'invalid_input',
       resource: 'note_practice_evidence'

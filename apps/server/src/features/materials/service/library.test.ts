@@ -54,7 +54,7 @@ const authored = () => ({
 
 async function createAuthored(
   assert: test.Assert,
-  docs: Promisified<Pages['Service']>,
+  docs: Promisified<(typeof Pages)['Service']>,
   projectId: typeof projectIdSchema.Type,
   title: string
 ) {
