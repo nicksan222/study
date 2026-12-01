@@ -2,8 +2,7 @@
 
 import { StudyError } from '@study/contracts';
 import type { Failure } from '@study/contracts';
-import { Cause, Effect, Exit, Fiber } from 'effect';
-import type { Context } from 'effect';
+import { Cause, Clock, Context, Effect, Exit, Fiber } from 'effect';
 
 import type { SyncResult, Transaction } from '#server/platform/definitions/define-store';
 import { transactionWith } from '#server/platform/definitions/define-store';
@@ -12,21 +11,65 @@ import { normalizeError } from '#server/platform/errors/classify-error';
 /** Named dependencies: service tags or any effect that yields the dependency value. */
 export type Dependencies = Record<string, Effect.Effect<any, any, any>>;
 
+/** An effect-returning function the body calls; each call runs in the caller's context. */
+type EffectFunction = (...args: any[]) => Effect.Effect<any, any, any>;
+
+/**
+ * Named `uses` entries: dependencies resolved before the body, `perCall` dependencies resolved
+ * for each call, or effect-returning functions such as a feature's static operations.
+ */
+export type Uses = Record<string, Effect.Effect<any, any, any> | EffectFunction>;
+
+/** Services the resolved entries of `D` require; functions run in the caller's context. */
+export type UsesServices<D extends Uses> = Effect.Services<Extract<D[keyof D], Effect.Effect<any, any, any>>>;
+
+/** Failures the resolved entries of `D` may raise. */
+export type UsesError<D extends Uses> = Effect.Error<Extract<D[keyof D], Effect.Effect<any, any, any>>>;
+
+/** The values a body's entries resolve to before binding. */
+export type Resolved<D extends Uses> = { readonly [K in keyof D]: unknown };
+
+const bind: unique symbol = Symbol('bind');
+
+/** Awaits one effect for the current invocation. */
+export type Run = <A>(effect: Effect.Effect<A, unknown, unknown>) => Promise<A>;
+
+/** A dependency value that binds itself to each invocation instead of being proxied. */
+export type Bindable<T> = { readonly [bind]: (run: Run) => T };
+
+/** Build a dependency value whose awaited form `make` derives from the invocation's runner. */
+export function bindable<T>(make: (run: Run) => T): Bindable<T> {
+  return { [bind]: make };
+}
+
 /** Effect-returning methods become Promise-returning; everything else passes through. */
-export type Promisified<S> = {
-  readonly [K in keyof S]: S[K] extends (...args: infer A) => Effect.Effect<infer V, any, any>
+export type Promisified<S> = 0 extends 1 & S
+  ? any
+  : S extends Bindable<infer T>
+    ? T
+    : {
+        readonly [K in keyof S]: S[K] extends (...args: infer A) => Effect.Effect<infer V, any, any>
+          ? (...args: A) => Promise<V>
+          : S[K];
+      };
+
+/** How a body sees one `uses` entry. */
+type Bound<T> = T extends Effect.Effect<any, any, any>
+  ? Promisified<Effect.Success<T>>
+  : T extends (...args: infer A) => Effect.Effect<infer V, any, any>
     ? (...args: A) => Promise<V>
-    : S[K];
-};
+    : never;
 
 /** What an async body receives: its dependencies, a synchronous transaction and its signal. */
-export type AsyncContext<D extends Dependencies> = {
-  readonly [K in keyof D]: Promisified<Effect.Success<D[K]>>;
+export type AsyncContext<D extends Uses> = {
+  readonly [K in keyof D]: Bound<D[K]>;
 } & {
   /** Run one synchronous SQLite transaction and return its value or throw a `StudyError`. */
   readonly atomic: <T>(work: (tx: Transaction) => T & SyncResult<T>) => T;
   /** Aborts when the operation that owns this body is interrupted. */
   readonly signal: AbortSignal;
+  /** Current time in milliseconds from the caller's Effect clock, so tests can drive it. */
+  readonly now: () => number;
   /**
    * Run `work` to completion even if the owner is interrupted meanwhile; the owner stops
    * afterwards. Use it for commit-and-compensate sections that must not stop halfway.
@@ -40,9 +83,88 @@ export type AsyncContext<D extends Dependencies> = {
 };
 
 /** Context field names that dependency records may not use. */
-const reserved = new Set(['atomic', 'signal', 'protect', 'defer', 'step', 'publish']);
+const reserved = new Set([
+  'atomic',
+  'signal',
+  'now',
+  'protect',
+  'defer',
+  'step',
+  'publish',
+  'settle',
+  'cleanup',
+  'deferred',
+  'guarded',
+  'toolRunner'
+]);
 
 const interrupted: unique symbol = Symbol('interrupted');
+
+const runner: unique symbol = Symbol('runner');
+
+/** Await `effect` as part of the invocation that owns `context`, inside that context's scope. */
+export function runWithin<A>(
+  context: AsyncContext<any>,
+  effect: Effect.Effect<A, unknown, unknown>
+): Promise<A> {
+  return (context as unknown as { readonly [runner]: Run })[runner](effect);
+}
+
+/** Effects marked by `perCall`. */
+const callTime = new WeakSet<object>();
+
+/**
+ * Mark a dependency to resolve for every call in the caller's context instead of once, for
+ * services the runtime supplies beside the owner, such as optional native controls. Its
+ * failure becomes the call's failure.
+ */
+export function perCall<A, E extends StudyError = never>(
+  effect: Effect.Effect<A, E, any>
+): Effect.Effect<A> {
+  const marked = Effect.suspend(() => effect) as Effect.Effect<A>;
+
+  callTime.add(marked);
+
+  return marked;
+}
+
+/**
+ * Resolve the `uses` entries of one phase: `'owner'` resolves plain dependencies and binds
+ * functions, `'call'` resolves the `perCall` dependencies.
+ */
+export function resolveUses<D extends Uses>(
+  uses: D,
+  phase: 'owner' | 'call'
+): Effect.Effect<Partial<Resolved<D>>, UsesError<D>, UsesServices<D>> {
+  const entries: Record<string, Effect.Effect<unknown, unknown, unknown>> = {};
+
+  for (const [name, entry] of Object.entries(uses)) {
+    if (Effect.isEffect(entry)) {
+      if (callTime.has(entry) === (phase === 'call')) entries[name] = entry;
+    } else if (phase === 'owner') {
+      entries[name] = Effect.succeed(
+        bindable((run) => (...args: unknown[]) => run((entry as EffectFunction)(...args)))
+      );
+    }
+  }
+
+  return Effect.all(entries) as Effect.Effect<
+    Partial<Resolved<D>>,
+    UsesError<D>,
+    UsesServices<D>
+  >;
+}
+
+/** Resolve every `uses` entry now, for owners that live only as long as one call. */
+export function resolveAllUses<D extends Uses>(
+  uses: D
+): Effect.Effect<Resolved<D>, UsesError<D>, UsesServices<D>> {
+  return Effect.zipWith(
+    resolveUses(uses, 'owner'),
+    resolveUses(uses, 'call'),
+    (owner, call) => ({ ...owner, ...call }) as Resolved<D>
+  );
+}
 
 /** Values an awaited effect failed with, as opposed to defects or thrown values. */
 const failures = new WeakSet<object>();
@@ -201,6 +323,8 @@ export function fromAsync<T>(callback: () => Promise<T>): Effect.Effect<T, Study
 function promisify(value: unknown, invocation: Invocation): unknown {
   if (value === null || typeof value !== 'object') return value;
 
+  if (bind in value) return (value as Bindable<unknown>)[bind]((effect) => invocation.run(effect));
+
   return new Proxy(value, {
     get(target, key) {
       const member = Reflect.get(target, key, target) as unknown;
@@ -217,15 +341,19 @@ function promisify(value: unknown, invocation: Invocation): unknown {
 }
 
 /** Reject dependency names that would shadow the async context. */
-export function checkDependencies(uses: Dependencies) {
+export function checkDependencies(uses: Uses) {
   for (const name of Object.keys(uses))
     if (reserved.has(name)) throw new TypeError(`Reserved dependency name ${name}`);
 }
 
-/** Bind resolved dependencies and the context members to one invocation. */
-export function asyncContext<D extends Dependencies>(
+/**
+ * Bind resolved dependencies and the context members to one invocation. `nest` builds the
+ * context that `protect` and `defer` hand to their work, so owners can extend it.
+ */
+export function asyncContext<D extends Uses>(
   invocation: Invocation,
-  dependencies: { readonly [K in keyof D]: Effect.Success<D[K]> }
+  dependencies: { readonly [K in keyof D]: unknown },
+  nest: (inner: Invocation) => AsyncContext<D> = (inner) => asyncContext<D>(inner, dependencies)
 ): AsyncContext<D> {
   const bound = Object.fromEntries(
     Object.entries(dependencies).map(([name, dependency]) => [
@@ -234,6 +362,8 @@ export function asyncContext<D extends Dependencies>(
     ])
   );
 
+  Object.defineProperty(bound, runner, { value: (effect: Effect.Effect<unknown, unknown, unknown>) => invocation.run(effect) });
+
   return Object.assign(bound, {
     atomic: <T>(work: (tx: Transaction) => T & SyncResult<T>) => {
       invocation.enter();
@@ -241,12 +371,17 @@ export function asyncContext<D extends Dependencies>(
       return transactionWith<T>(invocation.context, work);
     },
     signal: invocation.signal,
+    now: () => {
+      invocation.enter();
+
+      return Context.get(invocation.context, Clock.Clock).currentTimeMillisUnsafe();
+    },
     protect: <T>(work: (context: AsyncContext<D>) => Promise<T>) =>
       invocation.run(
         // oxlint-disable-next-line study/effect-lazy-boundary -- protect is the bridge's explicit commit-and-compensate section.
-        Effect.uninterruptible(runAsync((inner) => work(asyncContext<D>(inner, dependencies))))
+        Effect.uninterruptible(runAsync((inner) => work(nest(inner))))
       ),
     defer: (work: (context: AsyncContext<D>) => Promise<unknown>) =>
-      invocation.defer(runAsync((inner) => work(asyncContext<D>(inner, dependencies))))
+      invocation.defer(runAsync((inner) => work(nest(inner))))
   }) as AsyncContext<D>;
 }

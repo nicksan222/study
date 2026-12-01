@@ -1,23 +1,17 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes authored page tools and their agent usage guides.                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses canonical feature services and schema-checked operations.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Persistence policy remains in the owning feature service.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exposes authored page tools and their agent usage guides. */
 
 import * as e from '@study/contracts';
 import * as r from '@study/contracts';
 import * as s from '@study/contracts';
 import { defineTool } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
+
+const owner = { uses: { pages: Pages }, provide: [Pages.layer] };
+
+const withNotes = { uses: { pages: Pages, notes: Notes }, provide: [Pages.layer, Notes.layer] };
 
 export const pageTools = {
   list_pages: defineTool({
@@ -31,8 +25,8 @@ export const pageTools = {
     input: r.listSchema,
     output: s.pageListSchema,
     mutates: false,
-    execute: (input: typeof r.listSchema.Type) =>
-      Pages.use((service) => service.pages(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.pages(input)
   }),
   read_page: defineTool({
     description: 'Read page metadata and the current anchored body.',
@@ -45,8 +39,8 @@ export const pageTools = {
     input: r.pageKeySchema,
     output: s.detailSchema,
     mutates: false,
-    execute: (input: typeof r.pageKeySchema.Type) =>
-      Pages.use((service) => service.page(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.page(input)
   }),
   create_page: defineTool({
     description: 'Create an authored page with a reusable creation key.',
@@ -59,12 +53,12 @@ export const pageTools = {
     input: e.createSchema,
     output: s.detailSchema,
     mutates: true,
-    execute: (input: typeof e.createSchema.Type) =>
-      Effect.gen(function* () {
-        if (input.noteId !== undefined) yield* (yield* Notes).notebookNote(input.noteId);
+    ...withNotes,
+    execute: async ({ pages, notes }, input) => {
+      if (input.noteId !== undefined) await notes.notebookNote(input.noteId);
 
-        return yield* (yield* Pages).create(input);
-      }).pipe(Effect.provide(Pages.layer), Effect.provide(Notes.layer))
+      return pages.create(input);
+    }
   }),
   save_page: defineTool({
     description: 'Save a new authored body against the version last read.',
@@ -77,8 +71,8 @@ export const pageTools = {
     input: e.saveSchema,
     output: e.editOutcomeSchema,
     mutates: true,
-    execute: (input: typeof e.saveSchema.Type) =>
-      Pages.use((service) => service.save(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.save(input)
   }),
   update_page_metadata: defineTool({
     description: 'Update page title and description with optimistic checks.',
@@ -91,8 +85,8 @@ export const pageTools = {
     input: r.metadataSchema,
     output: s.detailSchema,
     mutates: true,
-    execute: (input: typeof r.metadataSchema.Type) =>
-      Pages.use((service) => service.updateMetadata(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.updateMetadata(input)
   }),
   archive_page: defineTool({
     description: 'Archive or unarchive a page.',
@@ -105,8 +99,8 @@ export const pageTools = {
     input: r.archiveSchema,
     output: s.detailSchema,
     mutates: true,
-    execute: (input: typeof r.archiveSchema.Type) =>
-      Pages.use((service) => service.archive(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.archive(input)
   }),
   list_page_versions: defineTool({
     description: 'List immutable page versions.',
@@ -118,8 +112,8 @@ export const pageTools = {
     input: r.versionsSchema,
     output: s.pageVersionPageSchema,
     mutates: false,
-    execute: (input: typeof r.versionsSchema.Type) =>
-      Pages.use((service) => service.versions(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.versions(input)
   }),
   read_page_version: defineTool({
     description: 'Read a specific immutable page version.',
@@ -131,8 +125,8 @@ export const pageTools = {
     input: r.versionKeySchema,
     output: s.versionSchema,
     mutates: false,
-    execute: (input: typeof r.versionKeySchema.Type) =>
-      Pages.use((service) => service.version(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.version(input)
   }),
   restore_page_version: defineTool({
     description: 'Restore an earlier page body as a new version.',
@@ -145,8 +139,8 @@ export const pageTools = {
     input: e.restoreSchema,
     output: e.editOutcomeSchema,
     mutates: true,
-    execute: (input: typeof e.restoreSchema.Type) =>
-      Pages.use((service) => service.restore(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.restore(input)
   }),
   link_page_subject: defineTool({
     description: 'Link an existing page to a subject.',
@@ -159,11 +153,12 @@ export const pageTools = {
     input: r.projectLinkSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof r.projectLinkSchema.Type) =>
-      Pages.use((service) => service.attachProject(input)).pipe(
-        Effect.as(true),
-        Effect.provide(Pages.layer)
-      )
+    ...owner,
+    execute: async ({ pages }, input) => {
+      await pages.attachProject(input);
+
+      return true;
+    }
   }),
   unlink_page_subject: defineTool({
     description: 'Unlink an existing page from a subject.',
@@ -176,11 +171,12 @@ export const pageTools = {
     input: r.projectLinkSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof r.projectLinkSchema.Type) =>
-      Pages.use((service) => service.detachProject(input)).pipe(
-        Effect.as(true),
-        Effect.provide(Pages.layer)
-      )
+    ...owner,
+    execute: async ({ pages }, input) => {
+      await pages.detachProject(input);
+
+      return true;
+    }
   }),
   link_page_note: defineTool({
     description: 'Link an existing page to a note.',
@@ -193,12 +189,13 @@ export const pageTools = {
     input: r.linkSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof r.linkSchema.Type) =>
-      Effect.gen(function* () {
-        yield* (yield* Notes).notebookNote(input.noteId);
+    ...withNotes,
+    execute: async ({ pages, notes }, input) => {
+      await notes.notebookNote(input.noteId);
+      await pages.attach(input);
 
-        return yield* (yield* Pages).attach(input);
-      }).pipe(Effect.as(true), Effect.provide(Pages.layer), Effect.provide(Notes.layer))
+      return true;
+    }
   }),
   unlink_page_note: defineTool({
     description: 'Unlink an existing page from a note.',
@@ -211,11 +208,12 @@ export const pageTools = {
     input: r.linkSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof r.linkSchema.Type) =>
-      Effect.gen(function* () {
-        yield* (yield* Notes).notebookNote(input.noteId);
+    ...withNotes,
+    execute: async ({ pages, notes }, input) => {
+      await notes.notebookNote(input.noteId);
+      await pages.detach(input);
 
-        return yield* (yield* Pages).detach(input);
-      }).pipe(Effect.as(true), Effect.provide(Pages.layer), Effect.provide(Notes.layer))
+      return true;
+    }
   })
 } as const;

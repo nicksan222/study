@@ -1,23 +1,15 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes notebook note tools and their agent usage guides.                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses canonical feature services and schema-checked operations.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Persistence policy remains in the owning feature service.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exposes notebook note tools and their agent usage guides. */
 
 import * as r from '@study/contracts';
 import { noteSchema } from '@study/contracts';
 import * as p from '@study/contracts';
 import { defineTool } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Projects } from '#server/features/projects/index';
+
+const owner = { uses: { notes: Notes }, provide: [Notes.layer] };
 
 export const noteTools = {
   list_notes: defineTool({
@@ -31,8 +23,8 @@ export const noteTools = {
     input: r.notePageInputSchema,
     output: r.notePageSchema,
     mutates: false,
-    execute: (input: typeof r.notePageInputSchema.Type) =>
-      Notes.use((service) => service.notes(input)).pipe(Effect.provide(Notes.layer))
+    ...owner,
+    execute: ({ notes }, input) => notes.notes(input)
   }),
   read_note: defineTool({
     description: 'Read a notebook note title and subject memberships.',
@@ -45,8 +37,8 @@ export const noteTools = {
     input: r.noteIdInputSchema,
     output: noteSchema,
     mutates: false,
-    execute: (input: typeof r.noteIdInputSchema.Type) =>
-      Notes.use((service) => service.notebookNote(input.id)).pipe(Effect.provide(Notes.layer))
+    ...owner,
+    execute: ({ notes }, input) => notes.notebookNote(input.id)
   }),
   create_note: defineTool({
     description: 'Create a named notebook note or reuse an exact name in the same subject.',
@@ -59,8 +51,8 @@ export const noteTools = {
     input: r.createNoteInputSchema,
     output: noteSchema,
     mutates: true,
-    execute: (input: typeof r.createNoteInputSchema.Type) =>
-      Notes.use((service) => service.ensureNote(input)).pipe(Effect.provide(Notes.layer))
+    ...owner,
+    execute: ({ notes }, input) => notes.ensureNote(input)
   }),
   rename_note: defineTool({
     description: 'Rename an existing notebook note.',
@@ -73,10 +65,12 @@ export const noteTools = {
     input: r.renameNoteInputSchema,
     output: noteSchema,
     mutates: true,
-    execute: (input: typeof r.renameNoteInputSchema.Type) =>
-      Notes.use((service) =>
-        service.notebookNote(input.id).pipe(Effect.andThen(service.renameNote(input)))
-      ).pipe(Effect.provide(Notes.layer))
+    ...owner,
+    execute: async ({ notes }, input) => {
+      await notes.notebookNote(input.id);
+
+      return notes.renameNote(input);
+    }
   }),
   read_note_history: defineTool({
     description: 'Read a page of saved messages in a notebook note or thread.',
@@ -89,10 +83,12 @@ export const noteTools = {
     input: r.threadInputSchema,
     output: r.threadPageSchema,
     mutates: false,
-    execute: (input: typeof r.threadInputSchema.Type) =>
-      Notes.use((service) =>
-        service.notebookNote(input.noteId).pipe(Effect.andThen(service.thread(input)))
-      ).pipe(Effect.provide(Notes.layer))
+    ...owner,
+    execute: async ({ notes }, input) => {
+      await notes.notebookNote(input.noteId);
+
+      return notes.thread(input);
+    }
   }),
   link_note_subject: membershipTool(
     'Link a notebook note to a subject.',
@@ -118,16 +114,13 @@ function membershipTool(description: string, example: string, add: boolean) {
     input: p.projectNoteInputSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input) =>
-      Effect.gen(function* () {
-        const notes = yield* Notes;
+    uses: { notes: Notes, projects: Projects },
+    provide: [Projects.layer, Notes.layer],
+    execute: async ({ notes, projects }, input) => {
+      await notes.notebookNote(input.noteId);
+      await (add ? projects.addNote(input) : projects.removeNote(input));
 
-        yield* notes.notebookNote(input.noteId);
-        const projects = yield* Projects;
-
-        yield* add ? projects.addNote(input) : projects.removeNote(input);
-
-        return true;
-      }).pipe(Effect.provide(Projects.layer), Effect.provide(Notes.layer))
+      return true;
+    }
   });
 }

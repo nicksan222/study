@@ -464,3 +464,69 @@ test.unit.stable(
     assert.deepStrictEqual(acquired, ['greeting', 'punctuation']);
   }
 );
+
+test.unit.stable(
+  'RPC harness forwards unwritten tags to the named service and runs async handlers',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+    const Pair = RpcGroup.make(
+      Rpc.make('test.read', {
+        payload: { name: Schema.String },
+        success: Schema.String,
+        error: failureSchema
+      }),
+      Rpc.make('test.shout', {
+        payload: { name: Schema.String },
+        success: Schema.String,
+        error: failureSchema
+      })
+    );
+    const service = {
+      read: ({ name }: { readonly name: string }) => Effect.succeed(`read ${name}`),
+      fail: () => Effect.fail(new StudyError('not_found', 'missing'))
+    };
+    const layer = defineRpc(Pair, { test: Effect.succeed(service) }, (_services, waiting) => ({
+      'test.shout': waiting(async ({ test }, { name }) => {
+        const read = await test.read({ name });
+
+        if (name === 'nobody') await test.fail();
+
+        return read.toUpperCase();
+      })
+    }));
+    const results = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(Pair, { flatten: true });
+
+          return [
+            yield* client('test.read', { name: 'Ada' }),
+            yield* client('test.shout', { name: 'Ada' }),
+            yield* Effect.flip(client('test.shout', { name: 'nobody' }))
+          ] as const;
+        }).pipe(Effect.provide(layer))
+      )
+    );
+
+    assert.deepStrictEqual(results.slice(0, 2), ['read Ada', 'READ ADA']);
+    assert.strictEqual(results[2].kind, 'not_found');
+  }
+);
+
+function forwardingTypeAssertions() {
+  const service = { read: (_input: { readonly name: string }) => Effect.succeed('') };
+  const extra = { read: (_input: { name: string }, _extra: number) => Effect.succeed('') };
+  const wrong = { read: () => Effect.succeed(1) };
+  const none = () => ({});
+
+  // @ts-expect-error tags without a forwardable operation need a handler
+  defineRpc(Group, { other: Effect.succeed(service) }, none);
+  // @ts-expect-error operations that take more than the payload are not forwarded
+  defineRpc(Group, { test: Effect.succeed(extra) }, none);
+  // @ts-expect-error operations must return the contract result
+  defineRpc(Group, { test: Effect.succeed(wrong) }, none);
+
+  return defineRpc(Group, { test: Effect.succeed(service) }, none);
+}
+
+void forwardingTypeAssertions;

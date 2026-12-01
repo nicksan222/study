@@ -10,8 +10,8 @@ import {
   sourceProcessingRequestedSchema,
   sourceProjectChangedSchema
 } from '@study/contracts';
-import { defineWorkflow, defineWorkflowHandler } from '@study/server';
-import { Effect, Result, Schema } from 'effect';
+import { defineWorkflow, defineWorkflowHandler, isFailure } from '@study/server';
+import { Schema } from 'effect';
 import { DurableDeferred } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/service/index';
@@ -37,37 +37,46 @@ export const noteAttachmentWakeWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
-export const noteAttachmentWakeHandler = Effect.fnUntraced(function* ({
-  event
-}: typeof noteAttachmentWakeWorkflow.payloadSchema.Type) {
-  const notes = yield* Notes;
-  let after: string | undefined;
+export const noteAttachmentWakeRegistration = defineWorkflowHandler(noteAttachmentWakeWorkflow, {
+  uses: { notes: Notes },
+  execute: async ({ notes, deferred }, { event }) => {
+    let after: string | undefined;
 
-  for (;;) {
-    const page = yield* notes.replyWakes({ sourceId: event.sourceId, after, limit: 100 });
+    for (;;) {
+      const page = await notes.replyWakes({ sourceId: event.sourceId, after, limit: 100 });
 
-    function* wakeReply(row: (typeof page)[number]) {
-      const readiness = yield* Effect.result(notes.replyReadiness({ requestId: row.requestId }));
-
-      if (Result.isFailure(readiness)) {
-        if (!['invalid_input', 'not_found', 'unsupported'].includes(readiness.failure.kind))
-          return yield* Effect.fail(readiness.failure);
-
-        for (const part of row.pendingAttachments) {
-          const gate = attachmentGate(part.sourceId, part.requestId);
-
-          yield* DurableDeferred.fail(gate, {
-            token: DurableDeferred.tokenFromExecutionId(gate, {
-              workflow: noteReplyWorkflow,
-              executionId: row.executionId
-            }),
-            error: new StudyError('invalid_input', 'Captured attachment is unavailable')
+      for (const row of page) {
+        const token = (gate: ReturnType<typeof attachmentGate>) =>
+          DurableDeferred.tokenFromExecutionId(gate, {
+            workflow: noteReplyWorkflow,
+            executionId: row.executionId
           });
+        let readiness: Awaited<ReturnType<typeof notes.replyReadiness>>;
+
+        try {
+          readiness = await notes.replyReadiness({ requestId: row.requestId });
+        } catch (error) {
+          if (
+            !isFailure(error) ||
+            !['invalid_input', 'not_found', 'unsupported'].includes(error.kind)
+          )
+            throw error;
+
+          for (const part of row.pendingAttachments) {
+            const gate = attachmentGate(part.sourceId, part.requestId);
+
+            await deferred.fail(gate, {
+              token: token(gate),
+              error: new StudyError('invalid_input', 'Captured attachment is unavailable')
+            });
+          }
+
+          continue;
         }
-      } else {
+
         for (const part of row.pendingAttachments) {
           if (
-            readiness.success.some(
+            readiness.some(
               (item) => item.sourceId === part.sourceId && item.requestId === part.requestId
             )
           )
@@ -75,27 +84,15 @@ export const noteAttachmentWakeHandler = Effect.fnUntraced(function* ({
 
           const gate = attachmentGate(part.sourceId, part.requestId);
 
-          yield* DurableDeferred.succeed(gate, {
-            token: DurableDeferred.tokenFromExecutionId(gate, {
-              workflow: noteReplyWorkflow,
-              executionId: row.executionId
-            }),
-            value: undefined
-          });
+          await deferred.succeed(gate, { token: token(gate), value: undefined });
         }
       }
+
+      if (page.length < 100) break;
+
+      after = page.at(-1)!.requestId;
     }
-
-    for (const row of page) yield* Effect.gen(() => wakeReply(row));
-
-    if (page.length < 100) break;
-
-    after = page.at(-1)!.requestId;
-  }
-});
-
-export const noteAttachmentWakeRegistration = defineWorkflowHandler(noteAttachmentWakeWorkflow, {
-  execute: noteAttachmentWakeHandler,
+  },
   triggers: (
     [
       'SourceIndexed',
@@ -111,3 +108,5 @@ export const noteAttachmentWakeRegistration = defineWorkflowHandler(noteAttachme
     emits: []
   }))
 });
+
+export const { handler: noteAttachmentWakeHandler } = noteAttachmentWakeRegistration;

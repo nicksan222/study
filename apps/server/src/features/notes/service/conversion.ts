@@ -3,9 +3,7 @@
 import { StudyError } from '@study/contracts';
 import type { messageConversionSchema } from '@study/contracts';
 import type { replySnapshotSchema } from '@study/contracts';
-import { waitingFor } from '@study/server';
 import type { Promisified } from '@study/server';
-import { Effect } from 'effect';
 import type { Context } from 'effect';
 
 import { Sources } from '#server/features/sources/index';
@@ -82,13 +80,3 @@ export async function convertCaptured(
 
   return { requestId: snapshot.requestId, text, citations: [] };
 }
-
-/** Effect entry point for workflow callers that have not moved to `convertCaptured`. */
-export const convertCapturedMessage = (
-  snapshot: typeof replySnapshotSchema.Type,
-  conversion: typeof messageConversionSchema.Type,
-  context: ConversionContext
-) =>
-  Effect.flatMap(waitingFor({ sources: Sources }), (waiting) =>
-    waiting(async ({ sources }) => convertCaptured(sources, snapshot, conversion, context))()
-  );

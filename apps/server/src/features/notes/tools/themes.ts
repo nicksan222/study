@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes schema-checked subject capabilities and their agent-facing usage guides.   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses Projects service operations with canonical typed IDs and schemas.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature services retain persistence policy; the agent runner provides dependencies and   │
- * │ tool execution.                                                                          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exposes schema-checked theme capabilities and their agent-facing usage guides. */
 
 import {
   themeIdInputSchema,
@@ -20,9 +9,11 @@ import {
 import { themeFileSchema } from '@study/contracts';
 import { defineTool } from '@study/server';
 import { serializeTheme } from '@study/theme';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { Themes } from '#server/features/themes/index';
+
+const owner = { uses: { themes: Themes }, provide: [Themes.layer] };
 
 export const themeTools = {
   list_themes: defineTool({
@@ -35,8 +26,8 @@ export const themeTools = {
     input: themePageInputSchema,
     output: themePageSchema,
     mutates: false,
-    execute: (input) =>
-      Themes.use((service) => service.themes(input)).pipe(Effect.provide(Themes.layer))
+    ...owner,
+    execute: ({ themes }, input) => themes.themes(input)
   }),
   read_theme: defineTool({
     description: 'Read the full definition of a theme.',
@@ -48,8 +39,8 @@ export const themeTools = {
     input: themeIdInputSchema,
     output: themeFileSchema,
     mutates: false,
-    execute: ({ id }) =>
-      Themes.use((service) => service.theme(id)).pipe(Effect.provide(Themes.layer))
+    ...owner,
+    execute: ({ themes }, { id }) => themes.theme(id)
   }),
   selected_theme: defineTool({
     description: 'Read the selected theme ID, or null for the default.',
@@ -61,8 +52,8 @@ export const themeTools = {
     input: Schema.Record(Schema.String, Schema.Never),
     output: Schema.NullOr(Schema.String),
     mutates: false,
-    execute: () =>
-      Themes.use((service) => service.selectedTheme()).pipe(Effect.provide(Themes.layer))
+    ...owner,
+    execute: ({ themes }) => themes.selectedTheme()
   }),
   select_theme: defineTool({
     description: 'Select an existing theme, or restore the default using null.',
@@ -74,11 +65,12 @@ export const themeTools = {
     input: selectThemeInputSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input) =>
-      Themes.use((service) => service.selectTheme(input)).pipe(
-        Effect.as(true),
-        Effect.provide(Themes.layer)
-      )
+    ...owner,
+    execute: async ({ themes }, input) => {
+      await themes.selectTheme(input);
+
+      return true;
+    }
   }),
   save_theme: defineTool({
     description: 'Create or replace a custom theme using its complete validated definition.',
@@ -91,10 +83,8 @@ export const themeTools = {
     input: themeFileSchema,
     output: themeFileSchema,
     mutates: true,
-    execute: (theme) =>
-      Themes.use((service) => service.saveTheme({ json: serializeTheme(theme) })).pipe(
-        Effect.provide(Themes.layer)
-      )
+    ...owner,
+    execute: ({ themes }, theme) => themes.saveTheme({ json: serializeTheme(theme) })
   }),
   delete_theme: defineTool({
     description: 'Delete a custom theme; a deleted active theme falls back to the default.',
@@ -107,10 +97,11 @@ export const themeTools = {
     input: themeIdInputSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input) =>
-      Themes.use((service) => service.deleteTheme(input)).pipe(
-        Effect.as(true),
-        Effect.provide(Themes.layer)
-      )
+    ...owner,
+    execute: async ({ themes }, input) => {
+      await themes.deleteTheme(input);
+
+      return true;
+    }
   })
 } as const;

@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Maps the recording RPC contract to recording service operations.                   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - RPC handlers adapt declared schemas to the owning feature service; transport wiring    │
- * │   stays here.                                                                            │
- * │ - Maps declared operations to the feature service.                                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Leaves input validation and domain behavior to contracts and service.                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Maps the recording RPC contract to recording service operations. */
 
 import { RecordingsRpc } from '@study/contracts';
 import { defineRpc } from '@study/server';
@@ -22,11 +10,7 @@ export const RecordingsRpcLive = defineRpc(
   { recordings: Recordings },
   ({ recordings }) => ({
     'recordings.createRecording': ({ id }) => recordings.createRecording(id),
-    'recordings.appendRecording': recordings.appendRecording,
     'recordings.recording': ({ id }) => recordings.recording(id),
-    'recordings.recordings': recordings.recordings,
-    'recordings.deleteRecording': ({ id }) => recordings.deleteRecording(id),
-    'recordings.postRecording': recordings.postRecording,
-    'recordings.recordingPost': recordings.recordingPost
+    'recordings.deleteRecording': ({ id }) => recordings.deleteRecording(id)
   })
 );

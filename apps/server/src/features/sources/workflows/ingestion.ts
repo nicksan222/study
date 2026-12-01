@@ -12,14 +12,12 @@ import {
 } from '@study/contracts';
 import {
   agentGeneration,
+  agentRunner,
   defineWorkflow,
   defineWorkflowHandler,
-  fetchPage,
-  fromAsync,
-  generateAgent,
-  isFailure
+  fetchPage
 } from '@study/server';
-import type { AsyncContext, WorkflowContext } from '@study/server';
+import type { AsyncContext } from '@study/server';
 import { Effect, Schema } from 'effect';
 
 import { Settings } from '#server/features/settings/index';
@@ -32,6 +30,8 @@ import { decodeSpreadsheet } from '#server/features/sources/decoders/spreadsheet
 import { decodeText } from '#server/features/sources/decoders/text';
 import { visionDocument } from '#server/features/sources/decoders/vision';
 import { Sources } from '#server/features/sources/service/index';
+
+import { noticeSourceFailure, publishSource } from './internal/publication.ts';
 
 export const sourceIngestionWorkflow = defineWorkflow({
   name: 'source-ingestion',
@@ -48,6 +48,7 @@ export const sourceIngestionRegistration = defineWorkflowHandler(sourceIngestion
   uses: {
     sources: Sources,
     vision: agentGeneration(visionTranscriptionAgent),
+    agents: agentRunner(),
     web: Effect.succeed({ fetchPage })
   },
   execute: async (context, { event }) => {
@@ -173,9 +174,9 @@ export const sourceIngestionRegistration = defineWorkflowHandler(sourceIngestion
               { kind: 'pdf', bytes: input.bytes },
               {
                 generate: (definition, data) =>
-                  generateAgent(definition, data, {
+                  inner.agents.generate(definition, data, {
                     maxRetries: 0,
-                    preflight: fromAsync(() => currentRequest(inner))
+                    preflight: () => currentRequest(inner)
                   })
               }
             );
@@ -224,35 +225,4 @@ async function decodeLocally<T>(message: string, decode: () => T | Promise<T>) {
 
     throw new StudyError('internal', message, { cause });
   }
-}
-
-type SourceWorkflow = WorkflowContext<{ sources: typeof Sources }>;
-
-async function noticeSourceFailure(
-  { publish }: SourceWorkflow,
-  event: typeof sourceProcessingRequestedSchema.Type,
-  error: unknown
-): Promise<never> {
-  if (!isFailure(error)) throw error;
-
-  if (!['auth', 'config', 'model_unavailable', 'cancelled'].includes(error.kind))
-    await publish({ name: 'notice-source-failure', success: Schema.Void }, async ({ sources }) => {
-      try {
-        await sources.noticeSourceProcessingFailure(event);
-      } catch (cause) {
-        if (!isFailure(cause) || cause.kind !== 'not_found') throw cause;
-      }
-    });
-
-  throw error;
-}
-
-function publishSource(
-  { publish }: SourceWorkflow,
-  event: typeof sourceProcessingRequestedSchema.Type,
-  document: typeof documentSchema.Type
-) {
-  return publish({ name: 'publish-source', success: contentSnapshotIdSchema }, ({ sources }) =>
-    sources.publishSourceDocument({ event, document })
-  );
 }

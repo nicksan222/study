@@ -14,8 +14,8 @@
 import { failureSchema } from '@study/contracts';
 import { materialHistoryPruneRequestedSchema } from '@study/contracts';
 import { historyPruneSchema } from '@study/contracts';
-import { Database, defineWorkflow, defineWorkflowHandler, cleanupActivity } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { defineWorkflow, defineWorkflowHandler } from '@study/server';
+import { Schema } from 'effect';
 
 import { Materials } from '#server/features/materials/index';
 
@@ -28,37 +28,31 @@ export const materialHistoryWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
-const materialHistoryHandler = Effect.fnUntraced(function* ({
-  event
-}: typeof materialHistoryWorkflow.payloadSchema.Type) {
-  const materials = yield* Materials;
-
-  const { store } = yield* Database;
-
-  const previous = yield* materials.historyPrune({ operationId: event.operationId });
-
-  if (previous.status === 'completed' || previous.attempt !== event.attempt) return previous;
-
-  return yield* cleanupActivity(store, {
-    name: 'prune-material-history',
-    success: historyPruneSchema,
-    executions: materials.materialHistoryExecutions(event.operationId),
-    publish: materials.finishMaterialHistory({
-      operationId: event.operationId,
-      attempt: event.attempt
-    }),
-    settle: (errorKind) =>
-      materials.failMaterialHistory({
-        operationId: event.operationId,
-        errorKind,
-        attempt: event.attempt
-      }),
-    failureMessage: 'Material cleanup failed'
-  });
-});
-
 export const materialHistoryRegistration = defineWorkflowHandler(materialHistoryWorkflow, {
-  execute: materialHistoryHandler,
+  uses: { materials: Materials },
+  execute: async (context, { event }) => {
+    const previous = await context.materials.historyPrune({ operationId: event.operationId });
+
+    if (previous.status === 'completed' || previous.attempt !== event.attempt) return previous;
+
+    return context.cleanup({
+      name: 'prune-material-history',
+      success: historyPruneSchema,
+      executions: ({ materials }) => materials.materialHistoryExecutions(event.operationId),
+      publish: ({ materials }) =>
+        materials.finishMaterialHistory({
+          operationId: event.operationId,
+          attempt: event.attempt
+        }),
+      settle: ({ materials }, errorKind) =>
+        materials.failMaterialHistory({
+          operationId: event.operationId,
+          errorKind,
+          attempt: event.attempt
+        }),
+      failureMessage: 'Material cleanup failed'
+    });
+  },
   triggers: [
     { subscription: 'material-history-prune', event: 'MaterialHistoryPruneRequested', emits: [] }
   ]

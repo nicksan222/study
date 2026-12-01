@@ -7,9 +7,15 @@ import { Database } from '#server/platform/database/database';
 import {
   asyncContext,
   checkDependencies,
+  resolveUses,
   runAsync
 } from '#server/platform/definitions/async-bridge';
-import type { AsyncContext, Dependencies } from '#server/platform/definitions/async-bridge';
+import type {
+  AsyncContext,
+  Uses,
+  UsesError,
+  UsesServices
+} from '#server/platform/definitions/async-bridge';
 import { normalizeError } from '#server/platform/errors/classify-error';
 import { observeOperation } from '#server/platform/observability/index';
 
@@ -73,7 +79,7 @@ export function defineService<
  */
 export function defineService<
   const Name extends string,
-  D extends Dependencies,
+  D extends Uses,
   T extends Record<string, Operation>,
   P extends Record<string, (...args: never[]) => unknown> = Record<never, never>
 >(
@@ -81,16 +87,14 @@ export function defineService<
   uses: D,
   make: (waiting: Waiting<D>) => T,
   transactionParticipants?: P
-): ReturnType<
-  typeof serviceDefinition<Name, T, Effect.Error<D[keyof D]>, Effect.Services<D[keyof D]>, P>
->;
+): ReturnType<typeof serviceDefinition<Name, T, UsesError<D>, UsesServices<D>, P>>;
 
 export function defineService(
   name: string,
   make:
     | Effect.Effect<Record<string, Operation>, any, any>
     | (() => Generator<Effect.Effect<any, any, any>, Record<string, Operation>, never>)
-    | Dependencies,
+    | Uses,
   ...rest: readonly unknown[]
 ) {
   if (typeof make === 'function')
@@ -98,39 +102,40 @@ export function defineService(
 
   if (Effect.isEffect(make)) return serviceDefinition(name, make, rest[0] as Participants);
 
-  const operations = rest[0] as (waiting: Waiting<Dependencies>) => Record<string, Operation>;
+  const operations = rest[0] as (waiting: Waiting<Uses>) => Record<string, Operation>;
 
   return serviceDefinition(name, Effect.map(waitingFor(make), operations), rest[1] as Participants);
 }
 
 /**
  * Resolve named dependencies once and return the `waiting` factory for plain async
- * operations, for services whose construction itself still acquires resources.
+ * operations, for services whose construction itself still acquires resources. `perCall`
+ * entries resolve for every operation call, in the caller's context.
  */
-export function waitingFor<D extends Dependencies>(
+export function waitingFor<D extends Uses>(
   uses: D
-): Effect.Effect<Waiting<D>, Effect.Error<D[keyof D]>, Effect.Services<D[keyof D]>> {
+): Effect.Effect<Waiting<D>, UsesError<D>, UsesServices<D>> {
   checkDependencies(uses);
 
-  const resolved = Effect.all(uses as Dependencies) as Effect.Effect<
-    { readonly [K in keyof D]: Effect.Success<D[K]> },
-    Effect.Error<D[keyof D]>,
-    Effect.Services<D[keyof D]>
-  >;
-
   return Effect.map(
-    resolved,
+    resolveUses(uses, 'owner'),
     (dependencies): Waiting<D> =>
       (work) =>
       (...args) =>
-        runAsync((invocation) => work(asyncContext<D>(invocation, dependencies), ...args))
+        Effect.flatMap(
+          resolveUses(uses, 'call') as unknown as Effect.Effect<object, StudyError>,
+          (call) =>
+            runAsync((invocation) =>
+              work(asyncContext<D>(invocation, { ...dependencies, ...call } as never), ...args)
+            )
+        )
   );
 }
 
 type Participants = Record<string, (...args: never[]) => unknown> | undefined;
 
 /** Turn an async body into a service operation run under the calling fiber. */
-export type Waiting<D extends Dependencies> = <A extends unknown[], T>(
+export type Waiting<D extends Uses> = <A extends unknown[], T>(
   work: (context: AsyncContext<D>, ...args: A) => Promise<T>
 ) => (...args: A) => Effect.Effect<T, StudyError>;
 

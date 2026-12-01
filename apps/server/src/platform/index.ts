@@ -54,10 +54,16 @@ export {
   resumableActivity
 } from './definitions/define-activity.ts';
 export { defineAgent, defineTool } from './definitions/define-agent.ts';
-export { agentGeneration } from './definitions/agent-generation.ts';
-export type { AgentGenerationOptions } from './definitions/agent-generation.ts';
-export { fromAsync, isFailure } from './definitions/async-bridge.ts';
-export type { AsyncContext, Dependencies, Promisified } from './definitions/async-bridge.ts';
+export { agentGeneration, agentRunner } from './definitions/agent-generation.ts';
+export type { AgentGenerationOptions, AgentRunOptions } from './definitions/agent-generation.ts';
+export { bindable, fromAsync, isFailure, perCall } from './definitions/async-bridge.ts';
+export type {
+  AsyncContext,
+  Bindable,
+  Dependencies,
+  Promisified,
+  Uses
+} from './definitions/async-bridge.ts';
 export type {
   AgentDefinition,
   AgentEnvironment,
@@ -65,6 +71,8 @@ export type {
   ToolWiki
 } from './definitions/define-agent.ts';
 export { defineProcedure, runProcedure, procedureTool } from './definitions/define-procedure.ts';
+export { withProcedures } from './definitions/define-procedure.ts';
+export type { ProcedureContext } from './definitions/define-procedure.ts';
 export { defineRpc } from './definitions/define-rpc.ts';
 export { defineService, waitingFor } from './definitions/define-service.ts';
 export type { Waiting } from './definitions/define-service.ts';
@@ -81,7 +89,7 @@ export {
 export type { StoreResources, Transaction } from './definitions/define-store.ts';
 export { defineWorkflow } from './definitions/define-workflow.ts';
 export { defineWorkflowHandler } from './definitions/define-workflow-handler.ts';
-export type { WorkflowContext } from './definitions/define-workflow-handler.ts';
+export type { StepContext, ToolCall, WorkflowContext } from './definitions/define-workflow-handler.ts';
 export { impactToken } from './definitions/impact-token.ts';
 export { pageById } from './definitions/page-by-id.ts';
 export { validatedMutation } from './definitions/validated-mutation.ts';
@@ -131,3 +139,4 @@ export { VoiceModels } from './speech/models.ts';
 export type { SpeechAsset } from './speech/models.ts';
 export { VoiceRuntime, transcribeInProcess } from './speech/runtime.ts';
 export type { VoiceRuntimeAdapters, VoiceRecognitionInput } from './speech/runtime.ts';
+export { optional } from './definitions/define-rpc.ts';

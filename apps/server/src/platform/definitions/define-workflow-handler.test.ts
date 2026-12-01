@@ -1,4 +1,9 @@
-import { sourceIndexedSchema, sourceDeletedSchema, workflowEventSchema } from '@study/contracts';
+import {
+  failureSchema,
+  sourceIndexedSchema,
+  sourceDeletedSchema,
+  workflowEventSchema
+} from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Tests typed workflow registration, event subscriptions, and native execution       │
@@ -208,6 +213,26 @@ function typeAssertions() {
   const missingRequirement: Layer.Layer<never, never, WorkflowEngine.WorkflowEngine> =
     registration.layer;
 
+  const failing = defineWorkflow({
+    name: 'test-async-registration',
+    version: 1,
+    payload: Schema.Struct({ event: workflowEventSchema }),
+    success: Schema.Void,
+    error: failureSchema,
+    idempotencyKey: ({ event }) => event.eventId
+  });
+  const asyncRegistration = defineWorkflowHandler(failing, {
+    uses: { requirement: Requirement },
+    execute: async () => {},
+    triggers: []
+  });
+  // Resumable steps read WorkflowConfiguration when they run; handlers do not require it.
+  const asyncExact: Layer.Layer<
+    never,
+    never,
+    Database | Requirement | WorkflowEngine.WorkflowEngine
+  > = asyncRegistration.layer;
+
   // @ts-expect-error metadata is immutable
   workflow.version = 4;
 
@@ -218,7 +243,8 @@ function typeAssertions() {
     missingRequirement,
     codecExact,
     missingEncoding,
-    missingDecoding
+    missingDecoding,
+    asyncExact
   };
 }
 

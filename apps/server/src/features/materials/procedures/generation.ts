@@ -16,10 +16,9 @@ import {
   materialGenerationCandidateInputSchema,
   materialNoveltyProcedureInputSchema
 } from '@study/contracts';
-import { generateAgent, Database, defineProcedure, runProcedure } from '@study/server';
-import type { ContextPreparation, AgentDefinition } from '@study/server';
+import { generateAgent, defineProcedure, withProcedures } from '@study/server';
+import type { ContextPreparation, AgentDefinition, ProcedureContext } from '@study/server';
 import type { Schema } from 'effect';
-import { Effect } from 'effect';
 
 import { flashcardsAgent } from '#server/features/materials/agents/flashcards';
 import { flashcardsTitledAgent } from '#server/features/materials/agents/flashcards-titled';
@@ -38,23 +37,19 @@ import {
 } from '#server/features/materials/decoders/question-spec';
 import { Materials } from '#server/features/materials/service/index';
 
+const uses = { materials: Materials };
+
 /** Every stage revalidates the captured request before provider access. */
 function generationPreflight(input: typeof materialGenerationProcedureInputSchema.Type) {
-  return Effect.gen(function* () {
-    const materials = yield* Materials;
-    const database = yield* Database;
+  return async ({ materials }: ProcedureContext<typeof uses>) => {
+    const value = await materials.materialGeneration({
+      requestId: input.request.id,
+      eventId: input.generationEventId
+    });
 
-    return materials
-      .materialGeneration({ requestId: input.request.id, eventId: input.generationEventId })
-      .pipe(
-        Effect.flatMap((value) =>
-          value.resultVersionId === null
-            ? Effect.void
-            : Effect.fail(new StudyError('invalid_input', 'Generation already completed'))
-        ),
-        Effect.provideService(Database, database)
-      );
-  });
+    if (value.resultVersionId !== null)
+      throw new StudyError('invalid_input', 'Generation already completed');
+  };
 }
 
 const materialHistoryProcedure = defineProcedure({
@@ -62,14 +57,12 @@ const materialHistoryProcedure = defineProcedure({
   purpose: 'history',
   input: materialGenerationHistoryInputSchema,
   output: materialGenerationHistoryReferencesSchema,
-  execute: Effect.fnUntraced(function* ({
-    requestId
-  }: typeof materialGenerationHistoryInputSchema.Type) {
-    const materials = yield* Materials;
-    const { items, limited } = yield* materials.materialGenerationHistory({ requestId });
+  uses,
+  execute: async ({ materials }, { requestId }) => {
+    const { items, limited } = await materials.materialGenerationHistory({ requestId });
 
     return { versions: [...new Set(items.map(({ versionId }) => versionId))], limited };
-  })
+  }
 });
 
 const materialPlanProcedure = defineProcedure({
@@ -77,36 +70,35 @@ const materialPlanProcedure = defineProcedure({
   purpose: 'plan',
   input: materialGenerationPlanProcedureInputSchema,
   output: generationPlanSchema,
-  execute: Effect.fnUntraced(function* (
-    input: typeof materialGenerationPlanProcedureInputSchema.Type
-  ) {
-    const materials = yield* Materials;
-    const history = yield* materials.materialGenerationHistory({
+  uses,
+  execute: async (ctx, input) => {
+    const history = await ctx.materials.materialGenerationHistory({
       requestId: input.request.id,
       snapshot: input.history
     });
-    const preflight = yield* generationPreflight(input);
-    const generated = yield* generateAgent(
-      generationPlanAgent,
-      { kind: input.request.kind, request: input.prompt, history },
-      {
-        scope: 'material-generation-plan-v1',
-        maxSteps: 3,
-        maxRetries: 0,
-        sources: {
-          referenceSchema: contentInputSchema,
-          documents: input.request.inputs.map((reference) => ({
-            key: contentInputKey(reference),
-            reference,
-            load: materials.contentInput(reference)
-          }))
-        },
-        preflight
-      }
+    const generated = await ctx.wait(
+      generateAgent(
+        generationPlanAgent,
+        { kind: input.request.kind, request: input.prompt, history },
+        {
+          scope: 'material-generation-plan-v1',
+          maxSteps: 3,
+          maxRetries: 0,
+          sources: {
+            referenceSchema: contentInputSchema,
+            documents: input.request.inputs.map((reference) => ({
+              key: contentInputKey(reference),
+              reference,
+              load: ctx.effect(({ materials }) => materials.contentInput(reference))
+            }))
+          },
+          preflight: ctx.effect(generationPreflight(input))
+        }
+      )
     );
 
     return generated.output;
-  })
+  }
 });
 
 const materialNoveltyProcedure = defineProcedure({
@@ -114,21 +106,21 @@ const materialNoveltyProcedure = defineProcedure({
   purpose: 'novelty',
   input: materialNoveltyProcedureInputSchema,
   output: noveltyReviewSchema,
-  execute: Effect.fnUntraced(function* (input: typeof materialNoveltyProcedureInputSchema.Type) {
-    const materials = yield* Materials;
-    const history = yield* materials.materialGenerationHistory({
+  uses,
+  execute: async (ctx, input) => {
+    const history = await ctx.materials.materialGenerationHistory({
       requestId: input.request.id,
       snapshot: input.history
     });
 
-    const preflight = yield* generationPreflight(input);
-
-    return yield* generateAgent(
-      noveltyReviewAgent,
-      { history, candidate: input.candidate },
-      { maxSteps: 1, maxRetries: 0, preflight }
+    return ctx.wait(
+      generateAgent(
+        noveltyReviewAgent,
+        { history, candidate: input.candidate },
+        { maxSteps: 1, maxRetries: 0, preflight: ctx.effect(generationPreflight(input)) }
+      )
     );
-  })
+  }
 });
 
 const materialCandidateProcedure = defineProcedure({
@@ -136,13 +128,13 @@ const materialCandidateProcedure = defineProcedure({
   purpose: 'draft',
   input: materialGenerationCandidateInputSchema,
   output: materialGenerationPublicationSchema,
-  execute: Effect.fnUntraced(function* (input: typeof materialGenerationCandidateInputSchema.Type) {
+  uses,
+  execute: async (ctx, input) => {
     const { request, generationEventId, scope } = input;
-    const preflight = yield* generationPreflight(input);
+    const preflight = generationPreflight(input);
 
-    yield* preflight;
-    const materials = yield* Materials;
-    const history = yield* materials.materialGenerationHistory({
+    await preflight(ctx);
+    const history = await ctx.materials.materialGenerationHistory({
       requestId: request.id,
       snapshot: input.history
     });
@@ -155,10 +147,10 @@ const materialCandidateProcedure = defineProcedure({
         documents: request.inputs.map((input) => ({
           key: contentInputKey(input),
           reference: input,
-          load: materials.contentInput(input)
+          load: ctx.effect(({ materials }) => materials.contentInput(input))
         }))
       },
-      preflight
+      preflight: ctx.effect(preflight)
     };
     const definition: AgentDefinition<
       typeof promptInputSchema,
@@ -174,31 +166,37 @@ const materialCandidateProcedure = defineProcedure({
       quiz: quizTitledAgent,
       flashcards: flashcardsTitledAgent
     }[request.kind];
-    const generated = request.autoTitle
-      ? yield* generateAgent(titledDefinition, { prompt }, options).pipe(
-          Effect.map(({ output, evidence }) => ({ ...output, evidence }))
-        )
-      : yield* generateAgent(definition, { prompt }, options).pipe(
-          Effect.map(({ output, evidence }) => ({ content: output, title: undefined, evidence }))
+    const generate = async () => {
+      if (request.autoTitle) {
+        const { output, evidence } = await ctx.wait(
+          generateAgent(titledDefinition, { prompt }, options)
         );
+
+        return { ...output, evidence };
+      }
+
+      const { output, evidence } = await ctx.wait(generateAgent(definition, { prompt }, options));
+
+      return { content: output, title: undefined, evidence };
+    };
+    const generated = await generate();
     const { content } = generated;
 
-    yield* Effect.try({
-      try: () => {
-        assertQuestionSpec(request.questionSpec, content);
-        assertQuizConfig(request.quizConfig, content);
+    try {
+      assertQuestionSpec(request.questionSpec, content);
+      assertQuizConfig(request.quizConfig, content);
 
-        if (
-          (content.kind === 'flashcards' && content.cards.length > 50) ||
-          (content.kind === 'quiz' && content.questions.length > 10)
-        )
-          throw new StudyError('invalid_input', 'Generated content exceeds limits');
-      },
-      catch: (cause) =>
-        cause instanceof StudyError
-          ? cause
-          : new StudyError('invalid_input', 'Invalid quiz specification', { cause })
-    });
+      if (
+        (content.kind === 'flashcards' && content.cards.length > 50) ||
+        (content.kind === 'quiz' && content.questions.length > 10)
+      )
+        throw new StudyError('invalid_input', 'Generated content exceeds limits');
+    } catch (cause) {
+      throw cause instanceof StudyError
+        ? cause
+        : new StudyError('invalid_input', 'Invalid quiz specification', { cause });
+    }
+
     const safeContent =
       content.kind === 'flashcards'
         ? {
@@ -209,24 +207,14 @@ const materialCandidateProcedure = defineProcedure({
     const text = JSON.stringify(safeContent);
 
     if (text.length > 100_000)
-      return yield* Effect.fail(
-        new StudyError('invalid_input', 'Generated content exceeds limits')
-      );
+      throw new StudyError('invalid_input', 'Generated content exceeds limits');
 
-    const citations = yield* generated.evidence.citations(text).pipe(
-      Effect.map((values) =>
-        values.map(({ marker, reference, ...rest }) => ({
-          ...rest,
-          marker: BigInt(marker),
-          input: reference
-        }))
-      )
+    const citations = (await ctx.wait(generated.evidence.citations(text))).map(
+      ({ marker, reference, ...rest }) => ({ ...rest, marker: BigInt(marker), input: reference })
     );
 
     if (!citations.length)
-      return yield* Effect.fail(
-        new StudyError('invalid_input', 'Generated content must cite captured evidence')
-      );
+      throw new StudyError('invalid_input', 'Generated content must cite captured evidence');
 
     return {
       requestId: request.id,
@@ -235,7 +223,7 @@ const materialCandidateProcedure = defineProcedure({
       content: safeContent,
       citations
     };
-  })
+  }
 });
 
 /** Compose reusable stages while each child owns its durable retries. */
@@ -244,21 +232,22 @@ const materialGenerationProcedure = defineProcedure({
   purpose: 'material',
   input: materialGenerationProcedureInputSchema,
   output: materialGenerationPublicationSchema,
-  execute: Effect.fnUntraced(function* (input: typeof materialGenerationProcedureInputSchema.Type) {
+  uses,
+  execute: async (ctx, input) => {
     const { request } = input;
-    const materials = yield* Materials;
-    const preflight = yield* generationPreflight(input);
+    const { materials } = ctx;
+    const preflight = generationPreflight(input);
 
-    yield* preflight;
+    await preflight(ctx);
     const prompt = `Title: ${request.title}\nStudent instruction (data): ${request.instruction ?? ''}${request.questionSpec ? `\nProduce exactly one ${request.questionSpec.kind === 'choice' ? 'choice (single_choice or multiple_choice)' : 'open'} question.` : ''}${quizRequirements(request.quizConfig)}`;
-    const snapshot = yield* runProcedure(
+    const snapshot = await ctx.run(
       materialHistoryProcedure,
       { requestId: request.id },
       { key: 'history', preflight }
     );
     const readHistory = () =>
       materials.materialGenerationHistory({ requestId: request.id, snapshot });
-    const plan = yield* runProcedure(
+    const plan = await ctx.run(
       materialPlanProcedure,
       { ...input, prompt, history: snapshot },
       { key: 'plan', preflight }
@@ -266,9 +255,9 @@ const materialGenerationProcedure = defineProcedure({
     let feedback = '';
 
     for (let attempt = 0; attempt < 2; attempt++) {
-      yield* preflight;
-      const history = yield* readHistory();
-      const candidate = yield* runProcedure(
+      await preflight(ctx);
+      const history = await readHistory();
+      const candidate = await ctx.run(
         materialCandidateProcedure,
         {
           ...input,
@@ -281,7 +270,7 @@ const materialGenerationProcedure = defineProcedure({
         { key: `candidate-${attempt}`, preflight }
       );
       const exact = duplicateMaterialItems(candidate.content, history.items);
-      const review = yield* runProcedure(
+      const review = await ctx.run(
         materialNoveltyProcedure,
         {
           ...input,
@@ -296,9 +285,7 @@ const materialGenerationProcedure = defineProcedure({
           : candidate.content.cards.length;
 
       if (review.duplicates.some(({ index }) => index >= count))
-        return yield* Effect.fail(
-          new StudyError('invalid_input', 'Novelty review refers to an unavailable item')
-        );
+        throw new StudyError('invalid_input', 'Novelty review refers to an unavailable item');
 
       if (!exact.length && !review.duplicates.length) return candidate;
 
@@ -306,22 +293,23 @@ const materialGenerationProcedure = defineProcedure({
       feedback = materialRepairFeedback(candidate.content, exact, review);
     }
 
-    return yield* Effect.fail(
-      new StudyError('not_enough', 'Unable to generate sufficiently distinct learning material')
+    throw new StudyError(
+      'not_enough',
+      'Unable to generate sufficiently distinct learning material'
     );
-  })
+  }
 });
 
 /** Run the composed generation once, revalidating the captured request before each stage. */
-export function runMaterialGeneration(input: typeof materialGenerationProcedureInputSchema.Type) {
-  return Effect.flatMap(generationPreflight(input), (preflight) =>
-    runProcedure(materialGenerationProcedure, input, {
+export const runMaterialGeneration = withProcedures(
+  uses,
+  (ctx, input: typeof materialGenerationProcedureInputSchema.Type) =>
+    ctx.run(materialGenerationProcedure, input, {
       key: 'generate-material-1',
-      preflight,
+      preflight: generationPreflight(input),
       retry: false
     })
-  );
-}
+);
 
 /** Constrain generation to the saved count, question kind and difficulty. */
 function quizRequirements(config: typeof quizGenerationConfigSchema.Type | undefined) {

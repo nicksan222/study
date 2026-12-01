@@ -1,9 +1,10 @@
 /** @file Combines a versioned native workflow with its execution and event subscriptions. */
 
-import type { StudyError, WorkflowEvent } from '@study/contracts';
+import { StudyError } from '@study/contracts';
+import type { ErrorKind, WorkflowEvent } from '@study/contracts';
 import { workflow_executions } from '@study/db';
 import { Effect, Schema } from 'effect';
-import { WorkflowEngine } from 'effect/workflow';
+import { DurableDeferred, WorkflowEngine } from 'effect/workflow';
 import type * as Workflow from 'effect/workflow/Workflow';
 
 import { AiWorkload } from '#server/platform/ai/admission';
@@ -11,19 +12,26 @@ import { Database } from '#server/platform/database/database';
 import {
   asyncContext,
   checkDependencies,
-  runAsync
+  isFailure,
+  resolveAllUses,
+  runAsync,
+  runWithin
 } from '#server/platform/definitions/async-bridge';
 import type {
   AsyncContext,
-  Dependencies,
-  Invocation
+  Invocation,
+  Uses,
+  UsesServices
 } from '#server/platform/definitions/async-bridge';
+import type { AgentEnvironment } from '#server/platform/definitions/define-agent';
 import {
   defineActivity,
   publicationActivity,
   resumableActivity
 } from '#server/platform/definitions/define-activity';
-import type { WorkflowConfiguration } from '#server/platform/workflows/configuration';
+import { cleanupActivity } from '#server/platform/workflows/cleanup';
+import { withPublicationGuard } from '#server/platform/workflows/publication';
+import { retryResumableActivity } from '#server/platform/workflows/retry';
 import type { EventType, Trigger } from '#server/platform/workflows/triggers';
 
 type PayloadEvent<P extends Workflow.AnyStructSchema> = {
@@ -73,52 +81,152 @@ type StepOptions<S extends Schema.Constraint> = {
   readonly success?: S;
 };
 
+/** Durable retries and configuration waits around one checkpoint; `'resumable'` uses defaults. */
+type Retry = 'resumable' | { readonly maxRetries?: number; readonly delayMs?: number };
+
+/** Context of a `step` body. */
+export type StepContext<D extends Uses> = AsyncContext<D> & {
+  /** Run `work` holding the execution's publication authority, for commits inside a step. */
+  readonly guarded: <T>(work: (context: StepContext<D>) => Promise<T>) => Promise<T>;
+  /**
+   * Wrap each tool call of a generation in this step. `work` runs inside the tool's own call,
+   * so interrupting the tool stops it; `execute(within)` runs the tool as part of `within`,
+   * for example inside `guarded`, and defaults to the call's own context.
+   */
+  readonly toolRunner: (
+    work: (
+      context: StepContext<D>,
+      call: ToolCall,
+      execute: (within?: AsyncContext<any>) => Promise<Schema.Json>
+    ) => Promise<Schema.Json>
+  ) => NonNullable<AgentEnvironment['runTool']>;
+};
+
+/** One model tool call that a step's tool runner wraps. */
+export type ToolCall = Parameters<NonNullable<AgentEnvironment['runTool']>>[0];
+
 /** Context of an async workflow body: dependencies plus durable checkpoints. */
-export type WorkflowContext<D extends Dependencies> = AsyncContext<D> & {
+export type WorkflowContext<D extends Uses> = Omit<AsyncContext<D>, 'protect' | 'defer'> & {
+  readonly protect: <T>(work: (context: WorkflowContext<D>) => Promise<T>) => Promise<T>;
+  readonly defer: (work: (context: WorkflowContext<D>) => Promise<unknown>) => void;
   /**
    * Run `work` once as a durable Activity; replay returns its recorded result. `retry:
    * 'resumable'` keeps durable retries and configuration waits around the same checkpoint.
    */
   readonly step: <S extends Schema.Constraint = Schema.Void>(
-    options: StepOptions<S> & {
-      readonly retry?: 'resumable' | { readonly maxRetries?: number; readonly delayMs?: number };
-    },
-    work: (context: AsyncContext<D>) => Promise<S['Type']>
+    options: StepOptions<S> & { readonly retry?: Retry },
+    work: (context: StepContext<D>) => Promise<S['Type']>
   ) => Promise<S['Type']>;
   /** Run `work` as a durable Activity that holds the execution's publication authority. */
   readonly publish: <S extends Schema.Constraint = Schema.Void>(
-    options: StepOptions<S>,
+    options: StepOptions<S> & { readonly retry?: Retry },
     work: (context: AsyncContext<D>) => Promise<S['Type']>
   ) => Promise<S['Type']>;
+  /**
+   * Settle a caught failure: rethrow interruption, otherwise run `work` with the failure's
+   * kind (`internal` for defects) to completion, ignore its own failure so it cannot hide that
+   * kind, and throw a `StudyError` of that kind with `message`.
+   */
+  readonly settle: (
+    error: unknown,
+    message: string,
+    work: (context: WorkflowContext<D>, kind: ErrorKind) => Promise<unknown>
+  ) => Promise<never>;
+  /**
+   * Run the shared cleanup checkpoint: cancel `executions` through the runtime's
+   * `WorkflowControl`, then `publish` under publication authority; failures settle through
+   * `settle` and fail with `failureMessage`.
+   */
+  readonly cleanup: <S extends Schema.Constraint>(options: {
+    readonly name: string;
+    readonly success: S;
+    readonly executions: (context: AsyncContext<D>) => Promise<readonly string[]>;
+    readonly publish: (context: AsyncContext<D>) => Promise<NoInfer<S['Type']>>;
+    readonly settle: (context: AsyncContext<D>, kind: ErrorKind) => Promise<unknown>;
+    readonly failureMessage: string;
+  }) => Promise<S['Type']>;
+  /** Await or complete durable deferreds; completing one resumes the execution awaiting it. */
+  readonly deferred: {
+    readonly await: <S extends Schema.Constraint, E extends Schema.Constraint>(
+      deferred: DurableDeferred.DurableDeferred<S, E>
+    ) => Promise<S['Type']>;
+    readonly succeed: <S extends Schema.Constraint, E extends Schema.Constraint>(
+      deferred: DurableDeferred.DurableDeferred<S, E>,
+      options: { readonly token: DurableDeferred.Token; readonly value: S['Type'] }
+    ) => Promise<void>;
+    readonly fail: <S extends Schema.Constraint, E extends Schema.Constraint>(
+      deferred: DurableDeferred.DurableDeferred<S, E>,
+      options: { readonly token: DurableDeferred.Token; readonly error: E['Type'] }
+    ) => Promise<void>;
+  };
 };
 
-type AsyncHandlerServices<D extends Dependencies> =
-  | Effect.Services<D[keyof D]>
+/**
+ * Services an async handler requires. `WorkflowConfiguration` and `WorkflowControl` are not
+ * among them: a `retry` checkpoint reads the configuration and `cleanup` the control from the
+ * execution's context when they run, so only engines that run those must provide them.
+ */
+type AsyncHandlerServices<D extends Uses> =
+  | UsesServices<D>
   | Database
-  | WorkflowConfiguration
   | WorkflowEngine.WorkflowEngine
   | WorkflowEngine.WorkflowInstance;
 
-function workflowContext<D extends Dependencies>(
+type Resolved<D extends Uses> = { readonly [K in keyof D]: unknown };
+
+function workflowContext<D extends Uses>(
   invocation: Invocation,
-  dependencies: { readonly [K in keyof D]: Effect.Success<D[K]> },
+  dependencies: Resolved<D>,
   database: Database['Service']
 ): WorkflowContext<D> {
-  const activity = (work: (context: AsyncContext<D>) => Promise<unknown>) =>
+  const body = <C>(
+    context: (inner: Invocation) => C,
+    work: (context: C) => Promise<unknown>
+  ) =>
     Effect.provideService(
-      runAsync((inner) => work(asyncContext<D>(inner, dependencies))),
+      runAsync((inner) => work(context(inner))),
       Database,
       database
     );
+  const plain = (inner: Invocation) => asyncContext<D>(inner, dependencies);
+  const step = (inner: Invocation): StepContext<D> =>
+    Object.assign(plain(inner), {
+      guarded: <T>(work: (context: StepContext<D>) => Promise<T>) =>
+        inner.run(withPublicationGuard(database.store, body(step, work))) as Promise<T>,
+      toolRunner:
+        (
+          work: (
+            context: StepContext<D>,
+            call: ToolCall,
+            execute: (within?: AsyncContext<any>) => Promise<Schema.Json>
+          ) => Promise<Schema.Json>
+        ): NonNullable<AgentEnvironment['runTool']> =>
+        (call, execute) =>
+          body(step, (context) =>
+            work(context, call, (within = context) => runWithin(within, execute))
+          ) as Effect.Effect<Schema.Json, StudyError>
+    });
+  const retried = (
+    activity: ReturnType<typeof publicationActivity<Schema.Constraint, unknown>>,
+    retry: Retry | undefined
+  ) =>
+    retry === undefined
+      ? activity
+      : retryResumableActivity(activity as never, retry === 'resumable' ? undefined : retry);
+  const context = asyncContext<D>(invocation, dependencies, (inner) =>
+    workflowContext<D>(inner, dependencies, database) as never
+  ) as unknown as WorkflowContext<D>;
 
-  return Object.assign(asyncContext<D>(invocation, dependencies), {
+  return Object.assign(context, {
     step: (
-      options: StepOptions<Schema.Constraint> & {
-        readonly retry?: 'resumable' | { readonly maxRetries?: number; readonly delayMs?: number };
-      },
-      work: (context: AsyncContext<D>) => Promise<unknown>
+      options: StepOptions<Schema.Constraint> & { readonly retry?: Retry },
+      work: (context: StepContext<D>) => Promise<unknown>
     ) => {
-      const definition = { name: options.name, success: options.success, execute: activity(work) };
+      const definition = {
+        name: options.name,
+        success: options.success,
+        execute: body(step, work)
+      };
 
       return invocation.run(
         options.retry === undefined
@@ -127,17 +235,67 @@ function workflowContext<D extends Dependencies>(
       );
     },
     publish: (
-      options: StepOptions<Schema.Constraint>,
+      options: StepOptions<Schema.Constraint> & { readonly retry?: Retry },
       work: (context: AsyncContext<D>) => Promise<unknown>
     ) =>
       invocation.run(
-        publicationActivity(database.store, {
+        retried(
+          publicationActivity(database.store, {
+            name: options.name,
+            success: options.success,
+            execute: body(plain, work)
+          }),
+          options.retry
+        )
+      ),
+    settle: async (
+      error: unknown,
+      message: string,
+      work: (context: WorkflowContext<D>, kind: ErrorKind) => Promise<unknown>
+    ) => {
+      if (invocation.dead) throw error;
+
+      const kind = isFailure(error) ? error.kind : 'internal';
+
+      try {
+        await context.protect((inner) => work(inner, kind));
+      } catch {
+        // Settlement failure must not hide the original failure kind.
+      }
+
+      throw new StudyError(kind, message);
+    },
+    cleanup: (options: {
+      readonly name: string;
+      readonly success: Schema.Constraint;
+      readonly executions: (context: AsyncContext<D>) => Promise<readonly string[]>;
+      readonly publish: (context: AsyncContext<D>) => Promise<unknown>;
+      readonly settle: (context: AsyncContext<D>, kind: ErrorKind) => Promise<unknown>;
+      readonly failureMessage: string;
+    }) =>
+      invocation.run(
+        cleanupActivity(database.store, {
           name: options.name,
           success: options.success,
-          execute: activity(work)
+          executions: body(plain, options.executions) as Effect.Effect<readonly string[], StudyError>,
+          publish: body(plain, options.publish),
+          settle: (kind) => body(plain, (inner) => options.settle(inner, kind)),
+          failureMessage: options.failureMessage
         })
-      )
-  }) as WorkflowContext<D>;
+      ),
+    deferred: {
+      await: (deferred: DurableDeferred.DurableDeferred<Schema.Constraint, Schema.Constraint>) =>
+        invocation.run(DurableDeferred.await(deferred)),
+      succeed: (
+        deferred: DurableDeferred.DurableDeferred<Schema.Constraint, Schema.Constraint>,
+        options: { readonly token: DurableDeferred.Token; readonly value: unknown }
+      ) => invocation.run(DurableDeferred.succeed(deferred, options)),
+      fail: (
+        deferred: DurableDeferred.DurableDeferred<Schema.Constraint, Schema.Constraint>,
+        options: { readonly token: DurableDeferred.Token; readonly error: unknown }
+      ) => invocation.run(DurableDeferred.fail(deferred, options))
+    }
+  });
 }
 
 /**
@@ -150,7 +308,7 @@ export function defineWorkflowHandler<
   P extends Workflow.AnyStructSchema,
   S extends Schema.Top,
   E extends Schema.Top,
-  D extends Dependencies
+  D extends Uses
 >(
   workflow: Workflow.Workflow<Name, P, S, E> & { readonly version: number },
   options: {
@@ -195,7 +353,7 @@ export function defineWorkflowHandler(
   },
   options: {
     readonly workload?: 'interactive' | 'bulk';
-    readonly uses?: Dependencies;
+    readonly uses?: Uses;
     readonly execute: (...args: any[]) => any;
     readonly triggers: readonly WorkflowSubscription<Workflow.AnyStructSchema>[];
   }
@@ -207,7 +365,7 @@ export function defineWorkflowHandler(
   checkDependencies(uses);
   const handler = (payload: unknown, executionId?: string) =>
     Effect.gen(function* () {
-      const dependencies = yield* Effect.all(uses);
+      const dependencies = yield* resolveAllUses(uses);
       const database = yield* Database;
       const id = executionId ?? (yield* WorkflowEngine.WorkflowInstance).executionId;
 
