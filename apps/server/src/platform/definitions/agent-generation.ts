@@ -22,7 +22,7 @@ import type {
 } from '#server/platform/definitions/define-agent';
 
 /** Limits and hooks for one awaited agent generation. */
-export type AgentGenerationOptions = {
+type AgentGenerationOptions = {
   readonly maxSteps?: number;
   readonly maxRetries?: number;
   /** Runs before each provider request; rejecting stops the generation. */
@@ -32,7 +32,7 @@ export type AgentGenerationOptions = {
 };
 
 /** `AgentGenerationOptions` plus the per-generation environment overrides `agentRunner` accepts. */
-export type AgentRunOptions = AgentGenerationOptions & {
+type AgentRunOptions = AgentGenerationOptions & {
   /** Output language for this generation instead of the runtime's. */
   readonly language?: string;
   /** Wraps each tool call of this generation, for example to make side effects durable. */
@@ -40,7 +40,7 @@ export type AgentRunOptions = AgentGenerationOptions & {
 };
 
 /** Captured documents a context agent reads; each loader is plain async code. */
-export type AwaitedSources<Ref> = Omit<CapturedSources<Ref>, 'documents'> & {
+type AwaitedSources<Ref> = Omit<CapturedSources<Ref>, 'documents'> & {
   readonly documents: readonly {
     readonly key: string;
     readonly reference: Ref;
@@ -49,7 +49,7 @@ export type AwaitedSources<Ref> = Omit<CapturedSources<Ref>, 'documents'> & {
 };
 
 /** `AgentRunOptions` for a definition that prepares its context from captured sources. */
-export type ContextRunOptions<Ref> = Omit<AgentRunOptions, 'searchSources' | 'preflight'> & {
+type ContextRunOptions<Ref> = Omit<AgentRunOptions, 'searchSources' | 'preflight'> & {
   /** Stable identity unique within the enclosing checkpoint; never a retry counter. */
   readonly scope: string;
   readonly sources: AwaitedSources<Ref>;
@@ -61,14 +61,14 @@ type Citations<Ref> = Effect.Success<
 >;
 
 /** A context agent's validated output with the original evidence it may cite. */
-export interface AwaitedContextResult<Output, Ref> {
+interface AwaitedContextResult<Output, Ref> {
   readonly output: Output;
   readonly evidence: { readonly citations: (text: string) => Promise<Citations<Ref>> };
   readonly coverage: ContextAgentResult<Output, Ref>['coverage'];
 }
 
 /** The awaited `generate` an `agentRunner` dependency exposes. */
-export interface AgentRun<Provided> {
+interface AgentRun<Provided> {
   <
     I extends Schema.ConstraintDecoder<unknown>,
     O extends Schema.ConstraintDecoder<unknown>,

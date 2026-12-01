@@ -7,11 +7,28 @@ import type {
   ModelUpdate,
   StudyError
 } from '@study/contracts';
-import { fetchApiKeyCatalog, makeChatGptCatalog, recordModelUpdateFailure } from '@study/server';
-import type { CatalogIdentities, ChatGptSession, Database } from '@study/server';
-import { Effect, Result } from 'effect';
+import {
+  fetchApiKeyCatalog,
+  isFailure,
+  makeChatGptCatalog,
+  recordModelUpdateFailure,
+  waitingFor
+} from '@study/server';
+import type { AuthManager, CatalogIdentities, ChatGptSession, Database } from '@study/server';
+import { Effect } from 'effect';
 
 import { selectedModel } from './models.ts';
+
+/** Resolve with the value, or `undefined` for an expected failure; defects still reject. */
+const expected = <T>(promise: Promise<T>) =>
+  promise.then(
+    (value) => ({ value }),
+    (error: unknown) => {
+      if (!isFailure(error)) throw error;
+
+      return undefined;
+    }
+  );
 
 export const makeModelCatalogRefresh = (
   settings: () => Effect.Effect<LlmSettings, StudyError, Database>,
@@ -24,74 +41,90 @@ export const makeModelCatalogRefresh = (
     chatAccount: string | null
   ) => Effect.Effect<void, StudyError, Database>
 ) =>
-  Effect.fnUntraced(function* ({ manager, request }: ChatGptSession['Service']) {
-    const startedAccount = manager.catalogAccount();
-    const inspectChat = yield* makeChatGptCatalog(manager, request);
-    const [apiResult, chatResult] = yield* Effect.all(
-      [Effect.result(fetchApiKeyCatalog(request)), Effect.result(inspectChat)],
-      { concurrency: 'unbounded' }
-    );
-    const providers = Result.isSuccess(apiResult) ? apiResult.success : [];
-    const chat = Result.isSuccess(chatResult) ? chatResult.success : undefined;
+  Effect.map(
+    waitingFor({
+      settings,
+      identities,
+      save,
+      apiCatalog: fetchApiKeyCatalog,
+      chatCatalog: (manager: AuthManager, request: ChatGptSession['Service']['request']) =>
+        Effect.flatten(makeChatGptCatalog(manager, request)),
+      recordFailure: recordModelUpdateFailure
+    }),
+    (waiting) =>
+      waiting(async (context, { manager, request }: ChatGptSession['Service']) => {
+        const startedAccount = manager.catalogAccount();
+        const [api, chat] = await Promise.all([
+          expected(context.apiCatalog(request)),
+          expected(context.chatCatalog(manager, request))
+        ]);
+        const providers = api?.value ?? [];
 
-    if (Result.isFailure(apiResult)) yield* recordModelUpdateFailure();
+        if (!api) await context.recordFailure();
 
-    if (Result.isFailure(chatResult) && startedAccount) yield* recordModelUpdateFailure();
+        if (!chat && startedAccount) await context.recordFailure();
 
-    const catalogs = new Map<
-      1 | string,
-      {
-        readonly models: readonly string[];
-        recommend: (
-          id: string | undefined,
-          tier: ModelTier,
-          previous?: CatalogIdentities[string]
-        ) => string | undefined;
-      }
-    >(providers);
+        const catalogs = new Map<
+          1 | string,
+          {
+            readonly models: readonly string[];
+            recommend: (
+              id: string | undefined,
+              tier: ModelTier,
+              previous?: CatalogIdentities[string]
+            ) => string | undefined;
+          }
+        >(providers);
 
-    const saved = yield* settings();
-    const previous = yield* identities();
+        const saved = await context.settings();
+        const previous = await context.identities();
 
-    const currentAccount = manager.catalogAccount();
+        const currentAccount = manager.catalogAccount();
 
-    const matchingChat =
-      currentAccount !== startedAccount || chat?.signal.aborted ? undefined : chat;
+        const matchingChat =
+          currentAccount !== startedAccount || chat?.value.signal.aborted ? undefined : chat?.value;
 
-    if (matchingChat) catalogs.set(LlmProvider.CHAT_GPT, matchingChat);
+        if (matchingChat) catalogs.set(LlmProvider.CHAT_GPT, matchingChat);
 
-    const recommendations = modelTiers.flatMap((tier) => {
-      const { provider, modelId } = selectedModel(saved, tier);
-      const model = catalogs.get(provider)?.recommend(modelId, tier, previous[String(provider)]);
+        const recommendations = modelTiers.flatMap((tier) => {
+          const { provider, modelId } = selectedModel(saved, tier);
+          const model = catalogs
+            .get(provider)
+            ?.recommend(modelId, tier, previous[String(provider)]);
 
-      return model && model !== modelId
-        ? [{ tier, provider, model, ...(modelId === undefined ? {} : { previousModel: modelId }) }]
-        : [];
-    });
+          return model && model !== modelId
+            ? [
+                {
+                  tier,
+                  provider,
+                  model,
+                  ...(modelId === undefined ? {} : { previousModel: modelId })
+                }
+              ]
+            : [];
+        });
 
-    const suggestions = Object.fromEntries(
-      [...providers].map(([provider, catalog]) => [
-        provider,
-        Object.fromEntries(
-          modelTiers.flatMap((tier) => {
-            const id = catalog.recommend(undefined, tier);
+        const suggestions = Object.fromEntries(
+          [...providers].map(([provider, catalog]) => [
+            provider,
+            Object.fromEntries(
+              modelTiers.flatMap((tier) => {
+                const id = catalog.recommend(undefined, tier);
 
-            return id ? [[tier, id]] : [];
-          })
-        )
-      ])
-    );
+                return id ? [[tier, id]] : [];
+              })
+            )
+          ])
+        );
 
-    yield* save(
-      Object.fromEntries([...catalogs].map(([id, catalog]) => [String(id), catalog.models])),
-      recommendations,
-      suggestions,
-      Object.fromEntries(providers.map(([id, catalog]) => [id, catalog.identities])),
-      currentAccount
-    );
+        await context.save(
+          Object.fromEntries([...catalogs].map(([id, catalog]) => [String(id), catalog.models])),
+          recommendations,
+          suggestions,
+          Object.fromEntries(providers.map(([id, catalog]) => [id, catalog.identities])),
+          currentAccount
+        );
 
-    return {
-      apiAvailable: Result.isSuccess(apiResult),
-      chatAvailable: !currentAccount || !!matchingChat
-    };
-  });
+        return { apiAvailable: !!api, chatAvailable: !currentAccount || !!matchingChat };
+      })
+  );

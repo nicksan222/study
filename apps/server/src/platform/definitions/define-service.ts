@@ -62,18 +62,6 @@ export function defineService<
   transactionParticipants?: P
 ): ReturnType<typeof serviceDefinition<Name, T, Effect.Error<Y>, Effect.Services<Y>, P>>;
 
-export function defineService<
-  const Name extends string,
-  T extends Record<string, Operation>,
-  E,
-  R,
-  P extends Record<string, (...args: never[]) => unknown> = Record<never, never>
->(
-  name: Name,
-  make: Effect.Effect<T, E, R>,
-  transactionParticipants?: P
-): ReturnType<typeof serviceDefinition<Name, T, E, R, P>>;
-
 /**
  * Declare operations that wait as plain async code. `waiting` turns an async body into an
  * operation; the body receives the named dependencies with Promise-returning methods.
@@ -92,16 +80,11 @@ export function defineService<
 
 export function defineService(
   name: string,
-  make:
-    | Effect.Effect<Record<string, Operation>, any, any>
-    | (() => Generator<Effect.Effect<any, any, any>, Record<string, Operation>, never>)
-    | Uses,
+  make: (() => Generator<Effect.Effect<any, any, any>, Record<string, Operation>, never>) | Uses,
   ...rest: readonly unknown[]
 ) {
   if (typeof make === 'function')
     return serviceDefinition(name, Effect.gen(make), rest[0] as Participants);
-
-  if (Effect.isEffect(make)) return serviceDefinition(name, make, rest[0] as Participants);
 
   const operations = rest[0] as (waiting: Waiting<Uses>) => Record<string, Operation>;
 

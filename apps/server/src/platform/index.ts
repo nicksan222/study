@@ -55,15 +55,8 @@ export {
 } from './definitions/define-activity.ts';
 export { defineAgent, defineTool } from './definitions/define-agent.ts';
 export { agentGeneration, agentRunner } from './definitions/agent-generation.ts';
-export type { AgentGenerationOptions, AgentRunOptions } from './definitions/agent-generation.ts';
 export { bindable, fromAsync, isFailure, perCall } from './definitions/async-bridge.ts';
-export type {
-  AsyncContext,
-  Bindable,
-  Dependencies,
-  Promisified,
-  Uses
-} from './definitions/async-bridge.ts';
+export type { AsyncContext, Promisified } from './definitions/async-bridge.ts';
 export type {
   AgentDefinition,
   AgentEnvironment,

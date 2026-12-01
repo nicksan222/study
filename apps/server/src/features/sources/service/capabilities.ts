@@ -1,9 +1,8 @@
 /** @file Owns capabilities within this feature. */
 
 import type { importCapabilityInputSchema, importCapabilitySchema } from '@study/contracts';
-import { atomic, ChatGptSession } from '@study/server';
+import { atomic, ChatGptSession, optional } from '@study/server';
 import type { AuthManager, Waiting } from '@study/server';
-import { Effect, Option } from 'effect';
 
 import { Settings } from '#server/features/settings/index';
 import { decoderPath } from '#server/features/sources/decoders/capability';
@@ -14,10 +13,7 @@ import type {
 import { conversions } from '#server/features/sources/service/conversion/strategies';
 
 /** The ChatGPT session when the runtime provides one. */
-export const chatGptSession = Effect.map(
-  Effect.serviceOption(ChatGptSession),
-  Option.getOrUndefined
-);
+export const chatGptSession = optional(ChatGptSession);
 
 export function sourceCapabilityOperations(waiting: Waiting<{ session: typeof chatGptSession }>) {
   return {

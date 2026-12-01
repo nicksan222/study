@@ -6,9 +6,10 @@ import {
   ChatGptSession,
   defineService,
   ModelUpdateNotices,
+  optional,
   UsageStore
 } from '@study/server';
-import { Effect, Option, Semaphore } from 'effect';
+import { Semaphore } from 'effect';
 
 import { makeModelCatalogRefresh } from './model-catalog.ts';
 import { modelUpdateOperations } from './model-updates.ts';
@@ -22,14 +23,14 @@ import {
 } from './preferences.ts';
 
 const make = function* () {
-  const session = Option.getOrUndefined(yield* Effect.serviceOption(ChatGptSession));
+  const session = yield* optional(ChatGptSession);
   const account = () => session?.manager.catalogAccount();
   const models = settingsModelOperations(account);
   const { catalogIdentities, ...updates } = modelUpdateOperations(
     account,
     yield* ModelUpdateNotices
   );
-  const refresh = makeModelCatalogRefresh(
+  const refresh = yield* makeModelCatalogRefresh(
     models.llmSettings,
     catalogIdentities,
     updates.refreshModelCatalog

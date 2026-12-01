@@ -6,9 +6,9 @@ import type {
   copyNoteContentSchema,
   mergeNotesInputSchema
 } from '@study/contracts';
-import { perCall } from '@study/server';
+import { optional, perCall } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
-import { Context, Effect, Layer, Option } from 'effect';
+import { Context, Effect, Layer } from 'effect';
 
 import { NoteBodyStore } from '#server/features/notes/store/body';
 import { NoteStore } from '#server/features/notes/store/index';
@@ -27,11 +27,7 @@ export const mergeMaterialsLayer = (attach: AttachMaterial) =>
 
 /** Material links come from the runtime's participant layer, read for each call. */
 export const mergeDependencies = {
-  materialLinks: perCall(
-    Effect.map(Effect.serviceOption(NoteMergeMaterials), (attach) => ({
-      attach: Option.getOrUndefined(attach)
-    }))
-  )
+  materialLinks: perCall(Effect.map(optional(NoteMergeMaterials), (attach) => ({ attach })))
 };
 
 export function noteMergeOperations(waiting: Waiting<typeof mergeDependencies>) {

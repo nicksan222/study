@@ -3,9 +3,9 @@
 import type * as r from '@study/contracts';
 import type { PageVersionId } from '@study/contracts';
 import { StudyError, executionIdSchema } from '@study/contracts';
-import { WorkflowControl, perCall } from '@study/server';
+import { WorkflowControl, optional, perCall } from '@study/server';
 import type { AsyncContext, Transaction, Waiting } from '@study/server';
-import { Effect, Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { PageBodyRetirementStore } from '#server/features/pages/store/body-retirement';
 import {
@@ -31,7 +31,7 @@ function retireBodyWorkflows(tx: Transaction, ids: readonly PageVersionId[]) {
 
 /** The calling runtime's native control, read for each operation call. */
 export const bodyRetirement = {
-  control: perCall(Effect.map(Effect.serviceOption(WorkflowControl), Option.getOrUndefined))
+  control: perCall(optional(WorkflowControl))
 };
 
 type RetirementContext = AsyncContext<typeof bodyRetirement>;

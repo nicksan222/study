@@ -123,11 +123,6 @@ export function optional<I, S>(tag: Context.Key<I, S>): Effect.Effect<S | undefi
   return Effect.map(Effect.serviceOption(tag), Option.getOrUndefined);
 }
 
-export function defineRpc<R extends Rpc.Any, H extends Handlers<R>, E, Init>(
-  group: RpcGroup.RpcGroup<R>,
-  makeHandlers: Effect.Effect<Exact<R, H>, E, Init>
-): ReturnType<typeof rpcLayer<R, H, E, Init>>;
-
 /**
  * Bind RPC handlers to named dependencies acquired once, in declaration order. A tag
  * `namespace.operation` without a handler forwards its payload to the `operation` of the
@@ -160,16 +155,14 @@ export function defineRpc<R extends Rpc.Any, const D extends Dependencies>(
 
 export function defineRpc(
   group: RpcGroup.RpcGroup<any>,
-  uses: Dependencies | Effect.Effect<any, any, any>,
+  uses: Dependencies,
   handlers?: (services: any, waiting: Waiting<Dependencies>) => any
 ) {
-  if (Effect.isEffect(uses)) return rpcLayer(group, uses);
-
-  checkDependencies(uses as Dependencies);
+  checkDependencies(uses);
 
   return rpcLayer(
     group,
-    Effect.map(Effect.all(uses as Dependencies), (services: Record<string, unknown>) =>
+    Effect.map(Effect.all(uses), (services: Record<string, unknown>) =>
       forward(group, services, handlers?.(services, waitingWith(services)) ?? {})
     )
   );

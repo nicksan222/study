@@ -120,8 +120,9 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
         input: noteIdSchema,
         output: Schema.Option(noteSchema),
         run: (id) =>
-          Option.fromNullishOr(db.orm.select().from(notes).where(eq(notes.id, id)).get()).pipe(
-            Option.map(present)
+          Option.map(
+            Option.fromNullishOr(db.orm.select().from(notes).where(eq(notes.id, id)).get()),
+            present
           )
       }),
       findNotebookByTitle: storeQuery({
@@ -129,8 +130,9 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
         input: createNoteInputSchema,
         output: Schema.Option(noteSchema),
         run: (input) =>
-          Option.fromNullishOr(
-            db.orm
+          Option.map(
+            Option.fromNullishOr(
+              db.orm
               .select()
               .from(notes)
               .where(
@@ -144,7 +146,9 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
               .orderBy(asc(notes.id))
               .limit(1)
               .get()
-          ).pipe(Option.map(present))
+            ),
+            present
+          )
       }),
       notes: storeQuery({
         role: 'collection',
