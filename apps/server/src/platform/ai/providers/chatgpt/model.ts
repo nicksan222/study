@@ -1,8 +1,7 @@
 /** @file Native OpenAI Responses model using the signed-in ChatGPT plan and bounded OAuth transport. */
-import { OpenAiClient, OpenAiLanguageModel, OpenAiSchema } from '@effect/ai-openai';
+import { OpenAiClient, OpenAiLanguageModel, OpenAiSchema, OpenAiTool } from '@effect/ai-openai';
 import { StudyError } from '@study/contracts';
 import { Effect, Layer, Option, Schema, Stream } from 'effect';
-import type { Clock } from 'effect';
 import { AiError, Model, OpenAiStructuredOutput } from 'effect/ai';
 import {
   FetchHttpClient,
@@ -18,17 +17,13 @@ import { requireAllowedAiModel } from '#server/platform/ai/providers/model-polic
 import { providerFetch } from '#server/platform/ai/providers/transport';
 
 import type { ChatGptCredentials } from './session.ts';
-import { chatGptTools } from './tools.ts';
 
 export const chatGptApiUrl = 'https://api.openai.com/v1';
 
 class ChatGptRequestError extends StudyError {
-  readonly kind: 'auth' | 'rate_limited' | 'transient' | 'unsupported';
-
-  constructor(kind: 'auth' | 'rate_limited' | 'transient' | 'unsupported') {
+  constructor(kind: ReturnType<typeof requestFailureKind>) {
     super(kind, `ChatGPT request failed (${kind})`);
     this.name = 'ChatGptRequestError';
-    this.kind = kind;
   }
 }
 
@@ -53,14 +48,11 @@ async function waitForToken(
   });
 }
 
-export type ChatGptModel = AiModel;
-
-export interface ChatGptModelOptions {
+interface ChatGptModelOptions {
   auth: ChatGptCredentials;
   modelId: string;
   baseUrl?: string;
   fetch?: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
-  clock?: Clock.Clock;
   outputSchema?: Schema.Top & Schema.ConstraintDecoder<unknown>;
 }
 
@@ -75,14 +67,15 @@ function streamFailure() {
 }
 
 /** OpenAI's native decoder owns Responses SSE; this fence requires a successful terminal event. */
-export function createChatGptModel({
-  auth,
-  modelId,
-  baseUrl = chatGptApiUrl,
-  fetch: request = globalThis.fetch,
-  clock = auth.clock,
-  outputSchema
-}: ChatGptModelOptions): ChatGptModel {
+export function createChatGptModel(options: ChatGptModelOptions): AiModel {
+  const {
+    auth,
+    modelId,
+    baseUrl = chatGptApiUrl,
+    fetch = globalThis.fetch,
+    outputSchema
+  } = options;
+
   if (!modelId) throw new Error('A ChatGPT model ID is required');
 
   requireAllowedAiModel(modelId);
@@ -96,7 +89,9 @@ export function createChatGptModel({
     })
   ).pipe(
     Layer.provide(FetchHttpClient.layer),
-    Layer.provide(Layer.succeed(FetchHttpClient.Fetch, providerFetch({ fetch: request, clock }))),
+    Layer.provide(
+      Layer.succeed(FetchHttpClient.Fetch, providerFetch({ fetch, clock: auth.clock }))
+    ),
     Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: 'error' }))
   );
   const clientLayer = Layer.effect(
@@ -202,16 +197,9 @@ export function createChatGptModel({
       )
     ),
     {
-      providerTools: chatGptTools,
+      providerTools: { web_search: OpenAiTool.WebSearch({}) },
       withOutputSchema: (schema: Schema.Top & Schema.ConstraintDecoder<unknown>) => ({
-        model: createChatGptModel({
-          auth,
-          modelId,
-          baseUrl,
-          fetch: request,
-          clock,
-          outputSchema: schema
-        }),
+        model: createChatGptModel({ ...options, outputSchema: schema }),
         codec: OpenAiStructuredOutput.toCodecOpenAI(schema).codec
       })
     }
@@ -303,24 +291,17 @@ async function responseErrorCode(response: Response) {
 }
 
 function requestFailureKind(code: string, status: number) {
-  const known = [
-    'subscription_sharing_usage_limit_exceeded',
-    'subscription_sharing_invalid_user',
-    'subscription_sharing_user_not_eligible',
-    'subscription_sharing_unsupported_capability'
-  ].includes(code)
-    ? code
-    : 'request_failed';
-  const kind =
-    known === 'subscription_sharing_usage_limit_exceeded' || status === 429
-      ? 'rate_limited'
-      : known === 'subscription_sharing_unsupported_capability'
-        ? 'unsupported'
-        : [401, 403].includes(status) ||
-            known === 'subscription_sharing_invalid_user' ||
-            known === 'subscription_sharing_user_not_eligible'
-          ? 'auth'
-          : 'transient';
+  if (code === 'subscription_sharing_usage_limit_exceeded' || status === 429) return 'rate_limited';
 
-  return kind;
+  if (code === 'subscription_sharing_unsupported_capability') return 'unsupported';
+
+  if (
+    status === 401 ||
+    status === 403 ||
+    code === 'subscription_sharing_invalid_user' ||
+    code === 'subscription_sharing_user_not_eligible'
+  )
+    return 'auth';
+
+  return 'transient';
 }

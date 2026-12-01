@@ -16,7 +16,7 @@ export interface Account {
   email?: string;
 }
 
-export interface AuthOptions {
+interface AuthOptions {
   issuer: string;
   /** Atomically replace account.refreshToken with refreshToken only if the saved sign-in still matches account; reject otherwise. */
   saveRefresh: (account: Account, refreshToken: string) => Promise<void>;

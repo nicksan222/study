@@ -36,6 +36,7 @@ import type {
   ContextAgentResult,
   ContextServices
 } from '#server/platform/ai/context-preparation/agent';
+import { bindPreflight } from '#server/platform/ai/context-preparation/runner';
 import { AiRequestCheck } from '#server/platform/ai/model';
 import type { AiModel } from '#server/platform/ai/model';
 import { AiPhase } from '#server/platform/ai/phase';
@@ -212,28 +213,13 @@ export function generateAgent<
 
   return Effect.gen(function* () {
     yield* agentLimits(options);
-    const validated = yield* Effect.try({
-      try: () => Schema.decodeUnknownSync(Schema.toType(definition.input))(input),
-      catch: (cause) => new StudyError('invalid_input', 'Invalid agent input', { cause })
-    });
+    const validated = yield* decodeInput(definition, input);
     const originalPrompt = yield* Effect.try({
       try: () => definition.prompt(validated),
       catch: (cause) => new StudyError('invalid_input', 'Invalid agent prompt', { cause })
     });
     const prepared = yield* context.prepare(originalPrompt, contextOptions);
-    const services = yield* Effect.context<R>();
-    const preflight = contextOptions.preflight.pipe(
-      Effect.provideContext(services),
-      Effect.asVoid,
-      Effect.mapError((error) =>
-        error instanceof StudyError
-          ? error
-          : new StudyError(error.kind, error.message, {
-              retryAfterMs: error.retryAfterMs,
-              ...(error.resource ? { resource: error.resource } : {})
-            })
-      )
-    );
+    const preflight = yield* bindPreflight(contextOptions.preflight);
 
     yield* preflight;
     const agents = yield* Agents;
@@ -251,6 +237,16 @@ export function generateAgent<
     yield* preflight;
 
     return { output, evidence: prepared.evidence, coverage: prepared.coverage };
+  });
+}
+
+function decodeInput<I extends Schema.ConstraintDecoder<unknown>>(
+  definition: { readonly input: I },
+  input: unknown
+) {
+  return Effect.try({
+    try: () => Schema.decodeUnknownSync(Schema.toType(definition.input))(input),
+    catch: (cause) => new StudyError('invalid_input', 'Invalid agent input', { cause })
   });
 }
 
@@ -302,10 +298,7 @@ export function streamAgent<
     if (parentScope.depth >= agentNestingLimit)
       return yield* Effect.fail(new StudyError('invalid_input', 'Agent nesting limit exceeded'));
 
-    const validated = yield* Effect.try({
-      try: () => Schema.decodeUnknownSync(Schema.toType(definition.input))(input),
-      catch: () => new StudyError('invalid_input', 'Invalid agent input')
-    });
+    const validated = yield* decodeInput(definition, input);
     const outputSchema =
       definition.mode === 'object' ? Schema.toCodecJson(definition.output) : definition.output;
     const model = yield* service.model(definition.model, { definition, input: validated });

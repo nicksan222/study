@@ -40,7 +40,7 @@ const resource = 'https://api.openai.com/v1';
 
 const dynamicClient = 'dynamic_agent_client';
 
-export interface SignInOptions {
+interface SignInOptions {
   issuer: string;
   hostId: string;
   clientId?: string;
@@ -51,7 +51,7 @@ export interface SignInOptions {
   clock?: Clock.Clock;
 }
 
-export interface SignInResult {
+interface SignInResult {
   account: Account;
   accessToken: string;
   expiresIn: number;

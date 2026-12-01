@@ -7,8 +7,8 @@ import { HttpClient, HttpClientError, HttpClientRequest } from 'effect/http';
 
 import type { AiModel } from '#server/platform/ai/model';
 
+import type { ApiKeyModelOptions } from './definition.ts';
 import { providerHttpLayer } from './transport.ts';
-import type { TransportOptions } from './transport.ts';
 
 const googleSearch = Tool.providerDefined({
   id: 'google.google_search',
@@ -320,12 +320,7 @@ function finish(chunk: Chunk, toolCalls: boolean): AiResponse.FinishPartEncoded 
   };
 }
 
-export function createGoogleModel(
-  options: TransportOptions & {
-    modelId: string;
-    outputSchema?: Schema.Top & Schema.ConstraintDecoder<unknown>;
-  }
-): AiModel {
+export function createGoogleModel(options: ApiKeyModelOptions): AiModel {
   const layer = Layer.effect(
     LanguageModel.LanguageModel,
     Effect.gen(function* () {

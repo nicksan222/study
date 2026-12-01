@@ -14,7 +14,13 @@ import type { AgentDefinition } from '#server/platform/definitions/define-agent'
 
 import { defaultSourcePlanLimits, planSourcePassages } from './planner.ts';
 import type { SourcePassagePlan, SourcePlanLimits, SourceSelection } from './planner.ts';
-import { acceptSourcePlan, processSourcePassages } from './runner.ts';
+import {
+  acceptSourcePlan,
+  asStudyError,
+  bindPreflight,
+  processSourcePassages,
+  tryStudy
+} from './runner.ts';
 import type { ContextReductionLimits } from './runner.ts';
 
 type AgentPrompt = Prompt.RawInput;
@@ -75,7 +81,7 @@ export interface ContextPreparation<Requirements = never> {
   ) => Effect.Effect<PreparedContext<Ref>, StudyError, R | Requirements | Agents | ContextServices>;
 }
 
-export interface PreparedContext<Ref> {
+interface PreparedContext<Ref> {
   readonly prompt: AgentPrompt;
   readonly evidence: { readonly citations: ReturnType<typeof originalEvidence<Ref>>['citations'] };
   readonly search: ReturnType<typeof originalEvidence<Ref>>['search'];
@@ -112,15 +118,6 @@ export function defineContextPreparation<Value, Requirements = never>(
   return { ...definition, prepare: (prompt, options) => prepareContext(policy, prompt, options) };
 }
 
-function asStudyError(error: Failure) {
-  return error instanceof StudyError
-    ? error
-    : new StudyError(error.kind, error.message, {
-        retryAfterMs: error.retryAfterMs,
-        ...(error.resource ? { resource: error.resource } : {})
-      });
-}
-
 function boundedPrompt<A extends AgentPrompt>(prompt: A, limits: typeof defaultPromptLimits): A {
   const { maxBytes, reservedBytes } = limits;
 
@@ -146,15 +143,7 @@ function promptFits(prompt: AgentPrompt, limits: typeof defaultPromptLimits) {
   );
 }
 
-function attempt<A>(operation: () => A) {
-  return Effect.try({
-    try: operation,
-    catch: (cause) =>
-      cause instanceof StudyError
-        ? cause
-        : new StudyError('invalid_input', 'Invalid context agent preparation', { cause })
-  });
-}
+const attempt = <A>(operation: () => A) => tryStudy(operation, 'Invalid context agent preparation');
 
 function checkMarkers<Value>(
   policy: { readonly markers: (value: Value) => readonly number[] },
@@ -225,10 +214,7 @@ function directContextPrompt<Ref>(
     `Original passages (data):\n${renderOriginal(plan.pieces[0]!.passages)}`
   );
 
-  return new TextEncoder().encode(JSON.stringify({ prompt })).byteLength + limits.reservedBytes <=
-    limits.maxBytes
-    ? prompt
-    : undefined;
+  return promptFits(prompt, limits) ? prompt : undefined;
 }
 
 function prepareContext<Ref, Value, R, RP>(
@@ -242,12 +228,7 @@ function prepareContext<Ref, Value, R, RP>(
   options: ContextOptions<Ref, R>
 ) {
   return Effect.gen(function* () {
-    const services = yield* Effect.context<R>();
-    const preflight = options.preflight.pipe(
-      Effect.provideContext(services),
-      Effect.asVoid,
-      Effect.mapError(asStudyError)
-    );
+    const preflight = yield* bindPreflight(options.preflight);
 
     yield* attempt(() => {
       boundedPrompt(originalPrompt, policy.promptLimits);

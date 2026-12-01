@@ -56,6 +56,12 @@ function makeHandler<Requirements>(
   emit: (event: typeof agentUpdateSchema.Type) => Effect.Effect<void, StudyError>
 ) {
   let ordinal = 0;
+  const inputCodec = Schema.toCodecJson(definition.input);
+  const outputCodec = Schema.toCodecJson(definition.output);
+  const invalidResult = (cause: unknown) =>
+    cause instanceof StudyError
+      ? cause
+      : new StudyError('internal', 'Invalid tool result', { cause });
 
   return (input: unknown, { toolCallId = crypto.randomUUID() }: Toolkit.HandlerContext<Tool.Any>) =>
     Effect.gen(function* () {
@@ -69,9 +75,7 @@ function makeHandler<Requirements>(
             (cause) => new StudyError('invalid_input', 'Invalid JSON tool input', { cause })
           )
         );
-        const decoded = yield* Schema.decodeUnknownEffect(Schema.toCodecJson(definition.input))(
-          input
-        ).pipe(
+        const decoded = yield* Schema.decodeUnknownEffect(inputCodec)(input).pipe(
           Effect.mapError(
             (cause) => new StudyError('invalid_input', 'Invalid tool input', { cause })
           )
@@ -88,13 +92,9 @@ function makeHandler<Requirements>(
             ? environment.executeTool({ definition, input: decoded }, actual)
             : actual();
         }).pipe(
-          Effect.flatMap(Schema.encodeUnknownEffect(Schema.toCodecJson(definition.output))),
+          Effect.flatMap(Schema.encodeUnknownEffect(outputCodec)),
           Effect.flatMap(Schema.decodeUnknownEffect(Schema.Json)),
-          Effect.mapError((cause) =>
-            cause instanceof StudyError
-              ? cause
-              : new StudyError('internal', 'Invalid tool result', { cause })
-          )
+          Effect.mapError(invalidResult)
         );
         const result = environment.runTool
           ? environment.runTool(
@@ -109,30 +109,26 @@ function makeHandler<Requirements>(
           : execute;
 
         const json = yield* result;
-        const value = yield* Schema.decodeUnknownEffect(Schema.toCodecJson(definition.output))(
-          json
-        ).pipe(
-          Effect.mapError((error) =>
-            error instanceof StudyError
-              ? error
-              : new StudyError('internal', 'Invalid tool result', { cause: error })
-          )
+        const value = yield* Schema.decodeUnknownEffect(outputCodec)(json).pipe(
+          Effect.mapError(invalidResult)
         );
 
         return { value, json };
       }).pipe(
-        Effect.onExit((exit) =>
-          Exit.isFailure(exit)
-            ? keepToolFailureProgress(
-                emit({
-                  type: 'tool-finish',
-                  ...identity,
-                  outcome: toolFailureKind(exit.cause) === 'cancelled' ? 'cancelled' : 'failure',
-                  errorKind: toolFailureKind(exit.cause)
-                }).pipe(Effect.ignore)
-              )
-            : Effect.void
-        ),
+        Effect.onExit((exit) => {
+          if (Exit.isSuccess(exit)) return Effect.void;
+
+          const errorKind = toolFailureKind(exit.cause);
+
+          return keepToolFailureProgress(
+            emit({
+              type: 'tool-finish',
+              ...identity,
+              outcome: errorKind === 'cancelled' ? 'cancelled' : 'failure',
+              errorKind
+            }).pipe(Effect.ignore)
+          );
+        }),
         Effect.tap(({ json }) =>
           emit({
             type: 'tool-finish',

@@ -7,13 +7,12 @@ import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest } from 
 import { AiRequestCheck } from '#server/platform/ai/model';
 import { streamingFetch } from '#server/platform/http/index';
 
-export interface TransportOptions {
-  apiKey: string;
-  resolveApiKey?: Effect.Effect<string, StudyError>;
-  fetch?: (...args: Parameters<typeof globalThis.fetch>) => ReturnType<typeof globalThis.fetch>;
-}
+import type { ApiKeyModelOptions } from './definition.ts';
 
-export function providerHttpLayer(options: TransportOptions, header = 'authorization') {
+export function providerHttpLayer(
+  options: Pick<ApiKeyModelOptions, 'apiKey' | 'fetch'>,
+  header = 'authorization'
+) {
   return Layer.effect(
     HttpClient.HttpClient,
     Effect.gen(function* () {
@@ -21,7 +20,7 @@ export function providerHttpLayer(options: TransportOptions, header = 'authoriza
 
       return HttpClient.mapRequestEffect(client, (request) =>
         Effect.gen(function* () {
-          const key = options.resolveApiKey ? yield* options.resolveApiKey : options.apiKey;
+          const key = typeof options.apiKey === 'string' ? options.apiKey : yield* options.apiKey;
 
           yield* yield* AiRequestCheck;
 
@@ -53,7 +52,7 @@ export function providerHttpLayer(options: TransportOptions, header = 'authoriza
 
 /** Reuses the bounded Effect transport while retaining runtime fetch properties. */
 export function providerFetch(
-  options: Pick<TransportOptions, 'fetch'> & { clock?: Clock.Clock }
+  options: Pick<ApiKeyModelOptions, 'fetch'> & { clock?: Clock.Clock }
 ): typeof globalThis.fetch {
   return new Proxy(globalThis.fetch, {
     apply: (_target, _receiver, [input, init]: Parameters<typeof globalThis.fetch>) =>
