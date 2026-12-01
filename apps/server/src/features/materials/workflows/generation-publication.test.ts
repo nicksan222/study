@@ -1,4 +1,4 @@
-import type { MaterialVersionId, PageVersionId } from '@study/contracts';
+import type { MaterialVersionId } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies guarded material generation publishes once, replays its receipt without   │
@@ -15,40 +15,64 @@ import type { MaterialVersionId, PageVersionId } from '@study/contracts';
  */
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
-import { ServerContext, Database, workflowEngineLayer, withPublicationGuard } from '@study/server';
+import { withPublicationGuard } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer, Schema } from 'effect';
-import { Activity, Workflow, WorkflowEngine } from 'effect/workflow';
+import { Effect, Layer } from 'effect';
 
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
-import { admitTestExecution } from '#testing/workflow-admission';
+import { withTestPublication } from '#testing/publication';
+
+const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer);
+
+/** An authored one-paragraph document. */
+const evidence = (text: string) => ({
+  blocks: [plainBlock('paragraph', text, { type: 'authored' as const })],
+  meta: {
+    extractor: null,
+    extractorVersion: 1,
+    provider: null,
+    durationMs: null,
+    pageCount: null,
+    refiners: [],
+    waitingFor: [],
+    corrected: false,
+    omissions: []
+  }
+});
 
 test.server.stable(
   'guarded generation publishes once and replays its receipt',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
-    );
+    const host = await feature(services);
+    const { context } = host;
     let complete = false;
-    const workflow = Workflow.make('generation-publication-test', {
-      payload: { id: Schema.String },
-      idempotencyKey: ({ id }) => id
-    });
-    const activity = Activity.make({
-      name: 'publish',
-      execute: withPublicationGuard(
-        context,
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const materials = yield* Materials;
 
-          const documents = yield* Pages;
+    await expect(
+      host.run(
+        Materials.use((materials) =>
+          withPublicationGuard(
+            context,
+            materials.publishMaterialGeneration({
+              requestId: 'missing',
+              content: { kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] },
+              citations: []
+            })
+          )
+        )
+      )
+    ).rejects.toMatchObject({ kind: 'internal' });
+    await host.run(
+      Effect.gen(function* () {
+        const projects = yield* Projects;
+        const materials = yield* Materials;
+        const documents = yield* Pages;
+
+        yield* withTestPublication(
+          context,
+          Effect.gen(function* () {
           const project = yield* projects.createProject({ name: 'Generation' });
           const doc = yield* documents.create({
             createKey: crypto.randomUUID(),
@@ -56,20 +80,7 @@ test.server.stable(
             citations: [],
             projectId: project.id,
             title: 'Doc',
-            document: {
-              blocks: [plainBlock('paragraph', 'Source evidence', { type: 'authored' })],
-              meta: {
-                extractor: null,
-                extractorVersion: 1,
-                provider: null,
-                durationMs: null,
-                pageCount: null,
-                refiners: [],
-                waitingFor: [],
-                corrected: false,
-                omissions: []
-              }
-            }
+            document: evidence('Source evidence')
           });
           const scope = { scopeId: 'publication-epoch', projectId: project.id };
 
@@ -476,172 +487,73 @@ test.server.stable(
             7
           );
           complete = true;
-        }).pipe(Effect.provide(services))
-      ).pipe(Effect.orDie)
-    });
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const materials = yield* Materials;
-
-          yield* Pages;
-          const error = yield* Effect.flip(
-            withPublicationGuard(
-              context,
-              materials.publishMaterialGeneration({
-                requestId: 'missing',
-                content: { kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] },
-                citations: []
-              })
-            )
-          );
-
-          assert.ok(error.kind === 'internal');
-        }).pipe(Effect.provide(services))
-      );
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-
-            admitTestExecution(context, workflow, 'generation-publication', {
-              id: 'generation-publication'
-            });
-            yield* engine.register(workflow, () => activity);
-            yield* engine.execute(workflow, {
-              executionId: 'generation-publication',
-              payload: { id: 'generation-publication' }
-            });
-          }).pipe(Effect.provide(workflowEngineLayer(context)))
-        )
-      );
-      assert.isTrue(complete);
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+          })
+        );
+      })
+    );
+    assert.isTrue(complete);
   }
 );
 
 test.server.stable(
   'receipt persists across reopen and a new workflow execution',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect }) => {
+    const host = await feature(services);
+    const project = await (await host.use(Projects)).createProject({ name: 'Reopen' });
+    const doc = await (
+      await host.use(Pages)
+    ).create({
+      createKey: crypto.randomUUID(),
+      inputs: [],
+      citations: [],
+      projectId: project.id,
+      title: 'Doc',
+      document: evidence('Evidence')
+    });
+    const input = { kind: 'page' as const, versionId: doc.version!.id };
+    const { id: requestId } = await (
+      await host.use(Materials)
+    ).requestMaterialGeneration({
+      projectId: project.id,
+      title: 'Cards',
+      kind: 'flashcards',
+      inputs: [input]
+    });
+    /** Publishes the same generation in a new workflow execution on the current database. */
+    const publish = async () => {
+      let id: MaterialVersionId | undefined;
 
-    const location = await databases();
-    let context = new ServerContext(await location.open());
-    let requestId = '';
-    let versionId: PageVersionId;
-    let resultId = 0n as MaterialVersionId;
-    const run = async (
-      { assert: assertions }: Pick<test.server.Context, 'assert'>,
-      executionId: string,
-      replay: boolean
-    ) => {
-      const assert: test.Assert = assertions;
-
-      const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer).pipe(
-        Layer.provideMerge(Layer.succeed(Database, { store: context }))
-      );
-      const workflow = Workflow.make('generation-reopen-test', {
-        payload: { id: Schema.String },
-        idempotencyKey: ({ id }) => id
-      });
-      const activity = Activity.make({
-        name: 'publish',
-        execute: withPublicationGuard(
-          context,
-          Effect.gen(function* () {
-            const materials = yield* Materials;
-
-            const documents = yield* Pages;
-
-            if (!replay) {
-              const projects = yield* Projects;
-              const project = yield* projects.createProject({ name: 'Reopen' });
-              const doc = yield* documents.create({
-                createKey: crypto.randomUUID(),
-                inputs: [],
-                citations: [],
-                projectId: project.id,
-                title: 'Doc',
-                document: {
-                  blocks: [plainBlock('paragraph', 'Evidence', { type: 'authored' })],
-                  meta: {
-                    extractor: null,
-                    extractorVersion: 1,
-                    provider: null,
-                    durationMs: null,
-                    pageCount: null,
-                    refiners: [],
-                    waitingFor: [],
-                    corrected: false,
-                    omissions: []
-                  }
-                }
-              });
-
-              versionId = doc.version!.id;
-              requestId = (yield* materials.requestMaterialGeneration({
-                projectId: project.id,
-                title: 'Cards',
-                kind: 'flashcards',
-                inputs: [{ kind: 'page', versionId }]
-              })).id;
-            }
-
-            const value = {
-              requestId,
-              content: { kind: 'flashcards' as const, cards: [{ front: 'Q', back: 'A' }] },
-              citations: [
-                {
-                  marker: 1n,
-                  input: { kind: 'page' as const, versionId },
-                  blockOrdinal: 0,
-                  quote: 'Evidence'
-                }
-              ]
-            };
-
-            if (replay) {
-              assert.strictEqual(
-                (yield* materials.materialGeneration({ requestId })).resultVersionId,
-                resultId
-              );
-              assert.strictEqual(yield* materials.publishMaterialGeneration(value), resultId);
-            } else resultId = yield* materials.publishMaterialGeneration(value);
-          }).pipe(Effect.provide(services))
-        ).pipe(Effect.orDie)
-      });
-
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-
-            admitTestExecution(context, workflow, executionId, { id: executionId });
-            yield* engine.register(workflow, () => activity);
-            yield* engine.execute(workflow, { executionId, payload: { id: executionId } });
-          }).pipe(Effect.provide(workflowEngineLayer(context)))
+      await host.run(
+        Materials.use((materials) =>
+          withTestPublication(
+            host.context,
+            materials
+              .publishMaterialGeneration({
+                requestId,
+                content: { kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] },
+                citations: [{ marker: 1n, input, blockOrdinal: 0, quote: 'Evidence' }]
+              })
+              .pipe(Effect.map((published) => void (id = published)))
+          )
         )
       );
-    };
 
-    try {
-      await run({ assert }, 'first-generation', false);
-      context.close();
-      context = new ServerContext(await location.open());
-      await run({ assert }, 'second-generation', true);
-      assert.strictEqual(
-        context.db.orm.all(sql`SELECT * FROM workflow_events WHERE causation_id=${requestId}`)
-          .length,
-        1
-      );
-      expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+      return id;
+    };
+    const resultId = await publish();
+
+    expect(resultId).toBeDefined();
+    await host.reopen();
+    expect(
+      (await (await host.use(Materials)).materialGeneration({ requestId })).resultVersionId
+    ).toBe(resultId);
+    expect(await publish()).toBe(resultId);
+
+    const { orm } = host.context.db;
+
+    expect(
+      orm.all(sql`SELECT * FROM workflow_events WHERE causation_id=${requestId}`)
+    ).toHaveLength(1);
+    expect(orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
   }
 );
