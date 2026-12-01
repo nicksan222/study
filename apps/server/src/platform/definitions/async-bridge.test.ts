@@ -14,7 +14,7 @@ import { defineService } from '#server/platform/definitions/define-service';
 import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
 import { defineWorkflow } from '#server/platform/definitions/define-workflow';
 import { defineWorkflowHandler } from '#server/platform/definitions/define-workflow-handler';
-import { normalizeError } from '#server/platform/errors/classify-error';
+import { asStudyError, normalizeError } from '#server/platform/errors/classify-error';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 
 const fakeDatabase = { store: {} as Database['Service']['store'] };
@@ -45,44 +45,33 @@ function untilInterrupted(started: Deferred.Deferred<void>, released: Deferred.D
   );
 }
 
-function runService<A, E>(effect: Effect.Effect<A, E, Database>) {
+/** Build a service over the probe and run `use` against it as caller `ada`. */
+function withService<I, S, E, A, X>(
+  Service: Context.Key<I, S> & { readonly layer: Layer.Layer<I, E, Probe | Database> },
+  use: (service: S) => Effect.Effect<A, X, Caller>
+) {
   return Effect.runPromiseExit(
-    effect.pipe(Effect.provideService(Database, fakeDatabase), Effect.provideService(Caller, 'ada'))
+    Effect.gen(function* () {
+      return yield* use(yield* Service);
+    }).pipe(
+      Effect.provide(Service.layer.pipe(Layer.provide(probe))),
+      Effect.provideService(Database, fakeDatabase),
+      Effect.provideService(Caller, 'ada')
+    )
   );
 }
 
 test.unit.stable(
-  'async operations run dependencies with the calling fiber context and pass plain members through',
+  'async operations run dependencies with the calling fiber context, pass plain members through and keep awaited failures',
   async ({ expect }) => {
+    const failure = new StudyError('not_found', 'missing');
+    let caught: unknown;
     const Service = defineService('test/AsyncContext', { probe: Probe }, (waiting) => ({
       read: waiting(async ({ probe }, suffix: string) => {
         const caller = await probe.caller();
 
         return `${probe.label}:${caller}:${probe.plain(1)}${suffix}`;
-      })
-    }));
-    const exit = await runService(
-      Effect.flatMap(Service, (service) => service.read('!')).pipe(
-        Effect.provide(
-          Service.layer.pipe(
-            Layer.provide(probe),
-            Layer.provide(Layer.succeed(Database, fakeDatabase))
-          )
-        )
-      )
-    );
-
-    expect(exit).toStrictEqual(Exit.succeed('probe:ada:2!'));
-  }
-);
-
-test.unit.stable(
-  'awaited failures reject with the same StudyError and thrown values are normalized',
-  async ({ expect }) => {
-    const failure = new StudyError('not_found', 'missing');
-    const thrown = new Error('private detail');
-    let caught: unknown;
-    const Service = defineService('test/AsyncFailures', { probe: Probe }, (waiting) => ({
+      }),
       rethrow: waiting(async ({ probe }) => {
         try {
           return await probe.fail(failure);
@@ -91,50 +80,29 @@ test.unit.stable(
 
           throw error;
         }
-      }),
-      throws: waiting(async () => {
-        throw thrown;
       })
     }));
-    const run = <A>(operation: (service: typeof Service.Service) => Effect.Effect<A, StudyError>) =>
-      runService(
-        Effect.flatMap(Service, operation).pipe(
-          Effect.flip,
-          Effect.provide(
-            Service.layer.pipe(
-              Layer.provide(probe),
-              Layer.provide(Layer.succeed(Database, fakeDatabase))
-            )
-          )
-        )
-      );
 
-    const rejected = await run((service) => service.rethrow());
-
+    expect(await withService(Service, (service) => service.read('!'))).toStrictEqual(
+      Exit.succeed('probe:ada:2!')
+    );
+    expect(await withService(Service, (service) => Effect.flip(service.rethrow()))).toStrictEqual(
+      Exit.succeed(failure)
+    );
     expect(caught).toBe(failure);
-    expect(rejected).toStrictEqual(Exit.succeed(failure));
-
-    const normalized = await run((service) => service.throws());
-    const expected = normalizeError(thrown);
-
-    expect(Exit.isSuccess(normalized) && normalized.value).toMatchObject({
-      kind: expected.kind,
-      message: expected.message
-    });
-    expect(Exit.isSuccess(normalized) && normalized.value.cause).toBe(thrown);
   }
 );
 
 test.unit.stable(
-  'rethrowing a decoded awaited failure keeps it while defects stay unexpected',
+  'decoded awaited failures and thrown values become StudyError while defects stay unexpected',
   async ({ expect }) => {
     const decoded = { kind: 'not_enough' as const, message: 'too large', retryAfterMs: null };
-    const defect = new Error('broken');
+    const thrown = new Error('private detail');
     const seen: boolean[] = [];
     const exit = await Effect.runPromiseExit(
       runAsync(async (invocation) => {
         try {
-          await invocation.run(Effect.die(defect));
+          await invocation.run(Effect.die(new Error('broken')));
         } catch (error) {
           seen.push(isFailure(error));
         }
@@ -148,9 +116,20 @@ test.unit.stable(
         }
       })
     );
+    const normalized = await Effect.runPromiseExit(
+      runAsync(async () => {
+        throw thrown;
+      })
+    );
+    const expected = normalizeError(thrown);
 
     expect(seen).toStrictEqual([false, true]);
-    expect(exit).toStrictEqual(Exit.fail(decoded));
+    expect(exit).toStrictEqual(Exit.fail(asStudyError(decoded)));
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBeInstanceOf(StudyError);
+    expect(normalized).toStrictEqual(Exit.fail(expected));
+    expect(Exit.isFailure(normalized) && Cause.squash(normalized.cause)).toMatchObject({
+      cause: thrown
+    });
   }
 );
 
@@ -236,27 +215,18 @@ test.unit.stable(
   'protected work finishes and deferred cleanup runs when the caller is interrupted',
   async ({ expect }) => {
     const order: string[] = [];
-    const Service = CleanupService;
-    const exit = await runService(
+    const enter = (entered: Deferred.Deferred<void>) => () =>
+      Deferred.doneUnsafe(entered, Exit.void);
+    const exit = await withService(CleanupService, (service) =>
       Effect.gen(function* () {
         const entered = yield* Deferred.make<void>();
-        const service = yield* Service;
-        const fiber = yield* service
-          .commit(order, () => Deferred.doneUnsafe(entered, Exit.void))
-          .pipe(Effect.forkChild);
+        const fiber = yield* service.commit(order, enter(entered)).pipe(Effect.forkChild);
 
         yield* Deferred.await(entered);
         yield* Fiber.interrupt(fiber);
 
         return yield* Fiber.await(fiber);
-      }).pipe(
-        Effect.provide(
-          Service.layer.pipe(
-            Layer.provide(probe),
-            Layer.provide(Layer.succeed(Database, fakeDatabase))
-          )
-        )
-      )
+      })
     );
 
     expect(
@@ -363,11 +333,10 @@ test.server.stable(
   async ({ databases, expect }) => {
     const location = await databases();
     const store = new ServerContext(await location.open());
-    const Service = AtomicService;
     const save = (key: string, fail: boolean) =>
       Effect.runPromiseExit(
-        Effect.flatMap(Service, (service) => service.save(key, fail)).pipe(
-          Effect.provide(Service.layer),
+        Effect.flatMap(AtomicService, (service) => service.save(key, fail)).pipe(
+          Effect.provide(AtomicService.layer),
           Effect.provideService(Database, { store })
         )
       );

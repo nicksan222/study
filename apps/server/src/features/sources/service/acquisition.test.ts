@@ -12,7 +12,6 @@ import { SourcesRpc } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { sql } from '@study/db';
-import { ServerContext, Database } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -21,68 +20,61 @@ import { Sources } from '#server/features/sources/index';
 import { SourcesRpcLive } from '#server/features/sources/rpc/index';
 import { testLiveQueries } from '#testing/live-queries';
 
+const sourcesHost = (feature: test.server.Context['feature']) =>
+  feature(SourcesRpcLive.pipe(Layer.provide(testLiveQueries), Layer.provideMerge(Sources.layer)));
+
 test.server.stable(
   'acquisition atomically retains independent originals without authoring documents or source Materials',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const domain = SourcesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provideMerge(Sources.layer),
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+    const { context, run } = await sourcesHost(feature);
+
+    await run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const rpc = yield* RpcTest.makeClient(SourcesRpc);
+          const sources = yield* Sources;
+          const bytes = new TextEncoder().encode('Independent identical bytes');
+          const first = yield* rpc['sources.createSource']({
+            name: 'same.txt',
+            bytes,
+            projectId: null
+          });
+          const second = yield* rpc['sources.createSource']({
+            name: 'same.txt',
+            bytes,
+            projectId: null
+          });
+
+          assert.notStrictEqual(first.id, second.id);
+          assert.strictEqual((yield* rpc['sources.sources']({ limit: 10 })).items.length, 2);
+
+          for (const source of [first, second]) {
+            expect(
+              (yield* sources.exportRevision({ sourceId: source.id, revision: 1n })).bytes
+            ).toStrictEqual(bytes);
+            assert.ok((yield* sources.sourceProcessing(source.id)).requestId);
+            assert.strictEqual(yield* sources.currentExtraction({ id: source.id }), null);
+          }
+
+          assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
+          assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 0n);
+          context.db.exec(
+            "CREATE TRIGGER reject_acquisition BEFORE INSERT ON workflow_events WHEN NEW.type='SourceProcessingRequested' BEGIN SELECT RAISE(ABORT,'injected acquisition failure'); END"
+          );
+          yield* Effect.flip(
+            rpc['sources.createSource']({ name: 'rollback.txt', bytes, projectId: null })
+          );
+          assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM sources`)?.n, 2n);
+          assert.strictEqual(
+            context.db.orm.get(sql`SELECT count(*) n FROM source_snapshots`)?.n,
+            2n
+          );
+          assert.strictEqual((yield* sources.source(first.id)).id, first.id);
+        })
+      )
     );
-
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rpc = yield* RpcTest.makeClient(SourcesRpc);
-            const sources = yield* Sources;
-            const bytes = new TextEncoder().encode('Independent identical bytes');
-            const first = yield* rpc['sources.createSource']({
-              name: 'same.txt',
-              bytes,
-              projectId: null
-            });
-            const second = yield* rpc['sources.createSource']({
-              name: 'same.txt',
-              bytes,
-              projectId: null
-            });
-
-            assert.notStrictEqual(first.id, second.id);
-            assert.strictEqual((yield* rpc['sources.sources']({ limit: 10 })).items.length, 2);
-
-            for (const source of [first, second]) {
-              expect(
-                (yield* sources.exportRevision({ sourceId: source.id, revision: 1n })).bytes
-              ).toStrictEqual(bytes);
-              assert.ok((yield* sources.sourceProcessing(source.id)).requestId);
-              assert.strictEqual(yield* sources.currentExtraction({ id: source.id }), null);
-            }
-
-            assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
-            assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 0n);
-            context.db.exec(
-              "CREATE TRIGGER reject_acquisition BEFORE INSERT ON workflow_events WHEN NEW.type='SourceProcessingRequested' BEGIN SELECT RAISE(ABORT,'injected acquisition failure'); END"
-            );
-            yield* Effect.flip(
-              rpc['sources.createSource']({ name: 'rollback.txt', bytes, projectId: null })
-            );
-            assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM sources`)?.n, 2n);
-            assert.strictEqual(
-              context.db.orm.get(sql`SELECT count(*) n FROM source_snapshots`)?.n,
-              2n
-            );
-            assert.strictEqual((yield* sources.source(first.id)).id, first.id);
-          })
-        ).pipe(Effect.provide(domain))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
   }
 );
 
@@ -98,76 +90,66 @@ const originalFixtures = {
 for (const kind of ['image', 'audio', 'video', 'link'] as const)
   test.server.stable(
     `replacement from ${kind} retains original revision exports with independent source identity`,
-    async ({ databases, assert: assertions, expect }) => {
+    async ({ feature, assert: assertions, expect }) => {
       const assert: test.Assert = assertions;
 
-      const location = await databases();
-      const context = new ServerContext(await location.open());
-      const domain = SourcesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-        Layer.provideMerge(Sources.layer),
-        Layer.provideMerge(Layer.succeed(Database, { store: context }))
+      const { context, run } = await sourcesHost(feature);
+
+      await run(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const rpc = yield* RpcTest.makeClient(SourcesRpc);
+            const sources = yield* Sources;
+            const source =
+              kind === 'link'
+                ? yield* rpc['sources.addLink']({
+                    projectId: null,
+                    url: 'https://example.com/original'
+                  })
+                : yield* rpc['sources.createSource']({
+                    projectId: null,
+                    ...originalFixtures[kind]
+                  });
+            const original = yield* sources.sourceSnapshot({ id: source.id, revision: 1 });
+
+            assert.strictEqual(original.kind, kind);
+            const bytes = new TextEncoder().encode('Replacement text');
+
+            yield* rpc['sources.replaceSource']({
+              id: source.id,
+              expectedRevision: 1,
+              name: 'replacement.txt',
+              bytes
+            });
+            assert.strictEqual((yield* sources.source(source.id)).id, source.id);
+            assert.strictEqual((yield* sources.sources({ limit: 10 })).items.length, 1);
+            const replacement = yield* sources.sourceSnapshot({ id: source.id, revision: 2 });
+
+            assert.ok(replacement.kind === 'text');
+            assert.ok(replacement.mime === 'text/plain');
+            expect(replacement.bytes).toStrictEqual(bytes);
+            expect(yield* sources.sourceSnapshot({ id: source.id, revision: 1 })).toStrictEqual(
+              original
+            );
+            expect(
+              (yield* sources.exportRevision({ sourceId: source.id, revision: 1n })).bytes
+            ).toStrictEqual(original.bytes);
+            expect(
+              (yield* sources.exportRevision({ sourceId: source.id, revision: 2n })).bytes
+            ).toStrictEqual(bytes);
+            assert.strictEqual(
+              (yield* sources.exportRevision({ sourceId: source.id, revision: 1n })).name,
+              `source-${source.id}-revision-1`
+            );
+            assert.ok(
+              (yield* sources.exportRevision({ sourceId: source.id, revision: 2n })).name ===
+                'replacement.txt'
+            );
+            assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
+            assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 0n);
+            expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+          })
+        )
       );
-
-      try {
-        await Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const rpc = yield* RpcTest.makeClient(SourcesRpc);
-              const sources = yield* Sources;
-              const source =
-                kind === 'link'
-                  ? yield* rpc['sources.addLink']({
-                      projectId: null,
-                      url: 'https://example.com/original'
-                    })
-                  : yield* rpc['sources.createSource']({
-                      projectId: null,
-                      ...originalFixtures[kind]
-                    });
-              const original = yield* sources.sourceSnapshot({ id: source.id, revision: 1 });
-
-              assert.strictEqual(original.kind, kind);
-              const bytes = new TextEncoder().encode('Replacement text');
-
-              yield* rpc['sources.replaceSource']({
-                id: source.id,
-                expectedRevision: 1,
-                name: 'replacement.txt',
-                bytes
-              });
-              assert.strictEqual((yield* sources.source(source.id)).id, source.id);
-              assert.strictEqual((yield* sources.sources({ limit: 10 })).items.length, 1);
-              const replacement = yield* sources.sourceSnapshot({ id: source.id, revision: 2 });
-
-              assert.ok(replacement.kind === 'text');
-              assert.ok(replacement.mime === 'text/plain');
-              expect(replacement.bytes).toStrictEqual(bytes);
-              expect(yield* sources.sourceSnapshot({ id: source.id, revision: 1 })).toStrictEqual(
-                original
-              );
-              expect(
-                (yield* sources.exportRevision({ sourceId: source.id, revision: 1n })).bytes
-              ).toStrictEqual(original.bytes);
-              expect(
-                (yield* sources.exportRevision({ sourceId: source.id, revision: 2n })).bytes
-              ).toStrictEqual(bytes);
-              assert.strictEqual(
-                (yield* sources.exportRevision({ sourceId: source.id, revision: 1n })).name,
-                `source-${source.id}-revision-1`
-              );
-              assert.ok(
-                (yield* sources.exportRevision({ sourceId: source.id, revision: 2n })).name ===
-                  'replacement.txt'
-              );
-              assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
-              assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 0n);
-              expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-            })
-          ).pipe(Effect.provide(domain))
-        );
-      } finally {
-        context.close();
-        await location.cleanup();
-      }
     }
   );

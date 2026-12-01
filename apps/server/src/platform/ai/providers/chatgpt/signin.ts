@@ -7,10 +7,10 @@ import { CryptoHasher, serve } from 'bun';
 import { Clock, Effect, Schema } from 'effect';
 
 import type { Account } from '#server/platform/ai/providers/chatgpt/session';
-import { requestBytes, runHttpPromise } from '#server/platform/http/index';
+import { runHttpPromise } from '#server/platform/http/index';
 import { liveClock } from '#server/platform/time/index';
 
-import { assertTokenResponse } from './token-response.ts';
+import { assertTokenResponse, issuerUrl, requestToken } from './token-response.ts';
 
 const claimsSchema = Schema.Struct({
   iss: Schema.String,
@@ -57,63 +57,56 @@ interface SignInResult {
   expiresIn: number;
 }
 
+interface Flow {
+  readonly options: SignInOptions;
+  readonly server: { stop(closeActiveConnections?: boolean): void } | undefined;
+  readonly redirect: string;
+  readonly verifier: string;
+  readonly state: string;
+  readonly nonce: string;
+  readonly callback: Promise<{ code: string; clientId?: string }>;
+  readonly receiveCallback: (params: URLSearchParams) => boolean;
+}
+
+function authorizeUrl({ options, redirect, verifier, state, nonce }: Flow) {
+  const clientId = options.clientId ?? dynamicClient;
+  const url = new URL(issuerUrl(options.issuer, '/api/accounts/authorize'));
+  const params: Record<string, string> = {
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: redirect,
+    scope: 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct',
+    code_challenge: new CryptoHasher('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    state,
+    nonce,
+    resource,
+    ext_agent_host_id: options.hostId
+  };
+
+  if (clientId === dynamicClient) params.agent_name_hint = 'Study';
+
+  if (options.reconsent) params.force_reconsent = 'true';
+
+  url.search = new URLSearchParams(params).toString();
+
+  return url.toString();
+}
+
 /** A single-use loopback OAuth authorization with PKCE. */
 export class SignIn {
   readonly url: string;
-  private readonly server: { stop(closeActiveConnections?: boolean): void } | undefined;
-  private readonly receiveCallback: (params: URLSearchParams) => boolean;
-  private readonly options: SignInOptions;
-  private readonly redirect: string;
-  private readonly verifier: string;
-  private readonly state: string;
-  private readonly nonce: string;
-  private callback: Promise<{ code: string; clientId?: string }>;
+  private readonly flow: Flow;
   private used = false;
   private readonly controller = new AbortController();
 
-  private constructor(
-    server: { stop(closeActiveConnections?: boolean): void } | undefined,
-    options: SignInOptions,
-    redirect: string,
-    verifier: string,
-    state: string,
-    nonce: string,
-    callback: Promise<{ code: string; clientId?: string }>,
-    receiveCallback: (params: URLSearchParams) => boolean
-  ) {
-    this.server = server;
-    this.options = options;
-    this.redirect = redirect;
-    this.verifier = verifier;
-    this.state = state;
-    this.nonce = nonce;
-    this.callback = callback;
-    this.receiveCallback = receiveCallback;
-    const clientId = options.clientId ?? dynamicClient;
-    const url = new URL(`${options.issuer.replace(/\/$/, '')}/api/accounts/authorize`);
-    const params: Record<string, string> = {
-      response_type: 'code',
-      client_id: clientId,
-      redirect_uri: redirect,
-      scope: 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct',
-      code_challenge: new CryptoHasher('sha256').update(verifier).digest('base64url'),
-      code_challenge_method: 'S256',
-      state,
-      nonce,
-      resource,
-      ext_agent_host_id: options.hostId
-    };
-
-    if (clientId === dynamicClient) params.agent_name_hint = 'Study';
-
-    if (options.reconsent) params.force_reconsent = 'true';
-
-    url.search = new URLSearchParams(params).toString();
-    this.url = url.toString();
+  private constructor(flow: Flow) {
+    this.flow = flow;
+    this.url = authorizeUrl(flow);
   }
 
   static async start(options: SignInOptions): Promise<SignIn> {
-    new URL(`${options.issuer.replace(/\/$/, '')}/api/accounts/authorize`);
+    new URL(issuerUrl(options.issuer, '/api/accounts/authorize'));
 
     if (options.callbackUrl !== undefined)
       Schema.decodeUnknownSync(signInCallbackUrlSchema)(options.callbackUrl);
@@ -181,19 +174,28 @@ export class SignIn {
 
     if (!redirect) throw new Error('Cannot determine sign-in callback');
 
-    return new SignIn(server, options, redirect, verifier, state, nonce, callback, receiveCallback);
+    return new SignIn({
+      options,
+      server,
+      redirect,
+      verifier,
+      state,
+      nonce,
+      callback,
+      receiveCallback
+    });
   }
 
   /** Only the configured browser callback transport may submit the matching pending state. */
   acceptCallback(params: URLSearchParams): boolean {
     if (
-      !this.options.callbackUrl ||
+      !this.flow.options.callbackUrl ||
       this.controller.signal.aborted ||
-      params.get('state') !== this.state
+      params.get('state') !== this.flow.state
     )
       return false;
 
-    return this.receiveCallback(params);
+    return this.flow.receiveCallback(params);
   }
 
   dispose(reason: Error = new Error('Sign-in cancelled')): void {
@@ -201,9 +203,9 @@ export class SignIn {
 
     this.controller.abort(reason);
 
-    if (this.server) {
-      const server = this.server;
+    const { server } = this.flow;
 
+    if (server) {
       server.stop(false);
       // Let the accepted callback response flush before closing any stalled connections.
       void Bun.sleep(50).then(() => server.stop(true));
@@ -218,35 +220,31 @@ export class SignIn {
     const abort = signal
       ? AbortSignal.any([this.controller.signal, signal])
       : this.controller.signal;
+    const { options, verifier, redirect, nonce, callback: pending } = this.flow;
 
     try {
       const { response, clientId } = await runHttpPromise(
-        Effect.gen({ self: this }, function* () {
+        Effect.gen(function* () {
           const callback = yield* Effect.tryPromise({
-            try: () => this.callback,
+            try: () => pending,
             catch: (error) => error
           });
-          const clientId = callback.clientId ?? this.options.clientId ?? dynamicClient;
+          const clientId = callback.clientId ?? options.clientId ?? dynamicClient;
 
           if (clientId === dynamicClient)
             return yield* Effect.fail(new StudyError('config', 'OpenAI issued no client id'));
 
-          const form = new URLSearchParams({
-            grant_type: 'authorization_code',
-            client_id: clientId,
-            code: callback.code,
-            code_verifier: this.verifier,
-            redirect_uri: this.redirect,
-            resource
-          });
-          const response = yield* requestBytes(
-            `${this.options.issuer.replace(/\/$/, '')}/api/accounts/oauth/token`,
+          const response = yield* requestToken(
+            options.issuer,
             {
-              body: form.toString(),
-              timeoutMs: 30_000,
-              maxBytes: 1024 * 1024,
-              fetch: this.options.fetch
-            }
+              grant_type: 'authorization_code',
+              client_id: clientId,
+              code: callback.code,
+              code_verifier: verifier,
+              redirect_uri: redirect,
+              resource
+            },
+            options.fetch
           );
 
           return { response, clientId };
@@ -255,7 +253,7 @@ export class SignIn {
             duration: timeoutMs,
             orElse: () => Effect.fail(new StudyError('transient', 'Sign-in timed out'))
           }),
-          Effect.provideService(Clock.Clock, this.options.clock ?? liveClock())
+          Effect.provideService(Clock.Clock, options.clock ?? liveClock())
         ),
         { signal: abort }
       ).catch((error: unknown) => {
@@ -266,7 +264,7 @@ export class SignIn {
 
       assertTokenResponse(response.status, 'Sign-in token exchange failed');
 
-      return signInResult(response.bytes, clientId, this.options, this.nonce);
+      return signInResult(response.bytes, clientId, options, nonce);
     } finally {
       this.dispose();
     }
@@ -335,7 +333,9 @@ function readIdClaims(idToken: string | undefined) {
   let claims: typeof claimsSchema.Type;
 
   try {
-    claims = decodeIdClaims(Buffer.from(payload, 'base64url').toString());
+    claims = decodeIdClaims(
+      new TextDecoder().decode(Uint8Array.fromBase64(payload, { alphabet: 'base64url' }))
+    );
   } catch {
     throw new Error('Invalid ID token');
   }
@@ -352,7 +352,7 @@ function assertIdClaims(
   const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
 
   if (
-    claims.iss?.replace(/\/$/, '') !== options.issuer.replace(/\/$/, '') ||
+    issuerUrl(claims.iss, '') !== issuerUrl(options.issuer, '') ||
     !audience.includes(clientId) ||
     claims.nonce !== nonce ||
     !claims.sub ||

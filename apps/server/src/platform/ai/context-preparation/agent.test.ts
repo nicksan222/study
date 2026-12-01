@@ -2,32 +2,27 @@
 
 import type { agentObservationSchema } from '@study/contracts';
 import { promptInputSchema } from '@study/contracts';
-import { failureSchema, StudyError } from '@study/contracts';
+import { StudyError } from '@study/contracts';
 import { AgentRule } from '@study/contracts';
 import { defaultAgentRules } from '@study/contracts';
-import type { createTestDatabase } from '@study/db/testing';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema, Stream } from 'effect';
 import type { Response } from 'effect/ai';
 import { LanguageModel, Model } from 'effect/ai';
-import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { Agents, generateAgent, streamAgent } from '#server/platform/ai/agents';
 import type { AgentsConfig } from '#server/platform/ai/agents';
 import { layer as agentsLayer } from '#server/platform/ai/agents';
 import { sourcesTool } from '#server/platform/ai/captured-sources-tool';
 import type { AiModel } from '#server/platform/ai/model';
-import { ServerContext } from '#server/platform/database/context';
-import { Database } from '#server/platform/database/database';
 import { agentRunner } from '#server/platform/definitions/agent-generation';
 import { defineAgent } from '#server/platform/definitions/define-agent';
 import type { AgentDefinition } from '#server/platform/definitions/define-agent';
 import { asyncOperation } from '#server/platform/definitions/define-service';
-import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 
 import { defineContextPreparation } from './agent.ts';
-import type { processSourcePassages } from './runner.ts';
-import { document } from './test-helpers.ts';
+import { document, inWorkflow, sources } from './test-support.ts';
+import type { ProcessingServices } from './test-support.ts';
 
 const notesSchema = Schema.Struct({
   notes: Schema.Array(Schema.Struct({ text: Schema.String, markers: Schema.Array(Schema.Number) }))
@@ -114,22 +109,9 @@ test.server.stable(
         scope: 'invalid-limits',
         maxSteps: 0,
         preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'original',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document([
-                  'First section '.padEnd(1000, 'a'),
-                  'Second section '.padEnd(1000, 'b')
-                ])
-              })
-            }
-          ]
-        }
+        sources: sources(
+          document(['First section '.padEnd(1000, 'a'), 'Second section '.padEnd(1000, 'b')])
+        )
       }
     ).pipe(
       Effect.flip,
@@ -199,22 +181,10 @@ test.server.stable(
       const prepared = yield* preparation.prepare('Learn', {
         scope: 'recover-original',
         preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'original-version',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document([
-                  'Front concept '.padEnd(1000, 'a'),
-                  'Rare-tail concept '.padEnd(1000, 'b')
-                ])
-              })
-            }
-          ]
-        }
+        sources: sources(
+          document(['Front concept '.padEnd(1000, 'a'), 'Rare-tail concept '.padEnd(1000, 'b')]),
+          'original-version'
+        )
       });
 
       assert.equal((yield* Effect.flip(prepared.evidence.citations('[2]'))).kind, 'invalid_input');
@@ -291,67 +261,33 @@ function fixtureModel(prompts: string[]): AiModel {
   );
 }
 
-async function run<A, E>(
-  databases: (folder?: string) => Promise<Awaited<ReturnType<typeof createTestDatabase>>>,
-  effect: Effect.Effect<
-    A,
-    E,
-    Effect.Services<ReturnType<typeof processSourcePassages<string, string, never>>> | Agents
-  >,
+function run<A, E>(
+  databases: Parameters<typeof inWorkflow>[0],
+  effect: Effect.Effect<A, E, ProcessingServices | Agents>,
   schema: Schema.Codec<A, unknown>,
   prompts: string[],
   observations: (typeof agentObservationSchema.Type)[] = [],
   provider?: AgentsConfig['model']
 ) {
-  const location = await databases();
-  const context = new ServerContext(await location.open());
-  const workflow = Workflow.make('PreparedDocumentAgentFixture', {
-    payload: {},
-    success: schema,
-    error: failureSchema,
-    idempotencyKey: () => 'one'
-  });
   const model = fixtureModel(prompts);
 
-  try {
-    return await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(workflow, () =>
-            effect.pipe(
-              Effect.mapError((error) =>
-                error instanceof StudyError
-                  ? error
-                  : new StudyError('internal', 'Fixture execution failed')
-              )
-            )
-          );
-
-          return yield* engine.execute(workflow, { executionId: 'one', payload: {} });
-        }).pipe(
-          Effect.provideService(Database, { store: context }),
-          Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('fixed') }),
-          Effect.provide(
-            agentsLayer({
-              model: provider ?? (() => Effect.succeed(model)),
-              observe: (observation) =>
-                Effect.sync(() => {
-                  observations.push(observation);
-                }),
-              language: 'en',
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.die('Global evidence must remain isolated')
-            })
-          ),
-          Effect.provide(WorkflowEngine.layerMemory)
-        )
-      )
-    );
-  } finally {
-    context.close();
-  }
+  return Effect.runPromise(
+    inWorkflow(
+      databases,
+      effect,
+      schema,
+      agentsLayer({
+        model: provider ?? (() => Effect.succeed(model)),
+        observe: (observation) =>
+          Effect.sync(() => {
+            observations.push(observation);
+          }),
+        language: 'en',
+        rules: Effect.succeed(defaultAgentRules),
+        searchSources: () => Effect.die('Global evidence must remain isolated')
+      })
+    )
+  );
 }
 
 test.server.stable(
@@ -371,19 +307,7 @@ test.server.stable(
       {
         scope: 'codec-input',
         preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'version-one',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document(['Original exact evidence'])
-              })
-            }
-          ]
-        }
+        sources: sources(document(['Original exact evidence']), 'version-one')
       }
     ).pipe(Effect.map(({ output }) => output));
     const prompts: string[] = [];
@@ -404,16 +328,7 @@ test.server.stable(
       const options = {
         scope: 'first-invocation',
         preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'version-one',
-              load: Effect.succeed({ name: 'Original', document: original })
-            }
-          ]
-        }
+        sources: sources(original, 'version-one')
       };
       const first = yield* generateAgent(
         { ...replyAgent, context: preparation },
@@ -426,19 +341,7 @@ test.server.stable(
         {
           ...options,
           scope: 'second-invocation',
-          sources: {
-            referenceSchema: Schema.String,
-            documents: [
-              {
-                key: 'two',
-                reference: 'version-two',
-                load: Effect.succeed({
-                  name: 'Another',
-                  document: document(['Another original evidence'])
-                })
-              }
-            ]
-          }
+          sources: sources(document(['Another original evidence']), 'version-two', 'two', 'Another')
         }
       );
       const secondCitations = yield* second.evidence.citations(second.output);
@@ -479,16 +382,7 @@ test.server.stable(
       {
         scope: 'one',
         preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'v1',
-              load: Effect.succeed({ name: 'Original', document: document(['exact']) })
-            }
-          ]
-        }
+        sources: sources(document(['exact']), 'v1')
       }
     ).pipe(
       Effect.flip,
@@ -521,16 +415,7 @@ test.server.stable(
           {
             scope: 'one',
             preflight: Effect.void,
-            sources: {
-              referenceSchema: Schema.String,
-              documents: [
-                {
-                  key: label,
-                  reference: label,
-                  load: Effect.succeed({ name: label, document: document([`shared ${label}`]) })
-                }
-              ]
-            }
+            sources: sources(document([`shared ${label}`]), label, label, label)
           }
         );
 
@@ -570,18 +455,11 @@ test.server.stable(
           scope: 'one',
           preflight: Effect.void,
           sources: {
-            referenceSchema: Schema.String,
+            ...sources(original, 'exact'),
             selection: {
               mode: 'selected',
               ranges: [{ documentKey: 'one', blockId: original.blocks[0]!.id, start: 7, end: 15 }]
-            },
-            documents: [
-              {
-                key: 'one',
-                reference: 'exact',
-                load: Effect.succeed({ name: 'Original', document: original })
-              }
-            ]
+            }
           }
         }
       );
@@ -633,22 +511,15 @@ test.server.stable(
       {
         scope: 'scoped-preparation',
         preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'originals',
-              reference: 'original-version',
-              load: Effect.succeed({
-                name: 'Originals',
-                document: document([
-                  'shared first-piece '.padEnd(1000, 'a'),
-                  'shared second-piece '.padEnd(1000, 'b')
-                ])
-              })
-            }
-          ]
-        }
+        sources: sources(
+          document([
+            'shared first-piece '.padEnd(1000, 'a'),
+            'shared second-piece '.padEnd(1000, 'b')
+          ]),
+          'original-version',
+          'originals',
+          'Originals'
+        )
       }
     ).pipe(Effect.map(({ output }) => output));
 
@@ -697,19 +568,7 @@ test.server.stable(
       {
         scope: 'invalid-input',
         preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'original',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document(['a'.repeat(600), 'b'.repeat(600)])
-              })
-            }
-          ]
-        }
+        sources: sources(document(['a'.repeat(600), 'b'.repeat(600)]))
       }
     ).pipe(
       Effect.flip,
@@ -743,19 +602,7 @@ test.server.stable(
       {
         scope: 'single-piece-fallback',
         preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'exact',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document(['original '.repeat(375)])
-              })
-            }
-          ]
-        }
+        sources: sources(document(['original '.repeat(375)]), 'exact')
       }
     ).pipe(Effect.map(({ output }) => output));
 
@@ -837,16 +684,7 @@ test.server.stable(
       .prepare('Learn', {
         scope: 'escaped-reduction',
         preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'original',
-              load: Effect.succeed({ name: 'Original', document: document(source) })
-            }
-          ]
-        }
+        sources: sources(document(source))
       })
       .pipe(Effect.map((prepared) => prepared.coverage.mode));
 

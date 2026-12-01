@@ -13,10 +13,11 @@ import { defaultQuizSettings } from '@study/contracts';
  */
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { ServerContext, Database, decodeEvent } from '@study/server';
+import { decodeEvent, transaction } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer } from 'effect';
+import { Layer } from 'effect';
 
+import { AttemptStore } from '#server/features/learning/store/index';
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
@@ -25,165 +26,130 @@ import { Learning } from './index.ts';
 
 test.server.stable(
   'blank practice persists, hides answers, filters kinds and settles a grade after completion',
-  async ({ databases, assert: assertions }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
+    const host = await feature(
+      Learning.layer.pipe(
+        Layer.provideMerge(Settings.layer),
+        Layer.provideMerge(Materials.layer),
+        Layer.provideMerge(Pages.layer)
+      )
+    );
+    const db = host.context.db.orm;
+    const materials = await host.use(Materials);
+    const learning = await host.use(Learning);
+    const material = await materials.create({
+      title: 'Cell recall',
+      publish: true,
+      content: {
+        kind: 'quiz',
+        questions: [
+          {
+            kind: 'fill_blank',
+            prompt: 'In cell_model, the powerhouse is the ____.',
+            referenceAnswer: 'mitochondrion',
+            explanation: 'It produces ATP.'
+          },
+          {
+            kind: 'open',
+            prompt: 'Explain ATP.',
+            referenceAnswer: 'Energy carrier',
+            explanation: 'It carries energy.'
+          }
+        ]
+      }
+    });
+    const detail = await materials.materialVersion({ id: material.version.id });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const domain = Learning.layer.pipe(
-      Layer.provideMerge(Settings.layer),
-      Layer.provideMerge(Materials.layer),
-      Layer.provideMerge(Pages.layer),
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+    assert.ok(detail.content.kind === 'quiz');
+    assert.ok(detail.content.questions[0]?.kind === 'fill_blank');
+    expect(detail.content.questions[0].referenceAnswer).toBe('mitochondrion');
+    const configuration = { ...defaultQuizSettings, questionKind: 'fill_blank' as const };
+    const attempt = await learning.startQuiz({ versionId: material.version.id, configuration });
+
+    expect(attempt.questions).toHaveLength(1);
+    const question = attempt.questions[0]!;
+
+    expect(question.kind).toBe('fill_blank');
+    expect(question).not.toHaveProperty('referenceAnswer');
+    expect(question).not.toHaveProperty('explanation');
+    await expect(
+      learning.answerQuestion({
+        attemptId: attempt.id,
+        questionId: question.id,
+        answer: { type: 'choice', choiceIds: [] }
+      })
+    ).rejects.toMatchObject({ kind: 'invalid_input' });
+    await learning.answerQuestion({
+      attemptId: attempt.id,
+      questionId: question.id,
+      answer: { type: 'open', answer: 'mitochondrion' }
+    });
+    expect((await learning.attempt(attempt.id)).questions[0]?.answer).toStrictEqual({
+      type: 'open',
+      answer: 'mitochondrion'
+    });
+    const event = decodeEvent(
+      db
+        .select()
+        .from(s.workflowEvents)
+        .all()
+        .find((row) => row.type === 'QuizAnswerSubmitted')!.payload
     );
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const materials = yield* Materials;
-          const learning = yield* Learning;
-          const material = yield* materials.create({
-            title: 'Cell recall',
-            publish: true,
-            content: {
-              kind: 'quiz',
-              questions: [
-                {
-                  kind: 'fill_blank',
-                  prompt: 'In cell_model, the powerhouse is the ____.',
-                  referenceAnswer: 'mitochondrion',
-                  explanation: 'It produces ATP.'
-                },
-                {
-                  kind: 'open',
-                  prompt: 'Explain ATP.',
-                  referenceAnswer: 'Energy carrier',
-                  explanation: 'It carries energy.'
-                }
-              ]
-            }
-          });
-          const detail = yield* materials.materialVersion({ id: material.version.id });
-
-          assert.ok(detail.content.kind === 'quiz');
-          assert.ok(detail.content.questions[0]?.kind === 'fill_blank');
-          assert.equal(detail.content.questions[0].referenceAnswer, 'mitochondrion');
-          const configuration = { ...defaultQuizSettings, questionKind: 'fill_blank' as const };
-          const attempt = yield* learning.startQuiz({
-            versionId: material.version.id,
-            configuration
-          });
-
-          assert.equal(attempt.questions.length, 1);
-          const question = attempt.questions[0]!;
-
-          assert.equal(question.kind, 'fill_blank');
-          assert.ok(!('referenceAnswer' in question));
-          assert.ok(!('explanation' in question));
-          assert.equal(
-            (yield* Effect.flip(
-              learning.answerQuestion({
-                attemptId: attempt.id,
-                questionId: question.id,
-                answer: { type: 'choice', choiceIds: [] }
-              })
-            )).kind,
-            'invalid_input'
-          );
-          yield* learning.answerQuestion({
+    assert.ok(event.type === 'QuizAnswerSubmitted');
+    expect(await learning.gradingSnapshot(event)).toMatchObject({
+      referenceAnswer: 'mitochondrion',
+      learnerAnswer: 'mitochondrion'
+    });
+    expect((await learning.finishQuiz({ attemptId: attempt.id })).scoring.complete).toBe(false);
+    // The workflow uses the private settlement operation when grading finishes after completion.
+    const publishGrade = (score: number, feedback: string) =>
+      host.run(
+        transaction((tx) =>
+          tx.store(AttemptStore).publishGrade({
             attemptId: attempt.id,
             questionId: question.id,
-            answer: { type: 'open', answer: 'mitochondrion' }
-          });
-          const restored = yield* learning.attempt(attempt.id);
-
-          assert.deepEqual(restored.questions[0]?.answer, {
-            type: 'open',
-            answer: 'mitochondrion'
-          });
-          const event = decodeEvent(
-            context.db.orm
-              .select()
-              .from(s.workflowEvents)
-              .all()
-              .find((row) => row.type === 'QuizAnswerSubmitted')!.payload
-          );
-
-          assert.ok(event.type === 'QuizAnswerSubmitted');
-          const snapshot = yield* learning.gradingSnapshot(event);
-
-          assert.equal(snapshot.referenceAnswer, 'mitochondrion');
-          assert.equal(snapshot.learnerAnswer, 'mitochondrion');
-          const finished = yield* learning.finishQuiz({ attemptId: attempt.id });
-
-          assert.equal(finished.scoring.complete, false);
-          // The workflow uses the private settlement operation when grading finishes after completion.
-          const { AttemptStore } = yield* Effect.promise(
-            () => import('#server/features/learning/store/index')
-          );
-          const { transaction } = yield* Effect.promise(() => import('@study/server'));
-
-          yield* transaction((tx) =>
-            tx.store(AttemptStore).publishGrade({
-              attemptId: attempt.id,
-              questionId: question.id,
-              expectedAnswerHash: event.answerHash,
-              score: 1,
-              feedback: 'Correct.'
-            })
-          );
-          const completed = yield* learning.attempt(attempt.id);
-
-          assert.ok(completed.status === 'completed');
-          assert.equal(completed.scoring.score, 1);
-          const result = completed.questions[0]!;
-
-          assert.ok(result.kind === 'fill_blank');
-          assert.equal(result.referenceAnswer, 'mitochondrion');
-          assert.equal(result.feedback, 'Correct.');
-          yield* transaction((tx) =>
-            tx.store(AttemptStore).publishGrade({
-              attemptId: attempt.id,
-              questionId: question.id,
-              expectedAnswerHash: event.answerHash,
-              score: 0,
-              feedback: 'Changed.'
-            })
-          );
-          const unchanged = yield* learning.attempt(attempt.id);
-
-          assert.ok(unchanged.status === 'completed');
-          assert.equal(unchanged.scoring.score, 1);
-          assert.throws(() =>
-            context.db.orm
-              .update(s.material_quiz_responses)
-              .set({ score: 0 })
-              .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
-              .run()
-          );
-          const open = yield* learning.startQuiz({
-            versionId: material.version.id,
-            configuration: { ...configuration, questionKind: 'open' }
-          });
-
-          assert.deepEqual(
-            open.questions.map((q) => q.kind),
-            ['open']
-          );
-          assert.deepEqual(context.db.orm.all(sql`PRAGMA foreign_key_check`), []);
-          assert.equal(
-            context.db.orm
-              .select()
-              .from(s.material_quiz_responses)
-              .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
-              .get()?.question_kind,
-            'fill_blank'
-          );
-        }).pipe(Effect.provide(domain))
+            expectedAnswerHash: event.answerHash,
+            score,
+            feedback
+          })
+        )
       );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+
+    await publishGrade(1, 'Correct.');
+    const completed = await learning.attempt(attempt.id);
+
+    expect(completed).toMatchObject({
+      status: 'completed',
+      scoring: { score: 1 },
+      questions: [{ kind: 'fill_blank', referenceAnswer: 'mitochondrion', feedback: 'Correct.' }]
+    });
+    await publishGrade(0, 'Changed.');
+    expect(await learning.attempt(attempt.id)).toMatchObject({
+      status: 'completed',
+      scoring: { score: 1 }
+    });
+    expect(() =>
+      db
+        .update(s.material_quiz_responses)
+        .set({ score: 0 })
+        .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
+        .run()
+    ).toThrow();
+    const open = await learning.startQuiz({
+      versionId: material.version.id,
+      configuration: { ...configuration, questionKind: 'open' }
+    });
+
+    expect(open.questions.map((q) => q.kind)).toStrictEqual(['open']);
+    expect(db.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+    expect(
+      db
+        .select()
+        .from(s.material_quiz_responses)
+        .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
+        .get()?.question_kind
+    ).toBe('fill_blank');
   }
 );

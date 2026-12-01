@@ -4,11 +4,10 @@ import { BunCrypto } from '@effect/platform-bun';
 import { SqliteClient } from '@effect/sql-sqlite-bun';
 import { failureSchema, StudyError } from '@study/contracts';
 import { contentInputSchema } from '@study/contracts';
-import type { createTestDatabase } from '@study/db/testing';
 import { test } from '@study/testing';
 import { Effect, Schema, Layer, ManagedRuntime, Option, Schedule } from 'effect';
 import { ClusterWorkflowEngine, SingleRunner } from 'effect/cluster';
-import { Workflow, WorkflowEngine, DurableDeferred } from 'effect/workflow';
+import { Workflow, DurableDeferred } from 'effect/workflow';
 
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
@@ -17,8 +16,8 @@ import { WorkflowConfiguration } from '#server/platform/workflows/configuration'
 
 import type { ContextReductionLimits, ReductionContext } from './index.ts';
 import { planSourcePassages } from './planner.ts';
-import { processSourcePassages } from './runner.ts';
-import { document } from './test-helpers.ts';
+import { acceptSourcePlan, processSourcePassages } from './runner.ts';
+import { document, inWorkflow } from './test-support.ts';
 
 const referenceSchema = Schema.String;
 
@@ -29,63 +28,43 @@ const limits: ContextReductionLimits = {
   maxLevels: 8
 };
 
-const makePlan = (text = 'abcde') =>
+const planLimits = (chars: number) => ({
+  maxPieceChars: chars,
+  maxPassageChars: chars,
+  maxPieceBytes: 1000,
+  maxPlanChars: 100,
+  maxPlanBytes: 10000,
+  maxPieces: 10
+});
+
+const makePlan = (text = 'abcde', chars = 1) =>
   planSourcePassages({
     documents: [{ key: 'one', name: 'Exact', reference: 'v1', document: document([text]) }],
     referenceSchema,
-    limits: {
-      maxPieceChars: 1,
-      maxPassageChars: 1,
-      maxPieceBytes: 1000,
-      maxPlanChars: 100,
-      maxPlanBytes: 10000,
-      maxPieces: 10
-    },
+    limits: planLimits(chars),
     selection: { mode: 'complete' }
   });
 
-type ProcessingServices = Effect.Services<
-  ReturnType<typeof processSourcePassages<string, string, never>>
->;
+const run = <A, E>(...args: Parameters<typeof inWorkflow<A, E>>) =>
+  Effect.runPromise(inWorkflow(...args));
 
-async function run<A, E>(
-  databases: (folder?: string) => Promise<Awaited<ReturnType<typeof createTestDatabase>>>,
-  execute: Effect.Effect<A, E, ProcessingServices>,
-  schema: Schema.Codec<A, unknown>
-) {
-  const location = await databases();
-  const context = new ServerContext(await location.open());
-  const workflow = Workflow.make('DocumentRunnerTest', {
-    payload: {},
-    success: schema,
-    error: failureSchema,
-    idempotencyKey: () => 'one'
-  });
+const defaults = {
+  name: 'test',
+  referenceSchema,
+  mappedSchema: Schema.String,
+  plan: makePlan(),
+  limits,
+  preflight: Effect.void
+};
 
-  try {
-    return await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(workflow, () =>
-            execute.pipe(
-              Effect.mapError(() => new StudyError('internal', 'Unexpected test failure'))
-            )
-          );
-
-          return yield* engine.execute(workflow, { executionId: 'one', payload: {} });
-        }).pipe(
-          Effect.provideService(Database, { store: context }),
-          Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('fixed') }),
-          Effect.provide(WorkflowEngine.layerMemory)
-        )
-      )
-    );
-  } finally {
-    context.close();
-  }
-}
+/** Accepts and then processes a plan, as `prepareContext` does. */
+const processPlan = <Ref, Value, R>(
+  options: Parameters<typeof acceptSourcePlan<Ref, R>>[0] &
+    Omit<Parameters<typeof processSourcePassages<Ref, Value, R>>[0], 'accepted'>
+) =>
+  acceptSourcePlan(options).pipe(
+    Effect.flatMap((accepted) => processSourcePassages({ ...options, accepted }))
+  );
 
 test.server.stable(
   'maps all pieces and reduces in deterministic bounded levels',
@@ -94,12 +73,8 @@ test.server.stable(
 
     const events: string[] = [];
     let preflights = 0;
-    const execute = processSourcePassages({
-      name: 'test',
-      referenceSchema,
-      mappedSchema: Schema.String,
-      plan: makePlan(),
-      limits,
+    const execute = processPlan({
+      ...defaults,
       preflight: Effect.sync(() => {
         preflights++;
       }),
@@ -141,13 +116,9 @@ test.server.stable(
     const assert: test.Assert = assertions;
 
     let mapped = 0;
-    const execute = processSourcePassages({
-      name: 'test',
-      referenceSchema,
-      mappedSchema: Schema.String,
-      plan: makePlan(),
+    const execute = processPlan({
+      ...defaults,
       limits: { ...limits, maxResultBytes: 3 },
-      preflight: Effect.void,
       map: () =>
         Effect.sync(() => {
           mapped++;
@@ -163,12 +134,8 @@ test.server.stable(
     assert.equal(await run(databases, execute, Schema.String), 'not_enough');
     assert.equal(mapped, 1);
     mapped = 0;
-    const cancelled = processSourcePassages({
-      name: 'test',
-      referenceSchema,
-      mappedSchema: Schema.String,
-      plan: makePlan(),
-      limits,
+    const cancelled = processPlan({
+      ...defaults,
       preflight: Effect.suspend(() =>
         mapped ? Effect.fail(new StudyError('cancelled', 'Stopped')) : Effect.void
       ),
@@ -222,11 +189,9 @@ test.server.stable(
       Layer.provide(SqliteClient.layer({ filename: location.path })),
       Layer.provide(BunCrypto.layer)
     );
-    const requestedLimits = { ...limits };
-    const processing = processSourcePassages({
+    const processing = processPlan({
+      ...defaults,
       name: 'restart-proof',
-      referenceSchema,
-      mappedSchema: Schema.String,
       plan: makePlan().pipe(
         Effect.tap(
           Effect.sync(() => {
@@ -234,8 +199,6 @@ test.server.stable(
           })
         )
       ),
-      limits: requestedLimits,
-      preflight: Effect.void,
       map: (piece) =>
         Effect.gen(function* () {
           if (piece.index === 1) yield* DurableDeferred.await(gate);
@@ -347,13 +310,11 @@ test.server.stable(
     const assert: test.Assert = assertions;
 
     const groups: { level: number; count: number }[] = [];
-    const execute = processSourcePassages({
+    const execute = processPlan({
+      ...defaults,
       name: 'compact-singletons',
-      referenceSchema,
-      mappedSchema: Schema.String,
       plan: makePlan('ab'),
       limits: { ...limits, maxResultBytes: 100, maxReductionBytes: 100 },
-      preflight: Effect.void,
       map: () => Effect.succeed('a'.repeat(60)),
       reduce: (values, context) =>
         Effect.sync(() => {
@@ -379,13 +340,9 @@ test.server.stable(
 
     let reductions = 0;
     const execute = (budget: typeof limits) =>
-      processSourcePassages({
-        name: 'test',
-        referenceSchema,
-        mappedSchema: Schema.String,
-        plan: makePlan(),
+      processPlan({
+        ...defaults,
         limits: budget,
-        preflight: Effect.void,
         map: () => Effect.succeed('x'),
         reduce: () =>
           Effect.sync(() => {
@@ -423,25 +380,9 @@ test.server.stable(
     const assert: test.Assert = assertions;
 
     let finished = false;
-    const onePiece = planSourcePassages({
-      documents: [{ key: 'one', name: 'Exact', reference: 'v1', document: document(['one']) }],
-      referenceSchema,
-      limits: {
-        maxPieceChars: 100,
-        maxPassageChars: 100,
-        maxPieceBytes: 1000,
-        maxPlanChars: 100,
-        maxPlanBytes: 10000,
-        maxPieces: 10
-      },
-      selection: { mode: 'complete' }
-    });
-    const execute = processSourcePassages({
-      name: 'test',
-      referenceSchema,
-      mappedSchema: Schema.String,
-      plan: onePiece,
-      limits,
+    const execute = processPlan({
+      ...defaults,
+      plan: makePlan('one', 100),
       preflight: Effect.suspend(() =>
         finished
           ? Effect.fail(new StudyError('cancelled', 'Current authority revoked'))
@@ -479,17 +420,10 @@ test.server.stable(
         { key: 'exact', name: 'Original', reference: exact, document: document(['original']) }
       ],
       referenceSchema: contentInputSchema,
-      limits: {
-        maxPieceChars: 100,
-        maxPassageChars: 100,
-        maxPieceBytes: 1000,
-        maxPlanChars: 100,
-        maxPlanBytes: 10000,
-        maxPieces: 10
-      },
+      limits: planLimits(100),
       selection: { mode: 'complete' }
     });
-    const execute = processSourcePassages({
+    const execute = processPlan({
       name: 'test',
       referenceSchema: contentInputSchema,
       mappedSchema: contentInputSchema,

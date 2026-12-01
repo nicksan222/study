@@ -95,27 +95,25 @@ test.unit.stable(
   }
 );
 
-test.unit.stable('cancels a streaming handler when its client scope closes', async ({ expect }) => {
-  await withServer(async (url, ended) => {
-    const values = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const client = yield* makeStudyClient(Group, { baseUrl: url });
+test.unit.stable(
+  'cancels a streaming handler when its client scope closes',
+  async ({ expect, withinTestDeadline }) => {
+    await withServer(async (url, ended) => {
+      const values = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const client = yield* makeStudyClient(Group, { baseUrl: url });
 
-          return yield* Stream.runCollect(client.events().pipe(Stream.take(1)));
-        })
-      )
-    );
+            return yield* Stream.runCollect(client.events().pipe(Stream.take(1)));
+          })
+        )
+      );
 
-    expect(Array.from(values)).toStrictEqual([1]);
-    await Promise.race([
-      ended,
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('stream was not cancelled')), 2000)
-      )
-    ]);
-  });
-});
+      expect(Array.from(values)).toStrictEqual([1]);
+      await withinTestDeadline(ended);
+    });
+  }
+);
 
 test.unit.stable(
   'allows desktop origins and rejects other origins before handling requests',

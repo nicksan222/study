@@ -18,9 +18,20 @@ import { makeAdmission } from '#server/platform/ai/admission';
 import { Agents, generateAgent, layer, streamAgent } from '#server/platform/ai/agents';
 import type { AgentProgress, AgentsConfig } from '#server/platform/ai/agents';
 import type { AiModel } from '#server/platform/ai/model';
-import { createChatGptModel } from '#server/platform/ai/providers/chatgpt/model';
-import { AuthManager } from '#server/platform/ai/providers/chatgpt/session';
 import { deepseek } from '#server/platform/ai/providers/deepseek';
+import {
+  chatGptPeer,
+  completed,
+  eventsResponse,
+  functionCall,
+  messageAdded,
+  openResponse,
+  outputItem,
+  send,
+  sse,
+  sseHeaders,
+  textDelta
+} from '#server/platform/ai/test-support';
 import { ProcedureTraceScope } from '#server/platform/ai/trace';
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
@@ -57,92 +68,6 @@ const objectDefinition = defineAgent({
 });
 
 /** Supply the required Responses wire envelope while cases focus on the event under test. */
-function eventJson(value: unknown): string {
-  const event = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Unknown))(value);
-
-  if (event.type === 'response.output_text.delta')
-    return JSON.stringify({ output_index: 0, content_index: 0, ...event });
-
-  if (event.response && typeof event.response === 'object')
-    return JSON.stringify({
-      ...event,
-      response: { id: 'response', model: 'test', created_at: 1, output: [], ...event.response }
-    });
-
-  if (
-    event.item &&
-    typeof event.item === 'object' &&
-    'type' in event.item &&
-    event.item.type === 'message'
-  )
-    return JSON.stringify({
-      ...event,
-      item: { role: 'assistant', content: [], status: 'completed', ...event.item }
-    });
-
-  return JSON.stringify(event);
-}
-
-const sse = (event: unknown) => `data: ${eventJson(event)}\n\n`;
-
-const sseHeaders = { headers: { 'content-type': 'text/event-stream' } };
-
-const messageAdded = {
-  type: 'response.output_item.added',
-  output_index: 0,
-  item: { type: 'message', id: 'm' }
-};
-
-const textDelta = (delta: string) => ({ type: 'response.output_text.delta', item_id: 'm', delta });
-
-const completed = { type: 'response.completed', response: {} };
-
-const eventsResponse = (events: unknown[]) => new Response(events.map(sse).join(''), sseHeaders);
-
-const send = (text: string) => eventsResponse([messageAdded, textDelta(text), completed]);
-
-/** Adds and completes one provider output item, such as a function or web search call. */
-const outputItem = (item: object, index = 0) => [
-  { type: 'response.output_item.added', output_index: index, item },
-  { type: 'response.output_item.done', output_index: index, item: { ...item, status: 'completed' } }
-];
-
-const functionCall = (name: string, input: unknown, callId = 'call1', id = 'item') => ({
-  type: 'function_call',
-  id,
-  call_id: callId,
-  name,
-  arguments: JSON.stringify(input)
-});
-
-/** An event stream that sends `events` at once and stays open until the case pushes or finishes it. */
-function openResponse(...events: unknown[]) {
-  const encoder = new TextEncoder();
-  let stream!: ReadableStreamDefaultController<Uint8Array>;
-  const response = new Response(
-    new ReadableStream({
-      start(controller) {
-        stream = controller;
-      }
-    }),
-    sseHeaders
-  );
-  const push = (...more: unknown[]) => {
-    for (const event of more) stream.enqueue(encoder.encode(sse(event)));
-  };
-
-  push(...events);
-
-  return {
-    response,
-    push,
-    finish: (...more: unknown[]) => {
-      push(...more);
-      stream.close();
-    }
-  };
-}
-
 type OpenResponse = ReturnType<typeof openResponse>;
 
 type AgentsLayer = ReturnType<typeof layer>;
@@ -174,30 +99,10 @@ function usageRecorder() {
 }
 
 /** Serves `handler` as the ChatGPT Responses peer of a signed-in model for one case. */
-async function peer(
+const peer = (
   handler: (req: Request, body: string) => Response | Promise<Response>,
   run: (serve: (config?: Partial<AgentsConfig>) => AgentsLayer) => Promise<unknown>
-) {
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: async (req) => handler(req, await req.text())
-  });
-  const auth = new AuthManager({ issuer: server.url.origin, saveRefresh: async () => {} });
-
-  try {
-    await auth.replace(
-      { subject: 'u', clientId: 'c', sharing: true, refreshToken: 'r' },
-      { accessToken: 'a', expiresIn: 3600 }
-    );
-    const model = createChatGptModel({ auth, modelId: 'test', baseUrl: server.url.origin });
-
-    await run((config) => fixedModel(model, config));
-  } finally {
-    await auth.dispose();
-    await server.stop(true);
-  }
-}
+) => chatGptPeer(handler, (model) => run((config) => fixedModel(model, config)));
 
 test.server.stable(
   'generates validated output through the Responses provider',
@@ -503,28 +408,36 @@ test.server.stable(
   }
 );
 
-test.server.stable(
-  'fails a rate-limited request with the typed provider error and no implicit retry',
-  async ({ expect }) => {
-    let calls = 0;
+for (const [status, body, kind] of [
+  [429, null, 'rate_limited'],
+  [400, { error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 'rate_limited'],
+  [400, { error: { code: 'subscription_sharing_unsupported_capability' } }, 'unsupported'],
+  [400, { error: { code: 'subscription_sharing_invalid_user' } }, 'auth'],
+  [500, 'not json', 'transient']
+] as const) {
+  test.server.stable(
+    `classifies ChatGPT HTTP ${status} ${JSON.stringify(body)} as ${kind} with no implicit retry`,
+    async ({ expect }) => {
+      let calls = 0;
 
-    await peer(
-      () => {
-        calls++;
+      await peer(
+        () => {
+          calls++;
 
-        return new Response(null, { status: 429 });
-      },
-      async (serve) => {
-        const error = await Effect.runPromise(
-          Effect.flip(generateAgent(definition, 'x')).pipe(Effect.provide(serve()))
-        );
+          return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+        },
+        async (serve) => {
+          const error = await Effect.runPromise(
+            Effect.flip(generateAgent(definition, 'x')).pipe(Effect.provide(serve()))
+          );
 
-        expect(error).toMatchObject({ kind: 'rate_limited', name: 'ChatGptRequestError' });
-        expect(calls).toBe(1);
-      }
-    );
-  }
-);
+          expect(error).toMatchObject({ kind, name: 'ChatGptRequestError' });
+          expect(calls).toBe(1);
+        }
+      );
+    }
+  );
+}
 
 test.server.stable('cancellation after a delta never publishes completion', async ({ expect }) => {
   let stream!: OpenResponse;

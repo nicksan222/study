@@ -24,6 +24,7 @@ import type {
 import { defineActivity, resumableActivity } from '#server/platform/definitions/define-activity';
 import { defineTool } from '#server/platform/definitions/define-agent';
 import type { ToolWiki } from '#server/platform/definitions/define-agent';
+import { asStudyError } from '#server/platform/errors/classify-error';
 import { observeAgentProgress } from '#server/platform/workflows/agent-progress';
 import { currentWorkflowActivityOwner } from '#server/platform/workflows/ownership';
 
@@ -303,15 +304,7 @@ export function procedureTool<
         return yield* runProcedure(procedure, input, {
           retry: capability.retry,
           key: callKey ? new Bun.CryptoHasher('sha256').update(callKey).digest('hex') : procedure.id
-        }).pipe(
-          Effect.mapError(
-            (error) =>
-              new StudyError(error.kind, error.message, {
-                retryAfterMs: error.retryAfterMs,
-                resource: error.resource
-              })
-          )
-        );
+        }).pipe(Effect.mapError(asStudyError));
       })
   });
 }

@@ -1,5 +1,5 @@
 import { StudyError } from '@study/contracts';
-import { VoiceModels } from '@study/server';
+import { promisified, VoiceModels } from '@study/server';
 import { test } from '@study/testing';
 import { CryptoHasher } from 'bun';
 import { Effect, Fiber } from 'effect';
@@ -15,6 +15,23 @@ const assets = ['speech.gguf', 'vad.gguf'].map((filename) => ({
   size: bytes.length,
   sha256: new CryptoHasher('sha256').update(bytes).digest('hex')
 }));
+
+type Resources = test.server.Context['resources'];
+
+/** A full app with the given voice runtime and its voice and settings services as promises. */
+async function openVoice(
+  resources: Resources,
+  voice: NonNullable<Parameters<Resources['openApp']>[0]>['voice']
+) {
+  const app = await resources.openApp({ voice });
+  const run = app.nativeRuntime.runPromise.bind(app.nativeRuntime);
+
+  return {
+    app,
+    voice: promisified(await run(Voice), run),
+    settings: promisified(await run(Settings), run)
+  };
+}
 
 function unexpectedRecognition(): Promise<never> {
   return Promise.reject(new Error('Unexpected speech recognition'));
@@ -45,67 +62,52 @@ test.server.stable(
   async ({ resources, expect }) => {
     const entered = Promise.withResolvers<void>();
     const finish = Promise.withResolvers<void>();
-    const app = await resources.openApp({
-      voice: {
-        assets,
-        fetch: async () => new Response(bytes),
-        transcribe: async (input) => {
-          expect(input.assetPath(0)).toBe(`${app.store.db.path}.voice/ready/speech.gguf`);
-          expect(input.filterSilence).toBe(false);
-          expect(input.denoise).toBe(true);
-          entered.resolve();
-          await finish.promise;
+    const { app, voice, settings } = await openVoice(resources, {
+      assets,
+      fetch: async () => new Response(bytes),
+      transcribe: async (input) => {
+        expect(input.assetPath(0)).toBe(`${app.store.db.path}.voice/ready/speech.gguf`);
+        expect(input.filterSilence).toBe(false);
+        expect(input.denoise).toBe(true);
+        entered.resolve();
+        await finish.promise;
 
-          return { text: 'Dettato italiano.' };
-        }
+        return { text: 'Dettato italiano.' };
       }
     });
-    const run = app.nativeRuntime.runPromise.bind(app.nativeRuntime);
-    const notInstalled = await run(
-      Effect.gen(function* () {
-        const voice = yield* Voice;
 
-        return yield* Effect.flip(voice.transcribe({ samples: [0] }));
-      })
-    );
-
-    expect(notInstalled.kind).toBe('model_unavailable');
-    await run(
-      Effect.gen(function* () {
-        const voice = yield* Voice;
-        const settings = yield* Settings;
-
-        yield* settings.saveVoiceSettings({ filterSilence: false, denoise: true });
-        yield* voice.install();
-      })
-    );
-    const transcription = run(Voice.use((voice) => voice.transcribe({ samples: [16384] })));
+    await expect(voice.transcribe({ samples: [0] })).rejects.toMatchObject({
+      kind: 'model_unavailable'
+    });
+    await settings.saveVoiceSettings({ filterSilence: false, denoise: true });
+    await voice.install();
+    const transcription = voice.transcribe({ samples: [16384] });
 
     await entered.promise;
 
     try {
-      expect((await run(Voice.use((voice) => Effect.flip(voice.remove())))).kind).toBe(
-        'invalid_input'
-      );
-      expect(
-        (await run(Voice.use((voice) => Effect.flip(voice.transcribe({ samples: [0] }))))).kind
-      ).toBe('invalid_input');
+      await expect(voice.remove()).rejects.toMatchObject({ kind: 'invalid_input' });
+      await expect(voice.transcribe({ samples: [0] })).rejects.toMatchObject({
+        kind: 'invalid_input'
+      });
     } finally {
       finish.resolve();
     }
 
     expect(await transcription).toEqual({ text: 'Dettato italiano.' });
-    await run(Voice.use((voice) => voice.remove()));
-    expect((await run(Voice.use((voice) => voice.status()))).state).toBe('missing');
+    await voice.remove();
+    expect((await voice.status()).state).toBe('missing');
   }
 );
 
 test.server.stable(
   'cancel reports staging cleanup failure and preserves the original install error',
-  async ({ resources, expect, vi }) => {
+  async ({ resources, createTestResources, expect, assert: assertions, vi }) => {
+    const assert: test.Assert = assertions;
     const entered = Promise.withResolvers<void>();
     const failure = new StudyError('internal', 'Could not remove partial speech model files');
     const download = VoiceModels.prototype.install;
+
     const install = vi.spyOn(VoiceModels.prototype, 'install').mockImplementation(async function (
       this: VoiceModels,
       signal
@@ -119,40 +121,27 @@ test.server.stable(
       }
     });
 
-    try {
-      const app = await resources.openApp({
-        voice: {
-          assets,
-          transcribe: unexpectedRecognition,
-          fetch: async (_url, options) =>
-            new Promise<Response>((_, reject) => {
-              const signal = options?.signal;
+    createTestResources().defer(() => install.mockRestore());
+    const { voice } = await openVoice(resources, {
+      assets,
+      transcribe: unexpectedRecognition,
+      fetch: async (_url, options) =>
+        new Promise<Response>((_, reject) => {
+          const signal = options?.signal;
 
-              signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
-              entered.resolve();
-            })
-        }
-      });
-
-      await app.nativeRuntime.runPromise(
-        Effect.gen(function* () {
-          const voice = yield* Voice;
-          const installing = yield* Effect.forkChild(Effect.flip(voice.install()));
-
-          yield* Effect.promise(() => entered.promise);
-          const status = yield* voice.status();
-
-          if (!('installationId' in status)) throw new Error('Expected a download identity');
-
-          const cancellation = yield* Effect.flip(voice.cancelInstall(status.installationId));
-
-          expect(cancellation).toBe(failure);
-          expect(yield* Fiber.join(installing)).toBe(failure);
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+          entered.resolve();
         })
-      );
-    } finally {
-      install.mockRestore();
-    }
+    });
+    const installing = voice.install();
+
+    await entered.promise;
+    const status = await voice.status();
+
+    assert.ok('installationId' in status, 'Expected a download identity');
+
+    await expect(voice.cancelInstall(status.installationId)).rejects.toBe(failure);
+    await expect(installing).rejects.toBe(failure);
   }
 );
 
@@ -204,13 +193,13 @@ test.server.stable(
 
 test.server.stable(
   'interrupted model removal retains exclusivity until filesystem cleanup finishes',
-  async ({ resources, expect, vi }) => {
+  async ({ resources, createTestResources, expect, vi }) => {
     const entered = Promise.withResolvers<void>();
     const cleanup = Promise.withResolvers<void>();
     const interrupting = Promise.withResolvers<void>();
     const remove = VoiceModels.prototype.remove;
 
-    vi.spyOn(VoiceModels.prototype, 'remove').mockImplementation(async function (
+    const spy = vi.spyOn(VoiceModels.prototype, 'remove').mockImplementation(async function (
       this: VoiceModels
     ) {
       entered.resolve();
@@ -218,6 +207,8 @@ test.server.stable(
 
       return remove.call(this);
     });
+
+    createTestResources().defer(() => spy.mockRestore());
     const app = await resources.openApp({
       voice: { assets, fetch: async () => new Response(bytes), transcribe: unexpectedRecognition }
     });

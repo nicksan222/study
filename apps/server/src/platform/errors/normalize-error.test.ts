@@ -1,9 +1,9 @@
 /** @file Checks domain error identity and retry metadata survive normalization, while unknown causes receive safe public messages and retain their private cause. */
 
-import { StudyError } from '@study/contracts';
+import { encodeFailure, StudyError } from '@study/contracts';
 import { test } from '@study/testing';
 
-import { normalizeError } from '#server/platform/errors/classify-error';
+import { asStudyError, normalizeError } from '#server/platform/errors/classify-error';
 
 test.unit.stable(
   'normalization preserves domain failure identity and retry metadata',
@@ -30,5 +30,25 @@ test.unit.stable(
     assert.ok(failure.message === 'Required resource is not accessible');
     assert.strictEqual(failure.cause, cause);
     assert.ok(failure.retryAfterMs === null);
+  }
+);
+
+test.unit.stable(
+  'typed failures become StudyError instances without losing identity or public fields',
+  ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const failure = new StudyError('rate_limited', 'slow down', { retryAfterMs: 42 });
+    const decoded = {
+      kind: 'rate_limited',
+      message: 'busy',
+      retryAfterMs: 7,
+      resource: 'ai_capacity'
+    } as const;
+    const rebuilt = asStudyError(decoded);
+
+    assert.strictEqual(asStudyError(failure), failure);
+    assert.ok(rebuilt instanceof StudyError);
+    assert.deepStrictEqual(encodeFailure(rebuilt), decoded);
   }
 );

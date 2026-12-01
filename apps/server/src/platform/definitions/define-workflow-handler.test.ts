@@ -39,41 +39,6 @@ const workflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
-test.server.stable(
-  'registration retains native definition, derived version and independent subscriptions',
-  ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    let enabled = false;
-    let calls = 0;
-    const policy = () => {
-      calls++;
-
-      return enabled;
-    };
-    const registration = defineWorkflowHandler(workflow, {
-      execute: () => Effect.void,
-      triggers: [
-        { subscription: 'test-a', event: 'SourceIndexed', emits: [], enabled: policy },
-        { subscription: 'test-b', event: 'SourceDeleted', emits: ['SourceIndexed'] }
-      ]
-    });
-
-    assert.strictEqual(registration.definition, workflow);
-    assert.strictEqual(calls, 0);
-    assert.strictEqual(registration.triggers[0]!.workflow, workflow);
-    assert.strictEqual(registration.triggers[0]!.workflowVersion, 3);
-    assert.ok(registration.triggers[0]!.subscription === 'test-a');
-    assert.ok(registration.triggers[1]!.subscription === 'test-b');
-    expect(registration.triggers[1]!.emits).toStrictEqual(['SourceIndexed']);
-    assert.ok(registration.triggers[0]!.enabled() === false);
-    enabled = true;
-    assert.ok(registration.triggers[0]!.enabled() === true);
-    assert.strictEqual(calls, 2);
-    assert.ok(registration.triggers[1]!.enabled() === true);
-  }
-);
-
 class Requirement extends Context.Service<Requirement, string>()('test/WorkflowRequirement') {}
 
 class Decoding extends Context.Service<Decoding, string>()('test/WorkflowDecoding') {}
@@ -193,11 +158,6 @@ function typeAssertions() {
     >;
   const native = workflow.toLayer(execute);
   const registration = defineWorkflowHandler(workflow, { execute, triggers: [] });
-  const exact: Layer.Layer<
-    never,
-    never,
-    Database | Database | Requirement | WorkflowEngine.WorkflowEngine
-  > = registration.layer;
   const reverse: typeof registration.layer = native;
   const nativeRequirements: Layer.Layer<
     never,
@@ -232,7 +192,6 @@ function typeAssertions() {
   workflow.version = 4;
 
   return {
-    exact,
     reverse,
     nativeRequirements,
     missingRequirement,
@@ -258,48 +217,78 @@ const event = (id: string) =>
     documentId: 3n
   });
 
+/** Real SQLite location from the `databases` fixture, which owns its cleanup. */
+type Location = { readonly open: () => Promise<ConstructorParameters<typeof ServerContext>[0]> };
+
+/** Open a server context on `location`, run `use` and always close it. */
+async function withContext<A>(location: Location, use: (context: ServerContext) => Promise<A>) {
+  const context = new ServerContext(await location.open());
+
+  try {
+    return await use(context);
+  } finally {
+    context.close();
+  }
+}
+
 test.server.stable(
-  'registration preserves dispatch duplicate subscription and synchronous policy validation',
+  'registration retains its definition and subscriptions and dispatch validates them',
   async ({ databases, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const subscription = { subscription: 'duplicate', event: 'SourceIndexed', emits: [] } as const;
-    const duplicates = defineWorkflowHandler(workflow, {
-      execute: () => Effect.void,
-      triggers: [subscription, subscription]
-    });
-    const asynchronous = defineWorkflowHandler(workflow, {
+    let enabled = false;
+    let calls = 0;
+    const registration = defineWorkflowHandler(workflow, {
       execute: () => Effect.void,
       triggers: [
         {
-          ...subscription,
-          enabled: () => Promise.resolve(true) as unknown as boolean
-        }
+          subscription: 'test-a',
+          event: 'SourceIndexed',
+          emits: [],
+          enabled: () => (calls++, enabled)
+        },
+        { subscription: 'test-b', event: 'SourceDeleted', emits: ['SourceIndexed'] }
       ]
     });
+    const [first, second] = registration.triggers;
 
-    try {
-      await expect(
-        Effect.runPromise(
-          dispatchPending(context, duplicates.triggers, 1).pipe(
-            Effect.provide(workflowEngineLayer(context))
+    assert.strictEqual(registration.definition, workflow);
+    expect([first!.workflow, first!.workflowVersion, first!.subscription]).toStrictEqual([
+      workflow,
+      3,
+      'test-a'
+    ]);
+    expect([second!.subscription, second!.emits]).toStrictEqual(['test-b', ['SourceIndexed']]);
+    assert.strictEqual(calls, 0);
+    assert.ok(first!.enabled() === false);
+    enabled = true;
+    assert.ok(first!.enabled() === true);
+    assert.strictEqual(calls, 2);
+    assert.ok(second!.enabled() === true);
+
+    const subscription = { subscription: 'duplicate', event: 'SourceIndexed', emits: [] } as const;
+    const invalid = [
+      ['duplicate subscription', [subscription, subscription]],
+      [
+        'boolean synchronously',
+        [{ ...subscription, enabled: () => Promise.resolve(true) as unknown as boolean }]
+      ]
+    ] as const;
+
+    await withContext(await databases(), async (context) => {
+      for (const [message, triggers] of invalid)
+        await expect(
+          Effect.runPromise(
+            dispatchPending(
+              context,
+              defineWorkflowHandler(workflow, { execute: () => Effect.void, triggers }).triggers,
+              1
+            ).pipe(Effect.provide(workflowEngineLayer(context)))
           )
-        )
-      ).rejects.toThrow('duplicate subscription');
-      await expect(
-        Effect.runPromise(
-          dispatchPending(context, asynchronous.triggers, 1).pipe(
-            Effect.provide(workflowEngineLayer(context))
-          )
-        )
-      ).rejects.toThrow('boolean synchronously');
+        ).rejects.toThrow(message);
+
       assert.strictEqual(context.db.orm.select().from(workflowReceipts).all().length, 0);
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    });
   }
 );
 
@@ -324,12 +313,9 @@ test.server.stable(
       triggers: []
     });
 
-    for (const value of ['first', 'second']) {
-      const location = await databases();
-      const context = new ServerContext(await location.open());
-
-      try {
-        await Effect.runPromise(
+    for (const value of ['first', 'second'])
+      await withContext(await databases(), (context) =>
+        Effect.runPromise(
           Effect.scoped(
             workflow
               .execute({ event: event(value) })
@@ -340,12 +326,8 @@ test.server.stable(
                 Effect.provide(workflowEngineLayer(context))
               )
           )
-        );
-      } finally {
-        context.close();
-        await location.cleanup();
-      }
-    }
+        )
+      );
 
     expect(observed).toStrictEqual(['first', 'second']);
     assert.strictEqual(releases, 2);
@@ -395,18 +377,13 @@ const recorded = (context: ServerContext) =>
     .map(({ key }) => key);
 
 /** Run `program` on the memory engine with real SQLite, a TestClock and the given registrations. */
-async function onMemoryEngine<A>(
-  location: {
-    readonly open: () => Promise<ConstructorParameters<typeof ServerContext>[0]>;
-    readonly cleanup: () => Promise<unknown>;
-  },
+function onMemoryEngine<A>(
+  location: Location,
   layers: Layer.Layer<never, never, Database | WorkflowEngine.WorkflowEngine>,
   program: Effect.Effect<A, unknown, WorkflowEngine.WorkflowEngine>,
   control: WorkflowControl['Service'] = { cancel: () => Effect.void }
 ) {
-  const context = new ServerContext(await location.open());
-
-  try {
+  return withContext(location, async (context) => {
     const value = await Effect.runPromise(
       Effect.scoped(
         program.pipe(
@@ -421,10 +398,7 @@ async function onMemoryEngine<A>(
     );
 
     return { value, rows: recorded(context) };
-  } finally {
-    context.close();
-    await location.cleanup();
-  }
+  });
 }
 
 const failureOf = (exit: Exit.Exit<unknown, unknown>) =>

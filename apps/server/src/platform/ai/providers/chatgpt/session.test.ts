@@ -11,6 +11,35 @@ const account = {
   sharing: true
 };
 
+type Options = ConstructorParameters<typeof AuthManager>[0];
+
+const options = (overrides: Partial<Options> = {}): Options => ({
+  issuer: 'https://example.test',
+  saveRefresh: async () => {},
+  ...overrides
+});
+
+const rotation = async () => Response.json({ access_token: 'stale', refresh_token: 'rotated' });
+
+const refreshToken = (init?: RequestInit) =>
+  new URLSearchParams(init?.body as string).get('refresh_token')!;
+
+/** A barrier that reports when work reaches it and holds that work until released. */
+function hold() {
+  const entered = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+
+  return {
+    started: entered.promise,
+    release: () => gate.resolve(),
+    wait: () => {
+      entered.resolve();
+
+      return gate.promise;
+    }
+  };
+}
+
 test.unit.stable(
   'refresh is shared and persists the rotation before exposing access',
   async ({ assert: assertions, expect }) => {
@@ -18,33 +47,22 @@ test.unit.stable(
 
     let calls = 0;
     let saved = '';
-    const auth = new AuthManager({
-      issuer: 'https://example.test',
-      saveRefresh: async (_account, refresh) => {
-        saved = refresh;
-      },
-      fetch: async () => {
-        calls++;
-        await new Promise((resolve) => setTimeout(resolve, 5));
+    const auth = new AuthManager(
+      options({
+        saveRefresh: async (_account, refresh) => {
+          saved = refresh;
+        },
+        fetch: async () => {
+          calls++;
 
-        return Response.json({
-          access_token: 'access',
-          refresh_token: 'new',
-          expires_in: 3600
-        });
-      }
-    });
+          return Response.json({ access_token: 'access', refresh_token: 'new', expires_in: 3600 });
+        }
+      })
+    );
 
     try {
       await auth.replace(account);
-      assert.throws(
-        () =>
-          new AuthManager({
-            issuer: 'https://example.test',
-            saveRefresh: async () => {}
-          }),
-        /owner/i
-      );
+      assert.throws(() => new AuthManager(options()), /owner/i);
       expect(
         new Set(await Promise.all(Array.from({ length: 20 }, () => auth.token())))
       ).toStrictEqual(new Set(['access']));
@@ -63,24 +81,25 @@ test.unit.stable(
 
     let calls = 0,
       saves = 0;
-    const auth = new AuthManager({
-      issuer: 'https://example.test',
-      saveRefresh: async (previous, refresh) => {
-        assert.ok(previous.refreshToken === 'old');
-        assert.ok(refresh === 'rotated');
+    const auth = new AuthManager(
+      options({
+        saveRefresh: async (previous, refresh) => {
+          assert.ok(previous.refreshToken === 'old');
+          assert.ok(refresh === 'rotated');
 
-        if (++saves === 1) throw Error('disk');
-      },
-      fetch: async () => {
-        calls++;
+          if (++saves === 1) throw Error('disk');
+        },
+        fetch: async () => {
+          calls++;
 
-        return Response.json({
-          access_token: 'access',
-          refresh_token: 'rotated',
-          expires_in: 3600
-        });
-      }
-    });
+          return Response.json({
+            access_token: 'access',
+            refresh_token: 'rotated',
+            expires_in: 3600
+          });
+        }
+      })
+    );
 
     try {
       await auth.replace(account);
@@ -99,24 +118,16 @@ test.unit.stable(
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    let release!: () => void;
-    let entered!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const auth = new AuthManager({
-      issuer: 'https://example.test',
-      saveRefresh: async () => {},
-      fetch: async () => {
-        entered();
-        await gate;
+    const { started, release, wait } = hold();
+    const auth = new AuthManager(
+      options({
+        fetch: async () => {
+          await wait();
 
-        return Response.json({ access_token: 'stale', refresh_token: 'rotated' });
-      }
-    });
+          return rotation();
+        }
+      })
+    );
 
     try {
       await auth.replace(account);
@@ -146,11 +157,11 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     let calls = 0;
-    const auth = new AuthManager({
-      issuer: 'https://example.test',
-      saveRefresh: async () => {},
-      fetch: async () => Response.json({ access_token: `access${++calls}`, expires_in: 3600 })
-    });
+    const auth = new AuthManager(
+      options({
+        fetch: async () => Response.json({ access_token: `access${++calls}`, expires_in: 3600 })
+      })
+    );
 
     try {
       await auth.replace(account, { accessToken: 'seed', expiresIn: 3600 });
@@ -166,44 +177,32 @@ test.unit.stable(
   }
 );
 
-test.unit.stable('token endpoint failures do not expose response secrets', async ({ expect }) => {
-  const auth = new AuthManager({
-    issuer: 'https://example.test',
-    saveRefresh: async () => {},
-    fetch: async () => new Response('secret-refresh-token', { status: 400 })
-  });
+for (const [name, status, secret] of [
+  ['token endpoint failures do not expose response secrets', 400, 'secret-refresh-token'],
+  ['malformed refresh JSON never appears in the thrown error', 200, 'secret-from-refresh']
+] as const)
+  test.unit.stable(name, async ({ expect }) => {
+    const auth = new AuthManager(options({ fetch: async () => new Response(secret, { status }) }));
 
-  try {
-    await auth.replace(account);
-    await expect(auth.token()).rejects.toSatisfy(
-      (error) => !String(error).includes('secret-refresh-token')
-    );
-  } finally {
-    await auth.dispose();
-  }
-});
+    try {
+      await auth.replace(account);
+      await expect(auth.token()).rejects.toSatisfy(
+        (error) =>
+          !String(error).includes(secret) &&
+          (status !== 200 || (error instanceof Error && error.cause === undefined))
+      );
+    } finally {
+      await auth.dispose();
+    }
+  });
 
 test.unit.stable(
   'sign-out waits for in-flight persistence and never returns its access token',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    let entered!: () => void;
-    let release!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const auth = new AuthManager({
-      issuer: 'https://example.test',
-      saveRefresh: async () => {
-        entered();
-        await gate;
-      },
-      fetch: async () => Response.json({ access_token: 'stale', refresh_token: 'rotated' })
-    });
+    const { started, release, wait } = hold();
+    const auth = new AuthManager(options({ saveRefresh: wait, fetch: rotation }));
 
     try {
       await auth.replace(account);
@@ -236,45 +235,38 @@ test.unit.stable(
   async ({ assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    let entered!: () => void;
-    let release!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { started, release, wait } = hold();
     let saved = 'old';
     const used: string[] = [];
-    const auth = new AuthManager({
-      issuer: 'https://example.test',
-      saveRefresh: async (previous, rotated) => {
-        assert.strictEqual(previous.refreshToken, saved);
-        saved = rotated;
-      },
-      fetch: async (_url, init) => {
-        used.push(new URLSearchParams(init?.body as string).get('refresh_token')!);
+    const auth = new AuthManager(
+      options({
+        saveRefresh: async (previous, rotated) => {
+          assert.strictEqual(previous.refreshToken, saved);
+          saved = rotated;
+        },
+        fetch: async (_url, init) => {
+          used.push(refreshToken(init));
 
-        if (used.length === 1) {
-          return new Response(
-            new ReadableStream({
-              async start(controller) {
-                entered();
-                await gate;
-                controller.enqueue(
-                  new TextEncoder().encode(
-                    JSON.stringify({ access_token: 'stale', refresh_token: 'rotated' })
-                  )
-                );
-                controller.close();
-              }
-            })
-          );
+          if (used.length === 1) {
+            return new Response(
+              new ReadableStream({
+                async start(controller) {
+                  await wait();
+                  controller.enqueue(
+                    new TextEncoder().encode(
+                      JSON.stringify({ access_token: 'stale', refresh_token: 'rotated' })
+                    )
+                  );
+                  controller.close();
+                }
+              })
+            );
+          }
+
+          return Response.json({ access_token: 'fresh' });
         }
-
-        return Response.json({ access_token: 'fresh' });
-      }
-    });
+      })
+    );
 
     try {
       await auth.replace(account);
@@ -306,25 +298,26 @@ test.unit.stable(
     let saved = 'old',
       saves = 0;
     const used: string[] = [];
-    const auth = new AuthManager({
-      issuer: 'https://example.test',
-      saveRefresh: async (previous, rotated) => {
-        assert.strictEqual(previous.refreshToken, saved);
+    const auth = new AuthManager(
+      options({
+        saveRefresh: async (previous, rotated) => {
+          assert.strictEqual(previous.refreshToken, saved);
 
-        if (++saves === 1) throw Error('storage unavailable');
+          if (++saves === 1) throw Error('storage unavailable');
 
-        saved = rotated;
-      },
-      fetch: async (_url, init) => {
-        used.push(new URLSearchParams(init?.body as string).get('refresh_token')!);
+          saved = rotated;
+        },
+        fetch: async (_url, init) => {
+          used.push(refreshToken(init));
 
-        return Response.json(
-          used.length === 1
-            ? { access_token: 'first', refresh_token: 'rotated' }
-            : { access_token: 'second' }
-        );
-      }
-    });
+          return Response.json(
+            used.length === 1
+              ? { access_token: 'first', refresh_token: 'rotated' }
+              : { access_token: 'second' }
+          );
+        }
+      })
+    );
 
     try {
       await auth.replace(account);
@@ -339,53 +332,27 @@ test.unit.stable(
   }
 );
 
-test.unit.stable('malformed refresh JSON never appears in the thrown error', async ({ expect }) => {
-  const auth = new AuthManager({
-    issuer: 'https://example.test',
-    saveRefresh: async () => {},
-    fetch: async () => new Response('secret-from-refresh', { status: 200 })
-  });
-
-  try {
-    await auth.replace(account);
-    await expect(auth.token()).rejects.toSatisfy(
-      (error) =>
-        !String(error).includes('secret-from-refresh') &&
-        error instanceof Error &&
-        error.cause === undefined
-    );
-  } finally {
-    await auth.dispose();
-  }
-});
-
 test.unit.stable(
   'a failed retirement keeps ownership and can be retried',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
     let saves = 0;
-    const auth = new AuthManager({
-      issuer: 'https://example.test',
-      saveRefresh: async () => {
-        if (++saves < 3) throw Error('storage unavailable');
-      },
-      fetch: async () => Response.json({ access_token: 'access', refresh_token: 'rotated' })
-    });
+    const auth = new AuthManager(
+      options({
+        saveRefresh: async () => {
+          if (++saves < 3) throw Error('storage unavailable');
+        },
+        fetch: async () => Response.json({ access_token: 'access', refresh_token: 'rotated' })
+      })
+    );
 
     try {
       await auth.replace(account);
       await expect(auth.token()).rejects.toThrow(/storage unavailable/);
       await expect(auth.replace(account)).rejects.toThrow(/storage unavailable/);
       await expect(auth.token()).rejects.toThrow(/signed in/);
-      assert.throws(
-        () =>
-          new AuthManager({
-            issuer: 'https://example.test',
-            saveRefresh: async () => {}
-          }),
-        /owner/i
-      );
+      assert.throws(() => new AuthManager(options()), /owner/i);
       await auth.replace(account, { accessToken: 'new', expiresIn: 3600 });
       assert.ok((await auth.token()) === 'new');
     } finally {
@@ -399,23 +366,9 @@ test.unit.stable(
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    let release!: () => void;
-    let entered!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const options = {
-      issuer: 'https://example.test',
-      saveRefresh: async () => {
-        entered();
-        await gate;
-      },
-      fetch: async () => Response.json({ access_token: 'stale', refresh_token: 'rotated' })
-    };
-    const auth = new AuthManager(options);
+    const { started, release, wait } = hold();
+    const held = options({ saveRefresh: wait, fetch: rotation });
+    const auth = new AuthManager(held);
 
     try {
       await auth.replace(account);
@@ -436,16 +389,14 @@ test.unit.stable(
 
       await expect(auth.replace(account)).rejects.toThrow(/dispos/i);
       await expect(auth.token()).rejects.toThrow(/signed in/i);
-      assert.throws(() => new AuthManager(options), /owner/i);
+      assert.throws(() => new AuthManager(held), /owner/i);
       release();
       await token;
       await replacing;
       await disposing;
       await expect(auth.token()).rejects.toThrow(/signed in/i);
       await expect(auth.replace(account)).rejects.toThrow(/dispos/i);
-      const next = new AuthManager(options);
-
-      await next.dispose();
+      await new AuthManager(held).dispose();
     } finally {
       release();
       await auth.dispose();
@@ -453,67 +404,13 @@ test.unit.stable(
   }
 );
 
-test.unit.stable('overlapping sign-out and replacement cannot both succeed', async ({ expect }) => {
-  let entered!: () => void;
-  let release!: () => void;
-  const started = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const auth = new AuthManager({
-    issuer: 'https://example.test',
-    saveRefresh: async () => {
-      entered();
-      await gate;
-    },
-    fetch: async () => Response.json({ access_token: 'stale', refresh_token: 'rotated' })
-  });
-
-  try {
-    await auth.replace(account);
-    const token = (async () => {
-      await expect(auth.token()).rejects.toThrow(/invalidated/i);
-    })();
-
-    await started;
-    const signOut = auth.signOut();
-
-    await expect(auth.replace(account, { accessToken: 'new', expiresIn: 3600 })).rejects.toThrow(
-      /transition/i
-    );
-    release();
-    await token;
-    await signOut;
-    await expect(auth.token()).rejects.toThrow(/signed in/i);
-  } finally {
-    release();
-    await auth.dispose();
-  }
-});
-
-test.unit.stable(
-  'sign-out is rejected while replacement is pending',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    let entered!: () => void;
-    let release!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const auth = new AuthManager({
-      issuer: 'https://example.test',
-      saveRefresh: async () => {
-        entered();
-        await gate;
-      },
-      fetch: async () => Response.json({ access_token: 'stale', refresh_token: 'rotated' })
-    });
+for (const [name, transition, replacement] of [
+  ['overlapping sign-out and replacement cannot both succeed', 'sign-out', 'user'],
+  ['sign-out is rejected while replacement is pending', 'replace', 'new']
+] as const)
+  test.unit.stable(name, async ({ expect }) => {
+    const { started, release, wait } = hold();
+    const auth = new AuthManager(options({ saveRefresh: wait, fetch: rotation }));
 
     try {
       await auth.replace(account);
@@ -522,22 +419,24 @@ test.unit.stable(
       })();
 
       await started;
-      const replace = auth.replace(
-        { ...account, subject: 'new' },
-        { accessToken: 'new', expiresIn: 3600 }
-      );
+      const replace = () =>
+        auth.replace({ ...account, subject: replacement }, { accessToken: 'new', expiresIn: 3600 });
+      const pending = transition === 'sign-out' ? auth.signOut() : replace();
 
-      await expect(auth.signOut()).rejects.toThrow(/transition/i);
+      await expect(transition === 'sign-out' ? replace() : auth.signOut()).rejects.toThrow(
+        /transition/i
+      );
       release();
       await token;
-      await replace;
-      assert.ok((await auth.token()) === 'new');
+      await pending;
+
+      if (transition === 'sign-out') await expect(auth.token()).rejects.toThrow(/signed in/i);
+      else await expect(auth.token()).resolves.toBe('new');
     } finally {
       release();
       await auth.dispose();
     }
-  }
-);
+  });
 
 test.unit.stable(
   'failed disposal retains ownership, blocks transitions and can be retried',
@@ -545,26 +444,23 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     let saves = 0;
-    const options = {
-      issuer: 'https://example.test',
+    const failing = options({
       saveRefresh: async () => {
         if (++saves < 3) throw Error('disk');
       },
       fetch: async () => Response.json({ access_token: 'access', refresh_token: 'rotated' })
-    };
-    const auth = new AuthManager(options);
+    });
+    const auth = new AuthManager(failing);
 
     try {
       await auth.replace(account);
       await expect(auth.token()).rejects.toThrow(/disk/);
       await expect(auth.dispose()).rejects.toThrow(/disk/);
-      assert.throws(() => new AuthManager(options), /owner/i);
+      assert.throws(() => new AuthManager(failing), /owner/i);
       await expect(auth.replace(account)).rejects.toThrow(/dispos/i);
       await expect(auth.token()).rejects.toThrow(/signed in/i);
       await auth.dispose();
-      const next = new AuthManager(options);
-
-      await next.dispose();
+      await new AuthManager(failing).dispose();
     } finally {
       await auth.dispose();
     }
@@ -596,11 +492,7 @@ test.unit.stable(
         Effect.gen(function* () {
           yield* TestClock.setTime(1_000_000);
           const clock = yield* Clock.Clock;
-          const auth = new AuthManager({
-            issuer: server.url.origin,
-            clock,
-            saveRefresh: async () => {}
-          });
+          const auth = new AuthManager(options({ issuer: server.url.origin, clock }));
 
           try {
             yield* Effect.promise(() =>

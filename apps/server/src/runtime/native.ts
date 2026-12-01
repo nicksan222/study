@@ -87,10 +87,6 @@ export function nativeLayers(
 
   const backupOwner = new ManagedBackups(store.db, backupPolicy, store.timestampClock);
 
-  const backups = Layer.succeed(BackupStorage, { owner: backupOwner });
-
-  const lifecycleLayer = Layer.succeed(WorkerLifecycle, lifecycle);
-
   const session = Layer.succeed(ChatGptSession, { manager, issuer, hostId, request });
 
   const services = Layer.mergeAll(
@@ -123,10 +119,10 @@ export function nativeLayers(
     Layer.provideMerge(
       Layer.mergeAll(
         database,
-        backups,
+        Layer.succeed(BackupStorage, { owner: backupOwner }),
         session,
         Layer.succeed(ModelUpdateNotices, modelUpdateNotices),
-        lifecycleLayer,
+        Layer.succeed(WorkerLifecycle, lifecycle),
         Layer.succeed(WorkflowControl, control)
       )
     )

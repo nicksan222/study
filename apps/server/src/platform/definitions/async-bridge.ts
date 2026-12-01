@@ -6,7 +6,7 @@ import { Cause, Clock, Context, Effect, Exit, Fiber } from 'effect';
 
 import type { SyncResult, Transaction } from '#server/platform/definitions/define-store';
 import { transactionWith } from '#server/platform/definitions/define-store';
-import { normalizeError } from '#server/platform/errors/classify-error';
+import { asStudyError, normalizeError } from '#server/platform/errors/classify-error';
 import { recordCleanupFailure } from '#server/platform/observability/index';
 
 /** Named dependencies: service tags or any effect that yields the dependency value. */
@@ -328,7 +328,7 @@ function settle<T>(
       (error: unknown) =>
         invocation.dead || error === interrupted
           ? Effect.interrupt
-          : Effect.fail(isFailure(error) ? (error as StudyError) : normalizeError(error))
+          : Effect.fail(isFailure(error) ? asStudyError(error) : normalizeError(error))
     );
     const quiet = settled.then(() => Effect.void);
 

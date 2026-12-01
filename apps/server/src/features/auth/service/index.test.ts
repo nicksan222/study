@@ -15,380 +15,189 @@ import { sql } from '@study/db';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { preferences } from '@study/db';
-import {
-  AuthManager,
-  SignIn,
-  ChatGptSession,
-  ServerContext,
-  Database,
-  transaction
-} from '@study/server';
+import { AuthManager, SignIn, ChatGptSession, transaction } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Fiber, Layer } from 'effect';
+import { Layer } from 'effect';
 
 import { Auth } from '#server/features/auth/index';
 
+const account = { subject: 'person', clientId: 'client', refreshToken: 'secret', sharing: true };
+
+/** Auth over a fresh database, optionally reopened over a persisted account. */
+async function openAuth(
+  { feature, createTestResources }: Pick<test.server.Context, 'feature' | 'createTestResources'>,
+  persisted?: typeof account & { email?: string }
+) {
+  const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
+
+  createTestResources().defer(() => manager.dispose());
+  const host = await feature(
+    Auth.layer.pipe(
+      Layer.provide(
+        Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost', hostId: 'test' })
+      )
+    )
+  );
+
+  if (persisted) {
+    host.context.db.orm
+      .insert(preferences)
+      .values({ scope: 'private.chatgpt', key: 'account', value: JSON.stringify(persisted) })
+      .run();
+    await host.reopen();
+  }
+
+  const storedToken = () =>
+    JSON.parse(host.context.db.orm.select().from(preferences).get()!.value).refreshToken;
+
+  return { host, manager, storedToken, auth: await host.use(Auth) };
+}
+
+const redirect = (url: string) => new URL(new URL(url).searchParams.get('redirect_uri')!);
+
 test.server.stable(
   'auth uses private SQLite account and guards refresh rotation',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, createTestResources, expect }) => {
+    const { auth } = await openAuth({ feature, createTestResources });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
-    const layer = Auth.layer.pipe(
-      Layer.provideMerge(
-        Layer.merge(
-          Layer.succeed(Database, { store: context }),
-          Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost', hostId: 'test' })
-        )
-      )
-    );
+    expect(await auth.status()).toStrictEqual({ signedIn: false, email: null, sharing: false });
+    expect(await auth.publicAccount()).toBeUndefined();
+    await expect(
+      auth.rotateRefreshToken({ previous: account, token: 'new' })
+    ).rejects.toBeDefined();
+    const first = await auth.startSignIn({});
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const auth = yield* Auth;
-
-            expect(yield* auth.status()).toStrictEqual({
-              signedIn: false,
-              email: null,
-              sharing: false
-            });
-            assert.strictEqual(yield* auth.publicAccount(), undefined);
-            const account = {
-              subject: 'person',
-              clientId: 'client',
-              refreshToken: 'secret',
-              sharing: true
-            };
-
-            assert.ok(
-              yield* Effect.flip(auth.rotateRefreshToken({ previous: account, token: 'new' }))
-            );
-            const first = yield* auth.startSignIn({});
-
-            assert.strictEqual(yield* auth.cancelSignIn({ attemptId: 'stale' }), false);
-            assert.strictEqual(yield* auth.cancelSignIn({ attemptId: first.attemptId }), true);
-            assert.ok(
-              (yield* Effect.flip(auth.finishSignIn({ attemptId: first.attemptId }))).kind ===
-                'invalid_input'
-            );
-          }).pipe(Effect.provide(layer))
-        )
-      );
-    } finally {
-      await manager.dispose();
-      context.close();
-      await location.cleanup();
-    }
+    expect(await auth.cancelSignIn({ attemptId: 'stale' })).toBe(false);
+    expect(await auth.cancelSignIn({ attemptId: first.attemptId })).toBe(true);
+    await expect(auth.finishSignIn({ attemptId: first.attemptId })).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
   }
 );
 
 test.server.stable(
   'persisted account is public-safe and refresh rotation is atomic',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const account = {
-      subject: 'person',
-      clientId: 'client',
-      refreshToken: 'secret',
-      sharing: true,
-      email: 'p@example.test'
-    };
-
-    context.db.orm
-      .insert(preferences)
-      .values({ scope: 'private.chatgpt', key: 'account', value: JSON.stringify(account) })
-      .run();
-    const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
-    const layer = Auth.layer.pipe(
-      Layer.provideMerge(
-        Layer.merge(
-          Layer.succeed(Database, { store: context }),
-          Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost', hostId: 'test' })
-        )
-      )
+  async ({ feature, createTestResources, expect }) => {
+    const persisted = { ...account, email: 'p@example.test' };
+    const { auth, manager, storedToken } = await openAuth(
+      { feature, createTestResources },
+      persisted
     );
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const auth = yield* Auth;
-
-            expect(manager.sessionConfigured).toBe(true);
-
-            expect(yield* auth.publicAccount()).toStrictEqual({
-              subject: 'person',
-              email: 'p@example.test',
-              sharing: true
-            });
-            yield* auth.rotateRefreshToken({ previous: account, token: 'rotated' });
-            yield* auth.rotateRefreshToken({ previous: account, token: 'rotated' });
-            assert.ok(
-              yield* Effect.flip(auth.rotateRefreshToken({ previous: account, token: 'other' }))
-            );
-            const row = context.db.orm.select().from(preferences).get();
-
-            assert.ok(JSON.parse(row!.value).refreshToken === 'rotated');
-            yield* auth.signOut();
-            assert.ok((yield* auth.status()).signedIn === false);
-          }).pipe(Effect.provide(layer))
-        )
-      );
-    } finally {
-      await manager.dispose();
-      context.close();
-      await location.cleanup();
-    }
+    expect(manager.sessionConfigured).toBe(true);
+    expect(await auth.publicAccount()).toStrictEqual({
+      subject: 'person',
+      email: 'p@example.test',
+      sharing: true
+    });
+    await auth.rotateRefreshToken({ previous: persisted, token: 'rotated' });
+    await auth.rotateRefreshToken({ previous: persisted, token: 'rotated' });
+    await expect(
+      auth.rotateRefreshToken({ previous: persisted, token: 'other' })
+    ).rejects.toBeDefined();
+    expect(storedToken()).toBe('rotated');
+    await auth.signOut();
+    expect((await auth.status()).signedIn).toBe(false);
   }
 );
 
 test.server.stable(
   'concurrent finish rejects and cancelling closes the real listener',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, createTestResources, expect }) => {
+    const { auth } = await openAuth({ feature, createTestResources });
+    const attempt = await auth.startSignIn({});
+    const pending = auth.finishSignIn({ attemptId: attempt.attemptId });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
-    const layer = Auth.layer.pipe(
-      Layer.provideMerge(
-        Layer.merge(
-          Layer.succeed(Database, { store: context }),
-          Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost', hostId: 'test' })
-        )
-      )
-    );
-
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const auth = yield* Auth;
-            const attempt = yield* auth.startSignIn({});
-            const callback = new URL(new URL(attempt.url).searchParams.get('redirect_uri')!);
-            const pending = yield* Effect.forkChild(
-              auth.finishSignIn({ attemptId: attempt.attemptId })
-            );
-
-            yield* Effect.yieldNow;
-            assert.ok(
-              (yield* Effect.flip(auth.finishSignIn({ attemptId: attempt.attemptId }))).kind ===
-                'invalid_input'
-            );
-            assert.strictEqual(yield* auth.cancelSignIn({ attemptId: attempt.attemptId }), true);
-            yield* Fiber.await(pending);
-            yield* Effect.promise(async () => {
-              await expect(fetch(callback)).rejects.toThrow();
-            });
-          }).pipe(Effect.provide(layer))
-        )
-      );
-    } finally {
-      await manager.dispose();
-      context.close();
-      await location.cleanup();
-    }
+    await expect(auth.finishSignIn({ attemptId: attempt.attemptId })).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    expect(await auth.cancelSignIn({ attemptId: attempt.attemptId })).toBe(true);
+    await expect(pending).rejects.toMatchObject({ kind: 'cancelled' });
+    await expect(fetch(redirect(attempt.url))).rejects.toThrow();
   }
 );
 
 test.server.stable(
   'failed sign-out persistence restores the account and session',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, createTestResources, expect }) => {
+    const { auth, host, storedToken } = await openAuth({ feature, createTestResources }, account);
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const account = {
-      subject: 'person',
-      clientId: 'client',
-      refreshToken: 'secret',
-      sharing: true
-    };
-
-    context.db.orm
-      .insert(preferences)
-      .values({ scope: 'private.chatgpt', key: 'account', value: JSON.stringify(account) })
-      .run();
-    const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
-    const layer = Auth.layer.pipe(
-      Layer.provideMerge(
-        Layer.merge(
-          Layer.succeed(Database, { store: context }),
-          Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost', hostId: 'test' })
-        )
-      )
+    host.context.db.orm.run(
+      sql`CREATE TRIGGER reject_auth_delete BEFORE DELETE ON preferences WHEN OLD.scope = 'private.chatgpt' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
     );
-
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const auth = yield* Auth;
-
-            context.db.orm.run(
-              sql`CREATE TRIGGER reject_auth_delete BEFORE DELETE ON preferences WHEN OLD.scope = 'private.chatgpt' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
-            );
-            assert.ok(yield* Effect.flip(auth.signOut()));
-            assert.ok((yield* auth.status()).signedIn === true);
-            assert.ok(
-              JSON.parse(context.db.orm.select().from(preferences).get()!.value).refreshToken ===
-                'secret'
-            );
-          }).pipe(Effect.provide(layer))
-        )
-      );
-    } finally {
-      await manager.dispose();
-      context.close();
-      await location.cleanup();
-    }
+    await expect(auth.signOut()).rejects.toBeDefined();
+    expect((await auth.status()).signedIn).toBe(true);
+    expect(storedToken()).toBe('secret');
   }
 );
 
 test.server.stable(
   'closing the service scope closes an unfinished listener',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
-    const layer = Auth.layer.pipe(
-      Layer.provideMerge(
-        Layer.merge(
-          Layer.succeed(Database, { store: context }),
-          Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost', hostId: 'test' })
-        )
-      )
-    );
+  async ({ feature, createTestResources, expect }) => {
+    const { auth, host } = await openAuth({ feature, createTestResources });
+    const attempt = await auth.startSignIn({});
 
-    try {
-      const url = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const auth = yield* Auth;
-            const attempt = yield* auth.startSignIn({});
-
-            return new URL(new URL(attempt.url).searchParams.get('redirect_uri')!);
-          }).pipe(Effect.provide(layer))
-        )
-      );
-
-      await expect(fetch(url)).rejects.toThrow();
-    } finally {
-      await manager.dispose();
-      context.close();
-      await location.cleanup();
-    }
+    await host.close();
+    await expect(fetch(redirect(attempt.url))).rejects.toThrow();
   }
 );
 
 test.server.stable(
   'cancelling during listener acquisition releases the acquired listener',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
-    const layer = Auth.layer.pipe(
-      Layer.provideMerge(
-        Layer.merge(
-          Layer.succeed(Database, { store: context }),
-          Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost', hostId: 'test' })
-        )
-      )
-    );
+  async ({ feature, createTestResources, expect }) => {
+    const { auth } = await openAuth({ feature, createTestResources });
     const original = SignIn.start;
-    let release!: () => void;
-    let acquired!: (url: string) => void;
-    const ready = new Promise<string>((resolve) => {
-      acquired = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const acquired = Promise.withResolvers<string>();
+    const gate = Promise.withResolvers<void>();
 
+    createTestResources().defer(() => {
+      gate.resolve();
+      SignIn.start = original;
+    });
     SignIn.start = async (options) => {
       const signin = await original(options);
 
-      acquired(signin.url);
-      await gate;
+      acquired.resolve(signin.url);
+      await gate.promise;
 
       return signin;
     };
+    const starting = auth.startSignIn({});
+    const callback = redirect(await acquired.promise);
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const auth = yield* Auth;
-            const starting = yield* Effect.forkChild(auth.startSignIn({}));
-            const url = yield* Effect.promise(() => ready);
-            const callback = new URL(new URL(url).searchParams.get('redirect_uri')!);
-
-            yield* auth.cancelSignIn({});
-            release();
-            yield* Fiber.await(starting);
-            yield* Effect.promise(() => expect(fetch(callback)).rejects.toThrow());
-          }).pipe(Effect.provide(layer))
-        )
-      );
-    } finally {
-      release();
-      SignIn.start = original;
-      await manager.dispose();
-      context.close();
-      await location.cleanup();
-    }
+    await auth.cancelSignIn({});
+    gate.resolve();
+    await starting.catch(() => undefined);
+    await expect(fetch(callback)).rejects.toThrow();
   }
 );
 
 test.server.stable(
   'API keys stay private and persist independently',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
-    const layer = Auth.layer.pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context })),
-      Layer.provide(Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost' }))
+  async ({ feature, createTestResources, expect }) => {
+    const { auth, host } = await openAuth({ feature, createTestResources });
+    const before = await auth.credentialGeneration();
+    const invalid = { kind: 'invalid_input' };
+
+    await auth.saveApiKey({ provider: 'anthropic', apiKey: 'test-secret' });
+    expect(await auth.apiKey('anthropic')).toBe('test-secret');
+    expect(await auth.credentialGeneration()).not.toBe(before);
+    const catalog = await auth.providers();
+
+    expect(catalog.find((provider) => provider.id === 'anthropic')?.configured).toBe(true);
+    expect(JSON.stringify(catalog)).not.toContain('test-secret');
+    await expect(auth.saveApiKey({ provider: 'unknown', apiKey: 'test' })).rejects.toMatchObject(
+      invalid
     );
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const auth = yield* Auth;
-          const before = yield* auth.credentialGeneration();
-
-          yield* auth.saveApiKey({ provider: 'anthropic', apiKey: 'test-secret' });
-          expect(yield* auth.apiKey('anthropic')).toBe('test-secret');
-          expect(yield* auth.credentialGeneration()).not.toBe(before);
-          const catalog = yield* auth.providers();
-
-          expect(catalog.find((provider) => provider.id === 'anthropic')?.configured).toBe(true);
-          expect(JSON.stringify(catalog)).not.toContain('test-secret');
-          expect(
-            (yield* Effect.flip(auth.saveApiKey({ provider: 'unknown', apiKey: 'test' }))).kind
-          ).toBe('invalid_input');
-          expect(
-            (yield* Effect.flip(auth.saveApiKey({ provider: 'anthropic', apiKey: ' ' }))).kind
-          ).toBe('invalid_input');
-          expect(yield* transaction(Auth.validateBackup)).toBe(false);
-          yield* transaction(Auth.sanitizeBackup);
-          expect(yield* transaction(Auth.validateBackup)).toBe(true);
-          expect((yield* auth.providers()).every((provider) => !provider.configured)).toBe(true);
-          yield* auth.saveApiKey({ provider: 'anthropic', apiKey: 'replacement-secret' });
-          yield* auth.saveApiKey({ provider: 'anthropic', apiKey: null });
-          expect((yield* Effect.flip(auth.apiKey('anthropic'))).kind).toBe('auth');
-        }).pipe(Effect.provide(layer), Effect.scoped)
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    await expect(auth.saveApiKey({ provider: 'anthropic', apiKey: ' ' })).rejects.toMatchObject(
+      invalid
+    );
+    expect(await host.run(transaction(Auth.validateBackup))).toBe(false);
+    await host.run(transaction(Auth.sanitizeBackup));
+    expect(await host.run(transaction(Auth.validateBackup))).toBe(true);
+    expect((await auth.providers()).every((provider) => !provider.configured)).toBe(true);
+    await auth.saveApiKey({ provider: 'anthropic', apiKey: 'replacement-secret' });
+    await auth.saveApiKey({ provider: 'anthropic', apiKey: null });
+    await expect(auth.apiKey('anthropic')).rejects.toMatchObject({ kind: 'auth' });
   }
 );

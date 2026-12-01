@@ -51,17 +51,12 @@ const invalid = () => new StudyError('invalid_input', 'Invalid or incompatible b
 const conflict = () =>
   new StudyError('invalid_input', 'Backup operation conflicts with current state');
 
-const paths = nativePaths;
-
-const { join, dirname } = paths;
+const { join, dirname } = nativePaths;
 
 const exists = async (path: string) => runFileSystemPromise((await fileSystem).exists(path));
 
 const remove = async (path: string) =>
   runFileSystemPromise((await fileSystem).remove(path, { force: true }));
-
-const rename = async (from: string, to: string) =>
-  runFileSystemPromise((await fileSystem).rename(from, to));
 
 const chmod = async (path: string, mode: number) =>
   runFileSystemPromise((await fileSystem).chmod(path, mode));
@@ -193,6 +188,13 @@ function decode(bytes: Buffer) {
   return { manifest, sqlite };
 }
 
+async function writeJournal(root: string, value: Journal) {
+  await durableWrite(
+    join(root, 'restore.json'),
+    JSON.stringify(Schema.decodeUnknownSync(journalSchema)(value))
+  );
+}
+
 async function readJournal(root: string): Promise<Journal | undefined> {
   const path = join(root, 'restore.json');
 
@@ -242,24 +244,9 @@ async function validateStagedDigest(staged: string, journal: Journal) {
   if (digest(bytes) !== journal.sha256) throw invalid();
 }
 
-/** The backup operations the System feature reaches through `BackupStorage`. */
-interface BackupOwner {
-  create(): Promise<BackupManifest>;
-  list(): Promise<readonly BackupManifest[]>;
-  read(id: BackupId): Promise<string>;
-  import(bytes: string): Promise<BackupManifest>;
-  delete(id: BackupId): Promise<void>;
-  previewRestore(id: BackupId): Promise<RestorePreview>;
-  accept(input: typeof acceptRestoreSchema.Type): Promise<typeof restoreStatusSchema.Type>;
-  status(): Promise<typeof restoreStatusSchema.Type>;
-  discardRecovery(): Promise<void>;
-}
-
 /** One owner per App; all public operations share its overlap fence. */
-
-export class ManagedBackups implements BackupOwner {
+export class ManagedBackups {
   readonly root: string;
-  private busy = false;
   private closed = false;
   private active: Promise<void> | undefined;
   private preview: RestorePreview | undefined;
@@ -286,21 +273,8 @@ export class ManagedBackups implements BackupOwner {
     return join(this.root, Schema.decodeUnknownSync(backupIdSchema)(id) + '.studybackup');
   }
 
-  private async journal(): Promise<Journal | undefined> {
-    return readJournal(this.root);
-  }
-
-  private async writeJournal(value: Journal) {
-    await durableWrite(
-      join(this.root, 'restore.json'),
-      JSON.stringify(Schema.decodeUnknownSync(journalSchema)(value))
-    );
-  }
-
   private async exclusive<A>(work: () => Promise<A> | A): Promise<A> {
-    if (this.busy || this.closed) throw conflict();
-
-    this.busy = true;
+    if (this.active || this.closed) throw conflict();
 
     let release!: () => void;
 
@@ -317,7 +291,6 @@ export class ManagedBackups implements BackupOwner {
 
       throw new StudyError('invalid_input', 'Backup operation failed', { cause });
     } finally {
-      this.busy = false;
       this.active = undefined;
       release();
     }
@@ -329,7 +302,7 @@ export class ManagedBackups implements BackupOwner {
   }
 
   private async assertMutable() {
-    if ((await this.journal())?.state === 'restart-required') throw conflict();
+    if ((await readJournal(this.root))?.state === 'restart-required') throw conflict();
   }
 
   private async capacity() {
@@ -558,18 +531,14 @@ export class ManagedBackups implements BackupOwner {
   }
 
   private async acceptedInput(input: typeof acceptRestoreSchema.Type): Promise<boolean> {
-    const accepted = await this.journal();
+    const accepted = await readJournal(this.root);
 
-    if (
-      accepted &&
-      accepted.token === input.token &&
+    return (
+      accepted?.token === input.token &&
       accepted.backupId === input.backupId &&
       accepted.target === input.target &&
       accepted.sha256 === input.sha256
-    )
-      return true;
-
-    return false;
+    );
   }
 
   private assertPreview(input: typeof acceptRestoreSchema.Type) {
@@ -607,7 +576,7 @@ export class ManagedBackups implements BackupOwner {
         if (await exists(join(this.root, 'previous.sqlite'))) throw conflict();
 
         await durableWrite(staged, artifact.sqlite);
-        await this.writeJournal({
+        await writeJournal(this.root, {
           state: 'restart-required',
           token: input.token,
           backupId: input.backupId,
@@ -623,7 +592,7 @@ export class ManagedBackups implements BackupOwner {
   }
 
   private async statusUnsafe(): Promise<typeof restoreStatusSchema.Type> {
-    const journal = await this.journal();
+    const journal = await readJournal(this.root);
 
     return {
       state: journal?.state ?? 'idle',
@@ -652,7 +621,7 @@ export class ManagedBackups implements BackupOwner {
     if (identity === journal.restored && (await exists(previous))) return 'replaced';
 
     if (identity !== journal.target) {
-      await this.writeJournal({ ...journal, state: 'target-changed' });
+      await writeJournal(this.root, { ...journal, state: 'target-changed' });
       await removeDatabase(staged);
 
       return 'changed';
@@ -698,7 +667,7 @@ export class ManagedBackups implements BackupOwner {
       if (state === 'replaced') {
         // Crash after atomic replacement and before recording activation.
         await policy.validate(current);
-        await owner.writeJournal({ ...journal, state: 'applied' });
+        await writeJournal(owner.root, { ...journal, state: 'applied' });
 
         return;
       }
@@ -719,16 +688,16 @@ export class ManagedBackups implements BackupOwner {
       await remove(path + '-wal');
       await remove(path + '-shm');
       // Same filesystem, one atomic replacement: after failure the target is old or new.
-      await rename(staged, path);
+      await runFileSystemPromise((await fileSystem).rename(staged, path));
       await syncFile(path);
       await syncDirectory(dirname(path));
       await syncDirectory(owner.root);
-      await owner.writeJournal({ ...journal, state: 'applied' });
+      await writeJournal(owner.root, { ...journal, state: 'applied' });
     } catch (cause) {
       if (!current) throw cause;
 
       // Pre-commit failure leaves the old database usable and exposes an explicit retry boundary.
-      await owner.writeJournal({ ...journal, state: 'activation-failed' });
+      await writeJournal(owner.root, { ...journal, state: 'activation-failed' });
       await removeDatabase(join(owner.root, 'restore.sqlite'));
     } finally {
       current?.close();
@@ -758,15 +727,26 @@ async function openActivationTarget(path: string, journal: Journal): Promise<Db 
     // A changed schema cannot activate format 1; ordinary startup may migrate the target.
     const root = path + '.backups';
 
-    await durableWrite(
-      join(root, 'restore.json'),
-      JSON.stringify({ ...journal, state: 'activation-failed' })
-    );
+    await writeJournal(root, { ...journal, state: 'activation-failed' });
     await removeDatabase(join(root, 'restore.sqlite'));
 
     return undefined;
   }
 }
+
+/** The backup operations the System feature reaches through `BackupStorage`. */
+type BackupOwner = Pick<
+  ManagedBackups,
+  | 'create'
+  | 'list'
+  | 'read'
+  | 'import'
+  | 'delete'
+  | 'previewRestore'
+  | 'accept'
+  | 'status'
+  | 'discardRecovery'
+>;
 
 export class BackupStorage extends Context.Service<
   BackupStorage,

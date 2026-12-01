@@ -3,10 +3,10 @@
 import { StudyError } from '@study/contracts';
 import { Clock, Effect, Schema } from 'effect';
 
-import { requestBytes, runHttpPromise } from '#server/platform/http/index';
+import { runHttpPromise } from '#server/platform/http/index';
 import { liveClock } from '#server/platform/time/index';
 
-import { assertTokenResponse } from './token-response.ts';
+import { assertTokenResponse, requestToken } from './token-response.ts';
 
 export interface Account {
   subject: string;
@@ -109,10 +109,6 @@ class Session implements ChatGptCredentials {
     return requested;
   }
 
-  private assertActive(): void {
-    this.signal.throwIfAborted();
-  }
-
   token(): Promise<string> {
     if (this.signal.aborted) return Promise.reject(this.signal.reason);
 
@@ -153,7 +149,7 @@ class Session implements ChatGptCredentials {
 
   private async renew(): Promise<string> {
     await this.persist();
-    this.assertActive();
+    this.signal.throwIfAborted();
 
     if (this.access && this.clock.currentTimeMillisUnsafe() < this.access.renewAt)
       return this.access.value;
@@ -161,16 +157,15 @@ class Session implements ChatGptCredentials {
     if (!this.account.refreshToken) throw new StudyError('auth', 'ChatGPT is not signed in');
 
     const response = await runHttpPromise(
-      requestBytes(`${this.options.issuer.replace(/\/$/, '')}/api/accounts/oauth/token`, {
-        body: new URLSearchParams({
+      requestToken(
+        this.options.issuer,
+        {
           grant_type: 'refresh_token',
           refresh_token: this.account.refreshToken,
           client_id: this.account.clientId
-        }).toString(),
-        timeoutMs: 30_000,
-        maxBytes: 1024 * 1024,
-        fetch: this.options.fetch
-      }).pipe(Effect.provideService(Clock.Clock, this.clock))
+        },
+        this.options.fetch
+      ).pipe(Effect.provideService(Clock.Clock, this.clock))
     );
 
     assertTokenResponse(response.status, 'ChatGPT token refresh failed');
@@ -191,7 +186,7 @@ class Session implements ChatGptCredentials {
     if (typeof tokens.access_token !== 'string' || !tokens.access_token)
       throw new Error('Empty ChatGPT access token');
 
-    this.assertActive();
+    this.signal.throwIfAborted();
 
     return tokens.access_token;
   }

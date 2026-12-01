@@ -3,11 +3,9 @@
 import { workflowEventSchema } from '@study/contracts';
 import { workflow_executions, workflowReceipts } from '@study/db';
 import { test } from '@study/testing';
-import { Effect, ManagedRuntime, Layer, Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
-import { ServerContext } from '#server/platform/database/context';
-import { workflowEngineLayer } from '#server/platform/workflows/engine';
 import { emitEvent } from '#server/platform/workflows/events';
 import {
   admitPending,
@@ -16,6 +14,7 @@ import {
   triggeredExecutionId
 } from '#server/platform/workflows/triggers';
 import type { Trigger } from '#server/platform/workflows/triggers';
+import { testWorkflowEngine } from '#testing/workflow-engine';
 
 const event = (id: string, depth = 0) =>
   Schema.decodeUnknownSync(workflowEventSchema)({
@@ -59,31 +58,23 @@ test.server.stable('automatic trigger cycles are rejected', ({ assert: assertion
 
 test.server.stable(
   'bounded dispatch persists receipts after official acceptance and survives restart',
-  async ({ databases, assert: assertions }) => {
+  async ({ feature, assert: assertions }) => {
     const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
     const calls: string[] = [];
-    const record = ({ event }: typeof testWorkflow.payloadSchema.Type) =>
-      Effect.sync(() => {
-        calls.push(event.eventId);
-      });
-    const layer = testWorkflow
-      .toLayer(record)
-      .pipe(Layer.provideMerge(workflowEngineLayer(context)));
-    const first = ManagedRuntime.make(layer);
-
-    try {
-      context.transaction(['workflows'], (tx) => {
-        for (let index = 0; index < 3; index++) emitEvent(tx, event(String(index)), index);
-      });
-      assert.equal(await first.runPromise(dispatchPending(context, [trigger], 10, 2)), 2);
-      assert.equal(context.db.orm.select().from(workflowReceipts).all().length, 2);
-      await first.runPromise(
+    const app = await feature(
+      testWorkflow
+        .toLayer(({ event }) =>
+          Effect.sync(() => {
+            calls.push(event.eventId);
+          })
+        )
+        .pipe(Layer.provideMerge(testWorkflowEngine))
+    );
+    const execute = (ids: string[]) =>
+      app.run(
         WorkflowEngine.WorkflowEngine.use((engine) =>
           Effect.all(
-            ['0', '1'].map((id) =>
+            ids.map((id) =>
               engine.execute(testWorkflow, {
                 executionId: triggeredExecutionId(event(id), trigger),
                 payload: { event: event(id) }
@@ -92,31 +83,22 @@ test.server.stable(
           )
         )
       );
-      await first.dispose();
-      const second = ManagedRuntime.make(layer);
+    const count = (table: typeof workflowReceipts | typeof workflow_executions) =>
+      app.context.db.orm.select().from(table).all().length;
 
-      try {
-        assert.equal(await second.runPromise(dispatchPending(context, [trigger], 11, 2)), 1);
-        assert.equal(await second.runPromise(dispatchPending(context, [trigger], 12, 2)), 0);
-        assert.equal(context.db.orm.select().from(workflowReceipts).all().length, 3);
-        assert.equal(context.db.orm.select().from(workflow_executions).all().length, 3);
-        await second.runPromise(
-          WorkflowEngine.WorkflowEngine.use((engine) =>
-            engine.execute(testWorkflow, {
-              executionId: triggeredExecutionId(event('2'), trigger),
-              payload: { event: event('2') }
-            })
-          )
-        );
-        assert.deepEqual(calls.sort(), ['0', '1', '2']);
-      } finally {
-        await second.dispose();
-      }
-    } finally {
-      await first.dispose();
-      context.close();
-      await location.cleanup();
-    }
+    app.context.transaction(['workflows'], (tx) => {
+      for (let index = 0; index < 3; index++) emitEvent(tx, event(String(index)), index);
+    });
+    assert.equal(await app.run(dispatchPending(app.context, [trigger], 10, 2)), 2);
+    assert.equal(count(workflowReceipts), 2);
+    await execute(['0', '1']);
+    await app.reopen();
+    assert.equal(await app.run(dispatchPending(app.context, [trigger], 11, 2)), 1);
+    assert.equal(await app.run(dispatchPending(app.context, [trigger], 12, 2)), 0);
+    assert.equal(count(workflowReceipts), 3);
+    assert.equal(count(workflow_executions), 3);
+    await execute(['2']);
+    assert.deepEqual(calls.sort(), ['0', '1', '2']);
   }
 );
 
@@ -177,39 +159,28 @@ test.server.stable(
 for (const reason of ['cancelled', 'depth'] as const)
   test.server.stable(
     `a full batch of ${reason} intent cannot starve a subsequent event`,
-    async ({ databases, expect }) => {
-      const location = await databases();
-      const context = new ServerContext(await location.open());
-      const runtime = ManagedRuntime.make(
-        testWorkflow
-          .toLayer(() => Effect.void)
-          .pipe(Layer.provideMerge(workflowEngineLayer(context)))
+    async ({ feature, expect }) => {
+      const { context, run } = await feature(
+        testWorkflow.toLayer(() => Effect.void).pipe(Layer.provideMerge(testWorkflowEngine))
       );
       const emit = (id: string, createdAt: number, depth = 0) =>
         context.transaction(['workflows'], (tx) => emitEvent(tx, event(id, depth), createdAt));
 
-      try {
-        for (let index = 0; index < 100; index++)
-          emit(`old-${index}`, 1, reason === 'depth' ? 8 : 0);
+      for (let index = 0; index < 100; index++) emit(`old-${index}`, 1, reason === 'depth' ? 8 : 0);
 
-        admitPending(context, [trigger], 1);
+      admitPending(context, [trigger], 1);
+      context.db.orm
+        .update(workflow_executions)
+        .set({ status: 'cancelled', cancellation_mode: 'safe' })
+        .run();
+      emit('new', 2);
+      expect(await run(dispatchPending(context, [trigger], 2))).toBe(1);
+      expect(
         context.db.orm
-          .update(workflow_executions)
-          .set({ status: 'cancelled', cancellation_mode: 'safe' })
-          .run();
-        emit('new', 2);
-        expect(await runtime.runPromise(dispatchPending(context, [trigger], 2))).toBe(1);
-        expect(
-          context.db.orm
-            .select()
-            .from(workflowReceipts)
-            .all()
-            .map((row) => row.eventId)
-        ).toEqual(['new']);
-      } finally {
-        await runtime.dispose();
-        context.close();
-        await location.cleanup();
-      }
+          .select()
+          .from(workflowReceipts)
+          .all()
+          .map((row) => row.eventId)
+      ).toEqual(['new']);
     }
   );

@@ -16,6 +16,8 @@ import {
   Schema,
   Stream
 } from 'effect';
+import type { Scope } from 'effect';
+import type { RpcClient } from 'effect/rpc';
 import { Rpc, RpcGroup, RpcTest } from 'effect/rpc';
 
 import { ServerContext } from '#server/platform/database/context';
@@ -36,35 +38,76 @@ const Streams = RpcGroup.make(
   Rpc.make('test.stream', { success: Schema.String, error: failureSchema, stream: true })
 );
 
+/** Serve `layer` and run `use` with a flat in-memory client for the group. */
+function withClient<R extends Rpc.Any, LE, A, E>(
+  group: RpcGroup.RpcGroup<R>,
+  layer: Layer.Layer<Rpc.ToHandler<R>, LE>,
+  use: (client: RpcClient.RpcClient.Flat<R>) => Effect.Effect<A, E, Scope.Scope>
+) {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        return yield* use(yield* RpcTest.makeClient(group, { flatten: true }));
+      }).pipe(Effect.provide(layer))
+    )
+  );
+}
+
+const read = (client: RpcClient.RpcClient.Flat<RpcGroup.Rpcs<typeof Group>>) =>
+  client('test.read', { name: 'Ada' });
+
+const drain = (client: RpcClient.RpcClient.Flat<RpcGroup.Rpcs<typeof Streams>>) =>
+  client('test.stream', undefined).pipe(Stream.runCollect, Effect.flip);
+
 test.unit.stable(
-  'maps StudyError through native RPC without losing public metadata or exposing causes',
+  'maps StudyError to its public failure for unary, stream, wrapped-stream and dequeue results',
   async ({ expect }) => {
-    const layer = defineRpc(Group, {}, () => ({
-      'test.read': () =>
-        Effect.fail(
-          new StudyError('rate_limited', 'slow', {
-            retryAfterMs: 42,
-            resource: 'ai_capacity',
-            cause: new Error('private provider response')
-          })
-        )
-    }));
-    const result = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const client = yield* RpcTest.makeClient(Group, { flatten: true });
-
-          return yield* client('test.read', { name: 'Ada' }).pipe(Effect.flip);
-        }).pipe(Effect.provide(layer))
-      )
-    );
-
-    expect(result).toStrictEqual({
-      kind: 'rate_limited',
-      message: 'slow',
+    const error = new StudyError('rate_limited', 'slow', {
       retryAfterMs: 42,
-      resource: 'ai_capacity'
+      resource: 'ai_capacity',
+      cause: new Error('private provider response')
     });
+    const stream = Stream.concat(Stream.succeed('first'), Stream.fail(error));
+    const failures = await Promise.all([
+      withClient(
+        Group,
+        defineRpc(Group, {}, () => ({ 'test.read': () => Effect.fail(error) })),
+        (client) => Effect.flip(read(client))
+      ),
+      withClient(
+        Streams,
+        defineRpc(Streams, {}, () => ({ 'test.stream': () => Rpc.fork(stream) })),
+        drain
+      ),
+      withClient(
+        Streams,
+        defineRpc(Streams, {}, () => ({ 'test.stream': () => Effect.succeed(stream) })),
+        drain
+      ),
+      withClient(
+        Streams,
+        defineRpc(Streams, {}, () => ({
+          'test.stream': () =>
+            Effect.gen(function* () {
+              const queue = yield* Queue.make<string, StudyError>();
+
+              yield* Queue.offer(queue, 'first');
+              yield* Queue.fail(queue, error);
+
+              return queue;
+            })
+        })),
+        drain
+      )
+    ]);
+
+    for (const failure of failures)
+      expect(failure).toStrictEqual({
+        kind: 'rate_limited',
+        message: 'slow',
+        retryAfterMs: 42,
+        resource: 'ai_capacity'
+      });
   }
 );
 
@@ -125,24 +168,22 @@ class Initialization extends Context.Service<Initialization, string>()('test/Rpc
 class Operation extends Context.Service<Operation, string>()('test/RpcOperation') {}
 
 test.unit.stable(
-  'handler creation is lazy and scoped, and operations retain their dependencies',
+  'handlers acquire named dependencies lazily, in order and per scope, and operations keep their own',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    let acquisitions = 0;
-    let releases = 0;
-    const release = Effect.sync(() => {
-      releases++;
-    });
+    const acquired: string[] = [];
     const layer = defineRpc(
       Group,
       {
-        prefix: Initialization,
+        prefix: Effect.map(Initialization, (prefix) => {
+          acquired.push(`prefix:${prefix}`);
+
+          return prefix;
+        }),
         resource: Effect.acquireRelease(
-          Effect.sync(() => {
-            acquisitions++;
-          }),
-          () => release
+          Effect.sync(() => acquired.push('resource')),
+          () => Effect.sync(() => acquired.push('release'))
         )
       },
       ({ prefix }) => ({
@@ -150,78 +191,31 @@ test.unit.stable(
       })
     );
 
-    assert.strictEqual(acquisitions, 0);
+    assert.deepStrictEqual(acquired, []);
 
-    for (const prefix of ['Hello ', 'Ciao ']) {
-      const value = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* RpcTest.makeClient(Group, { flatten: true });
-
-            return yield* client('test.read', { name: 'Ada' });
-          }).pipe(
-            Effect.provide(
-              layer.pipe(
-                Layer.provide(Layer.succeed(Initialization, prefix)),
-                Layer.provide(Layer.succeed(Operation, '!'))
-              )
-            )
-          )
-        )
+    for (const prefix of ['Hello ', 'Ciao '])
+      assert.strictEqual(
+        await withClient(
+          Group,
+          layer.pipe(
+            Layer.provide(Layer.succeed(Initialization, prefix)),
+            Layer.provide(Layer.succeed(Operation, '!'))
+          ),
+          read
+        ),
+        prefix + 'Ada!'
       );
 
-      assert.strictEqual(value, prefix + 'Ada!');
-    }
-
-    assert.strictEqual(acquisitions, 2);
-    assert.strictEqual(releases, 2);
+    assert.deepStrictEqual(acquired, [
+      'prefix:Hello ',
+      'resource',
+      'release',
+      'prefix:Ciao ',
+      'resource',
+      'release'
+    ]);
   }
 );
-
-for (const wrapped of [false, true])
-  test.unit.stable(`stream StudyError mapping, effect wrapped: ${wrapped}`, async ({ expect }) => {
-    const error = new StudyError('transient', 'retry', { retryAfterMs: 17 });
-    const stream = Stream.concat(Stream.succeed('first'), Stream.fail(error));
-    const layer = wrapped
-      ? defineRpc(Streams, {}, () => ({ 'test.stream': () => Effect.succeed(stream) }))
-      : defineRpc(Streams, {}, () => ({ 'test.stream': () => Rpc.fork(stream) }));
-    const result = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const client = yield* RpcTest.makeClient(Streams, { flatten: true });
-
-          return yield* client('test.stream', undefined).pipe(Stream.runCollect, Effect.flip);
-        }).pipe(Effect.provide(layer))
-      )
-    );
-
-    expect(result).toStrictEqual({ kind: 'transient', message: 'retry', retryAfterMs: 17 });
-  });
-
-test.unit.stable('native dequeue handlers retain streaming failures', async ({ expect }) => {
-  const layer = defineRpc(Streams, {}, () => ({
-    'test.stream': () =>
-      Effect.gen(function* () {
-        const queue = yield* Queue.make<string, StudyError>();
-
-        yield* Queue.offer(queue, 'first');
-        yield* Queue.fail(queue, new StudyError('transient', 'queue failed', { retryAfterMs: 9 }));
-
-        return queue;
-      })
-  }));
-  const result = await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const client = yield* RpcTest.makeClient(Streams, { flatten: true });
-
-        return yield* client('test.stream', undefined).pipe(Stream.runCollect, Effect.flip);
-      }).pipe(Effect.provide(layer))
-    )
-  );
-
-  expect(result).toStrictEqual({ kind: 'transient', message: 'queue failed', retryAfterMs: 9 });
-});
 
 test.unit.stable(
   'stream cancellation releases the handler resource',
@@ -229,35 +223,28 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     let released = 0;
-    const release = Effect.sync(() => {
-      released++;
-    });
-
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const started = yield* Deferred.make<void>();
-          const stream = Stream.unwrap(
-            Effect.acquireRelease(Deferred.succeed(started, undefined), () => release).pipe(
-              Effect.as(Stream.never)
-            )
-          );
-          const layer = defineRpc(Streams, {}, () => ({
-            'test.stream': () => Effect.succeed(stream)
-          }));
-
-          yield* Effect.gen(function* () {
-            const client = yield* RpcTest.makeClient(Streams, { flatten: true });
-            const fiber = yield* client('test.stream', undefined).pipe(
-              Stream.runDrain,
-              Effect.forkChild
-            );
-
-            yield* Deferred.await(started);
-            yield* Fiber.interrupt(fiber);
-          }).pipe(Effect.provide(layer));
+    const started = Deferred.makeUnsafe<void>();
+    const stream = Stream.unwrap(
+      Effect.acquireRelease(Deferred.succeed(started, undefined), () =>
+        Effect.sync(() => {
+          released++;
         })
-      )
+      ).pipe(Effect.as(Stream.never))
+    );
+
+    await withClient(
+      Streams,
+      defineRpc(Streams, {}, () => ({ 'test.stream': () => Effect.succeed(stream) })),
+      (client) =>
+        Effect.gen(function* () {
+          const fiber = yield* client('test.stream', undefined).pipe(
+            Stream.runDrain,
+            Effect.forkChild
+          );
+
+          yield* Deferred.await(started);
+          yield* Fiber.interrupt(fiber);
+        })
     );
     assert.strictEqual(released, 1);
   }
@@ -380,47 +367,6 @@ function typeAssertions() {
 void typeAssertions;
 
 test.unit.stable(
-  'RPC harness acquires named dependencies lazily in declaration order',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const acquired: string[] = [];
-    const layer = defineRpc(
-      Group,
-      {
-        greeting: Effect.sync(() => {
-          acquired.push('greeting');
-
-          return 'Hello';
-        }),
-        punctuation: Effect.sync(() => {
-          acquired.push('punctuation');
-
-          return '!';
-        })
-      },
-      ({ greeting, punctuation }) => ({
-        'test.read': ({ name }) => Effect.succeed(`${greeting}, ${name}${punctuation}`)
-      })
-    );
-
-    assert.deepStrictEqual(acquired, []);
-    const result = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const client = yield* RpcTest.makeClient(Group, { flatten: true });
-
-          return yield* client('test.read', { name: 'Ada' });
-        }).pipe(Effect.provide(layer))
-      )
-    );
-
-    assert.strictEqual(result, 'Hello, Ada!');
-    assert.deepStrictEqual(acquired, ['greeting', 'punctuation']);
-  }
-);
-
-test.unit.stable(
   'RPC harness forwards unwritten tags to the named service and runs async handlers',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
@@ -449,18 +395,12 @@ test.unit.stable(
         return read.toUpperCase();
       })
     }));
-    const results = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const client = yield* RpcTest.makeClient(Pair, { flatten: true });
-
-          return [
-            yield* client('test.read', { name: 'Ada' }),
-            yield* client('test.shout', { name: 'Ada' }),
-            yield* Effect.flip(client('test.shout', { name: 'nobody' }))
-          ] as const;
-        }).pipe(Effect.provide(layer))
-      )
+    const results = await withClient(Pair, layer, (client) =>
+      Effect.all([
+        client('test.read', { name: 'Ada' }),
+        client('test.shout', { name: 'Ada' }),
+        Effect.flip(client('test.shout', { name: 'nobody' }))
+      ])
     );
 
     assert.deepStrictEqual(results.slice(0, 2), ['read Ada', 'READ ADA']);
@@ -480,8 +420,13 @@ function forwardingTypeAssertions() {
   defineRpc(Group, { test: Effect.succeed(extra) }, none);
   // @ts-expect-error operations must return the contract result
   defineRpc(Group, { test: Effect.succeed(wrong) }, none);
+  // @ts-expect-error a handler-less group must forward every tag
+  defineRpc(Group, { other: Effect.succeed(service) });
 
-  return defineRpc(Group, { test: Effect.succeed(service) }, none);
+  return [
+    defineRpc(Group, { test: Effect.succeed(service) }, none),
+    defineRpc(Group, { test: Effect.succeed(service) })
+  ];
 }
 
 void forwardingTypeAssertions;

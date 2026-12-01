@@ -12,9 +12,9 @@ import { NoteMode } from '@study/contracts';
  */
 import { eq } from '@study/db';
 import { notes, projects, project_notes } from '@study/db';
-import { ServerContext, Database, transaction } from '@study/server';
+import { transaction } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Option } from 'effect';
+import { Layer, Option } from 'effect';
 
 import { NoteStore } from '#server/features/notes/store/index';
 
@@ -22,115 +22,106 @@ import { ensureNote } from './ensure-note.ts';
 
 test.server.stable(
   'named notebook lookup uses exact titles, active notebooks, earliest IDs and collection scope',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
+    const { context, run } = await feature(Layer.empty);
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const run = <A, E>(effect: Effect.Effect<A, E, Database>) =>
-      Effect.runPromise(effect.pipe(Effect.provideService(Database, { store: context })));
+    const [firstProject, secondProject] = context.db.orm
+      .insert(projects)
+      .values([
+        { name: 'First', created_at: 1n, updated_at: 1n },
+        { name: 'Second', created_at: 1n, updated_at: 1n }
+      ])
+      .returning()
+      .all();
 
-    try {
-      const [firstProject, secondProject] = context.db.orm
-        .insert(projects)
-        .values([
-          { name: 'First', created_at: 1n, updated_at: 1n },
-          { name: 'Second', created_at: 1n, updated_at: 1n }
-        ])
+    assert.ok(firstProject);
+    assert.ok(secondProject);
+
+    const insert = (title: string, extra: Partial<typeof notes.$inferInsert> = {}) =>
+      context.db.orm
+        .insert(notes)
+        .values({ title, title_source: 'user', created_at: 1n, updated_at: 1n, ...extra })
         .returning()
-        .all();
+        .get();
 
-      assert.ok(firstProject);
-      assert.ok(secondProject);
+    insert('Biology', { mode: NoteMode.Assistant });
+    insert('Biology', { archived_at: 2n });
+    const firstOnly = insert('Biology');
 
-      const insert = (title: string, extra: Partial<typeof notes.$inferInsert> = {}) =>
-        context.db.orm
-          .insert(notes)
-          .values({ title, title_source: 'user', created_at: 1n, updated_at: 1n, ...extra })
-          .returning()
-          .get();
+    context.db.orm
+      .insert(project_notes)
+      .values({ note_id: firstOnly.id, project_id: firstProject.id })
+      .run();
+    const collected = insert('Biology');
 
-      insert('Biology', { mode: NoteMode.Assistant });
-      insert('Biology', { archived_at: 2n });
-      const firstOnly = insert('Biology');
+    context.db.orm
+      .insert(project_notes)
+      .values([
+        { note_id: collected.id, project_id: firstProject.id },
+        { note_id: collected.id, project_id: secondProject.id }
+      ])
+      .run();
+    const earliest = insert('Biology', { updated_at: 2n });
 
-      context.db.orm
-        .insert(project_notes)
-        .values({ note_id: firstOnly.id, project_id: firstProject.id })
-        .run();
-      const collected = insert('Biology');
+    insert('Biology', { updated_at: 999n });
+    const lowerCase = insert('biology');
 
-      context.db.orm
-        .insert(project_notes)
-        .values([
-          { note_id: collected.id, project_id: firstProject.id },
-          { note_id: collected.id, project_id: secondProject.id }
-        ])
-        .run();
-      const earliest = insert('Biology', { updated_at: 2n });
+    for (let i = 0; i < 105; i++) insert(`Decoy ${i}`, { updated_at: 1000n });
 
-      insert('Biology', { updated_at: 999n });
-      const lowerCase = insert('biology');
+    await run(
+      transaction((tx) => {
+        const store = tx.store(NoteStore);
 
-      for (let i = 0; i < 105; i++) insert(`Decoy ${i}`, { updated_at: 1000n });
+        expect(Option.getOrUndefined(store.findNotebookByTitle({ title: 'Biology' }))?.id).toBe(
+          earliest.id
+        );
+        expect(
+          Option.getOrUndefined(
+            store.findNotebookByTitle({ title: 'Biology', project: firstProject.id })
+          )?.id
+        ).toBe(firstOnly.id);
+        expect(
+          Option.getOrUndefined(
+            store.findNotebookByTitle({ title: 'Biology', project: secondProject.id })
+          )?.projectIds
+        ).toEqual([firstProject.id, secondProject.id]);
+        expect(Option.getOrUndefined(store.findNotebookByTitle({ title: 'biology' }))?.id).toBe(
+          lowerCase.id
+        );
+        expect(Option.isNone(store.findNotebookByTitle({ title: 'BIOLOGY' }))).toBe(true);
+        expect(
+          store
+            .notes({ limit: 100, before: { updatedAt: 999n, id: lowerCase.id } })
+            .some((note) => note.id === collected.id)
+        ).toBe(true);
+        expect(
+          store
+            .notes({ limit: 100, before: { updatedAt: 999n, id: lowerCase.id }, project: null })
+            .some((note) => note.id === collected.id)
+        ).toBe(false);
+      })
+    );
 
-      await run(
-        transaction((tx) => {
-          const store = tx.store(NoteStore);
+    expect((await run(ensureNote({ title: '  Biology  ' }))).id).toBe(earliest.id);
+    expect((await run(ensureNote({ title: 'Biology', project: firstProject.id }))).id).toBe(
+      firstOnly.id
+    );
+    expect((await run(ensureNote({ title: 'Biology', project: secondProject.id }))).id).toBe(
+      collected.id
+    );
+    const created = await run(ensureNote({ title: '  New title  ', project: secondProject.id }));
 
-          expect(Option.getOrUndefined(store.findNotebookByTitle({ title: 'Biology' }))?.id).toBe(
-            earliest.id
-          );
-          expect(
-            Option.getOrUndefined(
-              store.findNotebookByTitle({ title: 'Biology', project: firstProject.id })
-            )?.id
-          ).toBe(firstOnly.id);
-          expect(
-            Option.getOrUndefined(
-              store.findNotebookByTitle({ title: 'Biology', project: secondProject.id })
-            )?.projectIds
-          ).toEqual([firstProject.id, secondProject.id]);
-          expect(Option.getOrUndefined(store.findNotebookByTitle({ title: 'biology' }))?.id).toBe(
-            lowerCase.id
-          );
-          expect(Option.isNone(store.findNotebookByTitle({ title: 'BIOLOGY' }))).toBe(true);
-          expect(
-            store
-              .notes({ limit: 100, before: { updatedAt: 999n, id: lowerCase.id } })
-              .some((note) => note.id === collected.id)
-          ).toBe(true);
-          expect(
-            store
-              .notes({ limit: 100, before: { updatedAt: 999n, id: lowerCase.id }, project: null })
-              .some((note) => note.id === collected.id)
-          ).toBe(false);
-        })
-      );
-
-      expect((await run(ensureNote({ title: '  Biology  ' }))).id).toBe(earliest.id);
-      expect((await run(ensureNote({ title: 'Biology', project: firstProject.id }))).id).toBe(
-        firstOnly.id
-      );
-      expect((await run(ensureNote({ title: 'Biology', project: secondProject.id }))).id).toBe(
-        collected.id
-      );
-      const created = await run(ensureNote({ title: '  New title  ', project: secondProject.id }));
-
-      expect(created.title).toBe('New title');
-      expect(created.titleSource).toBe('user');
-      expect((await run(ensureNote({ title: 'New title', project: secondProject.id }))).id).toBe(
-        created.id
-      );
-      expect(
-        context.db.orm.select().from(notes).where(eq(notes.title, 'New title')).all()
-      ).toHaveLength(1);
-      await expect(run(ensureNote({ title: '   ' }))).rejects.toMatchObject({
-        kind: 'invalid_input'
-      });
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(created.title).toBe('New title');
+    expect(created.titleSource).toBe('user');
+    expect((await run(ensureNote({ title: 'New title', project: secondProject.id }))).id).toBe(
+      created.id
+    );
+    expect(
+      context.db.orm.select().from(notes).where(eq(notes.title, 'New title')).all()
+    ).toHaveLength(1);
+    await expect(run(ensureNote({ title: '   ' }))).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
   }
 );

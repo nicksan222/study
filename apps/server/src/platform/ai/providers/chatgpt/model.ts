@@ -250,10 +250,12 @@ function chatHttpRequest(
 
       if (response.status >= 200 && response.status < 300) return response;
 
-      const code = yield* Effect.tryPromise({
-        try: () => responseErrorCode(Option.getOrThrow(HttpClientResponse.toWeb(response))),
-        catch: (cause) => cause
-      });
+      const code = yield* response.json.pipe(
+        Effect.map(
+          (body) => Option.getOrUndefined(Schema.decodeUnknownOption(errorBody)(body))?.error.code
+        ),
+        Effect.orElseSucceed(() => undefined)
+      );
 
       return yield* Effect.fail(new ChatGptRequestError(requestFailureKind(code, response.status)));
     }
@@ -274,23 +276,10 @@ function chatHttpRequest(
   );
 }
 
-async function responseErrorCode(response: Response) {
-  let code = '';
+/** Subscription-sharing failures name their cause in `error.code`; any other body is ignored. */
+const errorBody = Schema.Struct({ error: Schema.Struct({ code: Schema.String }) });
 
-  try {
-    const body = (await response.json()) as {
-      error?: { code?: unknown };
-    };
-
-    if (typeof body?.error?.code === 'string') code = body.error.code;
-  } catch {
-    /* Body is intentionally discarded. */
-  }
-
-  return code;
-}
-
-function requestFailureKind(code: string, status: number) {
+function requestFailureKind(code: string | undefined, status: number) {
   if (code === 'subscription_sharing_usage_limit_exceeded' || status === 429) return 'rate_limited';
 
   if (code === 'subscription_sharing_unsupported_capability') return 'unsupported';

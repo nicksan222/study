@@ -65,3 +65,13 @@ export function normalizeError(error: unknown): StudyError {
     retryAfterMs: classified.retryAfterMs
   });
 }
+
+/** The `StudyError` for a typed failure: an instance is kept, a decoded plain `Failure` is rebuilt. */
+export function asStudyError(failure: Failure): StudyError {
+  if (failure instanceof StudyError) return failure;
+
+  return new StudyError(failure.kind, failure.message, {
+    retryAfterMs: failure.retryAfterMs,
+    resource: failure.resource
+  });
+}

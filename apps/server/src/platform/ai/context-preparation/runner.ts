@@ -97,11 +97,14 @@ export function acceptSourcePlan<Ref, R>(options: {
   });
 }
 
+/** Maps and reduces a plan already accepted by `acceptSourcePlan` under the same `name`. */
 export function processSourcePassages<Ref, Value, R>(options: {
   readonly name: string;
-  readonly referenceSchema: Schema.Codec<Ref, unknown>;
+  readonly accepted: {
+    readonly plan: SourcePassagePlan<Ref>;
+    readonly limits: ContextReductionLimits;
+  };
   readonly mappedSchema: Schema.Codec<Value, unknown>;
-  readonly plan: Effect.Effect<SourcePassagePlan<Ref>, Failure, R>;
   readonly preflight: Effect.Effect<unknown, Failure, R>;
   readonly map: (
     piece: SourcePassageGroup<Ref>,
@@ -114,11 +117,10 @@ export function processSourcePassages<Ref, Value, R>(options: {
   ) => Effect.Effect<Value, Failure, R>;
   /** Additional wire-envelope budget, measured using the same prompt sent to the model. */
   readonly fitsReduction?: (values: readonly Value[], context: ReductionContext) => boolean;
-  readonly limits: ContextReductionLimits;
 }) {
   return Effect.gen(function* () {
     const prefix = `${options.name}/document-processing-v1`;
-    const { plan, limits } = yield* acceptSourcePlan(options);
+    const { plan, limits } = options.accepted;
     const jsonSchema = Schema.toCodecJson(options.mappedSchema);
     const bounded = (effect: Effect.Effect<Value, Failure, R>) =>
       effect.pipe(

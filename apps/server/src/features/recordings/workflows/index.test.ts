@@ -15,9 +15,9 @@ import { eq, sql } from '@study/db';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import * as tables from '@study/db';
-import { ServerContext, Database, workflowEngineLayer, decodeEvent } from '@study/server';
+import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer } from 'effect';
+import { Layer } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/index';
@@ -25,259 +25,162 @@ import { Projects } from '#server/features/projects/index';
 import { Recordings } from '#server/features/recordings/service/index';
 import { Sources } from '#server/features/sources/index';
 import { admitTestExecution } from '#testing/workflow-admission';
+import { testWorkflowEngine } from '#testing/workflow-engine';
 
 import { recordingPostHandler, recordingPostWorkflow } from './index.ts';
+
+const services = recordingPostWorkflow
+  .toLayer(recordingPostHandler)
+  .pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(Projects.layer, Notes.layer, Sources.layer, Recordings.layer)
+    ),
+    Layer.provideMerge(testWorkflowEngine)
+  );
 
 for (const deleteCommittedMessage of [false, true])
   test.server.stable(
     `same-version recording replay after reopen preserves ${deleteCommittedMessage ? 'deleted' : 'retained'} messages`,
-    async ({ databases, assert: assertions, expect }) => {
+    async ({ feature, assert: assertions, expect }) => {
       const assert: test.Assert = assertions;
+      const host = await feature(services);
+      const orm = () => host.context.db.orm;
+      const invalid = { kind: 'invalid_input' };
+      let projects = await host.use(Projects);
+      let notes = await host.use(Notes);
+      let recordings = await host.use(Recordings);
+      const project = await projects.createProject({ name: 'Audio' });
+      const note = await notes.createNote({ project: project.id, title: 'Recording' });
+      const other = await notes.createNote({ project: project.id, title: 'Other' });
+      const recording = await recordings.createRecording(note.id);
 
-      const location = await databases();
-      let context = new ServerContext(await location.open());
-      const services = () =>
-        Layer.mergeAll(Projects.layer, Notes.layer, Sources.layer, Recordings.layer).pipe(
-          Layer.provideMerge(Layer.succeed(Database, { store: context }))
-        );
+      await recordings.appendRecording({ id: recording.id, samples: [-32768, 0, 32767] });
+      assert.strictEqual((await recordings.recording(recording.id)).samples, 3n);
+      await expect(
+        recordings.postRecording({ note: other.id, recording: recording.id, name: 'wrong.wav' })
+      ).rejects.toMatchObject(invalid);
+      orm().run(
+        sql`CREATE TRIGGER fail_recording_event BEFORE INSERT ON workflow_events WHEN NEW.type='RecordingPostRequested' BEGIN SELECT RAISE(ABORT,'unavailable'); END`
+      );
+      await expect(
+        recordings.postRecording({ note: note.id, recording: recording.id, name: 'lecture.wav' })
+      ).rejects.toBeDefined();
+      assert.strictEqual(orm().select().from(tables.recording_posts).all().length, 0);
+      orm().run(sql`DROP TRIGGER fail_recording_event`);
+      const input = { note: note.id, recording: recording.id, name: 'lecture.wav' };
+      const post = await recordings.postRecording(input);
 
-      try {
-        const pending = await Effect.runPromise(
-          Effect.gen(function* () {
-            const projects = yield* Projects;
-            const notes = yield* Notes;
-            const recordings = yield* Recordings;
-            const project = yield* projects.createProject({ name: 'Audio' });
-            const note = yield* notes.createNote({
-              project: project.id,
-              title: 'Recording'
-            });
-            const other = yield* notes.createNote({
-              project: project.id,
-              title: 'Other'
-            });
-            const recording = yield* recordings.createRecording(note.id);
+      expect(await recordings.postRecording(input)).toStrictEqual(post);
+      await expect(
+        recordings.appendRecording({ id: recording.id, samples: [1] })
+      ).rejects.toMatchObject(invalid);
+      await expect(recordings.deleteRecording(recording.id)).rejects.toMatchObject(invalid);
+      assert.strictEqual(orm().select().from(tables.recording_posts).all().length, 1);
 
-            yield* recordings.appendRecording({ id: recording.id, samples: [-32768, 0, 32767] });
-            assert.strictEqual((yield* recordings.recording(recording.id)).samples, 3n);
-            assert.ok(
-              (yield* Effect.flip(
-                recordings.postRecording({
-                  note: other.id,
-                  recording: recording.id,
-                  name: 'wrong.wav'
-                })
-              )).kind === 'invalid_input'
-            );
-            context.db.orm.run(
-              sql`CREATE TRIGGER fail_recording_event BEFORE INSERT ON workflow_events WHEN NEW.type='RecordingPostRequested' BEGIN SELECT RAISE(ABORT,'unavailable'); END`
-            );
-            yield* Effect.flip(
-              recordings.postRecording({
-                note: note.id,
-                recording: recording.id,
-                name: 'lecture.wav'
-              })
-            );
-            assert.strictEqual(
-              context.db.orm.select().from(tables.recording_posts).all().length,
-              0
-            );
-            context.db.orm.run(sql`DROP TRIGGER fail_recording_event`);
-            const input = { note: note.id, recording: recording.id, name: 'lecture.wav' };
-            const post = yield* recordings.postRecording(input);
+      for (const mutation of [
+        sql`UPDATE recording_chunks SET pcm=x'0100' WHERE recording_id=${recording.id}`,
+        sql`UPDATE recordings SET note_id=${other.id} WHERE id=${recording.id}`,
+        sql`UPDATE recording_posts SET name='changed.wav' WHERE recording_id=${recording.id}`
+      ])
+        assert.throws(() => orm().run(mutation));
 
-            expect(yield* recordings.postRecording(input)).toStrictEqual(post);
-            assert.ok(
-              (yield* Effect.flip(recordings.appendRecording({ id: recording.id, samples: [1] })))
-                .kind === 'invalid_input'
-            );
-            assert.ok(
-              (yield* Effect.flip(recordings.deleteRecording(recording.id))).kind ===
-                'invalid_input'
-            );
-            assert.strictEqual(
-              context.db.orm.select().from(tables.recording_posts).all().length,
-              1
-            );
-            assert.throws(() =>
-              context.db.orm.run(
-                sql`UPDATE recording_chunks SET pcm=x'0100' WHERE recording_id=${recording.id}`
-              )
-            );
-            assert.throws(() =>
-              context.db.orm.run(
-                sql`UPDATE recordings SET note_id=${other.id} WHERE id=${recording.id}`
-              )
-            );
-            assert.throws(() =>
-              context.db.orm.run(
-                sql`UPDATE recording_posts SET name='changed.wav' WHERE recording_id=${recording.id}`
-              )
-            );
+      const event = decodeEvent(orm().select().from(tables.workflowEvents).all().at(-1)!.payload);
 
-            return { post, project, note };
-          }).pipe(Effect.provide(services()))
-        );
-        const event = decodeEvent(
-          context.db.orm.select().from(tables.workflowEvents).all().at(-1)!.payload
-        );
+      assert.ok(event.type === 'RecordingPostRequested', 'unexpected event');
 
-        assert.ok(!(event.type !== 'RecordingPostRequested'), 'unexpected event');
+      const execute = () => {
+        admitTestExecution(host.context, recordingPostWorkflow, event.requestId, { event });
 
-        const execute = () =>
-          Effect.runPromise(
-            Effect.scoped(
-              Effect.gen(function* () {
-                const engine = yield* WorkflowEngine.WorkflowEngine;
-
-                admitTestExecution(context, recordingPostWorkflow, event.requestId, { event });
-                yield* engine.register(recordingPostWorkflow, recordingPostHandler);
-
-                return yield* engine.execute(recordingPostWorkflow, {
-                  executionId: event.requestId,
-                  payload: { event }
-                });
-              }).pipe(
-                Effect.provide(
-                  Layer.mergeAll(
-                    services(),
-                    Layer.succeed(Database, { store: context }),
-                    workflowEngineLayer(context)
-                  )
-                )
-              )
-            )
-          );
-
-        const committedResult = await execute();
-
-        assert.strictEqual(
-          context.db.orm.select().from(tables.source_recording_imports).all().length,
-          1
-        );
-        assert.strictEqual(
-          context.db.orm.select().from(tables.note_recording_posts).all().length,
-          1
-        );
-
-        if (deleteCommittedMessage) {
-          const committed = context.db.orm.select().from(tables.note_recording_posts).all()[0]!;
-
-          await Effect.runPromise(
-            Effect.flatMap(Notes, (service) => service.deleteMessage(committed.message_id)).pipe(
-              Effect.provide(services())
-            )
-          );
-        }
-
-        context.close();
-        context = new ServerContext(await location.open());
-        const result = await execute();
-
-        expect(result).toStrictEqual(committedResult);
-        assert.ok(result.messageId);
-        assert.ok(result.sourceId);
-        expect(await execute()).toStrictEqual(result);
-        assert.strictEqual(context.db.orm.select().from(tables.sources).all().length, 1);
-        const caused = context.db.orm
-          .select()
-          .from(tables.workflowEvents)
-          .all()
-          .map((row) => decodeEvent(row.payload))
-          .find((item) => item.type === 'SourceProcessingRequested');
-
-        assert.strictEqual(caused?.causationId, event.eventId);
-        assert.strictEqual(caused?.correlationId, event.correlationId);
-        assert.strictEqual(caused?.depth, 1);
-        assert.strictEqual(
-          context.db.orm.select().from(tables.messages).all().length,
-          deleteCommittedMessage ? 0 : 1
-        );
-        const blob = context.db.orm.select().from(tables.source_blobs).all()[0]!;
-
-        expect([...blob.bytes.subarray(44)]).toStrictEqual([0, 128, 0, 0, 255, 127]);
-        assert.throws(() =>
-          context.db.orm.run(
-            sql`UPDATE source_blobs SET bytes=x'0100' WHERE source_id=${result.sourceId}`
+        return host.run(
+          WorkflowEngine.WorkflowEngine.use((engine) =>
+            engine.execute(recordingPostWorkflow, {
+              executionId: event.requestId,
+              payload: { event }
+            })
           )
         );
-        assert.throws(() =>
-          context.db.orm.run(sql`DELETE FROM source_blobs WHERE source_id=${result.sourceId}`)
+      };
+      const committedResult = await execute();
+
+      assert.strictEqual(orm().select().from(tables.source_recording_imports).all().length, 1);
+      assert.strictEqual(orm().select().from(tables.note_recording_posts).all().length, 1);
+
+      if (deleteCommittedMessage)
+        await notes.deleteMessage(
+          orm().select().from(tables.note_recording_posts).all()[0]!.message_id
         );
-        await Effect.runPromise(
-          Effect.gen(function* () {
-            const recordings = yield* Recordings;
 
-            expect(yield* recordings.recordingPost({ requestId: result.requestId })).toStrictEqual(
-              result
-            );
-            assert.strictEqual((yield* recordings.recordings({ limit: 10 })).items.length, 0);
-            const messages = yield* (yield* Notes).thread({
-              noteId: pending.note.id,
-              limit: 10
-            });
+      await host.reopen();
+      projects = await host.use(Projects);
+      notes = await host.use(Notes);
+      recordings = await host.use(Recordings);
+      const result = await execute();
 
-            assert.strictEqual(messages.items.length, deleteCommittedMessage ? 0 : 1);
+      expect(result).toStrictEqual(committedResult);
+      assert.ok(result.messageId);
+      assert.ok(result.sourceId);
+      expect(await execute()).toStrictEqual(result);
+      assert.strictEqual(orm().select().from(tables.sources).all().length, 1);
+      const caused = orm()
+        .select()
+        .from(tables.workflowEvents)
+        .all()
+        .map((row) => decodeEvent(row.payload))
+        .find((item) => item.type === 'SourceProcessingRequested');
 
-            if (!deleteCommittedMessage)
-              assert.strictEqual(messages.items[0]?.recordedIn, result.sourceId);
+      assert.strictEqual(caused?.causationId, event.eventId);
+      assert.strictEqual(caused?.correlationId, event.correlationId);
+      assert.strictEqual(caused?.depth, 1);
+      assert.strictEqual(
+        orm().select().from(tables.messages).all().length,
+        deleteCommittedMessage ? 0 : 1
+      );
+      const blob = orm().select().from(tables.source_blobs).all()[0]!;
 
-            if (!deleteCommittedMessage) {
-              const notes = yield* Notes;
-              const other = yield* notes.createNote({ title: 'Merge partner' });
-              const merged = yield* notes.mergeNotes({
-                noteIds: [pending.note.id, other.id],
-                intentKey: 'recording-merge'
-              });
-              const copied = context.db.orm
-                .select()
-                .from(tables.recordings)
-                .where(eq(tables.recordings.note_id, merged.id))
-                .get()!;
+      expect([...blob.bytes.subarray(44)]).toStrictEqual([0, 128, 0, 0, 255, 127]);
+      assert.throws(() =>
+        orm().run(sql`UPDATE source_blobs SET bytes=x'0100' WHERE source_id=${result.sourceId}`)
+      );
+      assert.throws(() =>
+        orm().run(sql`DELETE FROM source_blobs WHERE source_id=${result.sourceId}`)
+      );
+      expect(await recordings.recordingPost({ requestId: result.requestId })).toStrictEqual(result);
+      assert.strictEqual((await recordings.recordings({ limit: 10 })).items.length, 0);
+      const messages = await notes.thread({ noteId: note.id, limit: 10 });
 
-              expect(copied.id).not.toBe(pending.post.recordingId);
-              expect((yield* recordings.recording(copied.id)).samples).toBe(3n);
-              expect((yield* recordings.recordings({ limit: 100 })).items).toHaveLength(0);
-              expect(
-                (yield* Effect.flip(recordings.appendRecording({ id: copied.id, samples: [1] })))
-                  .kind
-              ).toBe('invalid_input');
-              expect((yield* Effect.flip(recordings.deleteRecording(copied.id))).kind).toBe(
-                'invalid_input'
-              );
-              expect(
-                (yield* Effect.flip(
-                  recordings.postRecording({
-                    note: merged.id,
-                    recording: copied.id,
-                    name: 'duplicate.wav'
-                  })
-                )).kind
-              ).toBe('invalid_input');
-              expect(
-                (yield* notes.thread({ noteId: merged.id, limit: 100 })).items[0]?.recordedIn
-              ).toBe(result.sourceId);
-            }
+      assert.strictEqual(messages.items.length, deleteCommittedMessage ? 0 : 1);
 
-            yield* (yield* Projects).deleteProject({ id: pending.project.id });
-            assert.strictEqual(
-              context.db.orm.select().from(tables.recording_posts).all().length,
-              1
-            );
-            assert.strictEqual(
-              context.db.orm.select().from(tables.note_recording_posts).all().length,
-              1
-            );
-            assert.strictEqual(
-              context.db.orm.select().from(tables.source_recording_imports).all().length,
-              1
-            );
-          }).pipe(Effect.provide(services()))
+      if (!deleteCommittedMessage) {
+        assert.strictEqual(messages.items[0]?.recordedIn, result.sourceId);
+        const partner = await notes.createNote({ title: 'Merge partner' });
+        const merged = await notes.mergeNotes({
+          noteIds: [note.id, partner.id],
+          intentKey: 'recording-merge'
+        });
+        const copied = orm()
+          .select()
+          .from(tables.recordings)
+          .where(eq(tables.recordings.note_id, merged.id))
+          .get()!;
+
+        expect(copied.id).not.toBe(post.recordingId);
+        expect((await recordings.recording(copied.id)).samples).toBe(3n);
+        expect((await recordings.recordings({ limit: 100 })).items).toHaveLength(0);
+        await expect(
+          recordings.appendRecording({ id: copied.id, samples: [1] })
+        ).rejects.toMatchObject(invalid);
+        await expect(recordings.deleteRecording(copied.id)).rejects.toMatchObject(invalid);
+        await expect(
+          recordings.postRecording({ note: merged.id, recording: copied.id, name: 'duplicate.wav' })
+        ).rejects.toMatchObject(invalid);
+        expect((await notes.thread({ noteId: merged.id, limit: 100 })).items[0]?.recordedIn).toBe(
+          result.sourceId
         );
-      } finally {
-        context.close();
-        await location.cleanup();
       }
+
+      await projects.deleteProject({ id: project.id });
+      assert.strictEqual(orm().select().from(tables.recording_posts).all().length, 1);
+      assert.strictEqual(orm().select().from(tables.note_recording_posts).all().length, 1);
+      assert.strictEqual(orm().select().from(tables.source_recording_imports).all().length, 1);
     }
   );

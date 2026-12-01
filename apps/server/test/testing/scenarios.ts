@@ -10,19 +10,28 @@ import type { Context } from 'effect';
 
 import { makeStudyClient } from '#server/client/index';
 
-import { createRpcFixture, createServerFixture } from './fixture.ts';
+import { createServerFixture } from './fixture.ts';
 import { inTestPhase } from './progress.ts';
 import { createVoiceMock } from './voice.ts';
 
 type Location = Awaited<ReturnType<typeof createTestDatabase>>;
 
+type Clocks = {
+  readonly clock?: ConstructorParameters<typeof ServerContext>[1];
+  readonly timestampClock?: ConstructorParameters<typeof ServerContext>[2];
+};
+
 /**
  * Feature layers over one database context, awaited as plain promises. `reopen` closes the
  * context and rebuilds the layers on the same file, as a process restart would.
  */
-async function openFeature<Out, E>(location: Location, layer: Layer.Layer<Out, E, Database>) {
+async function openFeature<Out, E>(
+  location: Location,
+  layer: Layer.Layer<Out, E, Database>,
+  { clock, timestampClock }: Clocks = {}
+) {
   const open = async () => {
-    const context = new ServerContext(await location.open());
+    const context = new ServerContext(await location.open(), clock, timestampClock);
     const runtime = ManagedRuntime.make(
       layer.pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })))
     );
@@ -110,15 +119,8 @@ const runner = baseTest.unit.stable
 
     onCleanup(() => owner.close());
 
-    return async <Out, E>(layer: Layer.Layer<Out, E, Database>) =>
-      owner.manage(await openFeature(await databases(), layer));
-  })
-  .extend('endpoints', async ({ task: _task }, { onCleanup }) => {
-    const owner = createTestResources();
-
-    onCleanup(() => owner.close());
-
-    return () => owner.acquire(createRpcFixture);
+    return async <Out, E>(layer: Layer.Layer<Out, E, Database>, clocks?: Clocks) =>
+      owner.manage(await openFeature(await databases(), layer, clocks));
   })
   .extend('server', async ({ resources }) => {
     let app = await resources.openApp();

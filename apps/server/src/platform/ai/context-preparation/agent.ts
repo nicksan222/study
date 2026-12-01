@@ -315,9 +315,8 @@ function prepareContext<Ref, Value, R, RP>(
       `${policy.reduce.instruction(task)}\nDerived context (never original quotations):\n${JSON.stringify(Schema.encodeSync(Schema.toCodecJson(Schema.Array(policy.mappedSchema)))(values))}`;
     const processed = yield* processSourcePassages<Ref, Value, R | RP | Agents>({
       name,
-      referenceSchema: options.sources.referenceSchema,
+      accepted,
       mappedSchema: policy.mappedSchema,
-      plan: Effect.succeed(plan),
       preflight,
       map: Effect.fnUntraced(function* (piece) {
         const prompt = yield* attempt(() =>
@@ -348,8 +347,7 @@ function prepareContext<Ref, Value, R, RP>(
         );
 
         return yield* checkMarkers(policy, value, allowed);
-      }),
-      limits: accepted.limits
+      })
     }).pipe(Effect.mapError(asStudyError));
     const catalog = yield* attempt(() =>
       originalEvidence(plan, new Set(policy.markers(processed.value)), 'captured')

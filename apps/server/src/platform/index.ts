@@ -48,7 +48,6 @@ export { acquireDatabaseOwnership } from './database/ownership.ts';
 export { requireRow } from './database/rows.ts';
 export {
   defineActivity,
-  publicationActivity,
   resumableActivity
 } from './definitions/define-activity.ts';
 export { defineAgent, defineTool } from './definitions/define-agent.ts';
@@ -89,7 +88,7 @@ export type {
 export { impactToken } from './definitions/impact-token.ts';
 export { pageById } from './definitions/page-by-id.ts';
 export { validatedMutation } from './definitions/validated-mutation.ts';
-export { classifyError, normalizeError } from './errors/classify-error.ts';
+export { asStudyError, classifyError, normalizeError } from './errors/classify-error.ts';
 export { invalid } from './errors/domain-error.ts';
 export { posixPaths } from './filesystem/index.ts';
 export { fetchPage, validateLink } from './http/index.ts';

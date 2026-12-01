@@ -14,8 +14,9 @@ import { boundTo, checkDependencies } from '#server/platform/definitions/async-b
 import { waiting } from '#server/platform/definitions/define-service';
 import type { Waiting } from '#server/platform/definitions/define-service';
 
-type LiveServices<R extends Rpc.Any> =
-  Extract<R['_tag'], `${string}.live`> extends never ? never : LiveQueries;
+type Live = `${string}.live`;
+
+type LiveServices<R extends Rpc.Any> = Extract<R['_tag'], Live> extends never ? never : LiveQueries;
 
 // Native RPC already accepts StudyError structurally as Failure. The only extra
 // result form is an effect that acquires a stream before native RPC consumes it.
@@ -24,10 +25,14 @@ type InitializedStream<A> =
     ? A | Effect.Effect<Stream.Stream<V, E, R>, E, R>
     : A;
 
+type Result<Current extends Rpc.Any> = Rpc.WrapperOr<
+  InitializedStream<Rpc.ResultFrom<Current, any>>
+>;
+
 type Handlers<R extends Rpc.Any> = {
-  readonly [Current in R as Current['_tag'] extends `${string}.live` ? never : Current['_tag']]: (
+  readonly [Current in R as Exclude<Current['_tag'], Live>]: (
     ...args: Parameters<Rpc.ToHandlerFn<Current>>
-  ) => Rpc.WrapperOr<InitializedStream<Rpc.ResultFrom<Current, any>>>;
+  ) => Result<Current>;
 };
 
 type NativeResult<A> =
@@ -68,45 +73,34 @@ function mapResult(
 
 type Resolved<D extends Dependencies> = { readonly [K in keyof D]: Effect.Success<D[K]> };
 
-type Tag<R extends Rpc.Any> = Exclude<R['_tag'], `${string}.live`>;
-
 /** The service member a tag `namespace.operation` names, when `namespace` is a dependency. */
 type Target<Name, D> = Name extends `${infer Namespace}.${infer Operation}`
   ? Namespace extends keyof D
     ? Operation extends keyof Effect.Success<D[Namespace]>
       ? Effect.Success<D[Namespace]>[Operation]
-      : never
-    : never
-  : never;
+      : unknown
+    : unknown
+  : unknown;
 
-/** Operations that take at most the payload and return the contract result forward as is. */
-type Forwards<Current extends Rpc.Any, D> = [Target<Current['_tag'], D>] extends [never]
-  ? false
-  : Target<Current['_tag'], D> extends (...args: infer A) => unknown
-    ? A extends readonly [] | readonly [unknown]
-      ? Target<Current['_tag'], D> extends (
-          payload: Rpc.Payload<Current>
-        ) => Rpc.WrapperOr<InitializedStream<Rpc.ResultFrom<Current, any>>>
-        ? true
-        : false
-      : false
-    : false;
-
-type Forwarded<R extends Rpc.Any, D> = {
-  readonly [
-    Current in R as Current['_tag'] extends Tag<R>
-      ? Forwards<Current, D> extends true
-        ? Current['_tag']
+/** Tags whose operation takes at most the payload and returns the contract result as is. */
+type Forwarding<R extends Rpc.Any, D> = R extends { readonly _tag: Live }
+  ? never
+  : [Target<R['_tag'], D>] extends [(...args: infer A) => unknown]
+    ? A['length'] extends 0 | 1
+      ? [Target<R['_tag'], D>] extends [(payload: Rpc.Payload<R>) => Result<R>]
+        ? R['_tag']
         : never
       : never
-  ]: Target<Current['_tag'], D>;
-};
+    : never;
 
 /** Handlers a dependency-bound RPC must still write: every tag that cannot forward. */
-type BoundHandlers<R extends Rpc.Any, D> = Omit<Handlers<R>, keyof Forwarded<R, D>> &
-  Partial<Pick<Handlers<R>, keyof Forwarded<R, D> & keyof Handlers<R>>>;
+type BoundHandlers<R extends Rpc.Any, D> = Omit<Handlers<R>, Forwarding<R, D>> &
+  Partial<Pick<Handlers<R>, Forwarding<R, D>>>;
 
-type Complete<R extends Rpc.Any, D, H> = H & Omit<Forwarded<R, D>, keyof H>;
+/** The written handlers plus the dependency operations the remaining tags forward to. */
+type Complete<R extends Rpc.Any, D, H> = H & {
+  readonly [Tag in Exclude<Forwarding<R, D>, keyof H>]: Target<Tag, D>;
+};
 
 /** Reported when a handler-less group has a tag that cannot forward to a dependency. */
 interface AllTagsForward {
@@ -140,7 +134,8 @@ export function defineRpc<
 /** Bind a group whose every tag forwards its payload to a dependency operation. */
 export function defineRpc<R extends Rpc.Any, const D extends Dependencies>(
   group: RpcGroup.RpcGroup<R>,
-  uses: D & (Record<never, never> extends BoundHandlers<R, D> ? unknown : AllTagsForward)
+  uses: D &
+    ([Exclude<keyof Handlers<R>, Forwarding<R, D>>] extends [never] ? unknown : AllTagsForward)
 ): ReturnType<
   typeof rpcLayer<
     R,

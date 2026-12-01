@@ -37,6 +37,8 @@ export function admitTestExecution(
     )
       throw new StudyError('cancelled', 'Workflow correlation has been retired');
 
+    const now = BigInt(context.clock.currentTimeMillisUnsafe());
+
     if (
       tx.db.orm
         .select()
@@ -53,12 +55,10 @@ export function admitTestExecution(
         workflow_tag: workflow._tag,
         version:
           'version' in workflow && typeof workflow.version === 'number' ? workflow.version : 1,
-        payload: JSON.stringify(payload, (_, value) =>
-          typeof value === 'bigint' ? String(value) : value
-        ),
+        payload: encoded,
         status: 'running',
-        created_at: BigInt(context.clock.currentTimeMillisUnsafe()),
-        updated_at: BigInt(context.clock.currentTimeMillisUnsafe())
+        created_at: now,
+        updated_at: now
       })
       .onConflictDoNothing()
       .run();

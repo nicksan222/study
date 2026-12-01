@@ -22,44 +22,20 @@ export function compatibleProvider(
       OpenAiClient.OpenAiClient,
       Effect.gen(function* () {
         const client = yield* OpenAiClient.make({ apiUrl: baseURL });
-        const prepare = <
-          T extends { readonly response_format?: unknown; readonly messages?: unknown }
-        >(
-          input: T
-        ): T => {
-          const format = options.outputSchema
-            ? {
-                type: 'json_schema',
-                json_schema: {
-                  schema: OpenAiStructuredOutput.toCodecOpenAI(options.outputSchema).jsonSchema
-                }
-              }
-            : input.response_format;
+        const schema = options.outputSchema;
 
-          if (
-            !format ||
-            typeof format !== 'object' ||
-            !('type' in format) ||
-            format.type !== 'json_schema' ||
-            !('json_schema' in format)
-          )
-            return input;
+        if (!schema) return client;
 
-          const envelope = format.json_schema;
-
-          if (!isJsonSchemaEnvelope(envelope)) return input;
-
-          return Object.assign({}, input, {
-            response_format: { type: 'json_object' },
-            messages: [
-              {
-                role: 'system',
-                content: `Respond with a JSON object matching this JSON Schema. Do not wrap it in Markdown.\n${JSON.stringify(envelope.schema)}`
-              },
-              ...(Array.isArray(input.messages) ? input.messages : [])
-            ]
-          });
+        /** Compatible endpoints only promise JSON mode, so the schema travels in the prompt. */
+        const instruction = {
+          role: 'system' as const,
+          content: `Respond with a JSON object matching this JSON Schema. Do not wrap it in Markdown.\n${JSON.stringify(OpenAiStructuredOutput.toCodecOpenAI(schema).jsonSchema)}`
         };
+        const prepare = <T extends { readonly messages?: readonly unknown[] }>(input: T): T => ({
+          ...input,
+          response_format: { type: 'json_object' },
+          messages: [instruction, ...(input.messages ?? [])]
+        });
 
         return {
           ...client,
@@ -85,8 +61,4 @@ export function compatibleProvider(
   };
 
   return defineApiKeyProvider({ ...metadata, createModel });
-}
-
-function isJsonSchemaEnvelope(value: unknown): value is { readonly schema: unknown } {
-  return value !== null && typeof value === 'object' && 'schema' in value;
 }
