@@ -1,15 +1,15 @@
 /** @file Owns titles within this feature. */
 
-import type { NoteId, publishTitleInputSchema } from '@study/contracts';
-import { publicationTransaction, atomic, useStore } from '@study/server';
+import type { NoteId, publishTitleInputSchema, titleSnapshotInputSchema } from '@study/contracts';
+import { publicationTransaction, atomic } from '@study/server';
 
 import { TitleStore } from '#server/features/notes/store/title';
 
-export function* noteTitleOperations() {
-  const titles = yield* useStore(TitleStore);
-
+export function noteTitleOperations() {
   return {
-    titleSnapshot: titles.titleSnapshot,
+    titleSnapshot: atomic((tx, input: typeof titleSnapshotInputSchema.Type) =>
+      tx.store(TitleStore).titleSnapshot(input)
+    ),
     requestTitle: atomic((tx, input: { noteId: NoteId }) => {
       const requestId = crypto.randomUUID();
 

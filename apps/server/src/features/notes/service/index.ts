@@ -25,24 +25,23 @@ import { noteTitleOperations } from './titles.ts';
 
 export const Notes = defineService(
   'study/Notes',
-  function* () {
-    return {
-      captureStudyEvidence,
-      ...noteBodyOperations(),
-      ...studyNotesOperations,
-      ...noteQuestionOperations(),
-      ...notePageProposalOperations(),
-      ...noteArchiveOperations(),
-      ...(yield* noteContextOperations()),
-      ...(yield* noteTitleOperations()),
-      ...(yield* noteReplyOperations()),
-      ...(yield* noteRequestOperations()),
-      ...noteMessageOperations(),
-      ...noteSectionTitleOperations(),
-      ...(yield* noteLibraryOperations()),
-      ...noteDeletionOperations()
-    };
-  },
+  {},
+  (waiting) => ({
+    captureStudyEvidence,
+    ...noteBodyOperations(),
+    ...studyNotesOperations,
+    ...noteQuestionOperations(waiting),
+    ...notePageProposalOperations(),
+    ...noteArchiveOperations(),
+    ...noteContextOperations(),
+    ...noteTitleOperations(),
+    ...noteReplyOperations(),
+    ...noteRequestOperations(waiting),
+    ...noteMessageOperations(),
+    ...noteSectionTitleOperations(),
+    ...noteLibraryOperations(),
+    ...noteDeletionOperations()
+  }),
   {
     createNoteInTransaction: (tx: Transaction, input: typeof createNoteInputSchema.Type) =>
       tx.store(NoteStore).createNote({ ...input, titleSource: 'user' }),

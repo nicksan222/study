@@ -11,28 +11,24 @@ import type {
   publishGradeInputSchema,
   startQuizInputSchema
 } from '@study/contracts';
-import { atomic, publicationTransaction, useStore } from '@study/server';
+import { atomic, publicationTransaction } from '@study/server';
 import { CryptoHasher } from 'bun';
-import { Effect } from 'effect';
 
 import { AttemptStore, GradingSnapshotStore } from '#server/features/learning/store/index';
 import { Settings } from '#server/features/settings/index';
 
-export function* learningQuizOperations() {
-  const attempts = yield* useStore(AttemptStore);
-  const settings = yield* Settings;
-
+export function learningQuizOperations() {
   return {
     gradingSnapshot: atomic((tx, input: QuizAnswerSubmitted) =>
       tx.store(GradingSnapshotStore).gradingSnapshot(input)
     ),
     attempt: atomic((tx, id: QuizAttemptId) => tx.store(AttemptStore).attempt(id)),
     findAttempt: atomic((tx, id: QuizAttemptId) => tx.store(AttemptStore).findAttempt(id)),
-    materialProgress: Effect.fnUntraced(function* (input: typeof materialProgressInputSchema.Type) {
-      const policy = yield* settings.reviewSettings();
-
-      return yield* attempts.materialProgress({ ...input, ...policy });
-    }),
+    materialProgress: atomic((tx, input: typeof materialProgressInputSchema.Type) =>
+      tx
+        .store(AttemptStore)
+        .materialProgress({ ...input, ...Settings.reviewSettingsInTransaction(tx) })
+    ),
     answerQuestion: atomic((tx, input: typeof answerQuestionInputSchema.Type) => {
       const result = tx.store(AttemptStore).answerQuestion(input);
 
@@ -63,9 +59,7 @@ export function* learningQuizOperations() {
       tx.store(AttemptStore).gradeResponse(input)
     ),
     publishGrade: (input: typeof publishGradeInputSchema.Type) =>
-      publicationTransaction((tx) => {
-        return tx.store(AttemptStore).publishGrade(input);
-      }),
+      publicationTransaction((tx) => tx.store(AttemptStore).publishGrade(input)),
     startQuiz: atomic((tx, input: typeof startQuizInputSchema.Type) =>
       tx.store(AttemptStore).startQuiz(input)
     ),

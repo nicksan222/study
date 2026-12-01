@@ -12,9 +12,9 @@ import {
   previewIntegrationInputSchema
 } from '@study/contracts';
 import { integrationProvider, integrationProviders } from '@study/integrations';
-import { atomic, publicationTransaction, transaction } from '@study/server';
-import type { Transaction } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { atomic, publicationTransaction } from '@study/server';
+import type { Transaction, Waiting } from '@study/server';
+import { Schema } from 'effect';
 
 import { IntegrationImportsStore } from '#server/features/integrations/store/index';
 
@@ -85,27 +85,34 @@ function beginImport(tx: Transaction, input: typeof startIntegrationImportSchema
   });
 }
 
-export function integrationImportOperations() {
+function decodePreview(input: typeof previewIntegrationInputSchema.Type) {
+  try {
+    return Schema.decodeUnknownSync(previewIntegrationInputSchema)(input);
+  } catch (cause) {
+    throw new StudyError('invalid_input', 'Invalid integration import', { cause });
+  }
+}
+
+function importPlan(parsed: typeof previewIntegrationInputSchema.Type) {
+  try {
+    const capability = integrationProvider(parsed.providerId).capabilities.import;
+
+    if (!capability) throw new StudyError('unsupported', 'Provider does not support import');
+
+    return capability.plan(parsed);
+  } catch (cause) {
+    if (cause instanceof StudyError) throw cause;
+
+    throw new StudyError('invalid_input', 'Invalid integration content', { cause });
+  }
+}
+
+export function integrationImportOperations(waiting: Waiting<Record<never, never>>) {
   return {
-    providers: () => Effect.sync(integrationProviders),
-    previewImport: Effect.fnUntraced(function* (input: typeof previewIntegrationInputSchema.Type) {
-      const parsed = yield* Effect.try({
-        try: () => Schema.decodeUnknownSync(previewIntegrationInputSchema)(input),
-        catch: (cause) => new StudyError('invalid_input', 'Invalid integration import', { cause })
-      });
-      const plan = yield* Effect.try({
-        try: () => {
-          const capability = integrationProvider(parsed.providerId).capabilities.import;
-
-          if (!capability) throw new StudyError('unsupported', 'Provider does not support import');
-
-          return capability.plan(parsed);
-        },
-        catch: (cause) =>
-          cause instanceof StudyError
-            ? cause
-            : new StudyError('invalid_input', 'Invalid integration content', { cause })
-      });
+    providers: waiting(async () => integrationProviders()),
+    previewImport: atomic((tx, input: typeof previewIntegrationInputSchema.Type) => {
+      const parsed = decodePreview(input);
+      const plan = importPlan(parsed);
       const state: State = {
         id: Schema.decodeUnknownSync(integrationImportIdSchema)(crypto.randomUUID()),
         providerId: parsed.providerId,
@@ -124,11 +131,11 @@ export function integrationImportOperations() {
         }))
       };
 
-      const fingerprints = importFingerprints(plan);
-
-      yield* transaction((tx) =>
-        tx.store(IntegrationImportsStore).stage({ state, plan, fingerprints })
-      );
+      tx.store(IntegrationImportsStore).stage({
+        state,
+        plan,
+        fingerprints: importFingerprints(plan)
+      });
 
       return state;
     }),

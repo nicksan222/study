@@ -15,7 +15,13 @@ import { eq, sql } from '@study/db';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import * as tables from '@study/db';
-import { ServerContext, Database, workflowEngineLayer, decodeEvent } from '@study/server';
+import {
+  ServerContext,
+  Database,
+  WorkflowConfiguration,
+  workflowEngineLayer,
+  decodeEvent
+} from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
@@ -37,9 +43,13 @@ for (const deleteCommittedMessage of [false, true])
       const location = await databases();
       let context = new ServerContext(await location.open());
       const services = () =>
-        Layer.mergeAll(Projects.layer, Notes.layer, Sources.layer, Recordings.layer).pipe(
-          Layer.provideMerge(Layer.succeed(Database, { store: context }))
-        );
+        Layer.mergeAll(
+          Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
+          Projects.layer,
+          Notes.layer,
+          Sources.layer,
+          Recordings.layer
+        ).pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })));
 
       try {
         const pending = await Effect.runPromise(

@@ -24,8 +24,8 @@ import { pageLibraryOperations } from './library.ts';
 import { wholeDocumentExcerpts } from './merge.ts';
 import { pageProposalOperations } from './proposals.ts';
 import { created, proposalCommitted } from './publication.ts';
-import { pageRetirementOperations } from './retirement.ts';
-import { pageTransformOperations } from './transform-operations.ts';
+import { pageRetirementOperations, retirementControl } from './retirement.ts';
+import { pageTransformOperations, workflowCancellation } from './transform-operations.ts';
 import {
   publishTransform,
   requestStudyNotes,
@@ -35,17 +35,16 @@ import {
 
 export const Pages = defineService(
   'study/Pages',
-  function* () {
-    return {
-      ...(yield* pageLibraryOperations()),
-      ...(yield* pageEvidenceOperations()),
-      ...pageEditingOperations(),
-      ...(yield* pageProposalOperations()),
-      ...(yield* pageTransformOperations()),
-      ...pageGenerationOperations(),
-      ...pageRetirementOperations()
-    };
-  },
+  { control: retirementControl, workflows: workflowCancellation },
+  (waiting) => ({
+    ...pageLibraryOperations(),
+    ...pageEvidenceOperations(),
+    ...pageEditingOperations(),
+    ...pageProposalOperations(),
+    ...pageTransformOperations(waiting),
+    ...pageGenerationOperations(),
+    ...pageRetirementOperations(waiting)
+  }),
   {
     prepareNoteRetirement: (
       tx: Transaction,

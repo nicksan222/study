@@ -8,7 +8,6 @@ import {
   encodeAccount,
   ChatGptSession,
   transaction,
-  useStore,
   waitingFor
 } from '@study/server';
 import type { Account, SignIn, Transaction } from '@study/server';
@@ -36,13 +35,6 @@ function savedAccount(tx: Transaction) {
 
 export function* makeAuth() {
   const { manager, issuer, hostId, request } = yield* ChatGptSession;
-
-  const store = yield* useStore(AuthStore);
-
-  const read = () =>
-    store
-      .findAccount(undefined)
-      .pipe(Effect.map((value) => (Option.isSome(value) ? decodeAccount(value.value) : undefined)));
 
   let active:
     | { id: string; signin: SignIn; scope: Scope.Closeable; finishing: boolean }
@@ -77,7 +69,7 @@ export function* makeAuth() {
     })
   );
 
-  const saved = yield* read();
+  const saved = yield* transaction(savedAccount);
 
   if (saved) yield* Effect.tryPromise({ try: () => manager.replace(saved), catch: authFailure });
 
@@ -97,9 +89,9 @@ export function* makeAuth() {
   }
 
   return {
-    prepareShutdown: Effect.fnUntraced(function* () {
+    prepareShutdown: waiting(async ({ attempts }) => {
       closing = true;
-      yield* cancel();
+      await attempts.cancel();
     }),
     credentialGeneration: atomic((tx) =>
       tx.store(AuthGenerationStore).credentialGeneration(undefined)
@@ -163,12 +155,11 @@ export function* makeAuth() {
           ).pipe(Effect.onError(() => Effect.gen(closeFailedSignIn)));
         })
       ),
-    receiveSignInCallback: (input: { search: string }) =>
-      Effect.sync(() => {
-        const signin: SignIn | undefined = active?.signin;
+    receiveSignInCallback: waiting(async (_context, input: { search: string }) => {
+      const signin: SignIn | undefined = active?.signin;
 
-        return signin?.acceptCallback(new URLSearchParams(input.search)) ?? false;
-      }),
+      return signin?.acceptCallback(new URLSearchParams(input.search)) ?? false;
+    }),
     finishSignIn: waiting(async ({ defer, protect, signal }, input: { attemptId: string }) => {
       const attempt = active;
 
@@ -227,8 +218,10 @@ export function* makeAuth() {
         }
       });
     }),
-    cancelSignIn: (input: { attemptId?: string }) =>
-      cancel(input.attemptId).pipe(Effect.map((result) => result.cancelled)),
+    cancelSignIn: waiting(
+      async ({ attempts }, input: { attemptId?: string }) =>
+        (await attempts.cancel(input.attemptId)).cancelled
+    ),
     signOut: waiting(async ({ protect }) =>
       protect(async ({ attempts, atomic }) => {
         if (closing || transition) throw invalid('Auth transition in progress');

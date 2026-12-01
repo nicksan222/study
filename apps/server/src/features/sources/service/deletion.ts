@@ -1,7 +1,8 @@
 /** @file Owns deletion within this feature. */
 
 import type { SourceId } from '@study/contracts';
-import { atomic, transaction } from '@study/server';
+import { atomic } from '@study/server';
+import type { Waiting } from '@study/server';
 import { Effect } from 'effect';
 
 import { SourceStore } from '#server/features/sources/store/index';
@@ -11,13 +12,18 @@ import {
 } from '#server/features/sources/store/retirement';
 import { Workflows } from '#server/features/workflows/index';
 
-export function sourceDeletionOperations() {
+/** Interrupts the executions a committed retirement released. */
+export const retiredExecutions = Effect.succeed({
+  interrupt: Workflows.interruptRetiredExecutions
+});
+
+export function sourceDeletionOperations(waiting: Waiting<{ retired: typeof retiredExecutions }>) {
   return {
     previewDeletion: atomic((tx, { id }: { id: SourceId }) =>
       tx.store(SourceDeletionPreviewStore).sourceDeletion(id)
     ),
-    deleteSource: (input: { id: SourceId }) =>
-      transaction((tx) => {
+    deleteSource: waiting(async ({ atomic, retired }, input: { id: SourceId }) => {
+      const { deleted, executions } = atomic((tx) => {
         const { ids } = tx.store(SourceRetirementStore).sourceRetirement(input.id);
         const deleted = tx.store(SourceStore).deleteSource(input.id);
         const executions = deleted
@@ -47,9 +53,11 @@ export function sourceDeletionOperations() {
         }
 
         return { deleted, executions };
-      }).pipe(
-        Effect.tap(({ executions }) => Workflows.interruptRetiredExecutions(executions)),
-        Effect.map(({ deleted }) => deleted)
-      )
+      });
+
+      await retired.interrupt(executions);
+
+      return deleted;
+    })
   };
 }

@@ -48,6 +48,29 @@ export const appLanguage = (tx: Transaction) =>
     ? ('italian' as const)
     : ('english' as const);
 
+/** The quiz settings inside a caller-owned transaction. */
+export const quizSettingsInTransaction = (tx: Transaction) => {
+  const v = tx.store(SettingsStore).preference('quiz');
+  const resolved = { ...defaultQuizSettings, ...v };
+
+  return Schema.is(quizSettingsSchema)(resolved) ? resolved : defaultQuizSettings;
+};
+
+/** The workspace preferences inside a caller-owned transaction. */
+export const workspacePreferencesInTransaction = (tx: Transaction) => {
+  const v = tx.store(SettingsStore).preference('workspace');
+  const resolved = { ...defaultWorkspacePreferences, ...v };
+
+  return Schema.is(workspacePreferencesSchema)(resolved) ? resolved : defaultWorkspacePreferences;
+};
+
+/** The review policy inside a caller-owned transaction. */
+export const reviewSettingsInTransaction = (tx: Transaction) => {
+  const v = tx.store(SettingsStore).preference('review');
+
+  return { newCardsPerDay: typeof v.newCardsPerDay === 'number' ? v.newCardsPerDay : 20 };
+};
+
 export function settingsPreferenceOperations() {
   return {
     voiceSettings: atomic((tx) => {
@@ -80,12 +103,7 @@ export function settingsPreferenceOperations() {
         return {};
       }
     }),
-    quizSettings: atomic((tx) => {
-      const v = tx.store(SettingsStore).preference('quiz');
-      const resolved = { ...defaultQuizSettings, ...v };
-
-      return Schema.is(quizSettingsSchema)(resolved) ? resolved : defaultQuizSettings;
-    }),
+    quizSettings: atomic(quizSettingsInTransaction),
     saveQuizSettings: validatedMutation({
       input: quizSettingsSchema,
       message: 'Invalid quiz settings',
@@ -95,14 +113,7 @@ export function settingsPreferenceOperations() {
         return {};
       }
     }),
-    workspacePreferences: atomic((tx) => {
-      const v = tx.store(SettingsStore).preference('workspace');
-      const resolved = { ...defaultWorkspacePreferences, ...v };
-
-      return Schema.is(workspacePreferencesSchema)(resolved)
-        ? resolved
-        : defaultWorkspacePreferences;
-    }),
+    workspacePreferences: atomic(workspacePreferencesInTransaction),
     saveWorkspacePreferences: validatedMutation({
       input: workspacePreferencesSchema,
       message: 'Invalid workspace preferences',
@@ -148,11 +159,7 @@ export function settingsPreferenceOperations() {
     materialSettings: atomic((tx) => ({
       sift: tx.store(SettingsStore).preference('material').sift !== false
     })),
-    reviewSettings: atomic((tx) => {
-      const v = tx.store(SettingsStore).preference('review');
-
-      return { newCardsPerDay: typeof v.newCardsPerDay === 'number' ? v.newCardsPerDay : 20 };
-    }),
+    reviewSettings: atomic(reviewSettingsInTransaction),
     saveAppSettings: validatedMutation({
       input: appSettingsSchema,
       message: 'Invalid settings',

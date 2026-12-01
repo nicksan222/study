@@ -2,6 +2,8 @@
 
 import { StudyError } from '@study/contracts';
 import type {
+  NoteId,
+  countNotesInputSchema,
   createNoteInputSchema,
   createUntitledNoteInputSchema,
   notePageInputSchema,
@@ -9,12 +11,12 @@ import type {
   renameNoteInputSchema
 } from '@study/contracts';
 import { text } from '@study/localization';
-import { atomic, transaction, useStore } from '@study/server';
-import { Effect } from 'effect';
+import { atomic } from '@study/server';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
 import { NoteStore } from '#server/features/notes/store/index';
 import { NoteSummaryStore } from '#server/features/notes/store/sidebar-summary';
+import type { noteSummaryInputSchema } from '#server/features/notes/store/sidebar-summary';
 import { NoteWorkStore } from '#server/features/notes/store/work';
 import { Settings } from '#server/features/settings/index';
 import { Workflows } from '#server/features/workflows/index';
@@ -25,57 +27,46 @@ import { ensureNote, notebookNote } from './ensure-note.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
 import { mergeNotes } from './merge.ts';
 import { postMessage } from './messages.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 import { scheduleAutomaticConversion } from './request-targets.ts';
 
-export function* noteLibraryOperations() {
-  const store = yield* useStore(NoteStore);
-
-  const modes = yield* useStore(NoteModeStore);
-  const summaries = yield* useStore(NoteSummaryStore);
-
+export function noteLibraryOperations() {
   return {
-    noteMode: modes.noteMode,
+    noteMode: atomic((tx, id: NoteId) => tx.store(NoteModeStore).noteMode(id)),
     mergeNotes,
-    createUntitledNote: Effect.fnUntraced(function* (
-      input: typeof createUntitledNoteInputSchema.Type
-    ) {
-      const settings = yield* Settings;
-      const language = yield* settings.language();
-      const preferences = yield* readWorkspacePreferences();
+    createUntitledNote: atomic((tx, input: typeof createUntitledNoteInputSchema.Type) => {
+      const language = Settings.appLanguage(tx);
+      const preferences = Settings.workspacePreferencesInTransaction(tx);
 
-      return yield* transaction((tx) => {
-        const note = tx.store(NoteStore).createNote({
-          project: input.project,
-          title: text(language, 'NewNote'),
-          titleSource: 'provisional'
-        });
+      const note = tx.store(NoteStore).createNote({
+        project: input.project,
+        title: text(language, 'NewNote'),
+        titleSource: 'provisional'
+      });
 
-        if (input.initialMessage) {
-          const { notebookBody, sourceIds, text } = input.initialMessage;
+      if (input.initialMessage) {
+        const { notebookBody, sourceIds, text } = input.initialMessage;
 
-          if (notebookBody) {
-            if (!text.trim() || sourceIds?.length)
-              throw new StudyError('invalid_input', 'An initial notebook body requires text only');
+        if (notebookBody) {
+          if (!text.trim() || sourceIds?.length)
+            throw new StudyError('invalid_input', 'An initial notebook body requires text only');
 
-            saveBodyInTransaction(tx, { noteId: note.id, text, expectedVersionId: null });
-          } else {
-            const message = postMessage(tx, {
-              noteId: note.id,
-              text,
-              sourceIds,
-              requestReply: false
-            });
+          saveBodyInTransaction(tx, { noteId: note.id, text, expectedVersionId: null });
+        } else {
+          const message = postMessage(tx, {
+            noteId: note.id,
+            text,
+            sourceIds,
+            requestReply: false
+          });
 
-            if (preferences.textConversionMode === 'automatic')
-              scheduleAutomaticConversion(tx, message, preferences.textConversionStrategy);
-          }
-
-          if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, note.id);
+          if (preferences.textConversionMode === 'automatic')
+            scheduleAutomaticConversion(tx, message, preferences.textConversionStrategy);
         }
 
-        return note;
-      });
+        if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, note.id);
+      }
+
+      return note;
     }),
     ensureNote,
     notebookNote,
@@ -99,10 +90,14 @@ export function* noteLibraryOperations() {
 
       return { items, next: more.length ? cursor : null };
     }),
-    noteSummaries: summaries.noteSummary,
-    count: store.count,
-    note: store.note,
-    findNote: store.findNote,
+    noteSummaries: atomic((tx, input: typeof noteSummaryInputSchema.Type) =>
+      tx.store(NoteSummaryStore).noteSummary(input)
+    ),
+    count: atomic((tx, input: typeof countNotesInputSchema.Type) =>
+      tx.store(NoteStore).count(input)
+    ),
+    note: atomic((tx, id: NoteId) => tx.store(NoteStore).note(id)),
+    findNote: atomic((tx, id: NoteId) => tx.store(NoteStore).findNote(id)),
     notes: atomic((tx, input: typeof notePageInputSchema.Type) => {
       const store = tx.store(NoteStore);
       const items = store.notes(input);

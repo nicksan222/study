@@ -340,6 +340,7 @@ test.server.stable(
     const context = new ServerContext(await location.open());
     const dbLayer = Layer.succeed(Database, { store: context });
     const services = Layer.mergeAll(
+      Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
       Learning.layer.pipe(
         Layer.provideMerge(Settings.layer),
         Layer.provideMerge(Materials.layer),

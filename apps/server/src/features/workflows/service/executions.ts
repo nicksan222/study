@@ -8,7 +8,7 @@ import type {
   executionsInputSchema
 } from '@study/contracts';
 import { agentProgressLimit } from '@study/contracts';
-import { atomic, databaseChanges, useStore, WorkflowControl } from '@study/server';
+import { atomic, databaseChanges, useStore, waitingFor, WorkflowControl } from '@study/server';
 import type { Cause } from 'effect';
 import { Effect, Queue, Stream } from 'effect';
 
@@ -19,7 +19,7 @@ import { ExecutionStore } from '#server/features/workflows/store/index';
 export function* makeWorkflows() {
   const changes = yield* databaseChanges;
 
-  const control = yield* WorkflowControl;
+  const waiting = yield* waitingFor({ control: WorkflowControl });
 
   const store = yield* useStore(ExecutionStore);
   const progressStore = yield* useStore(AgentProgressStore);
@@ -87,8 +87,13 @@ export function* makeWorkflows() {
     executions,
     subscribeExecutions: (input: typeof executionsInputSchema.Type) =>
       Effect.succeed(updates.pipe(Stream.mapEffect(() => executions(input)))),
-    cancelExecution: (input: typeof cancelExecutionInputSchema.Type) =>
-      control.cancel(input).pipe(Effect.andThen(store.execution(input.id)))
+    cancelExecution: waiting(
+      async ({ atomic, control }, input: typeof cancelExecutionInputSchema.Type) => {
+        await control.cancel(input);
+
+        return atomic((tx) => tx.store(ExecutionStore).execution(input.id));
+      }
+    )
   };
 }
 

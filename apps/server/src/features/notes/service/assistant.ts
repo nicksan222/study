@@ -9,12 +9,13 @@ import type {
   assistantMemorySchema,
   assistantToolIntentSchema,
   assistantToolResultSchema,
-  assistantNoteInputSchema
+  assistantNoteInputSchema,
+  assistantCompactionInputSchema
 } from '@study/contracts';
 import { NoteMode } from '@study/contracts';
-import { atomic, publicationTransaction, useStore } from '@study/server';
+import { atomic, publicationTransaction } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Effect, Option } from 'effect';
+import { Option } from 'effect';
 
 import {
   AssistantNoteStore,
@@ -37,31 +38,35 @@ import { assistantChatTitle, plainPreview } from './assistant-text.ts';
 /** A new chat is named in the app language until its first question names it. */
 const newChatTitle = (tx: Transaction) => assistantChatTitle(Settings.appLanguage(tx));
 
-export const makeAssistantNotes = Effect.gen(function* () {
-  const scopes = yield* useStore(AssistantScopeStore);
-  const compaction = yield* useStore(AssistantCompactionStore);
-  const assistantNote = atomic((tx, input: typeof assistantNoteInputSchema.Type = {}) => {
-    if (input.id !== undefined) {
-      if (tx.store(NoteModeStore).noteMode(input.id) !== NoteMode.Assistant)
-        throw new StudyError('invalid_input', 'Assistant chat required');
+/** The Assistant chat named by `input`, or the default one, created on first use. */
+export function assistantNoteInTransaction(
+  tx: Transaction,
+  input: typeof assistantNoteInputSchema.Type = {}
+) {
+  if (input.id !== undefined) {
+    if (tx.store(NoteModeStore).noteMode(input.id) !== NoteMode.Assistant)
+      throw new StudyError('invalid_input', 'Assistant chat required');
 
-      return tx.store(NoteStore).note(input.id);
-    }
+    return tx.store(NoteStore).note(input.id);
+  }
 
-    const existing = tx.store(AssistantNoteStore).findAssistantNote();
+  const existing = tx.store(AssistantNoteStore).findAssistantNote();
 
-    return Option.isSome(existing)
-      ? tx.store(NoteStore).note(existing.value)
-      : tx.store(NoteStore).createNote({
-          title: newChatTitle(tx),
-          titleSource: 'provisional',
-          mode: NoteMode.Assistant
-        });
-  });
+  return Option.isSome(existing)
+    ? tx.store(NoteStore).note(existing.value)
+    : tx.store(NoteStore).createNote({
+        title: newChatTitle(tx),
+        titleSource: 'provisional',
+        mode: NoteMode.Assistant
+      });
+}
 
+export function assistantNoteOperations() {
   return {
-    assistantNote,
-    noteAssistantScope: scopes.findAssistantScope,
+    assistantNote: atomic(assistantNoteInTransaction),
+    noteAssistantScope: atomic((tx, noteId: NoteId) =>
+      tx.store(AssistantScopeStore).findAssistantScope(noteId)
+    ),
     noteAssistant: atomic((tx, { noteId }: { noteId: NoteId }) => {
       if (tx.store(NoteModeStore).noteMode(noteId) !== NoteMode.Notebook)
         throw new StudyError('invalid_input', 'Notebook note required');
@@ -84,7 +89,9 @@ export const makeAssistantNotes = Effect.gen(function* () {
       publicationTransaction((tx) => tx.store(AssistantToolStore).intent(input)),
     completeAssistantTool: (input: typeof assistantToolResultSchema.Type) =>
       publicationTransaction((tx) => tx.store(AssistantToolStore).complete(input)),
-    assistantCompactionPlan: compaction.assistantCompaction,
+    assistantCompactionPlan: atomic((tx, input: typeof assistantCompactionInputSchema.Type) =>
+      tx.store(AssistantCompactionStore).assistantCompaction(input)
+    ),
     newAssistantNote: atomic((tx, input: typeof assistantChatStartSchema.Type) => {
       const prior = tx.store(AssistantChatStartStore).findAssistantChatStart(input);
 
@@ -136,4 +143,4 @@ export const makeAssistantNotes = Effect.gen(function* () {
       };
     })
   };
-});
+}

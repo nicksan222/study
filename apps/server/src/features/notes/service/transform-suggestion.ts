@@ -1,20 +1,12 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Coordinates saved note evidence and durable transformation field suggestions.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Captures suggestion requests and waits for their checkpointed results.                 │
- * │ - Rejects results when saved note evidence changes during generation.                    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Note services own evidence capture; the workflow engine owns durable execution.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Coordinates saved note evidence and durable transformation field suggestions. */
 
 import { StudyError } from '@study/contracts';
 import type { runSelectionContextSchema } from '@study/contracts';
-import type { transformSuggestionInputSchema } from '@study/contracts';
-import { WorkflowControl, triggeredExecutionId } from '@study/server';
+import type {
+  transformSuggestionInputSchema,
+  transformSuggestionRequestedSchema
+} from '@study/contracts';
+import { WorkflowControl, triggeredExecutionId, waitingFor } from '@study/server';
 import { Effect, Option } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
@@ -34,49 +26,61 @@ function evidence(context: typeof runSelectionContextSchema.Type) {
   );
 }
 
-/** Suggestions never rename a note or submit a Page transformation. */
-export const suggestTransformField = Effect.fnUntraced(function* (
-  input: typeof transformSuggestionInputSchema.Type
-) {
-  const notes = yield* Notes;
-  const capture = {
-    noteId: input.noteId,
-    additionalNoteIds: input.additionalNoteIds?.length ? input.additionalNoteIds : undefined,
-    instruction: '',
-    preferences: { language: input.language }
-  };
-  const event = yield* notes.requestTransformSuggestion(input);
-  const context = yield* notes.noteContext({ requestId: event.contextRequestId });
-  const execution = WorkflowEngine.WorkflowEngine.use((engine) =>
-    engine.execute(transformSuggestionWorkflow, {
-      executionId: triggeredExecutionId(event, {
-        subscription: 'transform-suggestion',
-        workflowVersion: transformSuggestionWorkflow.version
-      }),
-      payload: { event }
-    })
-  ).pipe(
-    Effect.mapError(
-      (error) =>
-        new StudyError(error.kind, error.message, {
-          retryAfterMs: error.retryAfterMs ?? undefined
+/** Runs the suggestion workflow on the native engine, or through application workflow control. */
+const suggestionWorkflow = Effect.map(
+  Effect.all([
+    Effect.serviceOption(WorkflowEngine.WorkflowEngine),
+    Effect.serviceOption(WorkflowControl)
+  ]),
+  ([engine, control]) => ({
+    execute: (event: typeof transformSuggestionRequestedSchema.Type) => {
+      const execution = WorkflowEngine.WorkflowEngine.use((engine) =>
+        engine.execute(transformSuggestionWorkflow, {
+          executionId: triggeredExecutionId(event, {
+            subscription: 'transform-suggestion',
+            workflowVersion: transformSuggestionWorkflow.version
+          }),
+          payload: { event }
         })
-    )
+      ).pipe(
+        Effect.mapError(
+          (error) =>
+            new StudyError(error.kind, error.message, {
+              retryAfterMs: error.retryAfterMs ?? undefined
+            })
+        )
+      );
+
+      return Option.isSome(engine)
+        ? execution.pipe(Effect.provideService(WorkflowEngine.WorkflowEngine, engine.value))
+        : Option.isSome(control) && control.value.run
+          ? control.value.run(execution)
+          : Effect.fail(new StudyError('unsupported', 'Workflow execution is unavailable'));
+    }
+  })
+);
+
+/** Suggestions never rename a note or submit a Page transformation. */
+export const suggestTransformField = (input: typeof transformSuggestionInputSchema.Type) =>
+  Effect.flatMap(waitingFor({ notes: Notes, workflow: suggestionWorkflow }), (waiting) =>
+    waiting(async ({ notes, workflow }) => {
+      const capture = {
+        noteId: input.noteId,
+        additionalNoteIds: input.additionalNoteIds?.length ? input.additionalNoteIds : undefined,
+        instruction: '',
+        preferences: { language: input.language }
+      };
+      const event = await notes.requestTransformSuggestion(input);
+      const context = await notes.noteContext({ requestId: event.contextRequestId });
+      const result = await workflow.execute(event);
+      const current = await notes.captureNoteContext({
+        ...capture,
+        intentKey: crypto.randomUUID()
+      });
+
+      if (evidence(context) !== evidence(current))
+        throw new StudyError('invalid_input', 'Suggestion context changed');
+
+      return result;
+    })()
   );
-  const engine = yield* Effect.serviceOption(WorkflowEngine.WorkflowEngine);
-  const control = yield* Effect.serviceOption(WorkflowControl);
-  const result = yield* Option.isSome(engine)
-    ? execution.pipe(Effect.provideService(WorkflowEngine.WorkflowEngine, engine.value))
-    : Option.isSome(control) && control.value.run
-      ? control.value.run(execution)
-      : Effect.fail(new StudyError('unsupported', 'Workflow execution is unavailable'));
-  const current = yield* notes.captureNoteContext({
-    ...capture,
-    intentKey: crypto.randomUUID()
-  });
-
-  if (evidence(context) !== evidence(current))
-    return yield* Effect.fail(new StudyError('invalid_input', 'Suggestion context changed'));
-
-  return result;
-});

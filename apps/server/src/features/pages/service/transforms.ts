@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates captured transform requests and coordinates exact authored publication.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates captured transform requests and coordinates exact authored publication.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy coordinates public services and private stores within caller-owned        │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates captured transform requests and coordinates exact authored publication. */
 
 import { StudyError } from '@study/contracts';
 import type { exactInputSchema } from '@study/contracts';
@@ -27,6 +16,14 @@ import {
 import { PageTransformsStore } from '#server/features/pages/store/transforms';
 
 type Context = typeof pageTransformContextSchema.Type;
+
+/** Whether a generation event no longer owns its request: cancelled, superseded or published. */
+export function transformInactive(
+  request: Pick<typeof t.transformSnapshotSchema.Type, 'cancelled' | 'eventId' | 'resultVersionId'>,
+  eventId: string
+) {
+  return request.cancelled || request.eventId !== eventId || request.resultVersionId !== null;
+}
 
 export function requestTransform(
   tx: Transaction,

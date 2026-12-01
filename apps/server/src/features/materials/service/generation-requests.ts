@@ -8,7 +8,8 @@ import type {
   materialGenerationHistoryReferencesSchema,
   materialGenerationPublicationSchema
 } from '@study/contracts';
-import { atomic, publicationTransaction, transaction } from '@study/server';
+import { atomic, publicationTransaction } from '@study/server';
+import type { Waiting } from '@study/server';
 import { Effect } from 'effect';
 
 import {
@@ -19,9 +20,17 @@ import { materialIntegrity } from '#server/features/materials/store/transactions
 import { Workflows } from '#server/features/workflows/index';
 
 import { assertContentInputs } from './content-inputs.ts';
-import { assertGenerationActive, emitGenerationPublication } from './generation.ts';
+import {
+  assertGenerationActive,
+  emitGenerationPublication,
+  emitGenerationRequested
+} from './generation.ts';
 
-export function materialGenerationOperations() {
+export const generationDependencies = {
+  workflows: Effect.succeed({ cancelCorrelatedExecutions: Workflows.cancelCorrelatedExecutions })
+};
+
+export function materialGenerationOperations(waiting: Waiting<typeof generationDependencies>) {
   return {
     materialGenerationHistory: atomic(
       (
@@ -80,16 +89,16 @@ export function materialGenerationOperations() {
         return { ...request, cancelled };
       }
     ),
-    cancelMaterialGeneration: Effect.fnUntraced(function* (value: { requestId: string }) {
-      const request = yield* transaction((tx) =>
-        tx.store(MaterialGenerationStore).cancelGeneration(value)
-      );
+    cancelMaterialGeneration: waiting(
+      async ({ workflows, atomic }, value: { requestId: string }) => {
+        const request = atomic((tx) => tx.store(MaterialGenerationStore).cancelGeneration(value));
 
-      if (request.resultVersionId === null)
-        yield* Workflows.cancelCorrelatedExecutions(request.id, 'material-generation/v1');
+        if (request.resultVersionId === null)
+          await workflows.cancelCorrelatedExecutions(request.id, 'material-generation/v1');
 
-      return request;
-    }),
+        return request;
+      }
+    ),
     publishMaterialGeneration: (value: typeof materialGenerationPublicationSchema.Type) =>
       publicationTransaction((tx) => {
         const request = tx
@@ -124,13 +133,8 @@ export function materialGenerationOperations() {
       }
 
       if (created)
-        tx.emit({
-          type: 'MaterialGenerationRequested',
+        emitGenerationRequested(tx, {
           eventId: value.retryId,
-          causationId: null,
-          correlationId: request.id,
-          inputVersion: 1,
-          depth: 0,
           requestId: request.id,
           projectId: request.projectId,
           kind: request.kind
@@ -171,13 +175,8 @@ export function materialGenerationOperations() {
 
         const result = tx.store(MaterialGenerationStore).request({ requestId, request: value });
 
-        tx.emit({
-          type: 'MaterialGenerationRequested',
+        emitGenerationRequested(tx, {
           eventId: requestId,
-          causationId: null,
-          correlationId: requestId,
-          inputVersion: 1,
-          depth: 0,
           requestId,
           projectId: result.projectId,
           kind: result.kind
@@ -206,13 +205,8 @@ export function materialGenerationOperations() {
                 .prepareRetry({ requestId: value.requestId, retryId: value.generationEventId });
 
         if (prepared.created)
-          tx.emit({
-            type: 'MaterialGenerationRequested',
+          emitGenerationRequested(tx, {
             eventId: value.generationEventId,
-            causationId: null,
-            correlationId: value.requestId,
-            inputVersion: 1,
-            depth: 0,
             requestId: value.requestId,
             projectId: prepared.request.projectId,
             kind: prepared.request.kind
@@ -227,13 +221,8 @@ export function materialGenerationOperations() {
         const { request, created } = tx.store(MaterialGenerationStore).requestOnce(value);
 
         if (created)
-          tx.emit({
-            type: 'MaterialGenerationRequested',
+          emitGenerationRequested(tx, {
             eventId: request.id,
-            causationId: null,
-            correlationId: request.id,
-            inputVersion: 1,
-            depth: 0,
             requestId: request.id,
             projectId: request.projectId,
             kind: request.kind

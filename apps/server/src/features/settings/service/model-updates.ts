@@ -2,7 +2,7 @@
 import { modelTiers, StudyError } from '@study/contracts';
 import type { LlmSettings, ModelSuggestions, ModelUpdate } from '@study/contracts';
 import type { CatalogIdentities } from '@study/server';
-import { atomic, ModelUpdateNotices } from '@study/server';
+import { atomic } from '@study/server';
 
 import { SettingsStore } from '#server/features/settings/store/index';
 import { accountCatalog, ModelUpdatesStore } from '#server/features/settings/store/model-updates';
@@ -62,9 +62,10 @@ function retainSelectedIdentities(
   return merged;
 }
 
-export function* modelUpdateOperations(account: () => string | null | undefined) {
-  const showNotices = yield* ModelUpdateNotices;
-
+export function modelUpdateOperations(
+  account: () => string | null | undefined,
+  showNotices: boolean
+) {
   return {
     catalogIdentities: atomic(
       (tx) => tx.store(ModelUpdatesStore).snapshot(undefined).identities ?? {}

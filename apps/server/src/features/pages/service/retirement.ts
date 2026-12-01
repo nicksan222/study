@@ -3,8 +3,8 @@
 import type * as r from '@study/contracts';
 import type { PageVersionId } from '@study/contracts';
 import { StudyError, executionIdSchema } from '@study/contracts';
-import { transaction, WorkflowControl } from '@study/server';
-import type { Transaction } from '@study/server';
+import { WorkflowControl } from '@study/server';
+import type { Promisified, Transaction, Waiting } from '@study/server';
 import { Effect, Option, Schema } from 'effect';
 
 import { PageBodyRetirementStore } from '#server/features/pages/store/body-retirement';
@@ -14,6 +14,12 @@ import {
   PagesStore
 } from '#server/features/pages/store/index';
 import { Workflows } from '#server/features/workflows/index';
+
+/** Native workflow control when the runtime provides one. */
+export const retirementControl = Effect.map(
+  Effect.serviceOption(WorkflowControl),
+  Option.getOrUndefined
+);
 
 /** Canonical retirement and private native retirement share one rollback boundary. */
 function retireBodyWorkflows(tx: Transaction, ids: readonly PageVersionId[]) {
@@ -30,51 +36,49 @@ function retireBodyWorkflows(tx: Transaction, ids: readonly PageVersionId[]) {
 }
 
 /** Await private execution cleanup after the retirement transaction has committed. */
-function afterBodyRetirement<A, E, R>(
-  effect: Effect.Effect<{ readonly executions: readonly string[]; readonly result: A }, E, R>
+async function finishBodyRetirement(
+  control: Promisified<WorkflowControl['Service']> | undefined,
+  ids: readonly string[]
 ) {
-  return effect.pipe(
-    Effect.tap(({ executions }) => finishBodyRetirement(executions)),
-    Effect.map(({ result }) => result)
-  );
+  if (!ids.length) return;
+
+  if (!control) throw new StudyError('unsupported', 'Native retirement control is unavailable');
+
+  for (const id of ids)
+    await control.cancel({ id: Schema.decodeUnknownSync(executionIdSchema)(id), mode: 'unsafe' });
 }
 
-function finishBodyRetirement(ids: readonly string[]) {
-  return Effect.gen(function* () {
-    if (!ids.length) return;
-
-    const control = yield* Effect.serviceOption(WorkflowControl);
-
-    if (Option.isNone(control))
-      return yield* Effect.fail(
-        new StudyError('unsupported', 'Native retirement control is unavailable')
-      );
-
-    for (const id of ids)
-      yield* control.value.cancel({
-        id: Schema.decodeUnknownSync(executionIdSchema)(id),
-        mode: 'unsafe'
-      });
-  });
-}
-
-export function pageRetirementOperations() {
+export function pageRetirementOperations(
+  waiting: Waiting<{ control: typeof retirementControl }>
+) {
   return {
-    retireHistory: (v: typeof r.retireSchema.Type) =>
-      transaction((tx) => {
+    retireHistory: waiting(async ({ atomic, control }, v: typeof r.retireSchema.Type) => {
+      const { executions, result } = atomic((tx) => {
         const preview = tx.store(PageHistoryStore).previewHistory(v);
 
-        const executions = retireBodyWorkflows(tx, preview.versionIds);
+        return {
+          executions: retireBodyWorkflows(tx, preview.versionIds),
+          result: tx.store(PagesStore).retireHistory(v)
+        };
+      });
 
-        return { executions, result: tx.store(PagesStore).retireHistory(v) };
-      }).pipe(afterBodyRetirement),
-    delete: (v: typeof r.deleteSchema.Type) =>
-      transaction((tx) => {
+      await finishBodyRetirement(control, executions);
+
+      return result;
+    }),
+    delete: waiting(async ({ atomic, control }, v: typeof r.deleteSchema.Type) => {
+      const { executions, result } = atomic((tx) => {
         const preview = tx.store(PageDeletionStore).previewDeletion({ id: v.pageId });
 
-        const executions = retireBodyWorkflows(tx, preview.versionIds);
+        return {
+          executions: retireBodyWorkflows(tx, preview.versionIds),
+          result: tx.store(PagesStore).delete(v)
+        };
+      });
 
-        return { executions, result: tx.store(PagesStore).delete(v) };
-      }).pipe(afterBodyRetirement)
+      await finishBodyRetirement(control, executions);
+
+      return result;
+    })
   };
 }

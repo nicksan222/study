@@ -6,15 +6,8 @@ import {
   quizAnswerSubmittedSchema,
   quizAttemptSchema
 } from '@study/contracts';
-import {
-  generateAgent,
-  Database,
-  publicationActivity,
-  resumableActivity,
-  defineWorkflow,
-  defineWorkflowHandler
-} from '@study/server';
-import { Effect, Schema } from 'effect';
+import { agentGeneration, defineWorkflow, defineWorkflowHandler } from '@study/server';
+import { Schema } from 'effect';
 
 import { learningGradeAgent } from '#server/features/learning/agents/learning-grade';
 import { Learning } from '#server/features/learning/service/index';
@@ -28,48 +21,37 @@ export const quizGradingWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
-export const quizGradingHandler = Effect.fnUntraced(function* ({
-  event
-}: typeof quizGradingWorkflow.payloadSchema.Type) {
-  const learning = yield* Learning;
-  const { store } = yield* Database;
-  const grade = yield* resumableActivity({
-    name: 'grade-answer',
-    success: gradeOutputSchema,
-
-    execute: function* () {
-      const snapshot = yield* learning.gradingSnapshot(event);
-
-      return yield* generateAgent(
-        learningGradeAgent,
-        {
-          prompt: JSON.stringify({
-            question: snapshot.prompt,
-            reference: snapshot.referenceAnswer,
-            answer: snapshot.learnerAnswer
-          })
-        },
-        { maxRetries: 0, preflight: learning.gradingSnapshot(event).pipe(Effect.asVoid) }
-      );
-    }
-  });
-
-  return yield* publicationActivity(store, {
-    name: 'publish-grade',
-    success: quizAttemptSchema,
-
-    execute: learning.publishGrade({
-      attemptId: event.attemptId,
-      questionId: event.questionId,
-      expectedAnswerHash: event.answerHash,
-      score: grade.verdict === 'correct' ? 1 : grade.verdict === 'partly' ? 0.5 : 0,
-      feedback: grade.feedback
-    })
-  });
-});
-
 export const quizGradingRegistration = defineWorkflowHandler(quizGradingWorkflow, {
-  execute: quizGradingHandler,
+  uses: { learning: Learning, gradeAgent: agentGeneration(learningGradeAgent) },
+  execute: async ({ step, publish }, { event }) => {
+    const grade = await step(
+      { name: 'grade-answer', success: gradeOutputSchema, retry: 'resumable' },
+      async ({ learning, gradeAgent }) => {
+        const snapshot = await learning.gradingSnapshot(event);
+
+        return gradeAgent.generate(
+          {
+            prompt: JSON.stringify({
+              question: snapshot.prompt,
+              reference: snapshot.referenceAnswer,
+              answer: snapshot.learnerAnswer
+            })
+          },
+          { maxRetries: 0, preflight: () => learning.gradingSnapshot(event) }
+        );
+      }
+    );
+
+    return publish({ name: 'publish-grade', success: quizAttemptSchema }, ({ learning }) =>
+      learning.publishGrade({
+        attemptId: event.attemptId,
+        questionId: event.questionId,
+        expectedAnswerHash: event.answerHash,
+        score: grade.verdict === 'correct' ? 1 : grade.verdict === 'partly' ? 0.5 : 0,
+        feedback: grade.feedback
+      })
+    );
+  },
   triggers: [
     {
       subscription: 'quiz-grading',
@@ -78,3 +60,5 @@ export const quizGradingRegistration = defineWorkflowHandler(quizGradingWorkflow
     }
   ]
 });
+
+export const { handler: quizGradingHandler } = quizGradingRegistration;

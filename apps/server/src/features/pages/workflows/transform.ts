@@ -23,6 +23,7 @@ import { validatePageTransform } from '#server/features/pages/decoders/page-tran
 import { canonicalPageTransformOutput } from '#server/features/pages/decoders/page-transform-output';
 import { pageTransformPrompt } from '#server/features/pages/decoders/page-transform-prompt';
 import { Pages } from '#server/features/pages/index';
+import { transformInactive } from '#server/features/pages/service/transforms';
 
 export const pageTransformWorkflow = defineWorkflow({
   name: 'document-transform',
@@ -108,7 +109,7 @@ async function generateTransform(
   const preflight = async () => {
     const current = await pages.transform({ requestId });
 
-    if (current.cancelled || current.eventId !== eventId || current.resultVersionId !== null)
+    if (transformInactive(current, eventId))
       throw new StudyError('cancelled', 'Page generation is no longer active');
 
     if (request.studyNotes) return notes.studyNotesContext({ requestId: request.id });

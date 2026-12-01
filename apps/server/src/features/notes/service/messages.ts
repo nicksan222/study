@@ -13,20 +13,19 @@ import type {
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { mentionLabel } from '@study/localization';
-import { atomic, publicationTransaction, transaction } from '@study/server';
+import { atomic, publicationTransaction } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Effect } from 'effect';
 
 import { MessageStore } from '#server/features/notes/store/message';
 import { RecordingPostStore } from '#server/features/notes/store/recording';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
+import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 
 import { requireAvailableNote } from './availability.ts';
 import { resolveMessageCitations } from './citations.ts';
 import { captureContext } from './context.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 import { retainExplicitQuestionAnswer, scheduleQuestion } from './questions.ts';
 import { scheduleAutomaticConversion } from './request-targets.ts';
 import { scheduleSectionTitle } from './section-titles.ts';
@@ -102,61 +101,59 @@ export function noteMessageOperations() {
 
         return recording.finishRecordingPost({ ...input, messageId: message.id });
       }),
-    postMessage: Effect.fnUntraced(function* (input: typeof postMessageInputSchema.Type) {
-      const preferences = yield* readWorkspacePreferences();
+    postMessage: atomic((tx, input: typeof postMessageInputSchema.Type) => {
+      const preferences = Settings.workspacePreferencesInTransaction(tx);
 
-      return yield* transaction((tx) => {
-        const message = postMessage(tx, input);
+      const message = postMessage(tx, input);
 
-        const mentioned = mentionsAssistant(input.text);
+      const mentioned = mentionsAssistant(input.text);
 
-        if (input.requestReply ?? mentioned) {
-          const requestId = crypto.randomUUID();
+      if (input.requestReply ?? mentioned) {
+        const requestId = crypto.randomUUID();
 
-          tx.store(ReplyStore).prepareReply({
-            noteId: input.noteId,
-            threadRoot: input.threadRoot
-          });
+        tx.store(ReplyStore).prepareReply({
+          noteId: input.noteId,
+          threadRoot: input.threadRoot
+        });
 
-          const context = captureContext(
-            tx,
-            {
-              noteId: input.noteId,
-              threadRoot: input.threadRoot,
-              intentKey: requestId,
-              instruction: '',
-              preferences: {}
-            },
-            requestId
-          );
-
-          const result = tx.store(ReplyStore).requestReply({
+        const context = captureContext(
+          tx,
+          {
             noteId: input.noteId,
             threadRoot: input.threadRoot,
-            requestId,
-            context
-          });
+            intentKey: requestId,
+            instruction: '',
+            preferences: {}
+          },
+          requestId
+        );
 
-          retainExplicitQuestionAnswer(tx, message, result);
-          tx.emit({
-            type: 'NoteGenerationRequested',
-            eventId: crypto.randomUUID(),
-            causationId: null,
-            correlationId: requestId,
-            inputVersion: 1,
-            depth: 0,
-            ...result,
-            operation: 'reply'
-          });
-        }
+        const result = tx.store(ReplyStore).requestReply({
+          noteId: input.noteId,
+          threadRoot: input.threadRoot,
+          requestId,
+          context
+        });
 
-        if (preferences.textConversionMode === 'automatic')
-          scheduleAutomaticConversion(tx, message, preferences.textConversionStrategy);
+        retainExplicitQuestionAnswer(tx, message, result);
+        tx.emit({
+          type: 'NoteGenerationRequested',
+          eventId: crypto.randomUUID(),
+          causationId: null,
+          correlationId: requestId,
+          inputVersion: 1,
+          depth: 0,
+          ...result,
+          operation: 'reply'
+        });
+      }
 
-        if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, input.noteId);
+      if (preferences.textConversionMode === 'automatic')
+        scheduleAutomaticConversion(tx, message, preferences.textConversionStrategy);
 
-        return tx.store(MessageStore).message(message.id);
-      });
+      if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, input.noteId);
+
+      return tx.store(MessageStore).message(message.id);
     }),
     updateMessageDescription: atomic((tx, input: typeof updateMessageDescriptionInputSchema.Type) =>
       resolveMessageCitations(tx, tx.store(MessageStore).updateMessageDescription(input))

@@ -7,17 +7,12 @@ import type {
   reviewHistoryInputSchema,
   studySummaryInputSchema
 } from '@study/contracts';
-import { atomic, useStore } from '@study/server';
-import { Effect } from 'effect';
+import { atomic } from '@study/server';
 
 import { CardStore, ReviewStore } from '#server/features/learning/store/index';
 import { Settings } from '#server/features/settings/index';
 
-export function* learningReviewOperations() {
-  const settings = yield* Settings;
-
-  const cards = yield* useStore(CardStore);
-
+export function learningReviewOperations() {
   return {
     card: atomic((tx, input: typeof cardInputSchema.Type) => tx.store(CardStore).card(input)),
     findCard: atomic((tx, input: typeof cardInputSchema.Type) =>
@@ -26,10 +21,10 @@ export function* learningReviewOperations() {
     reviewCard: atomic((tx, input: typeof reviewCardInputSchema.Type) =>
       tx.store(CardStore).reviewCard(input)
     ),
-    dueCards: Effect.fnUntraced(function* (input: typeof dueCardsInputSchema.Type) {
-      const policy = yield* settings.reviewSettings();
+    dueCards: atomic((tx, input: typeof dueCardsInputSchema.Type) => {
+      const policy = Settings.reviewSettingsInTransaction(tx);
 
-      const items = yield* cards.cards({ ...input, ...policy });
+      const items = tx.store(CardStore).cards({ ...input, ...policy });
 
       const last = items.at(-1);
 
@@ -37,16 +32,14 @@ export function* learningReviewOperations() {
 
       const more =
         cursor && items.length === input.limit
-          ? yield* cards.cards({ ...input, ...policy, cursor, limit: 1 })
+          ? tx.store(CardStore).cards({ ...input, ...policy, cursor, limit: 1 })
           : [];
 
       return { items, nextCursor: more.length && cursor ? cursor : null };
     }),
-    studySummary: Effect.fnUntraced(function* (input: typeof studySummaryInputSchema.Type) {
-      const policy = yield* settings.reviewSettings();
-
-      return yield* cards.studySummary({ ...input, ...policy });
-    }),
+    studySummary: atomic((tx, input: typeof studySummaryInputSchema.Type) =>
+      tx.store(CardStore).studySummary({ ...input, ...Settings.reviewSettingsInTransaction(tx) })
+    ),
     reviewHistory: atomic((tx, input: typeof reviewHistoryInputSchema.Type) => {
       const items = tx.store(ReviewStore).reviews(input);
 

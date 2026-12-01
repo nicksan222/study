@@ -22,6 +22,8 @@ import { noteExcerpt } from './excerpt.ts';
 
 const excerptSourceLength = 2000;
 
+export const noteSummaryInputSchema = Schema.Struct({});
+
 /** Aggregate the canonical memberships and workflow receipts in a single database read. */
 export const NoteSummaryStore = defineStore({
   name: 'study/NoteSummaryStore',
@@ -30,7 +32,7 @@ export const NoteSummaryStore = defineStore({
     queries: {
       noteSummary: storeQuery({
         role: 'required',
-        input: Schema.Struct({}),
+        input: noteSummaryInputSchema,
         output: noteSummariesSchema,
         run: () => ({
           items: db.orm

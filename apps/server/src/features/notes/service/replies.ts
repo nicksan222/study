@@ -2,13 +2,14 @@
 
 import type {
   noteGenerationPageInputSchema,
+  replySnapshotInputSchema,
   publishReplyInputSchema,
   replyRequestSchema,
   replyVersionInputSchema
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { publicationTransaction, atomic, useStore } from '@study/server';
-import { Effect, Option } from 'effect';
+import { publicationTransaction, atomic } from '@study/server';
+import { Option } from 'effect';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
 import { NoteDeletionStore } from '#server/features/notes/store/deletion';
@@ -16,6 +17,7 @@ import { MessageVersionCitationsStore } from '#server/features/notes/store/messa
 import { QuestionStore } from '#server/features/notes/store/questions';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
 import { ReplyReadinessStore, ReplyWakeStore } from '#server/features/notes/store/reply-readiness';
+import type { replyWakesInputSchema } from '#server/features/notes/store/reply-readiness';
 import { ReplyRequestStore } from '#server/features/notes/store/reply-requests';
 import { RetainedReplySnapshotStore } from '#server/features/notes/store/reply-retention';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
@@ -26,13 +28,8 @@ import { requireAvailableNote } from './availability.ts';
 import { resolveVersionCitations } from './citations.ts';
 import { assertCapturedTarget, readCapturedContext } from './context.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 
-export function* noteReplyOperations() {
-  const readReplyReadinessStore = yield* useStore(ReplyReadinessStore);
-
-  const readReplyWakeStore = yield* useStore(ReplyWakeStore);
-
+export function noteReplyOperations() {
   return {
     replySnapshot: atomic((tx, input: { requestId: string }) => {
       tx.store(QuestionStore).assertQuestionAnswer(input);
@@ -49,8 +46,12 @@ export function* noteReplyOperations() {
     inspectReplySnapshot: atomic((tx, input: { requestId: string }) =>
       tx.store(RetainedReplySnapshotStore).retainedReplySnapshot(input)
     ),
-    replyReadiness: readReplyReadinessStore.replyReadiness,
-    replyWakes: readReplyWakeStore.replyWakes,
+    replyReadiness: atomic((tx, input: typeof replySnapshotInputSchema.Type) =>
+      tx.store(ReplyReadinessStore).replyReadiness(input)
+    ),
+    replyWakes: atomic((tx, input: typeof replyWakesInputSchema.Type) =>
+      tx.store(ReplyWakeStore).replyWakes(input)
+    ),
     sealReplyAttachments: (input: { requestId: string }) =>
       publicationTransaction((tx) => {
         return tx.store(ReplyStore).sealReplyAttachments(input);
@@ -61,13 +62,11 @@ export function* noteReplyOperations() {
       publicationTransaction((tx) => {
         return tx.store(ReplyStore).abandonReply(input);
       }),
-    publishReply: Effect.fnUntraced(function* (input: typeof publishReplyInputSchema.Type) {
-      const preferences = yield* readWorkspacePreferences();
-      const language = yield* Settings.use((settings) => settings.language()).pipe(
-        Effect.provide(Settings.layer)
-      );
+    publishReply: (input: typeof publishReplyInputSchema.Type) =>
+      publicationTransaction((tx) => {
+        const preferences = Settings.workspacePreferencesInTransaction(tx);
+        const language = Settings.appLanguage(tx);
 
-      return yield* publicationTransaction((tx) => {
         const context = tx.store(NoteContextStore).findNoteContext({ requestId: input.requestId });
 
         if (Option.isSome(context))
@@ -85,8 +84,7 @@ export function* noteReplyOperations() {
         }
 
         return versionId;
-      });
-    }),
+      }),
     messageVersionCitations: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
       if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
         throw new StudyError('not_found', 'Note is unavailable');

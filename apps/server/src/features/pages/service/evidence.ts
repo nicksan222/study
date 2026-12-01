@@ -1,7 +1,7 @@
 /** @file Owns evidence within this feature. */
 
 import type * as evidence from '@study/contracts';
-import { atomic, useStore } from '@study/server';
+import { atomic } from '@study/server';
 
 import {
   PageAnnotationHistoryStore,
@@ -11,11 +11,7 @@ import {
 import { assessCitation, citationAssessments } from './assessments.ts';
 import { annotationChanged } from './publication.ts';
 
-export function* pageEvidenceOperations() {
-  const annotations = yield* useStore(PageAnnotationsStore);
-
-  const annotationHistory = yield* useStore(PageAnnotationHistoryStore);
-
+export function pageEvidenceOperations() {
   return {
     assessCitation: atomic((tx, v: typeof evidence.assessCitationSchema.Type) =>
       assessCitation(tx, v)
@@ -23,8 +19,15 @@ export function* pageEvidenceOperations() {
     assessments: atomic((tx, v: typeof evidence.assessmentsInputSchema.Type) =>
       citationAssessments(tx, v)
     ),
-    ...annotations,
-    ...annotationHistory,
+    annotations: atomic((tx, v: typeof evidence.annotationsSchema.Type) =>
+      tx.store(PageAnnotationsStore).annotations(v)
+    ),
+    annotation: atomic((tx, v: typeof evidence.annotationKeySchema.Type) =>
+      tx.store(PageAnnotationsStore).annotation(v)
+    ),
+    annotationHistory: atomic((tx, v: typeof evidence.annotationHistorySchema.Type) =>
+      tx.store(PageAnnotationHistoryStore).annotationHistory(v)
+    ),
     createAnnotation: atomic((tx, v: typeof evidence.createAnnotationSchema.Type) =>
       annotationChanged(tx, tx.store(PageAnnotationsStore).createAnnotation(v))
     ),

@@ -239,7 +239,7 @@ const materialCandidateProcedure = defineProcedure({
 });
 
 /** Compose reusable stages while each child owns its durable retries. */
-export const materialGenerationProcedure = defineProcedure({
+const materialGenerationProcedure = defineProcedure({
   id: 'material-generation-v1',
   purpose: 'material',
   input: materialGenerationProcedureInputSchema,
@@ -311,6 +311,17 @@ export const materialGenerationProcedure = defineProcedure({
     );
   })
 });
+
+/** Run the composed generation once, revalidating the captured request before each stage. */
+export function runMaterialGeneration(input: typeof materialGenerationProcedureInputSchema.Type) {
+  return Effect.flatMap(generationPreflight(input), (preflight) =>
+    runProcedure(materialGenerationProcedure, input, {
+      key: 'generate-material-1',
+      preflight,
+      retry: false
+    })
+  );
+}
 
 /** Constrain generation to the saved count, question kind and difficulty. */
 function quizRequirements(config: typeof quizGenerationConfigSchema.Type | undefined) {

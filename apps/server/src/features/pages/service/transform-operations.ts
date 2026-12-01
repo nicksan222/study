@@ -3,7 +3,8 @@
 import type * as t from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { atomic, publicationTransaction, transaction, useStore } from '@study/server';
+import { atomic, publicationTransaction } from '@study/server';
+import type { Waiting } from '@study/server';
 import { Effect } from 'effect';
 
 import { PageMergesStore } from '#server/features/pages/store/merges';
@@ -11,11 +12,16 @@ import { PageTransformsStore } from '#server/features/pages/store/transforms';
 import { Workflows } from '#server/features/workflows/index';
 
 import { mergeContext, requestMerge } from './merge.ts';
-import { publishTransform, retryTransform } from './transforms.ts';
+import { publishTransform, retryTransform, transformInactive } from './transforms.ts';
 
-export function* pageTransformOperations() {
-  const transforms = yield* useStore(PageTransformsStore);
+/** Correlated workflow cancellation, run with the cancelling operation's context. */
+export const workflowCancellation = Effect.succeed({
+  cancelCorrelatedExecutions: Workflows.cancelCorrelatedExecutions
+});
 
+export function pageTransformOperations(
+  waiting: Waiting<{ workflows: typeof workflowCancellation }>
+) {
   return {
     merges: atomic((tx, v: { projectId?: ProjectId; studyNotes?: boolean }) => {
       const merges = tx.store(PageMergesStore);
@@ -53,14 +59,16 @@ export function* pageTransformOperations() {
 
       return retryTransform(tx, v);
     }),
-    transform: transforms.transform,
-    cancelTransform: Effect.fnUntraced(function* (v: typeof t.transformKeySchema.Type) {
-      const request = yield* transaction((tx) =>
+    transform: atomic((tx, v: typeof t.transformKeySchema.Type) =>
+      tx.store(PageTransformsStore).transform(v)
+    ),
+    cancelTransform: waiting(async ({ atomic, workflows }, v: typeof t.transformKeySchema.Type) => {
+      const request = atomic((tx) =>
         tx.store(PageTransformsStore).changeTransform({ ...v, cancel: true, errorKind: null })
       );
 
       if (request.resultVersionId === null)
-        yield* Workflows.cancelCorrelatedExecutions(request.id, 'document-transform/v1');
+        await workflows.cancelCorrelatedExecutions(request.id, 'document-transform/v1');
 
       return request;
     }),
@@ -72,7 +80,7 @@ export function* pageTransformOperations() {
       publicationTransaction((tx) => {
         const old = tx.store(PageTransformsStore).transform(v);
 
-        if (old.eventId !== v.eventId || old.cancelled || old.resultVersionId !== null) return;
+        if (transformInactive(old, v.eventId)) return;
 
         tx.store(PageTransformsStore).changeTransform({ ...v, cancel: false });
         tx.emit({

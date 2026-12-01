@@ -2,7 +2,7 @@
 import { BunFileSystem } from '@effect/platform-bun';
 import { StudyError, dictationInputSchema, voiceInstallationIdSchema } from '@study/contracts';
 import type { VoiceInstallationId } from '@study/contracts';
-import { VoiceModels, VoiceRuntime, defineService, normalizeError } from '@study/server';
+import { VoiceModels, VoiceRuntime, defineService, normalizeError, waitingFor } from '@study/server';
 import { Effect, FileSystem, Schema } from 'effect';
 
 import { Settings } from '#server/features/settings/index';
@@ -40,31 +40,37 @@ export const Voice = defineService('study/Voice', function* () {
     | undefined;
   let inference: Promise<{ text: string }> | undefined;
   let removal: Promise<void> | undefined;
-  const available = !runtime.directory
-    ? Effect.fail(
-        new StudyError('unsupported', 'Local dictation needs a persistent application directory')
-      )
-    : Effect.void;
-  const cancelInstall = (installationId?: VoiceInstallationId) =>
-    Effect.suspend(() => {
-      const current = installation;
+  const unavailable = runtime.directory
+    ? undefined
+    : new StudyError('unsupported', 'Local dictation needs a persistent application directory');
+  const available = unavailable ? Effect.fail(unavailable) : Effect.void;
 
-      if (!current || (installationId !== undefined && current.id !== installationId))
-        return Effect.void;
+  async function stopInstallation(installationId?: VoiceInstallationId) {
+    const current = installation;
 
-      current.controller.abort();
+    if (!current || (installationId !== undefined && current.id !== installationId)) return;
 
-      return Effect.tryPromise({ try: () => current.finished, catch: normalizeError }).pipe(
-        Effect.andThen(
-          Effect.fail(new StudyError('invalid_input', 'Speech model is already installed'))
-        ),
-        Effect.catchIf(
-          (error) => error.kind === 'cancelled',
-          () => Effect.void
-        )
-      );
-    });
-  const settleInstall = cancelInstall().pipe(Effect.exit, Effect.asVoid);
+    current.controller.abort();
+
+    try {
+      await current.finished;
+    } catch (error) {
+      const failure = normalizeError(error);
+
+      if (failure.kind === 'cancelled') return;
+
+      throw failure;
+    }
+
+    throw new StudyError('invalid_input', 'Speech model is already installed');
+  }
+
+  const settleInstall = Effect.promise(() =>
+    stopInstallation().then(
+      () => undefined,
+      () => undefined
+    )
+  );
 
   const awaitInference = Effect.suspend(() =>
     inference
@@ -133,32 +139,31 @@ export const Voice = defineService('study/Voice', function* () {
     Effect.as({})
   );
 
-  const status = Effect.gen(function* () {
-    const current = installation;
-    const snapshot = yield* Effect.tryPromise({
-      try: () => models.status(),
-      catch: normalizeError
-    });
-
-    if (snapshot.state === 'downloading' && current && installation === current)
-      return { ...snapshot, installationId: current.id };
-
-    return snapshot;
-  });
+  const waiting = yield* waitingFor({});
 
   return {
-    status: () =>
-      available.pipe(
-        Effect.andThen(status),
-        Effect.map((status) => ({
-          ...status,
-          modelId: strategy.model.id,
-          models: speechRecognitionStrategies.map(({ model }) => model)
-        }))
-      ),
+    status: waiting(async () => {
+      if (unavailable) throw unavailable;
+
+      const current = installation;
+      const snapshot = await models.status();
+      const status =
+        snapshot.state === 'downloading' && current && installation === current
+          ? { ...snapshot, installationId: current.id }
+          : snapshot;
+
+      return {
+        ...status,
+        modelId: strategy.model.id,
+        models: speechRecognitionStrategies.map(({ model }) => model)
+      };
+    }),
     install: () => exclusive('installing', install),
-    cancelInstall: (installationId: VoiceInstallationId) =>
-      cancelInstall(installationId).pipe(Effect.as({})),
+    cancelInstall: waiting(async (_context, installationId: VoiceInstallationId) => {
+      await stopInstallation(installationId);
+
+      return {};
+    }),
     remove: () =>
       exclusive(
         'removing',

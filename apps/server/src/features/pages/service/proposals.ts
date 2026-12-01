@@ -2,7 +2,7 @@
 
 import type * as e from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { atomic, useStore } from '@study/server';
+import { atomic } from '@study/server';
 import { Option } from 'effect';
 
 import { PageComparisonsStore, PageProposalsStore } from '#server/features/pages/store/index';
@@ -10,11 +10,11 @@ import { PageTransformsStore } from '#server/features/pages/store/transforms';
 
 import { proposalCommitted } from './publication.ts';
 
-export function* pageProposalOperations() {
-  const proposals = yield* useStore(PageProposalsStore);
-
+export function pageProposalOperations() {
   return {
-    proposal: proposals.proposal,
+    proposal: atomic((tx, v: typeof e.proposalKeySchema.Type) =>
+      tx.store(PageProposalsStore).proposal(v)
+    ),
     compareProposal: atomic((tx, v: typeof e.proposalKeySchema.Type) => {
       const p = tx.store(PageProposalsStore).proposal(v);
 

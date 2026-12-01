@@ -8,10 +8,10 @@ import type {
   retryPracticeQuestionInputSchema,
   startPracticeInputSchema
 } from '@study/contracts';
-import { atomic, publicationTransaction, transaction, useStore } from '@study/server';
+import { atomic, publicationTransaction } from '@study/server';
 import type { Transaction } from '@study/server';
 import { CryptoHasher } from 'bun';
-import { Effect, Option } from 'effect';
+import { Option } from 'effect';
 
 import { PracticeStore } from '#server/features/learning/store/practice';
 import { PracticeControlStore } from '#server/features/learning/store/practice-controls';
@@ -19,14 +19,7 @@ import { PracticeSlotStore } from '#server/features/learning/store/practice-slot
 import { Materials } from '#server/features/materials/index';
 import { Settings } from '#server/features/settings/index';
 
-export function* learningPracticeOperations() {
-  const readPracticeStore = yield* useStore(PracticeStore);
-
-  const readPracticeControlStore = yield* useStore(PracticeControlStore);
-
-  const materials = yield* Materials;
-  const settings = yield* Settings;
-
+export function learningPracticeOperations() {
   const requestSlot = (
     tx: Transaction,
     slotId: string,
@@ -65,30 +58,26 @@ export function* learningPracticeOperations() {
 
       return result;
     }),
-    stopPractice: Effect.fnUntraced(function* (input: typeof practiceInputSchema.Type) {
-      const current = yield* readPracticeControlStore.findPracticeControl(input);
+    stopPractice: atomic((tx, input: typeof practiceInputSchema.Type) => {
+      const current = tx.store(PracticeControlStore).findPracticeControl(input);
 
       if (Option.isSome(current) && current.value.enabled) {
-        yield* materials.closeGenerationScope({
+        Materials.closeGenerationScopeInTransaction(tx, {
           scopeId: current.value.epoch,
           projectId: input.projectId
         });
-        yield* transaction((tx) =>
-          tx.store(PracticeStore).stop({ ...input, epoch: current.value.epoch })
-        );
+        tx.store(PracticeStore).stop({ ...input, epoch: current.value.epoch });
       }
 
-      return yield* readPracticeStore.practice(input);
+      return tx.store(PracticeStore).practice(input);
     }),
-    publishPracticeSlot: Effect.fnUntraced(function* (
-      input: typeof publishPracticeSlotInputSchema.Type
-    ) {
-      const configuration = yield* settings.quizSettings();
-
-      return yield* publicationTransaction((tx) =>
-        tx.store(PracticeStore).publish({ ...input, feedbackTiming: configuration.feedbackTiming })
-      );
-    }),
+    publishPracticeSlot: (input: typeof publishPracticeSlotInputSchema.Type) =>
+      publicationTransaction((tx) =>
+        tx.store(PracticeStore).publish({
+          ...input,
+          feedbackTiming: Settings.quizSettingsInTransaction(tx).feedbackTiming
+        })
+      ),
     retryPracticeQuestion: atomic((tx, input: typeof retryPracticeQuestionInputSchema.Type) => {
       const result = tx.store(PracticeStore).retry(input);
 
@@ -108,10 +97,7 @@ export function* learningPracticeOperations() {
       projectId: typeof practiceInputSchema.Type.projectId;
       generationEventId: string;
       errorKind: ErrorKind;
-    }) =>
-      publicationTransaction((tx) => {
-        return tx.store(PracticeStore).fail(input);
-      }),
+    }) => publicationTransaction((tx) => tx.store(PracticeStore).fail(input)),
     answerPracticeQuestion: atomic((tx, input: typeof answerPracticeQuestionInputSchema.Type) => {
       const result = tx.store(PracticeStore).answer(input);
 

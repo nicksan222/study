@@ -1,51 +1,46 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Converts exact captured message content through registered conversion strategies.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Combines cleaned text and retained PDF extraction content.                             │
- * │ - Validates conversion availability and bounds published message text.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Workflow activities supply model execution and own guarded message publication.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Converts exact captured message content through registered conversion strategies. */
 
 import { StudyError } from '@study/contracts';
 import type { messageConversionSchema } from '@study/contracts';
 import type { replySnapshotSchema } from '@study/contracts';
+import { waitingFor } from '@study/server';
+import type { Promisified } from '@study/server';
 import { Effect } from 'effect';
 import type { Context } from 'effect';
 
 import { Sources } from '#server/features/sources/index';
 
-type ConversionContext = Parameters<Context.Service.Shape<typeof Sources>['convertDocument']>[2];
+type SourcesShape = Context.Service.Shape<typeof Sources>;
+
+type ConversionContext = Parameters<SourcesShape['convertDocument']>[2];
 
 /** Converts one captured note and its exact PDF revisions without reading unrelated chat. */
-export const convertCapturedMessage = Effect.fnUntraced(function* (
+export async function convertCaptured(
+  sources: Promisified<SourcesShape>,
   snapshot: typeof replySnapshotSchema.Type,
   conversion: typeof messageConversionSchema.Type,
   context: ConversionContext
 ) {
-  const sources = yield* Sources;
-  const strategy = yield* Effect.try({
-    try: () => Sources.conversionStrategy(conversion.strategyId),
-    catch: (cause) =>
-      cause instanceof StudyError
-        ? cause
-        : new StudyError('internal', 'Invalid conversion strategy', { cause })
-  });
+  let strategy: ReturnType<typeof Sources.conversionStrategy>;
+
+  try {
+    strategy = Sources.conversionStrategy(conversion.strategyId);
+  } catch (cause) {
+    throw cause instanceof StudyError
+      ? cause
+      : new StudyError('internal', 'Invalid conversion strategy', { cause });
+  }
+
   const target = snapshot.messages.find(
     (message) => message.versionId === conversion.baseVersionId
   );
 
-  if (!target)
-    return yield* Effect.fail(new StudyError('invalid_input', 'Conversion input is unavailable'));
+  if (!target) throw new StudyError('invalid_input', 'Conversion input is unavailable');
 
   const parts: string[] = [];
 
   if (target.text.trim() && strategy.supportedInputs.includes('text')) {
-    const document = yield* sources.convertDocument(
+    const document = await sources.convertDocument(
       conversion.strategyId,
       { kind: 'text', text: target.text },
       context
@@ -55,14 +50,14 @@ export const convertCapturedMessage = Effect.fnUntraced(function* (
   }
 
   for (const attachment of target.attachments) {
-    const original = yield* sources.exportRevision({
+    const original = await sources.exportRevision({
       sourceId: attachment.sourceId,
       revision: attachment.revision
     });
 
     if (original.mime !== 'application/pdf' || !strategy.supportedInputs.includes('pdf')) continue;
 
-    const extracted = yield* sources.extraction({
+    const extracted = await sources.extraction({
       sourceId: attachment.sourceId,
       revision: attachment.revision,
       snapshotId: attachment.snapshotId
@@ -71,7 +66,7 @@ export const convertCapturedMessage = Effect.fnUntraced(function* (
     const document =
       extracted.document.meta.provider === conversion.strategyId
         ? extracted.document
-        : yield* sources.convertDocument(
+        : await sources.convertDocument(
             conversion.strategyId,
             { kind: 'pdf', bytes: original.bytes },
             context
@@ -83,9 +78,17 @@ export const convertCapturedMessage = Effect.fnUntraced(function* (
   const text = parts.filter((part) => part.trim()).join('\n\n');
 
   if (!text.trim() || [...text].length > 100_000)
-    return yield* Effect.fail(
-      new StudyError('invalid_input', 'Conversion returned empty or oversized text')
-    );
+    throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
 
   return { requestId: snapshot.requestId, text, citations: [] };
-});
+}
+
+/** Effect entry point for workflow callers that have not moved to `convertCaptured`. */
+export const convertCapturedMessage = (
+  snapshot: typeof replySnapshotSchema.Type,
+  conversion: typeof messageConversionSchema.Type,
+  context: ConversionContext
+) =>
+  Effect.flatMap(waitingFor({ sources: Sources }), (waiting) =>
+    waiting(async ({ sources }) => convertCaptured(sources, snapshot, conversion, context))()
+  );

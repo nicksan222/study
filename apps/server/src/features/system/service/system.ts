@@ -1,24 +1,28 @@
 /** @file Owns system within this feature. */
 
-import type { materialSearchInputSchema, searchInputSchema } from '@study/contracts';
-import { atomic, useStore, WorkerLifecycle } from '@study/server';
-import { Effect } from 'effect';
+import type { StudyError, materialSearchInputSchema, searchInputSchema } from '@study/contracts';
+import { atomic } from '@study/server';
+import type { Waiting } from '@study/server';
+import type { Effect } from 'effect';
 
 import { HealthStore, SystemStore } from '#server/features/system/store/index';
 
 import { healthData } from './health.ts';
 
-export function* systemOperations() {
-  const workers = yield* WorkerLifecycle;
+/** The worker lifecycle as callable operations, so async bodies can await them. */
+export type Workers = {
+  readonly started: () => Effect.Effect<boolean>;
+  readonly start: () => Effect.Effect<void, StudyError>;
+  readonly stop: () => Effect.Effect<void, StudyError>;
+};
 
-  const health = yield* useStore(HealthStore);
-
+export function systemOperations(waiting: Waiting<{ workers: Effect.Effect<Workers> }>) {
   return {
-    health: () =>
-      health.health(undefined).pipe(
-        Effect.flatMap(() => workers.started),
-        Effect.map(healthData)
-      ),
+    health: waiting(async ({ atomic, workers }) => {
+      atomic((tx) => tx.store(HealthStore).health(undefined));
+
+      return healthData(await workers.started());
+    }),
     materialSearch: atomic((tx, input: typeof materialSearchInputSchema.Type) => ({
       hits: tx
         .store(SystemStore)
@@ -32,7 +36,7 @@ export function* systemOperations() {
     search: atomic((tx, input: typeof searchInputSchema.Type) => ({
       hits: tx.store(SystemStore).searches(input)
     })),
-    startWorkers: () => workers.start,
-    stopWorkers: () => workers.stop
+    startWorkers: waiting(async ({ workers }) => workers.start()),
+    stopWorkers: waiting(async ({ workers }) => workers.stop())
   };
 }

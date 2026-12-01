@@ -1,33 +1,15 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Runs question detection through durable generation and publication activities.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Uses the tiny classifier with resumable activity checkpoints.                          │
- * │ - Publishes guarded classifications and schedules opted in answers.                      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Effect Workflow owns execution while the note service owns domain writes.         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Runs question detection through durable generation and publication activities. */
 
 import { failureSchema, StudyError } from '@study/contracts';
 import { noteQuestionRequestedSchema } from '@study/contracts';
 import { questionClassificationSchema } from '@study/contracts';
-import {
-  generateAgent,
-  Database,
-  publicationActivity,
-  resumableActivity,
-  defineWorkflow,
-  defineWorkflowHandler
-} from '@study/server';
-import { Effect, Schema } from 'effect';
+import { agentGeneration, defineWorkflow, defineWorkflowHandler } from '@study/server';
+import { Schema } from 'effect';
 
 import { questionAgent } from '#server/features/notes/agents/question';
 import { Notes } from '#server/features/notes/service/index';
 
-import { ignoreUnavailableNoteContent } from './internal/unavailable.ts';
+import { isUnavailableNoteContent } from './internal/unavailable.ts';
 
 export const noteQuestionWorkflow = defineWorkflow({
   name: 'conversation-question',
@@ -39,51 +21,39 @@ export const noteQuestionWorkflow = defineWorkflow({
 });
 
 /** Checkpoints generation and publishes only while the question version remains current. */
-export const noteQuestionHandler = ({ event }: typeof noteQuestionWorkflow.payloadSchema.Type) =>
-  Effect.gen(function* () {
-    const c = yield* Notes;
-    const database = yield* Database;
-    const { store } = database;
-    const input = { messageId: event.messageId, expectedActiveVersionId: event.versionId };
-    const output = yield* resumableActivity({
-      name: 'classify-question',
-      success: questionClassificationSchema,
-
-      execute: function* () {
-        const snapshot = yield* c.questionSnapshot(input);
-
-        if (snapshot.manual) return { kind: snapshot.kind ?? 'undetermined' };
-
-        return yield* generateAgent(
-          questionAgent,
-          { text: snapshot.text },
-          {
-            maxRetries: 0,
-            preflight: c.questionSnapshot(input).pipe(
-              Effect.flatMap((s) =>
-                s.manual
-                  ? Effect.fail(
-                      new StudyError('invalid_input', 'Question classification is manual')
-                    )
-                  : Effect.void
-              ),
-              Effect.provideService(Database, database)
-            )
-          }
-        );
-      }
-    });
-
-    yield* publicationActivity(store, {
-      name: 'publish-question',
-      success: Schema.Void,
-
-      execute: c.publishQuestion({ ...input, ...output })
-    });
-  }).pipe(Effect.catch(ignoreUnavailableNoteContent));
-
 export const noteQuestionRegistration = defineWorkflowHandler(noteQuestionWorkflow, {
-  execute: noteQuestionHandler,
+  uses: { notes: Notes, classifier: agentGeneration(questionAgent) },
+  execute: async ({ step, publish }, { event }) => {
+    const input = { messageId: event.messageId, expectedActiveVersionId: event.versionId };
+
+    try {
+      const output = await step(
+        { name: 'classify-question', success: questionClassificationSchema, retry: 'resumable' },
+        async ({ notes, classifier }) => {
+          const snapshot = await notes.questionSnapshot(input);
+
+          if (snapshot.manual) return { kind: snapshot.kind ?? 'undetermined' };
+
+          return classifier.generate(
+            { text: snapshot.text },
+            {
+              maxRetries: 0,
+              preflight: async () => {
+                if ((await notes.questionSnapshot(input)).manual)
+                  throw new StudyError('invalid_input', 'Question classification is manual');
+              }
+            }
+          );
+        }
+      );
+
+      await publish({ name: 'publish-question' }, ({ notes }) =>
+        notes.publishQuestion({ ...input, ...output })
+      );
+    } catch (error) {
+      if (!isUnavailableNoteContent(error)) throw error;
+    }
+  },
   triggers: [
     {
       subscription: 'conversation-question',
@@ -92,3 +62,5 @@ export const noteQuestionRegistration = defineWorkflowHandler(noteQuestionWorkfl
     }
   ]
 });
+
+export const { handler: noteQuestionHandler } = noteQuestionRegistration;

@@ -8,7 +8,7 @@ import type {
 } from '@study/contracts';
 import { defineService } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Effect, Option } from 'effect';
+import { Option } from 'effect';
 
 import { decodeText } from '#server/features/sources/decoders/text';
 import { conversions } from '#server/features/sources/service/conversion/strategies';
@@ -21,22 +21,23 @@ import {
 import { SourceStore } from '#server/features/sources/store/index';
 
 import { createUploadedSource, sourceAcquisitionOperations } from './acquisition.ts';
-import { sourceCapabilityOperations } from './capabilities.ts';
-import { sourceDeletionOperations } from './deletion.ts';
+import { chatGptSession, sourceCapabilityOperations } from './capabilities.ts';
+import { retiredExecutions, sourceDeletionOperations } from './deletion.ts';
 import { sourceHistoryOperations } from './history.ts';
 import { sourceLibraryOperations } from './library.ts';
 import { sourceProcessingOperations } from './processing.ts';
 
 export const Sources = defineService(
   'study/Sources',
-  Effect.sync(() => ({
-    ...sourceCapabilityOperations(),
+  { session: chatGptSession, retired: retiredExecutions },
+  (waiting) => ({
+    ...sourceCapabilityOperations(waiting),
     ...sourceLibraryOperations(),
     ...sourceAcquisitionOperations(),
-    ...sourceHistoryOperations(),
-    ...sourceDeletionOperations(),
+    ...sourceHistoryOperations(waiting),
+    ...sourceDeletionOperations(waiting),
     ...sourceProcessingOperations()
-  })),
+  }),
   {
     decodeImportedMarkdown: (bytes: Uint8Array) =>
       decodeText({ bytes, kind: 'text', mime: 'text/markdown' }),
