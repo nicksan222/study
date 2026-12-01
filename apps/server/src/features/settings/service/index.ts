@@ -7,7 +7,7 @@ import { Effect, Option, Semaphore } from 'effect';
 import { makeModelCatalogRefresh } from './model-catalog.ts';
 import { modelUpdateOperations } from './model-updates.ts';
 import { settingsModelOperations } from './models.ts';
-import { settingsPreferenceOperations } from './preferences.ts';
+import { appLanguage, settingsPreferenceOperations } from './preferences.ts';
 
 const make = function* () {
   const session = Option.getOrUndefined(yield* Effect.serviceOption(ChatGptSession));
@@ -31,4 +31,4 @@ const make = function* () {
   };
 };
 
-export const Settings = defineService('study/Settings', make);
+export const Settings = defineService('study/Settings', make, { appLanguage });

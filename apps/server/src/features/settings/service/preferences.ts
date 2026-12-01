@@ -23,6 +23,7 @@ import {
   workspacePreferencesSchema
 } from '@study/contracts';
 import { atomic, validatedMutation } from '@study/server';
+import type { Transaction } from '@study/server';
 import { Schema } from 'effect';
 
 import { SettingsStore } from '#server/features/settings/store/index';
@@ -40,6 +41,12 @@ const appSettings = (v: Preferences): AppSettings => ({
   zoomPercent: typeof v.zoomPercent === 'number' ? v.zoomPercent : 100,
   onboarded: v.onboarded === true
 });
+
+/** The app language inside a caller-owned transaction. */
+export const appLanguage = (tx: Transaction) =>
+  appSettings(tx.store(SettingsStore).preference('app')).language === Language.ITALIAN
+    ? ('italian' as const)
+    : ('english' as const);
 
 export function settingsPreferenceOperations() {
   return {
@@ -173,10 +180,6 @@ export function settingsPreferenceOperations() {
         return {};
       }
     }),
-    language: atomic((tx) =>
-      appSettings(tx.store(SettingsStore).preference('app')).language === Language.ITALIAN
-        ? ('italian' as const)
-        : ('english' as const)
-    )
+    language: atomic(appLanguage)
   };
 }
