@@ -185,7 +185,9 @@ test.server.stable(
     const a = await docs.create(creation('one'));
     const b = await docs.create(creation('two'));
 
-    assert.ok(a.version && b.version);
+    const [first, second] = [a.version, b.version];
+
+    assert.ok(first && second);
     const missing = Schema.decodeUnknownSync(pageVersionIdSchema)(999999n);
 
     for (const [rejected, kind] of [
@@ -193,7 +195,7 @@ test.server.stable(
         () =>
           docs.save({
             pageId: b.id,
-            expectedVersionId: a.version.id,
+            expectedVersionId: first.id,
             key: 'foreign-base',
             document: body('Forged')
           }),
@@ -203,9 +205,9 @@ test.server.stable(
         () =>
           docs.save({
             pageId: b.id,
-            expectedVersionId: b.version.id,
+            expectedVersionId: second.id,
             key: 'foreign-block',
-            document: a.version.document
+            document: first.document
           }),
         'invalid_input'
       ],
@@ -213,8 +215,8 @@ test.server.stable(
         () =>
           docs.restore({
             pageId: b.id,
-            expectedVersionId: b.version.id,
-            restoreVersionId: a.version.id,
+            expectedVersionId: second.id,
+            restoreVersionId: first.id,
             key: 'foreign-restore'
           }),
         'invalid_input'

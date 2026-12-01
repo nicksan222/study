@@ -48,7 +48,7 @@ test.server.stable(
     const assert: test.Assert = assertions;
     const host = await feature(services);
     const { context } = host;
-    let complete = false;
+    let requestId: string | undefined;
 
     await expect(
       host.run(
@@ -410,11 +410,6 @@ test.server.stable(
             const blocked = yield* documents.previewDeletion({ id: doc.id });
 
             expect(blocked.blockedVersionIds).toStrictEqual([doc.version!.id]);
-            assert.throws(() =>
-              context.db.orm.run(
-                sql`UPDATE material_generation_requests SET result_hash='changed' WHERE id=${request.id}`
-              )
-            );
             assert.ok(
               (yield* Effect.flip(
                 materials.publishMaterialGeneration({
@@ -490,12 +485,18 @@ test.server.stable(
               context.db.orm.all(sql`SELECT * FROM material_generation_requests`).length,
               7
             );
-            complete = true;
+            requestId = request.id;
           })
         );
       })
     );
-    assert.isTrue(complete);
+    assert.isDefined(requestId);
+    // A published request's result is immutable.
+    assert.throws(() =>
+      context.db.orm.run(
+        sql`UPDATE material_generation_requests SET result_hash='changed' WHERE id=${requestId}`
+      )
+    );
   }
 );
 

@@ -34,7 +34,7 @@ const input = {
 const document = {
   blocks: [plainBlock('paragraph' as const, 'hello', { type: 'page' as const, page: 1 })],
   meta: {
-    extractor: null,
+    extractor: null as string | null,
     extractorVersion: 1,
     provider: null,
     durationMs: null,

@@ -18,11 +18,8 @@ import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';
 import * as s from '@study/db';
-import type { createTestDatabase } from '@study/db/testing';
 import {
   agentsLayer,
-  ServerContext,
-  Database,
   defineActivity,
   WorkflowConfiguration,
   cancelExecution,
@@ -45,8 +42,8 @@ import { admitTestExecution, withTestAdmission } from '#testing/workflow-admissi
 import { materialGenerationHandler, materialGenerationWorkflow } from './generation.ts';
 
 async function generationFixture(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  databases: (folder?: string) => Promise<Awaited<ReturnType<typeof createTestDatabase>>>,
+  feature: test.server.Context['feature'],
+  assertions: test.server.Context['assert'],
   texts: string[],
   options: {
     invalidMap?: boolean;
@@ -60,8 +57,9 @@ async function generationFixture(
 ) {
   const assert: test.Assert = assertions;
 
-  const location = await databases();
-  let context = new ServerContext(await location.open());
+  const host = await feature(
+    Layer.mergeAll(Projects.layer, Materials.layer, Sources.layer, Pages.layer)
+  );
   const prompts: string[] = [];
   let mapCalls = 0;
   let reduceCalls = 0;
@@ -138,14 +136,10 @@ async function generationFixture(
     )
   );
 
-  const domain = () =>
-    Layer.mergeAll(Projects.layer, Materials.layer, Sources.layer, Pages.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
-    );
+  /** The workflow engine and agents over the current database. */
   const services = () =>
     Layer.mergeAll(
-      domain(),
-      workflowEngineLayer(context),
+      workflowEngineLayer(host.context),
       Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
       agentsLayer({
         model: () => Effect.succeed(model),
@@ -154,61 +148,59 @@ async function generationFixture(
         searchSources: () => Effect.die('global source search')
       })
     );
-  const prepared = await Effect.runPromise(
-    Effect.gen(function* () {
-      const project = yield* (yield* Projects).createProject({ name: 'Pieces' });
-      const page = yield* (yield* Pages).create({
-        createKey: crypto.randomUUID(),
-        projectId: project.id,
-        title: 'Exact evidence',
-        inputs: [],
-        citations: [],
-        document: {
-          blocks: texts.map((text) => plainBlock('paragraph', text, { type: 'authored' })),
-          meta: {
-            extractor: null,
-            extractorVersion: 1,
-            provider: null,
-            durationMs: null,
-            pageCount: null,
-            refiners: [],
-            waitingFor: [],
-            corrected: false,
-            omissions: []
-          }
-        }
-      });
+  const project = await (await host.use(Projects)).createProject({ name: 'Pieces' });
+  const page = await (
+    await host.use(Pages)
+  ).create({
+    createKey: crypto.randomUUID(),
+    projectId: project.id,
+    title: 'Exact evidence',
+    inputs: [],
+    citations: [],
+    document: {
+      blocks: texts.map((text) => plainBlock('paragraph', text, { type: 'authored' })),
+      meta: {
+        extractor: null,
+        extractorVersion: 1,
+        provider: null,
+        durationMs: null,
+        pageCount: null,
+        refiners: [],
+        waitingFor: [],
+        corrected: false,
+        omissions: []
+      }
+    }
+  });
 
-      yield* (yield* Materials).requestMaterialGeneration({
-        projectId: project.id,
-        title: 'Complete quiz',
-        kind: 'quiz',
-        inputs: [{ kind: 'page', versionId: page.version!.id }],
-        questionSpec: options.practice ? { kind: 'open', count: 1 } : undefined,
-        quizConfig: options.practice
-          ? undefined
-          : { questionCount: 1, choiceCount: 2, questionKind: 'open', difficulty: 'balanced' }
-      });
+  await (
+    await host.use(Materials)
+  ).requestMaterialGeneration({
+    projectId: project.id,
+    title: 'Complete quiz',
+    kind: 'quiz',
+    inputs: [{ kind: 'page', versionId: page.version!.id }],
+    questionSpec: options.practice ? { kind: 'open', count: 1 } : undefined,
+    quizConfig: options.practice
+      ? undefined
+      : { questionCount: 1, choiceCount: 2, questionKind: 'open', difficulty: 'balanced' }
+  });
 
-      return { pageId: page.id, versionId: page.version!.id };
-    }).pipe(Effect.provide(domain()))
+  const versionId = page.version!.id;
+
+  retire = async () => {
+    await (await host.use(Pages)).archive({ id: page.id, archived: true });
+  };
+  const event = decodeEvent(
+    host.context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
   );
-
-  retire = () =>
-    Effect.runPromise(
-      Effect.flatMap(Pages, (pages) => pages.archive({ id: prepared.pageId, archived: true })).pipe(
-        Effect.asVoid,
-        Effect.provide(domain())
-      )
-    );
-  const event = decodeEvent(context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload);
 
   assert.equal(event.type, 'MaterialGenerationRequested');
 
   if (event.type !== 'MaterialGenerationRequested') throw new Error('wrong event');
 
   const execute = () =>
-    Effect.runPromise(
+    host.run(
       Effect.scoped(
         Effect.gen(function* () {
           const engine = yield* WorkflowEngine.WorkflowEngine;
@@ -218,7 +210,7 @@ async function generationFixture(
 
           cancel = () =>
             Effect.runPromise(
-              cancelExecution(context, [materialGenerationWorkflow], {
+              cancelExecution(host.context, [materialGenerationWorkflow], {
                 id: executionIdSchema.make(event.requestId),
                 mode: 'unsafe'
               }).pipe(Effect.provide(cancellationServices))
@@ -239,7 +231,7 @@ async function generationFixture(
           }
 
           return yield* withTestAdmission(
-            context,
+            host.context,
             materialGenerationWorkflow,
             event.requestId,
             { event },
@@ -255,7 +247,7 @@ async function generationFixture(
     );
 
   const completedProcedure = () =>
-    Effect.runPromise(
+    host.run(
       Effect.scoped(
         Effect.gen(function* () {
           completedReply = true;
@@ -285,7 +277,7 @@ async function generationFixture(
                     citations: [
                       {
                         marker: 1n,
-                        input: { kind: 'page' as const, versionId: prepared.versionId },
+                        input: { kind: 'page' as const, versionId },
                         blockOrdinal: 0,
                         quote: texts[0]!.slice(0, 1000)
                       }
@@ -299,7 +291,7 @@ async function generationFixture(
             })
           );
           yield* Effect.sync(() =>
-            admitTestExecution(context, materialGenerationWorkflow, event.requestId, { event })
+            admitTestExecution(host.context, materialGenerationWorkflow, event.requestId, { event })
           );
           yield* engine.execute(materialGenerationWorkflow, {
             executionId: event.requestId,
@@ -321,131 +313,99 @@ async function generationFixture(
     prompts,
     execute,
     completedProcedure,
-    evidence: (id: MaterialVersionId) =>
-      Effect.runPromise(
-        Effect.flatMap(Materials, (materials) => materials.citations({ id, limit: 10 })).pipe(
-          Effect.provide(domain())
-        )
-      ),
+    evidence: async (id: MaterialVersionId) =>
+      (await host.use(Materials)).citations({ id, limit: 10 }),
     counts: () => ({ mapCalls, reduceCalls, finalCalls }),
     published: () =>
-      context.db.orm
+      host.context.db.orm
         .select()
         .from(s.material_generation_requests)
         .all()
         .filter((row) => row.result_version_id !== null).length,
-    reopen: async () => {
-      context.close();
-      context = new ServerContext(await location.open());
-    },
-    close: async () => {
-      context.close();
-    }
+    reopen: host.reopen
   };
 }
 
 test.server.stable(
   'maps every original block beyond the former prefix before one final quiz and replays it',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ feature, expect, assert }) => {
     const fixture = await generationFixture(
-      { assert },
-      databases,
+      feature,
+      assert,
       Array.from({ length: 240 }, (_, index) => `${'alpha '.repeat(100)}block-${index}-tail`)
     );
+    const version = await fixture.execute();
 
-    try {
-      const version = await fixture.execute();
+    expect(fixture.prompts.some((prompt) => prompt.includes('block-239-tail'))).toBe(true);
+    expect(fixture.counts().mapCalls).toBeGreaterThan(1);
+    expect(fixture.counts().reduceCalls).toBeGreaterThan(3);
+    const mapPrompts = fixture.prompts.filter((value) =>
+      value.includes('Extract study notes for this material request')
+    );
 
-      expect(fixture.prompts.some((prompt) => prompt.includes('block-239-tail'))).toBe(true);
-      expect(fixture.counts().mapCalls).toBeGreaterThan(1);
-      expect(fixture.counts().reduceCalls).toBeGreaterThan(3);
-      const mapPrompts = fixture.prompts.filter((value) =>
-        value.includes('Extract study notes for this material request')
-      );
+    for (let index = 0; index < 240; index++)
+      expect(mapPrompts.join('\n')).toContain(`block-${index}-tail`);
 
-      for (let index = 0; index < 240; index++)
-        expect(mapPrompts.join('\n')).toContain(`block-${index}-tail`);
+    // Planning and candidate generation each prepare their own source context.
+    for (const candidate of [false, true]) {
+      const originalMarkers = mapPrompts
+        .filter((value) => value.includes('Fresh coverage plan (derived guidance') === candidate)
+        .flatMap((value) => Array.from(value.matchAll(/\[(\d+)\]/g), (match) => Number(match[1])));
 
-      // Planning and candidate generation each prepare their own source context.
-      for (const candidate of [false, true]) {
-        const originalMarkers = mapPrompts
-          .filter((value) => value.includes('Fresh coverage plan (derived guidance') === candidate)
-          .flatMap((value) =>
-            Array.from(value.matchAll(/\[(\d+)\]/g), (match) => Number(match[1]))
-          );
-
-        expect(new Set(originalMarkers).size).toBe(originalMarkers.length);
-        expect(Math.max(...originalMarkers)).toBeGreaterThan(200);
-      }
-
-      expect(fixture.counts().finalCalls).toBe(1);
-      expect(fixture.published()).toBe(1);
-      const evidence = await fixture.evidence(version);
-
-      expect(evidence.items).toHaveLength(1);
-      expect(evidence.items[0]!.quote).toContain('block-239-tail');
-      expect(evidence.items[0]!.quote).not.toContain('Tail concept');
-      expect(evidence.items[0]!.target).toMatchObject({
-        start: 0,
-        end: evidence.items[0]!.quote.length
-      });
-      const calls = fixture.prompts.length;
-
-      await fixture.reopen();
-      expect(await fixture.execute()).toBe(version);
-      expect(fixture.prompts).toHaveLength(calls);
-    } finally {
-      await fixture.close();
+      expect(new Set(originalMarkers).size).toBe(originalMarkers.length);
+      expect(Math.max(...originalMarkers)).toBeGreaterThan(200);
     }
+
+    expect(fixture.counts().finalCalls).toBe(1);
+    expect(fixture.published()).toBe(1);
+    const evidence = await fixture.evidence(version);
+
+    expect(evidence.items).toHaveLength(1);
+    expect(evidence.items[0]!.quote).toContain('block-239-tail');
+    expect(evidence.items[0]!.quote).not.toContain('Tail concept');
+    expect(evidence.items[0]!.target).toMatchObject({
+      start: 0,
+      end: evidence.items[0]!.quote.length
+    });
+    const calls = fixture.prompts.length;
+
+    await fixture.reopen();
+    expect(await fixture.execute()).toBe(version);
+    expect(fixture.prompts).toHaveLength(calls);
   }
 );
 
 test.server.stable(
   'maps the canonical tail of one oversized block',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const fixture = await generationFixture({ assert }, databases, [
+  async ({ feature, expect, assert }) => {
+    const fixture = await generationFixture(feature, assert, [
       `${'alpha '.repeat(30000)}single-block-tail`
     ]);
+    const version = await fixture.execute();
 
-    try {
-      const version = await fixture.execute();
+    expect(fixture.prompts.some((prompt) => prompt.includes('single-block-tail'))).toBe(true);
+    const evidence = await fixture.evidence(version);
+    const citation = evidence.items[0]!;
 
-      expect(fixture.prompts.some((prompt) => prompt.includes('single-block-tail'))).toBe(true);
-      const evidence = await fixture.evidence(version);
-      const citation = evidence.items[0]!;
-
-      expect(citation.quote).toContain('single-block-tail');
-      expect(citation.target!.start).toBeGreaterThan(100_000);
-      expect(
-        ('alpha '.repeat(30000) + 'single-block-tail').slice(
-          citation.target!.start,
-          citation.target!.end
-        )
-      ).toBe(citation.quote);
-    } finally {
-      await fixture.close();
-    }
+    expect(citation.quote).toContain('single-block-tail');
+    expect(citation.target!.start).toBeGreaterThan(100_000);
+    expect(
+      ('alpha '.repeat(30000) + 'single-block-tail').slice(
+        citation.target!.start,
+        citation.target!.end
+      )
+    ).toBe(citation.quote);
   }
 );
 
 test.server.stable(
   'small generation exposes original passages inline without a notes request',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect, assert }) => {
+    const fixture = await generationFixture(feature, assert, ['small-tail']);
 
-    const fixture = await generationFixture({ assert }, databases, ['small-tail']);
-
-    try {
-      await fixture.execute();
-      expect(fixture.counts()).toEqual({ mapCalls: 0, reduceCalls: 0, finalCalls: 1 });
-      expect(fixture.prompts[0]).toContain('small-tail');
-    } finally {
-      await fixture.close();
-    }
+    await fixture.execute();
+    expect(fixture.counts()).toEqual({ mapCalls: 0, reduceCalls: 0, finalCalls: 1 });
+    expect(fixture.prompts[0]).toContain('small-tail');
   }
 );
 
@@ -456,67 +416,41 @@ for (const [name, options] of [
   ['multiplied final question count', { questionCount: 2 }],
   ['multiplied practice question count', { practice: true, questionCount: 2 }]
 ] as const) {
-  test.server.stable(
-    `refuses ${name} without publishing`,
-    async ({ databases, expect, assert: assertions }) => {
-      const assert: test.Assert = assertions;
+  test.server.stable(`refuses ${name} without publishing`, async ({ feature, expect, assert }) => {
+    const fixture = await generationFixture(feature, assert, ['alpha '.repeat(6000)], options);
 
-      const fixture = await generationFixture(
-        { assert },
-        databases,
-        ['alpha '.repeat(6000)],
-        options
-      );
+    await expect(fixture.execute()).rejects.toMatchObject({ kind: 'invalid_input' });
+    expect(fixture.published()).toBe(0);
 
-      try {
-        await expect(fixture.execute()).rejects.toMatchObject({ kind: 'invalid_input' });
-        expect(fixture.published()).toBe(0);
+    if ('invalidMap' in options) expect(fixture.counts().mapCalls).toBe(1);
 
-        if ('invalidMap' in options) expect(fixture.counts().mapCalls).toBe(1);
-
-        if ('invalidReduce' in options) expect(fixture.counts().reduceCalls).toBe(1);
-      } finally {
-        await fixture.close();
-      }
-    }
-  );
+    if ('invalidReduce' in options) expect(fixture.counts().reduceCalls).toBe(1);
+  });
 }
 
 test.server.stable(
   'stops before another piece when original input is archived during mapping',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const fixture = await generationFixture({ assert }, databases, ['alpha '.repeat(6000)], {
+  async ({ feature, expect, assert }) => {
+    const fixture = await generationFixture(feature, assert, ['alpha '.repeat(6000)], {
       retireAfterMap: true
     });
 
-    try {
-      await expect(fixture.execute()).rejects.toSatisfy(() => true);
-      expect(fixture.counts()).toEqual({ mapCalls: 1, reduceCalls: 0, finalCalls: 0 });
-      expect(fixture.published()).toBe(0);
-    } finally {
-      await fixture.close();
-    }
+    await expect(fixture.execute()).rejects.toSatisfy(() => true);
+    expect(fixture.counts()).toEqual({ mapCalls: 1, reduceCalls: 0, finalCalls: 0 });
+    expect(fixture.published()).toBe(0);
   }
 );
 
 test.server.stable(
   'stops before another piece when generation is canceled during mapping',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const fixture = await generationFixture({ assert }, databases, ['alpha '.repeat(6000)], {
+  async ({ feature, expect, assert }) => {
+    const fixture = await generationFixture(feature, assert, ['alpha '.repeat(6000)], {
       cancelAfterMap: true
     });
 
-    try {
-      await expect(fixture.execute()).rejects.toSatisfy(() => true);
-      expect(fixture.counts()).toEqual({ mapCalls: 1, reduceCalls: 0, finalCalls: 0 });
-      expect(fixture.published()).toBe(0);
-    } finally {
-      await fixture.close();
-    }
+    await expect(fixture.execute()).rejects.toSatisfy(() => true);
+    expect(fixture.counts()).toEqual({ mapCalls: 1, reduceCalls: 0, finalCalls: 0 });
+    expect(fixture.published()).toBe(0);
   }
 );
 
@@ -546,19 +480,14 @@ function quizOutput(prompt: string, invalid = false, count = 1) {
 
 test.server.stable(
   'replays a completed generation procedure receipt after reopening',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-    const fixture = await generationFixture({ assert }, databases, ['saved exact evidence']);
+  async ({ feature, expect, assert }) => {
+    const fixture = await generationFixture(feature, assert, ['saved exact evidence']);
 
-    try {
-      await fixture.completedProcedure();
-      expect(fixture.prompts).toHaveLength(0);
-      await fixture.reopen();
-      await fixture.execute();
-      expect(fixture.prompts).toHaveLength(0);
-      expect(fixture.published()).toBe(1);
-    } finally {
-      await fixture.close();
-    }
+    await fixture.completedProcedure();
+    expect(fixture.prompts).toHaveLength(0);
+    await fixture.reopen();
+    await fixture.execute();
+    expect(fixture.prompts).toHaveLength(0);
+    expect(fixture.published()).toBe(1);
   }
 );
