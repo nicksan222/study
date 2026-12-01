@@ -105,8 +105,8 @@ const peer = (
 ) => chatGptPeer(handler, (model) => run((config) => fixedModel(model, config)));
 
 /**
- * Registers `execute` as `workflow` on a real engine over `context`, admits execution `one`
- * and runs `body` with a function that executes it.
+ * Registers `execute` as `workflow` on a real engine and workflow revision over `context`,
+ * admits execution `one` and runs `body` with a function that executes it.
  */
 const onEngine = <S extends Schema.Top, F extends Schema.Top, A, E, R, R2>(
   context: ServerContext,
@@ -123,18 +123,12 @@ const onEngine = <S extends Schema.Top, F extends Schema.Top, A, E, R, R2>(
     admitTestExecution(context, workflow, 'one', {});
 
     return yield* body(() => engine.execute(workflow, { executionId: 'one', payload: {} }));
-  });
-
-/** Provides the database, workflow revision and engine `onEngine` runs on. */
-const withEngine =
-  (context: ServerContext) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(
-      Effect.provideService(Database, { store: context }),
-      Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-      Effect.provide(workflowEngineLayer(context)),
-      Effect.scoped
-    );
+  }).pipe(
+    Effect.provideService(Database, { store: context }),
+    Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
+    Effect.provide(workflowEngineLayer(context)),
+    Effect.scoped
+  );
 
 test.server.stable(
   'generates validated output through the Responses provider',
@@ -1164,8 +1158,7 @@ test.server.stable(
         async (serve) => {
           const results = await Effect.runPromise(
             onEngine(context, workflow, executeParent, (run) => run()).pipe(
-              Effect.provide(serve({ observe: observeAgentProgress(context) })),
-              withEngine(context)
+              Effect.provide(serve({ observe: observeAgentProgress(context) }))
             )
           );
 
@@ -1288,8 +1281,7 @@ for (const { transient, parallel } of [
               onEngine(context, workflow, executeParent, executeTwice).pipe(
                 Effect.timeout('5 seconds'),
                 Effect.updateService(Agents, (agents) => ({ ...agents, admission })),
-                Effect.provide(serve({ observe: observeAgentProgress(context) })),
-                withEngine(context)
+                Effect.provide(serve({ observe: observeAgentProgress(context) }))
               )
             );
 

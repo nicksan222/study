@@ -24,11 +24,10 @@ import {
   WorkflowConfiguration,
   cancelExecution,
   workflowEngineLayer,
-  decodeEvent,
   retryResumableActivity
 } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer, Option, Schedule, Stream } from 'effect';
+import { Effect, Layer, Stream } from 'effect';
 import { AiError, LanguageModel, Model, Response } from 'effect/ai';
 import type { MessageStorage, Sharding } from 'effect/cluster';
 import { WorkflowEngine, DurableDeferred } from 'effect/workflow';
@@ -37,7 +36,8 @@ import { Materials } from '#server/features/materials/service/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
-import { admitTestExecution, withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { awaitReply, decodedEvents } from '#testing/workflow-engine';
 
 import { materialGenerationHandler, materialGenerationWorkflow } from './generation.ts';
 
@@ -191,13 +191,9 @@ async function generationFixture(
   retire = async () => {
     await (await host.use(Pages)).archive({ id: page.id, archived: true });
   };
-  const event = decodeEvent(
-    host.context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-  );
+  const event = decodedEvents(host.context).at(-1);
 
-  assert.equal(event.type, 'MaterialGenerationRequested');
-
-  if (event.type !== 'MaterialGenerationRequested') throw new Error('wrong event');
+  assert.ok(event?.type === 'MaterialGenerationRequested');
 
   const execute = () =>
     host.run(
@@ -230,18 +226,9 @@ async function generationFixture(
             });
           }
 
-          return yield* withTestAdmission(
-            host.context,
-            materialGenerationWorkflow,
-            event.requestId,
-            { event },
-            engine
-              .execute(materialGenerationWorkflow, {
-                executionId: event.requestId,
-                payload: { event }
-              })
-              .pipe(Effect.timeout('10 seconds'))
-          );
+          return yield* executeAdmitted(materialGenerationWorkflow, event.requestId, {
+            event
+          }).pipe(Effect.timeout('10 seconds'));
         }).pipe(Effect.provide(services()))
       )
     );
@@ -290,21 +277,15 @@ async function generationFixture(
               return yield* Effect.die('Fixture handler must remain suspended');
             })
           );
-          yield* Effect.sync(() =>
-            admitTestExecution(host.context, materialGenerationWorkflow, event.requestId, { event })
+          yield* executeAdmitted(
+            materialGenerationWorkflow,
+            event.requestId,
+            { event },
+            {
+              discard: true
+            }
           );
-          yield* engine.execute(materialGenerationWorkflow, {
-            executionId: event.requestId,
-            payload: { event },
-            discard: true
-          });
-          yield* engine.poll(materialGenerationWorkflow, event.requestId).pipe(
-            Effect.repeat({
-              until: (reply) => Option.isSome(reply) && reply.value._tag === 'Suspended',
-              schedule: Schedule.spaced('5 millis')
-            }),
-            Effect.timeout('10 seconds')
-          );
+          yield* awaitReply(materialGenerationWorkflow, event.requestId, 'Suspended');
         }).pipe(Effect.provide(services()))
       )
     );
@@ -428,31 +409,21 @@ for (const [name, options] of [
   });
 }
 
-test.server.stable(
-  'stops before another piece when original input is archived during mapping',
-  async ({ feature, expect, assert }) => {
-    const fixture = await generationFixture(feature, assert, ['alpha '.repeat(6000)], {
-      retireAfterMap: true
-    });
+for (const [name, options] of [
+  ['original input is archived', { retireAfterMap: true }],
+  ['generation is canceled', { cancelAfterMap: true }]
+] as const) {
+  test.server.stable(
+    `stops before another piece when ${name} during mapping`,
+    async ({ feature, expect, assert }) => {
+      const fixture = await generationFixture(feature, assert, ['alpha '.repeat(6000)], options);
 
-    await expect(fixture.execute()).rejects.toSatisfy(() => true);
-    expect(fixture.counts()).toEqual({ mapCalls: 1, reduceCalls: 0, finalCalls: 0 });
-    expect(fixture.published()).toBe(0);
-  }
-);
-
-test.server.stable(
-  'stops before another piece when generation is canceled during mapping',
-  async ({ feature, expect, assert }) => {
-    const fixture = await generationFixture(feature, assert, ['alpha '.repeat(6000)], {
-      cancelAfterMap: true
-    });
-
-    await expect(fixture.execute()).rejects.toSatisfy(() => true);
-    expect(fixture.counts()).toEqual({ mapCalls: 1, reduceCalls: 0, finalCalls: 0 });
-    expect(fixture.published()).toBe(0);
-  }
-);
+      await expect(fixture.execute()).rejects.toSatisfy(() => true);
+      expect(fixture.counts()).toEqual({ mapCalls: 1, reduceCalls: 0, finalCalls: 0 });
+      expect(fixture.published()).toBe(0);
+    }
+  );
+}
 
 function notesOutput(prompt: string, map: boolean, invalid = false) {
   const markers = map

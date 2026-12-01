@@ -31,7 +31,8 @@ import { processSource } from '#testing/material-history';
 import { assertScrubbed, awaitNativeStatus, deletionEvent } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
 
@@ -42,13 +43,9 @@ function replyEvent(
 ) {
   const assert: test.Assert = assertions;
 
-  const event = f.context.db.orm
-    .select()
-    .from(s.workflowEvents)
-    .all()
-    .filter((row) => row.payload !== '{}')
-    .map((row) => decodeEvent(row.payload))
-    .findLast((event) => event.type === 'NoteGenerationRequested' && event.requestId === requestId);
+  const event = decodedEvents(f.context).findLast(
+    (event) => event.type === 'NoteGenerationRequested' && event.requestId === requestId
+  );
 
   assert.ok(event?.type === 'NoteGenerationRequested');
 
@@ -242,16 +239,7 @@ for (const kind of ['document', 'source'] as const)
                     const engine = yield* WorkflowEngine.WorkflowEngine;
 
                     yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-                    yield* withTestAdmission(
-                      f.context,
-                      noteReplyWorkflow,
-                      'checkpoint-reply',
-                      { event },
-                      engine.execute(noteReplyWorkflow, {
-                        executionId: 'checkpoint-reply',
-                        payload: { event }
-                      })
-                    );
+                    yield* executeAdmitted(noteReplyWorkflow, 'checkpoint-reply', { event });
                   })
                 )
               )
@@ -349,28 +337,18 @@ for (const kind of ['document', 'source'] as const)
                 yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
 
                 if (!checkpoint)
-                  yield* withTestAdmission(
-                    f.context,
+                  yield* executeAdmitted(
                     noteReplyWorkflow,
                     'pending-reply',
                     { event },
-                    engine.execute(noteReplyWorkflow, {
-                      executionId: 'pending-reply',
-                      payload: { event },
-                      discard: true
-                    })
+                    { discard: true }
                   );
 
-                yield* withTestAdmission(
-                  f.context,
+                yield* executeAdmitted(
                   noteReplyWorkflow,
                   'independent-reply',
                   { event: otherEvent },
-                  engine.execute(noteReplyWorkflow, {
-                    executionId: 'independent-reply',
-                    payload: { event: otherEvent },
-                    discard: true
-                  })
+                  { discard: true }
                 );
 
                 if (!checkpoint) yield* awaitNativeStatus(f, 'pending-reply', 'suspended');
@@ -384,16 +362,9 @@ for (const kind of ['document', 'source'] as const)
 
                 assert.ok(before.citations[0]?.evidence?.availability === 'available');
                 yield* chats.deleteNote(saved.note.id);
-                yield* withTestAdmission(
-                  f.context,
-                  noteDeletionWorkflow,
-                  'raw-input-cleanup',
-                  { event: deletionEvent(f, saved.note.id, assert) },
-                  engine.execute(noteDeletionWorkflow, {
-                    executionId: 'raw-input-cleanup',
-                    payload: { event: deletionEvent(f, saved.note.id, assert) }
-                  })
-                );
+                yield* executeAdmitted(noteDeletionWorkflow, 'raw-input-cleanup', {
+                  event: deletionEvent(f, saved.note.id, assert)
+                });
 
                 if (!checkpoint)
                   assert.ok(
@@ -468,16 +439,7 @@ for (const kind of ['document', 'source'] as const)
                   const engine = yield* WorkflowEngine.WorkflowEngine;
 
                   yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-                  yield* withTestAdmission(
-                    f.context,
-                    noteReplyWorkflow,
-                    'late-private-reply',
-                    { event },
-                    engine.execute(noteReplyWorkflow, {
-                      executionId: 'late-private-reply',
-                      payload: { event }
-                    })
-                  );
+                  yield* executeAdmitted(noteReplyWorkflow, 'late-private-reply', { event });
                 })
               )
             )

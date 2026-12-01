@@ -31,7 +31,7 @@ import { Workflows } from '#server/features/workflows/index';
 import { setup, deletionEvent, assertScrubbed, awaitNativeStatus } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
-import { withTestAdmission, admitTestExecution } from '#testing/workflow-admission';
+import { admitTestExecution, executeAdmitted } from '#testing/workflow-admission';
 
 test.server.stable(
   'canonical status, ownership and correlation queries bind directly with typed aggregate results',
@@ -185,25 +185,9 @@ for (const state of ['running', 'suspended'] as const) {
               payload: { event: { ...event, correlationId: 'other-operation' } }
             });
 
-            yield* withTestAdmission(
-              fixture.context,
-              probe,
-              'current-terminal',
-              { event },
-              engine.execute(probe, { executionId: 'current-terminal', payload: { event } })
-            );
+            yield* executeAdmitted(probe, 'current-terminal', { event });
 
-            yield* withTestAdmission(
-              fixture.context,
-              probe,
-              'current-held',
-              { event },
-              engine.execute(probe, {
-                executionId: 'current-held',
-                payload: { event },
-                discard: true
-              })
-            );
+            yield* executeAdmitted(probe, 'current-held', { event }, { discard: true });
 
             yield* Deferred.await(entered);
 
@@ -273,29 +257,13 @@ for (const state of ['running', 'suspended'] as const) {
               '{}'
             );
             // Replayed old handler cannot run its Activity against the newer attempt either.
-            yield* withTestAdmission(
-              fixture.context,
-              noteDeletionWorkflow,
-              'stale-handler',
-              { event },
-              engine.execute(noteDeletionWorkflow, {
-                executionId: 'stale-handler',
-                payload: { event }
-              })
-            );
+            yield* executeAdmitted(noteDeletionWorkflow, 'stale-handler', { event });
 
             expect(yield* chats.noteDeletion(saved.note.id)).toStrictEqual(retry);
 
-            yield* withTestAdmission(
-              fixture.context,
-              noteDeletionWorkflow,
-              'current-cleanup',
-              { event: deletionEvent(fixture, saved.note.id, assert) },
-              engine.execute(noteDeletionWorkflow, {
-                executionId: 'current-cleanup',
-                payload: { event: deletionEvent(fixture, saved.note.id, assert) }
-              })
-            );
+            yield* executeAdmitted(noteDeletionWorkflow, 'current-cleanup', {
+              event: deletionEvent(fixture, saved.note.id, assert)
+            });
 
             const completed = yield* chats.noteDeletion(saved.note.id);
 

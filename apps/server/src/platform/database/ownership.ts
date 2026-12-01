@@ -1,25 +1,25 @@
 /** @file Holds exclusive process-lifetime ownership before database startup or restore. */
 
-import { BunFileSystem, BunPath } from '@effect/platform-bun';
 import { StudyError } from '@study/contracts';
 import { CryptoHasher, listen } from 'bun';
 import type { SocketHandler } from 'bun';
-import { Effect, FileSystem, Layer, Option, Path } from 'effect';
+import { Effect, Option } from 'effect';
 
-import { runFileSystemPromise } from '#server/platform/filesystem/index';
+import { fileSystem, nativePaths, runFileSystemPromise } from '#server/platform/filesystem/index';
 
 /** Path identity must survive replacing the database inode during restore. */
 
 async function databasePath(path: string) {
+  const fs = await fileSystem;
+  const { resolve, join, dirname, basename } = nativePaths;
+
   return runFileSystemPromise(
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const paths = yield* Path.Path;
-      const absolute = paths.resolve(path);
+      const absolute = resolve(path);
       const exists = yield* fs.exists(absolute);
       const canonical = exists
         ? yield* fs.realPath(absolute)
-        : paths.join(yield* fs.realPath(paths.dirname(absolute)), paths.basename(absolute));
+        : join(yield* fs.realPath(dirname(absolute)), basename(absolute));
 
       if (exists && Option.getOrElse((yield* fs.stat(canonical)).nlink, () => 0n) > 1n)
         return yield* Effect.fail(
@@ -27,7 +27,7 @@ async function databasePath(path: string) {
         );
 
       return canonical;
-    }).pipe(Effect.provide(Layer.merge(BunFileSystem.layer, BunPath.layer)))
+    })
   );
 }
 

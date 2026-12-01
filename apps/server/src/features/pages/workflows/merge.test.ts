@@ -27,7 +27,7 @@ import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { pageTransformFixture } from '#testing/page-transform';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
 
 const content = () => ({
   blocks: [
@@ -264,16 +264,9 @@ test.server.stable(
           );
           yield* engine.register(pageTransformWorkflow, pageTransformHandler);
           const fiber = yield* Effect.forkChild(
-            withTestAdmission(
-              fixture.context,
-              pageTransformWorkflow,
-              'merge-cancel',
-              { event: eventFor({ assert }, fixture, request.id) },
-              engine.execute(pageTransformWorkflow, {
-                executionId: 'merge-cancel',
-                payload: { event: eventFor({ assert }, fixture, request.id) }
-              })
-            )
+            executeAdmitted(pageTransformWorkflow, 'merge-cancel', {
+              event: eventFor({ assert }, fixture, request.id)
+            })
           );
 
           yield* Deferred.await(received);

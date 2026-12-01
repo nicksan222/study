@@ -4,7 +4,6 @@
  */
 import type { MaterialId } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import * as s from '@study/db';
 import type { test } from '@study/testing';
 import { Effect } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';

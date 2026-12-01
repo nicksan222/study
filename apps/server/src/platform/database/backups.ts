@@ -195,13 +195,21 @@ async function readJournal(root: string): Promise<Journal | undefined> {
 
 const readDirectory = (path: string) => onDisk((fs) => fs.readDirectory(path));
 
+async function withSnapshot<A>(path: string, use: (snapshot: Db) => Promise<A> | A): Promise<A> {
+  const snapshot = await Db.openSnapshot(path);
+
+  try {
+    return await use(snapshot);
+  } finally {
+    snapshot.close();
+  }
+}
+
 /** Validate a snapshot file and inspect it under the policy; a manifest must match exactly. */
 async function validateSnapshot(policy: SnapshotPolicy, path: string, manifest?: BackupManifest) {
   const schema = await Db.validateSnapshot(path);
 
-  const snapshot = await Db.openSnapshot(path);
-
-  try {
+  return withSnapshot(path, async (snapshot) => {
     await policy.validate(snapshot);
 
     const { scope, identity } = await policy.inspect(snapshot);
@@ -213,9 +221,7 @@ async function validateSnapshot(policy: SnapshotPolicy, path: string, manifest?:
       throw invalid();
 
     return { schema, scope, identity };
-  } finally {
-    snapshot.close();
-  }
+  });
 }
 
 /** Removes interrupted temporaries and returns the journal only when a restore awaits activation. */
@@ -346,15 +352,11 @@ export class ManagedBackups {
 
         await restrict(path, 0o600);
 
-        const snapshot = await Db.openSnapshot(path);
-
-        try {
+        await withSnapshot(path, async (snapshot) => {
           await this.policy.prepare(snapshot);
           // Rebuild exported pages after credential deletion: no freelist/WAL credential residue.
           snapshot.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE; VACUUM;');
-        } finally {
-          snapshot.close();
-        }
+        });
 
         const { schema, scope } = await validateSnapshot(this.policy, path);
 
@@ -431,14 +433,9 @@ export class ManagedBackups {
         await writeExclusive(path, artifact.sqlite);
         await validateSnapshot(this.policy, path, artifact.manifest);
         // Imported unused pages are untrusted too; export only compact canonical live pages.
-
-        const snapshot = await Db.openSnapshot(path);
-
-        try {
+        await withSnapshot(path, (snapshot) => {
           snapshot.exec('PRAGMA journal_mode = DELETE; VACUUM;');
-        } finally {
-          snapshot.close();
-        }
+        });
 
         const compact = await boundedRead(path, MAX_BACKUP_BYTES);
 
@@ -633,7 +630,12 @@ export class ManagedBackups {
 
       if (identity !== journal.target) return await abandon('target-changed');
 
-      await verifyStaged(policy, staged, journal);
+      // The staged file must still be the accepted bytes and restore the accepted content.
+      if (
+        digest(await boundedRead(staged, MAX_BACKUP_BYTES)) !== journal.sha256 ||
+        (await validateSnapshot(policy, staged)).identity !== journal.restored
+      )
+        throw invalid();
 
       // Exactly one explicit private, durable rollback copy; retained until discardRecovery.
       await removeDatabase(previous);
@@ -661,13 +663,6 @@ export class ManagedBackups {
       current?.close();
     }
   }
-}
-
-/** The staged file must still be the accepted bytes and restore the accepted content. */
-async function verifyStaged(policy: SnapshotPolicy, staged: string, journal: Journal) {
-  if (digest(await boundedRead(staged, MAX_BACKUP_BYTES)) !== journal.sha256) throw invalid();
-
-  if ((await validateSnapshot(policy, staged)).identity !== journal.restored) throw invalid();
 }
 
 /** The backup operations the System feature reaches through `BackupStorage`. */

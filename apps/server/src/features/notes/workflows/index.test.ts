@@ -31,8 +31,8 @@ import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
-import { withTestAdmission } from '#testing/workflow-admission';
-import { testWorkflowEngine } from '#testing/workflow-engine';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
@@ -117,7 +117,7 @@ test.server.stable(
       );
       const { run } = host;
       const lastEvent = () =>
-        decodeEvent(host.context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload);
+        decodedEvents(host.context).at(-1)!;
       const project = host.context.db.orm
         .insert(s.projects)
         .values({ name: 'P', created_at: 1n, updated_at: 1n })
@@ -144,17 +144,7 @@ test.server.stable(
         return event;
       };
       const execute = (event: Awaited<ReturnType<typeof request>>, id: string) =>
-        run(
-          withTestAdmission(
-            host.context,
-            noteReplyWorkflow,
-            id,
-            { event },
-            WorkflowEngine.WorkflowEngine.use((engine) =>
-              engine.execute(noteReplyWorkflow, { executionId: id, payload: { event } })
-            )
-          )
-        );
+        run(executeAdmitted(noteReplyWorkflow, id, { event }));
       const cancel = (id: string) =>
         run(
           WorkflowEngine.WorkflowEngine.use((engine) =>
@@ -613,16 +603,9 @@ test.server.stable(
           return request;
         })
       );
-      const selectedEvent = decodeEvent(
-        host.context.db.orm
-          .select()
-          .from(s.workflowEvents)
-          .all()
-          .find(
-            (event) =>
-              event.type === 'NoteGenerationRequested' && event.correlationId === selected.requestId
-          )!.payload
-      );
+      const selectedEvent = decodedEvents(host.context, 'NoteGenerationRequested').find(
+        (event) => event.correlationId === selected.requestId
+      )!;
 
       assertEventType({ assert }, selectedEvent, 'NoteGenerationRequested', 'wrong selected event');
       toolCall = true;
@@ -668,16 +651,11 @@ test.server.stable(
           });
         })
       );
-      const questionEvent = host.context.db.orm
-        .select()
-        .from(s.workflowEvents)
-        .all()
-        .map((event) => decodeEvent(event.payload))
-        .find(
-          (event) =>
-            event.type === 'NoteGenerationRequested' &&
-            event.requestId === marked.question?.answerRequestId
-        );
+      const questionEvent = decodedEvents(host.context).find(
+        (event) =>
+          event.type === 'NoteGenerationRequested' &&
+          event.requestId === marked.question?.answerRequestId
+      );
 
       assertEventType(
         { assert },

@@ -27,7 +27,7 @@ type Clocks = {
  * Feature layers over one database context, awaited as plain promises. `reopen` closes the
  * context and rebuilds the layers on the same file, as a process restart would.
  */
-async function openFeature<Out, E>(
+export async function openFeature<Out, E>(
   location: Location,
   layer: Layer.Layer<Out, E, Database>,
   { clock, timestampClock }: Clocks = {}

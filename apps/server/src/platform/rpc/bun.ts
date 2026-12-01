@@ -42,9 +42,7 @@ export function serveRpc<R extends Rpc.Any, E>(options: {
     Layer.provide(RpcSerialization.layerNdjson),
     Layer.merge(HttpRouter.cors({ allowedOrigins }))
   );
-  const routes = Layer.merge(rpc, options.routes ?? Layer.empty).pipe(
-    Layer.provide(policy.layer)
-  );
+  const routes = Layer.merge(rpc, options.routes ?? Layer.empty).pipe(Layer.provide(policy.layer));
   const server = HttpRouter.serve(routes, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provideMerge(
       BunHttpServer.layer({

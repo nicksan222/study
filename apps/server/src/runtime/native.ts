@@ -99,46 +99,41 @@ export function nativeLayers({
 
   const session = Layer.succeed(ChatGptSession, { manager, issuer, hostId, request });
 
+  /** Settings and Materials sit below the features so Voice and Learning share their single instances. */
   const services = Layer.mergeAll(
-    Layer.mergeAll(
-      Voice.layer.pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            Settings.layer,
-            Layer.succeed(VoiceRuntime, {
-              ...voice,
-              directory: store.db.path === ':memory:' ? undefined : `${store.db.path}.voice`
-            })
-          )
-        )
-      ),
-      Sources.layer,
-      Workflows.layer,
-      Recordings.layer,
-      Materials.layer,
-      Pages.layer,
-      Integrations.layer,
-      Materials.deletionParticipantsLayer({ Learning }),
-      Notes.mergeMaterialsLayer(Materials.attachInTransaction),
-      Notes.layer,
-      Learning.layer.pipe(Layer.provide(Layer.mergeAll(Settings.layer, Materials.layer))),
-      Projects.layer,
-      Settings.layer,
-      Themes.layer,
-      System.layer
-    ).pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(
-          database,
-          Layer.succeed(BackupStorage, { owner: backups }),
-          session,
-          Layer.succeed(ModelUpdateNotices, modelUpdateNotices),
-          Layer.succeed(WorkerLifecycle, lifecycle),
-          Layer.succeed(WorkflowControl, control)
-        )
+    Voice.layer.pipe(
+      Layer.provide(
+        Layer.succeed(VoiceRuntime, {
+          ...voice,
+          directory: store.db.path === ':memory:' ? undefined : `${store.db.path}.voice`
+        })
       )
     ),
-    Auth.layer.pipe(Layer.provide(Layer.mergeAll(database, session)))
+    Sources.layer,
+    Workflows.layer,
+    Recordings.layer,
+    Pages.layer,
+    Integrations.layer,
+    Materials.deletionParticipantsLayer({ Learning }),
+    Notes.mergeMaterialsLayer(Materials.attachInTransaction),
+    Notes.layer,
+    Learning.layer,
+    Projects.layer,
+    Themes.layer,
+    System.layer,
+    Auth.layer
+  ).pipe(
+    Layer.provideMerge(Layer.mergeAll(Settings.layer, Materials.layer)),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        database,
+        Layer.succeed(BackupStorage, { owner: backups }),
+        session,
+        Layer.succeed(ModelUpdateNotices, modelUpdateNotices),
+        Layer.succeed(WorkerLifecycle, lifecycle),
+        Layer.succeed(WorkflowControl, control)
+      )
+    )
   );
 
   const configuration = Layer.effect(
@@ -229,7 +224,7 @@ export function nativeLayers({
       ThemesRpcLive,
       SystemRpcLive
     ).pipe(Layer.provide(liveQueriesLayer().pipe(Layer.provide(database)))),
-    services: Layer.mergeAll(services, session, agents, configuration, admission).pipe(
+    services: Layer.mergeAll(services, agents, configuration, admission).pipe(
       Layer.provideMerge(Layer.succeed(Logger.LogToStderr, true))
     ),
     workflows: workflowHandlers.pipe(Layer.provideMerge(workflowEngineLayer(store))),

@@ -256,9 +256,7 @@ test.server.stable(
           });
 
           assert.strictEqual(retry.contextRequestId, capture.requestId);
-          const event = decodeEvent(
-            fixture.context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-          );
+          const event = decodedEvents(fixture.context).at(-1)!;
 
           assert.ok(!(event.type !== 'PageGenerationRequested'), 'Wrong event');
 

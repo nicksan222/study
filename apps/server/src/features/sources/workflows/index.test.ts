@@ -397,7 +397,7 @@ test.server.stable(
 for (const input of ['attachment', 'link'] as const)
   test.server.stable(
     `${input} PDF transcription is checkpointed and replayed after reopening SQLite`,
-    async ({ feature, assert: assertions, expect }) => {
+    async ({ feature, onTestFinished, assert: assertions, expect }) => {
       const assert: test.Assert = assertions;
 
       let calls = 0;
@@ -439,8 +439,11 @@ for (const input of ['attachment', 'link'] as const)
       });
 
       assert.ok(peer.port, 'missing peer address');
+      onTestFinished(() => peer.stop(true));
       const base = peer.url.origin;
       const auth = new AuthManager({ issuer: base, saveRefresh: async () => {} });
+
+      onTestFinished(() => auth.dispose());
 
       await auth.replace(
         { subject: 'u', clientId: 'c', sharing: true, refreshToken: 'r' },
@@ -449,88 +452,83 @@ for (const input of ['attachment', 'link'] as const)
       const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
       const host = await feature(ingestion(() => Effect.succeed(model)));
 
-      try {
-        // Reopening joins the durable successful execution without repeating provider work.
-        const payload = await host.run(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const sources = yield* Sources;
-              const source = yield* input === 'attachment'
-                ? sources.createSource({ name: 'two.pdf', bytes: fixture, projectId: null })
-                : sources.addLink({ url: `${base}/two.pdf`, projectId: null });
-              const state = yield* sources.sourceProcessing(source.id);
+      // Reopening joins the durable successful execution without repeating provider work.
+      const payload = await host.run(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const sources = yield* Sources;
+            const source = yield* input === 'attachment'
+              ? sources.createSource({ name: 'two.pdf', bytes: fixture, projectId: null })
+              : sources.addLink({ url: `${base}/two.pdf`, projectId: null });
+            const state = yield* sources.sourceProcessing(source.id);
 
-              assert.ok(state.requestId);
-              const event = {
-                type: 'SourceProcessingRequested' as const,
-                sourceId: source.id,
-                requestId: state.requestId,
-                inputVersion: 1,
-                eventId: 'pdf-event',
-                causationId: null,
-                correlationId: state.requestId,
-                depth: 0
-              };
-              const engine = yield* WorkflowEngine.WorkflowEngine;
+            assert.ok(state.requestId);
+            const event = {
+              type: 'SourceProcessingRequested' as const,
+              sourceId: source.id,
+              requestId: state.requestId,
+              inputVersion: 1,
+              eventId: 'pdf-event',
+              causationId: null,
+              correlationId: state.requestId,
+              depth: 0
+            };
+            const engine = yield* WorkflowEngine.WorkflowEngine;
 
-              yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-              const stale = yield* Effect.flip(
-                engine.execute(sourceIngestionWorkflow, {
-                  executionId: admitted(
-                    host.context.db,
-                    sourceIngestionWorkflow._tag,
-                    'superseded-pdf'
-                  ),
-                  payload: {
-                    event: { ...event, requestId: 'superseded-request', eventId: 'superseded-pdf' }
-                  }
-                })
-              );
+            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
+            const stale = yield* Effect.flip(
+              engine.execute(sourceIngestionWorkflow, {
+                executionId: admitted(
+                  host.context.db,
+                  sourceIngestionWorkflow._tag,
+                  'superseded-pdf'
+                ),
+                payload: {
+                  event: { ...event, requestId: 'superseded-request', eventId: 'superseded-pdf' }
+                }
+              })
+            );
 
-              assert.ok(stale.kind === 'invalid_input');
-              assert.strictEqual(calls, 0);
-              const exit = yield* Effect.exit(
-                engine.execute(sourceIngestionWorkflow, {
-                  executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'pdf'),
-                  payload: { event }
-                })
-              );
-
-              assert.ok(exit._tag === 'Success');
-
-              return { event };
-            })
-          ).pipe(Effect.provide(workflowEngineLayer(host.context)))
-        );
-
-        assert.strictEqual(calls, 1);
-        assert.strictEqual(fetches, input === 'link' ? 1 : 0);
-        expect(String(requestBody.instructions)).toMatch(/Transcribe all pages in order/);
-        await host.reopen();
-        await host.run(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const engine = yield* WorkflowEngine.WorkflowEngine;
-
-              yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-              yield* engine.execute(sourceIngestionWorkflow, {
+            assert.ok(stale.kind === 'invalid_input');
+            assert.strictEqual(calls, 0);
+            const exit = yield* Effect.exit(
+              engine.execute(sourceIngestionWorkflow, {
                 executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'pdf'),
-                payload
-              });
-            })
-          ).pipe(Effect.provide(workflowEngineLayer(host.context)))
-        );
-        assert.strictEqual(calls, 1);
-        assert.strictEqual(fetches, input === 'link' ? 1 : 0);
-        expect(
-          host.context.db.orm
-            .all<{ text: string }>(sql`SELECT text FROM blocks ORDER BY ordinal`)
-            .map((row) => row.text)
-        ).toStrictEqual(['One', 'Two']);
-      } finally {
-        await auth.dispose();
-        await peer.stop(true);
-      }
+                payload: { event }
+              })
+            );
+
+            assert.ok(exit._tag === 'Success');
+
+            return { event };
+          })
+        ).pipe(Effect.provide(workflowEngineLayer(host.context)))
+      );
+
+      assert.strictEqual(calls, 1);
+      assert.strictEqual(fetches, input === 'link' ? 1 : 0);
+      expect(String(requestBody.instructions)).toMatch(/Transcribe all pages in order/);
+      await host.reopen();
+      await host.run(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const engine = yield* WorkflowEngine.WorkflowEngine;
+
+            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
+            yield* engine.execute(sourceIngestionWorkflow, {
+              executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'pdf'),
+              payload
+            });
+          })
+        ).pipe(Effect.provide(workflowEngineLayer(host.context)))
+      );
+      assert.strictEqual(calls, 1);
+      assert.strictEqual(fetches, input === 'link' ? 1 : 0);
+      expect(
+        host.context.db.orm
+          .all<{ text: string }>(sql`SELECT text FROM blocks ORDER BY ordinal`)
+          .map((row) => row.text)
+      ).toStrictEqual(['One', 'Two']);
     }
   );
 
@@ -708,7 +706,7 @@ test.server.stable(
 
 test.server.stable(
   'link ingestion follows redirects and anchors HTML to the final URI',
-  async ({ feature, assert: assertions, createAiMock }) => {
+  async ({ feature, onTestFinished, assert: assertions, createAiMock }) => {
     const assert: test.Assert = assertions;
 
     let calls = 0;
@@ -728,56 +726,53 @@ test.server.stable(
     });
 
     assert.ok(peer.port, 'missing address');
+    onTestFinished(() => peer.stop(true));
     const base = peer.url.origin;
     using mock = createAiMock();
     const { context, run } = await feature(ingestion(mocked(mock)));
 
-    try {
-      await run(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const sources = yield* Sources;
-            const source = yield* sources.addLink({ url: `${base}/start`, projectId: null });
-            const state = yield* sources.sourceProcessing(source.id);
+    await run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const sources = yield* Sources;
+          const source = yield* sources.addLink({ url: `${base}/start`, projectId: null });
+          const state = yield* sources.sourceProcessing(source.id);
 
-            assert.ok(state.requestId);
-            const event = {
-              type: 'SourceProcessingRequested' as const,
-              sourceId: source.id,
-              requestId: state.requestId,
-              inputVersion: 1,
-              eventId: 'link',
-              causationId: null,
-              correlationId: state.requestId,
-              depth: 0
-            };
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+          assert.ok(state.requestId);
+          const event = {
+            type: 'SourceProcessingRequested' as const,
+            sourceId: source.id,
+            requestId: state.requestId,
+            inputVersion: 1,
+            eventId: 'link',
+            causationId: null,
+            correlationId: state.requestId,
+            depth: 0
+          };
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-            yield* engine.execute(sourceIngestionWorkflow, {
-              executionId: admitted(context.db, sourceIngestionWorkflow._tag, 'link'),
-              payload: { event }
-            });
-            const rows = context.db.orm.all<{ text: string; anchor: string }>(
-              'SELECT text, anchor FROM blocks'
-            );
+          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
+          yield* engine.execute(sourceIngestionWorkflow, {
+            executionId: admitted(context.db, sourceIngestionWorkflow._tag, 'link'),
+            payload: { event }
+          });
+          const rows = context.db.orm.all<{ text: string; anchor: string }>(
+            'SELECT text, anchor FROM blocks'
+          );
 
-            assert.ok(rows[0].text === 'Hello');
-            assert.strictEqual(JSON.parse(rows[0].anchor).url, `${base}/final`);
-            assert.strictEqual((yield* sources.source(source.id)).uri, `${base}/start`);
-            assert.strictEqual(calls, 2);
-          })
-        ).pipe(Effect.provide(workflowEngineLayer(context)))
-      );
-    } finally {
-      await peer.stop(true);
-    }
+          assert.ok(rows[0].text === 'Hello');
+          assert.strictEqual(JSON.parse(rows[0].anchor).url, `${base}/final`);
+          assert.strictEqual((yield* sources.source(source.id)).uri, `${base}/start`);
+          assert.strictEqual(calls, 2);
+        })
+      ).pipe(Effect.provide(workflowEngineLayer(context)))
+    );
   }
 );
 
 test.server.stable(
   'link fetch checkpoint survives SQLite reopen without another request',
-  async ({ feature, assert: assertions, createAiMock }) => {
+  async ({ feature, onTestFinished, assert: assertions, createAiMock }) => {
     const assert: test.Assert = assertions;
 
     let calls = 0;
@@ -792,88 +787,80 @@ test.server.stable(
     });
 
     assert.ok(peer.port, 'missing address');
+    onTestFinished(() => peer.stop(true));
     const base = peer.url.origin;
     using mock = createAiMock();
     const host = await feature(ingestion(mocked(mock)));
 
-    try {
-      const payload = await host.run(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const sources = yield* Sources;
-            const source = yield* sources.addLink({ url: base, projectId: null });
-            const state = yield* sources.sourceProcessing(source.id);
+    const payload = await host.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const sources = yield* Sources;
+          const source = yield* sources.addLink({ url: base, projectId: null });
+          const state = yield* sources.sourceProcessing(source.id);
 
-            assert.ok(state.requestId);
-            const event = {
-              type: 'SourceProcessingRequested' as const,
-              sourceId: source.id,
-              requestId: state.requestId,
-              inputVersion: 1,
-              eventId: 'replay-link',
-              causationId: null,
-              correlationId: state.requestId,
-              depth: 0
-            };
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+          assert.ok(state.requestId);
+          const event = {
+            type: 'SourceProcessingRequested' as const,
+            sourceId: source.id,
+            requestId: state.requestId,
+            inputVersion: 1,
+            eventId: 'replay-link',
+            causationId: null,
+            correlationId: state.requestId,
+            depth: 0
+          };
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-            const stale = yield* Effect.flip(
+          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
+          const stale = yield* Effect.flip(
+            engine.execute(sourceIngestionWorkflow, {
+              executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'stale-link'),
+              payload: { event: { ...event, requestId: 'stale' } }
+            })
+          );
+
+          assert.ok(stale.kind === 'invalid_input');
+          assert.strictEqual(calls, 0);
+          assert.ok(
+            (yield* Effect.exit(
               engine.execute(sourceIngestionWorkflow, {
-                executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'stale-link'),
-                payload: { event: { ...event, requestId: 'stale' } }
+                executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'replay-link'),
+                payload: { event }
               })
-            );
+            ))._tag === 'Success'
+          );
 
-            assert.ok(stale.kind === 'invalid_input');
-            assert.strictEqual(calls, 0);
-            assert.ok(
-              (yield* Effect.exit(
-                engine.execute(sourceIngestionWorkflow, {
-                  executionId: admitted(
-                    host.context.db,
-                    sourceIngestionWorkflow._tag,
-                    'replay-link'
-                  ),
-                  payload: { event }
-                })
-              ))._tag === 'Success'
-            );
+          return { event };
+        })
+      ).pipe(Effect.provide(workflowEngineLayer(host.context)))
+    );
 
-            return { event };
-          })
-        ).pipe(Effect.provide(workflowEngineLayer(host.context)))
-      );
+    assert.strictEqual(calls, 1);
+    await host.reopen();
+    await host.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-      assert.strictEqual(calls, 1);
-      await host.reopen();
-      await host.run(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-
-            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-            yield* engine.execute(sourceIngestionWorkflow, {
-              executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'replay-link'),
-              payload
-            });
-          })
-        ).pipe(Effect.provide(workflowEngineLayer(host.context)))
-      );
-      assert.strictEqual(calls, 1);
-      assert.ok(
-        host.context.db.orm.all<{ text: string }>(sql`SELECT text FROM blocks`)[0].text ===
-          'captured'
-      );
-    } finally {
-      await peer.stop(true);
-    }
+          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
+          yield* engine.execute(sourceIngestionWorkflow, {
+            executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'replay-link'),
+            payload
+          });
+        })
+      ).pipe(Effect.provide(workflowEngineLayer(host.context)))
+    );
+    assert.strictEqual(calls, 1);
+    assert.ok(
+      host.context.db.orm.all<{ text: string }>(sql`SELECT text FROM blocks`)[0].text === 'captured'
+    );
   }
 );
 
 test.server.stable(
   'interrupting link ingestion closes the active HTTP request',
-  async ({ feature, assert: assertions, createAiMock }) => {
+  async ({ feature, onTestFinished, assert: assertions, createAiMock }) => {
     const assert: test.Assert = assertions;
 
     let started!: () => void;
@@ -900,47 +887,44 @@ test.server.stable(
     });
 
     assert.ok(peer.port, 'missing address');
+    onTestFinished(() => peer.stop(true));
     const base = peer.url.origin;
     using mock = createAiMock();
     const { context, run } = await feature(ingestion(mocked(mock)));
 
-    try {
-      await run(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const sources = yield* Sources;
-            const source = yield* sources.addLink({ url: base, projectId: null });
-            const state = yield* sources.sourceProcessing(source.id);
+    await run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const sources = yield* Sources;
+          const source = yield* sources.addLink({ url: base, projectId: null });
+          const state = yield* sources.sourceProcessing(source.id);
 
-            assert.ok(state.requestId);
-            const event = {
-              type: 'SourceProcessingRequested' as const,
-              sourceId: source.id,
-              requestId: state.requestId,
-              inputVersion: 1,
-              eventId: 'interrupt-link',
-              causationId: null,
-              correlationId: state.requestId,
-              depth: 0
-            };
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+          assert.ok(state.requestId);
+          const event = {
+            type: 'SourceProcessingRequested' as const,
+            sourceId: source.id,
+            requestId: state.requestId,
+            inputVersion: 1,
+            eventId: 'interrupt-link',
+            causationId: null,
+            correlationId: state.requestId,
+            depth: 0
+          };
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-            yield* engine.execute(sourceIngestionWorkflow, {
-              executionId: admitted(context.db, sourceIngestionWorkflow._tag, 'interrupt-link'),
-              payload: { event },
-              discard: true
-            });
-            yield* Effect.promise(() => startedPromise);
-            yield* engine.interruptUnsafe(sourceIngestionWorkflow, 'interrupt-link');
-            yield* Effect.promise(() => closedPromise);
-            assert.ok((yield* sources.sourceProcessing(source.id)).documentId === null);
-          })
-        ).pipe(Effect.provide(workflowEngineLayer(context)))
-      );
-    } finally {
-      await peer.stop(true);
-    }
+          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
+          yield* engine.execute(sourceIngestionWorkflow, {
+            executionId: admitted(context.db, sourceIngestionWorkflow._tag, 'interrupt-link'),
+            payload: { event },
+            discard: true
+          });
+          yield* Effect.promise(() => startedPromise);
+          yield* engine.interruptUnsafe(sourceIngestionWorkflow, 'interrupt-link');
+          yield* Effect.promise(() => closedPromise);
+          assert.ok((yield* sources.sourceProcessing(source.id)).documentId === null);
+        })
+      ).pipe(Effect.provide(workflowEngineLayer(context)))
+    );
   }
 );
 

@@ -1,4 +1,5 @@
 import { defaultAgentRules } from '@study/contracts';
+import type { WorkflowEvent } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Covers reply wake-up from indexed-source receipts and confirms pending replies     │
@@ -22,7 +23,6 @@ import {
   WorkflowConfiguration,
   cancelExecution,
   WorkflowControl,
-  decodeEvent,
   workflowStore,
   dispatchPending
 } from '@study/server';
@@ -41,8 +41,8 @@ import {
   sourceIngestionWorkflow
 } from '#server/features/sources/workflows/index';
 import { createUnregisteredSource } from '#testing/source';
-import { withTestAdmission } from '#testing/workflow-admission';
-import { testWorkflowEngine } from '#testing/workflow-engine';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteDeletionWorkflow, noteDeletionHandler } from './deletion.ts';
 import {
@@ -141,12 +141,8 @@ test.server.stable(
             .from(tables.workflowReceipts)
             .where(eq(tables.workflowReceipts.subscription, 'conversation-reply'))
             .get()!;
-          const generation = decodeEvent(
-            context.db.orm
-              .select()
-              .from(tables.workflowEvents)
-              .where(eq(tables.workflowEvents.eventId, receipt.eventId))
-              .get()!.payload
+          const generation = decodedEvents(context).find(
+            (item) => item.eventId === receipt.eventId
           );
 
           assertEventType({ assert }, generation, 'NoteGenerationRequested', 'wrong event');
@@ -155,7 +151,7 @@ test.server.stable(
             noteReplyWorkflow,
             receipt.executionId,
             { event: generation },
-            true
+            { discard: true }
           );
           const result = yield* pollUntil(
             engine.poll(noteReplyWorkflow, receipt.executionId),
@@ -165,7 +161,7 @@ test.server.stable(
 
           assert.ok(result.value._tag === 'Suspended');
           assert.strictEqual(calls, 0);
-          const sourceEvent = (yield* events).find(
+          const sourceEvent = decodedEvents(context).find(
             (event) => event.type === 'SourceProcessingRequested'
           );
 
@@ -174,7 +170,7 @@ test.server.stable(
           yield* executeAdmitted(sourceIngestionWorkflow, 'ingestion', {
             event: sourceEvent
           });
-          const indexed = (yield* events).find((event) => event.type === 'SourceIndexed');
+          const indexed = decodedEvents(context).find((event) => event.type === 'SourceIndexed');
 
           assertEventType({ assert }, indexed, 'SourceIndexed', 'missing index event');
 
@@ -239,7 +235,7 @@ test.server.stable(
           });
 
           assert.strictEqual(earlySnapshot.pendingAttachments?.[0]?.partId, threadRoot);
-          const earlyIngestion = (yield* events).find(
+          const earlyIngestion = decodedEvents(context).find(
             (item) => item.type === 'SourceProcessingRequested' && item.sourceId === earlySource.id
           );
 
@@ -253,7 +249,7 @@ test.server.stable(
           yield* executeAdmitted(sourceIngestionWorkflow, 'early-ingestion', {
             event: earlyIngestion
           });
-          const earlyIndex = (yield* events).find(
+          const earlyIndex = decodedEvents(context).find(
             (item) => item.type === 'SourceIndexed' && item.sourceId === earlySource.id
           );
 
@@ -263,12 +259,9 @@ test.server.stable(
             event: earlyIndex
           });
           yield* dispatchPending(context, noteReplyRegistration.triggers, Date.now());
-          const earlyEventRow = context.db.orm
-            .select()
-            .from(tables.workflowEvents)
-            .where(eq(tables.workflowEvents.correlationId, earlyRequest.requestId))
-            .get()!;
-          const earlyEvent = decodeEvent(earlyEventRow.payload);
+          const earlyEvent = decodedEvents(context).find(
+            (item) => item.correlationId === earlyRequest.requestId
+          );
 
           assertEventType({ assert }, earlyEvent, 'NoteGenerationRequested', 'wrong event');
 
@@ -299,7 +292,7 @@ test.server.stable(
             sourceIds: [failedSource.id]
           });
           const failedRequest = yield* notes.requestReply({ noteId: failedNote.id });
-          const failedIngestion = (yield* events).find(
+          const failedIngestion = decodedEvents(context).find(
             (item) => item.type === 'SourceProcessingRequested' && item.sourceId === failedSource.id
           );
 
@@ -315,7 +308,7 @@ test.server.stable(
               event: failedIngestion
             })
           );
-          const failureNotice = (yield* events).find(
+          const failureNotice = decodedEvents(context).find(
             (item) => item.type === 'SourceProcessingFailed' && item.sourceId === failedSource.id
           );
 
@@ -330,14 +323,11 @@ test.server.stable(
             event: failureNotice
           });
           yield* dispatchPending(context, noteReplyRegistration.triggers, Date.now());
-          const failedRow = context.db.orm
-            .select()
-            .from(tables.workflowEvents)
-            .where(eq(tables.workflowEvents.correlationId, failedRequest.requestId))
-            .get()!;
-          const failedEvent = decodeEvent(failedRow.payload);
+          const failedEvent = decodedEvents(context).find(
+            (item) => item.correlationId === failedRequest.requestId
+          );
 
-          assert.ok(!(failedEvent.type !== 'NoteGenerationRequested'), 'wrong event');
+          assert.ok(failedEvent?.type === 'NoteGenerationRequested', 'wrong event');
 
           const failedReceipt = context.db.orm
             .select()
@@ -400,7 +390,7 @@ test.server.stable(
                 : undefined;
 
             if (mode === 'ready-reference') {
-              const ingestion = (yield* events).find(
+              const ingestion = decodedEvents(context).find(
                 (item) =>
                   item.type === 'SourceProcessingRequested' && item.sourceId === nextSource.id
               );
@@ -432,14 +422,11 @@ test.server.stable(
             });
 
             yield* dispatchPending(context, noteReplyRegistration.triggers, Date.now());
-            const eventRow = context.db.orm
-              .select()
-              .from(tables.workflowEvents)
-              .where(eq(tables.workflowEvents.correlationId, nextRequest.requestId))
-              .get()!;
-            const nextEvent = decodeEvent(eventRow.payload);
+            const nextEvent = decodedEvents(context).find(
+              (item) => item.correlationId === nextRequest.requestId
+            );
 
-            assert.ok(!(nextEvent.type !== 'NoteGenerationRequested'), 'wrong event');
+            assert.ok(nextEvent?.type === 'NoteGenerationRequested', 'wrong event');
 
             const nextReceipt = context.db.orm
               .select()
@@ -451,7 +438,7 @@ test.server.stable(
               noteReplyWorkflow,
               nextReceipt.executionId,
               { event: nextEvent },
-              true
+              { discard: true }
             );
             const nextResult = yield* pollUntil(
               engine.poll(noteReplyWorkflow, nextReceipt.executionId),
@@ -516,7 +503,7 @@ test.server.stable(
               }
 
               if (mode === 'unsupported') {
-                const ingestion = (yield* events).find(
+                const ingestion = decodedEvents(context).find(
                   (item) =>
                     item.type === 'SourceProcessingRequested' && item.sourceId === nextSource.id
                 );
@@ -536,20 +523,14 @@ test.server.stable(
               }
             }
 
-            const wake = context.db.orm
-              .select()
-              .from(tables.workflowEvents)
-              .all()
-              .filter((row) => row.payload !== '{}')
-              .map((item) => decodeEvent(item.payload))
-              .findLast(
-                (item) =>
-                  'sourceId' in item &&
-                  item.sourceId === nextSource.id &&
-                  (item.type === 'SourceDeleted' ||
-                    item.type === 'SourceProcessingRequested' ||
-                    item.type === 'SourceProcessingFailed')
-              );
+            const wake = decodedEvents(context).findLast(
+              (item) =>
+                'sourceId' in item &&
+                item.sourceId === nextSource.id &&
+                (item.type === 'SourceDeleted' ||
+                  item.type === 'SourceProcessingRequested' ||
+                  item.type === 'SourceProcessingFailed')
+            );
 
             assertWakeEvent({ assert }, wake);
 
@@ -664,17 +645,16 @@ test.server.stable(
             .from(tables.workflowReceipts)
             .where(eq(tables.workflowReceipts.subscription, 'conversation-reply'))
             .get()!;
-          const event = decodeEvent(
-            context.db.orm
-              .select()
-              .from(tables.workflowEvents)
-              .where(eq(tables.workflowEvents.eventId, receipt.eventId))
-              .get()!.payload
-          );
+          const event = decodedEvents(context).find((item) => item.eventId === receipt.eventId);
 
           assertEventType({ assert }, event, 'NoteGenerationRequested', 'wrong event');
 
-          yield* executeAdmitted(noteReplyWorkflow, receipt.executionId, { event }, true);
+          yield* executeAdmitted(
+            noteReplyWorkflow,
+            receipt.executionId,
+            { event },
+            { discard: true }
+          );
           const result = yield* pollUntil(
             engine.poll(noteReplyWorkflow, receipt.executionId),
             Option.isSome,
@@ -713,15 +693,9 @@ test.server.stable(
           assert.ok(yield* notes.inspectReplySnapshot({ requestId: saved.request.requestId }));
           yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
           yield* notes.deleteNote(saved.noteId);
-          const cleanup = context.db.orm
-            .select()
-            .from(tables.workflowEvents)
-            .all()
-            .filter((row) => row.type === 'NoteDeletionRequested')
-            .map((row) => decodeEvent(row.payload))
-            .find(
-              (event) => event.type === 'NoteDeletionRequested' && event.noteId === saved.noteId
-            );
+          const cleanup = decodedEvents(context, 'NoteDeletionRequested').find(
+            (event) => event.noteId === saved.noteId
+          );
 
           assertEventType({ assert }, cleanup, 'NoteDeletionRequested', 'missing cleanup event');
           yield* executeAdmitted(noteDeletionWorkflow, 'reopen-cleanup', {
@@ -729,7 +703,7 @@ test.server.stable(
           });
           assert.ok(workflowStore(context).execution(saved.executionId)?.status === 'cancelled');
           assert.strictEqual(yield* sources.deleteSource({ id: saved.sourceId }), true);
-          const deleted = (yield* events).find(
+          const deleted = decodedEvents(context).find(
             (event) => event.type === 'SourceDeleted' && event.sourceId === saved.sourceId
           );
 
@@ -752,44 +726,6 @@ test.server.stable(
   }
 );
 
-/** Decoded workflow events, skipping rows that carry no payload. */
-const events = Database.use(({ store }) =>
-  Effect.sync(() =>
-    store.db.orm
-      .select()
-      .from(tables.workflowEvents)
-      .all()
-      .filter((row) => row.payload !== '{}')
-      .map((row) => decodeEvent(row.payload))
-  )
-);
-
-/** Admits `payload` and executes `workflow` for it on the test engine, as dispatch would. */
-function executeAdmitted<
-  Name extends string,
-  P extends Workflow.AnyStructSchema,
-  S extends Schema.Top,
-  E extends Schema.Top,
-  const Discard extends boolean = false
->(
-  workflow: Workflow.Workflow<Name, P, S, E>,
-  executionId: string,
-  payload: P['Type'],
-  discard?: Discard
-) {
-  return Database.use(({ store }) =>
-    withTestAdmission(
-      store,
-      workflow,
-      executionId,
-      payload,
-      WorkflowEngine.WorkflowEngine.use((engine) =>
-        engine.execute(workflow, { executionId, payload, discard })
-      )
-    )
-  );
-}
-
 /** Notes and sources on the test workflow engine, with `extra` agents or controls over them. */
 function readinessServices<Out, E, In>(extra: Layer.Layer<Out, E, In>) {
   return Layer.mergeAll(
@@ -800,12 +736,12 @@ function readinessServices<Out, E, In>(extra: Layer.Layer<Out, E, In>) {
   ).pipe(Layer.provideMerge(testWorkflowEngine));
 }
 
-function assertEventType<T extends ReturnType<typeof decodeEvent>['type']>(
+function assertEventType<T extends WorkflowEvent['type']>(
   { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  event: ReturnType<typeof decodeEvent> | undefined,
+  event: WorkflowEvent | undefined,
   type: T,
   message: string
-): asserts event is Extract<ReturnType<typeof decodeEvent>, { type: T }> {
+): asserts event is Extract<WorkflowEvent, { type: T }> {
   const assert: test.Assert = assertions;
 
   assert.ok(event && event.type === type, message);
@@ -813,9 +749,9 @@ function assertEventType<T extends ReturnType<typeof decodeEvent>['type']>(
 
 function assertWakeEvent(
   { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  event: ReturnType<typeof decodeEvent> | undefined
+  event: WorkflowEvent | undefined
 ): asserts event is Extract<
-  ReturnType<typeof decodeEvent>,
+  WorkflowEvent,
   { type: 'SourceDeleted' | 'SourceProcessingRequested' | 'SourceProcessingFailed' }
 > {
   const assert: test.Assert = assertions;

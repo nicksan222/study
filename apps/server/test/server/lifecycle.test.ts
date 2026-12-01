@@ -1,6 +1,13 @@
 import { sql } from '@study/db';
-import { Database } from '@study/server';
-import { useStore } from '@study/server';
+import {
+  ChatGptSession,
+  Database,
+  ServerContext,
+  decodeAccount,
+  encodeAccount,
+  transaction,
+  useStore
+} from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Checks application close is idempotent and orders worker stop/start with shutdown. │
@@ -17,7 +24,9 @@ import { useStore } from '@study/server';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
+import { Effect, Option } from 'effect';
 
+import { AuthStore } from '#server/features/auth/store/index';
 import { App } from '#server/runtime/service';
 
 test.server.stable(
@@ -80,18 +89,6 @@ for (const failPersistence of [false, true])
     `shutdown ${failPersistence ? 'can retry' : 'persists'} an in-flight credential rotation before releasing Auth and SQLite`,
     async ({ resources: resourcesFixture, onTestFinished, expect, assert: assertions }) => {
       const assert: test.Assert = assertions;
-
-      const { Effect, Option } = await import('effect');
-
-      const { AuthStore } = await import('#server/features/auth/store/index');
-
-      const { ChatGptSession } = await import('@study/server');
-
-      const { decodeAccount, encodeAccount } = await import('@study/server');
-
-      const { ServerContext } = await import('@study/server');
-
-      const { transaction } = await import('@study/server');
 
       let entered!: () => void;
 

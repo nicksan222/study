@@ -24,8 +24,8 @@ import { titleAgent } from '#server/features/notes/agents/title';
 import { Notes } from '#server/features/notes/service/index';
 import { Settings } from '#server/features/settings/index';
 import { withTestPublication } from '#testing/publication';
-import { withTestAdmission } from '#testing/workflow-admission';
-import { testWorkflowEngine } from '#testing/workflow-engine';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteTitleHandler, noteTitleWorkflow } from './title.ts';
 
@@ -64,7 +64,7 @@ test.server.stable(
     );
     let notes = await host.use(Notes);
     const lastEvent = () =>
-      decodeEvent(host.context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload);
+      decodedEvents(host.context).at(-1)!;
     const project = host.context.db.orm
       .insert(s.projects)
       .values({ name: 'P', created_at: 1n, updated_at: 1n })
@@ -85,17 +85,7 @@ test.server.stable(
       return event;
     };
     const execute = (event: Awaited<ReturnType<typeof request>>, id: string) =>
-      host.run(
-        withTestAdmission(
-          host.context,
-          noteTitleWorkflow,
-          id,
-          { event },
-          WorkflowEngine.WorkflowEngine.use((engine) =>
-            engine.execute(noteTitleWorkflow, { executionId: id, payload: { event } })
-          )
-        )
-      );
+      host.run(executeAdmitted(noteTitleWorkflow, id, { event }));
     const plan = (event: Awaited<ReturnType<typeof request>>, output: string, hold = false) =>
       mock.next(titleAgent, {
         input: {
@@ -237,12 +227,7 @@ test.server.stable(
 
         yield* notes.postMessage({ noteId: note.id, text: 'Cells and tissues' });
         const titles = () =>
-          context.db.orm
-            .select()
-            .from(s.workflowEvents)
-            .all()
-            .map((row) => decodeEvent(row.payload))
-            .filter((event) => event.type === 'NoteTitleRequested');
+          decodedEvents(context).filter((event) => event.type === 'NoteTitleRequested');
 
         assert.strictEqual(titles().length, 0);
         yield* settings.saveWorkspacePreferences({
@@ -295,11 +280,7 @@ test.server.stable(
           text: 'Explain cell division',
           requestReply: true
         });
-        const events = context.db.orm
-          .select()
-          .from(s.workflowEvents)
-          .all()
-          .map((row) => decodeEvent(row.payload));
+        const events = decodedEvents(context);
         const title = events.find((event) => event.type === 'NoteTitleRequested');
         const reply = events.find((event) => event.type === 'NoteGenerationRequested');
 
@@ -345,12 +326,7 @@ test.server.stable(
           text: 'How do cells divide?',
           requestReply: true
         });
-        const events = () =>
-          context.db.orm
-            .select()
-            .from(s.workflowEvents)
-            .all()
-            .map((row) => decodeEvent(row.payload));
+        const events = () => decodedEvents(context);
         const titles = () => events().filter((event) => event.type === 'NoteTitleRequested');
         const reply = events().find((event) => event.type === 'NoteGenerationRequested');
         const original = titles()[0];

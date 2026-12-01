@@ -30,7 +30,7 @@ import { Activity, Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/service/index';
 import { Projects } from '#server/features/projects/index';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
 
 test.server.stable(
   'guarded publication validates captured citations and replays without writes',
@@ -306,16 +306,7 @@ test.server.stable(
           ).pipe(Effect.orDie)
         })
       );
-      yield* withTestAdmission(
-        context,
-        workflow,
-        'reply-publication-test',
-        { id: 'one' },
-        engine.execute(workflow, {
-          executionId: 'reply-publication-test',
-          payload: { id: 'one' }
-        })
-      );
+      yield* executeAdmitted(workflow, 'reply-publication-test', { id: 'one' });
     }
 
     await run(

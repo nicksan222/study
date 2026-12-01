@@ -38,7 +38,7 @@ import {
   validPageTransformOutput
 } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
 
 test.server.stable(
   'native deletion RPC commits an idempotent unavailable barrier and scrubs queued captures after reopen',
@@ -565,27 +565,17 @@ test.server.stable(
             DurableDeferred.await(independentGate).pipe(Effect.as('independent survived'))
           );
           yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
-          yield* withTestAdmission(
-            fixture.context,
+          yield* executeAdmitted(
             pageTransformWorkflow,
             'suspended-note-run',
             { event },
-            engine.execute(pageTransformWorkflow, {
-              executionId: 'suspended-note-run',
-              payload: { event },
-              discard: true
-            })
+            { discard: true }
           );
-          yield* withTestAdmission(
-            fixture.context,
+          yield* executeAdmitted(
             independent,
             'independent-run',
             { id: 'independent' },
-            engine.execute(independent, {
-              executionId: 'independent-run',
-              payload: { id: 'independent' },
-              discard: true
-            })
+            { discard: true }
           );
 
           yield* awaitNativeStatus(fixture, 'suspended-note-run', 'suspended');
@@ -594,16 +584,7 @@ test.server.stable(
           yield* chats.deleteNote(saved.note.id);
           const deletion = deletionEvent(fixture, saved.note.id, assert);
 
-          yield* withTestAdmission(
-            fixture.context,
-            noteDeletionWorkflow,
-            'suspended-cleanup',
-            { event: deletion },
-            engine.execute(noteDeletionWorkflow, {
-              executionId: 'suspended-cleanup',
-              payload: { event: deletion }
-            })
-          );
+          yield* executeAdmitted(noteDeletionWorkflow, 'suspended-cleanup', { event: deletion });
           assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
           assert.ok(
             workflowStore(fixture.context).execution('suspended-note-run')?.status === 'cancelled'

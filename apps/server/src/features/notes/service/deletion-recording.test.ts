@@ -35,7 +35,7 @@ import { Sources } from '#server/features/sources/index';
 import { setup, deletionEvent, assertScrubbed, awaitNativeStatus } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
 
 test.server.stable(
   'deleting an in-flight recording fences late attachment and checkpoints while its independent source work survives',
@@ -153,16 +153,11 @@ test.server.stable(
 
           yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
 
-          yield* withTestAdmission(
-            fixture.context,
+          yield* executeAdmitted(
             recordingPostWorkflow,
             'recording-in-flight',
             { event },
-            engine.execute(recordingPostWorkflow, {
-              executionId: 'recording-in-flight',
-              payload: { event },
-              discard: true
-            })
+            { discard: true }
           );
 
           yield* awaitNativeStatus(fixture, 'recording-in-flight', 'suspended');
@@ -187,32 +182,20 @@ test.server.stable(
 
           assert.strictEqual(sourceEvent.correlationId, event.correlationId);
 
-          yield* withTestAdmission(
-            fixture.context,
+          yield* executeAdmitted(
             sourceReader,
             'shared-source-reader',
             { event: sourceEvent },
-            engine.execute(sourceReader, {
-              executionId: 'shared-source-reader',
-              payload: { event: sourceEvent },
-              discard: true
-            })
+            { discard: true }
           );
 
           yield* awaitNativeStatus(fixture, 'shared-source-reader', 'suspended');
 
           yield* chats.deleteNote(saved.note.id);
 
-          yield* withTestAdmission(
-            fixture.context,
-            noteDeletionWorkflow,
-            'recording-cleanup',
-            { event: deletionEvent(fixture, saved.note.id, assert) },
-            engine.execute(noteDeletionWorkflow, {
-              executionId: 'recording-cleanup',
-              payload: { event: deletionEvent(fixture, saved.note.id, assert) }
-            })
-          );
+          yield* executeAdmitted(noteDeletionWorkflow, 'recording-cleanup', {
+            event: deletionEvent(fixture, saved.note.id, assert)
+          });
 
           assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
 
@@ -274,16 +257,9 @@ test.server.stable(
             exit: Exit.void
           });
 
-          const bytes = yield* withTestAdmission(
-            fixture.context,
-            sourceReader,
-            'shared-source-reader',
-            { event: sourceEvent },
-            engine.execute(sourceReader, {
-              executionId: 'shared-source-reader',
-              payload: { event: sourceEvent }
-            })
-          );
+          const bytes = yield* executeAdmitted(sourceReader, 'shared-source-reader', {
+            event: sourceEvent
+          });
 
           expect(bytes).toStrictEqual(snapshot.bytes);
 

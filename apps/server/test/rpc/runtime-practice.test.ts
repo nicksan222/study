@@ -1,9 +1,7 @@
 import { defaultQuizSettings, plainBlock } from '@study/contracts';
-import { encodeAccount, Database, transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
-import { AuthStore } from '#server/features/auth/store/index';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises HTTP practice generation across normal, invalid-model, archived-request, │
@@ -15,11 +13,13 @@ import { AuthStore } from '#server/features/auth/store/index';
  * │   work.                                                                                  │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Uses the rpc fixture and #server/features/auth/store/index with real SQLite and          │
+ * │ Uses the rpc fixture with a seeded account and a local ChatGPT peer, real SQLite and     │
  * │ application resources; fixture cleanup closes owned resources.                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
+
+import { seedAccount } from './accounts.ts';
 
 const isReady = (slot: { status: string }) => slot.status === 'ready';
 
@@ -136,37 +136,25 @@ for (const [mode, expected] of Object.entries(modes) as [
           }
 
           const content = practiceContent(open, toolResult ? ++outputs : outputs);
-          const events = providerEvents();
+          const invalid = toolResult && invalidResponse;
 
-          function providerEvents() {
-            const call = {
-              type: 'function_call',
-              id: 'tool-item',
-              call_id: 'source-call',
-              name: 'sources',
-              arguments: '{"query":"alpha"}'
-            };
-            const invalid = toolResult && invalidResponse;
+          if (invalid) invalidResponse = false;
 
-            if (invalid) invalidResponse = false;
-
-            const events =
-              toolResult || auxiliary
-                ? textResponseEvents(
-                    JSON.stringify(
-                      auxiliary ??
-                        (invalid
-                          ? {
-                              ...content,
-                              questions: [content.questions[0], content.questions[0]]
-                            }
-                          : content)
-                    )
-                  )
-                : toolResponseEvents(call);
-
-            return events;
-          }
+          const output =
+            auxiliary ??
+            (invalid
+              ? { ...content, questions: [content.questions[0], content.questions[0]] }
+              : content);
+          const events =
+            toolResult || auxiliary
+              ? textResponseEvents(JSON.stringify(output))
+              : toolResponseEvents({
+                  type: 'function_call',
+                  id: 'tool-item',
+                  call_id: 'source-call',
+                  name: 'sources',
+                  arguments: '{"query":"alpha"}'
+                });
 
           return new Response(
             events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') +
@@ -183,18 +171,12 @@ for (const [mode, expected] of Object.entries(modes) as [
       assert.ok(peer.port, 'missing peer address');
       const base = peer.url.origin;
 
-      await Effect.runPromise(
-        transaction((tx) =>
-          tx.store(AuthStore).saveAccount(
-            encodeAccount({
-              subject: 'practice-user',
-              clientId: 'client',
-              refreshToken: 'refresh',
-              sharing: true
-            })
-          )
-        ).pipe(Effect.provideService(Database, { store: rpc.app.store }))
-      );
+      await seedAccount(rpc.app.store, {
+        subject: 'practice-user',
+        clientId: 'client',
+        refreshToken: 'refresh',
+        sharing: true
+      });
       // Authentication restores its account when the application opens.
       await rpc.reopen({
         issuer: base,

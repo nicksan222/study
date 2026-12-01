@@ -10,16 +10,16 @@ import { defaultQuizSettings } from '@study/contracts';
  * │   grade.                                                                                 │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Uses the rpc fixture and #server/features/auth/store/index with real SQLite and          │
- * │ application resources; fixture cleanup closes owned resources.                           │
+ * │ Uses the rpc fixture with a seeded account, real SQLite and application resources;      │
+ * │ fixture cleanup closes owned resources.                                                  │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { Database, encodeAccount, transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
-import { AuthStore } from '#server/features/auth/store/index';
 import { hasOneConfigurationWait } from '#testing/workflow-engine';
+
+import { seedAccount } from './accounts.ts';
 
 for (const accountState of ['signed-out', 'not-shared'] as const)
   test.server.stable(
@@ -29,18 +29,12 @@ for (const accountState of ['signed-out', 'not-shared'] as const)
       const assert: test.Assert = assertions;
 
       if (accountState === 'not-shared') {
-        await Effect.runPromise(
-          transaction((tx) =>
-            tx.store(AuthStore).saveAccount(
-              encodeAccount({
-                subject: 'user',
-                clientId: 'client',
-                refreshToken: 'unused',
-                sharing: false
-              })
-            )
-          ).pipe(Effect.provideService(Database, { store: rpc.app.store }))
-        );
+        await seedAccount(rpc.app.store, {
+          subject: 'user',
+          clientId: 'client',
+          refreshToken: 'unused',
+          sharing: false
+        });
         // Authentication restores its account when the application opens.
         await rpc.reopen();
       }

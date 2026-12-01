@@ -128,12 +128,10 @@ test.server.stable(
     expect((await m.materialVersion({ id: derivative.version.id })).inputs).toStrictEqual([]);
     const history = await m.materialVersions({ materialId: root.id, limit: 30 });
 
-    assert.ok(
-      history.items.find((v) => v.id === root.version.id)?.availability === 'unavailable'
-    );
+    assert.ok(history.items.find((v) => v.id === root.version.id)?.availability === 'unavailable');
     assert.strictEqual(
-      (await m.materialVersions({ materialId: root.id, cursor: root.version.id, limit: 30 }))
-        .items.length,
+      (await m.materialVersions({ materialId: root.id, cursor: root.version.id, limit: 30 })).items
+        .length,
       0
     );
     expect(await m.requestHistoryPrune(input)).toStrictEqual(
@@ -176,7 +174,12 @@ test.server.stable(
     });
 
     await expect(
-      m.requestHistoryPrune({ ...scope, operationId: 'stale', candidateIds: [], token: first.token })
+      m.requestHistoryPrune({
+        ...scope,
+        operationId: 'stale',
+        candidateIds: [],
+        token: first.token
+      })
     ).rejects.toMatchObject(invalid);
     const preview = await m.previewHistoryPrune(scope);
 
@@ -267,7 +270,135 @@ test.server.stable(
     const { f } = await open({ databases, onTestFinished });
     const docs = await f.use(Pages);
     const chats = await f.use(Notes);
-    const selectPage = (noteId: Parameters<typeof chats.updateNoteSelection>[0]['noteId'], versionId: Parameters<typeof docs.page>[0]['id'] extends never ? never : any) => versionId;
-    void selectPage;
+    const root = await docs.create({
+      createKey: 'capture-prune',
+      title: 'Input history',
+      document: deletionDocument('CAPTURE_PAYLOAD_PRUNE'),
+      inputs: [],
+      citations: []
+    });
+
+    assert.ok(root.version);
+    const note = await chats.createUntitledNote({});
+
+    await docs.attach({ noteId: note.id, pageId: root.id });
+    await chats.postMessage({ noteId: note.id, text: 'RAW_MESSAGE_PRIVATE', requestReply: false });
+    await chats.updateNoteSelection({
+      noteId: note.id,
+      expectedRevision: 0n,
+      targets: [
+        { input: { kind: 'page', versionId: root.version.id }, scope: { kind: 'document' } }
+      ]
+    });
+    const capture = await chats.captureNoteContext({
+      noteId: note.id,
+      intentKey: 'same-run',
+      instruction: 'PRIVATE_CAPTURE_PRUNE',
+      preferences: {}
+    });
+    const generation = await chats.requestPageTransform({
+      contextRequestId: capture.requestId,
+      title: 'Pending',
+      operations: ['clarity']
+    });
+    const current = await docs.save({
+      pageId: root.id,
+      expectedVersionId: root.version.id,
+      key: 'current-head',
+      document: deletionDocument('FRESH_INPUT_KEEP')
+    });
+    const scope = { pageId: root.id, keepLatest: 1 };
+    const preview = await docs.previewHistory(scope);
+
+    expect(preview.blockedVersionIds).toStrictEqual([root.version.id]);
+    await expect(docs.retireHistory({ ...scope, token: preview.token })).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    assert.ok(
+      (await chats.noteContext({ requestId: capture.requestId })).instruction ===
+        'PRIVATE_CAPTURE_PRUNE'
+    );
+    await chats.deleteNote(note.id);
+    const released = await docs.previewHistory(scope);
+
+    expect(released.blockedVersionIds).toStrictEqual([]);
+    await docs.retireHistory({ ...scope, token: released.token });
+    await cleanupNote(f, note.id, assert);
+    await f.reopen();
+    const reopenedDocs = await f.use(Pages);
+    const reopenedChats = await f.use(Notes);
+    const currentId = current.submittedVersionId;
+
+    await expect(reopenedChats.noteContext({ requestId: capture.requestId })).rejects.toMatchObject(
+      { kind: 'not_found' }
+    );
+    assert.ok((await reopenedDocs.transform({ requestId: generation.id })).cancelled === true);
+    await expect(
+      reopenedChats.retryPageTransform({ requestId: generation.id, retryId: 'no-resurrection' })
+    ).rejects.toMatchObject({ kind: 'not_found' });
+    const fresh = await reopenedChats.createUntitledNote({});
+
+    await reopenedDocs.attach({ noteId: fresh.id, pageId: root.id });
+    await reopenedChats.updateNoteSelection({
+      noteId: fresh.id,
+      expectedRevision: 0n,
+      targets: [{ input: { kind: 'page', versionId: currentId }, scope: { kind: 'document' } }]
+    });
+    const captured = await reopenedChats.captureNoteContext({
+      noteId: fresh.id,
+      intentKey: 'fresh',
+      instruction: '',
+      preferences: {}
+    });
+
+    expect(captured.inputs[0]?.input).toStrictEqual({ kind: 'page', versionId: currentId });
+    assert.strictEqual((await reopenedDocs.page({ id: root.id })).headVersionId, currentId);
+    assert.strictEqual(
+      f.context.db.orm.get(
+        sql`SELECT count(*) n FROM message_versions WHERE text='RAW_MESSAGE_PRIVATE'`
+      )?.n,
+      0n
+    );
+    expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+  }
+);
+
+test.server.stable(
+  'history candidate batches are deterministic oldest-first and bounded to one hundred identities',
+  async ({ databases, onTestFinished, expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+    const { f, m } = await open({ databases, onTestFinished });
+    const root = await m.create({ title: 'Batch', content: cards('graph TD; A'), publish: true });
+    const ids = [root.version.id];
+
+    for (let number = 2; number <= 103; number++)
+      ids.push(
+        (
+          await m.createVersion({
+            materialId: root.id,
+            content: cards(`graph TD; V${number}`),
+            publish: true
+          })
+        ).id
+      );
+
+    const scope = { materialId: root.id, policy: { keepLatest: 1 } };
+    const preview = await m.previewHistoryPrune(scope);
+
+    expect(preview.candidateIds).toStrictEqual(ids.slice(0, 100));
+    assert.ok(preview.hasMore === true);
+    assert.strictEqual((await m.previewHistoryPrune(scope)).token, preview.token);
+    await m.requestHistoryPrune({
+      ...scope,
+      operationId: 'bounded-batch',
+      candidateIds: preview.candidateIds,
+      token: preview.token
+    });
+    await cleanup(f, 'bounded-batch', assert);
+    const next = await m.previewHistoryPrune(scope);
+
+    expect(next.candidateIds).toStrictEqual(ids.slice(100, 102));
+    assert.ok(next.hasMore === false);
+    assert.strictEqual((await m.material({ id: root.id })).version.id, ids[102]);
   }
 );

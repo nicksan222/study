@@ -26,7 +26,7 @@ import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
 import { testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
@@ -145,17 +145,7 @@ test.server.stable(
         );
 
         assert.ok(event.type === 'NoteGenerationRequested');
-        await host.run(
-          withTestAdmission(
-            host.context,
-            noteReplyWorkflow,
-            key,
-            { event },
-            WorkflowEngine.WorkflowEngine.use((engine) =>
-              engine.execute(noteReplyWorkflow, { executionId: key, payload: { event } })
-            )
-          )
-        );
+        await host.run(executeAdmitted(noteReplyWorkflow, key, { event }));
 
         return asked;
       };

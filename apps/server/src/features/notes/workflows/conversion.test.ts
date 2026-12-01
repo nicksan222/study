@@ -33,8 +33,8 @@ import { withTestPublication } from '#testing/publication';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { textResponseEvents } from '#testing/responses';
-import { withTestAdmission } from '#testing/workflow-admission';
-import { testWorkflowEngine } from '#testing/workflow-engine';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
@@ -70,15 +70,7 @@ const conversionHost = (
   );
 
 /** Every decoded workflow event, oldest first. */
-const events = Database.use(({ store }) =>
-  Effect.sync(() =>
-    store.db.orm
-      .select()
-      .from(workflowEvents)
-      .all()
-      .map((row) => decodeEvent(row.payload))
-  )
-);
+const events = Database.use(({ store }) => Effect.sync(() => decodedEvents(store)));
 
 /** The first generation request with `fields`, other than `exceptEventId`, as the reply payload. */
 const generation = (
@@ -101,17 +93,7 @@ const generation = (
   );
 
 const reply = (id: string, event: Effect.Success<ReturnType<typeof generation>>) =>
-  Database.use(({ store }) =>
-    withTestAdmission(
-      store,
-      noteReplyWorkflow,
-      id,
-      { event },
-      WorkflowEngine.WorkflowEngine.use((engine) =>
-        engine.execute(noteReplyWorkflow, { executionId: id, payload: { event } })
-      )
-    )
-  );
+  Database.use(({ store }) => executeAdmitted(noteReplyWorkflow, id, { event }));
 
 test.server.stable(
   'conversion executes on the small tier, captures only its target and checkpoints publication',

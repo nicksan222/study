@@ -4,12 +4,9 @@
  */
 import type {
   materialFlashcardsContentInputSchema,
-  pageTransformOutputSchema,
-  WorkflowEvent
+  pageTransformOutputSchema
 } from '@study/contracts';
 import { defaultAgentRules } from '@study/contracts';
-import { eq } from '@study/db';
-import * as s from '@study/db';
 import type { createTestDatabase } from '@study/db/testing';
 import {
   agentsLayer,
@@ -17,17 +14,12 @@ import {
   cancelExecution,
   createChatGptModel,
   Database,
-  decodeEvent,
-  promisified,
-  ServerContext,
   WorkflowConfiguration,
-  WorkflowControl,
-  workflowEngineLayer
+  WorkflowControl
 } from '@study/server';
-import type { Promisified } from '@study/server';
 import { createTestResources } from '@study/testing/resources';
 import { Effect, Layer } from 'effect';
-import type { Context, Schema, Scope } from 'effect';
+import type { Schema, Scope } from 'effect';
 import type { MessageStorage, Sharding } from 'effect/cluster';
 import type { Workflow } from 'effect/workflow';
 import { WorkflowEngine } from 'effect/workflow';
@@ -55,7 +47,9 @@ import {
   sourceIngestionWorkflow
 } from '#server/features/sources/workflows/index';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { openFeature } from '#testing/scenarios';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 type Reply =
   | { kind: 'sources'; query: string }
@@ -136,10 +130,7 @@ async function openFixture(
   resources: ReturnType<typeof createTestResources>,
   databases: (migrationsFolder?: string) => ReturnType<typeof createTestDatabase>
 ) {
-  const location = await databases();
-  let context = new ServerContext(await location.open());
-
-  resources.defer(() => context.close());
+  const host = resources.manage(await openFeature(await databases(), domainLayer));
   const bodies: string[] = [];
   const replies: Reply[] = [];
   let beforeResponse: (() => Promise<void>) | undefined;
@@ -168,60 +159,51 @@ async function openFixture(
     { accessToken: 'fixture', expiresIn: 3600 }
   );
   const model = createChatGptModel({ auth, modelId: 'fixture', baseUrl: base });
-  const domain = () =>
-    domainLayer.pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })));
-  const services = () => {
-    const control = Layer.effect(
-      WorkflowControl,
-      Effect.map(
-        Effect.context<
-          WorkflowEngine.WorkflowEngine | MessageStorage.MessageStorage | Sharding.Sharding
-        >(),
-        (engine) => ({
-          cancel: (input: Parameters<typeof cancelExecution>[2]) =>
-            cancelExecution(context, cancellable, input).pipe(Effect.provide(engine))
-        })
-      )
-    ).pipe(Layer.provideMerge(workflowEngineLayer(context)));
+  const control = Layer.effect(
+    WorkflowControl,
+    Effect.gen(function* () {
+      const { store } = yield* Database;
+      const engine = yield* Effect.context<
+        WorkflowEngine.WorkflowEngine | MessageStorage.MessageStorage | Sharding.Sharding
+      >();
 
-    return Layer.mergeAll(
-      domain(),
-      control,
-      Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('fixture') }),
-      agentsLayer({
-        model: () => Effect.succeed(model),
-        language: 'en',
-        rules: Effect.succeed(defaultAgentRules),
-        searchSources: () => Effect.die('Global retrieval is forbidden')
-      })
-    );
-  };
+      return {
+        cancel: (input: Parameters<typeof cancelExecution>[2]) =>
+          cancelExecution(store, cancellable, input).pipe(Effect.provide(engine))
+      };
+    })
+  );
+  /** A fresh production Workflow engine, Workflow control and model agents per call. */
+  const engine = Layer.mergeAll(
+    control,
+    Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('fixture') }),
+    agentsLayer({
+      model: () => Effect.succeed(model),
+      language: 'en',
+      rules: Effect.succeed(defaultAgentRules),
+      searchSources: () => Effect.die('Global retrieval is forbidden')
+    })
+  ).pipe(Layer.provideMerge(testWorkflowEngine));
 
-  type Services = Layer.Success<ReturnType<typeof services>>;
+  type Services = Domain | Layer.Success<typeof engine>;
 
-  /** Run against fresh feature services, as each request to the application would. */
-  const run = <A, E>(effect: Effect.Effect<A, E, Domain | Scope.Scope>) =>
-    Effect.runPromise(effect.pipe(Effect.scoped, Effect.provide(domain())));
   /** Run with a fresh production Workflow engine, Workflow control and model agents. */
   const runEngine = <A, E>(effect: Effect.Effect<A, E, Services | Scope.Scope>) =>
-    Effect.runPromise(effect.pipe(Effect.scoped, Effect.provide(services())));
-  const requested = <T extends 'PageGenerationRequested' | 'MaterialGenerationRequested'>(
-    type: T,
+    host.run(effect.pipe(Effect.scoped, Effect.provide(engine)));
+  const requested = <E extends { readonly type: string; readonly requestId: string }>(
+    events: readonly E[],
     requestId: string
   ) => {
-    const event = context.db.orm
-      .select()
-      .from(s.workflowEvents)
-      .where(eq(s.workflowEvents.type, type))
-      .all()
-      .filter((row) => row.payload !== '{}')
-      .map((row) => decodeEvent(row.payload))
-      .findLast((event) => event.type === type && event.requestId === requestId);
+    const event = events.findLast((event) => event.requestId === requestId);
 
-    if (event?.type !== type) throw new Error(`Missing ${type} event`);
+    if (!event) throw new Error(`Missing generation request ${requestId}`);
 
-    return event as Extract<WorkflowEvent, { type: T }>;
+    return event;
   };
+  const authoredEvent = (requestId: string) =>
+    requested(decodedEvents(host.context, 'PageGenerationRequested'), requestId);
+  const event = (requestId: string) =>
+    requested(decodedEvents(host.context, 'MaterialGenerationRequested'), requestId);
   /** Register `handler` and run one admitted execution, as the outbox dispatcher would. */
   const execute = <
     Payload extends Workflow.AnyStructSchema & Codec,
@@ -241,40 +223,26 @@ async function openFixture(
     payload: Payload['Type']
   ) =>
     runEngine(
-      Effect.gen(function* () {
-        const engine = yield* WorkflowEngine.WorkflowEngine;
-
-        yield* engine.register(workflow, handler);
-
-        return yield* withTestAdmission(
-          context,
-          workflow,
-          executionId,
-          payload,
-          engine.execute(workflow, { executionId, payload })
-        );
-      })
+      WorkflowEngine.WorkflowEngine.use((engine) => engine.register(workflow, handler)).pipe(
+        Effect.andThen(executeAdmitted(workflow, executionId, payload))
+      )
     );
 
   return {
     get context() {
-      return context;
+      return host.context;
     },
     bodies,
     replies,
-    domain,
-    services,
-    run,
+    /** Fresh feature layers over the current database, for callers composing their own layers. */
+    domain: () =>
+      domainLayer.pipe(Layer.provideMerge(Layer.succeed(Database, { store: host.context }))),
+    /** Run against the feature services, scoped to this call. */
+    run: <A, E>(effect: Effect.Effect<A, E, Domain | Scope.Scope>) =>
+      host.run(Effect.scoped(effect)),
     runEngine,
     executeWorkflow: execute,
-    /** The service with each Effect-returning operation awaited on fresh feature services. */
-    async use<S extends object>(
-      key: Context.Key<Layer.Success<typeof domainLayer>, S>
-    ): Promise<Promisified<S>> {
-      return promisified(await run(key), (effect) =>
-        run(effect as Effect.Effect<never, unknown, Domain>)
-      );
-    },
+    use: host.use,
     beforeResponse(action: () => Promise<void>) {
       beforeResponse = action;
     },
@@ -283,16 +251,13 @@ async function openFixture(
         beforeResponse = action;
       };
     },
-    async reopen() {
-      context.close();
-      context = new ServerContext(await location.open());
-    },
-    authoredEvent: (requestId: string) => requested('PageGenerationRequested', requestId),
-    event: (requestId: string) => requested('MaterialGenerationRequested', requestId),
-    execute: (event: ReturnType<typeof requested<'MaterialGenerationRequested'>>, id: string) =>
-      execute(materialGenerationWorkflow, materialGenerationHandler, id, { event }),
-    executeAuthored: (event: ReturnType<typeof requested<'PageGenerationRequested'>>, id: string) =>
-      execute(pageTransformWorkflow, pageTransformHandler, id, { event }),
+    reopen: host.reopen,
+    authoredEvent,
+    event,
+    execute: (requested: ReturnType<typeof event>, id: string) =>
+      execute(materialGenerationWorkflow, materialGenerationHandler, id, { event: requested }),
+    executeAuthored: (requested: ReturnType<typeof authoredEvent>, id: string) =>
+      execute(pageTransformWorkflow, pageTransformHandler, id, { event: requested }),
     close: resources.close
   };
 }

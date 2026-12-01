@@ -23,8 +23,8 @@ import { questionAgent } from '#server/features/notes/agents/question';
 import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
 import { workflowDefinitions, workflowTriggers } from '#server/runtime/workflows';
-import { withTestAdmission } from '#testing/workflow-admission';
-import { testWorkflowEngine } from '#testing/workflow-engine';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteQuestionHandler, noteQuestionWorkflow } from './question.ts';
 
@@ -81,26 +81,13 @@ test.server.stable(
       });
     };
     const questionEvents = (id: Awaited<ReturnType<typeof make>>['id']) =>
-      host.context.db.orm
-        .select()
-        .from(workflowEvents)
-        .all()
-        .map((e) => decodeEvent(e.payload))
-        .filter((e) => e.type === 'NoteQuestionRequested' && e.messageId === id);
+      decodedEvents(host.context).filter(
+        (e) => e.type === 'NoteQuestionRequested' && e.messageId === id
+      );
     const execute = (raw: unknown, id: string) => {
       const event = Schema.decodeUnknownSync(noteQuestionRequestedSchema)(raw);
 
-      return host.run(
-        withTestAdmission(
-          host.context,
-          noteQuestionWorkflow,
-          id,
-          { event },
-          WorkflowEngine.WorkflowEngine.use((engine) =>
-            engine.execute(noteQuestionWorkflow, { executionId: id, payload: { event } })
-          )
-        )
-      );
+      return host.run(executeAdmitted(noteQuestionWorkflow, id, { event }));
     };
 
     expect(workflowDefinitions.some((d) => d.name === noteQuestionWorkflow.name)).toBe(true);
