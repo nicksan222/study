@@ -19,6 +19,7 @@ import { titleEvents } from '#testing/section-titles';
 import { admitTestExecution } from '#testing/workflow-admission';
 
 type Publication = Parameters<typeof withTestPublication>[1];
+
 const invalid = { kind: 'invalid_input' };
 
 /** Notes and settings over one isolated database, with guarded section-title publication. */

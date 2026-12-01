@@ -307,6 +307,7 @@ test.server.stable(
       .at(-1)!;
 
     if (latest.type !== 'NoteGenerationRequested') throw Error('missing generation');
+
     await notes.replySnapshot({ requestId: latest.requestId });
     expect(
       await answersWith({

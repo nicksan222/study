@@ -1,4 +1,4 @@
-import type { ProjectId } from '@study/contracts';
+import type { ProjectId, quizGenerationConfigSchema } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Covers SQLite invariants for material versions, links, citations, and membership;  │
@@ -14,11 +14,7 @@ import type { ProjectId } from '@study/contracts';
  * │ by the feature implementation.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import {
-  MaterialsRpc,
-  quizGenerationConfigSchema,
-  requestMaterialGenerationInputSchema
-} from '@study/contracts';
+import { MaterialsRpc, requestMaterialGenerationInputSchema } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
 import { workflowEvents } from '@study/db';

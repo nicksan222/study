@@ -334,6 +334,35 @@ test.server.stable(
       Effect.scoped(
         Effect.gen(function* () {
           const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
+
+          expect(yield* rpc('notes.ask', saved.submitted)).toStrictEqual(saved.result);
+          expect(
+            yield* rpc('notes.inspectNoteContext', {
+              requestId: saved.result.requestId
+            })
+          ).toStrictEqual(saved.captured);
+          expect(yield* rpc('notes.replyVersion', saved.key)).toStrictEqual({
+            state: 'available',
+            requestId: saved.result.requestId
+          });
+          expect(
+            yield* rpc('notes.replyVersion', {
+              ...saved.key,
+              versionId: saved.rewrite.versionId
+            })
+          ).toStrictEqual({ state: 'available', requestId: saved.rewrite.requestId });
+          expect(
+            yield* rpc('notes.replyVersion', {
+              ...saved.key,
+              versionId: saved.reanswer.versionId
+            })
+          ).toStrictEqual({ state: 'available', requestId: saved.reanswer.requestId });
+          expect(
+            yield* rpc('notes.replyVersion', {
+              ...saved.key,
+              versionId: saved.manualVersionId
+            })
+          ).toStrictEqual({ state: 'manual' });
         })
       )
     );

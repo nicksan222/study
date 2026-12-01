@@ -234,6 +234,7 @@ test.server.stable(
     ] as const) {
       await expect(rejected()).rejects.toMatchObject({ kind });
     }
+
     await docs.archive({ id: a.id, archived: true });
     assert.strictEqual((await docs.pages({ limit: 10, archived: false })).items.length, 1);
     assert.strictEqual((await docs.pages({ limit: 10, archived: true })).items[0]?.id, a.id);

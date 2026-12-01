@@ -286,6 +286,7 @@ test.server.stable(
     const { transaction } = await import('@study/server');
     using mock = createAiMock();
     const { context, run } = await feature(ingestion(mocked(mock)));
+
     await run(
       Effect.scoped(
         Effect.gen(function* () {
@@ -447,6 +448,7 @@ for (const input of ['attachment', 'link'] as const)
       );
       const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
       const host = await feature(ingestion(() => Effect.succeed(model)));
+
       try {
         // Reopening joins the durable successful execution without repeating provider work.
         const payload = await host.run(
@@ -576,6 +578,7 @@ test.server.stable(
         expected: ['Conteggio', 'Cell & label |  | 0 | \n | 4 | 12.50% | ', 'Preparati']
       }
     ];
+
     await run(
       Effect.scoped(
         Effect.gen(function* () {
@@ -728,6 +731,7 @@ test.server.stable(
     const base = peer.url.origin;
     using mock = createAiMock();
     const { context, run } = await feature(ingestion(mocked(mock)));
+
     try {
       await run(
         Effect.scoped(
@@ -791,6 +795,7 @@ test.server.stable(
     const base = peer.url.origin;
     using mock = createAiMock();
     const host = await feature(ingestion(mocked(mock)));
+
     try {
       const payload = await host.run(
         Effect.scoped(
@@ -898,6 +903,7 @@ test.server.stable(
     const base = peer.url.origin;
     using mock = createAiMock();
     const { context, run } = await feature(ingestion(mocked(mock)));
+
     try {
       await run(
         Effect.scoped(
@@ -948,6 +954,7 @@ test.server.stable(
     const { SourceStore } = await import('#server/features/sources/store/index');
     const { transaction } = await import('@study/server');
     const host = await feature(Sources.layer);
+
     host.context.db.orm.run(
       sql`INSERT INTO projects (id, name, created_at, updated_at) VALUES (1, 'One', 1, 1)`
     );

@@ -15,8 +15,6 @@ import { defaultAgentRules } from '@study/contracts';
 import { sql } from '@study/db';
 import {
   agentsLayer,
-  ServerContext,
-  Database,
   normalizeError,
   WorkflowConfiguration,
   workflowEngineLayer,
@@ -24,7 +22,6 @@ import {
 } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
-import type { Context } from 'effect';
 
 import { titleAgent } from '#server/features/notes/agents/title';
 import { Notes } from '#server/features/notes/service/index';
@@ -38,26 +35,17 @@ import { transformSuggestionRegistration } from './transform-suggestion.ts';
 
 test.server.stable(
   'transform suggestions use saved combined context, tiny models, checkpoint results and reject changed evidence',
-  async ({ resources: location, createAiMock, expect, assert: assertions }) => {
+  async ({ feature, createAiMock, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const context = new ServerContext(await location.openDb());
     let calls = 0;
     const tiers: string[] = [];
     using mock = createAiMock();
-    const domain = () =>
-      Layer.mergeAll(Notes.layer, Settings.layer, Pages.layer).pipe(
-        Layer.provideMerge(Layer.succeed(Database, { store: context }))
-      );
-    const services = ({
-      assert: assertions,
-      expect
-    }: Pick<test.server.Context, 'assert' | 'expect'>) => {
-      const assert: test.Assert = assertions;
-
-      return Layer.mergeAll(
-        domain(),
-        Layer.succeed(Database, { store: context }),
+    const { context, run, use } = await feature(
+      Layer.mergeAll(
+        Notes.layer,
+        Settings.layer,
+        Pages.layer,
         Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
         agentsLayer({
           model: (tier, call) => {
@@ -77,171 +65,120 @@ test.server.stable(
           language: Effect.succeed('en'),
           rules: Effect.succeed(defaultAgentRules),
           searchSources: () => Effect.succeed([])
-        }),
-        workflowEngineLayer(context)
-      );
-    };
-    const run = <A, E>(
-      effect: Effect.Effect<
-        A,
-        E,
-        | Database
-        | Context.Service.Identifier<typeof Pages>
-        | Context.Service.Identifier<typeof Notes>
-        | Context.Service.Identifier<typeof Settings>
-      >
-    ) => Effect.runPromise(effect.pipe(Effect.provide(domain())));
-
-    try {
-      const first = await run(Effect.flatMap(Notes, (c) => c.createNote({ title: 'Cells' })));
-      const second = await run(Effect.flatMap(Notes, (c) => c.createNote({ title: 'Plants' })));
-      const source = await run(
-        Effect.flatMap(Pages, (docs) =>
-          docs.create({
-            title: 'Cell reference',
-            inputs: [],
-            citations: [],
-            createKey: crypto.randomUUID(),
-            document: deletionDocument('Chromosomes carry genetic information.')
-          })
-        )
-      );
-
-      await run(
-        Effect.flatMap(Pages, (docs) => docs.attach({ noteId: second.id, pageId: source.id }))
-      );
-      const message = await run(
-        Effect.flatMap(Notes, (c) =>
-          c.postMessage({ noteId: first.id, text: 'Mitosis produces two daughter cells.' })
-        )
-      );
-
-      await run(
-        Effect.flatMap(Notes, (c) =>
-          c.postMessage({ noteId: second.id, text: 'Chloroplasts capture light.' })
-        )
-      );
-      const execute = (
-        { assert: assertions, expect }: Pick<test.server.Context, 'assert' | 'expect'>,
-        field: 'title' | 'instruction',
-        intentKey: string,
-        noteId = first.id,
-        additionalNoteIds = [second.id]
-      ) => {
-        const assert: test.Assert = assertions;
-
-        return Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              return yield* suggestTransformField({
-                noteId,
-                additionalNoteIds,
-                intentKey,
-                field,
-                language: 'italian'
-              });
-            }).pipe(
-              Effect.provide(
-                transformSuggestionRegistration.layer.pipe(
-                  Layer.provideMerge(services({ assert, expect }))
-                )
-              )
-            )
-          )
-        );
-      };
-      const empty = await run(Effect.flatMap(Notes, (c) => c.createNote({ title: 'Empty' })));
-
-      await expect(
-        execute({ assert, expect }, 'title', 'empty', empty.id, [])
-      ).rejects.toMatchObject({
-        kind: 'invalid_input'
-      });
-      const input = (text = 'Mitosis produces two daughter cells.') => ({
-        prompt: JSON.stringify({
-          notes: ['Plants'],
-          messages: [
-            { role: 'user', text },
-            { role: 'user', text: 'Chloroplasts capture light.' }
-          ],
-          sources: [
-            { name: 'Cell reference', passages: ['Chromosomes carry genetic information.'] }
-          ]
         })
-      });
+      )
+    );
+    const notes = await use(Notes);
+    const pages = await use(Pages);
+    const engine = workflowEngineLayer(context);
+    const first = await notes.createNote({ title: 'Cells' });
+    const second = await notes.createNote({ title: 'Plants' });
+    const source = await pages.create({
+      title: 'Cell reference',
+      inputs: [],
+      citations: [],
+      createKey: crypto.randomUUID(),
+      document: deletionDocument('Chromosomes carry genetic information.')
+    });
 
-      mock.next(titleAgent, { input: input(), output: 'Cell Biology' });
-      assert.strictEqual(calls, 0);
-      assert.strictEqual(await execute({ assert, expect }, 'title', 'title-one'), 'Cell Biology');
-      assert.strictEqual(
-        await Effect.runPromise(
-          dispatchPending(context, transformSuggestionRegistration.triggers, Date.now()).pipe(
-            Effect.provide(workflowEngineLayer(context))
-          )
-        ),
-        1
-      );
-      assert.strictEqual(await execute({ assert, expect }, 'title', 'title-one'), 'Cell Biology');
-      assert.strictEqual(calls, 1);
-      assert.deepEqual(tiers, ['tiny']);
-      assert.strictEqual(
-        (await run(Effect.flatMap(Notes, (c) => c.note(first.id)))).title,
-        'Cells'
-      );
-      const output = 'Explain how cells divide and compare their structures.';
+    await pages.attach({ noteId: second.id, pageId: source.id });
+    const message = await notes.postMessage({
+      noteId: first.id,
+      text: 'Mitosis produces two daughter cells.'
+    });
 
-      mock.next(titleAgent, { input: input(), output });
-      assert.strictEqual(
-        await execute({ assert, expect }, 'instruction', 'instruction-one'),
-        output
-      );
-      assert.strictEqual(calls, 2);
-      const stalePlan = mock.next(titleAgent, { input: input(), output, hold: true });
-      const staleExecution = execute({ assert, expect }, 'title', 'stale');
-      const staleResult = staleExecution.catch((error: unknown) => error);
-
-      await stalePlan.called;
-      await run(
-        Effect.flatMap(Notes, (c) =>
-          c.editMessage({ messageId: message.id, text: 'The saved material changed.' })
+    await notes.postMessage({ noteId: second.id, text: 'Chloroplasts capture light.' });
+    const execute = (
+      field: 'title' | 'instruction',
+      intentKey: string,
+      noteId = first.id,
+      additionalNoteIds = [second.id]
+    ) =>
+      run(
+        Effect.scoped(
+          suggestTransformField({
+            noteId,
+            additionalNoteIds,
+            intentKey,
+            field,
+            language: 'italian'
+          })
+        ).pipe(
+          Effect.provide(transformSuggestionRegistration.layer.pipe(Layer.provideMerge(engine)))
         )
       );
-      stalePlan.release();
-      expect(await staleResult).toMatchObject({ kind: 'invalid_input' });
-      mock.next(titleAgent, {
-        input: input('The saved material changed.'),
-        output: '🌱'.repeat(101)
-      });
-      await expect(execute({ assert, expect }, 'title', 'too-long')).rejects.toMatchObject({
-        kind: 'transient'
-      });
-      const owned = context.db.orm.all<{ execution_id: string }>(sql`
-        SELECT execution_id FROM workflow_executions WHERE workflow_tag = 'transform-suggestion/v1'
-          AND json_extract(payload, '$.event.noteId') = ${String(first.id)}
+    const empty = await notes.createNote({ title: 'Empty' });
+
+    await expect(execute('title', 'empty', empty.id, [])).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    const input = (text = 'Mitosis produces two daughter cells.') => ({
+      prompt: JSON.stringify({
+        notes: ['Plants'],
+        messages: [
+          { role: 'user', text },
+          { role: 'user', text: 'Chloroplasts capture light.' }
+        ],
+        sources: [{ name: 'Cell reference', passages: ['Chromosomes carry genetic information.'] }]
+      })
+    });
+
+    mock.next(titleAgent, { input: input(), output: 'Cell Biology' });
+    assert.strictEqual(calls, 0);
+    assert.strictEqual(await execute('title', 'title-one'), 'Cell Biology');
+    assert.strictEqual(
+      await run(
+        dispatchPending(context, transformSuggestionRegistration.triggers, Date.now()).pipe(
+          Effect.provide(engine)
+        )
+      ),
+      1
+    );
+    assert.strictEqual(await execute('title', 'title-one'), 'Cell Biology');
+    assert.strictEqual(calls, 1);
+    assert.deepEqual(tiers, ['tiny']);
+    assert.strictEqual((await notes.note(first.id)).title, 'Cells');
+    const output = 'Explain how cells divide and compare their structures.';
+
+    mock.next(titleAgent, { input: input(), output });
+    assert.strictEqual(await execute('instruction', 'instruction-one'), output);
+    assert.strictEqual(calls, 2);
+    const stalePlan = mock.next(titleAgent, { input: input(), output, hold: true });
+    const staleResult = execute('title', 'stale').catch((error: unknown) => error);
+
+    await stalePlan.called;
+    await notes.editMessage({ messageId: message.id, text: 'The saved material changed.' });
+    stalePlan.release();
+    expect(await staleResult).toMatchObject({ kind: 'invalid_input' });
+    mock.next(titleAgent, {
+      input: input('The saved material changed.'),
+      output: '🌱'.repeat(101)
+    });
+    await expect(execute('title', 'too-long')).rejects.toMatchObject({ kind: 'transient' });
+    const owned = context.db.orm.all<{ execution_id: string }>(sql`
+      SELECT execution_id FROM workflow_executions WHERE workflow_tag = 'transform-suggestion/v1'
+        AND json_extract(payload, '$.event.noteId') = ${String(first.id)}
+    `);
+
+    assert.strictEqual(owned.length, 4);
+    const deletion = await notes.deleteNote(second.id);
+
+    await run(
+      Effect.flatMap(Notes, (service) =>
+        withTestPublication(
+          context,
+          service.finishNoteDeletion({ noteId: second.id, attempt: deletion.attempt })
+        )
+      )
+    );
+
+    for (const row of owned) {
+      const retained = context.db.orm.get<{ result: string | null }>(sql`
+        SELECT result FROM workflow_executions WHERE execution_id = ${row.execution_id}
       `);
 
-      assert.strictEqual(owned.length, 4);
-      const deletion = await run(Effect.flatMap(Notes, (c) => c.deleteNote(second.id)));
-
-      await run(
-        Effect.flatMap(Notes, (c) =>
-          withTestPublication(
-            context,
-            c.finishNoteDeletion({ noteId: second.id, attempt: deletion.attempt })
-          )
-        )
-      );
-
-      for (const row of owned) {
-        const retained = context.db.orm.get<{ result: string | null }>(sql`
-          SELECT result FROM workflow_executions WHERE execution_id = ${row.execution_id}
-        `);
-
-        assert.ok(retained);
-        assert.strictEqual(retained.result, null);
-      }
-    } finally {
-      context.close();
+      assert.ok(retained);
+      assert.strictEqual(retained.result, null);
     }
   }
 );

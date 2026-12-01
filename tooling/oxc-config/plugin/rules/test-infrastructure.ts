@@ -150,7 +150,7 @@ function disposableFixture(context: any, node: any): boolean {
 
   return Boolean(
     value?.name === 'createTestDatabase' ||
-    ['createServerFixture', 'createRpcFixture', 'createServerTest'].includes(value?.name ?? '') ||
+    ['createServerFixture', 'createServerTest'].includes(value?.name ?? '') ||
     (value?.source === '@study/db' && value.name === 'Db.open') ||
     (value?.source?.includes('server') && value.name === 'App.open')
   );
@@ -161,7 +161,7 @@ function directTestFixtureApi(context: any, node: any): boolean {
 
   return (
     value?.source === '@study/testing' &&
-    ['test.createTestDatabase', 'test.createServerFixture', 'test.createRpcFixture'].includes(
+    ['test.createTestDatabase', 'test.createServerFixture'].includes(
       value.name
     )
   );

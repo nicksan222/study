@@ -152,11 +152,13 @@ test.server.stable(
     });
 
     await docs.attach({ noteId: second.id, pageId: doc.id });
+
     for (const target of [
       { kind: 'page' as const, id: doc.id },
       { kind: 'source' as const, id: source.id }
     ])
       await notes.setItemArchived({ noteId: first.id, target, archived: true });
+
     const recording = await recordings.createRecording(first.id);
 
     await recordings.appendRecording({ id: recording.id, samples: [1, 2, 3] });

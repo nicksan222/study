@@ -52,9 +52,11 @@ async function notesHost(feature: Feature, name = 'Notes') {
 
 const invalid = { kind: 'invalid_input' };
 
+/** Database handle used to seed rows the services only read. */
+type Orm = ServerContext['db']['orm'];
+
 /** Insert an attachment source row, optionally with an indexed document. */
-function attachment(context: ServerContext, projectId: ProjectId, name: string, indexed = false) {
-  const { orm } = context.db;
+function attachment(orm: Orm, projectId: ProjectId, name: string, indexed = false) {
   const source = orm
     .insert(sources)
     .values({
@@ -71,11 +73,12 @@ function attachment(context: ServerContext, projectId: ProjectId, name: string, 
     .get();
 
   if (!indexed) return { source, document: null };
+
   orm
     .insert(source_snapshots)
     .values({ source_id: source.id, revision: 1n, bytes: Buffer.from('a') })
     .run();
-  const document = contentSnapshot(context, source.id, 1n);
+  const document = contentSnapshot(orm, source.id, 1n);
 
   orm
     .insert(source_processing)
@@ -92,11 +95,11 @@ function attachment(context: ServerContext, projectId: ProjectId, name: string, 
 }
 
 function contentSnapshot(
-  context: ServerContext,
+  orm: Orm,
   sourceId: (typeof sources.$inferSelect)['id'],
   createdAt: bigint
 ) {
-  return context.db.orm
+  return orm
     .insert(content_snapshots)
     .values({
       source_id: sourceId,
@@ -212,9 +215,9 @@ test.server.stable(
     const { host, notes, project, orm } = await notesHost(feature, 'One');
     const other = await (await host.use(Projects)).createProject({ name: 'Two' });
     const note = await notes.createNote({ project: project.id, title: 'Chat' });
-    const { source: a } = attachment(host.context, project.id, 'a.txt');
-    const { source: b } = attachment(host.context, project.id, 'b.txt');
-    const { source: foreign } = attachment(host.context, other.id, 'foreign.txt');
+    const { source: a } = attachment(host.context.db.orm, project.id, 'a.txt');
+    const { source: b } = attachment(host.context.db.orm, project.id, 'b.txt');
+    const { source: foreign } = attachment(host.context.db.orm, other.id, 'foreign.txt');
     const shared = await notes.postMessage({ noteId: note.id, text: 'x', sourceIds: [foreign.id] });
 
     expect(shared.parts[0]?.sourceId).toBe(foreign.id);
@@ -358,7 +361,7 @@ test.server.stable(
   async ({ feature, expect }) => {
     const { host, notes, project } = await notesHost(feature, 'History');
     const note = await notes.createNote({ project: project.id, title: 'Chat' });
-    const { source, document } = attachment(host.context, project.id, 'a.txt', true);
+    const { source, document } = attachment(host.context.db.orm, project.id, 'a.txt', true);
     const message = await notes.postMessage({
       noteId: note.id,
       text: 'hello',
@@ -370,7 +373,7 @@ test.server.stable(
     const request = await notes.requestReply({ noteId: note.id });
 
     await host.reopen();
-    const newer = contentSnapshot(host.context, source.id, 2n);
+    const newer = contentSnapshot(host.context.db.orm, source.id, 2n);
 
     host.context.db.orm
       .update(source_processing)
@@ -420,7 +423,7 @@ test.server.stable(
     const { host, notes, project, orm } = await notesHost(feature, 'Pages');
     const other = await (await host.use(Projects)).createProject({ name: 'Other' });
     const note = await notes.createNote({ project: project.id, title: 'Chat' });
-    const { source } = attachment(host.context, project.id, 'a.txt');
+    const { source } = attachment(host.context.db.orm, project.id, 'a.txt');
     const message = await notes.postMessage({
       noteId: note.id,
       text: 'hello',
@@ -448,7 +451,7 @@ test.server.stable(
 
     expect(pending.pendingAttachments?.map((item) => item.sourceId)).toStrictEqual([source.id]);
     setProcessing({
-      document_id: contentSnapshot(host.context, source.id, 1n).id,
+      document_id: contentSnapshot(host.context.db.orm, source.id, 1n).id,
       published_request_id: 'one'
     });
     // Collection reassignment is permitted; keep the captured input unchanged for readiness.
@@ -572,7 +575,7 @@ test.server.stable(
     const { host, notes, project, orm } = await notesHost(feature, 'Threads');
     const note = await notes.createNote({ project: project.id, title: 'Chat' });
     const other = await notes.createNote({ project: project.id, title: 'Other' });
-    const { source } = attachment(host.context, project.id, 'a.txt', true);
+    const { source } = attachment(host.context.db.orm, project.id, 'a.txt', true);
     const root = await notes.postMessage({ noteId: note.id, text: 'root', sourceIds: [source.id] });
     const part = root.parts[0]!.id;
     const complete = (versionId: (typeof message_versions.$inferSelect)['id'], text: string) =>

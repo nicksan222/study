@@ -53,6 +53,7 @@ test.server.stable(
       ...defaultAgentRules,
       pages: 'Include worked examples.'
     });
+
     for (const [input, value] of [
       [settingsTools.update_general_settings.input, { zoomPercent: 999 }],
       [settingsTools.update_general_settings.input, { appearance: 'dark' }],

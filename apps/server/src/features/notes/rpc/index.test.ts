@@ -33,6 +33,7 @@ const rpcHost = (feature: test.server.Context['feature']) =>
       Layer.provideMerge(Layer.merge(Notes.layer, Settings.layer))
     )
   );
+
 const makeClient = RpcTest.makeClient(NotesRpc, { flatten: true });
 
 test.server.stable(

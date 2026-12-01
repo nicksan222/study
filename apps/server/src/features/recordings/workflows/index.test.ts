@@ -128,13 +128,14 @@ for (const deleteCommittedMessage of [false, true])
         .map((row) => decodeEvent(row.payload))
         .find((item) => item.type === 'SourceProcessingRequested');
 
-      assert.strictEqual(caused?.causationId, event.eventId);
-      assert.strictEqual(caused?.correlationId, event.correlationId);
-      assert.strictEqual(caused?.depth, 1);
-      assert.strictEqual(
-        orm().select().from(tables.messages).all().length,
-        deleteCommittedMessage ? 0 : 1
-      );
+      const retainedMessages = deleteCommittedMessage ? 0 : 1;
+
+      expect(caused).toMatchObject({
+        causationId: event.eventId,
+        correlationId: event.correlationId,
+        depth: 1
+      });
+      assert.strictEqual(orm().select().from(tables.messages).all().length, retainedMessages);
       const blob = orm().select().from(tables.source_blobs).all()[0]!;
 
       expect([...blob.bytes.subarray(44)]).toStrictEqual([0, 128, 0, 0, 255, 127]);
@@ -146,12 +147,8 @@ for (const deleteCommittedMessage of [false, true])
       );
       expect(await recordings.recordingPost({ requestId: result.requestId })).toStrictEqual(result);
       assert.strictEqual((await recordings.recordings({ limit: 10 })).items.length, 0);
-      const messages = await notes.thread({ noteId: note.id, limit: 10 });
-
-      assert.strictEqual(messages.items.length, deleteCommittedMessage ? 0 : 1);
-
-      if (!deleteCommittedMessage) {
-        assert.strictEqual(messages.items[0]?.recordedIn, result.sourceId);
+      const mergeKeepsPostedRecording = async (recordedIn: unknown) => {
+        assert.strictEqual(recordedIn, result.sourceId);
         const partner = await notes.createNote({ title: 'Merge partner' });
         const merged = await notes.mergeNotes({
           noteIds: [note.id, partner.id],
@@ -176,7 +173,13 @@ for (const deleteCommittedMessage of [false, true])
         expect((await notes.thread({ noteId: merged.id, limit: 100 })).items[0]?.recordedIn).toBe(
           result.sourceId
         );
-      }
+      };
+
+      const messages = await notes.thread({ noteId: note.id, limit: 10 });
+
+      assert.strictEqual(messages.items.length, retainedMessages);
+
+      if (!deleteCommittedMessage) await mergeKeepsPostedRecording(messages.items[0]?.recordedIn);
 
       await projects.deleteProject({ id: project.id });
       assert.strictEqual(orm().select().from(tables.recording_posts).all().length, 1);

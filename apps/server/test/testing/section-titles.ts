@@ -21,7 +21,7 @@ type SectionEvent = typeof noteSectionTitleRequestedSchema.Type;
 
 type Model = Parameters<typeof agentsLayer>[0]['model'];
 
-export function domain(context: ServerContext) {
+function domain(context: ServerContext) {
   return Layer.merge(Notes.layer, Settings.layer).pipe(
     Layer.provideMerge(Layer.succeed(Database, { store: context }))
   );

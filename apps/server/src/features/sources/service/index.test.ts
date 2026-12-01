@@ -35,9 +35,7 @@ import { Sources } from './index.ts';
 test.server.stable(
   'Materials keeps a shared file in its subjects after its note moves',
   async ({ feature, expect }) => {
-    const { context, run } = await feature(
-      Layer.mergeAll(Sources.layer, Notes.layer, Projects.layer)
-    );
+    const { run } = await feature(Layer.mergeAll(Sources.layer, Notes.layer, Projects.layer));
 
     await run(
       Effect.gen(function* () {
@@ -770,7 +768,7 @@ test.server.stable(
   async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const { context, run } = await feature(Sources.layer);
+    const { run } = await feature(Sources.layer);
 
     await run(
       Effect.gen(function* () {
