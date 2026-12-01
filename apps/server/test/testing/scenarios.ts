@@ -1,15 +1,77 @@
 import { StudyRpc } from '@study/contracts';
 import { snapshotValues } from '@study/contracts/testing';
 import { createTestDatabase } from '@study/db/testing';
+import { Database, ServerContext } from '@study/server';
+import type { Promisified } from '@study/server';
 import { createTestResources } from '@study/testing/resources';
 import { createTestApi, test as baseTest } from '@study/testing/vitest';
-import { Effect, Exit, Scope } from 'effect';
+import { Effect, Exit, Layer, ManagedRuntime, Scope } from 'effect';
+import type { Context } from 'effect';
 
 import { makeStudyClient } from '#server/client/index';
 
 import { createRpcFixture, createServerFixture } from './fixture.ts';
 import { inTestPhase } from './progress.ts';
 import { createVoiceMock } from './voice.ts';
+
+type Location = Awaited<ReturnType<typeof createTestDatabase>>;
+
+/**
+ * Feature layers over one database context, awaited as plain promises. `reopen` closes the
+ * context and rebuilds the layers on the same file, as a process restart would.
+ */
+async function openFeature<Out, E>(location: Location, layer: Layer.Layer<Out, E, Database>) {
+  const open = async () => {
+    const context = new ServerContext(await location.open());
+    const runtime = ManagedRuntime.make(
+      layer.pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })))
+    );
+
+    return { context, runtime };
+  };
+  let current = await open();
+  const close = async () => {
+    try {
+      await current.runtime.dispose();
+    } finally {
+      current.context.close();
+    }
+  };
+
+  return {
+    location,
+    get context() {
+      return current.context;
+    },
+    run: <A, X>(effect: Effect.Effect<A, X, Out | Database>) => current.runtime.runPromise(effect),
+    /** The service with each Effect-returning operation awaited on this runtime. */
+    async use<S extends object>(key: Context.Key<Out, S>): Promise<Promisified<S>> {
+      const { runtime } = current;
+      const service = await runtime.runPromise(key);
+
+      return new Proxy(service, {
+        get(target, name) {
+          const member = Reflect.get(target, name, target) as unknown;
+
+          if (typeof member !== 'function') return member;
+
+          return (...args: unknown[]) => {
+            const result = (member as (...input: unknown[]) => unknown).apply(target, args);
+
+            return Effect.isEffect(result)
+              ? runtime.runPromise(result as Effect.Effect<unknown, unknown, Out | Database>)
+              : result;
+          };
+        }
+      }) as Promisified<S>;
+    },
+    async reopen() {
+      await close();
+      current = await open();
+    },
+    close
+  };
+}
 
 const runner = baseTest.unit.stable
   .extend('voice', ({ task: _task }, { onCleanup }) => {
@@ -22,7 +84,7 @@ const runner = baseTest.unit.stable
   .extend('resources', async ({ task: _task }, { onCleanup }) => {
     const resources = await createServerFixture();
 
-    onCleanup(() => inTestPhase(undefined, 'fixture-cleanup', () => resources.close()));
+    onCleanup(() => inTestPhase('fixture-cleanup', () => resources.close()));
 
     return resources;
   })
@@ -55,6 +117,14 @@ const runner = baseTest.unit.stable
       };
     };
   })
+  .extend('feature', async ({ databases }, { onCleanup }) => {
+    const owner = createTestResources();
+
+    onCleanup(() => owner.close());
+
+    return async <Out, E>(layer: Layer.Layer<Out, E, Database>) =>
+      owner.manage(await openFeature(await databases(), layer));
+  })
   .extend('endpoints', async ({ task: _task }, { onCleanup }) => {
     const owner = createTestResources();
 
@@ -64,7 +134,6 @@ const runner = baseTest.unit.stable
   })
   .extend('server', async ({ resources }) => {
     let app = await resources.openApp();
-    const run = () => app.nativeRuntime.runPromise.bind(app.nativeRuntime);
 
     return {
       ...resources,
@@ -74,21 +143,8 @@ const runner = baseTest.unit.stable
       get store() {
         return app.store;
       },
-      get path() {
-        return resources.path;
-      },
-      get dir() {
-        return resources.dir;
-      },
-      get fixture() {
-        return resources;
-      },
-      wake: () => app.workers.wake(),
       get run() {
-        return run();
-      },
-      get runPromise() {
-        return run();
+        return app.nativeRuntime.runPromise.bind(app.nativeRuntime);
       },
       reopen: async () => {
         await app.close();
@@ -139,13 +195,10 @@ const runner = baseTest.unit.stable
         client = await Effect.runPromise(
           Scope.provide(makeStudyClient(StudyRpc, { baseUrl: () => endpoint.url }), clientScope)
         );
-      },
-      fixture: resources
+      }
     };
   })
   .extend('createServerFixture', { scope: 'worker' }, () => createServerFixture)
-  .extend('createRpcFixture', { scope: 'worker' }, () => createRpcFixture)
-  .extend('createTestDatabase', { scope: 'worker' }, () => createTestDatabase)
   .extend('snapshotValues', { scope: 'worker' }, () => snapshotValues);
 
 /** Server tests expose shared unit fixtures and lazily acquired server fixtures. */

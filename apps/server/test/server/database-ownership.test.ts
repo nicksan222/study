@@ -336,10 +336,10 @@ test.server.stable(
       }
     });
 
-    const creating = inTestPhase(undefined, 'backup-create', () => owner.create());
+    const creating = inTestPhase('backup-create', () => owner.create());
 
     try {
-      await inTestPhase(undefined, 'backup-prepared', () =>
+      await inTestPhase('backup-prepared', () =>
         Promise.race([
           prepared,
           creating.then((): never => {
@@ -352,13 +352,13 @@ test.server.stable(
 
       const bytes = new Uint8Array(await Bun.file(scratch).arrayBuffer());
 
-      const contender = await inTestPhase(undefined, 'contender-start', () =>
+      const contender = await inTestPhase('contender-start', () =>
         childOwner({ spawnTestProcess }, f.location.path)
       );
 
       try {
         expect(contender.message).toStrictEqual({ state: 'rejected', kind: 'transient' });
-        await inTestPhase(undefined, 'contender-exit', () => contender.exited);
+        await inTestPhase('contender-exit', () => contender.exited);
         expect(new Uint8Array(await Bun.file(scratch).arrayBuffer())).toStrictEqual(bytes);
       } finally {
         contender.child.kill('SIGKILL');

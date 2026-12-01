@@ -10,7 +10,7 @@ test.server.stable(
   'server scenario owns an isolated app and bound runtime',
   async ({ server, expect }) => {
     expect(server.app.store.db.orm.select().from(projects).all()).toHaveLength(0);
-    await server.runPromise(
+    await server.run(
       Effect.flatMap(Projects, (projects) => projects.createProject({ name: 'Only in this test' }))
     );
   }
