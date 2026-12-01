@@ -282,7 +282,7 @@ test.unit.stable(
       { assert },
       {
         'src/features/example/service.ts': String.raw`import { Metric } from "effect";
-async function operation() {}
+void new Promise(() => {});
 Date.now();
 Metric.withAttributes({ requestId: "id" });`
       }
