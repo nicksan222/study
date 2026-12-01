@@ -1,39 +1,30 @@
-/** @file Exercises workflow event trigger graph validation and transactional dispatch. Tests cover cycle rejection, durable receipts, disabled subscriptions, rollback, and reenabled policies. */
+/** @file Exercises workflow event trigger graph validation and transactional dispatch. Tests cover cycle rejection, durable receipts, bounded fair dispatch, disabled subscriptions, rollback, and reenabled policies. */
 
 import { workflowEventSchema } from '@study/contracts';
 import { workflow_executions, workflowReceipts } from '@study/db';
-import type { createTestDatabase } from '@study/db/testing';
 import { test } from '@study/testing';
 import { Effect, ManagedRuntime, Layer, Schema } from 'effect';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { ServerContext } from '#server/platform/database/context';
-
-const openContext = async (
-  location: Awaited<ReturnType<typeof createTestDatabase>>
-): Promise<ServerContext> => {
-  const db = await location.open();
-
-  return new ServerContext(db);
-};
-
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
 import { emitEvent } from '#server/platform/workflows/events';
 import {
+  admitPending,
   dispatchPending,
   validateTriggerGraph,
   triggeredExecutionId
 } from '#server/platform/workflows/triggers';
 import type { Trigger } from '#server/platform/workflows/triggers';
 
-const event = (id: string) =>
+const event = (id: string, depth = 0) =>
   Schema.decodeUnknownSync(workflowEventSchema)({
     type: 'SourceIndexed',
     eventId: id,
     causationId: null,
     correlationId: id,
     inputVersion: 1,
-    depth: 0,
+    depth,
     projectId: 1n,
     sourceId: 2n,
     documentId: 3n
@@ -72,7 +63,7 @@ test.server.stable(
     const assert: test.Assert = assertions;
 
     const location = await databases();
-    const context = await openContext(location);
+    const context = new ServerContext(await location.open());
     const calls: string[] = [];
     const record = ({ event }: typeof testWorkflow.payloadSchema.Type) =>
       Effect.sync(() => {
@@ -182,3 +173,43 @@ test.server.stable(
     expect(() => validateTriggerGraph(edges.slice(0, 16))).not.toThrow();
   }
 );
+
+for (const reason of ['cancelled', 'depth'] as const)
+  test.server.stable(
+    `a full batch of ${reason} intent cannot starve a subsequent event`,
+    async ({ databases, expect }) => {
+      const location = await databases();
+      const context = new ServerContext(await location.open());
+      const runtime = ManagedRuntime.make(
+        testWorkflow
+          .toLayer(() => Effect.void)
+          .pipe(Layer.provideMerge(workflowEngineLayer(context)))
+      );
+      const emit = (id: string, createdAt: number, depth = 0) =>
+        context.transaction(['workflows'], (tx) => emitEvent(tx, event(id, depth), createdAt));
+
+      try {
+        for (let index = 0; index < 100; index++)
+          emit(`old-${index}`, 1, reason === 'depth' ? 8 : 0);
+
+        admitPending(context, [trigger], 1);
+        context.db.orm
+          .update(workflow_executions)
+          .set({ status: 'cancelled', cancellation_mode: 'safe' })
+          .run();
+        emit('new', 2);
+        expect(await runtime.runPromise(dispatchPending(context, [trigger], 2))).toBe(1);
+        expect(
+          context.db.orm
+            .select()
+            .from(workflowReceipts)
+            .all()
+            .map((row) => row.eventId)
+        ).toEqual(['new']);
+      } finally {
+        await runtime.dispose();
+        context.close();
+        await location.cleanup();
+      }
+    }
+  );

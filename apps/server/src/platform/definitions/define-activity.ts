@@ -23,18 +23,20 @@ export function defineActivity<S extends Schema.Constraint = Schema.Void, R = ne
   definition: Definition<S> & { readonly execute: Effect.Effect<NoInfer<S['Type']>, Failure, R> }
 ): ReturnType<typeof activityEffect<S, R>>;
 
-export function defineActivity(
-  definition: Definition<Schema.Constraint> & {
-    readonly execute:
-      | Effect.Effect<any, Failure, any>
-      | (() => Generator<Effect.Effect<any, Failure, any>, any, never>);
-  }
-) {
-  return activityEffect({
-    ...definition,
-    execute:
-      typeof definition.execute === 'function' ? Effect.gen(definition.execute) : definition.execute
-  });
+export function defineActivity(definition: AnyDefinition) {
+  return activityEffect(effectOf(definition));
+}
+
+type AnyDefinition = Definition<Schema.Constraint> & {
+  readonly execute:
+    | Effect.Effect<any, Failure, any>
+    | (() => Generator<Effect.Effect<any, Failure, any>, any, never>);
+};
+
+function effectOf(definition: AnyDefinition) {
+  const { execute } = definition;
+
+  return { ...definition, execute: typeof execute === 'function' ? Effect.gen(execute) : execute };
 }
 
 function activityEffect<S extends Schema.Constraint, R>(
@@ -70,24 +72,8 @@ export function resumableActivity<S extends Schema.Constraint = Schema.Void, R =
   options?: RetryOptions
 ): ReturnType<typeof resumableEffect<S, R>>;
 
-export function resumableActivity(
-  definition: Definition<Schema.Constraint> & {
-    readonly execute:
-      | Effect.Effect<any, Failure, any>
-      | (() => Generator<Effect.Effect<any, Failure, any>, any, never>);
-  },
-  options?: RetryOptions
-) {
-  return resumableEffect(
-    {
-      ...definition,
-      execute:
-        typeof definition.execute === 'function'
-          ? Effect.gen(definition.execute)
-          : definition.execute
-    },
-    options
-  );
+export function resumableActivity(definition: AnyDefinition, options?: RetryOptions) {
+  return resumableEffect(effectOf(definition), options);
 }
 
 function resumableEffect<S extends Schema.Constraint, R>(

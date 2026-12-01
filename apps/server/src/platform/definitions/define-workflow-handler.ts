@@ -11,27 +11,22 @@ import { AiWorkload } from '#server/platform/ai/admission';
 import { Database } from '#server/platform/database/database';
 import {
   asyncContext,
-  checkDependencies,
+  bindUses,
   isFailure,
-  resolveAllUses,
   runAsync,
   runWithin
 } from '#server/platform/definitions/async-bridge';
 import type {
   AsyncContext,
   Invocation,
+  Resolved,
   Uses,
   UsesServices
 } from '#server/platform/definitions/async-bridge';
-import {
-  defineActivity,
-  publicationActivity,
-  resumableActivity
-} from '#server/platform/definitions/define-activity';
+import { defineActivity, resumableActivity } from '#server/platform/definitions/define-activity';
 import type { AgentEnvironment } from '#server/platform/definitions/define-agent';
 import { cleanupActivity } from '#server/platform/workflows/cleanup';
 import { withPublicationGuard } from '#server/platform/workflows/publication';
-import { retryResumableActivity } from '#server/platform/workflows/retry';
 import type { EventType, Trigger } from '#server/platform/workflows/triggers';
 
 type PayloadEvent<P extends Workflow.AnyStructSchema> = {
@@ -172,8 +167,6 @@ type AsyncHandlerServices<D extends Uses> =
   | WorkflowEngine.WorkflowEngine
   | WorkflowEngine.WorkflowInstance;
 
-type Resolved<D extends Uses> = { readonly [K in keyof D]: unknown };
-
 function workflowContext<D extends Uses>(
   invocation: Invocation,
   dependencies: Resolved<D>,
@@ -203,48 +196,32 @@ function workflowContext<D extends Uses>(
             work(context, call, (within = context) => runWithin(within, execute))
           ) as Effect.Effect<Schema.Json, StudyError>
     });
-  const retried = (
-    activity: ReturnType<typeof publicationActivity<Schema.Constraint, unknown>>,
-    retry: Retry | undefined
-  ) =>
-    retry === undefined
-      ? activity
-      : retryResumableActivity(activity as never, retry === 'resumable' ? undefined : retry);
   const context = asyncContext<D, WorkflowContext<D>>(invocation, dependencies, (inner) =>
     workflowContext<D>(inner, dependencies, database)
   );
+  const checkpoint = (
+    options: StepOptions<Schema.Constraint> & { readonly retry?: Retry },
+    execute: Effect.Effect<unknown, StudyError>
+  ) => {
+    const definition = { name: options.name, success: options.success, execute };
+
+    return invocation.run(
+      options.retry === undefined
+        ? defineActivity(definition)
+        : resumableActivity(definition, options.retry === 'resumable' ? undefined : options.retry)
+    );
+  };
 
   return Object.assign(context, {
     step: (
       options: StepOptions<Schema.Constraint> & { readonly retry?: Retry },
       work: (context: StepContext<D>) => Promise<unknown>
-    ) => {
-      const definition = {
-        name: options.name,
-        success: options.success,
-        execute: body(step, work)
-      };
-
-      return invocation.run(
-        options.retry === undefined
-          ? defineActivity(definition)
-          : resumableActivity(definition, options.retry === 'resumable' ? undefined : options.retry)
-      );
-    },
+    ) => checkpoint(options, body(step, work)),
+    // Publication authority is captured inside the checkpoint, never while defining it.
     publish: (
       options: StepOptions<Schema.Constraint> & { readonly retry?: Retry },
       work: (context: AsyncContext<D>) => Promise<unknown>
-    ) =>
-      invocation.run(
-        retried(
-          publicationActivity(database.store, {
-            name: options.name,
-            success: options.success,
-            execute: body(plain, work)
-          }),
-          options.retry
-        )
-      ),
+    ) => checkpoint(options, withPublicationGuard(database.store, body(plain, work))),
     settle: async (
       error: unknown,
       message: string,
@@ -362,14 +339,14 @@ export function defineWorkflowHandler(
 
   if (uses === undefined) return registration(workflow, { ...options, execute: options.execute });
 
-  checkDependencies(uses);
+  const bound = bindUses(uses);
   const handler = (payload: unknown, executionId?: string) =>
     Effect.gen(function* () {
-      const dependencies = yield* resolveAllUses(uses);
+      const run = yield* bound;
       const database = yield* Database;
       const id = executionId ?? (yield* WorkflowEngine.WorkflowInstance).executionId;
 
-      return yield* runAsync((invocation) =>
+      return yield* run((invocation, dependencies) =>
         options.execute(workflowContext(invocation, dependencies, database), payload, id)
       );
     });

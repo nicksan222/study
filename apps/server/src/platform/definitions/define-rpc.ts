@@ -10,11 +10,8 @@ import { Rpc, RpcSchema } from 'effect/rpc';
 
 import { LiveQueries } from '#server/platform/database/live-queries';
 import type { Dependencies } from '#server/platform/definitions/async-bridge';
-import {
-  asyncContext,
-  checkDependencies,
-  runAsync
-} from '#server/platform/definitions/async-bridge';
+import { boundTo, checkDependencies } from '#server/platform/definitions/async-bridge';
+import { waiting } from '#server/platform/definitions/define-service';
 import type { Waiting } from '#server/platform/definitions/define-service';
 
 type LiveServices<R extends Rpc.Any> =
@@ -163,15 +160,9 @@ export function defineRpc(
   return rpcLayer(
     group,
     Effect.map(Effect.all(uses), (services: Record<string, unknown>) =>
-      forward(group, services, handlers?.(services, waitingWith(services)) ?? {})
+      forward(group, services, handlers?.(services, waiting(boundTo(services))) ?? {})
     )
   );
-}
-
-function waitingWith(services: Record<string, unknown>): Waiting<Dependencies> {
-  return (work) =>
-    (...args) =>
-      runAsync((invocation) => work(asyncContext(invocation, services), ...args));
 }
 
 /** Add a payload-forwarding handler for every tag the feature did not write. */

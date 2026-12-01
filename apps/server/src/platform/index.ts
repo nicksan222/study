@@ -117,7 +117,7 @@ export { WorkerLifecycle } from './workflows/lifecycle.ts';
 export { withPublicationGuard } from './workflows/publication.ts';
 export type { PublicationGuard } from './workflows/publication.ts';
 export { WorkflowRetirementStore } from './workflows/retirement.ts';
-export { retryResumableActivity, settleWorkflowFailure } from './workflows/retry.ts';
+export { retryResumableActivity } from './workflows/retry.ts';
 export { workflowStore } from './workflows/store.ts';
 export {
   admitPending,

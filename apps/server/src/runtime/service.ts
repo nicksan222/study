@@ -6,18 +6,26 @@ import {
   AuthManager,
   ManagedBackups,
   ServerContext,
-  acquireDatabaseOwnership,
-  initializeWorkflowInfrastructure
+  acquireDatabaseOwnership
 } from '@study/server';
 import { Cause, Clock, Effect, Exit, Queue, Scope } from 'effect';
 
 import { Auth } from '#server/features/auth/index';
 
 import { backupPolicy } from './backups.ts';
+import { initializeDatabaseInfrastructure } from './database.ts';
 import { createNativeRuntime, runNative } from './layers.ts';
 import { nativeLayers } from './native.ts';
 import type { NativeOptions } from './native.ts';
 import { Workers } from './workers.ts';
+
+/** Keep typed failures and classify anything else as an internal failure. */
+const asStudyError = (message: string) => (cause: unknown) =>
+  cause instanceof StudyError ? cause : new StudyError('internal', message, { cause });
+
+/** Finalizers cannot recover from a rejected cleanup, so it becomes a defect. */
+const settle = (cleanup: () => Promise<unknown>) =>
+  Effect.tryPromise({ try: cleanup, catch: (cause) => cause }).pipe(Effect.orDie);
 
 type OpenPhase = `${'ownership' | 'restore' | 'database' | 'services'}:${'start' | 'complete'}`;
 
@@ -82,10 +90,7 @@ export class App {
     ) {
       const scope = yield* Scope.make();
 
-      yield* Scope.addFinalizer(
-        scope,
-        Effect.tryPromise({ try: ownership.release, catch: (cause) => cause }).pipe(Effect.orDie)
-      );
+      yield* Scope.addFinalizer(scope, settle(ownership.release));
 
       function* acquireApplication() {
         let runtime: ReturnType<typeof createNativeRuntime> | undefined;
@@ -109,11 +114,7 @@ export class App {
               }),
             catch: (cause) => cause
           }),
-          (owner) =>
-            Effect.tryPromise({
-              try: () => owner.dispose(),
-              catch: (error) => error
-            }).pipe(Effect.orDie)
+          (owner) => settle(() => owner.dispose())
         );
 
         const store = yield* Effect.acquireRelease(
@@ -133,14 +134,11 @@ export class App {
                 if (restoredGeneration !== undefined)
                   context.rotateRevisionGeneration(restoredGeneration);
 
-                await runNative(initializeWorkflowInfrastructure(context.db.path));
-                await context.db.validateInitializedSchema();
+                await initializeDatabaseInfrastructure(context.db);
               } catch (cause) {
                 context.close();
 
-                throw cause instanceof StudyError
-                  ? cause
-                  : new StudyError('internal', 'Database initialization failed', { cause });
+                throw asStudyError('Database initialization failed')(cause);
               }
 
               report('database:complete');
@@ -165,41 +163,23 @@ export class App {
             started: Effect.sync(() => workers.started),
             start: Effect.tryPromise({
               try: () => workers.start(),
-              catch: (cause) =>
-                cause instanceof StudyError
-                  ? cause
-                  : new StudyError('internal', 'Workflow worker could not start', {
-                      cause
-                    })
+              catch: asStudyError('Workflow worker could not start')
             }),
             stop: Effect.tryPromise({
               try: () => workers.stop(),
-              catch: (cause) =>
-                cause instanceof StudyError
-                  ? cause
-                  : new StudyError('internal', 'Workflow worker could not stop', {
-                      cause
-                    })
+              catch: asStudyError('Workflow worker could not stop')
             })
           },
           {
             run: (effect) =>
               Effect.tryPromise({
                 try: (signal) => workers.runWorkflow(effect, signal),
-                catch: (cause) =>
-                  cause instanceof StudyError
-                    ? cause
-                    : new StudyError('internal', 'Workflow execution failed', { cause })
+                catch: asStudyError('Workflow execution failed')
               }),
             cancel: (input) =>
               Effect.tryPromise({
                 try: () => workers.cancelExecution(input),
-                catch: (cause) =>
-                  cause instanceof StudyError
-                    ? cause
-                    : new StudyError('internal', 'Workflow cancellation failed', {
-                        cause
-                      })
+                catch: asStudyError('Workflow cancellation failed')
               })
           },
           options
@@ -207,25 +187,16 @@ export class App {
 
         runtime = yield* Effect.acquireRelease(
           Effect.sync(() => createNativeRuntime(native)),
-          (owner) =>
-            Effect.tryPromise({
-              try: () => owner.dispose(),
-              catch: (error) => error
-            }).pipe(Effect.orDie)
+          (owner) => settle(() => owner.dispose())
         );
         // On failed acquisition, flush auth while the runtime and database still exist.
         yield* Scope.addFinalizer(
           scope,
-          Effect.tryPromise({ try: () => auth.dispose(), catch: (error) => error }).pipe(
-            Effect.orDie
-          )
+          settle(() => auth.dispose())
         );
         workers = yield* Effect.acquireRelease(
           Effect.sync(() => new Workers(store, native, runtime!, queue)),
-          (owner) =>
-            Effect.tryPromise({ try: () => owner.close(), catch: (error) => error }).pipe(
-              Effect.orDie
-            )
+          (owner) => settle(() => owner.close())
         );
         yield* Effect.tryPromise({
           try: async () => {

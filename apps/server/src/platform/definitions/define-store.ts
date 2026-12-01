@@ -129,11 +129,8 @@ export function defineStore<
     { queries: Q; mutations: M }
   >();
 
-  function validateOperationShapes(bound: { queries: Q; mutations: M }) {
-    for (const [name, operation] of Object.entries({
-      ...bound.queries,
-      ...bound.mutations
-    })) {
+  function validate(bound: { queries: Q; mutations: M }) {
+    for (const [name, operation] of Object.entries({ ...bound.queries, ...bound.mutations }))
       if (
         !/^[a-z][a-zA-Z0-9]*$/.test(name) ||
         !operation ||
@@ -142,17 +139,11 @@ export function defineStore<
         typeof operation.run !== 'function'
       )
         throw new TypeError(`Invalid store operation ${name}`);
-    }
-  }
 
-  function validateMutationDescriptors(bound: { queries: Q; mutations: M }) {
-    for (const operation of Object.values(bound.mutations)) {
+    for (const operation of Object.values(bound.mutations))
       if (operation[mutationBrand] !== true || queryBrand in operation)
         throw new TypeError('Mutations require storeMutation descriptors');
-    }
-  }
 
-  function validateQueryDescriptors(bound: { queries: Q; mutations: M }) {
     for (const [name, operation] of Object.entries(bound.queries)) {
       if (operation[queryBrand] !== true || mutationBrand in operation)
         throw new TypeError('Queries require storeQuery descriptors');
@@ -182,9 +173,7 @@ export function defineStore<
     if (!bound || !bound.queries || !bound.mutations)
       throw new TypeError('Store construction must return queries and mutations');
 
-    validateOperationShapes(bound);
-    validateMutationDescriptors(bound);
-    validateQueryDescriptors(bound);
+    validate(bound);
 
     implementations.set(context, bound);
 
@@ -304,33 +293,32 @@ function runTransaction<T>(
     guard?.assert(transactionContext);
 
     let active = true;
+    const live =
+      <A extends unknown[], R>(member: (...args: A) => R) =>
+      (...args: A) => {
+        if (!active) throw new Error('Transaction is no longer active');
+
+        return member(...args);
+      };
 
     try {
-      function store<S extends StoreDefinition>(definition: S): ReturnType<S[typeof bindStore]> {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        return definition[bindStore](
-          transactionContext,
-          () => active,
-          (name, run) => observeSyncOperation(effectContext, name, run)
-        ) as ReturnType<S[typeof bindStore]>;
-      }
-
-      const emit = (event: WorkflowEvent) => {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        emitEvent(transactionContext, event, transactionContext.clock.currentTimeMillisUnsafe());
-      };
-      const assertPublication = (publication: PublicationGuard['Service']) => {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        publication.assert(transactionContext);
-      };
-      const nested = <A>(callback: (tx: Transaction) => A & SyncResult<A>) => {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        return runTransaction(transactionContext, effectContext, callback, guard);
-      };
+      const store = live(
+        <S extends StoreDefinition>(definition: S) =>
+          definition[bindStore](
+            transactionContext,
+            () => active,
+            (name, run) => observeSyncOperation(effectContext, name, run)
+          ) as ReturnType<S[typeof bindStore]>
+      );
+      const emit = live((event: WorkflowEvent) =>
+        emitEvent(transactionContext, event, transactionContext.clock.currentTimeMillisUnsafe())
+      );
+      const assertPublication = live((publication: PublicationGuard['Service']) =>
+        publication.assert(transactionContext)
+      );
+      const nested = live(<A>(callback: (tx: Transaction) => A & SyncResult<A>) =>
+        runTransaction(transactionContext, effectContext, callback, guard)
+      );
       const view = { store, emit, assertPublication, transaction: nested };
 
       transactionDatabases.set(view, transactionContext.db);
