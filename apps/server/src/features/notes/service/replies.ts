@@ -8,7 +8,7 @@ import type {
   replyVersionInputSchema
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { publicationTransaction, atomic } from '@study/server';
+import { publicationAtomic, atomic } from '@study/server';
 import { Option } from 'effect';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
@@ -52,39 +52,35 @@ export function noteReplyOperations() {
     replyWakes: atomic((tx, input: typeof replyWakesInputSchema.Type) =>
       tx.store(ReplyWakeStore).replyWakes(input)
     ),
-    sealReplyAttachments: (input: { requestId: string }) =>
-      publicationTransaction((tx) => {
-        return tx.store(ReplyStore).sealReplyAttachments(input);
-      }),
-    failConversion: (input: typeof replyRequestSchema.Type) =>
-      publicationTransaction((tx) => tx.store(ReplyStore).failConversion(input)),
-    abandonReply: (input: typeof replyRequestSchema.Type) =>
-      publicationTransaction((tx) => {
-        return tx.store(ReplyStore).abandonReply(input);
-      }),
-    publishReply: (input: typeof publishReplyInputSchema.Type) =>
-      publicationTransaction((tx) => {
-        const preferences = Settings.workspacePreferencesInTransaction(tx);
-        const language = Settings.appLanguage(tx);
+    sealReplyAttachments: publicationAtomic((tx, input: { requestId: string }) => {
+      return tx.store(ReplyStore).sealReplyAttachments(input);
+    }),
+    failConversion: publicationAtomic((tx, input: typeof replyRequestSchema.Type) =>
+      tx.store(ReplyStore).failConversion(input)
+    ),
+    abandonReply: publicationAtomic((tx, input: typeof replyRequestSchema.Type) => {
+      return tx.store(ReplyStore).abandonReply(input);
+    }),
+    publishReply: publicationAtomic((tx, input: typeof publishReplyInputSchema.Type) => {
+      const preferences = Settings.workspacePreferencesInTransaction(tx);
+      const language = Settings.appLanguage(tx);
 
-        const context = tx.store(NoteContextStore).findNoteContext({ requestId: input.requestId });
+      const context = tx.store(NoteContextStore).findNoteContext({ requestId: input.requestId });
 
-        if (Option.isSome(context))
-          for (const target of context.value.inputs) assertCapturedTarget(tx, target);
+      if (Option.isSome(context))
+        for (const target of context.value.inputs) assertCapturedTarget(tx, target);
 
-        tx.store(QuestionStore).assertQuestionAnswer(input);
-        const versionId = tx.store(ReplyStore).publishReply({ ...input, language });
+      tx.store(QuestionStore).assertQuestionAnswer(input);
+      const versionId = tx.store(ReplyStore).publishReply({ ...input, language });
 
-        if (preferences.autoTitleNotes) {
-          const reply = tx
-            .store(ReplyRequestStore)
-            .findReplyRequest({ requestId: input.requestId });
+      if (preferences.autoTitleNotes) {
+        const reply = tx.store(ReplyRequestStore).findReplyRequest({ requestId: input.requestId });
 
-          if (Option.isSome(reply)) scheduleAutomaticTitle(tx, reply.value.noteId);
-        }
+        if (Option.isSome(reply)) scheduleAutomaticTitle(tx, reply.value.noteId);
+      }
 
-        return versionId;
-      }),
+      return versionId;
+    }),
     messageVersionCitations: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
       if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
         throw new StudyError('not_found', 'Note is unavailable');

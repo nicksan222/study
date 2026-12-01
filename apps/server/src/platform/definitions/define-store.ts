@@ -399,11 +399,15 @@ export function atomic<A extends unknown[], T>(
   return (...args) => transaction<T>((tx) => work(tx, ...args));
 }
 
-/** Assert the current activity owner inside the same transaction as publication. */
-export function publicationTransaction<T>(
-  work: (tx: Transaction) => T & SyncResult<T>
-): Effect.Effect<T, StudyError, Database | PublicationGuard> {
-  return PublicationGuard.use((guard) => transactionEffect<T>(work, guard));
+/**
+ * Declare a publishing operation as plain synchronous code over one transaction that first
+ * asserts the current activity owner, so only the execution holding publication commits.
+ */
+export function publicationAtomic<A extends unknown[], T>(
+  work: (tx: Transaction, ...args: A) => T & SyncResult<T>
+): (...args: A) => Effect.Effect<T, StudyError, Database | PublicationGuard> {
+  return (...args) =>
+    PublicationGuard.use((guard) => transactionEffect<T>((tx) => work(tx, ...args), guard));
 }
 
 function assertCollectionLimit(decoded: unknown) {

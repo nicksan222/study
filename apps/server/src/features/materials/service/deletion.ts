@@ -4,7 +4,7 @@ import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import type { MaterialVersionId, MaterialId } from '@study/contracts';
 import type { requestMaterialDeletionSchema, materialDeletionSchema } from '@study/contracts';
-import { atomic, publicationTransaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 import { CryptoHasher } from 'bun';
 import { Context, Effect, Layer, Option } from 'effect';
@@ -173,8 +173,8 @@ export function materialDeletionOperations(waiting: DeletionWaiting) {
       Workflows.retireCorrelations(tx, correlations(tx, id), eventTypes)
     ),
     finishMaterialDeletion: (input: { materialId: MaterialId; attempt: number }) =>
-      DeletionParticipants.use((participants) =>
-        publicationTransaction((tx) => {
+      DeletionParticipants.use(
+        publicationAtomic((tx, participants) => {
           const status = tx.store(MaterialDeletionStore).materialDeletion(input.materialId);
 
           if (status.status === 'completed' || status.attempt !== input.attempt) return status;

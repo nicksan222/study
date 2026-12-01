@@ -8,7 +8,7 @@ import type {
   transformPublicationSchema,
   transformSnapshotSchema
 } from '@study/contracts';
-import { publicationTransaction, atomic } from '@study/server';
+import { publicationAtomic, atomic } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { Pages } from '#server/features/pages/index';
@@ -130,11 +130,10 @@ export const studyNotesOperations = {
   studyNotesContext: atomic((tx, input: typeof transformKeySchema.Type) =>
     studyNotesContext(tx, Pages.transformInTransaction(tx, input))
   ),
-  publishStudyNotes: (input: typeof transformPublicationSchema.Type) =>
-    publicationTransaction((tx) => {
-      const request = Pages.transformInTransaction(tx, input);
-      const context = request.resultVersionId === null ? studyNotesContext(tx, request) : undefined;
+  publishStudyNotes: publicationAtomic((tx, input: typeof transformPublicationSchema.Type) => {
+    const request = Pages.transformInTransaction(tx, input);
+    const context = request.resultVersionId === null ? studyNotesContext(tx, request) : undefined;
 
-      return Pages.publishTransformInTransaction(tx, context, input);
-    })
+    return Pages.publishTransformInTransaction(tx, context, input);
+  })
 };

@@ -237,8 +237,9 @@ function transaction(context: any, node: any): boolean {
   return (
     node?.type === 'CallExpression' &&
     ((property(node.callee) === 'transaction' && typedOwner(context, node.callee.object)) ||
-      canonicalImport(context, node.callee, 'define-store', 'transaction') ||
-      canonicalImport(context, node.callee, 'define-store', 'publicationTransaction'))
+      ['transaction', 'atomic', 'publicationAtomic'].some((name) =>
+        canonicalImport(context, node.callee, 'define-store', name)
+      ))
   );
 }
 

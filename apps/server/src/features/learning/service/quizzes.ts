@@ -11,7 +11,7 @@ import type {
   publishGradeInputSchema,
   startQuizInputSchema
 } from '@study/contracts';
-import { atomic, publicationTransaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import { CryptoHasher } from 'bun';
 
 import { AttemptStore, GradingSnapshotStore } from '#server/features/learning/store/index';
@@ -58,8 +58,9 @@ export function learningQuizOperations() {
     gradeResponse: atomic((tx, input: typeof gradeResponseInputSchema.Type) =>
       tx.store(AttemptStore).gradeResponse(input)
     ),
-    publishGrade: (input: typeof publishGradeInputSchema.Type) =>
-      publicationTransaction((tx) => tx.store(AttemptStore).publishGrade(input)),
+    publishGrade: publicationAtomic((tx, input: typeof publishGradeInputSchema.Type) =>
+      tx.store(AttemptStore).publishGrade(input)
+    ),
     startQuiz: atomic((tx, input: typeof startQuizInputSchema.Type) =>
       tx.store(AttemptStore).startQuiz(input)
     ),

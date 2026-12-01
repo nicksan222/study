@@ -13,7 +13,7 @@ import type {
   assistantCompactionInputSchema
 } from '@study/contracts';
 import { NoteMode } from '@study/contracts';
-import { atomic, publicationTransaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -85,10 +85,12 @@ export function assistantNoteOperations() {
 
       return chat;
     }),
-    retainAssistantTool: (input: typeof assistantToolIntentSchema.Type) =>
-      publicationTransaction((tx) => tx.store(AssistantToolStore).intent(input)),
-    completeAssistantTool: (input: typeof assistantToolResultSchema.Type) =>
-      publicationTransaction((tx) => tx.store(AssistantToolStore).complete(input)),
+    retainAssistantTool: publicationAtomic((tx, input: typeof assistantToolIntentSchema.Type) =>
+      tx.store(AssistantToolStore).intent(input)
+    ),
+    completeAssistantTool: publicationAtomic((tx, input: typeof assistantToolResultSchema.Type) =>
+      tx.store(AssistantToolStore).complete(input)
+    ),
     assistantCompactionPlan: atomic((tx, input: typeof assistantCompactionInputSchema.Type) =>
       tx.store(AssistantCompactionStore).assistantCompaction(input)
     ),
@@ -128,8 +130,9 @@ export function assistantNoteOperations() {
     assistantMemory: atomic(
       (tx, noteId: NoteId) => tx.store(AssistantStateStore).assistantState(noteId).memory
     ),
-    saveAssistantMemory: (input: typeof assistantMemorySchema.Type) =>
-      publicationTransaction((tx) => tx.store(AssistantStateStore).saveMemory(input)),
+    saveAssistantMemory: publicationAtomic((tx, input: typeof assistantMemorySchema.Type) =>
+      tx.store(AssistantStateStore).saveMemory(input)
+    ),
     assistantContext: atomic((tx, { noteId }: { noteId: NoteId }) => {
       const { memory, characters } = tx.store(AssistantStateStore).assistantState(noteId);
 

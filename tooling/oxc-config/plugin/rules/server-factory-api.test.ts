@@ -114,7 +114,7 @@ test.unit.stable(
       { assert },
       {
         'src/features/a/service/index.ts': `${store} const {transaction: run} = api; run(async tx => tx.store(Store));`,
-        'src/features/b/service/index.ts': `${store} const ns = api; const run = ns.publicationTransaction; run(tx => fetch('url'));`,
+        'src/features/b/service/index.ts': `${store} const ns = api; const run = ns.publicationAtomic; run(tx => fetch('url'));`,
         'src/features/c/service/index.ts':
           'function transaction(fn) { return fn(); } transaction(async () => fetch("url"));'
       },
@@ -134,7 +134,7 @@ test.unit.stable(
       { assert },
       {
         'src/features/a/service/index.ts': `${store} const {transaction: run} = api; run(async tx => tx.store(Store));`,
-        'src/features/b/service/index.ts': `${store} const ns = api; const run = ns.publicationTransaction; run(tx => fetch('url'));`,
+        'src/features/b/service/index.ts': `${store} const ns = api; const run = ns.publicationAtomic; run(tx => fetch('url'));`,
         'src/features/c/service/index.ts':
           'function transaction(fn) { return fn(); } transaction(async () => fetch("url"));'
       },

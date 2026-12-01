@@ -3,7 +3,7 @@
 import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import type * as h from '@study/contracts';
-import { atomic, publicationTransaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -153,8 +153,8 @@ export function materialHistoryOperations(waiting: DeletionWaiting) {
       Workflows.retireCorrelations(tx, requests(tx, operationId), eventTypes)
     ),
     finishMaterialHistory: (input: { operationId: string; attempt: number }) =>
-      DeletionParticipants.use((participants) =>
-        publicationTransaction((tx) => {
+      DeletionParticipants.use(
+        publicationAtomic((tx, participants) => {
           const state = tx.store(MaterialHistoryStore).materialHistory(input);
 
           if (state.status === 'completed' || state.attempt !== input.attempt) return state;

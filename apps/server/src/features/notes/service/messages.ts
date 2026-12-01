@@ -13,7 +13,7 @@ import type {
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { mentionLabel } from '@study/localization';
-import { atomic, publicationTransaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { MessageStore } from '#server/features/notes/store/message';
@@ -79,14 +79,17 @@ export function noteMessageOperations() {
         next: more.length && first ? first.id : null
       };
     }),
-    postRecordingMessage: (input: {
-      requestId: string;
-      noteId: NoteId;
-      sourceId: SourceId;
-      projectId: ProjectId | null;
-      durationMs: number;
-    }) =>
-      publicationTransaction((tx) => {
+    postRecordingMessage: publicationAtomic(
+      (
+        tx,
+        input: {
+          requestId: string;
+          noteId: NoteId;
+          sourceId: SourceId;
+          projectId: ProjectId | null;
+          durationMs: number;
+        }
+      ) => {
         const recording = tx.store(RecordingPostStore);
 
         const existing = recording.prepareRecordingPost(input);
@@ -100,7 +103,8 @@ export function noteMessageOperations() {
         });
 
         return recording.finishRecordingPost({ ...input, messageId: message.id });
-      }),
+      }
+    ),
     postMessage: atomic((tx, input: typeof postMessageInputSchema.Type) => {
       const preferences = Settings.workspacePreferencesInTransaction(tx);
 

@@ -3,7 +3,7 @@
 import type * as t from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { atomic, publicationTransaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Waiting } from '@study/server';
 import { Effect } from 'effect';
 
@@ -39,18 +39,17 @@ export function pageTransformOperations(
     }),
     merge: atomic((tx, v: typeof t.mergeRequestSchema.Type) => requestMerge(tx, v)),
     mergeContext: atomic((tx, v: typeof t.transformKeySchema.Type) => mergeContext(tx, v)),
-    publishMerge: (v: typeof t.transformPublicationSchema.Type) =>
-      publicationTransaction((tx) => {
-        const request = tx.store(PageTransformsStore).transform(v);
+    publishMerge: publicationAtomic((tx, v: typeof t.transformPublicationSchema.Type) => {
+      const request = tx.store(PageTransformsStore).transform(v);
 
-        if (!request.merge) throw new StudyError('invalid_input', 'Not a page merge');
+      if (!request.merge) throw new StudyError('invalid_input', 'Not a page merge');
 
-        return publishTransform(
-          tx,
-          request.resultVersionId === null ? mergeContext(tx, v) : undefined,
-          v
-        );
-      }),
+      return publishTransform(
+        tx,
+        request.resultVersionId === null ? mergeContext(tx, v) : undefined,
+        v
+      );
+    }),
     retryMerge: atomic((tx, v: { requestId: string; retryId: string }) => {
       const request = tx.store(PageTransformsStore).transform(v);
 
@@ -72,12 +71,15 @@ export function pageTransformOperations(
 
       return request;
     }),
-    failTransform: (v: {
-      requestId: string;
-      eventId: string;
-      errorKind: typeof t.transformSnapshotSchema.Type.errorKind;
-    }) =>
-      publicationTransaction((tx) => {
+    failTransform: publicationAtomic(
+      (
+        tx,
+        v: {
+          requestId: string;
+          eventId: string;
+          errorKind: typeof t.transformSnapshotSchema.Type.errorKind;
+        }
+      ) => {
         const old = tx.store(PageTransformsStore).transform(v);
 
         if (transformInactive(old, v.eventId)) return;
@@ -94,6 +96,7 @@ export function pageTransformOperations(
           generationEventId: v.eventId,
           errorKind: v.errorKind ?? 'internal'
         });
-      })
+      }
+    )
   };
 }

@@ -71,7 +71,7 @@ export type { Waiting } from './definitions/define-service.ts';
 export {
   defineStore,
   atomic,
-  publicationTransaction,
+  publicationAtomic,
   storeMutation,
   storeQuery,
   transaction,

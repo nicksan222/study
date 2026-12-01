@@ -1,7 +1,7 @@
 /** @file Owns titles within this feature. */
 
 import type { NoteId, publishTitleInputSchema, titleSnapshotInputSchema } from '@study/contracts';
-import { publicationTransaction, atomic } from '@study/server';
+import { publicationAtomic, atomic } from '@study/server';
 
 import { TitleStore } from '#server/features/notes/store/title';
 
@@ -27,9 +27,8 @@ export function noteTitleOperations() {
 
       return { requestId, noteId: input.noteId };
     }),
-    publishTitle: (input: typeof publishTitleInputSchema.Type) =>
-      publicationTransaction((tx) => {
-        return tx.store(TitleStore).publishTitle(input);
-      })
+    publishTitle: publicationAtomic((tx, input: typeof publishTitleInputSchema.Type) => {
+      return tx.store(TitleStore).publishTitle(input);
+    })
   };
 }

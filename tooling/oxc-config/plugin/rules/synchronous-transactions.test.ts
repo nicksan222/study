@@ -114,3 +114,22 @@ test.unit.stable(
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
   }
 );
+
+test.unit.stable(
+  'operation transaction helpers reject asynchronous and deferred callbacks',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
+      'src/features/items/service/index.ts': `import { Effect } from 'effect';
+import { atomic, publicationAtomic } from '@study/server';
+export const read = atomic((tx, id) => id);
+export const publish = publicationAtomic((tx, id) => id);
+export const late = atomic(async (tx, id) => id);
+export const deferred = publicationAtomic((tx, id) => Effect.succeed(id));
+`
+    });
+
+    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
+  }
+);

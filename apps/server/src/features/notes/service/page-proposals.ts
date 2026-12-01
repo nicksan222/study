@@ -7,7 +7,7 @@ import type {
   transformSuggestionInputSchema
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { publicationTransaction, atomic } from '@study/server';
+import { publicationAtomic, atomic } from '@study/server';
 import { Option } from 'effect';
 
 import { NoteContextIntentStore } from '#server/features/notes/store/context-intents';
@@ -79,16 +79,15 @@ export function notePageProposalOperations() {
 
       return context;
     }),
-    publishPageTransform: (value: typeof transformPublicationSchema.Type) =>
-      publicationTransaction((tx) => {
-        const request = Pages.transformInTransaction(tx, value);
-        const context =
-          request.resultVersionId === null
-            ? readCapturedContext(tx, request.contextRequestId)
-            : undefined;
+    publishPageTransform: publicationAtomic((tx, value: typeof transformPublicationSchema.Type) => {
+      const request = Pages.transformInTransaction(tx, value);
+      const context =
+        request.resultVersionId === null
+          ? readCapturedContext(tx, request.contextRequestId)
+          : undefined;
 
-        return Pages.publishTransformInTransaction(tx, context, value);
-      }),
+      return Pages.publishTransformInTransaction(tx, context, value);
+    }),
     retryPageTransform: atomic((tx, value: { requestId: string; retryId: string }) => {
       const request = Pages.transformInTransaction(tx, value);
 

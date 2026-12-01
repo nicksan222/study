@@ -1,7 +1,7 @@
 /** @file Owns deletion within this feature. */
 
 import type { ErrorKind, NoteId, noteDeletionSchema } from '@study/contracts';
-import { publicationTransaction, atomic } from '@study/server';
+import { publicationAtomic, atomic } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -72,16 +72,15 @@ export function noteDeletionOperations() {
 
       return result;
     }),
-    finishNoteDeletion: (value: { noteId: NoteId; attempt: number }) =>
-      publicationTransaction((tx) => {
-        const status = tx.store(NoteDeletionStore).noteDeletion(value.noteId);
+    finishNoteDeletion: publicationAtomic((tx, value: { noteId: NoteId; attempt: number }) => {
+      const status = tx.store(NoteDeletionStore).noteDeletion(value.noteId);
 
-        if (status.status === 'completed' || status.attempt !== value.attempt) return status;
+      if (status.status === 'completed' || status.attempt !== value.attempt) return status;
 
-        Workflows.scrubRetiredCorrelations(tx, deletionCorrelations(tx, value.noteId));
+      Workflows.scrubRetiredCorrelations(tx, deletionCorrelations(tx, value.noteId));
 
-        return tx.store(NoteDeletionStore).settle({ ...value, errorKind: null });
-      }),
+      return tx.store(NoteDeletionStore).settle({ ...value, errorKind: null });
+    }),
     failNoteDeletion: atomic(
       (tx, value: { noteId: NoteId; errorKind: ErrorKind; attempt: number }) =>
         tx.store(NoteDeletionStore).settle(value)

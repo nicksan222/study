@@ -280,9 +280,9 @@ test.unit.stable(
     const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
       'src/features/notes/service/page-transform.ts': `
       import { Materials } from '#server/features/materials/index';
-      import { publicationTransaction } from '#server/platform/definitions/define-store';
-      export const publish = (context, output) =>
-        publicationTransaction((tx) => Materials.publishPageTransform(tx, context, output));
+      import { publicationAtomic } from '#server/platform/definitions/define-store';
+      export const publish = publicationAtomic((tx, context, output) =>
+        Materials.publishPageTransform(tx, context, output));
     `,
       'src/features/materials/service/bypass.ts': `
       import { NoteContextStore } from '#server/features/notes/store/index';
@@ -389,8 +389,8 @@ test.unit.stable(
       import { Recordings } from '#server/features/recordings/index';
       import { Learning } from '#server/features/learning/index';
       import { Workflows } from '#server/features/workflows/index';
-      import { publicationTransaction } from '#server/platform/definitions/define-store';
-      export const finish = id => publicationTransaction(tx => {
+      import { publicationAtomic } from '#server/platform/definitions/define-store';
+      export const finish = publicationAtomic((tx, id) => {
         Notes.scrubMaterialDeletion(tx, id); Sources.scrubMaterialDeletion(tx, id);
         Recordings.scrubMaterialDeletion(tx, id); Learning.scrubMaterialDeletion(tx, [id]);
         Workflows.scrubRetiredCorrelations(tx, [id]);

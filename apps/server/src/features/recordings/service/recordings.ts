@@ -7,7 +7,7 @@ import type {
   postRecordingInputSchema,
   recordingPageInputSchema
 } from '@study/contracts';
-import { atomic, publicationTransaction, pageById } from '@study/server';
+import { atomic, publicationAtomic, pageById } from '@study/server';
 
 import {
   RecordingPostSnapshotStore,
@@ -60,13 +60,14 @@ export function recordingOperations() {
 
       return post;
     }),
-    finishRecordingPost: (input: typeof finishRecordingPostInputSchema.Type) =>
-      publicationTransaction((tx) => {
+    finishRecordingPost: publicationAtomic(
+      (tx, input: typeof finishRecordingPostInputSchema.Type) => {
         tx.store(RecordingPostSnapshotStore).recordingPostSnapshot({
           requestId: input.requestId
         });
 
         return tx.store(RecordingPostStore).finishRecordingPost(input);
-      })
+      }
+    )
   };
 }

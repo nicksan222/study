@@ -2,7 +2,7 @@
 
 import type { NoteId, ProjectId, SourceId } from '@study/contracts';
 import { StudyError, sniff } from '@study/contracts';
-import { atomic, publicationTransaction, validateLink } from '@study/server';
+import { atomic, publicationAtomic, validateLink } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -54,20 +54,23 @@ export function sourceAcquisitionOperations() {
 
       return source;
     }),
-    importRecording: (input: {
-      requestId: string;
+    importRecording: publicationAtomic(
+      (
+        tx,
+        input: {
+          requestId: string;
 
-      projectId: ProjectId | null;
+          projectId: ProjectId | null;
 
-      noteId: NoteId;
+          noteId: NoteId;
 
-      name: string;
+          name: string;
 
-      bytes: Uint8Array;
+          bytes: Uint8Array;
 
-      durationMs: number;
-    }) =>
-      publicationTransaction((tx) => {
+          durationMs: number;
+        }
+      ) => {
         const imports = tx.store(RecordingImportStore);
 
         const hash = imports.validateRecordingImport(input);
@@ -99,7 +102,8 @@ export function sourceAcquisitionOperations() {
         requested(tx, source.id, 1, input.requestId, input.requestId);
 
         return source;
-      }),
+      }
+    ),
     replaceSource: atomic(
       (
         tx,

@@ -12,7 +12,7 @@ import {
   previewIntegrationInputSchema
 } from '@study/contracts';
 import { integrationProvider, integrationProviders } from '@study/integrations';
-import { atomic, publicationTransaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 import { Schema } from 'effect';
 
@@ -172,14 +172,14 @@ export function integrationImportOperations(waiting: Waiting<Record<never, never
         )
       });
     }),
-    reserveImport: (input: Attempt) =>
-      publicationTransaction((tx) => advanceImport(tx, input, (state) => reserveImport(tx, state))),
-    publishImportItem: (input: Attempt & { key: string }) =>
-      publicationTransaction((tx) =>
-        advanceImport(tx, input, (state) => publishImportItem(tx, state, input.key))
-      ),
-    settleImport: (input: Attempt & { errorKind: ErrorKind | null; key?: string }) =>
-      publicationTransaction((tx) =>
+    reserveImport: publicationAtomic((tx, input: Attempt) =>
+      advanceImport(tx, input, (state) => reserveImport(tx, state))
+    ),
+    publishImportItem: publicationAtomic((tx, input: Attempt & { key: string }) =>
+      advanceImport(tx, input, (state) => publishImportItem(tx, state, input.key))
+    ),
+    settleImport: publicationAtomic(
+      (tx, input: Attempt & { errorKind: ErrorKind | null; key?: string }) =>
         advanceImport(tx, input, (state) => ({
           ...state,
           status: input.errorKind ? 'failed' : 'completed',
@@ -190,6 +190,6 @@ export function integrationImportOperations(waiting: Waiting<Record<never, never
               : item
           )
         }))
-      )
+    )
   };
 }

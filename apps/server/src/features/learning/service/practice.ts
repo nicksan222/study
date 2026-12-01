@@ -8,7 +8,7 @@ import type {
   retryPracticeQuestionInputSchema,
   startPracticeInputSchema
 } from '@study/contracts';
-import { atomic, publicationTransaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction } from '@study/server';
 import { CryptoHasher } from 'bun';
 import { Option } from 'effect';
@@ -71,13 +71,13 @@ export function learningPracticeOperations() {
 
       return tx.store(PracticeStore).practice(input);
     }),
-    publishPracticeSlot: (input: typeof publishPracticeSlotInputSchema.Type) =>
-      publicationTransaction((tx) =>
+    publishPracticeSlot: publicationAtomic(
+      (tx, input: typeof publishPracticeSlotInputSchema.Type) =>
         tx.store(PracticeStore).publish({
           ...input,
           feedbackTiming: Settings.quizSettingsInTransaction(tx).feedbackTiming
         })
-      ),
+    ),
     retryPracticeQuestion: atomic((tx, input: typeof retryPracticeQuestionInputSchema.Type) => {
       const result = tx.store(PracticeStore).retry(input);
 
@@ -92,12 +92,17 @@ export function learningPracticeOperations() {
 
       return result.slot;
     }),
-    failPracticeSlot: (input: {
-      slotId: string;
-      projectId: typeof practiceInputSchema.Type.projectId;
-      generationEventId: string;
-      errorKind: ErrorKind;
-    }) => publicationTransaction((tx) => tx.store(PracticeStore).fail(input)),
+    failPracticeSlot: publicationAtomic(
+      (
+        tx,
+        input: {
+          slotId: string;
+          projectId: typeof practiceInputSchema.Type.projectId;
+          generationEventId: string;
+          errorKind: ErrorKind;
+        }
+      ) => tx.store(PracticeStore).fail(input)
+    ),
     answerPracticeQuestion: atomic((tx, input: typeof answerPracticeQuestionInputSchema.Type) => {
       const result = tx.store(PracticeStore).answer(input);
 

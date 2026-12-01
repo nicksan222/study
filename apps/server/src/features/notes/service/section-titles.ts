@@ -2,7 +2,7 @@
 
 import { notebookBodyCaptureKey } from '@study/contracts';
 import type { ChatMessage } from '@study/contracts';
-import { publicationTransaction, atomic } from '@study/server';
+import { publicationAtomic, atomic } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { SectionTitleStore } from '#server/features/notes/store/section-title';
@@ -66,7 +66,9 @@ export function noteSectionTitleOperations() {
     sectionTitleSnapshot: atomic((tx, input: typeof sectionTitleInputSchema.Type) =>
       tx.store(SectionTitleStore).sectionTitleSnapshot(input)
     ),
-    publishSectionTitle: (input: typeof publishSectionTitleInputSchema.Type) =>
-      publicationTransaction((tx) => tx.store(SectionTitleStore).publishSectionTitle(input))
+    publishSectionTitle: publicationAtomic(
+      (tx, input: typeof publishSectionTitleInputSchema.Type) =>
+        tx.store(SectionTitleStore).publishSectionTitle(input)
+    )
   };
 }

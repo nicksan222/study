@@ -8,7 +8,7 @@ import type {
   materialGenerationHistoryReferencesSchema,
   materialGenerationPublicationSchema
 } from '@study/contracts';
-import { atomic, publicationTransaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Waiting } from '@study/server';
 import { Effect } from 'effect';
 
@@ -99,8 +99,8 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
         return request;
       }
     ),
-    publishMaterialGeneration: (value: typeof materialGenerationPublicationSchema.Type) =>
-      publicationTransaction((tx) => {
+    publishMaterialGeneration: publicationAtomic(
+      (tx, value: typeof materialGenerationPublicationSchema.Type) => {
         const request = tx
           .store(MaterialGenerationStore)
           .materialGeneration({ requestId: value.requestId, verifyOnly: true });
@@ -123,7 +123,8 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
         emitGenerationPublication(tx, value.requestId, result);
 
         return result.versionId;
-      }),
+      }
+    ),
     retryMaterialGenerationOnce: atomic((tx, value: { requestId: string; retryId: string }) => {
       const { request, created } = tx.store(MaterialGenerationStore).prepareRetry(value);
 
@@ -142,12 +143,15 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
 
       return request;
     }),
-    notifyMaterialGenerationFailed: (value: {
-      requestId: string;
-      generationEventId: string;
-      errorKind: ErrorKind;
-    }) =>
-      publicationTransaction((tx) => {
+    notifyMaterialGenerationFailed: publicationAtomic(
+      (
+        tx,
+        value: {
+          requestId: string;
+          generationEventId: string;
+          errorKind: ErrorKind;
+        }
+      ) => {
         const { request, event, failureId, created } = tx
           .store(MaterialGenerationStore)
           .prepareFailure(value);
@@ -166,7 +170,8 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
             generationEventId: event.eventId,
             errorKind: value.errorKind
           });
-      }),
+      }
+    ),
     requestMaterialGeneration: atomic(
       (tx, value: typeof input.requestMaterialGenerationInputSchema.Type) => {
         const requestId = crypto.randomUUID();
