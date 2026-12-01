@@ -13,7 +13,7 @@ import type { ContentInput } from '@study/contracts';
  */
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { decodeEvent, workflowStore } from '@study/server';
+import { workflowStore } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Schema } from 'effect';
 import { Activity, DurableDeferred, WorkflowEngine } from 'effect/workflow';

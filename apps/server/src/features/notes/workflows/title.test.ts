@@ -15,10 +15,9 @@ import { defaultAgentRules } from '@study/contracts';
  */
 import { defaultWorkspacePreferences } from '@study/contracts';
 import * as s from '@study/db';
-import { agentsLayer, normalizeError, WorkflowConfiguration, decodeEvent } from '@study/server';
+import { agentsLayer, normalizeError, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
-import { WorkflowEngine } from 'effect/workflow';
 
 import { titleAgent } from '#server/features/notes/agents/title';
 import { Notes } from '#server/features/notes/service/index';

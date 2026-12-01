@@ -13,11 +13,9 @@ import { noteQuestionRequestedSchema } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { defaultAgentRules } from '@study/contracts';
-import { workflowEvents } from '@study/db';
-import { agentsLayer, normalizeError, WorkflowConfiguration, decodeEvent } from '@study/server';
+import { agentsLayer, normalizeError, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
-import { WorkflowEngine } from 'effect/workflow';
 
 import { questionAgent } from '#server/features/notes/agents/question';
 import { Notes } from '#server/features/notes/index';

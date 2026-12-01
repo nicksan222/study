@@ -5,7 +5,6 @@ import * as s from '@study/db';
 import { agentsLayer, WorkflowConfiguration, decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
-import { WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/index';
 import { settingsTools } from '#server/features/notes/tools/settings';
@@ -27,7 +26,7 @@ import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
  */
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { testWorkflowEngine } from '#testing/workflow-engine';
+import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
@@ -135,14 +134,7 @@ test.server.stable(
             return asked;
           })
         );
-        const event = decodeEvent(
-          host.context.db.orm
-            .select()
-            .from(s.workflowEvents)
-            .all()
-            .findLast((event) => decodeEvent(event.payload).type === 'NoteGenerationRequested')!
-            .payload
-        );
+        const event = decodedEvents(host.context, 'NoteGenerationRequested').at(-1)!;
 
         assert.ok(event.type === 'NoteGenerationRequested');
         await host.run(executeAdmitted(noteReplyWorkflow, key, { event }));
@@ -196,11 +188,7 @@ test.server.stable(
       expect(bodies.at(-1)).toContain('Hello learner. Index array[0], then consider [1].');
       expect(bodies.at(-1)).toContain('What did I ask?');
       expect(
-        host.context.db.orm
-          .select()
-          .from(s.workflowEvents)
-          .all()
-          .some((event) => decodeEvent(event.payload).type === 'NoteQuestionRequested')
+        decodedEvents(host.context, 'NoteQuestionRequested').length > 0
       ).toBe(false);
       await host.run(
         settingsTools.update_review_settings.execute({ newCardsPerDay: 20 }, environment)

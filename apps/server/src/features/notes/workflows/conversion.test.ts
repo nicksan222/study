@@ -1,7 +1,6 @@
 import { sourceProcessingRequestedSchema, noteGenerationRequestedSchema } from '@study/contracts';
 import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import { workflowEvents } from '@study/db';
 import {
   agentsLayer,
   Database,
@@ -12,7 +11,6 @@ import {
 import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
-import { WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
