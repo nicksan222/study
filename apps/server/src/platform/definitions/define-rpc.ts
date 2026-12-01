@@ -111,6 +111,11 @@ type BoundHandlers<R extends Rpc.Any, D> = Omit<Handlers<R>, keyof Forwarded<R, 
 
 type Complete<R extends Rpc.Any, D, H> = H & Omit<Forwarded<R, D>, keyof H>;
 
+/** Reported when a handler-less group has a tag that cannot forward to a dependency. */
+interface AllTagsForward {
+  readonly 'every tag must forward to a dependency operation': never;
+}
+
 type Exact<R extends Rpc.Any, H> = H & Record<Exclude<keyof H, R['_tag']>, never>;
 
 /** An optional dependency: the service when it is provided, otherwise `undefined`. */
@@ -138,6 +143,19 @@ export function defineRpc<
   handlers: (services: Resolved<D>, waiting: Waiting<D>) => Exact<R, H>
 ): ReturnType<
   typeof rpcLayer<R, Complete<R, D, H>, Effect.Error<D[keyof D]>, Effect.Services<D[keyof D]>>
+>;
+
+/** Bind a group whose every tag forwards its payload to a dependency operation. */
+export function defineRpc<R extends Rpc.Any, const D extends Dependencies>(
+  group: RpcGroup.RpcGroup<R>,
+  uses: D & (Record<never, never> extends BoundHandlers<R, D> ? unknown : AllTagsForward)
+): ReturnType<
+  typeof rpcLayer<
+    R,
+    Complete<R, D, Record<never, never>>,
+    Effect.Error<D[keyof D]>,
+    Effect.Services<D[keyof D]>
+  >
 >;
 
 export function defineRpc(

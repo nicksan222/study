@@ -66,12 +66,6 @@ export type ProcedureContext<D extends Dependencies> = AsyncContext<D> & {
     input: I['Type'],
     call: Call<D>
   ) => Promise<O['Type']>;
-  /** Await a platform effect, such as an agent generation, under this procedure. */
-  readonly wait: <A>(effect: Effect.Effect<A, Failure, Requirements<D>>) => Promise<A>;
-  /** Pass async work where a platform API expects an effect; each run gets a fresh context. */
-  readonly effect: <A>(
-    work: (context: ProcedureContext<D>) => Promise<A>
-  ) => Effect.Effect<A, StudyError>;
 };
 
 interface AsyncProcedure<
@@ -119,8 +113,7 @@ export function withProcedures<const D extends ProcedureDependencies, A extends 
 ): (...args: A) => Effect.Effect<T, StudyError | Effect.Error<D[keyof D]>, Requirements<D>> {
   checkDependencies(uses);
 
-  for (const name of ['run', 'wait', 'effect'])
-    if (name in uses) throw new TypeError(`Reserved dependency name ${name}`);
+  if ('run' in uses) throw new TypeError('Reserved dependency name run');
 
   const resolved = Effect.all(uses as Dependencies) as Effect.Effect<
     { readonly [K in keyof D]: Effect.Success<D[K]> },
@@ -138,8 +131,9 @@ function procedureContext<D extends Dependencies>(
   invocation: AsyncInvocation,
   dependencies: { readonly [K in keyof D]: Effect.Success<D[K]> }
 ): ProcedureContext<D> {
-  const effect = <A>(work: (context: ProcedureContext<D>) => Promise<A>) =>
-    runAsync((inner) => work(procedureContext<D>(inner, dependencies)));
+  // Each preflight run gets a fresh context bound to its own invocation.
+  const preflightEffect = (work: (context: ProcedureContext<D>) => Promise<unknown>) =>
+    Effect.asVoid(runAsync((inner) => work(procedureContext<D>(inner, dependencies))));
 
   return Object.assign(asyncContext<D>(invocation, dependencies), {
     run: <I extends Schema.Constraint, O extends Schema.Constraint>(
@@ -150,11 +144,9 @@ function procedureContext<D extends Dependencies>(
       invocation.run(
         runProcedure(procedure, input, {
           ...call,
-          ...(preflight ? { preflight: Effect.asVoid(effect(preflight)) } : {})
+          ...(preflight ? { preflight: preflightEffect(preflight) } : {})
         })
-      ),
-    wait: <A>(work: Effect.Effect<A, Failure, Requirements<D>>) => invocation.run(work),
-    effect
+      )
   });
 }
 

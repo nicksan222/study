@@ -12,7 +12,7 @@ import { noteBodyOperations } from './body.ts';
 import { noteContextOperations } from './context.ts';
 import { noteDeletionOperations } from './deletion.ts';
 import { noteLibraryOperations } from './library.ts';
-import { mergeMaterialsLayer } from './merge.ts';
+import { mergeDependencies, mergeMaterialsLayer, noteMergeOperations } from './merge.ts';
 import { noteMessageOperations, postMessage } from './messages.ts';
 import { notePageProposalOperations } from './page-proposals.ts';
 import { noteQuestionOperations } from './questions.ts';
@@ -25,7 +25,7 @@ import { noteTitleOperations } from './titles.ts';
 
 export const Notes = defineService(
   'study/Notes',
-  {},
+  mergeDependencies,
   (waiting) => ({
     captureStudyEvidence,
     ...noteBodyOperations(),
@@ -40,6 +40,7 @@ export const Notes = defineService(
     ...noteMessageOperations(),
     ...noteSectionTitleOperations(),
     ...noteLibraryOperations(),
+    ...noteMergeOperations(waiting),
     ...noteDeletionOperations()
   }),
   {

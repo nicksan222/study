@@ -268,3 +268,44 @@ test.unit.stable(
     assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
   }
 );
+
+test.unit.stable(
+  'awaited generation dependencies stay in workflows and procedures with request fences',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+    const diagnostics = await lintRule({ assert }, 'ai-boundary', {
+      'src/features/notes/workflows/title.ts': `import { agentGeneration, agentRunner } from '@study/server';
+const uses = { titles: agentGeneration(titleAgent), agents: agentRunner() };
+const options = { maxRetries: 0, preflight };
+async function body({ titles, agents }) {
+  await titles.generate(input, { maxRetries: 0, preflight: () => check() });
+  await agents.generate(definition, input, options);
+  await titles.generate(input, { preflight });
+  await agents.generate(definition, input, { maxRetries: 0, preflight: undefined });
+  await titles.generate(input);
+}`,
+      'src/features/materials/procedures/generation.ts': `import { agentRunner } from '#server/platform/definitions/agent-generation';
+const uses = { agents: agentRunner() };
+const run = (ctx) => ctx.agents.generate(definition, input, { scope, sources, maxRetries: 1, preflight });`,
+      'src/features/notes/service/title.ts': `import { agentGeneration } from '@study/server';
+import { generateAgent } from '#server/platform/ai/agents';
+const uses = { titles: agentGeneration(titleAgent) };
+const run = ({ titles }) => titles.generate(input);
+const cast = generateAgent as typeof generate;
+cast(agent, input);`
+    });
+
+    const paths = diagnostics
+      .map(({ filename }) => filename.slice(filename.indexOf('src/')))
+      .sort();
+
+    assert.deepStrictEqual(paths, [
+      'src/features/materials/procedures/generation.ts',
+      'src/features/notes/service/title.ts',
+      'src/features/notes/service/title.ts',
+      'src/features/notes/workflows/title.ts',
+      'src/features/notes/workflows/title.ts',
+      'src/features/notes/workflows/title.ts'
+    ]);
+  }
+);

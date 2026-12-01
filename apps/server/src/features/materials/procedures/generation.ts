@@ -16,7 +16,7 @@ import {
   materialGenerationCandidateInputSchema,
   materialNoveltyProcedureInputSchema
 } from '@study/contracts';
-import { generateAgent, defineProcedure, withProcedures } from '@study/server';
+import { agentRunner, defineProcedure, withProcedures } from '@study/server';
 import type { ContextPreparation, AgentDefinition, ProcedureContext } from '@study/server';
 import type { Schema } from 'effect';
 
@@ -37,7 +37,7 @@ import {
 } from '#server/features/materials/decoders/question-spec';
 import { Materials } from '#server/features/materials/service/index';
 
-const uses = { materials: Materials };
+const uses = { materials: Materials, agents: agentRunner() };
 
 /** Every stage revalidates the captured request before provider access. */
 function generationPreflight(input: typeof materialGenerationProcedureInputSchema.Type) {
@@ -76,25 +76,24 @@ const materialPlanProcedure = defineProcedure({
       requestId: input.request.id,
       snapshot: input.history
     });
-    const generated = await ctx.wait(
-      generateAgent(
-        generationPlanAgent,
-        { kind: input.request.kind, request: input.prompt, history },
-        {
-          scope: 'material-generation-plan-v1',
-          maxSteps: 3,
-          maxRetries: 0,
-          sources: {
-            referenceSchema: contentInputSchema,
-            documents: input.request.inputs.map((reference) => ({
-              key: contentInputKey(reference),
-              reference,
-              load: ctx.effect(({ materials }) => materials.contentInput(reference))
-            }))
-          },
-          preflight: ctx.effect(generationPreflight(input))
-        }
-      )
+    const preflight = generationPreflight(input);
+    const generated = await ctx.agents.generate(
+      generationPlanAgent,
+      { kind: input.request.kind, request: input.prompt, history },
+      {
+        scope: 'material-generation-plan-v1',
+        maxSteps: 3,
+        maxRetries: 0,
+        sources: {
+          referenceSchema: contentInputSchema,
+          documents: input.request.inputs.map((reference) => ({
+            key: contentInputKey(reference),
+            reference,
+            load: () => ctx.materials.contentInput(reference)
+          }))
+        },
+        preflight: () => preflight(ctx)
+      }
     );
 
     return generated.output;
@@ -113,12 +112,12 @@ const materialNoveltyProcedure = defineProcedure({
       snapshot: input.history
     });
 
-    return ctx.wait(
-      generateAgent(
-        noveltyReviewAgent,
-        { history, candidate: input.candidate },
-        { maxSteps: 1, maxRetries: 0, preflight: ctx.effect(generationPreflight(input)) }
-      )
+    const preflight = generationPreflight(input);
+
+    return ctx.agents.generate(
+      noveltyReviewAgent,
+      { history, candidate: input.candidate },
+      { maxSteps: 1, maxRetries: 0, preflight: () => preflight(ctx) }
     );
   }
 });
@@ -147,10 +146,10 @@ const materialCandidateProcedure = defineProcedure({
         documents: request.inputs.map((input) => ({
           key: contentInputKey(input),
           reference: input,
-          load: ctx.effect(({ materials }) => materials.contentInput(input))
+          load: () => ctx.materials.contentInput(input)
         }))
       },
-      preflight: ctx.effect(preflight)
+      preflight: () => preflight(ctx)
     };
     const definition: AgentDefinition<
       typeof promptInputSchema,
@@ -168,14 +167,16 @@ const materialCandidateProcedure = defineProcedure({
     }[request.kind];
     const generate = async () => {
       if (request.autoTitle) {
-        const { output, evidence } = await ctx.wait(
-          generateAgent(titledDefinition, { prompt }, options)
+        const { output, evidence } = await ctx.agents.generate(
+          titledDefinition,
+          { prompt },
+          options
         );
 
         return { ...output, evidence };
       }
 
-      const { output, evidence } = await ctx.wait(generateAgent(definition, { prompt }, options));
+      const { output, evidence } = await ctx.agents.generate(definition, { prompt }, options);
 
       return { content: output, title: undefined, evidence };
     };
@@ -209,7 +210,7 @@ const materialCandidateProcedure = defineProcedure({
     if (text.length > 100_000)
       throw new StudyError('invalid_input', 'Generated content exceeds limits');
 
-    const citations = (await ctx.wait(generated.evidence.citations(text))).map(
+    const citations = (await generated.evidence.citations(text)).map(
       ({ marker, reference, ...rest }) => ({ ...rest, marker: BigInt(marker), input: reference })
     );
 

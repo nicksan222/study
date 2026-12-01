@@ -21,10 +21,14 @@ type EffectFunction = (...args: any[]) => Effect.Effect<any, any, any>;
 export type Uses = Record<string, Effect.Effect<any, any, any> | EffectFunction>;
 
 /** Services the resolved entries of `D` require; functions run in the caller's context. */
-export type UsesServices<D extends Uses> = Effect.Services<Extract<D[keyof D], Effect.Effect<any, any, any>>>;
+export type UsesServices<D extends Uses> = Effect.Services<
+  Extract<D[keyof D], Effect.Effect<any, any, any>>
+>;
 
 /** Failures the resolved entries of `D` may raise. */
-export type UsesError<D extends Uses> = Effect.Error<Extract<D[keyof D], Effect.Effect<any, any, any>>>;
+export type UsesError<D extends Uses> = Effect.Error<
+  Extract<D[keyof D], Effect.Effect<any, any, any>>
+>;
 
 /** The values a body's entries resolve to before binding. */
 export type Resolved<D extends Uses> = { readonly [K in keyof D]: unknown };
@@ -54,11 +58,12 @@ export type Promisified<S> = 0 extends 1 & S
       };
 
 /** How a body sees one `uses` entry. */
-type Bound<T> = T extends Effect.Effect<any, any, any>
-  ? Promisified<Effect.Success<T>>
-  : T extends (...args: infer A) => Effect.Effect<infer V, any, any>
-    ? (...args: A) => Promise<V>
-    : never;
+type Bound<T> =
+  T extends Effect.Effect<any, any, any>
+    ? Promisified<Effect.Success<T>>
+    : T extends (...args: infer A) => Effect.Effect<infer V, any, any>
+      ? (...args: A) => Promise<V>
+      : never;
 
 /** What an async body receives: its dependencies, a synchronous transaction and its signal. */
 export type AsyncContext<D extends Uses> = {
@@ -82,6 +87,12 @@ export type AsyncContext<D extends Uses> = {
   readonly defer: (work: (context: AsyncContext<D>) => Promise<unknown>) => void;
 };
 
+/** An `AsyncContext` whose `protect` and `defer` hand their work the owner's context `C`. */
+export type NestedContext<D extends Uses, C> = Omit<AsyncContext<D>, 'protect' | 'defer'> & {
+  readonly protect: <T>(work: (context: C) => Promise<T>) => Promise<T>;
+  readonly defer: (work: (context: C) => Promise<unknown>) => void;
+};
+
 /** Context field names that dependency records may not use. */
 const reserved = new Set([
   'atomic',
@@ -100,14 +111,19 @@ const reserved = new Set([
 
 const interrupted: unique symbol = Symbol('interrupted');
 
-const runner: unique symbol = Symbol('runner');
+/** The runner of the invocation each bound context belongs to. */
+const runners = new WeakMap<object, Run>();
 
 /** Await `effect` as part of the invocation that owns `context`, inside that context's scope. */
 export function runWithin<A>(
   context: AsyncContext<any>,
   effect: Effect.Effect<A, unknown, unknown>
 ): Promise<A> {
-  return (context as unknown as { readonly [runner]: Run })[runner](effect);
+  const run = runners.get(context);
+
+  if (!run) throw new StudyError('internal', 'Context is not bound to an invocation');
+
+  return run(effect);
 }
 
 /** Effects marked by `perCall`. */
@@ -143,25 +159,33 @@ export function resolveUses<D extends Uses>(
       if (callTime.has(entry) === (phase === 'call')) entries[name] = entry;
     } else if (phase === 'owner') {
       entries[name] = Effect.succeed(
-        bindable((run) => (...args: unknown[]) => run((entry as EffectFunction)(...args)))
+        bindable(
+          (run) =>
+            (...args: unknown[]) =>
+              run((entry as EffectFunction)(...args))
+        )
       );
     }
   }
 
-  return Effect.all(entries) as Effect.Effect<
-    Partial<Resolved<D>>,
-    UsesError<D>,
-    UsesServices<D>
-  >;
+  return Effect.all(entries) as Effect.Effect<Partial<Resolved<D>>, UsesError<D>, UsesServices<D>>;
+}
+
+/**
+ * Resolve the `perCall` entries of `uses` for one call. `perCall` erases their requirements:
+ * they read the caller's context and fail only with `StudyError`.
+ */
+export function resolveCallUses(uses: Uses): Effect.Effect<object, StudyError> {
+  return resolveUses(uses, 'call') as Effect.Effect<object, StudyError>;
 }
 
 /** Resolve every `uses` entry now, for owners that live only as long as one call. */
 export function resolveAllUses<D extends Uses>(
   uses: D
-): Effect.Effect<Resolved<D>, UsesError<D>, UsesServices<D>> {
+): Effect.Effect<Resolved<D>, UsesError<D> | StudyError, UsesServices<D>> {
   return Effect.zipWith(
     resolveUses(uses, 'owner'),
-    resolveUses(uses, 'call'),
+    resolveCallUses(uses),
     (owner, call) => ({ ...owner, ...call }) as Resolved<D>
   );
 }
@@ -352,8 +376,19 @@ export function checkDependencies(uses: Uses) {
  */
 export function asyncContext<D extends Uses>(
   invocation: Invocation,
+  dependencies: { readonly [K in keyof D]: unknown }
+): AsyncContext<D>;
+
+export function asyncContext<D extends Uses, C>(
+  invocation: Invocation,
   dependencies: { readonly [K in keyof D]: unknown },
-  nest: (inner: Invocation) => AsyncContext<D> = (inner) => asyncContext<D>(inner, dependencies)
+  nest: (inner: Invocation) => C
+): NestedContext<D, C>;
+
+export function asyncContext<D extends Uses>(
+  invocation: Invocation,
+  dependencies: { readonly [K in keyof D]: unknown },
+  nest: (inner: Invocation) => unknown = (inner) => asyncContext<D>(inner, dependencies)
 ): AsyncContext<D> {
   const bound = Object.fromEntries(
     Object.entries(dependencies).map(([name, dependency]) => [
@@ -362,9 +397,7 @@ export function asyncContext<D extends Uses>(
     ])
   );
 
-  Object.defineProperty(bound, runner, { value: (effect: Effect.Effect<unknown, unknown, unknown>) => invocation.run(effect) });
-
-  return Object.assign(bound, {
+  const context = Object.assign(bound, {
     atomic: <T>(work: (tx: Transaction) => T & SyncResult<T>) => {
       invocation.enter();
 
@@ -376,12 +409,16 @@ export function asyncContext<D extends Uses>(
 
       return Context.get(invocation.context, Clock.Clock).currentTimeMillisUnsafe();
     },
-    protect: <T>(work: (context: AsyncContext<D>) => Promise<T>) =>
+    protect: <T>(work: (context: unknown) => Promise<T>) =>
       invocation.run(
         // oxlint-disable-next-line study/effect-lazy-boundary -- protect is the bridge's explicit commit-and-compensate section.
         Effect.uninterruptible(runAsync((inner) => work(nest(inner))))
       ),
-    defer: (work: (context: AsyncContext<D>) => Promise<unknown>) =>
+    defer: (work: (context: unknown) => Promise<unknown>) =>
       invocation.defer(runAsync((inner) => work(nest(inner))))
   }) as AsyncContext<D>;
+
+  runners.set(context, (effect) => invocation.run(effect));
+
+  return context;
 }

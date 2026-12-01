@@ -5,4 +5,4 @@ import { defineRpc } from '@study/server';
 
 import { Auth } from '#server/features/auth/service/index';
 
-export const AuthRpcLive = defineRpc(AuthRpc, { auth: Auth }, () => ({}));
+export const AuthRpcLive = defineRpc(AuthRpc, { auth: Auth });

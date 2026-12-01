@@ -66,8 +66,11 @@ function requests(tx: Transaction, operationId: string) {
 export function materialHistoryOperations(waiting: DeletionWaiting) {
   return {
     previewHistoryPrune: waiting(
-      async ({ deletion, atomic }, input: typeof h.historyScopeSchema.Type) => {
-        const participants = await deletion.participants();
+      async (
+        { participants: resolveParticipants, atomic },
+        input: typeof h.historyScopeSchema.Type
+      ) => {
+        const participants = await resolveParticipants();
 
         return atomic((tx) => preview(tx, input, participants));
       }
@@ -76,8 +79,11 @@ export function materialHistoryOperations(waiting: DeletionWaiting) {
       tx.store(MaterialHistoryStore).materialHistory(input)
     ),
     requestHistoryPrune: waiting(
-      async ({ deletion, atomic }, input: typeof h.requestHistoryPruneSchema.Type) => {
-        const participants = await deletion.participants();
+      async (
+        { participants: resolveParticipants, atomic },
+        input: typeof h.requestHistoryPruneSchema.Type
+      ) => {
+        const participants = await resolveParticipants();
 
         return atomic((tx) => {
           const store = tx.store(MaterialHistoryStore);

@@ -35,7 +35,7 @@ import {
 
 export const Pages = defineService(
   'study/Pages',
-  { retirement: bodyRetirement, workflows: workflowCancellation },
+  { ...bodyRetirement, ...workflowCancellation },
   (waiting) => ({
     ...pageLibraryOperations(),
     ...pageEvidenceOperations(),

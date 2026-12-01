@@ -2,7 +2,6 @@
 
 import type { sourceHistoryInputSchema, sourceHistoryRetireSchema } from '@study/contracts';
 import { atomic } from '@study/server';
-import type { Waiting } from '@study/server';
 
 import {
   SourceHistoryRetirementStore,
@@ -10,15 +9,18 @@ import {
 } from '#server/features/sources/store/history';
 import { Workflows } from '#server/features/workflows/index';
 
-import type { retiredExecutions } from './deletion.ts';
+import type { RetirementWaiting } from './deletion.ts';
 
-export function sourceHistoryOperations(waiting: Waiting<{ retired: typeof retiredExecutions }>) {
+export function sourceHistoryOperations(waiting: RetirementWaiting) {
   return {
     previewHistory: atomic((tx, input: typeof sourceHistoryInputSchema.Type) =>
       tx.store(SourceHistoryStore).sourceHistory(input)
     ),
     retireHistory: waiting(
-      async ({ atomic, retired }, input: typeof sourceHistoryRetireSchema.Type) => {
+      async (
+        { atomic, interruptRetiredExecutions },
+        input: typeof sourceHistoryRetireSchema.Type
+      ) => {
         const { result, executions } = atomic((tx) => {
           const preview = tx.store(SourceHistoryStore).sourceHistory(input);
           const { ids, inputIds } = tx
@@ -59,7 +61,7 @@ export function sourceHistoryOperations(waiting: Waiting<{ retired: typeof retir
           return { result, executions: [...new Set([...executions, ...inputs])] };
         });
 
-        await retired.interrupt(executions);
+        await interruptRetiredExecutions(executions);
 
         return result;
       }

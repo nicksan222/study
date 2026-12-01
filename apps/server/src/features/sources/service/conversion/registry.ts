@@ -39,10 +39,7 @@ export interface ConversionStrategy {
   readonly id: string;
   readonly label: StaticMessageKey;
   readonly supportedInputs: readonly ConversionInput['kind'][];
-  readonly convert: (
-    input: ConversionInput,
-    context: ConversionContext
-  ) => Promise<Document>;
+  readonly convert: (input: ConversionInput, context: ConversionContext) => Promise<Document>;
 }
 
 /** Validates registrations and dispatches bounded inputs to canonical Document converters. */

@@ -7,6 +7,7 @@ import { Database } from '#server/platform/database/database';
 import {
   asyncContext,
   checkDependencies,
+  resolveCallUses,
   resolveUses,
   runAsync
 } from '#server/platform/definitions/async-bridge';
@@ -122,14 +123,25 @@ export function waitingFor<D extends Uses>(
     (dependencies): Waiting<D> =>
       (work) =>
       (...args) =>
-        Effect.flatMap(
-          resolveUses(uses, 'call') as unknown as Effect.Effect<object, StudyError>,
-          (call) =>
-            runAsync((invocation) =>
-              work(asyncContext<D>(invocation, { ...dependencies, ...call } as never), ...args)
-            )
+        Effect.flatMap(resolveCallUses(uses), (call) =>
+          runAsync((invocation) =>
+            work(asyncContext<D>(invocation, { ...dependencies, ...call } as never), ...args)
+          )
         )
   );
+}
+
+/**
+ * A standalone operation outside any service: `uses` resolves for each call in the caller's
+ * context, then `work` runs as plain async code with those dependencies.
+ */
+export function asyncOperation<D extends Uses, A extends unknown[], T>(
+  uses: D,
+  work: (context: AsyncContext<D>, ...args: A) => Promise<T>
+): (...args: A) => Effect.Effect<T, UsesError<D> | StudyError, UsesServices<D>> {
+  const waiting = waitingFor(uses);
+
+  return (...args) => Effect.flatMap(waiting, (bound) => bound(work)(...args));
 }
 
 type Participants = Record<string, (...args: never[]) => unknown> | undefined;

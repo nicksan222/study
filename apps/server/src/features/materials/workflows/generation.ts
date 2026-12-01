@@ -7,7 +7,7 @@ import {
   materialVersionIdSchema
 } from '@study/contracts';
 import { defineWorkflow, defineWorkflowHandler, isFailure } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { runMaterialGeneration } from '#server/features/materials/procedures/generation';
 import { Materials } from '#server/features/materials/service/index';
@@ -25,9 +25,9 @@ export const materialGenerationRegistration = defineWorkflowHandler(materialGene
   workload: 'bulk',
   uses: {
     materials: Materials,
-    procedures: Effect.succeed({ generate: runMaterialGeneration })
+    generateMaterial: runMaterialGeneration
   },
-  execute: async ({ materials, procedures, publish }, { event }) => {
+  execute: async ({ materials, generateMaterial, publish }, { event }) => {
     const initial = await materials.materialGeneration({
       requestId: event.requestId,
       eventId: event.eventId,
@@ -48,7 +48,7 @@ export const materialGenerationRegistration = defineWorkflowHandler(materialGene
     if (initial.resultVersionId !== null) return initial.resultVersionId;
 
     try {
-      const publication = await procedures.generate({
+      const publication = await generateMaterial({
         request: initial,
         generationEventId: event.eventId
       });

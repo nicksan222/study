@@ -29,7 +29,7 @@ import { sourceProcessingOperations } from './processing.ts';
 
 export const Sources = defineService(
   'study/Sources',
-  { session: chatGptSession, retired: retiredExecutions },
+  { session: chatGptSession, ...retiredExecutions },
   (waiting) => ({
     ...sourceCapabilityOperations(waiting),
     ...sourceLibraryOperations(),

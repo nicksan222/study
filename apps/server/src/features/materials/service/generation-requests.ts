@@ -10,7 +10,6 @@ import type {
 } from '@study/contracts';
 import { atomic, publicationAtomic } from '@study/server';
 import type { Waiting } from '@study/server';
-import { Effect } from 'effect';
 
 import {
   MaterialActiveGenerationsStore,
@@ -27,7 +26,7 @@ import {
 } from './generation.ts';
 
 export const generationDependencies = {
-  workflows: Effect.succeed({ cancelCorrelatedExecutions: Workflows.cancelCorrelatedExecutions })
+  cancelCorrelatedExecutions: Workflows.cancelCorrelatedExecutions
 };
 
 export function materialGenerationOperations(waiting: Waiting<typeof generationDependencies>) {
@@ -90,11 +89,11 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
       }
     ),
     cancelMaterialGeneration: waiting(
-      async ({ workflows, atomic }, value: { requestId: string }) => {
+      async ({ cancelCorrelatedExecutions, atomic }, value: { requestId: string }) => {
         const request = atomic((tx) => tx.store(MaterialGenerationStore).cancelGeneration(value));
 
         if (request.resultVersionId === null)
-          await workflows.cancelCorrelatedExecutions(request.id, 'material-generation/v1');
+          await cancelCorrelatedExecutions(request.id, 'material-generation/v1');
 
         return request;
       }

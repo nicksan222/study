@@ -61,6 +61,9 @@ test.unit.stable(
 rpc(group, handlers);`,
         'src/good.ts': String.raw`import { defineRpc as rpc } from "#server/platform/definitions/define-rpc";
 rpc(group, { service }, ({ service }) => handlers);
+rpc(group, { service });
+const uses = { service };
+rpc(group, uses);
 function f(rpc: any) {
   rpc(group, handlers);
 }`

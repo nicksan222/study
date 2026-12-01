@@ -23,12 +23,12 @@ import type {
   Uses,
   UsesServices
 } from '#server/platform/definitions/async-bridge';
-import type { AgentEnvironment } from '#server/platform/definitions/define-agent';
 import {
   defineActivity,
   publicationActivity,
   resumableActivity
 } from '#server/platform/definitions/define-activity';
+import type { AgentEnvironment } from '#server/platform/definitions/define-agent';
 import { cleanupActivity } from '#server/platform/workflows/cleanup';
 import { withPublicationGuard } from '#server/platform/workflows/publication';
 import { retryResumableActivity } from '#server/platform/workflows/retry';
@@ -179,10 +179,7 @@ function workflowContext<D extends Uses>(
   dependencies: Resolved<D>,
   database: Database['Service']
 ): WorkflowContext<D> {
-  const body = <C>(
-    context: (inner: Invocation) => C,
-    work: (context: C) => Promise<unknown>
-  ) =>
+  const body = <C>(context: (inner: Invocation) => C, work: (context: C) => Promise<unknown>) =>
     Effect.provideService(
       runAsync((inner) => work(context(inner))),
       Database,
@@ -213,9 +210,9 @@ function workflowContext<D extends Uses>(
     retry === undefined
       ? activity
       : retryResumableActivity(activity as never, retry === 'resumable' ? undefined : retry);
-  const context = asyncContext<D>(invocation, dependencies, (inner) =>
-    workflowContext<D>(inner, dependencies, database) as never
-  ) as unknown as WorkflowContext<D>;
+  const context = asyncContext<D, WorkflowContext<D>>(invocation, dependencies, (inner) =>
+    workflowContext<D>(inner, dependencies, database)
+  );
 
   return Object.assign(context, {
     step: (
@@ -277,7 +274,10 @@ function workflowContext<D extends Uses>(
         cleanupActivity(database.store, {
           name: options.name,
           success: options.success,
-          executions: body(plain, options.executions) as Effect.Effect<readonly string[], StudyError>,
+          executions: body(plain, options.executions) as Effect.Effect<
+            readonly string[],
+            StudyError
+          >,
           publish: body(plain, options.publish),
           settle: (kind) => body(plain, (inner) => options.settle(inner, kind)),
           failureMessage: options.failureMessage

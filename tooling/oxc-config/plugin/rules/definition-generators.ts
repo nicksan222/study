@@ -5,7 +5,9 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ In production server modules, prevents passing Effect.gen results to defineService and   │
- * │ two-argument defineRpc calls that leave dependency acquisition outside the harness.      │
+ * │ two-argument defineRpc calls whose second argument is not a named-dependency object,     │
+ * │ leaving dependency acquisition outside the harness. defineRpc(group, uses) forwards      │
+ * │ every tag to a dependency operation.                                                     │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import { defineService } from '#server/platform/definitions/define-service';           │
@@ -36,7 +38,8 @@ export default defineRule({
       CallExpression(node) {
         if (
           canonicalImport(context, node.callee, 'define-rpc', 'defineRpc') &&
-          node.arguments.length === 2
+          node.arguments.length === 2 &&
+          resolveValue(context, node.arguments[1])?.type !== 'ObjectExpression'
         ) {
           context.report({
             node,

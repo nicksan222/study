@@ -3,8 +3,8 @@
 import type * as r from '@study/contracts';
 import type { PageVersionId } from '@study/contracts';
 import { StudyError, executionIdSchema } from '@study/contracts';
-import { WorkflowControl } from '@study/server';
-import type { Transaction, Waiting } from '@study/server';
+import { WorkflowControl, perCall } from '@study/server';
+import type { AsyncContext, Transaction, Waiting } from '@study/server';
 import { Effect, Option, Schema } from 'effect';
 
 import { PageBodyRetirementStore } from '#server/features/pages/store/body-retirement';
@@ -29,30 +29,26 @@ function retireBodyWorkflows(tx: Transaction, ids: readonly PageVersionId[]) {
   return executions;
 }
 
-/** Cancel retired executions through the calling runtime's native control. */
-const finishBodyRetirement = Effect.fnUntraced(function* (ids: readonly string[]) {
+/** The calling runtime's native control, read for each operation call. */
+export const bodyRetirement = {
+  control: perCall(Effect.map(Effect.serviceOption(WorkflowControl), Option.getOrUndefined))
+};
+
+type RetirementContext = AsyncContext<typeof bodyRetirement>;
+
+/** Cancel retired executions once the retirement transaction has committed. */
+async function finishBodyRetirement(control: RetirementContext['control'], ids: readonly string[]) {
   if (!ids.length) return;
 
-  const control = yield* Effect.serviceOption(WorkflowControl);
-
-  if (Option.isNone(control))
-    return yield* Effect.fail(
-      new StudyError('unsupported', 'Native retirement control is unavailable')
-    );
+  if (!control) throw new StudyError('unsupported', 'Native retirement control is unavailable');
 
   for (const id of ids)
-    yield* control.value.cancel({
-      id: Schema.decodeUnknownSync(executionIdSchema)(id),
-      mode: 'unsafe'
-    });
-});
+    await control.cancel({ id: Schema.decodeUnknownSync(executionIdSchema)(id), mode: 'unsafe' });
+}
 
-/** Execution cleanup that runs after the retirement transaction has committed. */
-export const bodyRetirement = Effect.succeed({ finish: finishBodyRetirement });
-
-export function pageRetirementOperations(waiting: Waiting<{ retirement: typeof bodyRetirement }>) {
+export function pageRetirementOperations(waiting: Waiting<typeof bodyRetirement>) {
   return {
-    retireHistory: waiting(async ({ atomic, retirement }, v: typeof r.retireSchema.Type) => {
+    retireHistory: waiting(async ({ atomic, control }, v: typeof r.retireSchema.Type) => {
       const { executions, result } = atomic((tx) => {
         const preview = tx.store(PageHistoryStore).previewHistory(v);
 
@@ -62,11 +58,11 @@ export function pageRetirementOperations(waiting: Waiting<{ retirement: typeof b
         };
       });
 
-      await retirement.finish(executions);
+      await finishBodyRetirement(control, executions);
 
       return result;
     }),
-    delete: waiting(async ({ atomic, retirement }, v: typeof r.deleteSchema.Type) => {
+    delete: waiting(async ({ atomic, control }, v: typeof r.deleteSchema.Type) => {
       const { executions, result } = atomic((tx) => {
         const preview = tx.store(PageDeletionStore).previewDeletion({ id: v.pageId });
 
@@ -76,7 +72,7 @@ export function pageRetirementOperations(waiting: Waiting<{ retirement: typeof b
         };
       });
 
-      await retirement.finish(executions);
+      await finishBodyRetirement(control, executions);
 
       return result;
     })

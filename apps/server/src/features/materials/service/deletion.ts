@@ -7,7 +7,7 @@ import type { requestMaterialDeletionSchema, materialDeletionSchema } from '@stu
 import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 import { CryptoHasher } from 'bun';
-import { Context, Effect, Layer, Option } from 'effect';
+import { Context, Layer, Option } from 'effect';
 
 import {
   MaterialDeletionStore,
@@ -42,10 +42,8 @@ export function deletionParticipantsLayer(participants: ParticipantSet) {
   return Layer.succeed(DeletionParticipants, participants);
 }
 
-/** Participants are merged beside the service by the runtime, so each call resolves them. */
-export const deletionDependencies = {
-  deletion: Effect.succeed({ participants: () => DeletionParticipants })
-};
+/** Participants are merged beside the service by the runtime, so each use resolves them. */
+export const deletionDependencies = { participants: () => DeletionParticipants };
 
 export type DeletionWaiting = Waiting<typeof deletionDependencies>;
 
@@ -91,8 +89,11 @@ function preview(tx: Transaction, materialId: MaterialId, participants: Particip
 export function materialDeletionOperations(waiting: DeletionWaiting) {
   return {
     previewDeletion: waiting(
-      async ({ deletion, atomic }, { materialId }: { materialId: MaterialId }) => {
-        const participants = await deletion.participants();
+      async (
+        { participants: resolveParticipants, atomic },
+        { materialId }: { materialId: MaterialId }
+      ) => {
+        const participants = await resolveParticipants();
 
         return atomic((tx) => preview(tx, materialId, participants));
       }
@@ -101,8 +102,11 @@ export function materialDeletionOperations(waiting: DeletionWaiting) {
       tx.store(MaterialDeletionStore).materialDeletion(materialId)
     ),
     requestDeletion: waiting(
-      async ({ deletion, atomic }, input: typeof requestMaterialDeletionSchema.Type) => {
-        const participants = await deletion.participants();
+      async (
+        { participants: resolveParticipants, atomic },
+        input: typeof requestMaterialDeletionSchema.Type
+      ) => {
+        const participants = await resolveParticipants();
 
         return atomic((tx) => {
           const previous = tx.store(MaterialDeletionStore).findMaterialDeletion(input.materialId);

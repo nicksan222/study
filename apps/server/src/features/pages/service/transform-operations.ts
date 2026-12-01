@@ -5,7 +5,6 @@ import type { ProjectId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { atomic, publicationAtomic } from '@study/server';
 import type { Waiting } from '@study/server';
-import { Effect } from 'effect';
 
 import { PageMergesStore } from '#server/features/pages/store/merges';
 import { PageTransformsStore } from '#server/features/pages/store/transforms';
@@ -15,13 +14,11 @@ import { mergeContext, requestMerge } from './merge.ts';
 import { publishTransform, retryTransform, transformInactive } from './transforms.ts';
 
 /** Correlated workflow cancellation, run with the cancelling operation's context. */
-export const workflowCancellation = Effect.succeed({
+export const workflowCancellation = {
   cancelCorrelatedExecutions: Workflows.cancelCorrelatedExecutions
-});
+};
 
-export function pageTransformOperations(
-  waiting: Waiting<{ workflows: typeof workflowCancellation }>
-) {
+export function pageTransformOperations(waiting: Waiting<typeof workflowCancellation>) {
   return {
     merges: atomic((tx, v: { projectId?: ProjectId; studyNotes?: boolean }) => {
       const merges = tx.store(PageMergesStore);
@@ -61,16 +58,18 @@ export function pageTransformOperations(
     transform: atomic((tx, v: typeof t.transformKeySchema.Type) =>
       tx.store(PageTransformsStore).transform(v)
     ),
-    cancelTransform: waiting(async ({ atomic, workflows }, v: typeof t.transformKeySchema.Type) => {
-      const request = atomic((tx) =>
-        tx.store(PageTransformsStore).changeTransform({ ...v, cancel: true, errorKind: null })
-      );
+    cancelTransform: waiting(
+      async ({ atomic, cancelCorrelatedExecutions }, v: typeof t.transformKeySchema.Type) => {
+        const request = atomic((tx) =>
+          tx.store(PageTransformsStore).changeTransform({ ...v, cancel: true, errorKind: null })
+        );
 
-      if (request.resultVersionId === null)
-        await workflows.cancelCorrelatedExecutions(request.id, 'document-transform/v1');
+        if (request.resultVersionId === null)
+          await cancelCorrelatedExecutions(request.id, 'document-transform/v1');
 
-      return request;
-    }),
+        return request;
+      }
+    ),
     failTransform: publicationAtomic(
       (
         tx,

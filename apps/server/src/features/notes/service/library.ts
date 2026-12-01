@@ -25,14 +25,12 @@ import { requireAvailableNote } from './availability.ts';
 import { saveBodyInTransaction } from './body.ts';
 import { ensureNote, notebookNote } from './ensure-note.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
-import { mergeNotes } from './merge.ts';
 import { postMessage } from './messages.ts';
 import { scheduleAutomaticConversion } from './request-targets.ts';
 
 export function noteLibraryOperations() {
   return {
     noteMode: atomic((tx, id: NoteId) => tx.store(NoteModeStore).noteMode(id)),
-    mergeNotes,
     createUntitledNote: atomic((tx, input: typeof createUntitledNoteInputSchema.Type) => {
       const language = Settings.appLanguage(tx);
       const preferences = Settings.workspacePreferencesInTransaction(tx);

@@ -5,8 +5,4 @@ import { defineRpc } from '@study/server';
 
 import { Integrations } from '#server/features/integrations/service/index';
 
-export const IntegrationsRpcLive = defineRpc(
-  IntegrationsRpc,
-  { integrations: Integrations },
-  () => ({})
-);
+export const IntegrationsRpcLive = defineRpc(IntegrationsRpc, { integrations: Integrations });

@@ -74,7 +74,7 @@ export { defineProcedure, runProcedure, procedureTool } from './definitions/defi
 export { withProcedures } from './definitions/define-procedure.ts';
 export type { ProcedureContext } from './definitions/define-procedure.ts';
 export { defineRpc } from './definitions/define-rpc.ts';
-export { defineService, waitingFor } from './definitions/define-service.ts';
+export { asyncOperation, defineService, waitingFor } from './definitions/define-service.ts';
 export type { Waiting } from './definitions/define-service.ts';
 export {
   defineStore,
@@ -89,7 +89,11 @@ export {
 export type { StoreResources, Transaction } from './definitions/define-store.ts';
 export { defineWorkflow } from './definitions/define-workflow.ts';
 export { defineWorkflowHandler } from './definitions/define-workflow-handler.ts';
-export type { StepContext, ToolCall, WorkflowContext } from './definitions/define-workflow-handler.ts';
+export type {
+  StepContext,
+  ToolCall,
+  WorkflowContext
+} from './definitions/define-workflow-handler.ts';
 export { impactToken } from './definitions/impact-token.ts';
 export { pageById } from './definitions/page-by-id.ts';
 export { validatedMutation } from './definitions/validated-mutation.ts';
@@ -120,6 +124,7 @@ export { reconcileCancellation } from './workflows/cancellation.ts';
 export { cleanupActivity } from './workflows/cleanup.ts';
 export { WorkflowConfiguration, notifyConfigurationChanged } from './workflows/configuration.ts';
 export { WorkflowControl, cancelExecution } from './workflows/control.ts';
+export { workflowExecution } from './workflows/execution.ts';
 export { initializeWorkflowInfrastructure, workflowEngineLayer } from './workflows/engine.ts';
 export { decodeEvent, emitEvent, encodeEvent } from './workflows/events.ts';
 export { WorkerLifecycle } from './workflows/lifecycle.ts';

@@ -18,7 +18,7 @@ import {
   fetchPage
 } from '@study/server';
 import type { AsyncContext } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { Settings } from '#server/features/settings/index';
 import { visionTranscriptionAgent } from '#server/features/sources/agents/vision-transcription';
@@ -42,15 +42,17 @@ export const sourceIngestionWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
+const ingestionUses = {
+  sources: Sources,
+  vision: agentGeneration(visionTranscriptionAgent),
+  agents: agentRunner(),
+  fetchPage
+};
+
 /** Decodes one retained source capture and checkpoints its guarded publication. */
 export const sourceIngestionRegistration = defineWorkflowHandler(sourceIngestionWorkflow, {
   workload: 'bulk',
-  uses: {
-    sources: Sources,
-    vision: agentGeneration(visionTranscriptionAgent),
-    agents: agentRunner(),
-    web: Effect.succeed({ fetchPage })
-  },
+  uses: ingestionUses,
   execute: async (context, { event }) => {
     async function currentRequest({ sources }: AsyncContext<{ sources: typeof Sources }>) {
       const state = await sources.sourceProcessing(event.sourceId);
@@ -83,7 +85,7 @@ export const sourceIngestionRegistration = defineWorkflowHandler(sourceIngestion
 
                 if (snapshot.uri === null) throw new StudyError('invalid_input', 'Link has no URI');
 
-                return inner.web.fetchPage(snapshot.uri, { maxBytes: DEFAULT_MAX_BYTES });
+                return inner.fetchPage(snapshot.uri, { maxBytes: DEFAULT_MAX_BYTES });
               }
             )
           : null;
