@@ -1,18 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Builds a bounded evidence catalog from captured document blocks for agent search   │
- * │ and citation validation. Search exposes numbered snippets, and citations are limited to  │
- * │ snippets actually returned.                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Admits complete selected text within explicit corpus and passage bounds.               │
- * │ - Ranks bounded snippets and only resolves citations for returned markers.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Agent callers provide document references and blocks; the catalog bounds exposed text    │
- * │ and does not load or persist source documents.                                           │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Builds a bounded evidence catalog from captured document blocks for agent search and citation validation. Search exposes numbered snippets, and citations are limited to snippets actually returned. */
 
 import { StudyError } from '@study/contracts';
 

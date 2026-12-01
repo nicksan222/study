@@ -1,18 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Owns one SQLite connection, synchronous transactions, and post-commit change hints │
- * │ for server services. Subscribers are notified only after successful outer transactions   │
- * │ and must reread persisted state.                                                         │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports ServerContext. Subscribers are notified only after successful outer            │
- * │   transactions and must reread persisted state.                                          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Db owns the SQLite connection; ServerContext owns synchronous transaction nesting and    │
- * │ emits hints only after outer commits.                                                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Owns one SQLite connection, synchronous transactions, and post-commit change hints for server services. Subscribers are notified only after successful outer transactions and must reread persisted state. */
 
 import type { DependencyScope } from '@study/contracts';
 import { Db, sql } from '@study/db';

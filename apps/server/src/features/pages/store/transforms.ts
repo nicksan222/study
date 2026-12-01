@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists exact Page transform captures, publication receipts and guarded           │
- * │ retries.                                                                                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists exact Page transform captures, publication receipts and guarded retries.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists exact Page transform captures, publication receipts and guarded retries. */
 
 import { StudyError } from '@study/contracts';
 import { noteIdSchema } from '@study/contracts';

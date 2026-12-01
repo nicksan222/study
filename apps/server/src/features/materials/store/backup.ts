@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates canonical retained Material payloads and inventories unfinished          │
- * │ generation requests for backup preparation.                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks Document, version, annotation and assessment payloads through owning codecs.    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Materials owns availability and payload interpretation; snapshot preparation never       │
- * │ writes live content.                                                                     │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates canonical retained Material payloads and inventories unfinished generation requests for backup preparation. */
 
 import { StudyError } from '@study/contracts';
 import { contentInputSchema } from '@study/contracts';

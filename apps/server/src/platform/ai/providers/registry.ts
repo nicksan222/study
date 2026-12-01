@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Registers API key providers and exposes their public metadata without private      │
- * │ credentials.                                                                             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Resolves validated provider identifiers and lists available provider metadata.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Auth and Settings consume this registry; individual modules own provider behavior.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Registers API key providers and exposes their public metadata without private credentials. */
 
 import { StudyError } from '@study/contracts';
 

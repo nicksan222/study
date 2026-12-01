@@ -1,25 +1,11 @@
+/** @file Exercises schema-checked store queries and mutations against real SQLite contexts. It verifies per-database binding, transaction-only mutation views, and typed operation behavior. */
+
 import type { StudyError } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises schema-checked store queries and mutations against real SQLite contexts. │
- * │ It verifies per-database binding, transaction-only mutation views, and typed operation   │
- * │ behavior.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: a store binds resources once per application without sharing database         │
- * │   handles; store runs decoded operations on the real database and rejects leaked         │
- * │   transaction views.                                                                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses #server/platform/database/context, #server/platform/database/database,              │
- * │ #server/platform/definitions/define-store with real SQLite and application resources;    │
- * │ fixture cleanup closes owned resources.                                                  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import type { SourceId } from '@study/contracts';
-import { sql } from '@study/db';
+import { eq, sql, workflow_executions } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Option, Schema } from 'effect';
+import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { ServerContext } from '#server/platform/database/context';
 import type { ServerTransactionContext } from '#server/platform/database/context';
@@ -27,11 +13,14 @@ import { Database } from '#server/platform/database/database';
 import type { Transaction } from '#server/platform/definitions/define-store';
 import {
   defineStore,
+  publicationAtomic,
   storeMutation,
   storeQuery,
   transaction,
+  transactionDatabase,
   useStore
 } from '#server/platform/definitions/define-store';
+import { withPublicationGuard } from '#server/platform/workflows/publication';
 
 const items = defineStore({
   name: 'test/Items',
@@ -1082,3 +1071,63 @@ function invalidChangeDeclarations() {
 }
 
 void invalidChangeDeclarations;
+
+test.server.stable(
+  'publication operations commit only while the execution holds publication',
+  async ({ databases, expect }) => {
+    const location = await databases();
+    const context = new ServerContext(await location.open());
+    const workflow = Workflow.make('publication-atomic-test', {
+      payload: { id: Schema.String },
+      idempotencyKey: ({ id }) => id
+    });
+    const publish = publicationAtomic((tx, key: string, value: string) => {
+      transactionDatabase(tx).orm.run(
+        sql`INSERT INTO preferences(scope,key,value) VALUES('publication',${key},${value})`
+      );
+
+      return key;
+    });
+    const run = (key: string) =>
+      withPublicationGuard(context, publish(key, 'null')).pipe(
+        Effect.provideService(Database, { store: context }),
+        Effect.provideService(
+          WorkflowEngine.WorkflowInstance,
+          WorkflowEngine.WorkflowInstance.initial(workflow, 'publication')
+        )
+      );
+    const stored = (key: string) =>
+      context.db.orm.get(sql`SELECT key FROM preferences WHERE scope='publication' AND key=${key}`);
+
+    try {
+      context.db.orm
+        .insert(workflow_executions)
+        .values({
+          execution_id: 'publication',
+          workflow_tag: workflow._tag,
+          version: 1,
+          payload: '{}',
+          status: 'running',
+          created_at: 0n,
+          updated_at: 0n
+        })
+        .run();
+
+      expect(await Effect.runPromise(run('held'))).toBe('held');
+      expect(stored('held')).toEqual({ key: 'held' });
+
+      context.db.orm
+        .update(workflow_executions)
+        .set({ cancellation_mode: 'safe', status: 'cancelling' })
+        .where(eq(workflow_executions.execution_id, 'publication'))
+        .run();
+      const failure = await Effect.runPromise(Effect.flip(run('fenced')));
+
+      expect(failure.kind).toBe('cancelled');
+      expect(stored('fenced')).toBeUndefined();
+    } finally {
+      context.close();
+      await location.cleanup();
+    }
+  }
+);

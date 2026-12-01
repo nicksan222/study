@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Replaces the content of an existing unpublished material draft.                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Replaces draft payloads while preserving published version records.                    │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Replaces the content of an existing unpublished material draft. */
 
 import type { replaceDraftInputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';

@@ -4,6 +4,8 @@ import type { Failure, procedurePurposeSchema } from '@study/contracts';
 import { Cause, Context, Effect, Schema } from 'effect';
 import { Activity, WorkflowEngine } from 'effect/workflow';
 
+import type { Agents } from '#server/platform/ai/agents';
+import type { ContextServices } from '#server/platform/ai/context-preparation/agent';
 import {
   agentNestingLimit,
   AgentCallSequence,
@@ -11,6 +13,16 @@ import {
   traceDetail
 } from '#server/platform/ai/trace';
 import { Database } from '#server/platform/database/database';
+import {
+  asyncContext,
+  checkDependencies,
+  runAsync
+} from '#server/platform/definitions/async-bridge';
+import type {
+  AsyncContext,
+  Dependencies,
+  Invocation as AsyncInvocation
+} from '#server/platform/definitions/async-bridge';
 import { defineActivity, resumableActivity } from '#server/platform/definitions/define-activity';
 import { defineTool } from '#server/platform/definitions/define-agent';
 import type { ToolWiki } from '#server/platform/definitions/define-agent';
@@ -25,13 +37,119 @@ interface Procedure<I extends Schema.Constraint, O extends Schema.Constraint, R>
   readonly execute: (input: I['Type']) => Effect.Effect<O['Type'], Failure, R>;
 }
 
+/** Platform services an async procedure body may await besides its dependencies. */
+type ProcedureServices =
+  | Effect.Services<
+      ReturnType<typeof runProcedure<Schema.Codec<unknown>, Schema.Codec<unknown>, never>>
+    >
+  | Agents
+  | ContextServices;
+
+/** Dependencies of an async procedure fail only with public failures. */
+type ProcedureDependencies = Record<string, Effect.Effect<any, Failure, any>>;
+
+/** What an async procedure body may require: its dependencies and the platform services. */
+type Requirements<D extends Dependencies> = Effect.Services<D[keyof D]> | ProcedureServices;
+
+interface Call<D extends Dependencies> {
+  /** Stable, unique call-site identity within the enclosing procedure. */
+  readonly key: string;
+  /** Runs inside the child checkpoint with a fresh context before the child starts. */
+  readonly preflight?: (context: ProcedureContext<D>) => Promise<unknown>;
+  /** Compositions disable outer retries; leaf procedures own durable retries. */
+  readonly retry?: boolean;
+}
+
+/** What an async procedure body receives besides its dependencies. */
+export type ProcedureContext<D extends Dependencies> = AsyncContext<D> & {
+  /** Run a child procedure as its own checkpoint and await its validated result. */
+  readonly run: <I extends Schema.Constraint, O extends Schema.Constraint>(
+    procedure: Procedure<I, O, Requirements<D>>,
+    input: I['Type'],
+    call: Call<D>
+  ) => Promise<O['Type']>;
+};
+
+interface AsyncProcedure<
+  I extends Schema.Constraint,
+  O extends Schema.Constraint,
+  D extends Dependencies
+> extends Omit<Procedure<I, O, never>, 'execute'> {
+  readonly uses: D;
+  readonly execute: (context: ProcedureContext<D>, input: I['Type']) => Promise<O['Type']>;
+}
+
+/** Procedures are reusable typed code, with sequencing and branching written as async code. */
+export function defineProcedure<
+  I extends Schema.Constraint,
+  O extends Schema.Constraint,
+  const D extends ProcedureDependencies
+>(definition: AsyncProcedure<I, O, D>): Procedure<I, O, Requirements<D>>;
+
 /** Procedures are reusable typed code, with sequencing and branching expressed as ordinary Effects. */
 export function defineProcedure<I extends Schema.Constraint, O extends Schema.Constraint, R>(
   definition: Procedure<I, O, R>
-): Procedure<I, O, R> {
+): Procedure<I, O, R>;
+
+export function defineProcedure(
+  definition:
+    | Procedure<Schema.Constraint, Schema.Constraint, unknown>
+    | AsyncProcedure<Schema.Constraint, Schema.Constraint, ProcedureDependencies>
+): Procedure<Schema.Constraint, Schema.Constraint, unknown> {
   if (!/^[a-z][a-z0-9-]*$/.test(definition.id)) throw new RangeError('Invalid procedure id');
 
-  return definition;
+  if (!('uses' in definition)) return definition;
+
+  const { uses, execute, ...procedure } = definition;
+
+  return { ...procedure, execute: withProcedures(uses, execute) };
+}
+
+/**
+ * Await procedures from plain async code at a platform edge that expects an effect, such as a
+ * workflow dependency. Each call runs `work` with a fresh procedure context.
+ */
+export function withProcedures<const D extends ProcedureDependencies, A extends unknown[], T>(
+  uses: D,
+  work: (context: ProcedureContext<D>, ...args: A) => Promise<T>
+): (...args: A) => Effect.Effect<T, StudyError | Effect.Error<D[keyof D]>, Requirements<D>> {
+  checkDependencies(uses);
+
+  if ('run' in uses) throw new TypeError('Reserved dependency name run');
+
+  const resolved = Effect.all(uses as Dependencies) as Effect.Effect<
+    { readonly [K in keyof D]: Effect.Success<D[K]> },
+    Effect.Error<D[keyof D]>,
+    Effect.Services<D[keyof D]>
+  >;
+
+  return (...args) =>
+    Effect.flatMap(resolved, (dependencies) =>
+      runAsync((invocation) => work(procedureContext<D>(invocation, dependencies), ...args))
+    );
+}
+
+function procedureContext<D extends Dependencies>(
+  invocation: AsyncInvocation,
+  dependencies: { readonly [K in keyof D]: Effect.Success<D[K]> }
+): ProcedureContext<D> {
+  // Each preflight run gets a fresh context bound to its own invocation.
+  const preflightEffect = (work: (context: ProcedureContext<D>) => Promise<unknown>) =>
+    Effect.asVoid(runAsync((inner) => work(procedureContext<D>(inner, dependencies))));
+
+  return Object.assign(asyncContext<D>(invocation, dependencies), {
+    run: <I extends Schema.Constraint, O extends Schema.Constraint>(
+      procedure: Procedure<I, O, Requirements<D>>,
+      input: I['Type'],
+      { preflight, ...call }: Call<D>
+    ) =>
+      invocation.run(
+        runProcedure(procedure, input, {
+          ...call,
+          ...(preflight ? { preflight: preflightEffect(preflight) } : {})
+        })
+      )
+  });
 }
 
 const ProcedureCalls = Context.Reference<Map<string, string> | undefined>('study/ProcedureCalls', {

@@ -1,26 +1,11 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines typed SQLite stores with schema-validated synchronous queries and          │
- * │ mutations. It binds implementations to each ServerContext, requires transaction views    │
- * │ for writes, and publishes workflow events through the commit guard.                      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports StoreResources, storeQuery, storeMutation, defineStore, Transaction, and       │
- * │   related typed APIs. It binds implementations to each ServerContext, requires           │
- * │   transaction views for writes, and publishes workflow events through the commit guard.  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature modules use this typed declaration helper; it checks contracts but leaves domain │
- * │ data and business policy in the feature.                                                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines typed SQLite stores, transactions and the publication commit guard. */
 
 import { StudyError } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
 import type { DependencyScope } from '@study/contracts';
 import type { Db, DbTransaction } from '@study/db';
-import type { Clock, Context } from 'effect';
-import { Effect, Option, Schema } from 'effect';
+import type { Clock } from 'effect';
+import { Cause, Context, Effect, Exit, Option, Schema } from 'effect';
 
 import type { ServerContext, ServerTransactionContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
@@ -377,6 +362,25 @@ function transactionEffect<T>(
   );
 }
 
+/**
+ * Run one synchronous transaction with the database and active publication guard of an
+ * already captured fiber context. It returns the value or throws a `StudyError`.
+ */
+export function transactionWith<T>(
+  effectContext: Context.Context<never>,
+  work: (tx: Transaction) => T & SyncResult<T>
+): T {
+  const guard = Context.getOrUndefined(effectContext, PublicationGuard);
+  // oxlint-disable-next-line study/effect-runtime-boundary -- Async bodies run one synchronous transaction under the captured caller context.
+  const exit = Effect.runSyncExitWith(effectContext as Context.Context<Database>)(
+    transactionEffect<T>(work, guard)
+  );
+
+  if (Exit.isSuccess(exit)) return exit.value;
+
+  throw Cause.squash(exit.cause);
+}
+
 export function transaction<T>(
   work: (tx: Transaction) => T & SyncResult<T>
 ): Effect.Effect<T, StudyError, Database> {
@@ -385,11 +389,25 @@ export function transaction<T>(
   );
 }
 
-/** Assert the current activity owner inside the same transaction as publication. */
-export function publicationTransaction<T>(
-  work: (tx: Transaction) => T & SyncResult<T>
-): Effect.Effect<T, StudyError, Database | PublicationGuard> {
-  return PublicationGuard.use((guard) => transactionEffect<T>(work, guard));
+/**
+ * Declare a service operation as plain synchronous code over one transaction. The body reads
+ * and writes through `tx`, throws to reject, and returns its result; nothing is yielded.
+ */
+export function atomic<A extends unknown[], T>(
+  work: (tx: Transaction, ...args: A) => T & SyncResult<T>
+): (...args: A) => Effect.Effect<T, StudyError, Database> {
+  return (...args) => transaction<T>((tx) => work(tx, ...args));
+}
+
+/**
+ * Declare a publishing operation as plain synchronous code over one transaction that first
+ * asserts the current activity owner, so only the execution holding publication commits.
+ */
+export function publicationAtomic<A extends unknown[], T>(
+  work: (tx: Transaction, ...args: A) => T & SyncResult<T>
+): (...args: A) => Effect.Effect<T, StudyError, Database | PublicationGuard> {
+  return (...args) =>
+    PublicationGuard.use((guard) => transactionEffect<T>((tx) => work(tx, ...args), guard));
 }
 
 function assertCollectionLimit(decoded: unknown) {

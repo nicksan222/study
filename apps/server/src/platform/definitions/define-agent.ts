@@ -1,19 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines typed feature agent declarations, including their input and output         │
- * │ schemas, model tier, prompt, tools, and source-search environment. defineAgent validates │
- * │ the stable identifier while preserving the declaration’s inferred types.                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports CitationEvidence, AgentEnvironment, AgentTool, AgentDefinition, defineAgent.   │
- * │   DefineAgent validates the stable identifier while preserving the declaration’s         │
- * │   inferred types.                                                                        │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature modules use this typed declaration helper; it checks contracts but leaves domain │
- * │ data and business policy in the feature.                                                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Typed feature agent and tool declarations: schemas, model tier, prompt, tools and source-search environment. */
 
 import type {
   AgentRule,
@@ -23,11 +8,19 @@ import type {
   sourceEvidenceSchema,
   procedurePurposeSchema
 } from '@study/contracts';
-import type { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
+import type { Layer, Schema } from 'effect';
 import type { Prompt } from 'effect/ai';
 
 import type { ContextPreparation } from '#server/platform/ai/context-preparation/agent';
 import type { AiModel } from '#server/platform/ai/model';
+import {
+  asyncContext,
+  checkDependencies,
+  resolveAllUses,
+  runAsync
+} from '#server/platform/definitions/async-bridge';
+import type { AsyncContext, UsesServices } from '#server/platform/definitions/async-bridge';
 
 export type CitationEvidence = typeof sourceEvidenceSchema.Type;
 
@@ -136,23 +129,105 @@ export function defineAgent<
   return definition;
 }
 
-/** Bind execution to the exact decoded input and validated result schemas. */
-export function defineTool<
+/** Tool dependencies fail only with public errors. */
+type ToolUses = Record<
+  string,
+  Effect.Effect<any, StudyError, any> | ((...args: any[]) => Effect.Effect<any, StudyError, any>)
+>;
+
+/** Layers a tool builds for each call, innermost first. */
+type ToolLayers = readonly Layer.Layer<any, StudyError, any>[];
+
+type ToolServices<D extends ToolUses, L extends ToolLayers> =
+  | Exclude<UsesServices<D>, Layer.Success<L[number]>>
+  | Layer.Services<L[number]>;
+
+interface ToolDeclaration<
   Input extends Schema.ConstraintDecoder<object>,
-  Output extends Schema.ConstraintCodec<unknown, unknown, never, never>,
-  Requirements
->(definition: {
+  Output extends Schema.ConstraintCodec<unknown, unknown, never, never>
+> {
   description: string;
   wiki: ToolWiki;
   input: Input;
   output: Output;
   mutates: boolean;
+}
+
+interface AsyncToolDeclaration<
+  Input extends Schema.ConstraintDecoder<object>,
+  Output extends Schema.ConstraintCodec<unknown, unknown, never, never>,
+  D extends ToolUses,
+  L extends ToolLayers
+> extends ToolDeclaration<Input, Output> {
+  /** Dependencies resolved for each call, inside the provided layers. */
+  uses: D;
+  /** Layers built for each call, innermost first. */
+  provide?: L;
   execute(
+    context: AsyncContext<D>,
     input: NoInfer<Input['Type']>,
     environment: AgentEnvironment
-  ): Effect.Effect<NoInfer<Output['Type']>, StudyError, Requirements>;
-}): AgentTool<Input, Output['Type'], Requirements> {
-  return { ...definition, [toolDeclaration]: true };
+  ): Promise<NoInfer<Output['Type']>>;
+}
+
+/** Bind a plain async body to the exact decoded input and validated result schemas. */
+export function defineTool<
+  Input extends Schema.ConstraintDecoder<object>,
+  Output extends Schema.ConstraintCodec<unknown, unknown, never, never>,
+  const D extends ToolUses,
+  const L extends ToolLayers = readonly []
+>(
+  definition: AsyncToolDeclaration<Input, Output, D, L>
+): AgentTool<Input, Output['Type'], ToolServices<D, L>>;
+
+/** Bind execution to the exact decoded input and validated result schemas. */
+export function defineTool<
+  Input extends Schema.ConstraintDecoder<object>,
+  Output extends Schema.ConstraintCodec<unknown, unknown, never, never>,
+  Requirements
+>(
+  definition: ToolDeclaration<Input, Output> & {
+    execute(
+      input: NoInfer<Input['Type']>,
+      environment: AgentEnvironment
+    ): Effect.Effect<NoInfer<Output['Type']>, StudyError, Requirements>;
+  }
+): AgentTool<Input, Output['Type'], Requirements>;
+
+export function defineTool(
+  definition:
+    | AsyncToolDeclaration<
+        Schema.ConstraintDecoder<object>,
+        Schema.Codec<unknown>,
+        ToolUses,
+        ToolLayers
+      >
+    | (ToolDeclaration<Schema.ConstraintDecoder<object>, Schema.Codec<unknown>> & {
+        execute(
+          input: object,
+          environment: AgentEnvironment
+        ): Effect.Effect<unknown, StudyError, unknown>;
+      })
+): AgentTool<Schema.ConstraintDecoder<object>, unknown, unknown> {
+  if (!('uses' in definition)) return { ...definition, [toolDeclaration]: true };
+
+  const { uses, provide = [], execute, ...declaration } = definition;
+
+  checkDependencies(uses);
+
+  return {
+    ...declaration,
+    [toolDeclaration]: true,
+    execute: (input, environment) =>
+      provide.reduce<Effect.Effect<unknown, StudyError, unknown>>(
+        (effect, layer) => Effect.provide(effect, layer),
+        Effect.flatMap(resolveAllUses(uses), (dependencies) =>
+          runAsync((invocation) =>
+            execute(asyncContext<ToolUses>(invocation, dependencies), input, environment)
+          )
+        )
+      )
+  };
 }
 
 export function defineProviderTool(

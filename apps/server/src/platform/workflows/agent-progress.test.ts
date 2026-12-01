@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies durable agent snapshots and domain generation fencing.                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Tests commit notifications, durable reads and cancellation rejection.                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses real SQLite domain records and native workflow identities.                          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Verifies durable agent snapshots and domain generation fencing. */
 
 import { agentRunIdSchema } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';

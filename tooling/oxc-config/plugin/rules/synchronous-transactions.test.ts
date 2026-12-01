@@ -114,3 +114,53 @@ test.unit.stable(
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
   }
 );
+
+test.unit.stable(
+  'operation transaction helpers reject asynchronous and deferred callbacks',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
+      'src/features/items/service/index.ts': `import { Effect } from 'effect';
+import { atomic, publicationAtomic } from '@study/server';
+export const read = atomic((tx, id) => id);
+export const publish = publicationAtomic((tx, id) => id);
+export const late = atomic(async (tx, id) => id);
+export const deferred = publicationAtomic((tx, id) => Effect.succeed(id));
+`
+    });
+
+    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
+  }
+);
+
+test.unit.stable(
+  'async context atomic callbacks must stay synchronous when destructured or accessed',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
+      'src/features/items/service/rejected.ts': `export const ops = (protect) => ({
+  late: protect(async ({ atomic }) => atomic(async (tx) => tx.write())),
+  renamed: protect(async ({ atomic: inside }) => inside(async (tx) => tx.write())),
+  member: protect(async (ctx) => ctx.atomic(async (tx) => tx.write())),
+  deferred: protect(async (ctx) => ctx.atomic((tx) => Promise.resolve(tx)))
+});
+`,
+      'src/features/items/service/allowed.ts': `const saved = (tx) => tx.read();
+export const ops = (protect) => ({
+  read: protect(async ({ atomic }) => atomic(saved)),
+  write: protect(async (ctx) => ctx.atomic((tx) => tx.write())),
+  unrelated: protect(async ({ other }) => other.atomic(async () => 1))
+});
+const local = { atomic: (fn) => fn() };
+local.atomic(async () => 1);
+function atomic(fn) { return fn(); }
+atomic(async () => 1);
+`
+    });
+
+    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
+    assert.ok(diagnostics.every(({ filename }) => filename.endsWith('/rejected.ts')));
+  }
+);

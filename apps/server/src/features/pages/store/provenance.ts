@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates exact Page inputs, citations and authored block ownership.               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates exact Page inputs, citations and authored block ownership.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates exact Page inputs, citations and authored block ownership. */
 
 import type { PageId, PageVersionId } from '@study/contracts';
 import * as c from '@study/contracts';

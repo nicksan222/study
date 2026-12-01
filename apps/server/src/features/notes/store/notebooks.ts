@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks notebook identity without exposing persistence to tools.                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses canonical feature services and schema-checked operations.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Persistence policy remains in the owning feature service.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Checks notebook identity without exposing persistence to tools. */
 
 import { noteIdSchema } from '@study/contracts';
 import { NoteMode } from '@study/contracts';

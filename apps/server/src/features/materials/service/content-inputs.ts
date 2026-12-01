@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Resolves exact readable evidence through its public source and Page owners.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Resolves exact readable evidence through its public source and Page owners.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy coordinates public services and private stores within caller-owned        │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Resolves exact readable evidence through its public source and Page owners. */
 
 import { StudyError } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';

@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Converts ordered vision transcription pages and blocks into the canonical anchored │
- * │ document representation.                                                                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Source decoders convert bounded input bytes into canonical document data.              │
- * │ - Validates format input and constructs decoded content.                                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Does not choose ingestion policy or persist source state.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Converts ordered vision transcription pages and blocks into the canonical anchored document representation. */
 
 import type { visionTranscriptionOutputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';

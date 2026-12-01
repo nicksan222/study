@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Provides shared transaction and persistence helpers for note records.              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Centralizes transaction-backed writes for note persistence helpers.                    │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the notes service applies policy and            │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Provides shared transaction and persistence helpers for note records. */
 
 import { StudyError } from '@study/contracts';
 import type { NoteId } from '@study/contracts';

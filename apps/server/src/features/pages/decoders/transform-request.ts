@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines canonical persisted Page transform request and report codecs.              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Defines canonical persisted Page transform request and report codecs.                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Pure schema and content validation grants no persistence or publication authority.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines canonical persisted Page transform request and report codecs. */
 
 import * as t from '@study/contracts';
 import { Schema } from 'effect';

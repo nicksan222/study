@@ -3,10 +3,12 @@
 import type {
   captureNoteContextSchema,
   noteContextIntentSchema,
+  noteSelectionInputSchema,
+  replySnapshotInputSchema,
   updateNoteSelectionSchema
 } from '@study/contracts';
 import { StudyError, resolvedSelectionSchema, selectionReferenceKey } from '@study/contracts';
-import { transaction, useStore } from '@study/server';
+import { atomic } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option, Schema } from 'effect';
 
@@ -178,29 +180,28 @@ export function readCapturedContext(tx: Transaction, requestId: string) {
   return snapshot;
 }
 
-export function* noteContextOperations() {
-  const selections = yield* useStore(NoteSelectionStore);
-
-  const retainedContexts = yield* useStore(RetainedNoteContextStore);
-
+export function noteContextOperations() {
   return {
-    noteSelection: selections.noteSelection,
-    updateNoteSelection: (input: typeof updateNoteSelectionSchema.Type) =>
-      transaction((tx) => {
-        resolveTargets(tx, input.targets);
+    noteSelection: atomic((tx, input: typeof noteSelectionInputSchema.Type) =>
+      tx.store(NoteSelectionStore).noteSelection(input)
+    ),
+    updateNoteSelection: atomic((tx, input: typeof updateNoteSelectionSchema.Type) => {
+      resolveTargets(tx, input.targets);
 
-        return tx.store(NoteSelectionStore).updateSelection(input);
-      }),
-    captureNoteContext: (input: typeof captureNoteContextSchema.Type) =>
-      transaction((tx) => captureContext(tx, input, crypto.randomUUID())),
-    inspectNoteContext: retainedContexts.retainedNoteContext,
-    noteContext: (input: { requestId: string }) =>
-      transaction((tx) => {
-        const snapshot = tx.store(NoteContextStore).noteContext(input);
+      return tx.store(NoteSelectionStore).updateSelection(input);
+    }),
+    captureNoteContext: atomic((tx, input: typeof captureNoteContextSchema.Type) =>
+      captureContext(tx, input, crypto.randomUUID())
+    ),
+    inspectNoteContext: atomic((tx, input: typeof replySnapshotInputSchema.Type) =>
+      tx.store(RetainedNoteContextStore).retainedNoteContext(input)
+    ),
+    noteContext: atomic((tx, input: { requestId: string }) => {
+      const snapshot = tx.store(NoteContextStore).noteContext(input);
 
-        for (const target of snapshot.inputs) assertCapturedTarget(tx, target);
+      for (const target of snapshot.inputs) assertCapturedTarget(tx, target);
 
-        return snapshot;
-      })
+      return snapshot;
+    })
   };
 }

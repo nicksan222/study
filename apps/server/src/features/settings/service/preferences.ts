@@ -22,8 +22,9 @@ import {
   reviewSettingsSchema,
   workspacePreferencesSchema
 } from '@study/contracts';
-import { useStore, validatedMutation } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { atomic, validatedMutation } from '@study/server';
+import type { Transaction } from '@study/server';
+import { Schema } from 'effect';
 
 import { SettingsStore } from '#server/features/settings/store/index';
 
@@ -41,18 +42,43 @@ const appSettings = (v: Preferences): AppSettings => ({
   onboarded: v.onboarded === true
 });
 
-export function* settingsPreferenceOperations() {
-  const store = yield* useStore(SettingsStore);
+/** The app language inside a caller-owned transaction. */
+export const appLanguage = (tx: Transaction) =>
+  appSettings(tx.store(SettingsStore).preference('app')).language === Language.ITALIAN
+    ? ('italian' as const)
+    : ('english' as const);
 
+/** The quiz settings inside a caller-owned transaction. */
+export const quizSettingsInTransaction = (tx: Transaction) => {
+  const v = tx.store(SettingsStore).preference('quiz');
+  const resolved = { ...defaultQuizSettings, ...v };
+
+  return Schema.is(quizSettingsSchema)(resolved) ? resolved : defaultQuizSettings;
+};
+
+/** The workspace preferences inside a caller-owned transaction. */
+export const workspacePreferencesInTransaction = (tx: Transaction) => {
+  const v = tx.store(SettingsStore).preference('workspace');
+  const resolved = { ...defaultWorkspacePreferences, ...v };
+
+  return Schema.is(workspacePreferencesSchema)(resolved) ? resolved : defaultWorkspacePreferences;
+};
+
+/** The review policy inside a caller-owned transaction. */
+export const reviewSettingsInTransaction = (tx: Transaction) => {
+  const v = tx.store(SettingsStore).preference('review');
+
+  return { newCardsPerDay: typeof v.newCardsPerDay === 'number' ? v.newCardsPerDay : 20 };
+};
+
+export function settingsPreferenceOperations() {
   return {
-    voiceSettings: () =>
-      store.preference('voice').pipe(
-        Effect.map((v) => {
-          const resolved = { ...defaultVoiceSettings, ...v };
+    voiceSettings: atomic((tx) => {
+      const v = tx.store(SettingsStore).preference('voice');
+      const resolved = { ...defaultVoiceSettings, ...v };
 
-          return Schema.is(voiceSettingsSchema)(resolved) ? resolved : defaultVoiceSettings;
-        })
-      ),
+      return Schema.is(voiceSettingsSchema)(resolved) ? resolved : defaultVoiceSettings;
+    }),
     saveVoiceSettings: validatedMutation({
       input: voiceSettingsPatchSchema,
       message: 'Invalid voice settings',
@@ -62,14 +88,12 @@ export function* settingsPreferenceOperations() {
         return {};
       }
     }),
-    agentRules: () =>
-      store.preference('agent-rules').pipe(
-        Effect.map((values) => {
-          const resolved = { ...defaultAgentRules, ...values };
+    agentRules: atomic((tx) => {
+      const values = tx.store(SettingsStore).preference('agent-rules');
+      const resolved = { ...defaultAgentRules, ...values };
 
-          return Schema.is(agentRulesSchema)(resolved) ? resolved : defaultAgentRules;
-        })
-      ),
+      return Schema.is(agentRulesSchema)(resolved) ? resolved : defaultAgentRules;
+    }),
     saveAgentRules: validatedMutation({
       input: agentRulesSchema,
       message: 'Invalid agent rules',
@@ -79,14 +103,7 @@ export function* settingsPreferenceOperations() {
         return {};
       }
     }),
-    quizSettings: () =>
-      store.preference('quiz').pipe(
-        Effect.map((v) => {
-          const resolved = { ...defaultQuizSettings, ...v };
-
-          return Schema.is(quizSettingsSchema)(resolved) ? resolved : defaultQuizSettings;
-        })
-      ),
+    quizSettings: atomic(quizSettingsInTransaction),
     saveQuizSettings: validatedMutation({
       input: quizSettingsSchema,
       message: 'Invalid quiz settings',
@@ -96,16 +113,7 @@ export function* settingsPreferenceOperations() {
         return {};
       }
     }),
-    workspacePreferences: () =>
-      store.preference('workspace').pipe(
-        Effect.map((v) => {
-          const resolved = { ...defaultWorkspacePreferences, ...v };
-
-          return Schema.is(workspacePreferencesSchema)(resolved)
-            ? resolved
-            : defaultWorkspacePreferences;
-        })
-      ),
+    workspacePreferences: atomic(workspacePreferencesInTransaction),
     saveWorkspacePreferences: validatedMutation({
       input: workspacePreferencesSchema,
       message: 'Invalid workspace preferences',
@@ -115,16 +123,12 @@ export function* settingsPreferenceOperations() {
         return {};
       }
     }),
-    concurrencySettings: () =>
-      store.preference('concurrency').pipe(
-        Effect.map((v) => {
-          const resolved = { ...defaultConcurrencySettings, ...v };
+    concurrencySettings: atomic((tx) => {
+      const v = tx.store(SettingsStore).preference('concurrency');
+      const resolved = { ...defaultConcurrencySettings, ...v };
 
-          return Schema.is(concurrencySettingsSchema)(resolved)
-            ? resolved
-            : defaultConcurrencySettings;
-        })
-      ),
+      return Schema.is(concurrencySettingsSchema)(resolved) ? resolved : defaultConcurrencySettings;
+    }),
     saveConcurrencySettings: validatedMutation({
       input: concurrencySettingsSchema,
       message: 'Invalid concurrency settings',
@@ -134,16 +138,14 @@ export function* settingsPreferenceOperations() {
         return {};
       }
     }),
-    appearancePreferences: () =>
-      store.preference('appearance').pipe(
-        Effect.map((v) => {
-          const resolved = { ...defaultAppearancePreferences, ...v };
+    appearancePreferences: atomic((tx) => {
+      const v = tx.store(SettingsStore).preference('appearance');
+      const resolved = { ...defaultAppearancePreferences, ...v };
 
-          return Schema.is(appearancePreferencesSchema)(resolved)
-            ? resolved
-            : defaultAppearancePreferences;
-        })
-      ),
+      return Schema.is(appearancePreferencesSchema)(resolved)
+        ? resolved
+        : defaultAppearancePreferences;
+    }),
     saveAppearancePreferences: validatedMutation({
       input: appearancePreferencesPatchSchema,
       message: 'Invalid appearance preferences',
@@ -153,15 +155,11 @@ export function* settingsPreferenceOperations() {
         return {};
       }
     }),
-    appSettings: () => store.preference('app').pipe(Effect.map(appSettings)),
-    materialSettings: () =>
-      store.preference('material').pipe(Effect.map((v) => ({ sift: v.sift !== false }))),
-    reviewSettings: () =>
-      store.preference('review').pipe(
-        Effect.map((v) => ({
-          newCardsPerDay: typeof v.newCardsPerDay === 'number' ? v.newCardsPerDay : 20
-        }))
-      ),
+    appSettings: atomic((tx) => appSettings(tx.store(SettingsStore).preference('app'))),
+    materialSettings: atomic((tx) => ({
+      sift: tx.store(SettingsStore).preference('material').sift !== false
+    })),
+    reviewSettings: atomic(reviewSettingsInTransaction),
     saveAppSettings: validatedMutation({
       input: appSettingsSchema,
       message: 'Invalid settings',
@@ -189,15 +187,6 @@ export function* settingsPreferenceOperations() {
         return {};
       }
     }),
-    language: () =>
-      store
-        .preference('app')
-        .pipe(
-          Effect.map((v) =>
-            appSettings(v).language === Language.ITALIAN
-              ? ('italian' as const)
-              : ('english' as const)
-          )
-        )
+    language: atomic(appLanguage)
   };
 }

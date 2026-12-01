@@ -1,30 +1,10 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Runs title generation as a resumable workflow and records its result through the   │
- * │ note service.                                                                            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Runs title requests through durable activities before publishing a note update.        │
- * │ - Uses checkpoints and publication guards around durable state changes.                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Effect Workflow owns durable execution; the notes service owns domain writes             │
- * │ performed by guarded activities.                                                         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Runs title generation as a resumable workflow and records its result through the note service. */
 
 import { failureSchema, StudyError } from '@study/contracts';
 import { noteTitleRequestedSchema } from '@study/contracts';
 import { publishTitleInputSchema, titleRequestSchema } from '@study/contracts';
-import {
-  generateAgent,
-  Database,
-  publicationActivity,
-  resumableActivity,
-  defineWorkflow,
-  defineWorkflowHandler
-} from '@study/server';
-import { Effect, Schema } from 'effect';
+import { agentGeneration, defineWorkflow, defineWorkflowHandler } from '@study/server';
+import { Schema } from 'effect';
 
 import { titleAgent } from '#server/features/notes/agents/title';
 import { Notes } from '#server/features/notes/service/index';
@@ -38,69 +18,49 @@ export const noteTitleWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
-export const noteTitleHandler = Effect.fnUntraced(function* ({
-  event
-}: typeof noteTitleWorkflow.payloadSchema.Type) {
-  const notes = yield* Notes;
-  const { store } = yield* Database;
-  const publication = yield* resumableActivity({
-    name: 'generate-title',
-    success: publishTitleInputSchema,
-
-    execute: function* () {
-      const snapshot = yield* notes.titleSnapshot({
-        requestId: event.requestId,
-        eventId: event.eventId
-      });
-
-      if (
-        snapshot.noteId !== event.noteId ||
-        snapshot.contextRevision !== event.contextRevision ||
-        snapshot.title !== event.title ||
-        snapshot.titleSource !== event.titleSource ||
-        JSON.stringify(snapshot.messages, (_key, value) =>
-          typeof value === 'bigint' ? value.toString() : value
-        ) !==
-          JSON.stringify(event.messages, (_key, value) =>
-            typeof value === 'bigint' ? value.toString() : value
-          )
-      )
-        return yield* Effect.fail(new StudyError('invalid_input', 'Title event identity mismatch'));
-
-      const output = yield* generateAgent(
-        titleAgent,
-        {
-          prompt: JSON.stringify({
-            title: snapshot.title,
-            messages: snapshot.messages.map(({ role, text }) => ({ role, text }))
-          })
-        },
-        {
-          maxRetries: 0,
-          preflight: notes
-            .titleSnapshot({ requestId: event.requestId, eventId: event.eventId })
-            .pipe(Effect.asVoid)
-        }
-      );
-      const title = output.trim();
-
-      if (!title || [...title].length > 200)
-        return yield* Effect.fail(new StudyError('invalid_input', 'invalid generated title'));
-
-      return { requestId: event.requestId, title };
-    }
-  });
-
-  return yield* publicationActivity(store, {
-    name: 'publish-title',
-    success: titleRequestSchema,
-
-    execute: notes.publishTitle(publication)
-  });
-});
+const snapshotJson = (value: unknown) =>
+  JSON.stringify(value, (_key, item) => (typeof item === 'bigint' ? item.toString() : item));
 
 export const noteTitleRegistration = defineWorkflowHandler(noteTitleWorkflow, {
-  execute: noteTitleHandler,
+  uses: { notes: Notes, titles: agentGeneration(titleAgent) },
+  execute: async ({ step, publish }, { event }) => {
+    const publication = await step(
+      { name: 'generate-title', success: publishTitleInputSchema, retry: 'resumable' },
+      async ({ notes, titles }) => {
+        const request = { requestId: event.requestId, eventId: event.eventId };
+        const snapshot = await notes.titleSnapshot(request);
+
+        if (
+          snapshot.noteId !== event.noteId ||
+          snapshot.contextRevision !== event.contextRevision ||
+          snapshot.title !== event.title ||
+          snapshot.titleSource !== event.titleSource ||
+          snapshotJson(snapshot.messages) !== snapshotJson(event.messages)
+        )
+          throw new StudyError('invalid_input', 'Title event identity mismatch');
+
+        const output = await titles.generate(
+          {
+            prompt: JSON.stringify({
+              title: snapshot.title,
+              messages: snapshot.messages.map(({ role, text }) => ({ role, text }))
+            })
+          },
+          { maxRetries: 0, preflight: () => notes.titleSnapshot(request) }
+        );
+        const title = output.trim();
+
+        if (!title || [...title].length > 200)
+          throw new StudyError('invalid_input', 'invalid generated title');
+
+        return { requestId: event.requestId, title };
+      }
+    );
+
+    return publish({ name: 'publish-title', success: titleRequestSchema }, ({ notes }) =>
+      notes.publishTitle(publication)
+    );
+  },
   triggers: [
     {
       subscription: 'conversation-title',
@@ -109,3 +69,5 @@ export const noteTitleRegistration = defineWorkflowHandler(noteTitleWorkflow, {
     }
   ]
 });
+
+export const { handler: noteTitleHandler } = noteTitleRegistration;

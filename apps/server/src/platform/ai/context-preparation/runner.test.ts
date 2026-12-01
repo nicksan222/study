@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies bounded native processing preserves durable results and current           │
- * │ authority.                                                                               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exercises deterministic reduction budgets and cancellation before further work.        │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Real workflow engines own all Activity checkpoints and execution replay behavior.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Verifies bounded native processing preserves durable results and current authority. */
 
 import { BunCrypto } from '@effect/platform-bun';
 import { SqliteClient } from '@effect/sql-sqlite-bun';

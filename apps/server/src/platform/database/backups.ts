@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Owns private bounded backup artifacts and recoverable SQLite activation at         │
- * │ controlled application startup.                                                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates artifact bytes and coordinates staging, replacement and explicit recovery    │
- * │   retention.                                                                             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Runtime injects feature policy; storage never replaces an open application database      │
- * │ connection.                                                                              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Owns private bounded backup artifacts and recoverable SQLite activation at controlled application startup. */
 
 import { StudyError } from '@study/contracts';
 import {
@@ -255,9 +242,22 @@ async function validateStagedDigest(staged: string, journal: Journal) {
   if (digest(bytes) !== journal.sha256) throw invalid();
 }
 
+/** The backup operations the System feature reaches through `BackupStorage`. */
+interface BackupOwner {
+  create(): Promise<BackupManifest>;
+  list(): Promise<readonly BackupManifest[]>;
+  read(id: BackupId): Promise<string>;
+  import(bytes: string): Promise<BackupManifest>;
+  delete(id: BackupId): Promise<void>;
+  previewRestore(id: BackupId): Promise<RestorePreview>;
+  accept(input: typeof acceptRestoreSchema.Type): Promise<typeof restoreStatusSchema.Type>;
+  status(): Promise<typeof restoreStatusSchema.Type>;
+  discardRecovery(): Promise<void>;
+}
+
 /** One owner per App; all public operations share its overlap fence. */
 
-export class ManagedBackups {
+export class ManagedBackups implements BackupOwner {
   readonly root: string;
   private busy = false;
   private closed = false;
@@ -770,5 +770,5 @@ async function openActivationTarget(path: string, journal: Journal): Promise<Db 
 
 export class BackupStorage extends Context.Service<
   BackupStorage,
-  { readonly owner: ManagedBackups }
+  { readonly owner: BackupOwner }
 >()('study/capabilities/BackupStorage') {}

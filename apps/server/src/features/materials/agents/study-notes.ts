@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Extracts bounded concepts and reduces derived study notes for final material       │
- * │ generation.                                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Preserves original passage markers through every reduction step.                       │
- * │ - Keeps derived notes separate from publishable original evidence.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Shared processing owns traversal and checkpoints; this agent owns concept selection.     │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Extracts bounded concepts and reduces derived study notes for final material generation. */
 
 import { materialStudyNotesSchema as studyNotesSchema } from '@study/contracts';
 import { promptInputSchema } from '@study/contracts';

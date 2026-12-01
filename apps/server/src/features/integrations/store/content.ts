@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads individual staged notes and their referenced original file snapshots.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Bounds publication reads to the current note and its attachments.                      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store operations retain shared Source receipts inside the publication transaction. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads individual staged notes and their referenced original file snapshots. */
 
 import { sourceIdSchema } from '@study/contracts';
 import { integrationImportIdSchema, integrationNoteSchema } from '@study/contracts';

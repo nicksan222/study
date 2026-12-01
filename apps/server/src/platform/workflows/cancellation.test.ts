@@ -1,15 +1,6 @@
+/** @file Reconciles durable cancellation against official persisted execution state. */
+
 import { workflow_executions, workflow_retired_executions } from '@study/db';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reconciles durable cancellation against official persisted execution state.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Completes native interruption before retiring private messages and replies.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This serializes admission; official Effect services own execution and recovery.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Effect, ManagedRuntime, Schema, Option, Context, Scope, Exit } from 'effect';
 import {

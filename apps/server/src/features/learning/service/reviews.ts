@@ -1,32 +1,30 @@
 /** @file Owns reviews within this feature. */
 
 import type {
+  cardInputSchema,
   dueCardsInputSchema,
   reviewCardInputSchema,
   reviewHistoryInputSchema,
   studySummaryInputSchema
 } from '@study/contracts';
-import { transaction, useStore } from '@study/server';
-import { Effect } from 'effect';
+import { atomic } from '@study/server';
 
 import { CardStore, ReviewStore } from '#server/features/learning/store/index';
 import { Settings } from '#server/features/settings/index';
 
-export function* learningReviewOperations() {
-  const settings = yield* Settings;
-
-  const cards = yield* useStore(CardStore),
-    reviews = yield* useStore(ReviewStore);
-
+export function learningReviewOperations() {
   return {
-    card: cards.card,
-    findCard: cards.findCard,
-    reviewCard: (input: typeof reviewCardInputSchema.Type) =>
-      transaction((tx) => tx.store(CardStore).reviewCard(input)),
-    dueCards: Effect.fnUntraced(function* (input: typeof dueCardsInputSchema.Type) {
-      const policy = yield* settings.reviewSettings();
+    card: atomic((tx, input: typeof cardInputSchema.Type) => tx.store(CardStore).card(input)),
+    findCard: atomic((tx, input: typeof cardInputSchema.Type) =>
+      tx.store(CardStore).findCard(input)
+    ),
+    reviewCard: atomic((tx, input: typeof reviewCardInputSchema.Type) =>
+      tx.store(CardStore).reviewCard(input)
+    ),
+    dueCards: atomic((tx, input: typeof dueCardsInputSchema.Type) => {
+      const policy = Settings.reviewSettingsInTransaction(tx);
 
-      const items = yield* cards.cards({ ...input, ...policy });
+      const items = tx.store(CardStore).cards({ ...input, ...policy });
 
       const last = items.at(-1);
 
@@ -34,24 +32,22 @@ export function* learningReviewOperations() {
 
       const more =
         cursor && items.length === input.limit
-          ? yield* cards.cards({ ...input, ...policy, cursor, limit: 1 })
+          ? tx.store(CardStore).cards({ ...input, ...policy, cursor, limit: 1 })
           : [];
 
       return { items, nextCursor: more.length && cursor ? cursor : null };
     }),
-    studySummary: Effect.fnUntraced(function* (input: typeof studySummaryInputSchema.Type) {
-      const policy = yield* settings.reviewSettings();
-
-      return yield* cards.studySummary({ ...input, ...policy });
-    }),
-    reviewHistory: Effect.fnUntraced(function* (input: typeof reviewHistoryInputSchema.Type) {
-      const items = yield* reviews.reviews(input);
+    studySummary: atomic((tx, input: typeof studySummaryInputSchema.Type) =>
+      tx.store(CardStore).studySummary({ ...input, ...Settings.reviewSettingsInTransaction(tx) })
+    ),
+    reviewHistory: atomic((tx, input: typeof reviewHistoryInputSchema.Type) => {
+      const items = tx.store(ReviewStore).reviews(input);
 
       const last = items.at(-1);
 
       const more =
         last && items.length === input.limit
-          ? yield* reviews.reviews({ ...input, cursor: last.review.id, limit: 1 })
+          ? tx.store(ReviewStore).reviews({ ...input, cursor: last.review.id, limit: 1 })
           : [];
 
       return { items, nextCursor: more.length && last ? last.review.id : null };

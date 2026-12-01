@@ -1,3 +1,5 @@
+/** @file Exercises AI admission at the agent boundary with a local Responses API peer. It verifies queued calls defer preflight work and cancelled waiters never dispatch model requests. */
+
 import { StudyError } from '@study/contracts';
 import { AgentRule } from '@study/contracts';
 import { defaultAgentRules } from '@study/contracts';
@@ -8,22 +10,6 @@ import { generateAgent, layer } from '#server/platform/ai/agents';
 import { createChatGptModel } from '#server/platform/ai/providers/chatgpt/model';
 import { AuthManager } from '#server/platform/ai/providers/chatgpt/session';
 import { defineAgent } from '#server/platform/definitions/define-agent';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises AI admission at the agent boundary with a local Responses API peer. It   │
- * │ verifies queued calls defer preflight work and cancelled waiters never dispatch model    │
- * │ requests.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: queued agents cannot preflight or dispatch until admitted and cancelled       │
- * │   waiters never dispatch.                                                                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Starts #server/platform/ai/agents, #server/platform/ai/providers/chatgpt/model,          │
- * │ #server/platform/ai/providers/chatgpt/session against a local HTTP peer; the test owns   │
- * │ and closes that peer.                                                                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { textResponseEvents } from '#testing/responses';
 
 test.unit.stable(

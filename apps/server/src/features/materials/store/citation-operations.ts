@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Binds exact learning citation reads and writes to retained input persistence.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Binds exact learning citation reads and writes to retained input persistence.          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside its feature; callers own transaction scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Binds exact learning citation reads and writes to retained input persistence. */
 
 import type { StoreResources } from '@study/server';
 

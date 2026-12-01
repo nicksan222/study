@@ -1,38 +1,21 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Generates authored Page alternatives from exact captured note                      │
- * │ evidence.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Generates authored Page alternatives from exact captured note evidence.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Workflow and Activities own durable execution; public services enforce            │
- * │ publication policy.                                                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Generates authored Page alternatives from exact captured note evidence. */
 
 import { failureSchema, StudyError } from '@study/contracts';
 import { pageGenerationRequestedSchema } from '@study/contracts';
 import { pageVersionIdSchema } from '@study/contracts';
 import { selectionReferenceKey } from '@study/contracts';
 import type { pageCitationSchema as citationSchema } from '@study/contracts';
-import type { pageTransformContextSchema } from '@study/contracts';
 import { transformPublicationSchema } from '@study/contracts';
 import type { transformSnapshotSchema } from '@study/contracts';
 import {
-  Agents,
-  generateAgent,
+  agentGeneration,
   createEvidenceCatalog,
-  Database,
-  defineActivity,
-  publicationActivity,
   defineWorkflow,
   defineWorkflowHandler,
-  normalizeError,
-  retryResumableActivity
+  isFailure
 } from '@study/server';
-import { Effect, Schema } from 'effect';
+import type { AsyncContext } from '@study/server';
+import { Schema } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { pageTransformAgent } from '#server/features/pages/agents/page-transform';
@@ -40,6 +23,7 @@ import { validatePageTransform } from '#server/features/pages/decoders/page-tran
 import { canonicalPageTransformOutput } from '#server/features/pages/decoders/page-transform-output';
 import { pageTransformPrompt } from '#server/features/pages/decoders/page-transform-prompt';
 import { Pages } from '#server/features/pages/index';
+import { transformInactive } from '#server/features/pages/service/transforms';
 
 export const pageTransformWorkflow = defineWorkflow({
   name: 'document-transform',
@@ -50,75 +34,62 @@ export const pageTransformWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
-export const pageTransformHandler = Effect.fnUntraced(function* ({
-  event
-}: typeof pageTransformWorkflow.payloadSchema.Type) {
-  const docs = yield* Pages;
-  const notes = yield* Notes;
-  const database = yield* Database;
-  const request = yield* docs.transform({ requestId: event.requestId });
+const transformDependencies = {
+  pages: Pages,
+  notes: Notes,
+  pageAgent: agentGeneration(pageTransformAgent)
+};
 
-  if (
-    event.causationId !== null ||
-    event.correlationId !== request.id ||
-    event.inputVersion !== 1 ||
-    event.depth !== 0
-  )
-    return yield* Effect.fail(
-      new StudyError('invalid_input', 'Page generation event identity mismatch')
-    );
+type TransformDependencies = AsyncContext<typeof transformDependencies>;
 
-  if (request.resultVersionId !== null) return request.resultVersionId;
+export const pageTransformRegistration = defineWorkflowHandler(pageTransformWorkflow, {
+  uses: transformDependencies,
+  execute: async ({ pages, step, publish }, { event }) => {
+    const request = await pages.transform({ requestId: event.requestId });
 
-  const preflight = Effect.gen(function* () {
-    const current = yield* docs.transform({ requestId: event.requestId });
+    if (
+      event.causationId !== null ||
+      event.correlationId !== request.id ||
+      event.inputVersion !== 1 ||
+      event.depth !== 0
+    )
+      throw new StudyError('invalid_input', 'Page generation event identity mismatch');
 
-    if (current.cancelled || current.eventId !== event.eventId || current.resultVersionId !== null)
-      return yield* Effect.fail(new StudyError('cancelled', 'Page generation is no longer active'));
+    if (request.resultVersionId !== null) return request.resultVersionId;
 
-    if (request.studyNotes) return yield* notes.studyNotesContext({ requestId: request.id });
+    try {
+      const output = await step(
+        {
+          name: 'generate-authored-document',
+          success: transformPublicationSchema,
+          retry: 'resumable'
+        },
+        (inner) => generateTransform(inner, request, event)
+      );
 
-    return yield* request.merge
-      ? docs.mergeContext({ requestId: request.id })
-      : notes.pageTransformContext({ requestId: request.id });
-  });
+      return await publish(
+        { name: 'publish-authored-document', success: pageVersionIdSchema },
+        ({ pages, notes }) =>
+          request.studyNotes
+            ? notes.publishStudyNotes(output)
+            : request.merge
+              ? pages.publishMerge(output)
+              : notes.publishPageTransform(output)
+      );
+    } catch (error) {
+      if (!isFailure(error)) throw error;
 
-  return yield* Effect.gen(function* () {
-    const output = yield* retryResumableActivity(
-      generateTransform(
-        request,
-        event.eventId,
-        preflight.pipe(Effect.provideService(Database, database))
-      )
-    );
-
-    return yield* publicationActivity(database.store, {
-      name: 'publish-authored-document',
-      success: pageVersionIdSchema,
-
-      execute: request.studyNotes
-        ? notes.publishStudyNotes(output)
-        : request.merge
-          ? docs.publishMerge(output)
-          : notes.publishPageTransform(output)
-    });
-  }).pipe(
-    Effect.catch((error) =>
-      publicationActivity(database.store, {
-        name: 'record-authored-generation-failure',
-
-        execute: docs.failTransform({
+      await publish({ name: 'record-authored-generation-failure' }, ({ pages }) =>
+        pages.failTransform({
           requestId: request.id,
           eventId: event.eventId,
           errorKind: error.kind
         })
-      }).pipe(Effect.andThen(Effect.fail(error)))
-    )
-  );
-});
+      );
 
-export const pageTransformRegistration = defineWorkflowHandler(pageTransformWorkflow, {
-  execute: pageTransformHandler,
+      throw error;
+    }
+  },
   triggers: [
     {
       subscription: 'document-transform',
@@ -128,99 +99,89 @@ export const pageTransformRegistration = defineWorkflowHandler(pageTransformWork
   ]
 });
 
-function generateTransform(
+export const { handler: pageTransformHandler } = pageTransformRegistration;
+
+async function generateTransform(
+  { pages, notes, pageAgent }: TransformDependencies,
   request: typeof transformSnapshotSchema.Type,
-  eventId: string,
-  preflight: Effect.Effect<typeof pageTransformContextSchema.Type, StudyError>
+  { requestId, eventId }: typeof pageGenerationRequestedSchema.Type
 ) {
-  return defineActivity({
-    name: 'generate-authored-document',
-    success: transformPublicationSchema,
+  const preflight = async () => {
+    const current = await pages.transform({ requestId });
 
-    execute: function* () {
-      const context = yield* preflight;
-      const agents = yield* Agents;
-      const catalog = createEvidenceCatalog<{
-        input: typeof citationSchema.Type.input;
-        target: typeof citationSchema.Type.target;
-        anchor: typeof citationSchema.Type.anchor;
-      }>([]);
+    if (transformInactive(current, eventId))
+      throw new StudyError('cancelled', 'Page generation is no longer active');
 
-      yield* Effect.try({
-        try: () => {
-          for (const input of context.inputs)
-            for (const [index, excerpt] of input.excerpts.entries())
-              catalog.addDocument({
-                key: `${selectionReferenceKey(input.input)}:${index}`,
-                name: input.name,
-                reference: {
-                  input: input.input,
-                  target: { blockId: excerpt.blockId, start: excerpt.start, end: excerpt.end },
-                  anchor: excerpt.anchor
-                },
-                quoteLimit: 100000,
-                blocks: [{ text: excerpt.text, blockOrdinal: excerpt.blockOrdinal }]
-              });
+    if (request.studyNotes) return notes.studyNotesContext({ requestId: request.id });
 
-          for (const message of context.messages)
-            catalog.addDocument({
-              key: `message:${message.versionId}`,
-              name: `${message.role} ${message.messageId}`,
-              reference: {
-                input: { kind: 'message', versionId: message.versionId },
-                target: null,
-                anchor: { type: 'authored' }
-              },
-              quoteLimit: 100000,
-              blocks: [{ text: message.text, blockOrdinal: 0 }]
-            });
+    return request.merge
+      ? pages.mergeContext({ requestId: request.id })
+      : notes.pageTransformContext({ requestId: request.id });
+  };
+  const context = await preflight();
+  const catalog = createEvidenceCatalog<{
+    input: typeof citationSchema.Type.input;
+    target: typeof citationSchema.Type.target;
+    anchor: typeof citationSchema.Type.anchor;
+  }>([]);
+
+  for (const input of context.inputs)
+    for (const [index, excerpt] of input.excerpts.entries())
+      catalog.addDocument({
+        key: `${selectionReferenceKey(input.input)}:${index}`,
+        name: input.name,
+        reference: {
+          input: input.input,
+          target: { blockId: excerpt.blockId, start: excerpt.start, end: excerpt.end },
+          anchor: excerpt.anchor
         },
-        catch: normalizeError
+        quoteLimit: 100000,
+        blocks: [{ text: excerpt.text, blockOrdinal: excerpt.blockOrdinal }]
       });
 
-      const { prompt, editTarget } = yield* Effect.try({
-        try: () => pageTransformPrompt(request, context),
-        catch: normalizeError
-      });
-      const output = yield* generateAgent(
-        pageTransformAgent,
-        { prompt },
-        { maxRetries: 0, preflight: preflight.pipe(Effect.asVoid) }
-      ).pipe(
-        Effect.provideService(Agents, {
-          ...agents,
-          searchSources: (query: string) => Effect.sync(() => catalog.search(query))
-        })
-      );
+  for (const message of context.messages)
+    catalog.addDocument({
+      key: `message:${message.versionId}`,
+      name: `${message.role} ${message.messageId}`,
+      reference: {
+        input: { kind: 'message', versionId: message.versionId },
+        target: null,
+        anchor: { type: 'authored' }
+      },
+      quoteLimit: 100000,
+      blocks: [{ text: message.text, blockOrdinal: 0 }]
+    });
 
-      return yield* Effect.try({
-        try: () => {
-          const result = canonicalPageTransformOutput(output, editTarget?.document?.blocks);
-          const citations = catalog
-            .citations(
-              [
-                ...result.document.blocks.map((block) => block.text),
-                ...result.report.notes.map((note) => note.explanation)
-              ].join('\n')
-            )
-            .map(({ marker, reference, quote }) => ({ marker, ...reference, quote }));
-          const publication = {
-            ...result,
-            requestId: request.id,
-            generationEventId: eventId,
-            language: context.preferences.language,
-            citations
-          };
+  const { prompt, editTarget } = pageTransformPrompt(request, context);
+  const output = await pageAgent.generate(
+    { prompt },
+    { maxRetries: 0, preflight, searchSources: (query) => catalog.search(query) }
+  );
 
-          validatePageTransform(context, publication, request.editTargetVersionId);
+  try {
+    const result = canonicalPageTransformOutput(output, editTarget?.document?.blocks);
+    const citations = catalog
+      .citations(
+        [
+          ...result.document.blocks.map((block) => block.text),
+          ...result.report.notes.map((note) => note.explanation)
+        ].join('\n')
+      )
+      .map(({ marker, reference, quote }) => ({ marker, ...reference, quote }));
+    const publication = {
+      ...result,
+      requestId: request.id,
+      generationEventId: eventId,
+      language: context.preferences.language,
+      citations
+    };
 
-          return publication;
-        },
-        catch: (cause) =>
-          cause instanceof StudyError
-            ? cause
-            : new StudyError('invalid_input', 'Invalid Page output', { cause })
-      });
-    }
-  });
+    validatePageTransform(context, publication, request.editTargetVersionId);
+
+    return publication;
+  } catch (cause) {
+    throw cause instanceof StudyError
+      ? cause
+      : new StudyError('invalid_input', 'Invalid Page output', { cause });
+  }
 }

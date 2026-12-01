@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Declares material study-note semantics and bounded context preparation policy.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Selects concept extraction and reduction agents and prompts.                           │
- * │ - Declares original marker rendering and context semantics.                              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The shared AI platform owns traversal, checkpoints, provenance and final evidence scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Declares material study-note semantics and bounded context preparation policy. */
 
 import { defineContextPreparation } from '@study/server';
 

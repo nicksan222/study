@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads note modes and the dedicated Assistant note identity.                        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps mode and Assistant identity lookups behind typed store queries.                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses the canonical notes table; note services own creation and behavior.                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads note modes and the dedicated Assistant note identity. */
 
 import { noteIdSchema } from '@study/contracts';
 import { NoteMode, noteModeSchema } from '@study/contracts';

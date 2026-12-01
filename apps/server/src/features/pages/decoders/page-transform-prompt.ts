@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Encodes exact captured target and evidence roles for Page generation.              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Carries whole target rich content and only explicitly captured supporting passages.    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Pure captured-input policy; native Activities own provider execution and                 │
- * │ validation.                                                                              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Encodes exact captured target and evidence roles for Page generation. */
 
 import { StudyError } from '@study/contracts';
 import type { PageVersionId } from '@study/contracts';

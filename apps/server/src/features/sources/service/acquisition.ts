@@ -2,7 +2,8 @@
 
 import type { NoteId, ProjectId, SourceId } from '@study/contracts';
 import { StudyError, sniff } from '@study/contracts';
-import { publicationTransaction, transaction, validateLink } from '@study/server';
+import { atomic, publicationAtomic, validateLink } from '@study/server';
+import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
 import { SourceStore } from '#server/features/sources/store/index';
@@ -10,57 +11,66 @@ import { RecordingImportStore } from '#server/features/sources/store/recording';
 
 import { requested } from './processing-events.ts';
 
+type SourceUpload = { name: string; bytes: Uint8Array; projectId: ProjectId | null };
+
+export function createUploadedSource(
+  tx: Transaction,
+  input: SourceUpload,
+  origin: 'attachment' | 'import'
+) {
+  const requestId = crypto.randomUUID();
+  const detected = sniff(input.name, input.bytes);
+  const source = tx
+    .store(SourceStore)
+    .createSource({ ...input, ...detected, origin, uri: null, requestId });
+
+  requested(tx, source.id, 1, requestId);
+
+  return source;
+}
+
 export function sourceAcquisitionOperations() {
   return {
-    createSource: (input: { name: string; bytes: Uint8Array; projectId: ProjectId | null }) =>
-      transaction((tx) => {
-        const requestId = crypto.randomUUID();
+    createSource: atomic((tx, input: SourceUpload) =>
+      createUploadedSource(tx, input, 'attachment')
+    ),
+    addLink: atomic((tx, input: { url: string; projectId: ProjectId | null; name?: string }) => {
+      const uri = validateLink(input.url);
 
-        const detected = sniff(input.name, input.bytes);
+      const requestId = crypto.randomUUID();
 
-        const source = tx
-          .store(SourceStore)
-          .createSource({ ...input, ...detected, origin: 'attachment', uri: null, requestId });
+      const source = tx.store(SourceStore).createSource({
+        name: input.name ?? uri,
+        bytes: new TextEncoder().encode(uri),
+        kind: 'link',
+        mime: 'text/uri-list',
+        origin: 'web',
+        projectId: input.projectId,
+        uri,
+        requestId
+      });
 
-        requested(tx, source.id, 1, requestId);
+      requested(tx, source.id, 1, requestId);
 
-        return source;
-      }),
-    addLink: (input: { url: string; projectId: ProjectId | null; name?: string }) =>
-      transaction((tx) => {
-        const uri = validateLink(input.url);
+      return source;
+    }),
+    importRecording: publicationAtomic(
+      (
+        tx,
+        input: {
+          requestId: string;
 
-        const requestId = crypto.randomUUID();
+          projectId: ProjectId | null;
 
-        const source = tx.store(SourceStore).createSource({
-          name: input.name ?? uri,
-          bytes: new TextEncoder().encode(uri),
-          kind: 'link',
-          mime: 'text/uri-list',
-          origin: 'web',
-          projectId: input.projectId,
-          uri,
-          requestId
-        });
+          noteId: NoteId;
 
-        requested(tx, source.id, 1, requestId);
+          name: string;
 
-        return source;
-      }),
-    importRecording: (input: {
-      requestId: string;
+          bytes: Uint8Array;
 
-      projectId: ProjectId | null;
-
-      noteId: NoteId;
-
-      name: string;
-
-      bytes: Uint8Array;
-
-      durationMs: number;
-    }) =>
-      publicationTransaction((tx) => {
+          durationMs: number;
+        }
+      ) => {
         const imports = tx.store(RecordingImportStore);
 
         const hash = imports.validateRecordingImport(input);
@@ -92,17 +102,21 @@ export function sourceAcquisitionOperations() {
         requested(tx, source.id, 1, input.requestId, input.requestId);
 
         return source;
-      }),
-    replaceSource: (input: {
-      id: SourceId;
+      }
+    ),
+    replaceSource: atomic(
+      (
+        tx,
+        input: {
+          id: SourceId;
 
-      expectedRevision: number;
+          expectedRevision: number;
 
-      name: string;
+          name: string;
 
-      bytes: Uint8Array;
-    }) =>
-      transaction((tx) => {
+          bytes: Uint8Array;
+        }
+      ) => {
         const requestId = crypto.randomUUID();
 
         const detected = sniff(input.name.trim(), input.bytes);
@@ -114,6 +128,7 @@ export function sourceAcquisitionOperations() {
         requested(tx, input.id, result.revision, requestId);
 
         return result;
-      })
+      }
+    )
   };
 }

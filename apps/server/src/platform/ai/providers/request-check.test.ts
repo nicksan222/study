@@ -1,16 +1,6 @@
+/** @file Checks ownership preflight for both API key model generation and streaming requests. */
+
 import { StudyError } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks ownership preflight for both API key model generation and streaming         │
- * │ requests.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies rejected ownership checks prevent credential bearing transport requests.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The native Effect adapter is wrapped before either model call reaches its transport.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Cause, Effect, Exit, Stream } from 'effect';
 import { LanguageModel } from 'effect/ai';

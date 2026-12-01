@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Content-free ownership needed to resume exact cleanup after restart.               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps exact deletion behavior behind the owning feature boundary.                      │
- * │ - Preserves durable identities without retaining private captured content.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Workflow owns execution; public participants coordinate synchronous feature       │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Content-free ownership needed to resume exact cleanup after restart. */
 
 import { StudyError } from '@study/contracts';
 import { materialIdSchema } from '@study/contracts';

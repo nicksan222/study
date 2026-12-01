@@ -1,91 +1,113 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Converts exact captured message content through registered conversion strategies.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Combines cleaned text and retained PDF extraction content.                             │
- * │ - Validates conversion availability and bounds published message text.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Workflow activities supply model execution and own guarded message publication.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Converts exact captured message content through registered conversion strategies. */
 
 import { StudyError } from '@study/contracts';
 import type { messageConversionSchema } from '@study/contracts';
 import type { replySnapshotSchema } from '@study/contracts';
-import { Effect } from 'effect';
+import type { Promisified } from '@study/server';
 import type { Context } from 'effect';
 
 import { Sources } from '#server/features/sources/index';
 
-type ConversionContext = Parameters<Context.Service.Shape<typeof Sources>['convertDocument']>[2];
+type SourcesShape = Context.Service.Shape<typeof Sources>;
 
-/** Converts one captured note and its exact PDF revisions without reading unrelated chat. */
-export const convertCapturedMessage = Effect.fnUntraced(function* (
-  snapshot: typeof replySnapshotSchema.Type,
-  conversion: typeof messageConversionSchema.Type,
+type ConversionContext = Parameters<SourcesShape['convertDocument']>[2];
+
+type Conversion = typeof messageConversionSchema.Type;
+
+type Strategy = ReturnType<typeof Sources.conversionStrategy>;
+
+type Attachment = (typeof replySnapshotSchema.Type)['messages'][number]['attachments'][number];
+
+/** Resolves the registered strategy, reporting an unknown or broken registry entry as internal. */
+function resolveStrategy(strategyId: Conversion['strategyId']): Strategy {
+  try {
+    return Sources.conversionStrategy(strategyId);
+  } catch (cause) {
+    throw cause instanceof StudyError
+      ? cause
+      : new StudyError('internal', 'Invalid conversion strategy', { cause });
+  }
+}
+
+function documentText(document: { readonly blocks: readonly { readonly text: string }[] }) {
+  return document.blocks.map((block) => block.text).join('\n\n');
+}
+
+/** Converts one attached PDF revision, or returns `undefined` when the strategy cannot read it. */
+async function convertAttachment(
+  sources: Promisified<SourcesShape>,
+  attachment: Attachment,
+  conversion: Conversion,
+  strategy: Strategy,
   context: ConversionContext
 ) {
-  const sources = yield* Sources;
-  const strategy = yield* Effect.try({
-    try: () => Sources.conversionStrategy(conversion.strategyId),
-    catch: (cause) =>
-      cause instanceof StudyError
-        ? cause
-        : new StudyError('internal', 'Invalid conversion strategy', { cause })
+  const original = await sources.exportRevision({
+    sourceId: attachment.sourceId,
+    revision: attachment.revision
   });
+
+  if (original.mime !== 'application/pdf' || !strategy.supportedInputs.includes('pdf')) return;
+
+  const extracted = await sources.extraction({
+    sourceId: attachment.sourceId,
+    revision: attachment.revision,
+    snapshotId: attachment.snapshotId
+  });
+  // Reuse the exact durable extraction instead of transcribing the same PDF twice.
+  const document =
+    extracted.document.meta.provider === conversion.strategyId
+      ? extracted.document
+      : await sources.convertDocument(
+          conversion.strategyId,
+          { kind: 'pdf', bytes: original.bytes },
+          context
+        );
+
+  return documentText(document);
+}
+
+/** Joins the converted parts, rejecting a result that is empty or too long to keep. */
+function joinParts(parts: readonly string[]) {
+  const text = parts.filter((part) => part.trim()).join('\n\n');
+
+  if (!text.trim() || [...text].length > 100_000)
+    throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
+
+  return text;
+}
+
+/** Converts one captured note and its exact PDF revisions without reading unrelated chat. */
+export async function convertCaptured(
+  sources: Promisified<SourcesShape>,
+  snapshot: typeof replySnapshotSchema.Type,
+  conversion: Conversion,
+  context: ConversionContext
+) {
+  const strategy = resolveStrategy(conversion.strategyId);
+
   const target = snapshot.messages.find(
     (message) => message.versionId === conversion.baseVersionId
   );
 
-  if (!target)
-    return yield* Effect.fail(new StudyError('invalid_input', 'Conversion input is unavailable'));
+  if (!target) throw new StudyError('invalid_input', 'Conversion input is unavailable');
 
   const parts: string[] = [];
 
   if (target.text.trim() && strategy.supportedInputs.includes('text')) {
-    const document = yield* sources.convertDocument(
+    const document = await sources.convertDocument(
       conversion.strategyId,
       { kind: 'text', text: target.text },
       context
     );
 
-    parts.push(document.blocks.map((block) => block.text).join('\n\n'));
+    parts.push(documentText(document));
   }
 
   for (const attachment of target.attachments) {
-    const original = yield* sources.exportRevision({
-      sourceId: attachment.sourceId,
-      revision: attachment.revision
-    });
+    const part = await convertAttachment(sources, attachment, conversion, strategy, context);
 
-    if (original.mime !== 'application/pdf' || !strategy.supportedInputs.includes('pdf')) continue;
-
-    const extracted = yield* sources.extraction({
-      sourceId: attachment.sourceId,
-      revision: attachment.revision,
-      snapshotId: attachment.snapshotId
-    });
-    // Reuse the exact durable extraction instead of transcribing the same PDF twice.
-    const document =
-      extracted.document.meta.provider === conversion.strategyId
-        ? extracted.document
-        : yield* sources.convertDocument(
-            conversion.strategyId,
-            { kind: 'pdf', bytes: original.bytes },
-            context
-          );
-
-    parts.push(document.blocks.map((block) => block.text).join('\n\n'));
+    if (part !== undefined) parts.push(part);
   }
 
-  const text = parts.filter((part) => part.trim()).join('\n\n');
-
-  if (!text.trim() || [...text].length > 100_000)
-    return yield* Effect.fail(
-      new StudyError('invalid_input', 'Conversion returned empty or oversized text')
-    );
-
-  return { requestId: snapshot.requestId, text, citations: [] };
-});
+  return { requestId: snapshot.requestId, text: joinParts(parts), citations: [] };
+}

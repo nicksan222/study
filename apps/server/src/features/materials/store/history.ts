@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists bounded history intents, version barriers and exact publication           │
- * │ ownership.                                                                               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Selects retained candidates and protects current, source and proposal roots.           │
- * │ - Removes accepted bodies while retaining immutable version identities.                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Materials owns its proof tables and content; feature participants own their private      │
- * │ rows.                                                                                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists bounded history intents, version barriers and exact publication ownership. */
 
 import { StudyError, errorKindSchema } from '@study/contracts';
 import * as h from '@study/contracts';

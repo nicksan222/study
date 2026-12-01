@@ -1,19 +1,6 @@
+/** @file Exercises the ChatGPT Responses model adapter against a local HTTP peer. It checks OAuth token rotation after authorization failure and consumption of the streamed response. */
+
 import { pageTransformOutputSchema } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises the ChatGPT Responses model adapter against a local HTTP peer. It checks │
- * │ OAuth token rotation after authorization failure and consumption of the streamed         │
- * │ response.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: Responses adapter retries 401 with rotated OAuth token and consumes SSE.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Starts #server/features/notes/agents/title, #server/platform/ai/agents,                  │
- * │ #server/platform/ai/providers/chatgpt/model against a local HTTP peer; the test owns and │
- * │ closes that peer.                                                                        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Effect, Schema, Stream } from 'effect';
 import { LanguageModel } from 'effect/ai';

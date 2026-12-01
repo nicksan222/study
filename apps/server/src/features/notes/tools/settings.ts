@@ -1,27 +1,16 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes schema-checked settings capabilities and their agent-facing usage          │
- * │ guides.                                                                                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses Settings service reads and writes with validated partial updates.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature services retain persistence policy; the agent runner provides dependencies and   │
- * │ tool execution.                                                                          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exposes schema-checked settings capabilities and their agent-facing usage guides. */
 
 import { StudyError } from '@study/contracts';
 import * as schemas from '@study/contracts';
-import { AiAdmission, defineTool } from '@study/server';
-import type { Database, ToolWiki } from '@study/server';
-import { Effect, Option, Schema, Struct } from 'effect';
-import type { Context } from 'effect';
+import { AiAdmission, defineTool, optional } from '@study/server';
+import type { AsyncContext, ToolWiki } from '@study/server';
+import { Schema, Struct } from 'effect';
 
 import { Settings } from '#server/features/settings/index';
 
-type Service = Context.Service.Shape<typeof Settings>;
+const uses = { settings: Settings, admission: optional(AiAdmission) };
+
+type Context = AsyncContext<typeof uses>;
 
 /** Patch schemas preserve each canonical field's exact type and validation constraints. */
 function updateTool<
@@ -30,11 +19,8 @@ function updateTool<
   schema: Schema.Struct<Fields>,
   description: string,
   wiki: ToolWiki,
-  read: (settings: Service) => Effect.Effect<Schema.Struct<Fields>['Type'], StudyError, Database>,
-  save: (
-    settings: Service,
-    input: Schema.Struct<Fields>['Type']
-  ) => Effect.Effect<unknown, StudyError, Database>
+  read: (context: Context) => Promise<Schema.Struct<Fields>['Type']>,
+  save: (context: Context, input: Schema.Struct<Fields>['Type']) => Promise<unknown>
 ) {
   const input = schema.mapFields(Struct.map(Schema.optionalKey));
 
@@ -44,21 +30,25 @@ function updateTool<
     input,
     output: schema,
     mutates: true,
-    execute: (patch: typeof input.Type) =>
-      Effect.gen(function* () {
-        const settings = yield* Settings;
-        const current = yield* read(settings);
-        const next = yield* Schema.decodeUnknownEffect(schema)({ ...current, ...patch }).pipe(
-          Effect.mapError(
-            (cause) => new StudyError('invalid_input', 'Invalid settings patch', { cause })
-          )
-        );
+    uses,
+    provide: [Settings.layer],
+    execute: async (context, patch) => {
+      const current = await read(context);
+      const next = decodePatch(schema, { ...current, ...patch });
 
-        yield* save(settings, next);
+      await save(context, next);
 
-        return next;
-      }).pipe(Effect.provide(Settings.layer))
+      return next;
+    }
   });
+}
+
+function decodePatch<S extends Schema.ConstraintDecoder<unknown>>(schema: S, value: unknown) {
+  try {
+    return Schema.decodeUnknownSync(schema)(value);
+  } catch (cause) {
+    throw new StudyError('invalid_input', 'Invalid settings patch', { cause });
+  }
 }
 
 const snapshotSchema = Schema.Struct({
@@ -86,22 +76,19 @@ export const settingsTools = {
     input: Schema.Record(Schema.String, Schema.Never),
     output: snapshotSchema,
     mutates: false,
-    execute: () =>
-      Effect.gen(function* () {
-        const settings = yield* Settings;
-
-        return yield* Effect.all({
-          general: settings.appSettings(),
-          appearance: settings.appearancePreferences(),
-          models: settings.llmSettings(),
-          workspace: settings.workspacePreferences(),
-          quiz: settings.quizSettings(),
-          review: settings.reviewSettings(),
-          materials: settings.materialSettings(),
-          concurrency: settings.concurrencySettings(),
-          instructions: settings.agentRules()
-        });
-      }).pipe(Effect.provide(Settings.layer))
+    uses,
+    provide: [Settings.layer],
+    execute: async ({ settings }) => ({
+      general: await settings.appSettings(),
+      appearance: await settings.appearancePreferences(),
+      models: await settings.llmSettings(),
+      workspace: await settings.workspacePreferences(),
+      quiz: await settings.quizSettings(),
+      review: await settings.reviewSettings(),
+      materials: await settings.materialSettings(),
+      concurrency: await settings.concurrencySettings(),
+      instructions: await settings.agentRules()
+    })
   }),
   update_general_settings: updateTool(
     schemas.appSettingsSchema,
@@ -112,8 +99,8 @@ export const settingsTools = {
       limits:
         'Language 1=English, 2=Italian. Appearance 1=light, 2=dark, 3=system. Preserve onboarded unless explicitly requested.'
     },
-    (settings) => settings.appSettings(),
-    (settings, input) => settings.saveAppSettings(input)
+    ({ settings }) => settings.appSettings(),
+    ({ settings }, input) => settings.saveAppSettings(input)
   ),
   update_appearance_settings: updateTool(
     schemas.appearancePreferencesSchema,
@@ -123,8 +110,8 @@ export const settingsTools = {
       examples: ['Increase contrast and reduce animations.'],
       limits: 'Percentages and milliseconds must stay within the schema bounds.'
     },
-    (settings) => settings.appearancePreferences(),
-    (settings, input) => settings.saveAppearancePreferences(input)
+    ({ settings }) => settings.appearancePreferences(),
+    ({ settings }, input) => settings.saveAppearancePreferences(input)
   ),
   update_model_settings: updateTool(
     schemas.llmSettingsSchema,
@@ -135,8 +122,8 @@ export const settingsTools = {
       limits:
         'ChatGPT uses provider 1 and models 1=Luna, 2=Sol, 3=Astra. API providers use their registered provider ID and one of their registered model IDs. Each supplied tier is a complete replacement; omit model inside that tier to restore automatic selection. Never changes sign-in credentials.'
     },
-    (settings) => settings.llmSettings(),
-    (settings, input) => settings.saveLlmSettings(input)
+    ({ settings }) => settings.llmSettings(),
+    ({ settings }, input) => settings.saveLlmSettings(input)
   ),
   update_workspace_settings: updateTool(
     schemas.workspacePreferencesSchema,
@@ -147,8 +134,8 @@ export const settingsTools = {
       limits:
         'Changes affect future actions; they do not rewrite existing content. Export formats are markdown, html, aid_json and csv.'
     },
-    (settings) => settings.workspacePreferences(),
-    (settings, input) => settings.saveWorkspacePreferences(input)
+    ({ settings }) => settings.workspacePreferences(),
+    ({ settings }, input) => settings.saveWorkspacePreferences(input)
   ),
   update_quiz_settings: updateTool(
     schemas.quizSettingsSchema,
@@ -159,8 +146,8 @@ export const settingsTools = {
       limits:
         'Existing questions retain their content. Difficulty is easy, balanced or challenging; questionKind is all, choice or open.'
     },
-    (settings) => settings.quizSettings(),
-    (settings, input) => settings.saveQuizSettings(input)
+    ({ settings }) => settings.quizSettings(),
+    ({ settings }, input) => settings.saveQuizSettings(input)
   ),
   update_review_settings: updateTool(
     schemas.reviewSettingsSchema,
@@ -170,8 +157,8 @@ export const settingsTools = {
       examples: ['Show ten new cards per day.'],
       limits: 'Does not reset existing review history or due dates.'
     },
-    (settings) => settings.reviewSettings(),
-    (settings, input) => settings.saveReviewSettings(input)
+    ({ settings }) => settings.reviewSettings(),
+    ({ settings }, input) => settings.saveReviewSettings(input)
   ),
   update_material_settings: updateTool(
     schemas.materialSettingsSchema,
@@ -181,8 +168,8 @@ export const settingsTools = {
       examples: ['Disable material sifting.'],
       limits: 'No model downloads, deletion or regeneration are triggered.'
     },
-    (settings) => settings.materialSettings(),
-    (settings, input) => settings.saveMaterialSettings(input)
+    ({ settings }) => settings.materialSettings(),
+    ({ settings }, input) => settings.saveMaterialSettings(input)
   ),
   update_concurrency_settings: updateTool(
     schemas.concurrencySettingsSchema,
@@ -193,14 +180,13 @@ export const settingsTools = {
       limits:
         'Active work is preserved; limits apply to admission. Do not bypass provider usage limits.'
     },
-    (settings) => settings.concurrencySettings(),
-    (settings, input) =>
-      Effect.gen(function* () {
-        yield* settings.saveConcurrencySettings(input);
-        const admission = yield* Effect.serviceOption(AiAdmission);
+    ({ settings }) => settings.concurrencySettings(),
+    (context, input) =>
+      context.protect(async ({ settings, admission }) => {
+        await settings.saveConcurrencySettings(input);
 
-        if (Option.isSome(admission)) yield* admission.value.configure(input);
-      }).pipe(Effect.uninterruptible)
+        if (admission !== undefined) await admission.configure(input);
+      })
   ),
   update_custom_instructions: updateTool(
     schemas.agentRulesSchema,
@@ -211,7 +197,7 @@ export const settingsTools = {
       limits:
         'Each field allows at most 8000 characters. Empty restores built-in behavior. New instructions apply to future runs and cannot grant unavailable tools.'
     },
-    (settings) => settings.agentRules(),
-    (settings, input) => settings.saveAgentRules(input)
+    ({ settings }) => settings.agentRules(),
+    ({ settings }, input) => settings.saveAgentRules(input)
   )
 } as const;

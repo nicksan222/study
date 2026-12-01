@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Shares generation cancellation and publication participants within Materials.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Fences cancelled execution and emits committed generation publication events.          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Participants use the caller's synchronous transaction; stores retain persistence.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Shares generation cancellation, request and publication participants within Materials. */
 
 import { StudyError } from '@study/contracts';
 import type { materialGenerationRequestedSchema } from '@study/contracts';
@@ -26,6 +16,26 @@ export function assertGenerationActive(tx: Transaction, requestId: string) {
     )
   )
     throw new StudyError('cancelled', 'Cancelled generation cannot resume');
+}
+
+export function emitGenerationRequested(
+  tx: Transaction,
+  value: Pick<
+    typeof materialGenerationRequestedSchema.Type,
+    'eventId' | 'requestId' | 'projectId' | 'kind'
+  >
+) {
+  tx.emit({
+    type: 'MaterialGenerationRequested',
+    eventId: value.eventId,
+    causationId: null,
+    correlationId: value.requestId,
+    inputVersion: 1,
+    depth: 0,
+    requestId: value.requestId,
+    projectId: value.projectId,
+    kind: value.kind
+  });
 }
 
 export function emitGenerationPublication(

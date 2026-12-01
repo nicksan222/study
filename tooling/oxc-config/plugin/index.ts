@@ -14,13 +14,11 @@ import cleanupHarness from './rules/cleanup-harness.ts';
 import contextIdentity from './rules/context-identity.ts';
 import databaseOwnership from './rules/database-ownership.ts';
 import decodePersistedJson from './rules/decode-persisted-json.ts';
-import definitionGenerators from './rules/definition-generators.ts';
 import dictationBoundary from './rules/dictation-boundary.ts';
 import drizzleBoundary from './rules/drizzle-boundary.ts';
 import effectAbortSignal from './rules/effect-abort-signal.ts';
 import effectBoundedConcurrency from './rules/effect-bounded-concurrency.ts';
 import effectBoundedRetries from './rules/effect-bounded-retries.ts';
-import effectFunctionHarness from './rules/effect-function-harness.ts';
 import effectNoDiscarded from './rules/effect-no-discarded.ts';
 import effectNoNativeTimers from './rules/effect-no-native-timers.ts';
 import effectNoOrDie from './rules/effect-no-or-die.ts';
@@ -73,13 +71,11 @@ export default definePlugin({
   meta: { name: 'study' },
   rules: {
     'test-infrastructure': testInfrastructure,
-    'effect-function-harness': effectFunctionHarness,
     'service-access': serviceAccess,
     'validated-mutation': validatedMutation,
     'cleanup-harness': cleanupHarness,
     'build-artifact-ownership': buildArtifactOwnership,
     'activity-harness': activityHarness,
-    'definition-generators': definitionGenerators,
     'assertion-boundary': assertionBoundary,
     'test-guard-assertions': testGuardAssertions,
     'test-classification': testClassification,

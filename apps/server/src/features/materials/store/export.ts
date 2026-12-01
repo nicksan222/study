@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads bounded retained dependency links and citation evidence for version exports. │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Guards exact version availability before returning export aggregates.                  │
- * │ - Applies cumulative citation budgets with one cached canonical Document.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous stores perform database reads within the owning service transaction. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads bounded retained dependency links and citation evidence for version exports. */
 
 import {
   MAX_EXPORT_BYTES,

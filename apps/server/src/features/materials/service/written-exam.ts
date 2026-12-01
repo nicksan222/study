@@ -2,6 +2,7 @@
 import { StudyError, failureSchema } from '@study/contracts';
 import type { WrittenExamInput, WrittenExamResult } from '@study/contracts';
 import { WorkflowControl, defineWorkflow } from '@study/server';
+import type { Waiting } from '@study/server';
 import { Deferred, Effect, Option, Schema } from 'effect';
 
 export const writtenExamWorkflow = defineWorkflow({
@@ -13,7 +14,7 @@ export const writtenExamWorkflow = defineWorkflow({
   idempotencyKey: ({ requestId }) => requestId
 });
 
-export function writtenExamOperations() {
+export function writtenExamOperations(waiting: Waiting<Record<never, never>>) {
   // Preserve workflow scheduling and checkpoints without storing the learner's transcript.
   const pending = new Map<
     string,
@@ -25,14 +26,13 @@ export function writtenExamOperations() {
   >();
 
   return {
-    pendingExamTurn: (requestId: string) =>
-      Effect.suspend(() => {
-        const turn = pending.get(requestId);
+    pendingExamTurn: waiting(async (_, requestId: string) => {
+      const turn = pending.get(requestId);
 
-        return turn
-          ? Effect.succeed(turn)
-          : Effect.fail(new StudyError('cancelled', 'Written exam request ended'));
-      }),
+      if (!turn) throw new StudyError('cancelled', 'Written exam request ended');
+
+      return turn;
+    }),
     writtenExam: Effect.fnUntraced(function* (input: WrittenExamInput) {
       if (input.step.kind === 'hint' && input.step.current.hint !== undefined)
         return yield* Effect.fail(

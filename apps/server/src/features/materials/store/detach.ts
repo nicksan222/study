@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Detaches a material from a project through the store transaction boundary.         │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Removes project attachment state through the owning transaction helper.                │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Detaches a material from a project through the store transaction boundary. */
 
 import type { detachInputSchema } from '@study/contracts';
 import type { StoreResources } from '@study/server';

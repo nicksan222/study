@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines Mistral AI identity and API key model construction for the shared provider │
- * │ registry.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Owns Mistral AI identity and provider configuration.                      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Provider credentials are supplied by Auth; feature agents consume the shared model       │
- * │ interface.                                                                               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines Mistral AI identity and API key model construction for the shared provider registry. */
 
 import { compatibleProvider } from './compatible.ts';
 

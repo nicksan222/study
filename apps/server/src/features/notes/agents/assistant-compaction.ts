@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Coordinates Assistant chats, idempotent creation and context usage.                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps Assistant note state typed and durably persisted.                                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private stores own SQLite; public feature services coordinate behavior.                  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Coordinates Assistant chats, idempotent creation and context usage. */
 
 import { compactionInputSchema, compactionOutputSchema } from '@study/contracts';
 import { AgentRule } from '@study/contracts';

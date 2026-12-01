@@ -2,8 +2,8 @@
 
 import { failureSchema, practiceSlotRequestedSchema } from '@study/contracts';
 import { text } from '@study/localization';
-import { defineActivity, defineWorkflow, defineWorkflowHandler } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { defineWorkflow, defineWorkflowHandler, isFailure } from '@study/server';
+import { Schema } from 'effect';
 
 import { Learning } from '#server/features/learning/service/index';
 import { Materials } from '#server/features/materials/index';
@@ -18,64 +18,54 @@ export const practiceSlotWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
-export const practiceSlotHandler = Effect.fnUntraced(function* ({
-  event
-}: typeof practiceSlotWorkflow.payloadSchema.Type) {
-  const learning = yield* Learning;
-  const materials = yield* Materials;
-  const settings = yield* Settings;
-
-  return yield* defineActivity({
-    name: 'request-practice-material',
-    success: Schema.Boolean,
-
-    execute: function* () {
-      const slot = yield* learning.practiceSlot(event.slotId);
-
-      const attempt = event.generationAttempt ?? 0;
-
-      if (
-        !slot ||
-        slot.status !== 'pending' ||
-        slot.generationAttempt !== BigInt(attempt) ||
-        slot.epoch !== event.epoch ||
-        slot.projectId !== event.projectId
-      )
-        return false;
-
-      yield* materials.openGenerationScope({ scopeId: slot.epoch, projectId: slot.projectId });
-
-      const generationEventId = attempt === 0 ? slot.slotId : `${slot.slotId}/retry/${attempt}`;
-      const captured = yield* materials
-        .materialGeneration({ requestId: slot.slotId, verifyOnly: true })
-        .pipe(
-          Effect.catch((error) =>
-            error.kind === 'not_found' ? Effect.succeed(undefined) : Effect.fail(error)
-          )
-        );
-      const request = captured ?? {
-        projectId: slot.projectId,
-        title: text(yield* settings.language(), 'PracticeQuestionTitle'),
-        kind: 'quiz' as const,
-        inputs: slot.inputs,
-        scopeId: slot.epoch,
-        questionSpec: { count: 1 as const, kind: slot.kind }
-      };
-
-      yield* materials.requestMaterialGenerationAttemptOnce({
-        requestId: slot.slotId,
-        generationEventId,
-        request
-      });
-
-      return true;
-    }
-  });
-});
-
 export const practiceSlotRegistration = defineWorkflowHandler(practiceSlotWorkflow, {
   workload: 'bulk',
-  execute: practiceSlotHandler,
+  uses: { learning: Learning, materials: Materials, settings: Settings },
+  execute: ({ step }, { event }) =>
+    step(
+      { name: 'request-practice-material', success: Schema.Boolean },
+      async ({ learning, materials, settings }) => {
+        const slot = await learning.practiceSlot(event.slotId);
+
+        const attempt = event.generationAttempt ?? 0;
+
+        if (
+          !slot ||
+          slot.status !== 'pending' ||
+          slot.generationAttempt !== BigInt(attempt) ||
+          slot.epoch !== event.epoch ||
+          slot.projectId !== event.projectId
+        )
+          return false;
+
+        await materials.openGenerationScope({ scopeId: slot.epoch, projectId: slot.projectId });
+
+        const generationEventId = attempt === 0 ? slot.slotId : `${slot.slotId}/retry/${attempt}`;
+        const captured = await materials
+          .materialGeneration({ requestId: slot.slotId, verifyOnly: true })
+          .catch((error: unknown) => {
+            if (isFailure(error) && error.kind === 'not_found') return undefined;
+
+            throw error;
+          });
+        const request = captured ?? {
+          projectId: slot.projectId,
+          title: text(await settings.language(), 'PracticeQuestionTitle'),
+          kind: 'quiz' as const,
+          inputs: slot.inputs,
+          scopeId: slot.epoch,
+          questionSpec: { count: 1 as const, kind: slot.kind }
+        };
+
+        await materials.requestMaterialGenerationAttemptOnce({
+          requestId: slot.slotId,
+          generationEventId,
+          request
+        });
+
+        return true;
+      }
+    ),
   triggers: [
     {
       subscription: 'practice-slot',
@@ -84,3 +74,5 @@ export const practiceSlotRegistration = defineWorkflowHandler(practiceSlotWorkfl
     }
   ]
 });
+
+export const { handler: practiceSlotHandler } = practiceSlotRegistration;

@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates authored payloads without altering durable work.                         │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates authored payloads without altering durable work.                             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates authored payloads without altering durable work. */
 
 import { StudyError } from '@study/contracts';
 import * as evidence from '@study/contracts';

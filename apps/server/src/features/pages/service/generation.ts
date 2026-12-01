@@ -1,13 +1,14 @@
 /** @file Owns generation within this feature. */
 
 import type * as e from '@study/contracts';
-import { publicationTransaction } from '@study/server';
+import { publicationAtomic } from '@study/server';
 
 import { PagesStore } from '#server/features/pages/store/index';
 
 export function pageGenerationOperations() {
   return {
-    createGenerated: (v: typeof e.createGeneratedSchema.Type) =>
-      publicationTransaction((tx) => tx.store(PagesStore).createGenerated(v))
+    createGenerated: publicationAtomic((tx, v: typeof e.createGeneratedSchema.Type) =>
+      tx.store(PagesStore).createGenerated(v)
+    )
   };
 }

@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Counts canonical JSON bytes incrementally before export retains expanded evidence. │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Accounts for UTF-8 strings, JSON escaping and bigint identities.                       │
- * │ - Rejects excessive nesting or cumulative bytes before visiting later values.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This pure counter accepts canonical data and performs no database or provider work.      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Counts canonical JSON bytes incrementally before export retains expanded evidence. */
 
 import { StudyError } from '@study/contracts';
 import { MAX_EXPORT_BYTES } from '@study/contracts';

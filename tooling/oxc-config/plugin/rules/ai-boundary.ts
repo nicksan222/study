@@ -6,16 +6,25 @@
  * │ Retired ai and @ai-sdk imports, provider packages outside the server, native model       │
  * │ generation outside shared runtime/providers, and feature model work without Activity     │
  * │ ownership, preflight checks and activity-owned retries. Agents cannot import stores.     │
+ * │ Awaited generation uses `agentRunner` or `agentGeneration` dependencies, built only in   │
+ * │ workflow and procedure modules; there every `.generate(...)` call sits in a `step` or    │
+ * │ `publish` callback or procedure `execute` (directly or through a helper only called      │
+ * │ there), so replay never repeats it, and ends with a preflight and `maxRetries: 0`.       │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/platform/ai/agents.ts                                               │
  * │   import { LanguageModel } from 'effect/ai';                                             │
  * │   LanguageModel.streamText(options);                                                     │
+ * │   // apps/server/src/features/notes/workflows/title.ts                                   │
+ * │   await step(o, ({ titles }) => titles.generate(input, { maxRetries: 0, preflight }));   │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   // apps/server/src/features/sources/service.ts                                         │
  * │   import { LanguageModel } from 'effect/ai';                                             │
  * │   LanguageModel.generateText(options);                                                   │
+ * │   // apps/server/src/features/notes/workflows/title.ts                                   │
+ * │   await step(o, ({ titles }) => titles.generate(input, { preflight }));                  │
+ * │   execute: async ({ titles }) => titles.generate(input, options), // replayed body       │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
@@ -108,6 +117,9 @@ export default defineRule({
     function agentBinding(node: any, seen = new Set<any>()): boolean {
       if (!enterNode(node, seen)) return false;
 
+      if (['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression'].includes(node.type))
+        return agentBinding(node.expression, seen);
+
       if (agentMember(node)) return agentNamespace(node.object);
 
       const def = binding(context, node)?.defs[0]?.node;
@@ -154,9 +166,7 @@ export default defineRule({
       return node;
     }
 
-    function requestOptions(node: any): boolean {
-      const options = constant(node.arguments[2]);
-
+    function requestOptions(options: any): boolean {
       if (options?.type !== 'ObjectExpression') return false;
 
       const field = (key: string) =>
@@ -180,14 +190,17 @@ export default defineRule({
       );
     }
 
+    /** Workflow and procedure modules own awaited generation and its dependencies. */
+    const generationModule =
+      !!current &&
+      (/^features\/[^/]+\/procedures\//.test(current) || featureRole(current) === 'workflow');
+
     const checkpointed = (node: any): boolean => {
       if (contextOwner) return true;
 
       if (!current?.startsWith('features/')) return false;
 
-      const procedure = /^features\/[^/]+\/procedures\//.test(current);
-
-      if (!procedure && featureRole(current) !== 'workflow') return false;
+      if (!generationModule) return false;
 
       for (let parent = node.parent; parent; parent = parent.parent) {
         if (activityExecute(parent)) return true;
@@ -225,12 +238,91 @@ export default defineRule({
           node,
           message: 'Agent generation belongs in a native workflow activity execute effect.'
         });
-      else if (!requestOptions(node))
+      else if (!requestOptions(constant(node.arguments[2]))) reportOptions(node);
+    }
+
+    function reportOptions(node: any) {
+      context.report({
+        node,
+        message:
+          'Workflow generation requires a request preflight and maxRetries: 0; activities own retries.'
+      });
+    }
+
+    function agentDependency(callee: any): boolean {
+      return (
+        canonicalImport(context, callee, 'agent-generation', 'agentRunner') ||
+        canonicalImport(context, callee, 'agent-generation', 'agentGeneration')
+      );
+    }
+
+    /** A callback passed to a workflow `step(...)` or `publish(...)` checkpoint. */
+    function checkpointCallback(fn: any): boolean {
+      const call = fn.parent;
+      const name = call?.callee?.type === 'Identifier' ? call.callee.name : property(call?.callee);
+
+      return (
+        call?.type === 'CallExpression' &&
+        call.arguments.includes(fn) &&
+        (name === 'step' || name === 'publish')
+      );
+    }
+
+    /** A module function whose every reference is itself inside a checkpoint. */
+    function checkpointedHelper(fn: any, seen: Set<any>): boolean {
+      const name =
+        fn.type === 'FunctionDeclaration'
+          ? fn.id
+          : constantDeclarator(fn.parent) && fn.parent.id.type === 'Identifier'
+            ? fn.parent.id
+            : null;
+      const references = (binding(context, name)?.references ?? []).filter(
+        (reference: any) => !reference.init
+      );
+
+      return (
+        references.length > 0 &&
+        references.every((reference: any) => checkpointPlaced(reference.identifier, seen))
+      );
+    }
+
+    /** Lexically inside a step or publish callback or a procedure `execute`, so replay skips it. */
+    function checkpointPlaced(node: any, seen = new Set<any>()): boolean {
+      if (!enterNode(node, seen)) return false;
+
+      for (let parent = node.parent; parent; parent = parent.parent) {
+        if (activityExecute(parent)) return true;
+
+        if (!/Function/.test(parent.type)) continue;
+
+        if (checkpointCallback(parent) || checkpointedHelper(parent, seen)) return true;
+      }
+
+      return false;
+    }
+
+    function checkAwaitedGeneration(node: any) {
+      if (agentDependency(node.callee) && !generationModule)
+        context.report({
+          node,
+          message: 'Agent generation dependencies belong in workflow and procedure modules.'
+        });
+
+      if (
+        !generationModule ||
+        node.callee.type !== 'MemberExpression' ||
+        property(node.callee) !== 'generate'
+      )
+        return;
+
+      if (!checkpointPlaced(node))
         context.report({
           node,
           message:
-            'Workflow generation requires a request preflight and maxRetries: 0; activities own retries.'
+            'Awaited generation belongs in a workflow step or publish callback or a procedure execute body.'
         });
+      else if (node.arguments.length < 2 || !requestOptions(constant(node.arguments.at(-1))))
+        reportOptions(node);
     }
 
     return {
@@ -243,6 +335,8 @@ export default defineRule({
         edges.CallExpression(node);
 
         if (production && !generationOwner && agentBinding(node.callee)) checkGeneration(node);
+
+        if (production) checkAwaitedGeneration(node);
 
         if (production && !nativeOwner && nativeGeneration(node.callee))
           context.report({

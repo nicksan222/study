@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Stores and retrieves note recording state and captured content.                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Owns persisted recording state used by capture and publication operations.             │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the notes service applies policy and            │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Stores and retrieves note recording state and captured content. */
 
 import { StudyError } from '@study/contracts';
 import { messageIdSchema, projectIdSchema, noteIdSchema, sourceIdSchema } from '@study/contracts';

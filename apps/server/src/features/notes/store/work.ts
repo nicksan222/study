@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads active workflow identities associated with note-owned requests.              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Discover note transforms, replies, attachment processing and title work.               │
- * │ - Apply stable pagination before canonical execution decoding.                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Note ownership stays here; workflow services own execution state and controls.           │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads active workflow identities associated with note-owned requests. */
 
 import { noteWorkInputSchema, noteWorkKindSchema } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';

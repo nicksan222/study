@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Applies the persistent state change that archives a material.                      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Changes material archival state while preserving its version history.                  │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Applies the persistent state change that archives a material. */
 
 import type { MaterialId } from '@study/contracts';
 import { eq } from '@study/db';

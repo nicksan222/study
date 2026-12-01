@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads and checks membership links between study notes and materials.               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Maintains links between notes and materials within project ownership.                  │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads and checks membership links between study notes and materials. */
 
 import type { MaterialId, NoteId } from '@study/contracts';
 import { and, desc, eq } from '@study/db';

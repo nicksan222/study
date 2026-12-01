@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads exact retained source extractions without following mutable processing       │
- * │ heads.                                                                                   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reads exact retained source extractions without following mutable processing heads.    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside its feature; callers own transaction scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads exact retained source extractions without following mutable processing heads. */
 
 import { StudyError } from '@study/contracts';
 /** Sources resolves exact retained revisions without following a mutable extraction head. */

@@ -73,13 +73,11 @@ export const lint = {
     'unicorn/no-useless-spread': 'error',
 
     // Server construction, feature architecture and test harnesses.
-    'study/effect-function-harness': 'error',
     'study/service-access': 'error',
     'study/validated-mutation': 'error',
     'study/cleanup-harness': 'error',
     'study/build-artifact-ownership': 'error',
     'study/activity-harness': 'error',
-    'study/definition-generators': 'error',
     'study/feature-orchestration': 'error',
     'study/native-clock': 'error',
     'study/metric-cardinality': 'error',

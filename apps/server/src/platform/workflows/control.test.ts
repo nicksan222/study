@@ -1,16 +1,6 @@
+/** @file Exercises native runtime control behavior through real persistence boundaries. */
+
 import { executionIdSchema } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises native runtime control behavior through real persistence boundaries.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies unsafe control interrupts a provider fiber after its durable source capture   │
- * │   was retired and scrubbed.                                                              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses isolated SQLite fixtures and real service dependencies; never opens live user data. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { workflow_executions } from '@study/db';
 import { test } from '@study/testing';
 import { Deferred, Effect, Schema } from 'effect';

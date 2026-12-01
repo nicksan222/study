@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates exact authored inputs and captures durable page merge requests.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validate immutable versions and publish durable generation requests.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Merge policy stays within Pages services and caller owned transactions.                  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates exact authored inputs and captures durable page merge requests. */
 
 import { StudyError } from '@study/contracts';
 import * as t from '@study/contracts';

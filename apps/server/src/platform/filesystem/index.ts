@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Bridges Effect filesystem services to asynchronous Bun resource adapters.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Executes scoped filesystem operations at the Bun platform boundary.                    │
- * │ - Acquires native and POSIX path services for filesystem consumers.                      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Only filesystem resource adapters should execute Effects through this bridge.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Bridges Effect filesystem services to asynchronous Bun resource adapters. */
 
 import { BunFileSystem, BunPath } from '@effect/platform-bun';
 import { Effect, FileSystem, Path } from 'effect';

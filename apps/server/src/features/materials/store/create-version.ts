@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Creates a new material version with its validated input and parent links.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks version kind and links before inserting the draft version.                      │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Creates a new material version with its validated input and parent links. */
 
 import type { createVersionInputSchema } from '@study/contracts';
 import type { StoreResources } from '@study/server';

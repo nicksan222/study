@@ -3,13 +3,15 @@
 import type { WorkflowEvent } from '@study/contracts';
 import { StudyError, executionIdSchema } from '@study/contracts';
 import {
+  asyncOperation,
   defineService,
-  transaction,
+  isFailure,
+  optional,
   WorkflowControl,
   WorkflowRetirementStore
 } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Effect, Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { ExecutionStore } from '#server/features/workflows/store/index';
 
@@ -29,32 +31,37 @@ export const Workflows = defineService('study/Workflows', makeWorkflows, {
     tx.store(WorkflowRetirementStore).scrub(ids),
   scrubRetiredCorrectionInputs: (tx: Transaction, ids: readonly string[]) =>
     tx.store(WorkflowRetirementStore).scrubCorrectionInputs(ids),
-  cancelCorrelatedExecutions: Effect.fnUntraced(function* (requestId: string, workflow: string) {
-    const runs = yield* transaction((tx) =>
-      correlatedExecutions(tx, requestId).filter(
-        (run) => run.workflow === workflow && run.canCancel
-      )
-    );
-
-    if (!runs.length) return;
-
-    const control = yield* Effect.serviceOption(WorkflowControl);
-
-    if (Option.isNone(control))
-      return yield* Effect.fail(
-        new StudyError('unsupported', 'Native cancellation control is unavailable')
+  cancelCorrelatedExecutions: asyncOperation(
+    { control: optional(WorkflowControl) },
+    async ({ atomic, control }, requestId: string, workflow: string) => {
+      const runs = atomic((tx) =>
+        correlatedExecutions(tx, requestId).filter(
+          (run) => run.workflow === workflow && run.canCancel
+        )
       );
 
-    for (const run of runs) yield* control.value.cancel({ id: run.id, mode: 'safe' });
-  }),
-  interruptRetiredExecutions: Effect.fnUntraced(function* (ids: readonly string[]) {
-    const control = yield* Effect.serviceOption(WorkflowControl);
+      if (!runs.length) return;
 
-    if (Option.isNone(control)) return;
+      if (!control)
+        throw new StudyError('unsupported', 'Native cancellation control is unavailable');
 
-    for (const id of ids)
-      yield* control.value
-        .cancel({ id: Schema.decodeUnknownSync(executionIdSchema)(id), mode: 'unsafe' })
-        .pipe(Effect.ignore);
-  })
+      for (const run of runs) await control.cancel({ id: run.id, mode: 'safe' });
+    }
+  ),
+  interruptRetiredExecutions: asyncOperation(
+    { control: optional(WorkflowControl) },
+    async ({ control }, ids: readonly string[]) => {
+      if (!control) return;
+
+      for (const id of ids) {
+        const execution = Schema.decodeUnknownSync(executionIdSchema)(id);
+
+        try {
+          await control.cancel({ id: execution, mode: 'unsafe' });
+        } catch (error) {
+          if (!isFailure(error)) throw error;
+        }
+      }
+    }
+  )
 });

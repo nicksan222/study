@@ -1,19 +1,6 @@
+/** @file Verifies operation instrumentation filters log metadata and records completion, duration, and active-work metrics. Tests ensure private values and ambient identifiers do not leak into telemetry. */
+
 import { test } from '@study/testing';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies operation instrumentation filters log metadata and records completion,    │
- * │ duration, and active-work metrics. Tests ensure private values and ambient identifiers   │
- * │ do not leak into telemetry.                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: only approved scalar operation metadata reaches the log sink; operation logs  │
- * │   inherit only allowed annotations and carry a span.                                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Invokes #server/platform/observability/index directly with Vitest   ; no application or  │
- * │ database fixture is involved.                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import type { Tracer } from 'effect';
 
 import { safeMetadata } from '#server/platform/observability/index';

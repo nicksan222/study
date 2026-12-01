@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates canonical Unicode text ranges against exact Page block identities.       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates canonical Unicode text ranges against exact Page block identities.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Pure schema and content validation grants no persistence or publication authority.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates canonical Unicode text ranges against exact Page block identities. */
 
 import { validBlockTextRange } from '@study/contracts';
 import type { documentSchema, blockIdSchema } from '@study/contracts';

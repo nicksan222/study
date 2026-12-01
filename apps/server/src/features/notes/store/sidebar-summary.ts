@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines note persistence stores and their typed queries and mutations.             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports typed store definitions consumed by the note service.                          │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the notes service applies policy and            │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines note persistence stores and their typed queries and mutations. */
 
 import { notebookBodyCaptureKey, noteSummariesSchema } from '@study/contracts';
 import { message_versions, messages, notes, sql } from '@study/db';
@@ -22,6 +10,8 @@ import { noteExcerpt } from './excerpt.ts';
 
 const excerptSourceLength = 2000;
 
+export const noteSummaryInputSchema = Schema.Struct({});
+
 /** Aggregate the canonical memberships and workflow receipts in a single database read. */
 export const NoteSummaryStore = defineStore({
   name: 'study/NoteSummaryStore',
@@ -30,7 +20,7 @@ export const NoteSummaryStore = defineStore({
     queries: {
       noteSummary: storeQuery({
         role: 'required',
-        input: Schema.Struct({}),
+        input: noteSummaryInputSchema,
         output: noteSummariesSchema,
         run: () => ({
           items: db.orm

@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists note note archives and reads active material memberships.                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps notebook visibility and archive ordering consistent within transactions.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Page and source membership mutations remain inside their owning features.                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists note note archives and reads active material memberships. */
 
 import { StudyError } from '@study/contracts';
 import { sourceIdSchema, pageIdSchema, messageIdSchema, partIdSchema } from '@study/contracts';

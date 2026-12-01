@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Builds explicit collection membership predicates for learning queries.             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Rejects unavailable explicitly requested collection scopes.                            │
- * │ - Shares membership filtering within the learning feature stores.                        │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Queries the canonical SQLite membership tables without changing library ownership.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Builds explicit collection membership predicates for learning queries. */
 
 import { StudyError } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';

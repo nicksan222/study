@@ -8,19 +8,19 @@ import type {
   setMessageKindInputSchema
 } from '@study/contracts';
 import { NoteMode, StudyError } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
-import type { Transaction } from '@study/server';
-import { Effect, Option } from 'effect';
+import { atomic } from '@study/server';
+import type { Transaction, Waiting } from '@study/server';
+import { Option } from 'effect';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
 import { MessageStore } from '#server/features/notes/store/message';
 import { QuestionAnswerStore, QuestionStore } from '#server/features/notes/store/questions';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
+import { Settings } from '#server/features/settings/index';
 import { Workflows } from '#server/features/workflows/index';
 
 import { captureContext } from './context.ts';
 import { emitReplyRequest } from './generation-events.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 
 /** Schedules replay-safe detection only when the saved note is eligible. */
 export function scheduleQuestion(tx: Transaction, message: ChatMessage, reclassify = false) {
@@ -157,37 +157,41 @@ function questionEligible(message: ChatMessage) {
   );
 }
 
-export function noteQuestionOperations() {
+export function noteQuestionOperations(waiting: Waiting<Record<never, never>>) {
   return {
     /** A manual question mark commits its answer request with the classification. */
-    setMessageKind: (input: typeof setMessageKindInputSchema.Type) =>
-      transaction((tx) => {
-        tx.store(QuestionStore).setQuestionKind(input);
+    setMessageKind: atomic((tx, input: typeof setMessageKindInputSchema.Type) => {
+      tx.store(QuestionStore).setQuestionKind(input);
 
-        if (input.kind === 'question') answerQuestion(tx, input);
+      if (input.kind === 'question') answerQuestion(tx, input);
 
-        return tx.store(MessageStore).message(input.messageId);
-      }),
-    answerQuestion: (input: typeof questionVersionInputSchema.Type) =>
-      transaction((tx) => answerQuestion(tx, input)),
-    questionSnapshot: (input: typeof questionVersionInputSchema.Type) =>
-      transaction((tx) => tx.store(QuestionStore).questionSnapshot(input)),
+      return tx.store(MessageStore).message(input.messageId);
+    }),
+    answerQuestion: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
+      answerQuestion(tx, input)
+    ),
+    questionSnapshot: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
+      tx.store(QuestionStore).questionSnapshot(input)
+    ),
     /** Commits detection independently so rejected automatic answers cannot erase the saved kind. */
-    publishQuestion: Effect.fnUntraced(function* (
-      input: typeof questionVersionInputSchema.Type & typeof questionClassificationSchema.Type
-    ) {
-      yield* publicationTransaction((tx) => {
-        tx.store(QuestionStore).publishQuestion(input);
-      });
-
-      if (input.kind !== 'question') return;
-
-      const preferences = yield* readWorkspacePreferences();
-
-      if (preferences.autoAnswerQuestions)
-        yield* publicationTransaction((tx) => {
-          answerQuestion(tx, input);
+    publishQuestion: waiting(
+      async (
+        { atomic },
+        input: typeof questionVersionInputSchema.Type & typeof questionClassificationSchema.Type
+      ) => {
+        atomic((tx) => {
+          tx.store(QuestionStore).publishQuestion(input);
         });
-    })
+
+        if (input.kind !== 'question') return;
+
+        const preferences = atomic(Settings.workspacePreferencesInTransaction);
+
+        if (preferences.autoAnswerQuestions)
+          atomic((tx) => {
+            answerQuestion(tx, input);
+          });
+      }
+    )
   };
 }

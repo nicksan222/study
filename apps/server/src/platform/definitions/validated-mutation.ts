@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Builds schema-validated mutations with one typed transaction boundary.             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Rejects invalid input before invoking writes and keeps failures transactional.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Callers own domain writes; the store harness owns transaction execution and              │
- * │ normalization.                                                                           │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Builds schema-validated mutations with one typed transaction boundary. */
 
 import { StudyError } from '@study/contracts';
 import { Effect, Schema } from 'effect';

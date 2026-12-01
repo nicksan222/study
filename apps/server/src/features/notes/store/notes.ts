@@ -120,8 +120,9 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
         input: noteIdSchema,
         output: Schema.Option(noteSchema),
         run: (id) =>
-          Option.fromNullishOr(db.orm.select().from(notes).where(eq(notes.id, id)).get()).pipe(
-            Option.map(present)
+          Option.map(
+            Option.fromNullishOr(db.orm.select().from(notes).where(eq(notes.id, id)).get()),
+            present
           )
       }),
       findNotebookByTitle: storeQuery({
@@ -129,22 +130,25 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
         input: createNoteInputSchema,
         output: Schema.Option(noteSchema),
         run: (input) =>
-          Option.fromNullishOr(
-            db.orm
-              .select()
-              .from(notes)
-              .where(
-                and(
-                  eq(notes.title, input.title),
-                  eq(notes.mode, NoteMode.Notebook),
-                  sql`${notes.archived_at} IS NULL`,
-                  projectMembership(input.project ?? null)
+          Option.map(
+            Option.fromNullishOr(
+              db.orm
+                .select()
+                .from(notes)
+                .where(
+                  and(
+                    eq(notes.title, input.title),
+                    eq(notes.mode, NoteMode.Notebook),
+                    sql`${notes.archived_at} IS NULL`,
+                    projectMembership(input.project ?? null)
+                  )
                 )
-              )
-              .orderBy(asc(notes.id))
-              .limit(1)
-              .get()
-          ).pipe(Option.map(present))
+                .orderBy(asc(notes.id))
+                .limit(1)
+                .get()
+            ),
+            present
+          )
       }),
       notes: storeQuery({
         role: 'collection',

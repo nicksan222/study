@@ -12,7 +12,6 @@ import type {
 } from '@study/contracts';
 import { NoteMode, StudyError, selectionReferenceKey } from '@study/contracts';
 import { createEvidenceCatalog } from '@study/server';
-import { Effect } from 'effect';
 
 import { assistantAgent } from '#server/features/notes/agents/assistant';
 import { noteAssistantAgent } from '#server/features/notes/agents/note-assistant';
@@ -48,6 +47,7 @@ export function selectionCatalog(snapshot: typeof replySnapshotSchema.Type) {
   return catalog;
 }
 
+/** Throw unless `snapshot` is the captured request that `event` names. */
 export function validateReplyEvent(
   snapshot: typeof replySnapshotSchema.Type,
   event: typeof noteGenerationRequestedSchema.Type
@@ -60,9 +60,7 @@ export function validateReplyEvent(
     snapshot.versionId !== event.versionId ||
     replyOperation(snapshot) !== event.operation
   )
-    return Effect.fail(new StudyError('invalid_input', 'Reply event identity mismatch'));
-
-  return Effect.void;
+    throw new StudyError('invalid_input', 'Reply event identity mismatch');
 }
 
 /** Classifies conversions with rewrites so their workflow status follows the target note. */

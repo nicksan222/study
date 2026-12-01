@@ -1,15 +1,19 @@
+/** @file Tests typed procedures: nesting, result validation, receipts, retries, call keys and async bodies. */
+
 import { failureSchema, StudyError } from '@study/contracts';
 import { workflow_agent_progress } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Schema } from 'effect';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
+import type { Agents } from '#server/platform/ai/agents';
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
 import {
   defineProcedure,
   runProcedure,
-  procedureTool
+  procedureTool,
+  withProcedures
 } from '#server/platform/definitions/define-procedure';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
@@ -286,6 +290,94 @@ test.server.stable(
 
       expect(failure.kind).toBe('invalid_input');
       expect(calls).toBe(1);
+    } finally {
+      context.close();
+      await location.cleanup();
+    }
+  }
+);
+
+test.server.stable(
+  'async procedures await child checkpoints after their preflight and reserve the run name',
+  async ({ databases, expect }) => {
+    const location = await databases();
+    const context = new ServerContext(await location.open());
+    const steps: string[] = [];
+    const child = defineProcedure({
+      id: 'scale',
+      purpose: 'operation',
+      input: Schema.Number,
+      output: Schema.Int,
+      uses: { factor: Effect.succeed(3) },
+      execute: async ({ factor }, value) => {
+        steps.push(`child:${value}`);
+
+        return value * factor;
+      }
+    });
+    const parent = defineProcedure({
+      id: 'scale-twice',
+      purpose: 'procedure',
+      input: Schema.Number,
+      output: Schema.Int,
+      uses: {},
+      execute: async ({ run }, value) => {
+        const once = await run(child, value, {
+          key: 'once',
+          retry: false,
+          preflight: async () => steps.push('preflight')
+        });
+
+        return run(child, once, { key: 'twice', retry: false });
+      }
+    });
+    const workflow = Workflow.make('procedure-async-run', {
+      payload: {},
+      success: Schema.Number,
+      error: failureSchema,
+      idempotencyKey: () => 'one'
+    });
+    const body = withProcedures({}, async ({ run }, value: number) =>
+      run(parent, value, { key: 'root', retry: false })
+    );
+
+    expect(() => withProcedures({ run: Effect.void } as never, async () => 1)).toThrow(
+      new TypeError('Reserved dependency name run')
+    );
+
+    try {
+      const result = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const engine = yield* WorkflowEngine.WorkflowEngine;
+
+            // Async procedure bodies may await agents; this one generates nothing.
+            yield* engine.register(
+              workflow,
+              () =>
+                body(2) as Effect.Effect<
+                  number,
+                  StudyError,
+                  Exclude<Effect.Services<ReturnType<typeof body>>, Agents>
+                >
+            );
+            admitTestExecution(context, workflow, 'one', {});
+
+            return yield* engine.execute(workflow, { executionId: 'one', payload: {} });
+          }).pipe(
+            Effect.provideService(Database, { store: context }),
+            Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
+            Effect.provide(workflowEngineLayer(context))
+          )
+        )
+      );
+
+      expect(result).toBe(18);
+      expect(steps).toEqual(['preflight', 'child:2', 'child:6']);
+      const records = context.db.orm.select().from(workflow_agent_progress).all();
+
+      expect(records.map((row) => row.agent_id).sort()).toEqual(['scale', 'scale', 'scale-twice']);
+      expect(records.every((row) => row.status === 'completed')).toBe(true);
     } finally {
       context.close();
       await location.cleanup();

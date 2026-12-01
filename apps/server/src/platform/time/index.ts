@@ -1,18 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Provides server clock helpers for constructing the live Effect clock and           │
- * │ converting its readings. SQLite timestamps use Unix seconds while workflow timing uses   │
- * │ milliseconds and monotonic durations.                                                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports liveClock, unixSeconds, elapsedMillis. SQLite timestamps use Unix seconds      │
- * │   while workflow timing uses milliseconds and monotonic durations.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ ServerContext and workflow code use the supplied Effect Clock; each caller chooses Unix  │
- * │ seconds or monotonic duration.                                                           │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Provides server clock helpers for constructing the live Effect clock and converting its readings. SQLite timestamps use Unix seconds while workflow timing uses milliseconds and monotonic durations. */
 
 import { Clock, Context } from 'effect';
 

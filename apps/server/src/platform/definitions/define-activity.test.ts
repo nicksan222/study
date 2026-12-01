@@ -1,15 +1,6 @@
+/** @file Verifies native activity harness replay, lazy dependencies and typed failures. */
+
 import { failureSchema, StudyError } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies native activity harness replay, lazy dependencies and typed failures.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exercises checkpoint reuse and canonical failures against the native workflow engine.  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses the real in-memory Effect Workflow engine without application resources.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Context, Effect, Schema } from 'effect';
 import { Workflow, WorkflowEngine } from 'effect/workflow';

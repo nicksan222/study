@@ -1,19 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Wraps native activities with retry policy based on typed failure kinds. Transient  │
- * │ failures use durable delayed retries, while configuration failures register persisted    │
- * │ waits until settings change.                                                             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports retryDisposition, retryResumableActivity. Transient failures use durable       │
- * │   delayed retries, while configuration failures register persisted waits until settings  │
- * │   change.                                                                                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Wraps native Activity execution using StudyError kinds and durable clocks/deferreds;     │
- * │ workflow ownership protects wait registration.                                           │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Wraps native activities with retry policy based on typed failure kinds. Transient failures use durable delayed retries, while configuration failures register persisted waits until settings change. */
 
 import { failureSchema, isRetryable, needsSetup, StudyError } from '@study/contracts';
 import type { ErrorKind, Failure } from '@study/contracts';
@@ -36,7 +21,9 @@ export function settleWorkflowFailure<E, R>(
   if (Cause.hasInterrupts(cause)) return Effect.interrupt;
 
   const failure = Cause.squash(cause);
-  const kind = failure instanceof StudyError ? failure.kind : 'internal';
+  // Activity failures arrive decoded from the failure schema, not as StudyError instances.
+  const kind =
+    failure instanceof StudyError || Schema.is(failureSchema)(failure) ? failure.kind : 'internal';
   const error = new StudyError(kind, message);
 
   return settle(kind).pipe(

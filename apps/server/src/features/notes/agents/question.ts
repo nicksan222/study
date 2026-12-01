@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines structured question detection for saved student notes.                     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Supplies canonical schemas and bilingual classification instructions.                  │
- * │ - Selects the tiny model through the shared agent platform.                              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The agent classifies content only; note services own persistence and answering.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines structured question detection for saved student notes. */
 
 import { questionClassificationSchema, questionInputSchema } from '@study/contracts';
 import { AgentRule } from '@study/contracts';

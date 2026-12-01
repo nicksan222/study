@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Queries and mutates learning flashcard records.                                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Stores flashcard content and review scheduling fields for learning operations.         │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the learning service applies policy and         │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Queries and mutates learning flashcard records. */
 
 import type { MaterialCardId, MaterialVersionId } from '@study/contracts';
 import { StudyError } from '@study/contracts';

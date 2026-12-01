@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Serializes exact authored Page versions with bounded safe export links.            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Serializes exact authored Page versions with bounded safe export links.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy coordinates public services and private stores within caller-owned        │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Serializes exact authored Page versions with bounded safe export links. */
 
 import { StudyError } from '@study/contracts';
 import { MAX_EXPORT_BYTES } from '@study/contracts';

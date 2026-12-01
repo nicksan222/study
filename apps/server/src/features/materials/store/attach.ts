@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Attaches a material to a project using the store’s transaction boundary.           │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates project ownership while creating a material attachment.                      │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Attaches a material to a project using the store’s transaction boundary. */
 
 import type { attachInputSchema } from '@study/contracts';
 import type { StoreResources } from '@study/server';

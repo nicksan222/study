@@ -1,19 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Implements Effect-facing agent generation and streaming over native Effect models. It     │
- * │ validates inputs and outputs, adapts tools and request checks, applies admission limits, │
- * │ and records retry behavior.                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports AgentsConfig, Agents, layer, AgentOptions, AgentProgress, generateAgent,       │
- * │   streamAgent. Generation decodes input and output schemas; streaming emits text deltas  │
- * │   and a validated completion event.                                                      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature agents supply AgentDefinition values; the Agents layer injects model selection,  │
- * │ language, source search, and admission dependencies.                                     │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Implements Effect-facing agent generation and streaming over native Effect models. It validates inputs and outputs, adapts tools and request checks, applies admission limits, and records retry behavior. */
 
 import { agentRunIdSchema } from '@study/contracts';
 import type {

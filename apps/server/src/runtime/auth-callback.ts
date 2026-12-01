@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Handles forwarded browser authorization callbacks through native authentication    │
- * │ services.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Returns an explicit authorization result without caching sensitive callback responses. │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This HTTP adapter delegates authorization ownership to the authentication service.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Handles forwarded browser authorization callbacks through native authentication services. */
 
 import { signInCallbackPage, recordAuthCallbackRejection } from '@study/server';
 import { Effect } from 'effect';

@@ -7,42 +7,46 @@ import {
   assistantContextBudget,
   assistantMemorySchema
 } from '@study/contracts';
-import {
-  generateAgent,
-  Database,
-  resumableActivity,
-  impactToken,
-  withPublicationGuard
-} from '@study/server';
-import type { AgentEnvironment } from '@study/server';
-import type { Context } from 'effect';
-import { Clock, Effect, Option, Schema } from 'effect';
+import { agentRunner, impactToken } from '@study/server';
+import type { StepContext, ToolCall, WorkflowContext } from '@study/server';
+import { Option, Schema } from 'effect';
 
 import { compactAssistantAgent } from '#server/features/notes/agents/assistant-compaction';
-import { Notes } from '#server/features/notes/service/index';
+import type { Notes } from '#server/features/notes/service/index';
+import { Settings } from '#server/features/settings/index';
+
+/** Generates reply-workflow agents with the settings their definitions read. */
+export const replyAgents = agentRunner(Settings.layer);
+
+/** Dependencies the assistant context checkpoints use. */
+export type AssistantUses = { notes: typeof Notes; agents: typeof replyAgents };
 
 /** The checkpoint retains memory across provider retries without changing visible history. */
-export function prepareAssistantContext(requestId: string) {
-  return resumableActivity({
-    name: 'prepare-assistant-context',
-    success: Schema.NullOr(assistantMemorySchema),
+export function prepareAssistantContext(
+  { step }: Pick<WorkflowContext<AssistantUses>, 'step'>,
+  requestId: string
+) {
+  return step(
+    {
+      name: 'prepare-assistant-context',
+      success: Schema.NullOr(assistantMemorySchema),
+      retry: 'resumable'
+    },
+    async (context) => {
+      const { notes, agents } = context;
+      const snapshot = await notes.replySnapshot({ requestId });
 
-    execute: function* () {
-      const notes = yield* Notes;
-      const snapshot = yield* notes.replySnapshot({ requestId });
-
-      if ((yield* notes.noteMode(snapshot.noteId)) !== NoteMode.Assistant) return null;
+      if ((await notes.noteMode(snapshot.noteId)) !== NoteMode.Assistant) return null;
 
       const throughMessageId = snapshot.messages.at(-1)?.messageId;
 
       if (throughMessageId === undefined) return null;
 
-      const latestMemory = yield* notes.assistantMemory(snapshot.noteId);
+      const latestMemory = await notes.assistantMemory(snapshot.noteId);
 
       if (memoryAfterQuestion(latestMemory, throughMessageId)) return null;
 
-      const database = yield* Database;
-      let plan = yield* notes.assistantCompactionPlan({
+      let plan = await notes.assistantCompactionPlan({
         noteId: snapshot.noteId,
         throughMessageId
       });
@@ -51,31 +55,25 @@ export function prepareAssistantContext(requestId: string) {
 
       while (plan.characters > assistantContextBudget.keepRecent && plan.messages.length) {
         const boundary = plan.messages.at(-1)!;
-        const summary = yield* generateAgent(
+        const summary = await agents.generate(
           compactAssistantAgent,
           {
             previous: plan.memory?.summary ?? '',
             messages: plan.messages.map(({ role, text }) => ({ role, text }))
           },
-          {
-            maxRetries: 0,
-            preflight: notes
-              .replySnapshot({ requestId })
-              .pipe(Effect.asVoid, Effect.provideService(Database, database))
-          }
+          { maxRetries: 0, preflight: () => notes.replySnapshot({ requestId }) }
         );
-        const now = yield* Clock.currentTimeMillis;
+        const now = context.now();
 
-        yield* withPublicationGuard(
-          database.store,
-          notes.saveAssistantMemory({
+        await context.guarded((inner) =>
+          inner.notes.saveAssistantMemory({
             noteId: snapshot.noteId,
             throughMessageId: boundary.messageId,
             summary,
             updatedAtMs: BigInt(now)
           })
         );
-        plan = yield* notes.assistantCompactionPlan({
+        plan = await notes.assistantCompactionPlan({
           noteId: snapshot.noteId,
           throughMessageId
         });
@@ -83,42 +81,35 @@ export function prepareAssistantContext(requestId: string) {
 
       return plan.memory;
     }
-  });
+  );
 }
 
 /** Reanswers share receipts with the immutable user question, preventing repeated side effects. */
-function durableAssistantTool(
-  notes: Context.Service.Shape<typeof Notes>,
-  database: Database['Service'],
-  versionId: typeof versionIdSchema.Type | undefined
-): NonNullable<AgentEnvironment['runTool']> {
-  return (call, execute) =>
-    Effect.gen(function* () {
-      if (versionId === undefined || !call.mutates) return yield* execute;
+function durableAssistantTool(versionId: typeof versionIdSchema.Type | undefined) {
+  return async (
+    context: StepContext<AssistantUses>,
+    call: ToolCall,
+    execute: (within?: StepContext<AssistantUses>) => Promise<Schema.Json>
+  ): Promise<Schema.Json> => {
+    if (versionId === undefined || !call.mutates) return execute();
 
-      const key = { versionId, name: call.name, ordinal: call.ordinal };
-      const intent = yield* withPublicationGuard(
-        database.store,
-        notes.retainAssistantTool({ ...key, input: call.input })
+    const key = { versionId, name: call.name, ordinal: call.ordinal };
+    const intent = await context.guarded(({ notes }) =>
+      notes.retainAssistantTool({ ...key, input: call.input })
+    );
+
+    if (impactToken(sortedJson(intent.input)) !== impactToken(sortedJson(call.input)))
+      throw new StudyError(
+        'invalid_input',
+        'This tool intent changed during retry. Inspect the previous result before requesting a new action.'
       );
 
-      if (impactToken(sortedJson(intent.input)) !== impactToken(sortedJson(call.input)))
-        return yield* Effect.fail(
-          new StudyError(
-            'invalid_input',
-            'This tool intent changed during retry. Inspect the previous result before requesting a new action.'
-          )
-        );
+    if (Option.isSome(intent.result)) return intent.result.value;
 
-      if (Option.isSome(intent.result)) return intent.result.value;
+    const result = await context.guarded((inner) => execute(inner));
 
-      const result = yield* withPublicationGuard(database.store, execute);
-
-      return yield* withPublicationGuard(
-        database.store,
-        notes.completeAssistantTool({ ...key, result })
-      );
-    }).pipe(Effect.provideService(Database, database));
+    return context.guarded(({ notes }) => notes.completeAssistantTool({ ...key, result }));
+  };
 }
 
 function sortedJson(value: Schema.Json): Schema.Json {
@@ -148,14 +139,13 @@ function needsCompaction(plan: {
   return plan.characters + (plan.memory?.summary.length ?? 0) >= assistantContextBudget.compactAt;
 }
 
+/** Assistant replies make mutating tools durable; other modes keep the runtime's tool runner. */
 export function toolRunnerForReply(
+  context: StepContext<AssistantUses>,
   mode: NoteMode,
-  notes: Context.Service.Shape<typeof Notes>,
-  database: Database['Service'],
-  snapshot: typeof replySnapshotSchema.Type,
-  fallback: AgentEnvironment['runTool']
+  snapshot: typeof replySnapshotSchema.Type
 ) {
   return mode === NoteMode.Assistant
-    ? durableAssistantTool(notes, database, snapshot.messages.at(-1)?.versionId)
-    : fallback;
+    ? context.toolRunner(durableAssistantTool(snapshot.messages.at(-1)?.versionId))
+    : undefined;
 }

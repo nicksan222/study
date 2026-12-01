@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Resolves complete active note material for immutable context capture.              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Uses published page and source identities from public feature services.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ All material resolution runs within the caller owned synchronous transaction.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Resolves complete active note material for immutable context capture. */
 
 import { StudyError } from '@study/contracts';
 import type { NoteId } from '@study/contracts';

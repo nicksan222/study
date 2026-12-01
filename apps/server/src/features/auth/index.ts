@@ -1,14 +1,3 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Re-exports the authentication service as the feature’s public entry point.         │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps authentication implementation modules behind one stable feature export.          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The auth service owns account policy; this layer stores only private credentials and     │
- * │ generation fences.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Re-exports the authentication service as the feature’s public entry point. */
 
 export { Auth } from './service/index.ts';

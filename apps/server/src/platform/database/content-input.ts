@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Maps exact readable content references into normalized persistence columns.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Maps exact readable content references into normalized persistence columns.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Exports mechanical types and operations; owning features retain lifecycle and            │
- * │ publication policy.                                                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Maps exact readable content references into normalized persistence columns. */
 
 import type { ContentInput } from '@study/contracts';
 

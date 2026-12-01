@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Fences retired workflow correlations before removing durable captured content.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retains durable ownership and content-free retirement state.                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy uses public participants; native Workflow owns execution.                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Fences retired workflow correlations before removing durable captured content. */
 
 import { and, eq, inArray, sql } from '@study/db';
 import * as s from '@study/db';

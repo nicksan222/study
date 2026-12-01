@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists exact authored annotation targets and append-only guarded revisions.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists exact authored annotation targets and append-only guarded revisions.          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists exact authored annotation targets and append-only guarded revisions. */
 
 import { StudyError } from '@study/contracts';
 import type { PageAnnotationId } from '@study/contracts';

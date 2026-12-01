@@ -1,17 +1,6 @@
+/** @file Checks that defineWorkflow preserves the versioned native workflow identity and its idempotency-key function. */
+
 import { test } from '@study/testing';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks that defineWorkflow preserves the versioned native workflow identity and    │
- * │ its idempotency-key function.                                                            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: workflow retains versioned identity and native schemas.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Invokes #server/platform/definitions/define-workflow directly with Vitest   ; no         │
- * │ application or database fixture is involved.                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { Schema } from 'effect';
 
 import { defineWorkflow } from '#server/platform/definitions/define-workflow';

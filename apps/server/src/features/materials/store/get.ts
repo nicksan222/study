@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Loads a material detail record through the typed store query path.                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Returns material details through the store query schema.                               │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Loads a material detail record through the typed store query path. */
 
 import type { materialInputSchema } from '@study/contracts';
 import type { StoreResources } from '@study/server';

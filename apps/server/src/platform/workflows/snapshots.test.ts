@@ -1,16 +1,6 @@
+/** @file Verifies unsupported persisted workflow versions remain durably visible. */
+
 import { eq } from '@study/db';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies unsupported persisted workflow versions remain durably visible.           │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks typed blocked reasons across real database reopening.                           │
- * │ - Stamps snapshot transitions with the committed timestamp clock, not the live one.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses official embedded infrastructure and real SQLite domain state.                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { workflow_executions, workflow_retired_executions } from '@study/db';
 import { test } from '@study/testing';
 import { Clock, Effect, Layer, ManagedRuntime, Option, Schema, Schedule } from 'effect';

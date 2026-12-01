@@ -3,6 +3,7 @@
 import type {
   createProjectInputSchema,
   projectIdInputSchema,
+  projectIdSchema,
   projectMaterialInputSchema,
   projectNoteInputSchema,
   projectPageInputSchema,
@@ -11,7 +12,7 @@ import type {
   setProjectIconInputSchema
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { transaction, useStore, pageById } from '@study/server';
+import { atomic, pageById } from '@study/server';
 
 import { ProjectsStore } from '#server/features/projects/store/index';
 
@@ -43,36 +44,46 @@ function examOf(day: string | null) {
   return `${match[1]!.padStart(4, '0')}-${match[2]!.padStart(2, '0')}-${match[3]!.padStart(2, '0')}`;
 }
 
-export function* projectOperations() {
-  const store = yield* useStore(ProjectsStore);
+const projectPage = atomic((tx, input: typeof projectPageInputSchema.Type) =>
+  tx.store(ProjectsStore).projects(input)
+);
 
+export function projectOperations() {
   return {
-    addMaterial: (input: typeof projectMaterialInputSchema.Type) =>
-      transaction((tx) => tx.store(ProjectsStore).addMaterial(input)),
-    removeMaterial: (input: typeof projectMaterialInputSchema.Type) =>
-      transaction((tx) => tx.store(ProjectsStore).removeMaterial(input)),
-    addNote: (input: typeof projectNoteInputSchema.Type) =>
-      transaction((tx) => tx.store(ProjectsStore).addNote(input)),
-    removeNote: (input: typeof projectNoteInputSchema.Type) =>
-      transaction((tx) => tx.store(ProjectsStore).removeNote(input)),
-    project: store.project,
-    findProject: store.findProject,
-    projects: (input: typeof projectPageInputSchema.Type) => pageById(store.projects, input),
-    ensureProject: (input: typeof createProjectInputSchema.Type) =>
-      transaction((tx) => tx.store(ProjectsStore).ensureProject({ name: nameOf(input.name) })),
-    createProject: (input: typeof createProjectInputSchema.Type) =>
-      transaction((tx) => tx.store(ProjectsStore).createProject({ name: nameOf(input.name) })),
-    renameProject: (input: typeof renameProjectInputSchema.Type) =>
-      transaction((tx) =>
-        tx.store(ProjectsStore).renameProject({ ...input, name: nameOf(input.name) })
-      ),
-    deleteProject: (input: typeof projectIdInputSchema.Type) =>
-      transaction((tx) => tx.store(ProjectsStore).deleteProject(input)),
-    setIcon: (input: typeof setProjectIconInputSchema.Type) =>
-      transaction((tx) => tx.store(ProjectsStore).setIcon(input)),
-    setExam: (input: typeof setExamInputSchema.Type) =>
-      transaction((tx) =>
-        tx.store(ProjectsStore).setExam({ ...input, examOn: examOf(input.examOn) })
-      )
+    addMaterial: atomic((tx, input: typeof projectMaterialInputSchema.Type) =>
+      tx.store(ProjectsStore).addMaterial(input)
+    ),
+    removeMaterial: atomic((tx, input: typeof projectMaterialInputSchema.Type) =>
+      tx.store(ProjectsStore).removeMaterial(input)
+    ),
+    addNote: atomic((tx, input: typeof projectNoteInputSchema.Type) =>
+      tx.store(ProjectsStore).addNote(input)
+    ),
+    removeNote: atomic((tx, input: typeof projectNoteInputSchema.Type) =>
+      tx.store(ProjectsStore).removeNote(input)
+    ),
+    project: atomic((tx, id: typeof projectIdSchema.Type) => tx.store(ProjectsStore).project(id)),
+    findProject: atomic((tx, id: typeof projectIdSchema.Type) =>
+      tx.store(ProjectsStore).findProject(id)
+    ),
+    projects: (input: typeof projectPageInputSchema.Type) => pageById(projectPage, input),
+    ensureProject: atomic((tx, input: typeof createProjectInputSchema.Type) =>
+      tx.store(ProjectsStore).ensureProject({ name: nameOf(input.name) })
+    ),
+    createProject: atomic((tx, input: typeof createProjectInputSchema.Type) =>
+      tx.store(ProjectsStore).createProject({ name: nameOf(input.name) })
+    ),
+    renameProject: atomic((tx, input: typeof renameProjectInputSchema.Type) =>
+      tx.store(ProjectsStore).renameProject({ ...input, name: nameOf(input.name) })
+    ),
+    deleteProject: atomic((tx, input: typeof projectIdInputSchema.Type) =>
+      tx.store(ProjectsStore).deleteProject(input)
+    ),
+    setIcon: atomic((tx, input: typeof setProjectIconInputSchema.Type) =>
+      tx.store(ProjectsStore).setIcon(input)
+    ),
+    setExam: atomic((tx, input: typeof setExamInputSchema.Type) =>
+      tx.store(ProjectsStore).setExam({ ...input, examOn: examOf(input.examOn) })
+    )
   };
 }

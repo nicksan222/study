@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Maintains durable external item identities and destination publication receipts.   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Prevents duplicate imports and tracks deleted destinations.                            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Receipts are committed atomically with feature publication in caller transactions.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Maintains durable external item identities and destination publication receipts. */
 
 import { noteIdSchema, pageIdSchema } from '@study/contracts';
 import { integrationImportIdSchema } from '@study/contracts';

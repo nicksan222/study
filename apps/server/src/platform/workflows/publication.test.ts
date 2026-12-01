@@ -1,15 +1,6 @@
+/** @file Verifies transactional publication authorization and scoped guard lifetime. */
+
 import { StudyError } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies transactional publication authorization and scoped guard lifetime.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Tests cancellation, retirement, generation changes and escaped guards.                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses real SQLite domain records and native workflow identities.                          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { eq } from '@study/db';
 import { workflow_executions, workflow_retired_executions } from '@study/db';
 import { test } from '@study/testing';

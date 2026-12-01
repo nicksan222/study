@@ -24,6 +24,12 @@ import { Schema } from 'effect';
 import { codec } from './reply-schemas.ts';
 import { makeReplySnapshots } from './reply-snapshots.ts';
 
+export const replyWakesInputSchema = Schema.Struct({
+  sourceId: sourceIdSchema,
+  after: Schema.optional(Schema.String),
+  limit: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(100))
+});
+
 export const ReplyReadinessStore = defineStore({
   name: 'study/NoteReplyReadinessStore',
   entity: { singular: 'replyReadiness', plural: 'replyReadinesses' },
@@ -64,11 +70,7 @@ export const ReplyWakeStore = defineStore({
       queries: {
         replyWakes: storeQuery({
           role: 'collection',
-          input: Schema.Struct({
-            sourceId: sourceIdSchema,
-            after: Schema.optional(Schema.String),
-            limit: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(100))
-          }),
+          input: replyWakesInputSchema,
           output: Schema.Array(
             Schema.Struct({
               requestId: Schema.String,

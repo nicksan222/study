@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reconciles durable cancellation against official persisted execution state.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Completes native interruption before retiring private messages and replies.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This serializes admission; official Effect services own execution and recovery.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reconciles durable cancellation against official persisted execution state. */
 
 import type { Schema } from 'effect';
 import { Context, Effect, Option, Schedule, Semaphore } from 'effect';

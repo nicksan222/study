@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Resolves selected note evidence through public exact content services.             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Resolves selected note evidence through public exact content services.                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy coordinates public services and private stores within caller-owned        │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Resolves selected note evidence through public exact content services. */
 
 import { StudyError } from '@study/contracts';
 import type { resolvedSelectionSchema, noteSelectionTargetSchema } from '@study/contracts';

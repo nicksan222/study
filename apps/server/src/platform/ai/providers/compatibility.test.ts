@@ -1,16 +1,6 @@
+/** @file Checks provider registration, public metadata and Effect model construction without live credentials. */
+
 import { StudyError } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks provider registration, public metadata and Effect model construction without   │
- * │ live credentials.                                                                        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exercises all registered providers and rejects unknown provider identifiers.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Tests use production provider factories; no external provider calls are required here.   │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Effect, Schema, Stream } from 'effect';
 import { LanguageModel, OpenAiStructuredOutput, Tool, Toolkit } from 'effect/ai';

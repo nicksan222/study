@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads source retirement correlations and previews exact retained deletion          │
- * │ blockers.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reads source retirement correlations and previews exact retained deletion blockers.    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside its feature; callers own transaction scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads source retirement correlations and previews exact retained deletion blockers. */
 
 import { StudyError } from '@study/contracts';
 /** Source retirement also removes private native processing captures. */

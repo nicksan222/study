@@ -1,6 +1,4 @@
-/** @file Shared server capabilities for feature declarations and runtime composition.
- * Platform implementations import their dependencies directly to keep this entry point acyclic.
- */
+/** @file Shared server capabilities for feature declarations and runtime composition; platform modules import each other directly to keep this entry point acyclic. */
 
 export {
   AiAdmission,
@@ -54,18 +52,20 @@ export {
   resumableActivity
 } from './definitions/define-activity.ts';
 export { defineAgent, defineTool } from './definitions/define-agent.ts';
-export type {
-  AgentDefinition,
-  AgentEnvironment,
-  AiRuntimeAdapters,
-  ToolWiki
-} from './definitions/define-agent.ts';
+export { agentGeneration, agentRunner } from './definitions/agent-generation.ts';
+export { bindable, fromAsync, isFailure, perCall } from './definitions/async-bridge.ts';
+export type { AsyncContext, Promisified } from './definitions/async-bridge.ts';
+export type { AgentDefinition, AiRuntimeAdapters, ToolWiki } from './definitions/define-agent.ts';
 export { defineProcedure, runProcedure, procedureTool } from './definitions/define-procedure.ts';
+export { withProcedures } from './definitions/define-procedure.ts';
+export type { ProcedureContext } from './definitions/define-procedure.ts';
 export { defineRpc } from './definitions/define-rpc.ts';
-export { defineService } from './definitions/define-service.ts';
+export { asyncOperation, defineService, waitingFor } from './definitions/define-service.ts';
+export type { Waiting } from './definitions/define-service.ts';
 export {
   defineStore,
-  publicationTransaction,
+  atomic,
+  publicationAtomic,
   storeMutation,
   storeQuery,
   transaction,
@@ -75,6 +75,11 @@ export {
 export type { StoreResources, Transaction } from './definitions/define-store.ts';
 export { defineWorkflow } from './definitions/define-workflow.ts';
 export { defineWorkflowHandler } from './definitions/define-workflow-handler.ts';
+export type {
+  StepContext,
+  ToolCall,
+  WorkflowContext
+} from './definitions/define-workflow-handler.ts';
 export { impactToken } from './definitions/impact-token.ts';
 export { pageById } from './definitions/page-by-id.ts';
 export { validatedMutation } from './definitions/validated-mutation.ts';
@@ -105,6 +110,7 @@ export { reconcileCancellation } from './workflows/cancellation.ts';
 export { cleanupActivity } from './workflows/cleanup.ts';
 export { WorkflowConfiguration, notifyConfigurationChanged } from './workflows/configuration.ts';
 export { WorkflowControl, cancelExecution } from './workflows/control.ts';
+export { workflowExecution } from './workflows/execution.ts';
 export { initializeWorkflowInfrastructure, workflowEngineLayer } from './workflows/engine.ts';
 export { decodeEvent, emitEvent, encodeEvent } from './workflows/events.ts';
 export { WorkerLifecycle } from './workflows/lifecycle.ts';
@@ -124,3 +130,5 @@ export { VoiceModels } from './speech/models.ts';
 export type { SpeechAsset } from './speech/models.ts';
 export { VoiceRuntime, transcribeInProcess } from './speech/runtime.ts';
 export type { VoiceRuntimeAdapters, VoiceRecognitionInput } from './speech/runtime.ts';
+export { optional } from './definitions/define-rpc.ts';
+export { snapshotFeed } from './definitions/snapshot-feed.ts';

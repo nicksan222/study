@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines the lightweight agent that proposes a short title for a study note.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Constrains title generation to short localized note names.                             │
- * │ - Supplies localized instructions and structured input and output schemas.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The shared agent platform owns model execution; this definition provides task schemas,   │
- * │ prompts, and feature tools.                                                              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines the lightweight agent that proposes a short title for a study note. */
 
 import { titleInputSchema, titleOutputSchema } from '@study/contracts';
 import { AgentRule } from '@study/contracts';

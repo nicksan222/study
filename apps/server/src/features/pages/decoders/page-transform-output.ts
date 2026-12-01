@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Canonicalizes transient provider blocks and report targets for derivative          │
- * │ Pages.                                                                                   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Preserves proven unchanged target blocks; assigns fresh IDs to new content.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native generation activities own execution; Materials validates and                      │
- * │ publishes canonical results.                                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Canonicalizes transient provider blocks and report targets for derivative Pages. */
 
 import type { pageTransformOutputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';

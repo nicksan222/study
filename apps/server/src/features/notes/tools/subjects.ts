@@ -1,22 +1,13 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes schema-checked subject capabilities and their agent-facing usage guides.   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses Projects service operations with canonical typed IDs and schemas.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature services retain persistence policy; the agent runner provides dependencies and   │
- * │ tool execution.                                                                          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exposes schema-checked subject capabilities and their agent-facing usage guides. */
 
 import * as inputs from '@study/contracts';
 import { projectSchema } from '@study/contracts';
 import { defineTool } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { Projects } from '#server/features/projects/index';
+
+const owner = { uses: { projects: Projects }, provide: [Projects.layer] };
 
 export const subjectTools = {
   list_subjects: defineTool({
@@ -29,8 +20,8 @@ export const subjectTools = {
     input: inputs.projectPageInputSchema,
     output: inputs.projectPageSchema,
     mutates: false,
-    execute: (input: typeof inputs.projectPageInputSchema.Type) =>
-      Projects.use((service) => service.projects(input)).pipe(Effect.provide(Projects.layer))
+    ...owner,
+    execute: ({ projects }, input) => projects.projects(input)
   }),
   read_subject: defineTool({
     description: 'Read a subject by its exact ID.',
@@ -42,8 +33,8 @@ export const subjectTools = {
     input: inputs.projectIdInputSchema,
     output: projectSchema,
     mutates: false,
-    execute: ({ id }: typeof inputs.projectIdInputSchema.Type) =>
-      Projects.use((service) => service.project(id)).pipe(Effect.provide(Projects.layer))
+    ...owner,
+    execute: ({ projects }, { id }) => projects.project(id)
   }),
   create_subject: defineTool({
     description:
@@ -57,8 +48,8 @@ export const subjectTools = {
     input: inputs.createProjectInputSchema,
     output: projectSchema,
     mutates: true,
-    execute: (input: typeof inputs.createProjectInputSchema.Type) =>
-      Projects.use((service) => service.ensureProject(input)).pipe(Effect.provide(Projects.layer))
+    ...owner,
+    execute: ({ projects }, input) => projects.ensureProject(input)
   }),
   rename_subject: defineTool({
     description: 'Rename an existing subject.',
@@ -70,8 +61,8 @@ export const subjectTools = {
     input: inputs.renameProjectInputSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof inputs.renameProjectInputSchema.Type) =>
-      Projects.use((service) => service.renameProject(input)).pipe(Effect.provide(Projects.layer))
+    ...owner,
+    execute: ({ projects }, input) => projects.renameProject(input)
   }),
   set_subject_exam: defineTool({
     description: 'Set or clear the exam date of a subject.',
@@ -84,8 +75,8 @@ export const subjectTools = {
     input: inputs.setExamInputSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof inputs.setExamInputSchema.Type) =>
-      Projects.use((service) => service.setExam(input)).pipe(Effect.provide(Projects.layer))
+    ...owner,
+    execute: ({ projects }, input) => projects.setExam(input)
   }),
   set_subject_icon: defineTool({
     description: 'Change a subject’s icon and color.',
@@ -98,7 +89,7 @@ export const subjectTools = {
     input: inputs.setProjectIconInputSchema,
     output: projectSchema,
     mutates: true,
-    execute: (input: typeof inputs.setProjectIconInputSchema.Type) =>
-      Projects.use((service) => service.setIcon(input)).pipe(Effect.provide(Projects.layer))
+    ...owner,
+    execute: ({ projects }, input) => projects.setIcon(input)
   })
 } as const;

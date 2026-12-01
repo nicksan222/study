@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Plans bounded ordered views retaining canonical document text and identity.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates scope, references, Unicode ranges and explicit processing budgets.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native workflow Activities persist accepted plans; features supply exact input versions. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Plans bounded ordered views retaining canonical document text and identity. */
 
 import { StudyError } from '@study/contracts';
 import { validBlockTextRange } from '@study/contracts';

@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks exact capture retirement barriers before snapshot decoding.                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Preserves history and whole-deletion failures for context and reply readers.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Notes reads proof rows; owning services retain publication authority.                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Checks exact capture retirement barriers before snapshot decoding. */
 
 import { StudyError } from '@study/contracts';
 import { and, eq } from '@study/db';

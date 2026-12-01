@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Inserts the material record and its initial version into the database.             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Inserts the base material row before associated version records are written.           │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Inserts the material record and its initial version into the database. */
 
 import type { MaterialDetailDto } from '@study/contracts';
 import { createMaterialInputSchema } from '@study/contracts';

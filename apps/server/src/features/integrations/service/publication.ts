@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Publishes imported notes and documents with atomic identity receipts.              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reserves destinations and publishes original source content.                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Only public feature participants access note document and source persistence.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Publishes imported notes and documents with atomic identity receipts. */
 
 import { StudyError } from '@study/contracts';
 import type {

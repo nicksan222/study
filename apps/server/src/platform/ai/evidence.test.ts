@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Tests complete admission and bounded exposure of captured selected evidence.       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies original references, passage bounds, stable markers and atomic admission.     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Pure catalog tests use captured text without providers, documents or persistence.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Tests complete admission and bounded exposure of captured selected evidence. */
 
 import { test } from '@study/testing';
 

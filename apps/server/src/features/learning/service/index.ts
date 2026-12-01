@@ -17,13 +17,12 @@ import { learningReviewOperations } from './reviews.ts';
 
 export const Learning = defineService(
   'study/Learning',
-  function* () {
-    return {
-      ...(yield* learningPracticeOperations()),
-      ...(yield* learningQuizOperations()),
-      ...(yield* learningReviewOperations())
-    };
-  },
+  {},
+  () => ({
+    ...learningPracticeOperations(),
+    ...learningQuizOperations(),
+    ...learningReviewOperations()
+  }),
   {
     validateBackup: (tx: Transaction) => tx.store(PracticeBackupStore).backupQuiescent(undefined),
     prepareMaterialHistory,

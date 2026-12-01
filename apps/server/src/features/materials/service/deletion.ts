@@ -1,24 +1,11 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Coordinates exact Material policy through feature-owned participants and native    │
- * │ retirement.                                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps exact deletion behavior behind the owning feature boundary.                      │
- * │ - Preserves durable identities without retaining private captured content.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Workflow owns execution; public participants coordinate synchronous feature       │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Coordinates exact Material deletion through feature-owned participants and native retirement. */
 
 import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import type { MaterialVersionId, MaterialId } from '@study/contracts';
 import type { requestMaterialDeletionSchema, materialDeletionSchema } from '@study/contracts';
-import { transaction, publicationTransaction } from '@study/server';
-import type { Transaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
+import type { Transaction, Waiting } from '@study/server';
 import { CryptoHasher } from 'bun';
 import { Context, Layer, Option } from 'effect';
 
@@ -54,6 +41,11 @@ export const DeletionParticipants = Context.Service<ParticipantSet>(
 export function deletionParticipantsLayer(participants: ParticipantSet) {
   return Layer.succeed(DeletionParticipants, participants);
 }
+
+/** Participants are merged beside the service by the runtime, so each use resolves them. */
+export const deletionDependencies = { participants: () => DeletionParticipants };
+
+export type DeletionWaiting = Waiting<typeof deletionDependencies>;
 
 const eventTypes = [
   'PracticeSlotRequested',
@@ -94,17 +86,29 @@ function preview(tx: Transaction, materialId: MaterialId, participants: Particip
   };
 }
 
-export function materialDeletionOperations() {
+export function materialDeletionOperations(waiting: DeletionWaiting) {
   return {
-    previewDeletion: ({ materialId }: { materialId: MaterialId }) =>
-      DeletionParticipants.use((participants) =>
-        transaction((tx) => preview(tx, materialId, participants))
-      ),
-    deletion: ({ materialId }: { materialId: MaterialId }) =>
-      transaction((tx) => tx.store(MaterialDeletionStore).materialDeletion(materialId)),
-    requestDeletion: (input: typeof requestMaterialDeletionSchema.Type) =>
-      DeletionParticipants.use((participants) =>
-        transaction((tx) => {
+    previewDeletion: waiting(
+      async (
+        { participants: resolveParticipants, atomic },
+        { materialId }: { materialId: MaterialId }
+      ) => {
+        const participants = await resolveParticipants();
+
+        return atomic((tx) => preview(tx, materialId, participants));
+      }
+    ),
+    deletion: atomic((tx, { materialId }: { materialId: MaterialId }) =>
+      tx.store(MaterialDeletionStore).materialDeletion(materialId)
+    ),
+    requestDeletion: waiting(
+      async (
+        { participants: resolveParticipants, atomic },
+        input: typeof requestMaterialDeletionSchema.Type
+      ) => {
+        const participants = await resolveParticipants();
+
+        return atomic((tx) => {
           const previous = tx.store(MaterialDeletionStore).findMaterialDeletion(input.materialId);
 
           if (
@@ -148,33 +152,33 @@ export function materialDeletionOperations() {
           emit(tx, status);
 
           return status;
-        })
-      ),
-    retryDeletion: ({ materialId }: { materialId: MaterialId }) =>
-      transaction((tx) => {
-        const previous = tx.store(MaterialDeletionStore).materialDeletion(materialId);
+        });
+      }
+    ),
+    retryDeletion: atomic((tx, { materialId }: { materialId: MaterialId }) => {
+      const previous = tx.store(MaterialDeletionStore).materialDeletion(materialId);
 
-        const runs = Workflows.correlatedExecutions(
-          tx,
-          previous.operationId,
-          `${previous.operationId}/${previous.attempt}`
-        );
+      const runs = Workflows.correlatedExecutions(
+        tx,
+        previous.operationId,
+        `${previous.operationId}/${previous.attempt}`
+      );
 
-        const pendingTerminal =
-          runs.length > 0 &&
-          runs.every((r) => r.status === 'completed' || r.status === 'cancelled');
+      const pendingTerminal =
+        runs.length > 0 && runs.every((r) => r.status === 'completed' || r.status === 'cancelled');
 
-        const status = tx.store(MaterialDeletionStore).retry({ materialId, pendingTerminal });
+      const status = tx.store(MaterialDeletionStore).retry({ materialId, pendingTerminal });
 
-        if (status.attempt !== previous.attempt) emit(tx, status);
+      if (status.attempt !== previous.attempt) emit(tx, status);
 
-        return status;
-      }),
-    materialDeletionExecutions: (id: MaterialId) =>
-      transaction((tx) => Workflows.retireCorrelations(tx, correlations(tx, id), eventTypes)),
+      return status;
+    }),
+    materialDeletionExecutions: atomic((tx, id: MaterialId) =>
+      Workflows.retireCorrelations(tx, correlations(tx, id), eventTypes)
+    ),
     finishMaterialDeletion: (input: { materialId: MaterialId; attempt: number }) =>
-      DeletionParticipants.use((participants) =>
-        publicationTransaction((tx) => {
+      DeletionParticipants.use(
+        publicationAtomic((tx, participants) => {
           const status = tx.store(MaterialDeletionStore).materialDeletion(input.materialId);
 
           if (status.status === 'completed' || status.attempt !== input.attempt) return status;
@@ -193,10 +197,9 @@ export function materialDeletionOperations() {
           return tx.store(MaterialDeletionStore).settle({ ...input, errorKind: null });
         })
       ),
-    failMaterialDeletion: (input: {
-      materialId: MaterialId;
-      attempt: number;
-      errorKind: ErrorKind;
-    }) => transaction((tx) => tx.store(MaterialDeletionStore).settle(input))
+    failMaterialDeletion: atomic(
+      (tx, input: { materialId: MaterialId; attempt: number; errorKind: ErrorKind }) =>
+        tx.store(MaterialDeletionStore).settle(input)
+    )
   };
 }

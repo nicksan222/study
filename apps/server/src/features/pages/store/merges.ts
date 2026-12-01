@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads pending page merges and recent completed publication history.                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Read bounded pages without losing pending merge requests.                              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous queries stay within Pages persistence and caller owned scope.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads pending page merges and recent completed publication history. */
 
 import { projectIdSchema } from '@study/contracts';
 import * as t from '@study/contracts';

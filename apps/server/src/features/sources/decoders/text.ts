@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Decodes UTF-8 source text into typed document blocks with byte-based anchors and   │
- * │ format-aware structure.                                                                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Source decoders convert bounded input bytes into canonical document data.              │
- * │ - Validates format input and constructs decoded content.                                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Does not choose ingestion policy or persist source state.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Decodes UTF-8 source text into typed document blocks with byte-based anchors and format-aware structure. */
 
 import { StudyError } from '@study/contracts';
 import { createBlock } from '@study/contracts';

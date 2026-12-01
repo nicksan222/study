@@ -1,16 +1,6 @@
+/** @file Verifies fixed presentation timestamps preserve advancing learning scheduling. */
+
 import { test } from '@study/testing';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies fixed presentation timestamps preserve advancing learning scheduling.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exercises future card eligibility while persisted note timestamps stay fixed.          │
- * │ - Checks default clock identity across nested SQLite transactions.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses real stores and SQLite with separate Effect test clocks; no app runtime is started. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { Clock, Effect } from 'effect';
 import { TestClock } from 'effect/testing';
 

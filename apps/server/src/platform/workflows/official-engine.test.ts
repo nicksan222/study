@@ -1,17 +1,6 @@
+/** @file Exercises official SQLite acceptance, recovery, durable waits and explicit interruption. */
+
 import { BunCrypto } from '@effect/platform-bun';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises official SQLite acceptance, recovery, durable waits and explicit         │
- * │ interruption.                                                                            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies official persistence and scoped lifecycle boundaries.                         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses real SQLite files and official runtime layers without a substitute execution        │
- * │ engine.                                                                                  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { SqliteClient } from '@effect/sql-sqlite-bun';
 import { sql } from '@study/db';
 import { test } from '@study/testing';

@@ -1,58 +1,50 @@
-/** @file Owns publication within this feature. */
+/** @file Owns the source publication checkpoints shared by ingestion and correction. */
 
+import { contentSnapshotIdSchema } from '@study/contracts';
 import type {
-  Failure,
   documentSchema,
   sourceCorrectionRequestedSchema,
   sourceProcessingRequestedSchema
 } from '@study/contracts';
-import { contentSnapshotIdSchema } from '@study/contracts';
-import { Database, publicationActivity } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { isFailure } from '@study/server';
+import type { WorkflowContext } from '@study/server';
+import { Schema } from 'effect';
 
-import { Sources } from '#server/features/sources/service/index';
+import type { Sources } from '#server/features/sources/service/index';
 
-export function noticeSourceFailure(
-  event: typeof sourceProcessingRequestedSchema.Type | typeof sourceCorrectionRequestedSchema.Type
-) {
-  return Effect.catch(
-    Effect.fnUntraced(function* (error: Failure) {
-      if (!['auth', 'config', 'model_unavailable', 'cancelled'].includes(error.kind)) {
-        const sources = yield* Sources;
-        const { store } = yield* Database;
+type SourceWorkflow = Pick<WorkflowContext<{ sources: typeof Sources }>, 'publish'>;
 
-        yield* publicationActivity(store, {
-          name: 'notice-source-failure',
-          success: Schema.Void,
+type SourceEvent =
+  | typeof sourceProcessingRequestedSchema.Type
+  | typeof sourceCorrectionRequestedSchema.Type;
 
-          execute: sources
-            .noticeSourceProcessingFailure(event)
-            .pipe(
-              Effect.catch((cause) =>
-                cause.kind === 'not_found' ? Effect.void : Effect.fail(cause)
-              )
-            )
-        });
+/** Publish the processing failure for user-actionable kinds, then rethrow `error`. */
+export async function noticeSourceFailure(
+  { publish }: SourceWorkflow,
+  event: SourceEvent,
+  error: unknown
+): Promise<never> {
+  if (!isFailure(error)) throw error;
+
+  if (!['auth', 'config', 'model_unavailable', 'cancelled'].includes(error.kind))
+    await publish({ name: 'notice-source-failure', success: Schema.Void }, async ({ sources }) => {
+      try {
+        await sources.noticeSourceProcessingFailure(event);
+      } catch (cause) {
+        if (!isFailure(cause) || cause.kind !== 'not_found') throw cause;
       }
+    });
 
-      return yield* Effect.fail(error);
-    })
-  );
+  throw error;
 }
 
+/** Publish the decoded document as the source's current snapshot. */
 export function publishSource(
-  event: typeof sourceProcessingRequestedSchema.Type | typeof sourceCorrectionRequestedSchema.Type,
+  { publish }: SourceWorkflow,
+  event: SourceEvent,
   document: typeof documentSchema.Type
 ) {
-  return Effect.gen(function* () {
-    const sources = yield* Sources;
-    const { store } = yield* Database;
-
-    return yield* publicationActivity(store, {
-      name: 'publish-source',
-      success: contentSnapshotIdSchema,
-
-      execute: sources.publishSourceDocument({ event, document })
-    });
-  });
+  return publish({ name: 'publish-source', success: contentSnapshotIdSchema }, ({ sources }) =>
+    sources.publishSourceDocument({ event, document })
+  );
 }
