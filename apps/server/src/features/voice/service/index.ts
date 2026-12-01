@@ -2,7 +2,13 @@
 import { BunFileSystem } from '@effect/platform-bun';
 import { StudyError, dictationInputSchema, voiceInstallationIdSchema } from '@study/contracts';
 import type { VoiceInstallationId } from '@study/contracts';
-import { VoiceModels, VoiceRuntime, defineService, normalizeError, waitingFor } from '@study/server';
+import {
+  VoiceModels,
+  VoiceRuntime,
+  defineService,
+  normalizeError,
+  waitingFor
+} from '@study/server';
 import { Effect, FileSystem, Schema } from 'effect';
 
 import { Settings } from '#server/features/settings/index';
@@ -65,12 +71,10 @@ export const Voice = defineService('study/Voice', function* () {
     throw new StudyError('invalid_input', 'Speech model is already installed');
   }
 
-  const settleInstall = Effect.promise(() =>
-    stopInstallation().then(
-      () => undefined,
-      () => undefined
-    )
-  );
+  const settleInstall = Effect.tryPromise({
+    try: () => stopInstallation(),
+    catch: normalizeError
+  }).pipe(Effect.exit, Effect.asVoid);
 
   const awaitInference = Effect.suspend(() =>
     inference

@@ -15,14 +15,11 @@ export const System = defineService(
   'study/System',
   {
     storage: BackupStorage,
-    workers: Effect.map(
-      WorkerLifecycle,
-      (lifecycle): Workers => ({
-        started: () => lifecycle.started,
-        start: () => lifecycle.start,
-        stop: () => lifecycle.stop
-      })
-    )
+    workers: Effect.map(WorkerLifecycle, (lifecycle): Workers => ({
+      started: () => lifecycle.started,
+      start: () => lifecycle.start,
+      stop: () => lifecycle.stop
+    }))
   },
   (waiting) => ({
     ...systemBackupOperations(waiting),

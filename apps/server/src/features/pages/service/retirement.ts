@@ -50,9 +50,7 @@ const finishBodyRetirement = Effect.fnUntraced(function* (ids: readonly string[]
 /** Execution cleanup that runs after the retirement transaction has committed. */
 export const bodyRetirement = Effect.succeed({ finish: finishBodyRetirement });
 
-export function pageRetirementOperations(
-  waiting: Waiting<{ retirement: typeof bodyRetirement }>
-) {
+export function pageRetirementOperations(waiting: Waiting<{ retirement: typeof bodyRetirement }>) {
   return {
     retireHistory: waiting(async ({ atomic, retirement }, v: typeof r.retireSchema.Type) => {
       const { executions, result } = atomic((tx) => {
