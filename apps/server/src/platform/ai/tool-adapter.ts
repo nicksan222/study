@@ -8,6 +8,7 @@ import { WorkflowEngine } from 'effect/workflow';
 
 import { ProcedureTraceScope, traceDetail } from '#server/platform/ai/trace';
 import type { AgentEnvironment, AgentTool } from '#server/platform/definitions/define-agent';
+import { orStudyError } from '#server/platform/errors/classify-error';
 
 /** Native handlers retain caller services and cancellation without leaving Effect. */
 export function makeAgentToolkit<Requirements>(
@@ -58,10 +59,7 @@ function makeHandler<Requirements>(
   let ordinal = 0;
   const inputCodec = Schema.toCodecJson(definition.input);
   const outputCodec = Schema.toCodecJson(definition.output);
-  const invalidResult = (cause: unknown) =>
-    cause instanceof StudyError
-      ? cause
-      : new StudyError('internal', 'Invalid tool result', { cause });
+  const invalidResult = orStudyError('internal', 'Invalid tool result');
 
   return (input: unknown, { toolCallId = crypto.randomUUID() }: Toolkit.HandlerContext<Tool.Any>) =>
     Effect.gen(function* () {

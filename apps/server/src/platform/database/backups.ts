@@ -14,19 +14,20 @@ import type { BackupId, BackupManifest, RestorePreview } from '@study/contracts'
 import type { backupScopeSchema, restoreStatusSchema } from '@study/contracts';
 import { Db, configureSqliteRuntime } from '@study/db';
 import { CryptoHasher } from 'bun';
-import type { Clock } from 'effect';
+import type { Clock, FileSystem, Scope } from 'effect';
 import { Context, Effect, Schema } from 'effect';
 
+import { orStudyError } from '#server/platform/errors/classify-error';
 import { fileSystem, nativePaths, runFileSystemPromise } from '#server/platform/filesystem/index';
 import { liveClock } from '#server/platform/time/index';
 
-type Scope = typeof backupScopeSchema.Type;
+type BackupScope = typeof backupScopeSchema.Type;
 
 export interface SnapshotPolicy {
   prepare(db: Db): Promise<void>;
   validate(db: Db): Promise<void>;
-  inspect(db: Db): Promise<{ scope: Scope; identity: string }>;
-  blocksRestore(scope: Scope): boolean;
+  inspect(db: Db): Promise<{ scope: BackupScope; identity: string }>;
+  blocksRestore(scope: BackupScope): boolean;
 }
 
 const journalSchema = Schema.Struct({
@@ -53,103 +54,90 @@ const conflict = () =>
 
 const { join, dirname } = nativePaths;
 
-const exists = async (path: string) => runFileSystemPromise((await fileSystem).exists(path));
+/** POSIX file modes, no-follow opens and directory fsync; Windows has none of them. */
+const posix = process.platform !== 'win32';
 
-const remove = async (path: string) =>
-  runFileSystemPromise((await fileSystem).remove(path, { force: true }));
+const onDisk = async <A, E>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E, Scope.Scope>) =>
+  runFileSystemPromise(Effect.scoped(use(await fileSystem)));
 
-const chmod = async (path: string, mode: number) =>
-  runFileSystemPromise((await fileSystem).chmod(path, mode));
+const exists = (path: string) => onDisk((fs) => fs.exists(path));
 
-async function syncFile(path: string) {
-  const fs = await fileSystem;
+const remove = (path: string) => onDisk((fs) => fs.remove(path, { force: true }));
 
-  await runFileSystemPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const file = yield* fs.open(path, { flag: 'r', noFollow: process.platform !== 'win32' });
+const restrict = async (path: string, mode: number) => {
+  if (posix) await onDisk((fs) => fs.chmod(path, mode));
+};
 
-        yield* file.sync;
-      })
+const openRead = (fs: FileSystem.FileSystem, path: string) =>
+  fs.open(path, { flag: 'r', noFollow: posix });
+
+const syncFile = (path: string) =>
+  onDisk((fs) => Effect.flatMap(openRead(fs, path), (file) => file.sync));
+
+const syncDirectory = async (path: string) => {
+  if (posix) await syncFile(path);
+};
+
+const removeDatabase = (path: string) =>
+  onDisk((fs) =>
+    Effect.forEach(['', '-wal', '-shm', '-journal'], (suffix) =>
+      fs.remove(path + suffix, { force: true })
     )
   );
-}
-
-async function syncDirectory(path: string) {
-  if (process.platform !== 'win32') await syncFile(path);
-}
-
-async function removeDatabase(path: string) {
-  const fs = await fileSystem;
-
-  for (const suffix of ['', '-wal', '-shm', '-journal'])
-    await runFileSystemPromise(fs.remove(path + suffix, { force: true }));
-}
 
 async function privateDirectory(path: string) {
-  const fs = await fileSystem;
+  await onDisk((fs) => fs.makeDirectory(path, { recursive: true, mode: 0o700 }));
 
-  await runFileSystemPromise(fs.makeDirectory(path, { recursive: true, mode: 0o700 }));
+  if ((await onDisk((fs) => fs.lstat(path))).type !== 'Directory') throw invalid();
 
-  if ((await runFileSystemPromise(fs.lstat(path))).type !== 'Directory') throw invalid();
-
-  if (process.platform !== 'win32') await runFileSystemPromise(fs.chmod(path, 0o700));
+  await restrict(path, 0o700);
 }
 
-async function boundedRead(path: string, maximum: number): Promise<Buffer> {
-  const fs = await fileSystem;
+const boundedRead = (path: string, maximum: number): Promise<Buffer> =>
+  onDisk((fs) =>
+    Effect.gen(function* () {
+      const file = yield* openRead(fs, path);
+      const stat = yield* file.stat;
+      const size = Number(stat.size);
 
-  return runFileSystemPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const file = yield* fs.open(path, { flag: 'r', noFollow: process.platform !== 'win32' });
-        const stat = yield* file.stat;
-        const size = Number(stat.size);
+      if (stat.type !== 'File' || size > maximum || size < 1) throw invalid();
 
-        if (stat.type !== 'File' || size > maximum || size < 1) throw invalid();
+      const result = Buffer.allocUnsafe(size + 1);
+      let offset = 0;
 
-        const result = Buffer.allocUnsafe(size + 1);
-        let offset = 0;
+      while (offset < result.length) {
+        const read = Number(yield* file.read(result.subarray(offset)));
 
-        while (offset < result.length) {
-          const read = Number(yield* file.read(result.subarray(offset)));
+        if (read === 0) break;
 
-          if (read === 0) break;
+        offset += read;
+      }
 
-          offset += read;
-        }
+      if (offset !== size) throw invalid();
 
-        if (offset !== size) throw invalid();
-
-        return result.subarray(0, size);
-      })
-    )
+      return result.subarray(0, size);
+    })
   );
-}
 
-async function writeExclusive(path: string, bytes: Uint8Array | string) {
-  const fs = await fileSystem;
-  const data = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
+const writeExclusive = (path: string, bytes: Uint8Array | string) =>
+  onDisk((fs) =>
+    Effect.gen(function* () {
+      const file = yield* fs.open(path, { flag: 'wx', mode: 0o600 });
 
-  await runFileSystemPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const file = yield* fs.open(path, { flag: 'wx', mode: 0o600 });
-
-        yield* file.writeAll(data);
-        yield* file.sync;
-      })
-    )
+      yield* file.writeAll(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes);
+      yield* file.sync;
+    })
   );
-}
+
+/** Same-filesystem rename is atomic; the parent entry is durable once its directory syncs. */
+const rename = (from: string, to: string) => onDisk((fs) => fs.rename(from, to));
 
 async function durableWrite(path: string, bytes: Uint8Array | string) {
-  const fs = await fileSystem;
   const temporary = path + '.writing';
 
-  await runFileSystemPromise(fs.remove(temporary, { force: true }));
+  await remove(temporary);
   await writeExclusive(temporary, bytes);
-  await runFileSystemPromise(fs.rename(temporary, path));
+  await rename(temporary, path);
   await syncDirectory(dirname(path));
 }
 
@@ -205,11 +193,37 @@ async function readJournal(root: string): Promise<Journal | undefined> {
     : undefined;
 }
 
-async function cleanInterrupted(root: string) {
+const readDirectory = (path: string) => onDisk((fs) => fs.readDirectory(path));
+
+/** Validate a snapshot file and inspect it under the policy; a manifest must match exactly. */
+async function validateSnapshot(policy: SnapshotPolicy, path: string, manifest?: BackupManifest) {
+  const schema = await Db.validateSnapshot(path);
+
+  const snapshot = await Db.openSnapshot(path);
+
+  try {
+    await policy.validate(snapshot);
+
+    const { scope, identity } = await policy.inspect(snapshot);
+
+    if (
+      manifest &&
+      (manifest.schema !== schema || JSON.stringify(scope) !== JSON.stringify(manifest.scope))
+    )
+      throw invalid();
+
+    return { schema, scope, identity };
+  } finally {
+    snapshot.close();
+  }
+}
+
+/** Removes interrupted temporaries and returns the journal only when a restore awaits activation. */
+async function pendingActivation(root: string): Promise<Journal | undefined> {
   await privateDirectory(root);
   await removeDatabase(join(root, 'scratch.sqlite'));
 
-  for (const name of await runFileSystemPromise((await fileSystem).readDirectory(root))) {
+  for (const name of await readDirectory(root)) {
     if (
       /^(scratch|previous)\.sqlite\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/i.test(
         name
@@ -222,26 +236,12 @@ async function cleanInterrupted(root: string) {
 
   for (const name of ['restore.sqlite.writing', 'restore.json.writing'])
     await remove(join(root, name));
-}
-
-async function pendingActivation(root: string): Promise<Journal | undefined> {
-  await cleanInterrupted(root);
 
   const journal = await readJournal(root);
 
-  if (!journal || journal.state !== 'restart-required') {
-    await removeDatabase(join(root, 'restore.sqlite'));
+  if (journal?.state === 'restart-required') return journal;
 
-    return undefined;
-  }
-
-  return journal;
-}
-
-async function validateStagedDigest(staged: string, journal: Journal) {
-  const bytes = await boundedRead(staged, MAX_BACKUP_BYTES);
-
-  if (digest(bytes) !== journal.sha256) throw invalid();
+  await removeDatabase(join(root, 'restore.sqlite'));
 }
 
 /** One owner per App; all public operations share its overlap fence. */
@@ -262,13 +262,6 @@ export class ManagedBackups {
     this.root = db.path + '.backups';
   }
 
-  private async initialize() {
-    if (this.db.path === ':memory:')
-      throw new StudyError('unsupported', 'Backups require a file database');
-
-    await privateDirectory(this.root);
-  }
-
   private artifact(id: BackupId) {
     return join(this.root, Schema.decodeUnknownSync(backupIdSchema)(id) + '.studybackup');
   }
@@ -283,13 +276,14 @@ export class ManagedBackups {
     });
 
     try {
-      await this.initialize();
+      if (this.db.path === ':memory:')
+        throw new StudyError('unsupported', 'Backups require a file database');
+
+      await privateDirectory(this.root);
 
       return await work();
     } catch (cause) {
-      if (cause instanceof StudyError) throw cause;
-
-      throw new StudyError('invalid_input', 'Backup operation failed', { cause });
+      throw orStudyError('invalid_input', 'Backup operation failed')(cause);
     } finally {
       this.active = undefined;
       release();
@@ -310,35 +304,11 @@ export class ManagedBackups {
   }
 
   private async names() {
-    const names = (await runFileSystemPromise((await fileSystem).readDirectory(this.root))).filter(
-      (name) => name.endsWith('.studybackup')
-    );
+    const names = (await readDirectory(this.root)).filter((name) => name.endsWith('.studybackup'));
 
     if (names.length > MAX_MANAGED_BACKUPS) throw invalid();
 
     return names;
-  }
-
-  private async validateFile(path: string, manifest?: BackupManifest) {
-    const schema = await Db.validateSnapshot(path);
-
-    const snapshot = await Db.openSnapshot(path);
-
-    try {
-      await this.policy.validate(snapshot);
-
-      const { scope, identity } = await this.policy.inspect(snapshot);
-
-      if (
-        manifest &&
-        (manifest.schema !== schema || JSON.stringify(scope) !== JSON.stringify(manifest.scope))
-      )
-        throw invalid();
-
-      return { schema, scope, identity };
-    } finally {
-      snapshot.close();
-    }
   }
 
   private async validatedArtifact(id: BackupId, scratch: string) {
@@ -348,7 +318,7 @@ export class ManagedBackups {
 
     await writeExclusive(scratch, artifact.sqlite);
 
-    const detail = await this.validateFile(scratch, artifact.manifest);
+    const detail = await validateSnapshot(this.policy, scratch, artifact.manifest);
 
     return { ...artifact, ...detail };
   }
@@ -372,13 +342,9 @@ export class ManagedBackups {
         await this.capacity();
         await this.db.snapshot(path, MAX_BACKUP_BYTES);
 
-        if (
-          Number((await runFileSystemPromise((await fileSystem).lstat(path))).size) >
-          MAX_BACKUP_BYTES
-        )
-          throw invalid();
+        if (Number((await onDisk((fs) => fs.lstat(path))).size) > MAX_BACKUP_BYTES) throw invalid();
 
-        if (process.platform !== 'win32') await chmod(path, 0o600);
+        await restrict(path, 0o600);
 
         const snapshot = await Db.openSnapshot(path);
 
@@ -390,7 +356,7 @@ export class ManagedBackups {
           snapshot.close();
         }
 
-        const { schema, scope } = await this.validateFile(path);
+        const { schema, scope } = await validateSnapshot(this.policy, path);
 
         const bytes = await boundedRead(path, MAX_BACKUP_BYTES);
 
@@ -463,7 +429,7 @@ export class ManagedBackups {
         const artifact = decode(Buffer.from(bytes, 'base64'));
 
         await writeExclusive(path, artifact.sqlite);
-        await this.validateFile(path, artifact.manifest);
+        await validateSnapshot(this.policy, path, artifact.manifest);
         // Imported unused pages are untrusted too; export only compact canonical live pages.
 
         const snapshot = await Db.openSnapshot(path);
@@ -615,21 +581,6 @@ export class ManagedBackups {
     });
   }
 
-  private async activationState(journal: Journal, staged: string, previous: string) {
-    const identity = this.db.contentIdentity();
-
-    if (identity === journal.restored && (await exists(previous))) return 'replaced';
-
-    if (identity !== journal.target) {
-      await writeJournal(this.root, { ...journal, state: 'target-changed' });
-      await removeDatabase(staged);
-
-      return 'changed';
-    }
-
-    return 'pending';
-  }
-
   /** The durable applied token fences revisions even after a crash before runtime acquisition. */
   static async appliedRevisionGeneration(path: string): Promise<string | undefined> {
     if (path === ':memory:') return undefined;
@@ -641,112 +592,81 @@ export class ManagedBackups {
 
   /** Runs before any App connection/auth/worker is acquired. Never replaces an open connection. */
   static async activate(path: string, policy: SnapshotPolicy): Promise<void> {
-    if (path === ':memory:' || !(await exists(path + '.backups'))) return;
-
     const root = path + '.backups';
+
+    if (path === ':memory:' || !(await exists(root))) return;
 
     const journal = await pendingActivation(root);
 
     if (!journal) return;
 
-    let current = await openActivationTarget(path, journal);
+    const staged = join(root, 'restore.sqlite');
+    const previous = join(root, 'previous.sqlite');
+    const record = (state: Journal['state']) => writeJournal(root, { ...journal, state });
+    const abandon = async (state: Journal['state']) => {
+      await record(state);
+      await removeDatabase(staged);
+    };
 
-    if (!current) return;
+    // Runtime setup must succeed before an accepted restore can be classified as incompatible.
+    await configureSqliteRuntime();
 
-    const owner = new ManagedBackups(current, policy);
+    // Recover the target before activation without applying migrations.
+    let current: Db | undefined;
 
     try {
-      await owner.initialize();
+      current = await Db.openSnapshot(path);
+    } catch {
+      // A changed schema cannot activate format 1; ordinary startup may migrate the target.
+      return abandon('activation-failed');
+    }
 
-      const staged = join(owner.root, 'restore.sqlite');
+    try {
+      const identity = current.contentIdentity();
 
-      const previous = join(owner.root, 'previous.sqlite');
-
-      const state = await owner.activationState(journal, staged, previous);
-
-      if (state === 'replaced') {
+      if (identity === journal.restored && (await exists(previous))) {
         // Crash after atomic replacement and before recording activation.
         await policy.validate(current);
-        await writeJournal(owner.root, { ...journal, state: 'applied' });
 
-        return;
+        return await record('applied');
       }
 
-      if (state === 'changed') return;
+      if (identity !== journal.target) return await abandon('target-changed');
 
-      await validateStagedDigest(staged, journal);
+      if (digest(await boundedRead(staged, MAX_BACKUP_BYTES)) !== journal.sha256) throw invalid();
 
-      const detail = await owner.validateFile(staged);
+      if ((await validateSnapshot(policy, staged)).identity !== journal.restored) throw invalid();
 
-      if (detail.identity !== journal.restored) throw invalid();
-
-      // Exactly one explicit private rollback copy; retained until discardRecovery.
-      await createRecoveryCopy(current, previous, owner.root);
+      // Exactly one explicit private, durable rollback copy; retained until discardRecovery.
+      await removeDatabase(previous);
+      await current.snapshot(previous, MAX_BACKUP_BYTES);
+      await restrict(previous, 0o600);
+      await syncFile(previous);
+      await syncDirectory(root);
       current.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;');
       current.close();
       current = undefined;
       await remove(path + '-wal');
       await remove(path + '-shm');
       // Same filesystem, one atomic replacement: after failure the target is old or new.
-      await runFileSystemPromise((await fileSystem).rename(staged, path));
+      await rename(staged, path);
       await syncFile(path);
       await syncDirectory(dirname(path));
-      await syncDirectory(owner.root);
-      await writeJournal(owner.root, { ...journal, state: 'applied' });
+      await syncDirectory(root);
+      await record('applied');
     } catch (cause) {
       if (!current) throw cause;
 
       // Pre-commit failure leaves the old database usable and exposes an explicit retry boundary.
-      await writeJournal(owner.root, { ...journal, state: 'activation-failed' });
-      await removeDatabase(join(owner.root, 'restore.sqlite'));
+      await abandon('activation-failed');
     } finally {
       current?.close();
     }
   }
 }
 
-/** Preserve one private, durable rollback copy before replacing the target. */
-async function createRecoveryCopy(current: Db, previous: string, root: string) {
-  await removeDatabase(previous);
-  await current.snapshot(previous, MAX_BACKUP_BYTES);
-
-  if (process.platform !== 'win32') await chmod(previous, 0o600);
-
-  await syncFile(previous);
-  await syncDirectory(root);
-}
-
-/** Recover the target before activation without applying migrations. */
-async function openActivationTarget(path: string, journal: Journal): Promise<Db | undefined> {
-  // Runtime setup must succeed before an accepted restore can be classified as incompatible.
-  await configureSqliteRuntime();
-
-  try {
-    return await Db.openSnapshot(path);
-  } catch {
-    // A changed schema cannot activate format 1; ordinary startup may migrate the target.
-    const root = path + '.backups';
-
-    await writeJournal(root, { ...journal, state: 'activation-failed' });
-    await removeDatabase(join(root, 'restore.sqlite'));
-
-    return undefined;
-  }
-}
-
 /** The backup operations the System feature reaches through `BackupStorage`. */
-type BackupOwner = Pick<
-  ManagedBackups,
-  | 'create'
-  | 'list'
-  | 'read'
-  | 'import'
-  | 'delete'
-  | 'previewRestore'
-  | 'accept'
-  | 'status'
-  | 'discardRecovery'
->;
+type BackupOwner = Omit<ManagedBackups, 'root' | 'close'>;
 
 export class BackupStorage extends Context.Service<
   BackupStorage,

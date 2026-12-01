@@ -21,7 +21,7 @@ import { Effect } from 'effect';
 import { Materials } from '#server/features/materials/index';
 import { makeGenerationRetirement } from '#server/features/materials/store/generation-retirement';
 import { Pages } from '#server/features/pages/index';
-import { learningGeneration, queueLearningGeneration } from '#testing/learning-generation';
+import { learningGeneration, queueLearningGeneration } from '#testing/material-deletion';
 import { deletionDocument } from '#testing/material-deletion';
 import { acceptHistory, cleanupHistory } from '#testing/material-history';
 import { assertScrubbed } from '#testing/note-deletion';

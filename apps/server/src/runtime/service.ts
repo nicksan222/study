@@ -11,6 +11,7 @@ import {
 import { Cause, Clock, Effect, Exit, Queue, Scope } from 'effect';
 
 import { Auth } from '#server/features/auth/index';
+import { orStudyError } from '#server/platform/errors/classify-error';
 
 import { backupPolicy } from './backups.ts';
 import { initializeDatabaseInfrastructure } from './database.ts';
@@ -18,10 +19,6 @@ import { createNativeRuntime, runNative } from './layers.ts';
 import { nativeLayers } from './native.ts';
 import type { NativeOptions } from './native.ts';
 import { Workers } from './workers.ts';
-
-/** Keep typed failures and classify anything else as an internal failure. */
-const asStudyError = (message: string) => (cause: unknown) =>
-  cause instanceof StudyError ? cause : new StudyError('internal', message, { cause });
 
 /** Finalizers cannot recover from a rejected cleanup, so it becomes a defect. */
 const settle = (cleanup: () => Promise<unknown>) =>
@@ -138,7 +135,7 @@ export class App {
               } catch (cause) {
                 context.close();
 
-                throw asStudyError('Database initialization failed')(cause);
+                throw orStudyError('internal', 'Database initialization failed')(cause);
               }
 
               report('database:complete');
@@ -154,36 +151,35 @@ export class App {
 
         let workers: Workers;
 
-        const native = nativeLayers(
+        const native = nativeLayers({
+          ...options,
           store,
-          auth,
+          manager: auth,
           issuer,
-          options.hostId,
-          {
+          lifecycle: {
             started: Effect.sync(() => workers.started),
             start: Effect.tryPromise({
               try: () => workers.start(),
-              catch: asStudyError('Workflow worker could not start')
+              catch: orStudyError('internal', 'Workflow worker could not start')
             }),
             stop: Effect.tryPromise({
               try: () => workers.stop(),
-              catch: asStudyError('Workflow worker could not stop')
+              catch: orStudyError('internal', 'Workflow worker could not stop')
             })
           },
-          {
+          control: {
             run: (effect) =>
               Effect.tryPromise({
                 try: (signal) => workers.runWorkflow(effect, signal),
-                catch: asStudyError('Workflow execution failed')
+                catch: orStudyError('internal', 'Workflow execution failed')
               }),
             cancel: (input) =>
               Effect.tryPromise({
                 try: () => workers.cancelExecution(input),
-                catch: asStudyError('Workflow cancellation failed')
+                catch: orStudyError('internal', 'Workflow cancellation failed')
               })
-          },
-          options
-        );
+          }
+        });
 
         runtime = yield* Effect.acquireRelease(
           Effect.sync(() => createNativeRuntime(native)),

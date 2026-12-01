@@ -20,6 +20,7 @@ import { Effect, Option, Schema } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
 import type { ServerContext, ServerTransactionContext } from '#server/platform/database/context';
+import { orStudyError } from '#server/platform/errors/classify-error';
 import { currentWorkflowActivityOwner } from '#server/platform/workflows/ownership';
 import { withPublicationGuard, PublicationGuard } from '#server/platform/workflows/publication';
 import { workflowStore } from '#server/platform/workflows/store';
@@ -195,10 +196,7 @@ export function observeAgentProgress(context: ServerContext) {
                   .where(eq(workflow_agent_progress.run_id, value.runId))
                   .run();
               }),
-            catch: (cause) =>
-              cause instanceof StudyError
-                ? cause
-                : new StudyError('internal', 'Could not save agent progress', { cause })
+            catch: orStudyError('internal', 'Could not save agent progress')
           });
         })
       );

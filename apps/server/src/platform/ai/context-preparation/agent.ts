@@ -11,16 +11,11 @@ import { Agents, generateAgent } from '#server/platform/ai/agents';
 import { createPassageEvidenceCatalog } from '#server/platform/ai/evidence';
 import { AiPhase } from '#server/platform/ai/phase';
 import type { AgentDefinition } from '#server/platform/definitions/define-agent';
+import { asStudyError } from '#server/platform/errors/classify-error';
 
 import { defaultSourcePlanLimits, planSourcePassages } from './planner.ts';
 import type { SourcePassagePlan, SourcePlanLimits, SourceSelection } from './planner.ts';
-import {
-  acceptSourcePlan,
-  asStudyError,
-  bindPreflight,
-  processSourcePassages,
-  tryStudy
-} from './runner.ts';
+import { acceptSourcePlan, bindPreflight, processSourcePassages, tryStudy } from './runner.ts';
 import type { ContextReductionLimits } from './runner.ts';
 
 type AgentPrompt = Prompt.RawInput;

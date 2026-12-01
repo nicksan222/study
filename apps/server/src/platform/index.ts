@@ -8,15 +8,7 @@ export {
 } from './ai/admission.ts';
 export { AgentOutputError, Agents, generateAgent, layer as agentsLayer } from './ai/agents.ts';
 export type { AgentsConfig } from './ai/agents.ts';
-export {
-  AuthManager,
-  SignIn,
-  acquireSignIn,
-  decodeAccount,
-  encodeAccount,
-  signInCallbackPage
-} from './ai/auth/index.ts';
-export type { AccessSeed, Account } from './ai/auth/index.ts';
+export { decodeAccount, encodeAccount } from './ai/auth/persistence.ts';
 export { ChatGptSession } from './ai/auth/service.ts';
 export { sourcesTool } from './ai/captured-sources-tool.ts';
 export { defineContextPreparation } from './ai/context-preparation/index.ts';
@@ -33,6 +25,9 @@ export { allowsAiModel } from './ai/providers/model-policy.ts';
 export { createApiKeyModel } from './ai/providers/api-key-model.ts';
 export { makeChatGptCatalog } from './ai/providers/chatgpt/catalog.ts';
 export { createChatGptModel } from './ai/providers/chatgpt/model.ts';
+export { AuthManager } from './ai/providers/chatgpt/session.ts';
+export type { AccessSeed, Account } from './ai/providers/chatgpt/session.ts';
+export { SignIn, acquireSignIn, signInCallbackPage } from './ai/providers/chatgpt/signin.ts';
 export { getApiKeyProvider, providerCatalog } from './ai/providers/registry.ts';
 export { makeAgentToolkit } from './ai/tool-adapter.ts';
 export { webSearchTool } from './ai/web-search-tool.ts';

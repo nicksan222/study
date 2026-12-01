@@ -5,7 +5,10 @@ import { Clock, Effect, Stream } from 'effect';
 import type { HttpClientResponse } from 'effect/http';
 import { FetchHttpClient, HttpBody, HttpClient, HttpClientRequest } from 'effect/http';
 
+import { orStudyError } from '#server/platform/errors/classify-error';
 import { liveClock } from '#server/platform/time/index';
+
+const responseTooLarge = () => new StudyError('transient', 'HTTP response exceeds the size limit');
 
 type Fetch = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
 
@@ -122,11 +125,7 @@ export function requestBytes(
         )
       );
       const response = yield* client.execute(request);
-      const bytes = yield* readResponseBytes(
-        response,
-        options.maxBytes,
-        new StudyError('transient', 'HTTP response exceeds the size limit')
-      );
+      const bytes = yield* readResponseBytes(response, options.maxBytes, responseTooLarge());
 
       return { status: response.status, bytes };
     })
@@ -173,11 +172,9 @@ export function streamingFetch(
         const client = HttpClient.withScope(yield* HttpClient.HttpClient);
         const response = yield* client.execute(HttpClientRequest.fromWeb(webRequest));
 
-        yield* checkResponseSize(
-          response,
-          options.maxBytes,
-          new StudyError('transient', 'HTTP response exceeds the size limit')
-        );
+        const tooLarge = responseTooLarge();
+
+        yield* checkResponseSize(response, options.maxBytes, tooLarge);
 
         const noBody = [204, 205, 304].includes(response.status);
 
@@ -191,11 +188,7 @@ export function streamingFetch(
 
         if (!noBody) {
           yield* Stream.runForEach(
-            limitResponseBytes(
-              response.stream,
-              options.maxBytes,
-              new StudyError('transient', 'HTTP response exceeds the size limit')
-            ),
+            limitResponseBytes(response.stream, options.maxBytes, tooLarge),
             (chunk) => Effect.sync(() => output?.enqueue(chunk))
           );
           output?.close();
@@ -229,11 +222,7 @@ function withHttpTransport(options: {
 
   return <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.andThen(limits, effect).pipe(
-      Effect.mapError((error) =>
-        error instanceof StudyError
-          ? error
-          : new StudyError('transient', 'HTTP request failed', { cause: error })
-      ),
+      Effect.mapError(orStudyError('transient', 'HTTP request failed')),
       Effect.timeoutOrElse({
         duration: options.timeoutMs,
         orElse: () => Effect.fail(new StudyError('transient', 'HTTP request timed out'))
@@ -261,23 +250,9 @@ function readResponseBytes(
 ) {
   return Effect.gen(function* () {
     yield* checkResponseSize(response, limit, error);
-    const chunks: Uint8Array[] = [];
+    const chunks = yield* Stream.runCollect(limitResponseBytes(response.stream, limit, error));
 
-    yield* Stream.runForEach(limitResponseBytes(response.stream, limit, error), (chunk) => {
-      chunks.push(chunk);
-
-      return Effect.void;
-    });
-    const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-
-    return bytes;
+    return new Uint8Array(Bun.concatArrayBuffers(chunks));
   });
 }
 

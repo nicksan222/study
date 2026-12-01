@@ -45,6 +45,9 @@ class Decoding extends Context.Service<Decoding, string>()('test/WorkflowDecodin
 
 class Encoding extends Context.Service<Encoding, string>()('test/WorkflowEncoding') {}
 
+/** `true` only when `A` and `B` are mutually assignable. */
+type Same<A, B> = [A, B] extends [B, A] ? true : false;
+
 function typeAssertions() {
   const narrowed = defineWorkflow({
     name: 'test-narrow-registration',
@@ -129,23 +132,11 @@ function typeAssertions() {
     execute: ({ id }) => Effect.succeed(id),
     triggers: []
   });
-  const codecExact: Layer.Layer<
-    never,
-    never,
-    Database | WorkflowEngine.WorkflowEngine | Decoding | Encoding
-  > = codecRegistration.layer;
-  // @ts-expect-error encoding services are retained by native registration
-  const missingEncoding: Layer.Layer<
-    never,
-    never,
-    Database | WorkflowEngine.WorkflowEngine | Decoding
-  > = codecRegistration.layer;
-  // @ts-expect-error decoding services are retained by native registration
-  const missingDecoding: Layer.Layer<
-    never,
-    never,
-    Database | WorkflowEngine.WorkflowEngine | Encoding
-  > = codecRegistration.layer;
+  // Native registration retains the codec's decoding and encoding services.
+  const codecExact: Same<
+    typeof codecRegistration.layer,
+    Layer.Layer<never, never, Database | WorkflowEngine.WorkflowEngine | Decoding | Encoding>
+  > = true;
   const execute = () =>
     Effect.void as Effect.Effect<
       void,
@@ -156,17 +147,12 @@ function typeAssertions() {
       | WorkflowEngine.WorkflowInstance
       | Workflow.Execution<typeof workflow._tag>
     >;
-  const native = workflow.toLayer(execute);
   const registration = defineWorkflowHandler(workflow, { execute, triggers: [] });
-  const reverse: typeof registration.layer = native;
-  const nativeRequirements: Layer.Layer<
-    never,
-    never,
-    Database | Requirement | WorkflowEngine.WorkflowEngine
-  > = registration.layer;
-  // @ts-expect-error application dependencies remain required
-  const missingRequirement: Layer.Layer<never, never, WorkflowEngine.WorkflowEngine> =
-    registration.layer;
+  // Native requirements, including application dependencies, remain required beside Database.
+  const nativeExact: Same<
+    typeof registration.layer,
+    Layer.Layer<never, never, Database | Requirement | WorkflowEngine.WorkflowEngine>
+  > = true;
 
   const failing = defineWorkflow({
     name: 'test-async-registration',
@@ -182,24 +168,15 @@ function typeAssertions() {
     triggers: []
   });
   // Resumable steps read WorkflowConfiguration when they run; handlers do not require it.
-  const asyncExact: Layer.Layer<
-    never,
-    never,
-    Database | Requirement | WorkflowEngine.WorkflowEngine
-  > = asyncRegistration.layer;
+  const asyncExact: Same<
+    typeof asyncRegistration.layer,
+    Layer.Layer<never, never, Database | Requirement | WorkflowEngine.WorkflowEngine>
+  > = true;
 
   // @ts-expect-error metadata is immutable
   workflow.version = 4;
 
-  return {
-    reverse,
-    nativeRequirements,
-    missingRequirement,
-    codecExact,
-    missingEncoding,
-    missingDecoding,
-    asyncExact
-  };
+  return { nativeExact, codecExact, asyncExact };
 }
 
 void typeAssertions;

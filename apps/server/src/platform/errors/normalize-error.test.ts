@@ -3,7 +3,11 @@
 import { encodeFailure, StudyError } from '@study/contracts';
 import { test } from '@study/testing';
 
-import { asStudyError, normalizeError } from '#server/platform/errors/classify-error';
+import {
+  asStudyError,
+  classifyError,
+  normalizeError
+} from '#server/platform/errors/classify-error';
 
 test.unit.stable(
   'normalization preserves domain failure identity and retry metadata',
@@ -30,6 +34,23 @@ test.unit.stable(
     assert.ok(failure.message === 'Required resource is not accessible');
     assert.strictEqual(failure.cause, cause);
     assert.ok(failure.retryAfterMs === null);
+
+    const sqlite = (errno: number) => ({ code: 'SQLITE_ERROR', errno });
+    const kinds = [
+      [{ code: 'ENOENT' }, 'not_found'],
+      [{ code: 'ECONNRESET' }, 'transient'],
+      [{ code: 'ERR_OUT_OF_RANGE' }, 'invalid_input'],
+      [sqlite(787), 'not_found'],
+      [sqlite(517), 'transient'],
+      [sqlite(6), 'transient'],
+      [sqlite(2067), 'invalid_input'],
+      [sqlite(19), 'internal'],
+      [{ code: 'constructor' }, 'internal'],
+      ['opaque', 'internal'],
+      [null, 'internal']
+    ] as const;
+
+    for (const [input, kind] of kinds) assert.strictEqual(classifyError(input).kind, kind);
   }
 );
 

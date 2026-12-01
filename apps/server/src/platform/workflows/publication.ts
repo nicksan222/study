@@ -4,6 +4,7 @@ import { StudyError } from '@study/contracts';
 import { Context, Effect } from 'effect';
 
 import type { ServerContext, ServerTransactionContext } from '#server/platform/database/context';
+import { orStudyError } from '#server/platform/errors/classify-error';
 import { recordPublicationRejection } from '#server/platform/observability/index';
 import { currentWorkflowActivityOwner } from '#server/platform/workflows/ownership';
 import { workflowStore } from '#server/platform/workflows/store';
@@ -30,10 +31,7 @@ export function withPublicationGuard<A, E, R>(
         const executionId = owner.executionId;
         const generation = yield* Effect.try({
           try: () => workflowStore(context).capturePublication(executionId),
-          catch: (cause) =>
-            cause instanceof StudyError
-              ? cause
-              : new StudyError('internal', 'Workflow publication state is unavailable', { cause })
+          catch: orStudyError('internal', 'Workflow publication state is unavailable')
         });
         let active = true;
         let rejected = 0;

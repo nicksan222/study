@@ -52,7 +52,7 @@ const content = () => ({
 type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
 
 function setup(fixture: Fixture) {
-  return Effect.runPromise(
+  return fixture.run(
     Effect.gen(function* () {
       const service = yield* Pages;
       const docs = yield* Effect.all(
@@ -76,7 +76,7 @@ function setup(fixture: Fixture) {
       const request = yield* service.merge(input);
 
       return { docs, input, request };
-    }).pipe(Effect.provide(fixture.domain()))
+    })
   );
 }
 
@@ -125,7 +125,7 @@ test.server.stable(
     try {
       const { docs, input, request } = await setup(fixture);
 
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const service = yield* Pages;
 
@@ -135,7 +135,7 @@ test.server.stable(
           expect((yield* service.merge({ ...input, title: 'Other' }).pipe(Effect.exit))._tag).toBe(
             'Failure'
           );
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       const event = eventFor({ assert }, fixture, request.id);
 
@@ -143,7 +143,7 @@ test.server.stable(
       const versionId = await fixture.executeAuthored(event, 'merge');
 
       expect(await fixture.executeAuthored(event, 'merge-replay')).toEqual(versionId);
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const service = yield* Pages;
           const result = yield* service.version({ id: versionId });
@@ -161,11 +161,11 @@ test.server.stable(
           }
 
           expect((yield* service.merges({}))[0]!.resultVersionId).toEqual(versionId);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       expect(await fixture.executeAuthored(event, 'merge-restored-replay')).toEqual(versionId);
       expect(fixture.bodies).toHaveLength(2);
-      await Effect.runPromise(
+      await fixture.runEngine(
         Effect.gen(function* () {
           const service = yield* Pages;
           const result = yield* service.version({ id: versionId });
@@ -185,7 +185,7 @@ test.server.stable(
             expect((yield* service.version({ id: doc.version!.id })).document).toEqual(
               doc.version!.document
             );
-        }).pipe(Effect.provide(fixture.services()))
+        })
       );
     } finally {
       await fixture.close();
@@ -205,7 +205,7 @@ test.server.stable(
 
       reply(fixture);
       fixture.beforeOutput(() =>
-        Effect.runPromise(
+        fixture.run(
           Effect.flatMap(Pages, (service) =>
             service.save({
               pageId: docs[0]!.id,
@@ -213,13 +213,13 @@ test.server.stable(
               key: crypto.randomUUID(),
               document: content()
             })
-          ).pipe(Effect.asVoid, Effect.provide(fixture.domain()))
+          ).pipe(Effect.asVoid)
         )
       );
       await expect(
         fixture.executeAuthored(eventFor({ assert }, fixture, request.id), 'merge-edit')
       ).rejects.toBeDefined();
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const service = yield* Pages;
 
@@ -230,7 +230,7 @@ test.server.stable(
 
           expect(result.resultVersionId).toBeNull();
           expect(result.errorKind).toBe('invalid_input');
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       expect(fixture.context.db.orm.select().from(s.pages).all()).toHaveLength(2);
     } finally {
@@ -250,51 +250,49 @@ test.server.stable(
       const { docs, request } = await setup(fixture);
 
       reply(fixture);
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-            const received = yield* Deferred.make<void>();
-            const release = yield* Deferred.make<void>();
+      await fixture.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
+          const received = yield* Deferred.make<void>();
+          const release = yield* Deferred.make<void>();
 
-            yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
-            fixture.beforeOutput(() =>
-              Effect.runPromise(
-                Deferred.succeed(received, undefined).pipe(Effect.andThen(Deferred.await(release)))
-              )
-            );
-            yield* engine.register(pageTransformWorkflow, pageTransformHandler);
-            const fiber = yield* Effect.forkChild(
-              withTestAdmission(
-                fixture.context,
-                pageTransformWorkflow,
-                'merge-cancel',
-                { event: eventFor({ assert }, fixture, request.id) },
-                engine.execute(pageTransformWorkflow, {
-                  executionId: 'merge-cancel',
-                  payload: { event: eventFor({ assert }, fixture, request.id) }
-                })
-              )
-            );
-
-            yield* Deferred.await(received);
-            yield* (yield* Pages).cancelTransform({ requestId: request.id });
-            yield* Deferred.succeed(release, undefined);
-            expect(Exit.isFailure(yield* Fiber.await(fiber))).toBe(true);
-            yield* reconcileCancellation(
+          yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+          fixture.beforeOutput(() =>
+            Effect.runPromise(
+              Deferred.succeed(received, undefined).pipe(Effect.andThen(Deferred.await(release)))
+            )
+          );
+          yield* engine.register(pageTransformWorkflow, pageTransformHandler);
+          const fiber = yield* Effect.forkChild(
+            withTestAdmission(
               fixture.context,
               pageTransformWorkflow,
               'merge-cancel',
-              'safe',
-              true
-            );
-            expect(workflowStore(fixture.context).execution('merge-cancel')?.status).toBe(
-              'cancelled'
-            );
-          })
-        ).pipe(Effect.provide(fixture.services()), Effect.timeout('10 seconds'))
+              { event: eventFor({ assert }, fixture, request.id) },
+              engine.execute(pageTransformWorkflow, {
+                executionId: 'merge-cancel',
+                payload: { event: eventFor({ assert }, fixture, request.id) }
+              })
+            )
+          );
+
+          yield* Deferred.await(received);
+          yield* (yield* Pages).cancelTransform({ requestId: request.id });
+          yield* Deferred.succeed(release, undefined);
+          expect(Exit.isFailure(yield* Fiber.await(fiber))).toBe(true);
+          yield* reconcileCancellation(
+            fixture.context,
+            pageTransformWorkflow,
+            'merge-cancel',
+            'safe',
+            true
+          );
+          expect(workflowStore(fixture.context).execution('merge-cancel')?.status).toBe(
+            'cancelled'
+          );
+        }).pipe(Effect.timeout('10 seconds'))
       );
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const service = yield* Pages;
 
@@ -305,7 +303,7 @@ test.server.stable(
 
           expect(result.cancelled).toBe(true);
           expect(result.resultVersionId).toBeNull();
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       expect(fixture.context.db.orm.select().from(s.pages).all()).toHaveLength(2);
     } finally {
@@ -322,7 +320,7 @@ test.server.stable(
     try {
       const { input, request } = await setup(fixture);
 
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const service = yield* Pages;
 
@@ -345,7 +343,7 @@ test.server.stable(
           expect(pending.map((item) => item.id)).toContain(request.id);
           yield* service.cancelTransform({ requestId: request.id });
           expect((yield* service.merges({})).map((item) => item.id)).not.toContain(request.id);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
     } finally {
       await fixture.close();
@@ -390,7 +388,7 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      const { document, message, request, source } = await Effect.runPromise(
+      const { document, message, request, source } = await fixture.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const notes = yield* Notes;
@@ -458,7 +456,7 @@ test.server.stable(
           yield* docs.archive({ id: document.id, archived: true });
 
           return { document, message, request, source };
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       const event = eventFor({ assert }, fixture, request.id);
 
@@ -466,7 +464,7 @@ test.server.stable(
       const versionId = await fixture.executeAuthored(event, 'study-notes');
 
       expect(await fixture.executeAuthored(event, 'study-notes-replay')).toEqual(versionId);
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const result = yield* docs.version({ id: versionId });
@@ -479,7 +477,7 @@ test.server.stable(
           expect(result.citations[0]?.quote).toContain('alpha');
           expect((yield* docs.page({ id: document.id })).archivedAt).not.toBeNull();
           expect((yield* docs.merges({ studyNotes: true }))[0]?.resultVersionId).toEqual(versionId);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
     } finally {
       await fixture.close();

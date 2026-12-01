@@ -18,6 +18,8 @@ import type { ServerContext } from '@study/server';
 import { Cause, Effect, Fiber, Queue, Semaphore, Schema } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
+import { orStudyError } from '#server/platform/errors/classify-error';
+
 import { createWorkflowRuntime } from './layers.ts';
 import type { createNativeRuntime } from './layers.ts';
 import type { nativeLayers } from './native.ts';
@@ -182,10 +184,7 @@ export class Workers {
 
           return operation;
         },
-        catch: (cause) =>
-          cause instanceof StudyError
-            ? cause
-            : new StudyError('invalid_input', 'Invalid workflow cancellation', { cause })
+        catch: orStudyError('invalid_input', 'Invalid workflow cancellation')
       })
     );
 

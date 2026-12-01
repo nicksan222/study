@@ -1,4 +1,3 @@
-import { StudyRpc } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Makes a workflow dispatcher tick fail through a temporary SQLite trigger, then     │
@@ -9,60 +8,56 @@ import { StudyRpc } from '@study/contracts';
  * │ - Asserts: a failed dispatcher tick recovers without restarting the application.         │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Uses #server/client/index, #server/runtime/index with real SQLite and application        │
- * │ resources; fixture cleanup closes owned resources.                                       │
+ * │ Uses the rpc fixture with real SQLite and application resources; fixture cleanup closes  │
+ * │ owned resources.                                                                         │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { sql } from '@study/db';
 import { test } from '@study/testing';
-import { Effect } from 'effect';
-
-import { makeStudyClient } from '#server/client/index';
-import { serve } from '#server/runtime/index';
 
 test.server.stable(
   'a failed dispatcher tick recovers without restarting the application',
   { timeout: 5000 },
-  async ({ resources: location, pollUntil, assert: assertions }) => {
+  async ({ rpc, observeUntil, snapshotValues, withinTestDeadline, assert: assertions }) => {
     const assert: test.Assert = assertions;
+    const { app, client } = rpc;
+    const { store } = app;
+    const transaction = store.transaction.bind(store);
+    const failedTick = Promise.withResolvers<void>();
 
-    const app = await location.openApp({ path: location.path });
-    const server = await serve(app);
+    // The dispatcher admits work in a store transaction; its failure is the tick failing.
+    store.transaction = (changes, work) => {
+      try {
+        return transaction(changes, work);
+      } catch (error) {
+        failedTick.resolve();
 
-    try {
-      app.store.db.orm.run(
-        sql`CREATE TRIGGER fail_dispatch BEFORE INSERT ON workflow_executions BEGIN SELECT RAISE(ABORT, 'temporarily unavailable'); END`
-      );
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const client = yield* makeStudyClient(StudyRpc, { baseUrl: server.url });
-          const source = yield* client['sources.createSource']({
-            name: 'notes.txt',
-            bytes: new TextEncoder().encode('Durable input'),
-            projectId: null
-          });
+        throw error;
+      }
+    };
+    store.db.orm.run(
+      sql`CREATE TRIGGER fail_dispatch BEFORE INSERT ON workflow_executions BEGIN SELECT RAISE(ABORT, 'temporarily unavailable'); END`
+    );
+    const source = await rpc.runPromise(
+      client['sources.createSource']({
+        name: 'notes.txt',
+        bytes: new TextEncoder().encode('Durable input'),
+        projectId: null
+      })
+    );
 
-          yield* Effect.promise(() => app.workers.start());
-          yield* Effect.sleep('50 millis');
-          app.store.db.orm.run(sql`DROP TRIGGER fail_dispatch`);
-          app.workers.wake();
+    await app.workers.start();
+    await withinTestDeadline(failedTick.promise);
+    store.transaction = transaction;
+    store.db.orm.run(sql`DROP TRIGGER fail_dispatch`);
+    app.workers.wake();
 
-          yield* pollUntil(
-            client['sources.sourceProcessing']({ id: source.id }),
-            (value) => value.documentId !== null,
-            {
-              attempts: 100,
-              interval: '5 millis',
-              message: 'Worker did not recover after dispatch became available'
-            }
-          );
-          assert.ok(app.workers.started);
-        }).pipe(Effect.scoped)
-      );
-    } finally {
-      await server.close();
-      await app.close();
-      await location.close();
-    }
+    await rpc.runPromise(
+      observeUntil(
+        snapshotValues(client['sources.sourceProcessing.live']({ id: source.id })),
+        (value) => value.documentId !== null
+      )
+    );
+    assert.ok(app.workers.started);
   }
 );

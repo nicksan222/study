@@ -14,18 +14,9 @@ import { noteQuestionRequestedSchema } from '@study/contracts';
  */
 import { defaultAgentRules } from '@study/contracts';
 import { workflowEvents } from '@study/db';
-import {
-  agentsLayer,
-  ServerContext,
-  Database,
-  normalizeError,
-  WorkflowConfiguration,
-  workflowEngineLayer,
-  decodeEvent
-} from '@study/server';
+import { agentsLayer, normalizeError, WorkflowConfiguration, decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
-import type { Context } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
 import { questionAgent } from '#server/features/notes/agents/question';
@@ -33,198 +24,152 @@ import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
 import { workflowDefinitions, workflowTriggers } from '#server/runtime/workflows';
 import { withTestAdmission } from '#testing/workflow-admission';
+import { testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteQuestionHandler, noteQuestionWorkflow } from './question.ts';
 
 test.server.stable(
   'classifier resumes persisted events and checkpoints generation; opt-out and obsolete work are safe',
-  async ({ databases, createAiMock, expect, assert: assertions }) => {
+  async ({ feature, createAiMock, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const location = await databases();
-    let context = new ServerContext(await location.open());
     let calls = 0;
     using mock = createAiMock();
-    const domain = () =>
-      Layer.merge(Notes.layer, Settings.layer).pipe(
-        Layer.provideMerge(Layer.succeed(Database, { store: context }))
-      );
-    const services = ({ expect }: Pick<test.server.Context, 'expect'>) =>
-      Layer.mergeAll(
-        domain(),
-        agentsLayer({
-          model: (tier, call) => {
-            expect(tier).toBe('tiny');
+    const host = await feature(
+      noteQuestionWorkflow.toLayer(noteQuestionHandler).pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            Notes.layer,
+            Settings.layer,
+            agentsLayer({
+              model: (tier, call) => {
+                expect(tier).toBe('tiny');
 
-            calls++;
+                calls++;
 
-            return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
-          },
-          language: 'english',
-          rules: Effect.succeed(defaultAgentRules),
-          searchSources: () => Effect.succeed([])
-        }),
-        workflowEngineLayer(context),
-        Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') })
-      );
-    const run = <A, E>(
-      effect: Effect.Effect<
-        A,
-        E,
-        | Context.Service.Identifier<typeof Notes>
-        | Context.Service.Identifier<typeof Settings>
-        | Database
-      >
-    ) => Effect.runPromise(effect.pipe(Effect.provide(domain())));
-    const make = () =>
-      run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const note = yield* c.createNote({ title: 'Question' });
+                return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+              },
+              language: 'english',
+              rules: Effect.succeed(defaultAgentRules),
+              searchSources: () => Effect.succeed([])
+            }),
+            Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') })
+          )
+        ),
+        Layer.provideMerge(testWorkflowEngine)
+      )
+    );
+    let notes = await host.use(Notes);
+    let settings = await host.use(Settings);
+    const reopen = async () => {
+      await host.reopen();
+      notes = await host.use(Notes);
+      settings = await host.use(Settings);
+    };
+    const autoAnswer = async (autoAnswerQuestions: boolean) =>
+      settings.saveWorkspacePreferences({
+        ...(await settings.workspacePreferences()),
+        autoAnswerQuestions
+      });
+    const make = async () => {
+      const note = await notes.createNote({ title: 'Question' });
 
-          return yield* c.postMessage({
-            noteId: note.id,
-            text: 'Why do stars shine?',
-            requestReply: false
-          });
-        })
-      );
-    const eventFor = (id: Awaited<ReturnType<typeof make>>['id']) =>
-      context.db.orm
+      return notes.postMessage({
+        noteId: note.id,
+        text: 'Why do stars shine?',
+        requestReply: false
+      });
+    };
+    const questionEvents = (id: Awaited<ReturnType<typeof make>>['id']) =>
+      host.context.db.orm
         .select()
         .from(workflowEvents)
         .all()
         .map((e) => decodeEvent(e.payload))
-        .find((e) => e.type === 'NoteQuestionRequested' && e.messageId === id);
-    const execute = ({ expect }: Pick<test.server.Context, 'expect'>, raw: unknown, id: string) =>
-      Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const event = Schema.decodeUnknownSync(noteQuestionRequestedSchema)(raw);
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+        .filter((e) => e.type === 'NoteQuestionRequested' && e.messageId === id);
+    const execute = (raw: unknown, id: string) => {
+      const event = Schema.decodeUnknownSync(noteQuestionRequestedSchema)(raw);
 
-            yield* engine.register(noteQuestionWorkflow, noteQuestionHandler);
-            yield* withTestAdmission(
-              context,
-              noteQuestionWorkflow,
-              id,
-              { event },
-              engine.execute(noteQuestionWorkflow, {
-                executionId: id,
-                payload: { event }
-              })
-            );
-          }).pipe(Effect.provide(services({ expect })))
-        )
-      );
-
-    try {
-      expect(workflowDefinitions.some((d) => d.name === noteQuestionWorkflow.name)).toBe(true);
-      expect(workflowTriggers.some((t) => t.event === 'NoteQuestionRequested')).toBe(true);
-      const note = await make();
-      const persisted = eventFor(note.id);
-
-      assert.ok(persisted);
-      context.close();
-      context = new ServerContext(await location.open());
-      mock.next(questionAgent, {
-        input: { text: 'Why do stars shine?' },
-        output: { kind: 'question' }
-      });
-      await execute({ expect }, eventFor(note.id), 'question-recovered');
-      expect(calls).toBe(1);
-      await execute({ expect }, eventFor(note.id), 'question-recovered');
-      expect(calls).toBe(1);
-      const read = await run(Effect.flatMap(Notes, (c) => c.message(note.id)));
-
-      expect(read.question?.kind).toBe('question');
-      expect(read.question?.answerMessageId).toBeUndefined();
-      await run(
-        Effect.flatMap(Settings, (s) =>
-          Effect.flatMap(s.workspacePreferences(), (p) =>
-            s.saveWorkspacePreferences({ ...p, autoAnswerQuestions: true })
+      return host.run(
+        withTestAdmission(
+          host.context,
+          noteQuestionWorkflow,
+          id,
+          { event },
+          WorkflowEngine.WorkflowEngine.use((engine) =>
+            engine.execute(noteQuestionWorkflow, { executionId: id, payload: { event } })
           )
         )
       );
-      const optout = await make();
+    };
 
-      const optoutPlan = mock.next(questionAgent, {
-        input: { text: 'Why do stars shine?' },
-        output: { kind: 'question' },
-        hold: true
-      });
-      const optoutExecution = execute({ expect }, eventFor(optout.id), 'question-optout');
+    expect(workflowDefinitions.some((d) => d.name === noteQuestionWorkflow.name)).toBe(true);
+    expect(workflowTriggers.some((t) => t.event === 'NoteQuestionRequested')).toBe(true);
+    const note = await make();
+    const persisted = questionEvents(note.id)[0];
 
-      await optoutPlan.called;
-      await run(
-        Effect.flatMap(Settings, (s) =>
-          Effect.flatMap(s.workspacePreferences(), (p) =>
-            s.saveWorkspacePreferences({ ...p, autoAnswerQuestions: false })
-          )
-        )
-      );
-      optoutPlan.release();
-      await optoutExecution;
-      expect(
-        (await run(Effect.flatMap(Notes, (c) => c.message(optout.id)))).question?.answerMessageId
-      ).toBeUndefined();
-      const stale = await make();
+    assert.ok(persisted);
+    await reopen();
+    mock.next(questionAgent, {
+      input: { text: 'Why do stars shine?' },
+      output: { kind: 'question' }
+    });
+    await execute(questionEvents(note.id)[0], 'question-recovered');
+    expect(calls).toBe(1);
+    await execute(questionEvents(note.id)[0], 'question-recovered');
+    expect(calls).toBe(1);
+    const read = await notes.message(note.id);
 
-      await run(
-        Effect.flatMap(Notes, (c) =>
-          c.editMessage({
-            messageId: stale.id,
-            expectedActiveVersionId: stale.activeVersionId!,
-            text: 'A later revision'
-          })
-        )
-      );
-      const before = calls;
+    expect(read.question?.kind).toBe('question');
+    expect(read.question?.answerMessageId).toBeUndefined();
+    await autoAnswer(true);
+    const optout = await make();
 
-      await execute({ expect }, eventFor(stale.id), 'question-stale');
-      expect(calls).toBe(before);
-      await run(
-        Effect.flatMap(Settings, (s) =>
-          Effect.flatMap(s.workspacePreferences(), (p) =>
-            s.saveWorkspacePreferences({ ...p, autoAnswerQuestions: true })
-          )
-        )
-      );
-      const manual = await make();
+    const optoutPlan = mock.next(questionAgent, {
+      input: { text: 'Why do stars shine?' },
+      output: { kind: 'question' },
+      hold: true
+    });
+    const optoutExecution = execute(questionEvents(optout.id)[0], 'question-optout');
 
-      await run(
-        Effect.flatMap(Notes, (c) =>
-          c.setMessageKind({
-            messageId: manual.id,
-            expectedActiveVersionId: manual.activeVersionId!,
-            kind: 'question'
-          })
-        )
-      );
-      const followup = context.db.orm
-        .select()
-        .from(workflowEvents)
-        .all()
-        .map((e) => decodeEvent(e.payload))
-        .findLast((e) => e.type === 'NoteQuestionRequested' && e.messageId === manual.id);
+    await optoutPlan.called;
+    await autoAnswer(false);
+    optoutPlan.release();
+    await optoutExecution;
+    expect((await notes.message(optout.id)).question?.answerMessageId).toBeUndefined();
+    const stale = await make();
 
-      assert.ok(followup);
-      context.close();
-      context = new ServerContext(await location.open());
-      const beforeManual = calls;
+    await notes.editMessage({
+      messageId: stale.id,
+      expectedActiveVersionId: stale.activeVersionId!,
+      text: 'A later revision'
+    });
+    const before = calls;
 
-      await execute({ expect }, followup, 'manual-question-recovered');
-      expect(calls).toBe(beforeManual);
-      const answered = await run(Effect.flatMap(Notes, (c) => c.message(manual.id)));
+    await execute(questionEvents(stale.id)[0], 'question-stale');
+    expect(calls).toBe(before);
+    await autoAnswer(true);
+    const manual = await make();
 
-      expect(answered.question?.answerMessageId).toBeDefined();
-      await execute({ expect }, followup, 'manual-question-recovered');
-      expect(
-        (await run(Effect.flatMap(Notes, (c) => c.message(manual.id)))).question?.answerMessageId
-      ).toBe(answered.question?.answerMessageId);
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    await notes.setMessageKind({
+      messageId: manual.id,
+      expectedActiveVersionId: manual.activeVersionId!,
+      kind: 'question'
+    });
+    const followup = questionEvents(manual.id).at(-1);
+
+    assert.ok(followup);
+    await reopen();
+    const beforeManual = calls;
+
+    await execute(followup, 'manual-question-recovered');
+    expect(calls).toBe(beforeManual);
+    const answered = await notes.message(manual.id);
+
+    expect(answered.question?.answerMessageId).toBeDefined();
+    await execute(followup, 'manual-question-recovered');
+    expect((await notes.message(manual.id)).question?.answerMessageId).toBe(
+      answered.question?.answerMessageId
+    );
   }
 );

@@ -5,6 +5,7 @@ import type { Failure } from '@study/contracts';
 import { Effect, Schema } from 'effect';
 
 import { resumableActivity } from '#server/platform/definitions/define-activity';
+import { asStudyError, orStudyError } from '#server/platform/errors/classify-error';
 
 import { sourcePassagePlanSchema, serializedBytes } from './planner.ts';
 import type { SourcePassageGroup, SourcePassagePlan } from './planner.ts';
@@ -26,20 +27,7 @@ const contextReductionLimitsSchema = Schema.Struct({
 
 /** Runs synchronous validation, keeping typed failures and wrapping any other throw. */
 export function tryStudy<A>(operation: () => A, message: string) {
-  return Effect.try({
-    try: operation,
-    catch: (cause) =>
-      cause instanceof StudyError ? cause : new StudyError('invalid_input', message, { cause })
-  });
-}
-
-export function asStudyError(error: Failure) {
-  return error instanceof StudyError
-    ? error
-    : new StudyError(error.kind, error.message, {
-        retryAfterMs: error.retryAfterMs,
-        ...(error.resource ? { resource: error.resource } : {})
-      });
+  return Effect.try({ try: operation, catch: orStudyError('invalid_input', message) });
 }
 
 /** Binds a caller preflight to its services and reports public failures as `StudyError`. */

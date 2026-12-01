@@ -16,6 +16,8 @@ import { createVoiceMock } from './voice.ts';
 
 type Location = Awaited<ReturnType<typeof createTestDatabase>>;
 
+type AppOptions = Parameters<Awaited<ReturnType<typeof createServerFixture>>['openApp']>[0];
+
 type Clocks = {
   readonly clock?: ConstructorParameters<typeof ServerContext>[1];
   readonly timestampClock?: ConstructorParameters<typeof ServerContext>[2];
@@ -136,55 +138,56 @@ const runner = baseTest.unit.stable
       get run() {
         return app.nativeRuntime.runPromise.bind(app.nativeRuntime);
       },
-      reopen: async () => {
+      /** Close the application and open it again on the same database, as a restart would. */
+      reopen: async (options?: AppOptions) => {
         await app.close();
-        app = await resources.openApp();
+        app = await resources.openApp(options);
       }
     };
   })
   .extend('rpc', async ({ server, resources }, { onCleanup }) => {
-    let clientScope = Scope.makeUnsafe();
-
-    onCleanup(() => Effect.runPromise(Scope.close(clientScope, Exit.void)));
-
     const { serve } = await import('#server/runtime/server');
-    let endpoint = resources.manage(await serve(server.app));
-    let client = await Effect.runPromise(
-      Scope.provide(makeStudyClient(StudyRpc, { baseUrl: () => endpoint.url }), clientScope)
-    );
+    const connect = async () => {
+      const endpoint = resources.manage(await serve(server.app));
+      const scope = Scope.makeUnsafe();
+      const client = await Effect.runPromise(
+        Scope.provide(makeStudyClient(StudyRpc, { baseUrl: endpoint.url }), scope)
+      );
 
+      return { endpoint, scope, client };
+    };
+    let current = await connect();
     const close = async () => {
       const closing = createTestResources();
 
-      closing.defer(() => endpoint.close());
-      closing.defer(() => Effect.runPromise(Scope.close(clientScope, Exit.void)));
+      closing.defer(() => current.endpoint.close());
+      closing.defer(() => Effect.runPromise(Scope.close(current.scope, Exit.void)));
       await closing.close();
     };
+
+    onCleanup(() => Effect.runPromise(Scope.close(current.scope, Exit.void)));
 
     return {
       get app() {
         return server.app;
       },
       get server() {
-        return endpoint;
+        return current.endpoint;
       },
       get url() {
-        return endpoint.url;
+        return current.endpoint.url;
       },
       get client() {
-        return client;
+        return current.client;
       },
       runPromise: <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
-        Effect.runPromise(Scope.provide(effect, clientScope)),
+        Effect.runPromise(Scope.provide(effect, current.scope)),
       close,
-      reopen: async () => {
+      /** Restart the application, optionally with new options, behind a fresh endpoint and client. */
+      reopen: async (options?: AppOptions) => {
         await close();
-        await server.reopen();
-        endpoint = resources.manage(await serve(server.app));
-        clientScope = Scope.makeUnsafe();
-        client = await Effect.runPromise(
-          Scope.provide(makeStudyClient(StudyRpc, { baseUrl: () => endpoint.url }), clientScope)
-        );
+        await server.reopen(options);
+        current = await connect();
       }
     };
   })

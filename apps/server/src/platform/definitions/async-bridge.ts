@@ -89,7 +89,7 @@ export type AsyncContext<D extends Uses> = {
 };
 
 /** An `AsyncContext` whose `protect` and `defer` hand their work the owner's context `C`. */
-export type NestedContext<D extends Uses, C> = Omit<AsyncContext<D>, 'protect' | 'defer'> & {
+type NestedContext<D extends Uses, C> = Omit<AsyncContext<D>, 'protect' | 'defer'> & {
   readonly protect: <T>(work: (context: C) => Promise<T>) => Promise<T>;
   readonly defer: (work: (context: C) => Promise<unknown>) => void;
 };
@@ -303,44 +303,32 @@ export class Invocation {
 export function runAsync<T>(
   body: (invocation: Invocation) => Promise<T> | T
 ): Effect.Effect<T, StudyError> {
-  return Effect.flatMap(Effect.context<never>(), (context) =>
-    Effect.uninterruptibleMask((restore) => {
-      const owner: { invocation?: Invocation } = {};
+  return Effect.flatMap(Effect.context<never>(), (context) => {
+    let invocation: Invocation | undefined;
 
-      return Effect.flatMap(Effect.exit(restore(settle(body, context, owner))), (exit) =>
-        owner.invocation ? Effect.andThen(owner.invocation.finalize(), exit) : exit
+    return Effect.callback<T, StudyError>((resume, signal) => {
+      const current = new Invocation(context, signal);
+      const settled = new Promise<T>((resolve) => resolve(body(current))).then(
+        (value): Effect.Effect<T, StudyError> =>
+          current.dead ? Effect.interrupt : Effect.succeed(value),
+        (error: unknown) =>
+          current.dead || error === interrupted
+            ? Effect.interrupt
+            : Effect.fail(isFailure(error) ? asStudyError(error) : normalizeError(error))
       );
-    })
-  );
-}
+      const quiet = settled.then(() => Effect.void);
 
-/** Resume with the body's outcome once it settles; interruption waits for it to settle. */
-function settle<T>(
-  body: (invocation: Invocation) => Promise<T> | T,
-  context: Context.Context<never>,
-  owner: { invocation?: Invocation }
-) {
-  return Effect.callback<T, StudyError>((resume, signal) => {
-    const invocation = new Invocation(context, signal);
-    const settled = new Promise<T>((resolve) => resolve(body(invocation))).then(
-      (value): Effect.Effect<T, StudyError> =>
-        invocation.dead ? Effect.interrupt : Effect.succeed(value),
-      (error: unknown) =>
-        invocation.dead || error === interrupted
-          ? Effect.interrupt
-          : Effect.fail(isFailure(error) ? asStudyError(error) : normalizeError(error))
-    );
-    const quiet = settled.then(() => Effect.void);
+      invocation = current;
+      void settled.then((outcome) => resume(Effect.andThen(current.stop(), outcome)));
 
-    owner.invocation = invocation;
-    void settled.then((outcome) => resume(Effect.andThen(invocation.stop(), outcome)));
-
-    return Effect.andThen(
-      invocation.stop(),
-      Effect.callback<void>((done) => {
-        void quiet.then(done);
-      })
-    );
+      // Interruption stops what the body awaits, then waits for the body itself to settle.
+      return Effect.andThen(
+        current.stop(),
+        Effect.callback<void>((done) => {
+          void quiet.then(done);
+        })
+      );
+    }).pipe(Effect.ensuring(Effect.suspend(() => invocation?.finalize() ?? Effect.void)));
   });
 }
 

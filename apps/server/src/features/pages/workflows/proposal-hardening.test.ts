@@ -222,7 +222,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
+      const setup = await f.run(
         Effect.gen(function* () {
           const materials = yield* Pages;
 
@@ -364,7 +364,7 @@ test.server.stable(
           });
 
           return { a, b, code, selected, requests };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       assert.notStrictEqual(
@@ -431,7 +431,7 @@ test.server.stable(
           assert.ok(!body.includes('LATEST PRIVATE TARGET'));
         }
 
-        await Effect.runPromise(
+        await f.run(
           assertGeneratedIdentity(
             { assert, expect },
             {
@@ -444,7 +444,7 @@ test.server.stable(
               codeId: setup.code.id,
               remintCode: item.target === setup.a
             }
-          ).pipe(Effect.provide(f.domain()))
+          )
         );
       }
 
@@ -469,7 +469,7 @@ for (const barrier of ['cancel', 'delete'] as const) {
       const f = await pageTransformFixture(databases);
 
       try {
-        const setup = await Effect.runPromise(
+        const setup = await f.run(
           Effect.gen(function* () {
             const chats = yield* Notes;
 
@@ -512,7 +512,7 @@ for (const barrier of ['cancel', 'delete'] as const) {
             });
 
             return { note, target: { ...target, version: target.version }, request };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         const output = makeMaterialOutput(f.context);
@@ -534,44 +534,40 @@ for (const barrier of ['cancel', 'delete'] as const) {
           }
         );
 
-        await Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const engine = yield* WorkflowEngine.WorkflowEngine;
+        await f.runEngine(
+          Effect.gen(function* () {
+            const engine = yield* WorkflowEngine.WorkflowEngine;
 
-              const received = yield* Deferred.make<void>();
+            const received = yield* Deferred.make<void>();
 
-              const release = yield* Deferred.make<void>();
+            const release = yield* Deferred.make<void>();
 
-              yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+            yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
 
-              f.beforeOutput(() =>
-                Effect.runPromise(
-                  Deferred.succeed(received, undefined).pipe(
-                    Effect.andThen(Deferred.await(release))
-                  )
-                )
-              );
+            f.beforeOutput(() =>
+              Effect.runPromise(
+                Deferred.succeed(received, undefined).pipe(Effect.andThen(Deferred.await(release)))
+              )
+            );
 
-              yield* engine.register(pageTransformWorkflow, pageTransformHandler);
+            yield* engine.register(pageTransformWorkflow, pageTransformHandler);
 
-              const fiber = yield* Effect.forkChild(
-                engine.execute(pageTransformWorkflow, {
-                  executionId: `target-in-flight-${barrier}`,
-                  payload: { event: f.authoredEvent(setup.request.id) }
-                })
-              );
+            const fiber = yield* Effect.forkChild(
+              engine.execute(pageTransformWorkflow, {
+                executionId: `target-in-flight-${barrier}`,
+                payload: { event: f.authoredEvent(setup.request.id) }
+              })
+            );
 
-              yield* Deferred.await(received);
+            yield* Deferred.await(received);
 
-              if (barrier === 'delete') yield* (yield* Notes).deleteNote(setup.note.id);
-              else yield* (yield* Pages).cancelTransform({ requestId: setup.request.id });
+            if (barrier === 'delete') yield* (yield* Notes).deleteNote(setup.note.id);
+            else yield* (yield* Pages).cancelTransform({ requestId: setup.request.id });
 
-              yield* Deferred.succeed(release, undefined);
+            yield* Deferred.succeed(release, undefined);
 
-              assert.ok(Exit.isFailure(yield* Fiber.await(fiber)));
-            })
-          ).pipe(Effect.provide(f.services()), Effect.timeout('10 seconds'))
+            assert.ok(Exit.isFailure(yield* Fiber.await(fiber)));
+          }).pipe(Effect.timeout('10 seconds'))
         );
 
         const after = output();
@@ -596,7 +592,7 @@ for (const barrier of ['cancel', 'delete'] as const) {
 
         assert.strictEqual(f.bodies.length, 2);
 
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const chats = yield* Notes;
 
@@ -620,7 +616,7 @@ for (const barrier of ['cancel', 'delete'] as const) {
               (yield* (yield* Pages).page({ id: setup.target.id })).version?.id,
               setup.target.version.id
             );
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
