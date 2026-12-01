@@ -155,7 +155,12 @@ test.server.stable(
         const left = await run(a, read);
 
         expect(await Effect.runPromise(left.value(undefined))).toBe('left');
-        expect(await run(b, Effect.flatMap(read, (view) => view.value(undefined)))).toBe('right');
+        expect(
+          await run(
+            b,
+            Effect.flatMap(read, (view) => view.value(undefined))
+          )
+        ).toBe('right');
         expect(bindings).toBe(4);
         expect('save' in left).toBe(false);
         expect(['make', 'key', 'layer'].filter((member) => member in bound)).toStrictEqual([]);
@@ -173,9 +178,9 @@ test.server.stable(
       let leaked: { insert(value: string): string } | undefined;
 
       expect(await Effect.runPromise(view.item(3))).toBe(3);
-      expect(
-        (await Effect.runPromise(Effect.flip(view.item('bad' as never)))).kind
-      ).toBe('invalid_input');
+      expect((await Effect.runPromise(Effect.flip(view.item('bad' as never)))).kind).toBe(
+        'invalid_input'
+      );
       expect(
         await run(
           context,
@@ -201,7 +206,8 @@ test.server.stable(
 
         throw new Error('stop');
       },
-      'the callback returns a Promise': (tx) => Promise.resolve(tx.store(preferences).insert('result')),
+      'the callback returns a Promise': (tx) =>
+        Promise.resolve(tx.store(preferences).insert('result')),
       'a mutation returns a Promise despite a permissive output': (tx) =>
         tx.store(preferences).insertLater('value'),
       // The callback is rejected before its body, so no continuation can escape the transaction.
@@ -253,7 +259,10 @@ test.server.stable(
     const { input, output, run: plain } = query;
     const invalid: [RegExp, { queries: object; mutations: object }][] = [
       [/Invalid store operation bad-name/, { queries: { 'bad-name': query }, mutations: {} }],
-      [/Invalid query role other/, { queries: { item: { ...query, role: 'other' } }, mutations: {} }],
+      [
+        /Invalid query role other/,
+        { queries: { item: { ...query, role: 'other' } }, mutations: {} }
+      ],
       [/Duplicate operation item/, { queries: { item: query }, mutations: { item: mutation } }],
       [/Queries require storeQuery/, { queries: { item: mutation }, mutations: {} }],
       [/Mutations require storeMutation/, { queries: {}, mutations: { save: query } }],
@@ -261,7 +270,10 @@ test.server.stable(
         /Queries require storeQuery/,
         { queries: { item: { role: 'required', input, output, run: plain } }, mutations: {} }
       ],
-      [/Mutations require storeMutation/, { queries: {}, mutations: { save: { input, output, run: plain } } }]
+      [
+        /Mutations require storeMutation/,
+        { queries: {}, mutations: { save: { input, output, run: plain } } }
+      ]
     ];
 
     await withContexts(databases, async (context) => {
@@ -301,6 +313,7 @@ test.server.stable(
         mutations: {}
       })
     });
+
     await withContexts(databases, async (context) => {
       const page = (value: unknown) => {
         result = value;
@@ -349,7 +362,9 @@ test.server.stable(
     });
 
     await withContexts(databases, async (context) => {
-      const read: Effect.Effect<number, StudyError> = (await run(context, useStore(missing))).item(1);
+      const read: Effect.Effect<number, StudyError> = (await run(context, useStore(missing))).item(
+        1
+      );
 
       expect((await Effect.runPromise(Effect.flip(read))).kind).toBe('not_found');
     });
@@ -390,7 +405,10 @@ for (const [role, name] of [
         expect(await Effect.runPromise(bound[name](42))).toStrictEqual(expected);
         expect(await Effect.runPromise(bound.anotherQuery(42))).toStrictEqual(expected);
         expect(
-          await run(context, transaction((tx) => tx.store(descriptive)[name](42)))
+          await run(
+            context,
+            transaction((tx) => tx.store(descriptive)[name](42))
+          )
         ).toStrictEqual(expected);
       });
     }
@@ -498,11 +516,33 @@ test.server.stable(
   }
 );
 
+/** What `attempt` threw, if anything. */
+function thrown(attempt: () => unknown) {
+  try {
+    attempt();
+  } catch (error) {
+    return error;
+  }
+}
+
+/** Insert through a nested transaction that rolls back, then reuse its expired view. */
+function rolledBack(outer: Transaction) {
+  let inner: { insert(key: string): string } | undefined;
+  const failure = thrown(() =>
+    outer.transaction((tx) => {
+      inner = tx.store(preferences);
+      inner.insert('rolled-back');
+
+      throw new Error('inner rollback');
+    })
+  );
+
+  return { failure, escaped: thrown(() => inner!.insert('escaped')) };
+}
+
 test.server.stable(
   'nested transactions use SQLite savepoints and expire only their own operations',
   async ({ databases, expect }) => {
-    let inner: { insert(key: string): string } | undefined;
-
     await withContexts(databases, async (context) => {
       await run(
         context,
@@ -510,15 +550,10 @@ test.server.stable(
           const view = outer.store(preferences);
 
           view.insert('before');
-          expect(() =>
-            outer.transaction((tx) => {
-              inner = tx.store(preferences);
-              inner.insert('rolled-back');
+          const { failure, escaped } = rolledBack(outer);
 
-              throw new Error('inner rollback');
-            })
-          ).toThrow(/inner rollback/);
-          expect(() => inner!.insert('escaped')).toThrow(/no longer active/);
+          expect(failure).toMatchObject({ message: 'inner rollback' });
+          expect(escaped).toMatchObject({ message: expect.stringMatching(/no longer active/) });
           view.insert('after');
         })
       );

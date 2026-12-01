@@ -221,12 +221,14 @@ function withHttpTransport(options: {
   fetch?: Fetch;
   redirect?: 'manual';
 }) {
-  const valid = [options.timeoutMs, options.maxBytes].every(
+  const limits = [options.timeoutMs, options.maxBytes].every(
     (value) => Number.isSafeInteger(value) && value > 0
-  );
+  )
+    ? Effect.void
+    : Effect.fail(new StudyError('invalid_input', 'Invalid HTTP limits'));
 
   return <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    (valid ? effect : Effect.fail(new StudyError('invalid_input', 'Invalid HTTP limits'))).pipe(
+    Effect.andThen(limits, effect).pipe(
       Effect.mapError((error) =>
         error instanceof StudyError
           ? error

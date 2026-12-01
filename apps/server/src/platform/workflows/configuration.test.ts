@@ -6,7 +6,6 @@ import type { ErrorKind } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import { workflow_configuration_waits, workflow_executions } from '@study/db';
 import { test } from '@study/testing';
-import { pollUntil } from '@study/testing/effect';
 import { Effect, Layer, Schema } from 'effect';
 import { Activity, Workflow, WorkflowEngine } from 'effect/workflow';
 
@@ -278,7 +277,7 @@ for (const { name, maxRetries, calls: expected } of [
     calls: 2
   }
 ])
-  test.server.stable(name, async ({ feature, assert: assertions }) => {
+  test.server.stable(name, async ({ feature, pollUntil, assert: assertions }) => {
     const assert: test.Assert = assertions;
     let revision = 0;
     const workflow = retryable(`configuration-attempt-bound-${maxRetries}`);

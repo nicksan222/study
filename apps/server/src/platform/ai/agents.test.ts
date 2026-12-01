@@ -104,6 +104,38 @@ const peer = (
   run: (serve: (config?: Partial<AgentsConfig>) => AgentsLayer) => Promise<unknown>
 ) => chatGptPeer(handler, (model) => run((config) => fixedModel(model, config)));
 
+/**
+ * Registers `execute` as `workflow` on a real engine over `context`, admits execution `one`
+ * and runs `body` with a function that executes it.
+ */
+const onEngine = <S extends Schema.Top, F extends Schema.Top, A, E, R, R2>(
+  context: ServerContext,
+  workflow: Workflow.Workflow<string, Schema.Struct<{}>, S, F>,
+  execute: () => Effect.Effect<S['Type'], F['Type'], R>,
+  body: (
+    run: () => Effect.Effect<S['Type'], F['Type'], S['DecodingServices'] | F['DecodingServices']>
+  ) => Effect.Effect<A, E, R2>
+) =>
+  Effect.gen(function* () {
+    const engine = yield* WorkflowEngine.WorkflowEngine;
+
+    yield* engine.register(workflow, execute);
+    admitTestExecution(context, workflow, 'one', {});
+
+    return yield* body(() => engine.execute(workflow, { executionId: 'one', payload: {} }));
+  });
+
+/** Provides the database, workflow revision and engine `onEngine` runs on. */
+const withEngine =
+  (context: ServerContext) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.provideService(Database, { store: context }),
+      Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
+      Effect.provide(workflowEngineLayer(context)),
+      Effect.scoped
+    );
+
 test.server.stable(
   'generates validated output through the Responses provider',
   async ({ expect }) => {
@@ -1131,20 +1163,9 @@ test.server.stable(
         },
         async (serve) => {
           const results = await Effect.runPromise(
-            Effect.scoped(
-              Effect.gen(function* () {
-                const engine = yield* WorkflowEngine.WorkflowEngine;
-
-                yield* engine.register(workflow, executeParent);
-                admitTestExecution(context, workflow, 'one', {});
-
-                return yield* engine.execute(workflow, { executionId: 'one', payload: {} });
-              }).pipe(
-                Effect.provide(serve({ observe: observeAgentProgress(context) })),
-                Effect.provideService(Database, { store: context }),
-                Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-                Effect.provide(workflowEngineLayer(context))
-              )
+            onEngine(context, workflow, executeParent, (run) => run()).pipe(
+              Effect.provide(serve({ observe: observeAgentProgress(context) })),
+              withEngine(context)
             )
           );
 
@@ -1218,6 +1239,17 @@ for (const { transient, parallel } of [
         error: failureSchema,
         idempotencyKey: () => 'one'
       });
+      /** A second execution replays the stored result without new provider requests. */
+      const executeTwice = (run: () => Effect.Effect<string, unknown>) =>
+        Effect.gen(function* () {
+          const first = yield* run();
+          const count = requests;
+
+          expect(yield* run()).toBe(first);
+          expect(requests).toBe(count);
+
+          return first;
+        });
 
       try {
         await peer(
@@ -1253,33 +1285,11 @@ for (const { transient, parallel } of [
           },
           async (serve) => {
             const result = await Effect.runPromise(
-              Effect.scoped(
-                Effect.gen(function* () {
-                  const engine = yield* WorkflowEngine.WorkflowEngine;
-
-                  yield* engine.register(workflow, executeParent);
-                  admitTestExecution(context, workflow, 'one', {});
-
-                  const first = yield* engine.execute(workflow, {
-                    executionId: 'one',
-                    payload: {}
-                  });
-                  const count = requests;
-
-                  expect(yield* engine.execute(workflow, { executionId: 'one', payload: {} })).toBe(
-                    first
-                  );
-                  expect(requests).toBe(count);
-
-                  return first;
-                }).pipe(
-                  Effect.timeout('5 seconds'),
-                  Effect.updateService(Agents, (agents) => ({ ...agents, admission })),
-                  Effect.provide(serve({ observe: observeAgentProgress(context) })),
-                  Effect.provideService(Database, { store: context }),
-                  Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-                  Effect.provide(workflowEngineLayer(context))
-                )
+              onEngine(context, workflow, executeParent, executeTwice).pipe(
+                Effect.timeout('5 seconds'),
+                Effect.updateService(Agents, (agents) => ({ ...agents, admission })),
+                Effect.provide(serve({ observe: observeAgentProgress(context) })),
+                withEngine(context)
               )
             );
 

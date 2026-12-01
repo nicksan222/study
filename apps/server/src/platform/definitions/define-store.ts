@@ -113,8 +113,18 @@ function assertDescriptors(
   }
 }
 
-function validate({ queries, mutations }: { queries: Record<string, QueryDefinition>; mutations: Record<string, MutationDefinition> }) {
-  assertDescriptors(mutations, [mutationBrand, queryBrand], 'Mutations require storeMutation descriptors');
+function validate({
+  queries,
+  mutations
+}: {
+  queries: Record<string, QueryDefinition>;
+  mutations: Record<string, MutationDefinition>;
+}) {
+  assertDescriptors(
+    mutations,
+    [mutationBrand, queryBrand],
+    'Mutations require storeMutation descriptors'
+  );
   assertDescriptors(queries, [queryBrand, mutationBrand], 'Queries require storeQuery descriptors');
 
   for (const [name, { role }] of Object.entries(queries)) {

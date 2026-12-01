@@ -14,8 +14,8 @@ import { Database } from '#server/platform/database/database';
 import { resumableActivity } from '#server/platform/definitions/define-activity';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 
-import type { ContextReductionLimits, ReductionContext } from './index.ts';
 import { planSourcePassages } from './planner.ts';
+import type { ContextReductionLimits, ReductionContext } from './runner.ts';
 import { acceptSourcePlan, processSourcePassages } from './runner.ts';
 import { document, inWorkflow } from './test-support.ts';
 

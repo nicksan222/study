@@ -7,10 +7,7 @@ import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
-import {
-  defineActivity,
-  resumableActivity
-} from '#server/platform/definitions/define-activity';
+import { defineActivity, resumableActivity } from '#server/platform/definitions/define-activity';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
 import { PublicationGuard, withPublicationGuard } from '#server/platform/workflows/publication';

@@ -18,7 +18,8 @@ import { MaterialsRpc, requestMaterialGenerationInputSchema } from '@study/contr
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
 import { workflowEvents } from '@study/db';
-import { ServerContext, Database, decodeEvent, emitEvent, transaction } from '@study/server';
+import { decodeEvent, emitEvent, transaction } from '@study/server';
+import type { Promisified } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -47,894 +48,563 @@ const document = () => ({
   }
 });
 
-function createEvidence(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  input: { projectId: ProjectId; title: string }
-) {
-  const assert: test.Assert = assertions;
+const services = materialRpcHandlers.pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      Projects.layer,
+      Materials.layer,
+      Pages.layer,
+      Notes.layer,
+      Sources.layer,
+      Settings.layer
+    )
+  )
+);
+const invalid = { kind: 'invalid_input' };
 
-  return Effect.flatMap(Pages, (docs) =>
-    docs.create({
-      ...input,
-      createKey: crypto.randomUUID(),
-      document: document(),
-      inputs: [],
-      citations: []
-    })
-  ).pipe(
-    Effect.map((value) => {
-      assert.ok(value.version);
+async function open(feature: test.server.Context['feature'], assert: test.Assert) {
+  const host = await feature(services);
+  const docs = await host.use(Pages);
 
-      return { ...value, version: value.version };
-    })
-  );
+  return {
+    host,
+    orm: host.context.db.orm,
+    projects: await host.use(Projects),
+    materials: await host.use(Materials),
+    notes: await host.use(Notes),
+    docs,
+    /** Creates a published authored page in the project. */
+    async evidence(input: { projectId: ProjectId; title: string }) {
+      const page = await docs.create({
+        ...input,
+        createKey: crypto.randomUUID(),
+        document: document(),
+        inputs: [],
+        citations: []
+      });
+
+      assert.ok(page.version);
+
+      return { ...page, version: page.version };
+    },
+    /** Runs a guarded publication with the Materials service. */
+    publish: (action: (materials: Materials['Service']) => Effect.Effect<void, StudyError, Database | PublicationGuard>) =>
+      host.run(Materials.use((materials) => withTestPublication(host.context, action(materials)))),
+    generationEvents: () =>
+      host.context.db.orm
+        .select()
+        .from(workflowEvents)
+        .all()
+        .filter((event) => event.type === 'MaterialGenerationRequested'),
+    count: (table: 'material_generation_requests' | 'material_evidence_inputs') =>
+      host.context.db.orm.all(sql`SELECT * FROM ${sql.raw(table)}`).length
+  };
 }
+
+type Opened = Awaited<ReturnType<typeof open>>;
 
 test.server.stable(
   'Practice publishes exact evidence from a file kept in Materials after its note moves',
-  async ({ databases, expect, assert: assertions }) => {
+  async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(
-      Projects.layer,
-      Materials.layer,
-      Notes.layer,
-      Sources.layer
-    ).pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })));
+    const { host, orm, projects, notes, materials, publish } = await open(feature, assert);
+    const sources = await host.use(Sources);
+    const biology = await projects.createProject({ name: 'Biology' });
+    const history = await projects.createProject({ name: 'History' });
+    const note = await notes.createNote({ title: 'Library file', project: biology.id });
+    const file = await sources.createSource({
+      name: 'observations.txt',
+      projectId: null,
+      bytes: new TextEncoder().encode('Cells have membranes.')
+    });
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const notes = yield* Notes;
-          const sources = yield* Sources;
-          const materials = yield* Materials;
-          const biology = yield* projects.createProject({ name: 'Biology' });
-          const history = yield* projects.createProject({ name: 'History' });
-          const note = yield* notes.createNote({ title: 'Library file', project: biology.id });
-          const file = yield* sources.createSource({
-            name: 'observations.txt',
-            projectId: null,
-            bytes: new TextEncoder().encode('Cells have membranes.')
-          });
+    await host.run(
+      transaction((tx) => Sources.attachInTransaction(tx, { noteId: note.id, sourceId: file.id }))
+    );
+    await projects.removeNote({ projectId: biology.id, noteId: note.id });
+    await projects.addNote({ projectId: history.id, noteId: note.id });
+    const stored = orm
+      .select()
+      .from(workflowEvents)
+      .all()
+      .map((row) => decodeEvent(row.payload))
+      .find((event) => event.type === 'SourceProcessingRequested' && event.sourceId === file.id);
 
-          yield* transaction((tx) =>
-            Sources.attachInTransaction(tx, { noteId: note.id, sourceId: file.id })
-          );
-          yield* projects.removeNote({ projectId: biology.id, noteId: note.id });
-          yield* projects.addNote({ projectId: history.id, noteId: note.id });
-          const stored = context.db.orm
-            .select()
-            .from(workflowEvents)
-            .all()
-            .map((row) => decodeEvent(row.payload))
-            .find(
-              (event) => event.type === 'SourceProcessingRequested' && event.sourceId === file.id
-            );
-
-          assert.ok(stored?.type === 'SourceProcessingRequested');
-          yield* withTestPublication(
-            context,
-            sources
-              .publishSourceDocument({
-                event: stored,
-                document: {
-                  ...document(),
-                  blocks: [
-                    plainBlock('paragraph', 'Cells have membranes.', {
-                      type: 'paragraph',
-                      index: 1
-                    })
-                  ]
-                }
-              })
-              .pipe(Effect.asVoid)
-          );
-          const exact = yield* sources.currentExtraction({ id: file.id });
-
-          assert.ok(exact);
-          const input = {
-            kind: 'source' as const,
-            sourceId: file.id,
-            revision: exact.revision,
-            snapshotId: exact.snapshotId
-          };
-          const queued = yield* materials.requestMaterialGeneration({
-            projectId: biology.id,
-            title: 'Cells',
-            kind: 'flashcards',
-            inputs: [input]
-          });
-
-          yield* withTestPublication(
-            context,
-            Effect.gen(function* () {
-              const versionId = yield* materials.publishMaterialGeneration({
-                requestId: queued.id,
-                content: {
-                  kind: 'flashcards',
-                  cards: [{ front: 'What do cells have?', back: 'Membranes [1]' }]
-                },
-                citations: [{ marker: 1n, input, quote: 'Cells have membranes.', blockOrdinal: 0 }]
-              });
-
-              expect((yield* materials.materialVersion({ id: versionId })).inputs).toEqual([input]);
+    assert.ok(stored?.type === 'SourceProcessingRequested');
+    await host.run(
+      Sources.use((service) =>
+        withTestPublication(
+          host.context,
+          service
+            .publishSourceDocument({
+              event: stored,
+              document: {
+                ...document(),
+                blocks: [
+                  plainBlock('paragraph', 'Cells have membranes.', { type: 'paragraph', index: 1 })
+                ]
+              }
             })
-          );
-        }).pipe(Effect.provide(services))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+            .pipe(Effect.asVoid)
+        )
+      )
+    );
+    const exact = await sources.currentExtraction({ id: file.id });
+
+    assert.ok(exact);
+    const input = {
+      kind: 'source' as const,
+      sourceId: file.id,
+      revision: exact.revision,
+      snapshotId: exact.snapshotId
+    };
+    const queued = await materials.requestMaterialGeneration({
+      projectId: biology.id,
+      title: 'Cells',
+      kind: 'flashcards',
+      inputs: [input]
+    });
+
+    await publish((service) =>
+      service
+        .publishMaterialGeneration({
+          requestId: queued.id,
+          content: {
+            kind: 'flashcards',
+            cards: [{ front: 'What do cells have?', back: 'Membranes [1]' }]
+          },
+          citations: [{ marker: 1n, input, quote: 'Cells have membranes.', blockOrdinal: 0 }]
+        })
+        .pipe(Effect.asVoid)
+    );
+    expect(
+      (await materials.materials({ projectId: biology.id, archived: false, limit: 10 })).items[0]
+        ?.version.inputs
+    ).toEqual([input]);
   }
 );
 
 test.server.stable(
   'quiz settings persist as request intent and reject changed settings',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect, assert: assertions }) => {
+    const { projects, materials, evidence } = await open(feature, assertions);
+    const project = await projects.createProject({ name: 'Configured quizzes' });
+    const doc = await evidence({ projectId: project.id, title: 'Evidence' });
+    const quizConfig = {
+      questionCount: 2,
+      choiceCount: 3,
+      questionKind: 'choice' as const,
+      difficulty: 'challenging' as const
+    };
+    const request = {
+      projectId: project.id,
+      title: 'Quiz',
+      autoTitle: true,
+      kind: 'quiz' as const,
+      inputs: [{ kind: 'page' as const, versionId: doc.version.id }],
+      quizConfig
+    };
+    const once = (changed: Partial<typeof request>) =>
+      materials.requestMaterialGenerationOnce({
+        requestId: 'configured-quiz',
+        request: { ...request, ...changed }
+      });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
-    );
+    await once({});
+    expect(await materials.materialGeneration({ requestId: 'configured-quiz' })).toMatchObject({
+      quizConfig,
+      autoTitle: true
+    });
+    await expect(once({ autoTitle: false })).rejects.toMatchObject(invalid);
+    await once({});
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const materials = yield* Materials;
-          const project = yield* projects.createProject({ name: 'Configured quizzes' });
-          const doc = yield* createEvidence(
-            { assert },
-            { projectId: project.id, title: 'Evidence' }
-          );
-          const input = { kind: 'page' as const, versionId: doc.version.id };
-          const quizConfig = {
-            questionCount: 2,
-            choiceCount: 3,
-            questionKind: 'choice' as const,
-            difficulty: 'challenging' as const
-          };
-          const request = {
-            projectId: project.id,
-            title: 'Quiz',
-            autoTitle: true,
-            kind: 'quiz' as const,
-            inputs: [input],
-            quizConfig
-          };
-
-          yield* materials.requestMaterialGenerationOnce({ requestId: 'configured-quiz', request });
-          expect(
-            (yield* materials.materialGeneration({ requestId: 'configured-quiz' })).quizConfig
-          ).toStrictEqual(quizConfig);
-          assert.strictEqual(
-            (yield* materials.materialGeneration({ requestId: 'configured-quiz' })).autoTitle,
-            true
-          );
-          assert.strictEqual(
-            (yield* Effect.flip(
-              materials.requestMaterialGenerationOnce({
-                requestId: 'configured-quiz',
-                request: { ...request, autoTitle: false }
-              })
-            )).kind,
-            'invalid_input'
-          );
-          yield* materials.requestMaterialGenerationOnce({ requestId: 'configured-quiz', request });
-
-          for (const change of [
-            { questionCount: 3 },
-            { choiceCount: 4 },
-            { questionKind: 'open' as const },
-            { difficulty: 'easy' as const }
-          ])
-            assert.strictEqual(
-              (yield* Effect.flip(
-                materials.requestMaterialGenerationOnce({
-                  requestId: 'configured-quiz',
-                  request: { ...request, quizConfig: { ...quizConfig, ...change } }
-                })
-              )).kind,
-              'invalid_input'
-            );
-        }).pipe(Effect.provide(services))
+    for (const change of [
+      { questionCount: 3 },
+      { choiceCount: 4 },
+      { questionKind: 'open' as const },
+      { difficulty: 'easy' as const }
+    ])
+      await expect(once({ quizConfig: { ...quizConfig, ...change } })).rejects.toMatchObject(
+        invalid
       );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
   }
 );
 
 test.server.stable(
   'generation requests persist immutable published document inputs and an outbox event',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect, assert: assertions }) => {
+    const { projects, materials, evidence, generationEvents } = await open(feature, assertions);
+    const project = await projects.createProject({ name: 'Generation' });
+    const doc = await evidence({ projectId: project.id, title: 'Document' });
+    const inputs = [{ kind: 'page' as const, versionId: doc.version.id }];
+    const request = await materials.requestMaterialGeneration({
+      projectId: project.id,
+      title: ' Cards ',
+      kind: 'flashcards',
+      inputs
+    });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
-    );
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const materials = yield* Materials;
-          const project = yield* projects.createProject({ name: 'Generation' });
-          const doc = yield* createEvidence(
-            { assert },
-            { projectId: project.id, title: 'Document' }
-          );
-          const request = yield* materials.requestMaterialGeneration({
-            projectId: project.id,
-            title: ' Cards ',
-            kind: 'flashcards',
-            inputs: [{ kind: 'page' as const, versionId: doc.version.id }]
-          });
-
-          assert.ok(request.title === 'Cards');
-          expect(request.inputs).toStrictEqual([
-            { kind: 'page' as const, versionId: doc.version.id }
-          ]);
-          assert.strictEqual(
-            context.db.orm
-              .select()
-              .from(workflowEvents)
-              .all()
-              .filter((event) => event.type === 'MaterialGenerationRequested').length,
-            1
-          );
-        }).pipe(Effect.provide(services))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(request).toMatchObject({ title: 'Cards', inputs });
+    expect(generationEvents()).toHaveLength(1);
   }
 );
 
 test.server.stable(
   'generation validation, rollback, RPC, and persistent snapshots',
-  async ({ databases, expect, assert: assertions }) => {
+  async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
+    const opened: Opened = await open(feature, assert);
+    const { host, projects, materials, docs, evidence, count } = opened;
+    const project = await projects.createProject({ name: 'One' });
+    const other = await projects.createProject({ name: 'Two' });
+    const doc = await evidence({ projectId: project.id, title: 'Doc' });
+    const foreign = await evidence({ projectId: other.id, title: 'Foreign' });
+    const draftOwner = await evidence({ projectId: project.id, title: 'Draft' });
+    const save = () =>
+      docs.save({
+        pageId: draftOwner.id,
+        expectedVersionId: draftOwner.version.id,
+        key: crypto.randomUUID(),
+        document: document()
+      });
 
-    const location = await databases();
-    let context = new ServerContext(await location.open());
-    const makeServices = () =>
-      Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer).pipe(
-        Layer.provideMerge(Layer.succeed(Database, { store: context }))
-      );
-    let requestId = '';
-    let pageId = 0n;
-    let versionId = 0n;
-    let otherRequestId = '';
+    await save();
+    const draft = await docs.version({ id: (await save()).submittedVersionId });
+    const archived = await evidence({ projectId: project.id, title: 'Archived' });
 
-    try {
-      const services = makeServices();
-      const handlers = materialRpcHandlers.pipe(Layer.provide(services));
+    await docs.archive({ id: archived.id, archived: true });
+    const diagram = await materials.create({
+      projectId: project.id,
+      title: 'Diagram',
+      content: { kind: 'flashcards', cards: [{ front: 'graph TD', back: 'Answer' }] }
+    });
+    const base = { projectId: project.id, title: 'Generated', kind: 'quiz' as const };
+    const inputs = [{ kind: 'page' as const, versionId: doc.version.id }];
 
-      function* verifyGenerationSnapshots({
-        assert: assertions,
-        expect
-      }: Pick<test.server.Context, 'assert' | 'expect'>) {
-        const assert: test.Assert = assertions;
+    for (const id of [foreign.version.id, draft.id, archived.version.id])
+      await expect(
+        materials.requestMaterialGeneration({ ...base, inputs: [{ kind: 'page', versionId: id }] })
+      ).rejects.toMatchObject(invalid);
 
-        const projects = yield* Projects;
-        const materials = yield* Materials;
-        const client = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
-        const project = yield* projects.createProject({ name: 'One' });
-        const other = yield* projects.createProject({ name: 'Two' });
-        const doc = yield* createEvidence({ assert }, { projectId: project.id, title: 'Doc' });
-        const foreign = yield* createEvidence(
-          { assert },
-          { projectId: other.id, title: 'Foreign' }
-        );
-        const draftOwner = yield* createEvidence(
-          { assert },
-          { projectId: project.id, title: 'Draft' }
-        );
-        const docs = yield* Pages;
+    const parse = Schema.decodeUnknownSync(requestMaterialGenerationInputSchema);
 
-        yield* docs.save({
-          pageId: draftOwner.id,
-          expectedVersionId: draftOwner.version.id,
-          key: crypto.randomUUID(),
-          document: document()
-        });
-        const alternative = yield* docs.save({
-          pageId: draftOwner.id,
-          expectedVersionId: draftOwner.version.id,
-          key: crypto.randomUUID(),
-          document: document()
-        });
-        const draft = yield* docs.version({ id: alternative.submittedVersionId });
-        const archived = yield* createEvidence(
-          { assert },
-          { projectId: project.id, title: 'Archived' }
-        );
+    for (const rejected of [
+      [{ kind: 'material', versionId: diagram.version.id }],
+      [...inputs, ...inputs],
+      [],
+      Array.from({ length: 21 }, (_, i) => ({ kind: 'page', versionId: BigInt(i + 1) }))
+    ])
+      assert.throws(() => parse({ ...base, inputs: rejected }));
 
-        yield* docs.archive({ id: archived.id, archived: true });
-        const diagram = yield* materials.create({
-          projectId: project.id,
-          title: 'Diagram',
-          content: { kind: 'flashcards', cards: [{ front: 'graph TD', back: 'Answer' }] }
-        });
-        const base = { projectId: project.id, title: 'Generated', kind: 'quiz' as const };
-
-        for (const id of [foreign.version.id, draft.id, archived.version.id]) {
-          assert.ok(
-            (yield* Effect.flip(
-              materials.requestMaterialGeneration({
-                ...base,
-                inputs: [{ kind: 'page' as const, versionId: id }]
-              })
-            )).kind === 'invalid_input'
-          );
-        }
-
-        const parse = Schema.decodeUnknownSync(requestMaterialGenerationInputSchema);
-
-        assert.throws(() =>
-          parse({ ...base, inputs: [{ kind: 'material', versionId: diagram.version.id }] })
-        );
-
-        assert.throws(() =>
-          parse({
-            ...base,
-            inputs: [
-              { kind: 'page' as const, versionId: doc.version.id },
-              { kind: 'page' as const, versionId: doc.version.id }
-            ]
-          })
-        );
-        assert.throws(() => parse({ ...base, inputs: [] }));
-        assert.throws(() =>
-          parse({
-            ...base,
-            inputs: Array.from({ length: 21 }, (_, i) => ({
-              kind: 'page',
-              versionId: BigInt(i + 1)
-            }))
-          })
-        );
-        assert.strictEqual(
-          context.db.orm.all(sql`SELECT * FROM material_generation_requests`).length,
-          0
-        );
-        context.db.exec(
-          "CREATE TRIGGER reject_generation_event BEFORE INSERT ON workflow_events WHEN new.type='MaterialGenerationRequested' BEGIN SELECT RAISE(ABORT, 'rejected'); END"
-        );
-        yield* Effect.flip(
-          materials.requestMaterialGeneration({
-            ...base,
-            inputs: [{ kind: 'page' as const, versionId: doc.version.id }]
-          })
-        );
-        assert.strictEqual(
-          context.db.orm.all(sql`SELECT * FROM material_generation_requests`).length,
-          0
-        );
-        assert.strictEqual(
-          context.db.orm.all(sql`SELECT * FROM material_evidence_inputs`).length,
-          0
-        );
-        context.db.exec('DROP TRIGGER reject_generation_event');
-        const request = yield* client('materials.requestMaterialGeneration', {
-          ...base,
-          inputs: [{ kind: 'page' as const, versionId: doc.version.id }],
-          instruction: 'Focus'
-        });
-        const snapshot = yield* materials.materialGeneration({ requestId: request.id });
-
-        requestId = request.id;
-        versionId = doc.version.id;
-        pageId = doc.version.snapshotId;
-        assert.ok(snapshot.instruction === 'Focus');
-        const event = context.db.orm
-          .select()
-          .from(workflowEvents)
-          .all()
-          .find((row) => row.eventId === request.id)!;
-
-        expect(decodeEvent(event.payload)).toStrictEqual({
-          type: 'MaterialGenerationRequested',
-          eventId: request.id,
-          causationId: null,
-          correlationId: request.id,
-          inputVersion: 1,
-          depth: 0,
-          requestId: request.id,
-          projectId: project.id,
-          kind: 'quiz'
-        });
-        yield* docs.save({
-          pageId: doc.id,
-          expectedVersionId: doc.version.id,
-          key: crypto.randomUUID(),
-          document: document()
-        });
-        const otherRequest = yield* materials.requestMaterialGeneration({
-          projectId: other.id,
-          title: 'Other',
-          kind: 'flashcards',
-          inputs: [{ kind: 'page' as const, versionId: foreign.version.id }]
-        });
-
-        otherRequestId = otherRequest.id;
-        assert.throws(() =>
-          context.db.orm.run(sql`DELETE FROM page_versions WHERE id=${doc.version.id}`)
-        );
-      }
-
-      await Effect.runPromise(
-        Effect.gen(() => verifyGenerationSnapshots({ assert, expect })).pipe(
-          Effect.provide(services),
-          Effect.provide(handlers),
-          Effect.scoped
+    expect(count('material_generation_requests')).toBe(0);
+    host.context.db.exec(
+      "CREATE TRIGGER reject_generation_event BEFORE INSERT ON workflow_events WHEN new.type='MaterialGenerationRequested' BEGIN SELECT RAISE(ABORT, 'rejected'); END"
+    );
+    await expect(materials.requestMaterialGeneration({ ...base, inputs })).rejects.toBeDefined();
+    expect(count('material_generation_requests')).toBe(0);
+    expect(count('material_evidence_inputs')).toBe(0);
+    host.context.db.exec('DROP TRIGGER reject_generation_event');
+    const request = await host.run(
+      Effect.scoped(
+        Effect.flatMap(RpcTest.makeClient(MaterialsRpc, { flatten: true }), (client) =>
+          client('materials.requestMaterialGeneration', { ...base, inputs, instruction: 'Focus' })
         )
-      );
-      context.close();
-      context = new ServerContext(await location.open());
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const materials = yield* Materials;
-          const snapshot = yield* materials.materialGeneration({ requestId });
+      )
+    );
 
-          expect(snapshot.inputs).toStrictEqual([{ kind: 'page', versionId }]);
-          const docs = yield* Pages;
-          const exact = snapshot.inputs[0];
+    expect((await materials.materialGeneration({ requestId: request.id })).instruction).toBe(
+      'Focus'
+    );
+    const event = host.context.db.orm
+      .select()
+      .from(workflowEvents)
+      .all()
+      .find((row) => row.eventId === request.id);
 
-          assert.ok(exact?.kind === 'page');
-          assert.strictEqual((yield* docs.version({ id: exact.versionId })).snapshotId, pageId);
-          context.db.orm.run(sql`DELETE FROM projects WHERE id=${snapshot.projectId}`);
-          assert.strictEqual(
-            (yield* materials.materialGeneration({ requestId: otherRequestId })).id,
-            otherRequestId
-          );
-          assert.strictEqual(
-            context.db.orm.all(sql`SELECT * FROM material_generation_requests`).length,
-            2
-          );
-          assert.strictEqual(
-            context.db.orm.all(sql`SELECT * FROM material_evidence_inputs`).length,
-            2
-          );
-        }).pipe(Effect.provide(makeServices()))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    assert.ok(event);
+    expect(decodeEvent(event.payload)).toStrictEqual({
+      type: 'MaterialGenerationRequested',
+      eventId: request.id,
+      causationId: null,
+      correlationId: request.id,
+      inputVersion: 1,
+      depth: 0,
+      requestId: request.id,
+      projectId: project.id,
+      kind: 'quiz'
+    });
+    await docs.save({
+      pageId: doc.id,
+      expectedVersionId: doc.version.id,
+      key: crypto.randomUUID(),
+      document: document()
+    });
+    const otherRequest = await materials.requestMaterialGeneration({
+      projectId: other.id,
+      title: 'Other',
+      kind: 'flashcards',
+      inputs: [{ kind: 'page', versionId: foreign.version.id }]
+    });
+
+    assert.throws(() =>
+      host.context.db.orm.run(sql`DELETE FROM page_versions WHERE id=${doc.version.id}`)
+    );
+    await host.reopen();
+    const reopened = await host.use(Materials);
+    const snapshot = await reopened.materialGeneration({ requestId: request.id });
+
+    expect(snapshot.inputs).toStrictEqual(inputs);
+    expect((await (await host.use(Pages)).version({ id: doc.version.id })).snapshotId).toBe(
+      doc.version.snapshotId
+    );
+    host.context.db.orm.run(sql`DELETE FROM projects WHERE id=${snapshot.projectId}`);
+    expect((await reopened.materialGeneration({ requestId: otherRequest.id })).id).toBe(
+      otherRequest.id
+    );
+    expect(count('material_generation_requests')).toBe(2);
+    expect(count('material_evidence_inputs')).toBe(2);
   }
 );
 
 test.server.stable(
   'caller-owned generation keys replay the same request and reject changed intent',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+  async ({ feature, expect, assert: assertions }) => {
+    const { projects, materials, evidence, count, generationEvents } = await open(
+      feature,
+      assertions
     );
+    const project = await projects.createProject({ name: 'Replay' });
+    const doc = await evidence({ projectId: project.id, title: 'Document' });
+    const request = {
+      projectId: project.id,
+      title: 'Question',
+      kind: 'quiz' as const,
+      inputs: [{ kind: 'page' as const, versionId: doc.version.id }]
+    };
+    const first = await materials.requestMaterialGenerationOnce({ requestId: 'slot-1', request });
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const materials = yield* Materials;
-          const project = yield* projects.createProject({ name: 'Replay' });
-          const doc = yield* createEvidence(
-            { assert },
-            { projectId: project.id, title: 'Document' }
-          );
-          const request = {
-            projectId: project.id,
-            title: 'Question',
-            kind: 'quiz' as const,
-            inputs: [{ kind: 'page' as const, versionId: doc.version.id }]
-          };
-          const first = yield* materials.requestMaterialGenerationOnce({
-            requestId: 'slot-1',
-            request
-          });
-          const replay = yield* materials.requestMaterialGenerationOnce({
-            requestId: 'slot-1',
-            request
-          });
-
-          expect(replay).toStrictEqual(first);
-          assert.strictEqual(
-            context.db.orm.all(sql`SELECT * FROM material_generation_requests`).length,
-            1
-          );
-          assert.strictEqual(
-            context.db.orm
-              .select()
-              .from(workflowEvents)
-              .all()
-              .filter((event) => event.type === 'MaterialGenerationRequested').length,
-            1
-          );
-          assert.ok(
-            (yield* Effect.flip(
-              materials.requestMaterialGenerationOnce({
-                requestId: 'slot-1',
-                request: { ...request, title: 'Changed' }
-              })
-            )).kind === 'invalid_input'
-          );
-        }).pipe(Effect.provide(services))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(
+      await materials.requestMaterialGenerationOnce({ requestId: 'slot-1', request })
+    ).toStrictEqual(first);
+    expect(count('material_generation_requests')).toBe(1);
+    expect(generationEvents()).toHaveLength(1);
+    await expect(
+      materials.requestMaterialGenerationOnce({
+        requestId: 'slot-1',
+        request: { ...request, title: 'Changed' }
+      })
+    ).rejects.toMatchObject(invalid);
   }
 );
 
 test.server.stable(
   'generation scopes retain tombstones and fence requests by project and intent',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect, assert: assertions }) => {
+    const { projects, materials, evidence } = await open(feature, assertions);
+    const project = await projects.createProject({ name: 'Scope' });
+    const other = await projects.createProject({ name: 'Other' });
+    const doc = await evidence({ projectId: project.id, title: 'Document' });
+    const scope = { scopeId: 'epoch', projectId: project.id };
+    const request = {
+      projectId: project.id,
+      title: 'Question',
+      kind: 'quiz' as const,
+      inputs: [{ kind: 'page' as const, versionId: doc.version.id }],
+      scopeId: scope.scopeId,
+      questionSpec: { count: 1 as const, kind: 'open' as const }
+    };
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+    await materials.openGenerationScope(scope);
+    await materials.openGenerationScope(scope);
+    await materials.requestMaterialGenerationOnce({ requestId: 'slot', request });
+    expect((await materials.materialGeneration({ requestId: 'slot' })).questionSpec?.kind).toBe(
+      'open'
     );
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const materials = yield* Materials;
-          const project = yield* projects.createProject({ name: 'Scope' });
-          const other = yield* projects.createProject({ name: 'Other' });
-          const doc = yield* createEvidence(
-            { assert },
-            { projectId: project.id, title: 'Document' }
-          );
-          const scope = { scopeId: 'epoch', projectId: project.id };
-          const request = {
-            projectId: project.id,
-            title: 'Question',
-            kind: 'quiz' as const,
-            inputs: [{ kind: 'page' as const, versionId: doc.version.id }],
-            scopeId: scope.scopeId,
-            questionSpec: { count: 1 as const, kind: 'open' as const }
-          };
-
-          yield* materials.openGenerationScope(scope);
-          yield* materials.openGenerationScope(scope);
-          yield* materials.requestMaterialGenerationOnce({ requestId: 'slot', request });
-          assert.ok(
-            (yield* materials.materialGeneration({ requestId: 'slot' })).questionSpec?.kind ===
-              'open'
-          );
-          assert.ok(
-            (yield* Effect.flip(
-              materials.requestMaterialGenerationOnce({
-                requestId: 'slot',
-                request: { ...request, questionSpec: { count: 1, kind: 'choice' } }
-              })
-            )).kind === 'invalid_input'
-          );
-          assert.ok(
-            (yield* Effect.flip(materials.openGenerationScope({ ...scope, projectId: other.id })))
-              .kind === 'invalid_input'
-          );
-          yield* materials.closeGenerationScope(scope);
-          yield* materials.openGenerationScope(scope);
-          assert.ok(
-            (yield* Effect.flip(materials.materialGeneration({ requestId: 'slot' }))).kind ===
-              'invalid_input'
-          );
-          assert.ok(
-            (yield* Effect.flip(
-              materials.requestMaterialGenerationOnce({ requestId: 'new', request })
-            )).kind === 'invalid_input'
-          );
-          yield* materials.closeGenerationScope({ ...scope, scopeId: 'early' });
-          yield* materials.openGenerationScope({ ...scope, scopeId: 'early' });
-          assert.ok(
-            (yield* Effect.flip(
-              materials.requestMaterialGenerationOnce({
-                requestId: 'early-slot',
-                request: { ...request, scopeId: 'early' }
-              })
-            )).kind === 'invalid_input'
-          );
-        }).pipe(Effect.provide(services))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    await expect(
+      materials.requestMaterialGenerationOnce({
+        requestId: 'slot',
+        request: { ...request, questionSpec: { count: 1, kind: 'choice' } }
+      })
+    ).rejects.toMatchObject(invalid);
+    await expect(
+      materials.openGenerationScope({ ...scope, projectId: other.id })
+    ).rejects.toMatchObject(invalid);
+    await materials.closeGenerationScope(scope);
+    await materials.openGenerationScope(scope);
+    await expect(materials.materialGeneration({ requestId: 'slot' })).rejects.toMatchObject(
+      invalid
+    );
+    await expect(
+      materials.requestMaterialGenerationOnce({ requestId: 'new', request })
+    ).rejects.toMatchObject(invalid);
+    await materials.closeGenerationScope({ ...scope, scopeId: 'early' });
+    await materials.openGenerationScope({ ...scope, scopeId: 'early' });
+    await expect(
+      materials.requestMaterialGenerationOnce({
+        requestId: 'early-slot',
+        request: { ...request, scopeId: 'early' }
+      })
+    ).rejects.toMatchObject(invalid);
   }
 );
 
 test.server.stable(
   'explicit generation retries are idempotent and require active captured intent',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect, assert: assertions }) => {
+    const { projects, materials, evidence, generationEvents } = await open(feature, assertions);
+    const project = await projects.createProject({ name: 'Retry' });
+    const doc = await evidence({ projectId: project.id, title: 'Document' });
+    const request = {
+      projectId: project.id,
+      kind: 'quiz' as const,
+      inputs: [{ kind: 'page' as const, versionId: doc.version.id }]
+    };
+    const retry = (requestId: string, retryId: string) =>
+      materials.retryMaterialGenerationOnce({ requestId, retryId });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+    await materials.openGenerationScope({ scopeId: 'scope', projectId: project.id });
+    await materials.requestMaterialGenerationOnce({
+      requestId: 'request',
+      request: { ...request, title: 'Question', scopeId: 'scope' }
+    });
+    await retry('request', 'retry');
+    await retry('request', 'retry');
+    expect(generationEvents()).toHaveLength(2);
+    expect((await materials.materialGeneration({ requestId: 'request', eventId: 'retry' })).id).toBe(
+      'request'
     );
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const materials = yield* Materials;
-          const project = yield* projects.createProject({ name: 'Retry' });
-          const doc = yield* createEvidence(
-            { assert },
-            { projectId: project.id, title: 'Document' }
-          );
-
-          yield* materials.openGenerationScope({ scopeId: 'scope', projectId: project.id });
-          yield* materials.requestMaterialGenerationOnce({
-            requestId: 'request',
-            request: {
-              projectId: project.id,
-              title: 'Question',
-              kind: 'quiz',
-              inputs: [{ kind: 'page' as const, versionId: doc.version.id }],
-              scopeId: 'scope'
-            }
-          });
-          yield* materials.retryMaterialGenerationOnce({ requestId: 'request', retryId: 'retry' });
-          yield* materials.retryMaterialGenerationOnce({ requestId: 'request', retryId: 'retry' });
-          const events = context.db.orm
-            .select()
-            .from(workflowEvents)
-            .all()
-            .map((row) => decodeEvent(row.payload));
-
-          assert.strictEqual(
-            events.filter((event) => event.type === 'MaterialGenerationRequested').length,
-            2
-          );
-          assert.ok(
-            (yield* materials.materialGeneration({ requestId: 'request', eventId: 'retry' })).id ===
-              'request'
-          );
-          assert.ok(
-            (yield* Effect.flip(
-              materials.materialGeneration({ requestId: 'request', eventId: 'forged' })
-            )).kind === 'invalid_input'
-          );
-          yield* materials.requestMaterialGenerationOnce({
-            requestId: 'other-request',
-            request: {
-              projectId: project.id,
-              title: 'Other',
-              kind: 'quiz',
-              inputs: [{ kind: 'page' as const, versionId: doc.version.id }]
-            }
-          });
-          assert.ok(
-            (yield* Effect.flip(
-              materials.retryMaterialGenerationOnce({
-                requestId: 'other-request',
-                retryId: 'retry'
-              })
-            )).kind === 'invalid_input'
-          );
-          assert.ok(
-            (yield* Effect.flip(
-              materials.retryMaterialGenerationOnce({
-                requestId: 'request',
-                retryId: 'other-request'
-              })
-            )).kind === 'invalid_input'
-          );
-          yield* materials.closeGenerationScope({ scopeId: 'scope', projectId: project.id });
-          assert.ok(
-            (yield* Effect.flip(
-              materials.retryMaterialGenerationOnce({ requestId: 'request', retryId: 'retry-2' })
-            )).kind === 'invalid_input'
-          );
-        }).pipe(Effect.provide(services))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    await expect(
+      materials.materialGeneration({ requestId: 'request', eventId: 'forged' })
+    ).rejects.toMatchObject(invalid);
+    await materials.requestMaterialGenerationOnce({
+      requestId: 'other-request',
+      request: { ...request, title: 'Other' }
+    });
+    await expect(retry('other-request', 'retry')).rejects.toMatchObject(invalid);
+    await expect(retry('request', 'other-request')).rejects.toMatchObject(invalid);
+    await materials.closeGenerationScope({ scopeId: 'scope', projectId: project.id });
+    await expect(retry('request', 'retry-2')).rejects.toMatchObject(invalid);
   }
 );
 
 test.server.stable(
   'active practice generations recover across reads and exclude cancelled and other subjects',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect, assert: assertions }) => {
+    const { host, projects, materials, evidence } = await open(feature, assertions);
+    const project = await projects.createProject({ name: 'Practice' });
+    const other = await projects.createProject({ name: 'Other' });
+    const doc = await evidence({ projectId: project.id, title: 'Evidence' });
+    const otherDoc = await evidence({ projectId: other.id, title: 'Other evidence' });
+    const request = await materials.requestMaterialGeneration({
+      projectId: project.id,
+      title: 'Quiz',
+      kind: 'quiz',
+      inputs: [{ kind: 'page', versionId: doc.version.id }]
+    });
+    const otherRequest = await materials.requestMaterialGeneration({
+      projectId: other.id,
+      title: 'Cards',
+      kind: 'flashcards',
+      inputs: [{ kind: 'page', versionId: otherDoc.version.id }]
+    });
+    const active = async (projectId?: ProjectId) =>
+      (await materials.activeMaterialGenerations(projectId ? { projectId } : {})).map((item) => ({
+        id: item.id,
+        errorKind: item.errorKind
+      }));
+    const ids = async (projectId?: ProjectId) =>
+      (await active(projectId)).map((item) => item.id).sort();
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+    expect(await ids(project.id)).toEqual([request.id]);
+    expect(await ids()).toEqual([request.id, otherRequest.id].sort());
+    host.context.transaction(['workflows'], (tx) =>
+      emitEvent(
+        tx,
+        {
+          type: 'MaterialGenerationFailed',
+          eventId: 'failed-practice-request',
+          causationId: request.id,
+          correlationId: request.id,
+          inputVersion: 1,
+          depth: 1,
+          requestId: request.id,
+          projectId: project.id,
+          kind: 'quiz',
+          generationEventId: request.id,
+          errorKind: 'invalid_input'
+        },
+        Date.now()
+      )
     );
-
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-          const materials = yield* Materials;
-          const project = yield* projects.createProject({ name: 'Practice' });
-          const other = yield* projects.createProject({ name: 'Other' });
-          const doc = yield* createEvidence(
-            { assert },
-            { projectId: project.id, title: 'Evidence' }
-          );
-          const otherDoc = yield* createEvidence(
-            { assert },
-            { projectId: other.id, title: 'Other evidence' }
-          );
-          const request = yield* materials.requestMaterialGeneration({
-            projectId: project.id,
-            title: 'Quiz',
-            kind: 'quiz',
-            inputs: [{ kind: 'page', versionId: doc.version.id }]
-          });
-          const otherRequest = yield* materials.requestMaterialGeneration({
-            projectId: other.id,
-            title: 'Cards',
-            kind: 'flashcards',
-            inputs: [{ kind: 'page', versionId: otherDoc.version.id }]
-          });
-
-          expect(
-            (yield* materials.activeMaterialGenerations({ projectId: project.id })).map(
-              (item) => item.id
-            )
-          ).toEqual([request.id]);
-          expect(
-            (yield* materials.activeMaterialGenerations({})).map((item) => item.id).sort()
-          ).toEqual([request.id, otherRequest.id].sort());
-          context.transaction(['workflows'], (tx) =>
-            emitEvent(
-              tx,
-              {
-                type: 'MaterialGenerationFailed',
-                eventId: 'failed-practice-request',
-                causationId: request.id,
-                correlationId: request.id,
-                inputVersion: 1,
-                depth: 1,
-                requestId: request.id,
-                projectId: project.id,
-                kind: 'quiz',
-                generationEventId: request.id,
-                errorKind: 'invalid_input'
-              },
-              Date.now()
-            )
-          );
-          const failed = yield* materials.activeMaterialGenerations({ projectId: project.id });
-
-          expect(failed.map((item) => ({ id: item.id, errorKind: item.errorKind }))).toEqual([
-            { id: request.id, errorKind: 'invalid_input' }
-          ]);
-          yield* materials.cancelMaterialGeneration({ requestId: request.id });
-          expect(yield* materials.activeMaterialGenerations({ projectId: project.id })).toEqual([]);
-          expect((yield* materials.activeMaterialGenerations({})).map((item) => item.id)).toEqual([
-            otherRequest.id
-          ]);
-        }).pipe(Effect.provide(services))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(await active(project.id)).toEqual([{ id: request.id, errorKind: 'invalid_input' }]);
+    await materials.cancelMaterialGeneration({ requestId: request.id });
+    expect(await active(project.id)).toEqual([]);
+    expect(await ids()).toEqual([otherRequest.id]);
   }
 );
 
 test.server.stable(
   'accepts a captured notebook alongside a page and fences the exact authored evidence',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(
-      Projects.layer,
-      Materials.layer,
-      Notes.layer,
-      Pages.layer,
-      Settings.layer
-    ).pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })));
+  async ({ feature, expect, assert: assertions }) => {
+    const { projects, materials, notes, evidence, publish } = await open(feature, assertions);
+    const project = await projects.createProject({ name: 'Cell biology' });
+    const other = await projects.createProject({ name: 'Botany' });
+    const note = await notes.createUntitledNote({ project: project.id });
+    const message = await notes.postMessage({
+      noteId: note.id,
+      text: 'Original observation',
+      requestReply: false
+    });
+    const input = await notes.captureStudyEvidence({ noteId: note.id, projectId: project.id });
+    const page = await evidence({ projectId: project.id, title: 'Summary' });
+    const request = {
+      projectId: project.id,
+      title: 'Mixed quiz',
+      kind: 'quiz' as const,
+      inputs: [input, { kind: 'page' as const, versionId: page.version.id }]
+    };
+    const queued = await materials.requestMaterialGeneration(request);
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const notes = yield* Notes;
-          const projects = yield* Projects;
-          const materials = yield* Materials;
-          const project = yield* projects.createProject({ name: 'Cell biology' });
-          const other = yield* projects.createProject({ name: 'Botany' });
-          const note = yield* notes.createUntitledNote({ project: project.id });
-          const message = yield* notes.postMessage({
-            noteId: note.id,
-            text: 'Original observation',
-            requestReply: false
-          });
-          const input = yield* notes.captureStudyEvidence({
-            noteId: note.id,
-            projectId: project.id
-          });
-          const page = yield* createEvidence(
-            { assert },
-            { projectId: project.id, title: 'Summary' }
-          );
-          const request = {
-            projectId: project.id,
-            title: 'Mixed quiz',
-            kind: 'quiz' as const,
-            inputs: [input, { kind: 'page' as const, versionId: page.version.id }]
-          };
-          const queued = yield* materials.requestMaterialGeneration(request);
+    expect(queued.inputs).toEqual(request.inputs);
+    await notes.editMessage({ messageId: message.id, text: 'A later observation' });
+    expect(
+      (await materials.contentInput(input)).document.blocks.map((block) => block.text)
+    ).toEqual(['Original observation']);
+    await expect(
+      materials.requestMaterialGeneration({ ...request, projectId: other.id, inputs: [input] })
+    ).rejects.toMatchObject(invalid);
+    await publish((service) =>
+      service
+        .publishMaterialGeneration({
+          requestId: queued.id,
+          content: {
+            kind: 'quiz',
+            questions: [
+              {
+                kind: 'open',
+                prompt: 'What was recorded?',
+                referenceAnswer: 'Original observation',
+                explanation: 'The original note records this observation. [1]'
+              }
+            ]
+          },
+          citations: [{ marker: 1n, input, quote: 'Original observation', blockOrdinal: 0 }]
+        })
+        .pipe(Effect.asVoid)
+    );
+    const [published] = (
+      await materials.materials({ projectId: project.id, archived: false, limit: 10 })
+    ).items;
 
-          expect(queued.inputs).toEqual(request.inputs);
-          yield* notes.editMessage({ messageId: message.id, text: 'A later observation' });
-          expect(
-            (yield* materials.contentInput(input)).document.blocks.map((block) => block.text)
-          ).toEqual(['Original observation']);
-          const failure = yield* Effect.flip(
-            materials.requestMaterialGeneration({
-              ...request,
-              projectId: other.id,
-              inputs: [input]
-            })
-          );
-
-          expect(failure.kind).toBe('invalid_input');
-          yield* withTestPublication(
-            context,
-            Effect.gen(function* () {
-              const id = yield* materials.publishMaterialGeneration({
-                requestId: queued.id,
-                content: {
-                  kind: 'quiz',
-                  questions: [
-                    {
-                      kind: 'open',
-                      prompt: 'What was recorded?',
-                      referenceAnswer: 'Original observation',
-                      explanation: 'The original note records this observation. [1]'
-                    }
-                  ]
-                },
-                citations: [{ marker: 1n, input, quote: 'Original observation', blockOrdinal: 0 }]
-              });
-              const version = yield* materials.materialVersion({ id });
-
-              expect(version.inputs).toEqual(request.inputs);
-              expect((yield* materials.citations({ id, limit: 10 })).items[0]?.input).toEqual(
-                input
-              );
-            })
-          );
-          const deletion = yield* Effect.flip(notes.deleteNote(note.id));
-
-          expect(deletion.kind).toBe('invalid_input');
-          expect(deletion.resource).toBe('note_practice_evidence');
-          expect((yield* notes.note(note.id)).id).toBe(note.id);
-        }).pipe(Effect.provide(services))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    assert.ok(published);
+    expect(published.version.inputs).toEqual(request.inputs);
+    expect(
+      (await materials.citations({ id: published.version.id, limit: 10 })).items[0]?.input
+    ).toEqual(input);
+    await expect(notes.deleteNote(note.id)).rejects.toMatchObject({
+      kind: 'invalid_input',
+      resource: 'note_practice_evidence'
+    });
+    expect((await notes.note(note.id)).id).toBe(note.id);
   }
 );

@@ -7,7 +7,14 @@ import { LanguageModel } from 'effect/ai';
 
 import { createChatGptModel } from '#server/platform/ai/providers/chatgpt/model';
 import { AuthManager } from '#server/platform/ai/providers/chatgpt/session';
-import { chatGptPeer, send } from '#server/platform/ai/test-support';
+import {
+  chatGptPeer,
+  completed,
+  eventsResponse,
+  messageAdded,
+  send,
+  textDelta
+} from '#server/platform/ai/test-support';
 
 test.unit.stable(
   'Responses adapter preserves the configured Sol model across a 401 retry',
@@ -29,7 +36,27 @@ test.unit.stable(
         headers.push(req.headers.get('authorization') ?? '');
         bodies.push(JSON.parse(body));
 
-        return headers.length === 1 ? new Response(null, { status: 401 }) : send('Biology');
+        // generateText reads the completed response's output, not the streamed deltas.
+        return headers.length === 1
+          ? new Response(null, { status: 401 })
+          : eventsResponse([
+              messageAdded,
+              textDelta('Biology'),
+              {
+                ...completed,
+                response: {
+                  output: [
+                    {
+                      type: 'message',
+                      id: 'm',
+                      role: 'assistant',
+                      status: 'completed',
+                      content: [{ type: 'output_text', text: 'Biology', annotations: [] }]
+                    }
+                  ]
+                }
+              }
+            ]);
       },
       async (model) => {
         const result = await Effect.runPromise(

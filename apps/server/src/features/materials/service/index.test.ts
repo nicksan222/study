@@ -1,4 +1,4 @@
-import { MaterialsRpc } from '@study/contracts';
+import { MaterialsRpc, materialVersionIdSchema, plainBlock } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Covers SQLite invariants for material versions, links, citations, and membership;  │
@@ -14,9 +14,7 @@ import { MaterialsRpc } from '@study/contracts';
  * │ by the feature implementation.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { plainBlock } from '@study/contracts';
 import { notes, workflowEvents } from '@study/db';
-import { ServerContext, Database } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Option, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -32,212 +30,153 @@ const content = {
   cards: [{ front: 'A', back: 'B' }]
 };
 
+const services = Layer.mergeAll(Projects.layer, Sources.layer, Materials.layer, Pages.layer);
+
+const invalid = { kind: 'invalid_input' };
+
 test.server.stable(
   'materials versions, links, citations and note membership preserve SQLite invariants',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
+    const host = await feature(services);
+    const { orm } = host.context.db;
+    const projects = await host.use(Projects);
+    const materials = await host.use(Materials);
+    const docs = await host.use(Pages);
+    const project = await projects.createProject({ name: 'Physics' });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(
-      Projects.layer,
-      Sources.layer,
-      Materials.layer,
-      Pages.layer
-    ).pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })));
+    await (
+      await host.use(Sources)
+    ).createSource({
+      projectId: project.id,
+      name: 'notes.txt',
+      bytes: new TextEncoder().encode('Canonical source')
+    });
+    expect(
+      (await materials.materials({ projectId: project.id, archived: false, limit: 10 })).items
+    ).toHaveLength(0);
+    const evidence = await docs.create({
+      createKey: crypto.randomUUID(),
+      title: 'Evidence',
+      document: {
+        blocks: [plainBlock('paragraph', 'Canonical material', { type: 'authored' })],
+        meta: {
+          extractor: null,
+          extractorVersion: 1,
+          provider: null,
+          durationMs: null,
+          pageCount: null,
+          refiners: [],
+          waitingFor: [],
+          corrected: false,
+          omissions: []
+        }
+      },
+      inputs: [],
+      citations: []
+    });
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects,
-            materials = yield* Materials;
-          const project = yield* projects.createProject({ name: 'Physics' });
-          const sources = yield* Sources;
+    assert.ok(evidence.version);
+    const input = { kind: 'page' as const, versionId: evidence.version.id };
+    const another = await projects.createProject({ name: 'Other' });
+    const first = await materials.create({
+      projectId: project.id,
+      title: 'Source',
+      content,
+      publish: false
+    });
 
-          yield* sources.createSource({
-            projectId: project.id,
-            name: 'notes.txt',
-            bytes: new TextEncoder().encode('Canonical source')
-          });
+    expect(first.version.status).toBe('draft');
+    await expect(materials.deleteDraft({ id: first.version.id })).rejects.toMatchObject(invalid);
+    const published = await materials.publishVersion({ id: first.version.id });
 
-          assert.strictEqual(
-            (yield* materials.materials({ projectId: project.id, archived: false, limit: 10 }))
-              .items.length,
-            0
-          );
-          const docs = yield* Pages;
-          const evidence = yield* docs.create({
-            createKey: crypto.randomUUID(),
-            title: 'Evidence',
-            document: {
-              blocks: [plainBlock('paragraph', 'Canonical material', { type: 'authored' })],
-              meta: {
-                extractor: null,
-                extractorVersion: 1,
-                provider: null,
-                durationMs: null,
-                pageCount: null,
-                refiners: [],
-                waitingFor: [],
-                corrected: false,
-                omissions: []
-              }
-            },
-            inputs: [],
-            citations: []
-          });
+    expect(published.status).toBe('published');
+    await expect(materials.replaceDraft({ id: published.id, content })).rejects.toMatchObject(
+      invalid
+    );
+    const next = await materials.createVersion({
+      materialId: first.id,
+      content,
+      inputs: [input],
+      parents: [published.id],
+      publish: false
+    });
 
-          assert.ok(evidence.version);
-          const input = { kind: 'page' as const, versionId: evidence.version.id };
-          const another = yield* projects.createProject({ name: 'Other' });
-          const first = yield* materials.create({
-            projectId: project.id,
-            title: 'Source',
-            content,
-            publish: false
-          });
+    await materials.setCitations({
+      id: next.id,
+      citations: [
+        { marker: 1n, input, anchor: { type: 'authored' }, quote: 'Canonical' },
+        { marker: 2n, input, anchor: { type: 'authored' }, quote: 'material' }
+      ]
+    });
+    expect((await materials.citations({ id: next.id, limit: 1 })).nextCursor).toBe(1n);
+    expect(
+      (await materials.citations({ id: next.id, limit: 1, cursor: 1n })).items[0]?.marker
+    ).toBe(2n);
+    expect((await materials.materialVersion({ id: next.id })).inputs).toStrictEqual([input]);
+    await materials.publishVersion({ id: next.id });
+    const foreign = await docs.create({
+      createKey: crypto.randomUUID(),
+      title: 'Foreign',
+      projectId: another.id,
+      document: {
+        blocks: [plainBlock('paragraph', 'Foreign evidence', { type: 'authored' })],
+        meta: evidence.version.document.meta
+      },
+      inputs: [],
+      citations: []
+    });
 
-          assert.ok(first.version.status === 'draft');
-          assert.ok(
-            (yield* Effect.flip(materials.deleteDraft({ id: first.version.id }))).kind ===
-              'invalid_input'
-          );
-          const published = yield* materials.publishVersion({ id: first.version.id });
+    assert.ok(foreign.version);
+    const foreignInput = { kind: 'page' as const, versionId: foreign.version.id };
 
-          assert.ok(published.status === 'published');
-          assert.ok(
-            (yield* Effect.flip(materials.replaceDraft({ id: published.id, content }))).kind ===
-              'invalid_input'
-          );
-          const next = yield* materials.createVersion({
-            materialId: first.id,
-            content,
-            inputs: [input],
-            parents: [published.id],
-            publish: false
-          });
+    expect(
+      (await materials.createVersion({ materialId: first.id, content, inputs: [foreignInput] }))
+        .inputs
+    ).toStrictEqual([foreignInput]);
+    const note = orm
+      .insert(notes)
+      .values({ title: 'Note', title_source: 'user', created_at: 1n, updated_at: 1n })
+      .returning()
+      .get();
 
-          yield* materials.setCitations({
-            id: next.id,
-            citations: [
-              {
-                marker: 1n,
-                input,
-                anchor: { type: 'authored' },
-                quote: 'Canonical'
-              },
-              {
-                marker: 2n,
-                input,
-                anchor: { type: 'authored' },
-                quote: 'material'
-              }
-            ]
-          });
-          const citations = yield* materials.citations({ id: next.id, limit: 1 });
-
-          assert.strictEqual(citations.nextCursor, 1n);
-          assert.strictEqual(
-            (yield* materials.citations({ id: next.id, limit: 1, cursor: 1n })).items[0]?.marker,
-            2n
-          );
-          expect((yield* materials.materialVersion({ id: next.id })).inputs).toStrictEqual([input]);
-          yield* materials.publishVersion({ id: next.id });
-          const foreign = yield* docs.create({
-            createKey: crypto.randomUUID(),
-            title: 'Foreign',
-            projectId: another.id,
-            document: {
-              blocks: [plainBlock('paragraph', 'Foreign evidence', { type: 'authored' })],
-              meta: evidence.version.document.meta
-            },
-            inputs: [],
-            citations: []
-          });
-
-          assert.ok(foreign.version);
-          const foreignInput = { kind: 'page' as const, versionId: foreign.version.id };
-          const shared = yield* materials.createVersion({
-            materialId: first.id,
-            content,
-            inputs: [foreignInput]
-          });
-
-          expect(shared.inputs).toStrictEqual([foreignInput]);
-          const note = context.db.orm
-            .insert(notes)
-            .values({
-              title: 'Note',
-              title_source: 'user',
-              created_at: 1n,
-              updated_at: 1n
-            })
-            .returning()
-            .get();
-
-          yield* materials.attach({ noteId: note.id, materialId: first.id });
-          expect(
-            (yield* materials.reorder({ noteId: note.id, materialIds: [first.id] })).materialIds
-          ).toStrictEqual([first.id]);
-          assert.ok(
-            (yield* Effect.flip(materials.reorder({ noteId: note.id, materialIds: [] }))).kind ===
-              'invalid_input'
-          );
-          yield* materials.detach({ noteId: note.id, materialId: first.id });
-          yield* materials.archive({ id: first.id });
-          assert.ok(
-            (yield* Effect.flip(materials.rename({ id: first.id, title: 'Rejected' }))).kind ===
-              'invalid_input'
-          );
-          yield* materials.unarchive({ id: first.id });
-          assert.ok(
-            (yield* materials.rename({ id: first.id, title: '  Renamed  ' })).title === 'Renamed'
-          );
-          const page = yield* materials.materials({
-            projectId: project.id,
-            archived: false,
-            limit: 1
-          });
-
-          assert.strictEqual(page.items.length, 1);
-          assert.ok(Option.isSome(yield* materials.findMaterial({ id: first.id })));
-          assert.strictEqual(
-            context.db.orm
-              .select()
-              .from(workflowEvents)
-              .all()
-              .filter((e) => e.type === 'MaterialPublished').length,
-            3
-          );
-        }).pipe(Effect.provide(services))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    await materials.attach({ noteId: note.id, materialId: first.id });
+    expect(
+      (await materials.reorder({ noteId: note.id, materialIds: [first.id] })).materialIds
+    ).toStrictEqual([first.id]);
+    await expect(materials.reorder({ noteId: note.id, materialIds: [] })).rejects.toMatchObject(
+      invalid
+    );
+    await materials.detach({ noteId: note.id, materialId: first.id });
+    await materials.archive({ id: first.id });
+    await expect(materials.rename({ id: first.id, title: 'Rejected' })).rejects.toMatchObject(
+      invalid
+    );
+    await materials.unarchive({ id: first.id });
+    expect((await materials.rename({ id: first.id, title: '  Renamed  ' })).title).toBe('Renamed');
+    expect(
+      (await materials.materials({ projectId: project.id, archived: false, limit: 1 })).items
+    ).toHaveLength(1);
+    expect(Option.isSome(await materials.findMaterial({ id: first.id }))).toBe(true);
+    expect(
+      orm
+        .select()
+        .from(workflowEvents)
+        .all()
+        .filter((e) => e.type === 'MaterialPublished')
+    ).toHaveLength(3);
   }
 );
 
 test.server.stable(
   'native materials RPC uses the service and maps canonical failures',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect }) => {
+    const host = await feature(materialRpcHandlers.pipe(Layer.provideMerge(services)));
+    const project = await (await host.use(Projects)).createProject({ name: 'RPC' });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Layer.mergeAll(
-      Projects.layer,
-      Sources.layer,
-      Materials.layer,
-      Pages.layer
-    ).pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })));
-    const handlers = materialRpcHandlers.pipe(Layer.provide(services));
-
-    try {
-      await Effect.runPromise(
+    await host.run(
+      Effect.scoped(
         Effect.gen(function* () {
-          const projects = yield* Projects;
-          const project = yield* projects.createProject({ name: 'RPC' });
           const client = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
           const material = yield* client('materials.create', {
             projectId: project.id,
@@ -245,27 +184,22 @@ test.server.stable(
             content
           });
 
-          assert.ok((yield* client('materials.material', { id: material.id })).title === 'Native');
-          const failure = yield* Effect.flip(
-            client('materials.replaceDraft', { id: material.version.id, content })
-          );
-
-          assert.ok(failure.kind === 'invalid_input');
-          const exportFailure = yield* Effect.flip(
-            client('materials.exportMaterialVersion', {
-              id: Schema.decodeUnknownSync(
-                (yield* Effect.promise(() => import('@study/contracts'))).materialVersionIdSchema
-              )(999999n),
-              format: 'aid_json'
-            })
-          );
-
-          assert.ok(exportFailure.kind === 'not_found');
-        }).pipe(Effect.provide(services), Effect.provide(handlers), Effect.scoped)
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+          expect((yield* client('materials.material', { id: material.id })).title).toBe('Native');
+          expect(
+            yield* Effect.flip(
+              client('materials.replaceDraft', { id: material.version.id, content })
+            )
+          ).toMatchObject(invalid);
+          expect(
+            yield* Effect.flip(
+              client('materials.exportMaterialVersion', {
+                id: Schema.decodeUnknownSync(materialVersionIdSchema)(999999n),
+                format: 'aid_json'
+              })
+            )
+          ).toMatchObject({ kind: 'not_found' });
+        })
+      )
+    );
   }
 );

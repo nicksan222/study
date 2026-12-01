@@ -23,9 +23,9 @@ const denied = (method = 'remove') =>
 
 /** A model owner downloading the verified payload unless a test overrides the response. */
 const serving = (root: string, filesystem = fs, assets = [asset]) =>
-  serving(root, filesystem, assets);
+  new VoiceModels(root, filesystem, assets, async () => new Response(payload));
 
-const install = (models: VoiceModels) => install(models);
+const install = (models: VoiceModels) => models.install(new AbortController().signal);
 
 test.server.stable(
   'voice models only become ready after verified install and remain installed on reopen',

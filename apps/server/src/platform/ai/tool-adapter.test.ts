@@ -110,72 +110,75 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'typed tool failures retain their classification without exposing internal error text',
-  async ({ expect }) => {
-    const failure = new StudyError('not_found', 'private failure details');
-    const run = await executeWithProgress({ query: 'topic' }, () => Effect.fail(failure));
+type Execute = Parameters<typeof executeWithProgress>[1];
 
-    expect(run.error).toBe(failure);
-    expect(run.events.at(-1)).toEqual({
-      type: 'tool-finish',
-      toolCallId: 'call',
-      toolName: 'sources',
-      outcome: 'failure',
-      errorKind: 'not_found'
-    });
-  }
-);
-
-test.unit.stable('aborting a running tool emits a cancelled finish', async ({ expect }) => {
-  const controller = new AbortController();
-  const run = await executeWithProgress(
-    { query: 'topic' },
-    () => Effect.sync(() => controller.abort()).pipe(Effect.andThen(Effect.never)),
-    controller.signal
-  );
-
-  expect(run.error).toBeDefined();
-  expect(run.events.at(-1)).toEqual({
-    type: 'tool-finish',
-    toolCallId: 'call',
-    toolName: 'sources',
-    outcome: 'cancelled',
-    errorKind: 'cancelled'
-  });
+const finish = (outcome: 'failure' | 'cancelled', errorKind: string) => ({
+  type: 'tool-finish',
+  toolCallId: 'call',
+  toolName: 'sources',
+  outcome,
+  errorKind
 });
 
-test.unit.stable(
-  'typed cancellation finishes as cancelled rather than failed',
-  async ({ expect }) => {
-    const failure = new StudyError('cancelled', 'Tool lease expired');
-    const run = await executeWithProgress({ query: 'topic' }, () => Effect.fail(failure));
+const terminal: {
+  name: string;
+  start?: () => { execute: Execute; signal?: AbortSignal };
+  failure?: StudyError;
+  finished: ReturnType<typeof finish>;
+}[] = [
+  {
+    name: 'typed tool failures retain their classification without exposing internal error text',
+    failure: new StudyError('not_found', 'private failure details'),
+    finished: finish('failure', 'not_found')
+  },
+  {
+    name: 'typed cancellation finishes as cancelled rather than failed',
+    failure: new StudyError('cancelled', 'Tool lease expired'),
+    finished: finish('cancelled', 'cancelled')
+  },
+  {
+    name: 'unexpected tool defects finish as internal failures',
+    start: () => ({ execute: () => Effect.die(new Error('private defect')) }),
+    finished: finish('failure', 'internal')
+  },
+  {
+    name: 'aborting a running tool emits a cancelled finish',
+    start: () => {
+      const controller = new AbortController();
 
-    expect(run.error).toBe(failure);
-    expect(run.events.at(-1)).toEqual({
-      type: 'tool-finish',
-      toolCallId: 'call',
-      toolName: 'sources',
-      outcome: 'cancelled',
-      errorKind: 'cancelled'
-    });
+      return {
+        execute: () => Effect.sync(() => controller.abort()).pipe(Effect.andThen(Effect.never)),
+        signal: controller.signal
+      };
+    },
+    finished: finish('cancelled', 'cancelled')
+  },
+  {
+    name: 'native workflow self-interruption closes the toolkit result stream',
+    start: () => ({
+      execute: () =>
+        Effect.interruptible(
+          Effect.callback<never>(() => {
+            const fiber = Fiber.getCurrent()!;
+
+            fiber.interruptUnsafe(fiber.id);
+          })
+        )
+    }),
+    finished: finish('cancelled', 'cancelled')
   }
-);
+];
 
-test.unit.stable('unexpected tool defects finish as internal failures', async ({ expect }) => {
-  const run = await executeWithProgress({ query: 'topic' }, () =>
-    Effect.die(new Error('private defect'))
-  );
+for (const { name, start, failure, finished } of terminal)
+  test.unit.stable(name, async ({ expect }) => {
+    const { execute, signal } = start?.() ?? { execute: () => Effect.fail(failure!) };
+    const run = await executeWithProgress({ query: 'topic' }, execute, signal);
 
-  expect(run.error).toBeDefined();
-  expect(run.events.at(-1)).toEqual({
-    type: 'tool-finish',
-    toolCallId: 'call',
-    toolName: 'sources',
-    outcome: 'failure',
-    errorKind: 'internal'
+    if (failure) expect(run.error).toBe(failure);
+    else expect(run.error).toBeDefined();
+
+    expect(run.events.at(-1)).toEqual(finished);
   });
-});
 
 test.unit.stable(
   'a failed success-preview write never reclassifies completed tool work as a failure',
@@ -361,27 +364,5 @@ test.unit.stable(
     );
 
     expect(result.at(-1)?.result).toBe('feature state');
-  }
-);
-
-test.unit.stable(
-  'native workflow self-interruption closes the toolkit result stream',
-  async ({ expect }) => {
-    const run = await executeWithProgress({ query: 'topic' }, () =>
-      Effect.interruptible(
-        Effect.callback<never>(() => {
-          const fiber = Fiber.getCurrent()!;
-
-          fiber.interruptUnsafe(fiber.id);
-        })
-      )
-    );
-
-    expect(run.error).toBeDefined();
-    expect(run.events.at(-1)).toMatchObject({
-      type: 'tool-finish',
-      outcome: 'cancelled',
-      errorKind: 'cancelled'
-    });
   }
 );

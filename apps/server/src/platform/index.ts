@@ -46,10 +46,7 @@ export { Database, databaseChanges } from './database/database.ts';
 export { liveQueriesLayer } from './database/live-queries.ts';
 export { acquireDatabaseOwnership } from './database/ownership.ts';
 export { requireRow } from './database/rows.ts';
-export {
-  defineActivity,
-  resumableActivity
-} from './definitions/define-activity.ts';
+export { defineActivity, resumableActivity } from './definitions/define-activity.ts';
 export { defineAgent, defineTool } from './definitions/define-agent.ts';
 export { agentGeneration, agentRunner } from './definitions/agent-generation.ts';
 export {

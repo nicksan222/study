@@ -2,7 +2,6 @@
 
 import type { Document } from '@study/contracts';
 import { failureSchema, plainBlock, StudyError } from '@study/contracts';
-import type { createTestDatabase } from '@study/db/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
@@ -48,7 +47,7 @@ export type ProcessingServices = Effect.Services<
 
 /** Runs `effect` as the body of one in-memory native workflow over an isolated database. */
 export function inWorkflow<A, E, X = never>(
-  databases: (folder?: string) => Promise<Awaited<ReturnType<typeof createTestDatabase>>>,
+  databases: () => Promise<{ open(): Promise<ConstructorParameters<typeof ServerContext>[0]> }>,
   effect: Effect.Effect<A, E, ProcessingServices | X>,
   schema: Schema.Codec<A, unknown>,
   services: Layer.Layer<X> = Layer.empty as Layer.Layer<X>
