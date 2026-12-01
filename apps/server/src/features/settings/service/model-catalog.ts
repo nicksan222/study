@@ -32,6 +32,48 @@ function tierDefaults(catalog: {
   );
 }
 
+/** A provider catalog: its model ids and the model it recommends for a tier. */
+type ProviderCatalog = {
+  readonly models: readonly string[];
+  recommend: (
+    id: string | undefined,
+    tier: ModelTier,
+    previous?: CatalogIdentities[string]
+  ) => string | undefined;
+};
+
+/** Notices for each tier whose selected model its provider's catalog would replace. */
+function modelRecommendations(
+  saved: LlmSettings,
+  catalogs: ReadonlyMap<1 | string, ProviderCatalog>,
+  previous: CatalogIdentities
+): ModelUpdate[] {
+  return modelTiers.flatMap((tier) => {
+    const { provider, modelId } = selectedModel(saved, tier);
+    const model = catalogs.get(provider)?.recommend(modelId, tier, previous[String(provider)]);
+
+    return model && model !== modelId
+      ? [
+          {
+            tier,
+            provider,
+            model,
+            ...(modelId === undefined ? {} : { previousModel: modelId })
+          }
+        ]
+      : [];
+  });
+}
+
+/** The ChatGPT catalog, unless the account changed or the catalog was aborted meanwhile. */
+function liveChatCatalog<C extends { readonly signal: AbortSignal }>(
+  chat: C | undefined,
+  startedAccount: string | null,
+  currentAccount: string | null
+) {
+  return currentAccount !== startedAccount || chat?.signal.aborted ? undefined : chat;
+}
+
 /** Resolve with the value, or `undefined` for an expected failure; defects still reject. */
 const expected = <T>(promise: Promise<T>) =>
   promise.then(
@@ -77,45 +119,18 @@ export const makeModelCatalogRefresh = (
 
         if (!chat && startedAccount) await context.recordFailure();
 
-        const catalogs = new Map<
-          1 | string,
-          {
-            readonly models: readonly string[];
-            recommend: (
-              id: string | undefined,
-              tier: ModelTier,
-              previous?: CatalogIdentities[string]
-            ) => string | undefined;
-          }
-        >(providers);
+        const catalogs = new Map<1 | string, ProviderCatalog>(providers);
 
         const saved = await context.settings();
         const previous = await context.identities();
 
         const currentAccount = manager.catalogAccount();
 
-        const matchingChat =
-          currentAccount !== startedAccount || chat?.value.signal.aborted ? undefined : chat?.value;
+        const matchingChat = liveChatCatalog(chat?.value, startedAccount, currentAccount);
 
         if (matchingChat) catalogs.set(LlmProvider.CHAT_GPT, matchingChat);
 
-        const recommendations = modelTiers.flatMap((tier) => {
-          const { provider, modelId } = selectedModel(saved, tier);
-          const model = catalogs
-            .get(provider)
-            ?.recommend(modelId, tier, previous[String(provider)]);
-
-          return model && model !== modelId
-            ? [
-                {
-                  tier,
-                  provider,
-                  model,
-                  ...(modelId === undefined ? {} : { previousModel: modelId })
-                }
-              ]
-            : [];
-        });
+        const recommendations = modelRecommendations(saved, catalogs, previous);
 
         const suggestions = Object.fromEntries(
           [...providers].map(([provider, catalog]) => [provider, tierDefaults(catalog)])

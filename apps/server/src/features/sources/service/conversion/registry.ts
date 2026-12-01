@@ -2,7 +2,7 @@
 
 import { StudyError } from '@study/contracts';
 import { conversionStrategyIdSchema, textConversionInputSchema } from '@study/contracts';
-import type { Document } from '@study/contracts';
+import type { Document, ErrorKind } from '@study/contracts';
 import { documentSchema } from '@study/contracts';
 import { text } from '@study/localization';
 import type { Locale, StaticMessageKey } from '@study/localization';
@@ -29,6 +29,35 @@ export interface ConversionStrategy {
   readonly label: StaticMessageKey;
   readonly supportedInputs: readonly ConversionInput['kind'][];
   readonly convert: (input: ConversionInput, context: ConversionContext) => Promise<Document>;
+}
+
+/** Runs `work`, keeping a `StudyError` it throws and wrapping anything else as `kind`. */
+function studyFailure<T>(kind: ErrorKind, message: string, work: () => T): T {
+  try {
+    return work();
+  } catch (cause) {
+    throw cause instanceof StudyError ? cause : new StudyError(kind, message, { cause });
+  }
+}
+
+/** Bounds PDF bytes and decodes text input before any strategy sees them. */
+function checkConversionInput(input: ConversionInput) {
+  if (input.kind === 'pdf') checkInput(input.bytes, DEFAULT_MAX_BYTES);
+  else Schema.decodeUnknownSync(textConversionInputSchema)(input);
+}
+
+/** Decodes a strategy result, rejecting documents without text or text conversions too long. */
+function checkConversionOutput(input: ConversionInput, result: unknown): Document {
+  const document = Schema.decodeUnknownSync(documentSchema)(result);
+
+  if (
+    !document.blocks.some((block) => block.text.trim()) ||
+    (input.kind === 'text' &&
+      document.blocks.reduce((size, block) => size + block.text.length, 0) > 100_000)
+  )
+    throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
+
+  return document;
 }
 
 /** Validates registrations and dispatches bounded inputs to canonical Document converters. */
@@ -84,46 +113,22 @@ export function makeConversionRegistry(strategies: readonly ConversionStrategy[]
       })),
     convert: (id: string, input: ConversionInput, context: ConversionContext) =>
       fromAsync(async () => {
-        let strategy: ConversionStrategy;
-
-        try {
-          strategy = requireStrategy(id);
-        } catch (error) {
-          throw error instanceof StudyError
-            ? error
-            : new StudyError('internal', 'Invalid conversion strategy', { cause: error });
-        }
+        const strategy = studyFailure('internal', 'Invalid conversion strategy', () =>
+          requireStrategy(id)
+        );
 
         if (!strategy.supportedInputs.includes(input.kind))
           throw new StudyError('unsupported', 'Conversion input is unsupported');
 
-        try {
-          if (input.kind === 'pdf') checkInput(input.bytes, DEFAULT_MAX_BYTES);
-          else Schema.decodeUnknownSync(textConversionInputSchema)(input);
-        } catch (cause) {
-          throw cause instanceof StudyError
-            ? cause
-            : new StudyError('invalid_input', 'Invalid conversion input', { cause });
-        }
+        studyFailure('invalid_input', 'Invalid conversion input', () =>
+          checkConversionInput(input)
+        );
 
         const result = await strategy.convert(input, context);
 
-        try {
-          const document = Schema.decodeUnknownSync(documentSchema)(result);
-
-          if (
-            !document.blocks.some((block) => block.text.trim()) ||
-            (input.kind === 'text' &&
-              document.blocks.reduce((size, block) => size + block.text.length, 0) > 100_000)
-          )
-            throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
-
-          return document;
-        } catch (cause) {
-          throw cause instanceof StudyError
-            ? cause
-            : new StudyError('invalid_input', 'Invalid conversion output', { cause });
-        }
+        return studyFailure('invalid_input', 'Invalid conversion output', () =>
+          checkConversionOutput(input, result)
+        );
       })
   };
 }

@@ -10,7 +10,9 @@ import {
   runPreferencesSchema,
   versionIdSchema
 } from '@study/contracts';
+import type { ErrorKind } from '@study/contracts';
 import { defineWorkflow, defineWorkflowHandler, isFailure } from '@study/server';
+import type { WorkflowContext } from '@study/server';
 import { Option, Schema } from 'effect';
 
 import { rewriteAgent } from '#server/features/notes/agents/rewrite';
@@ -53,22 +55,11 @@ const replyUses = {
 export const noteReplyRegistration = defineWorkflowHandler(noteReplyWorkflow, {
   uses: replyUses,
   execute: async (context, { event }) => {
-    const { notes, step, publish, deferred } = context;
+    const { step, publish } = context;
     const { requestId } = event;
 
     try {
-      const pending = await notes.replyReadiness({ requestId });
-
-      for (const part of pending) {
-        const stillPending = await notes.replyReadiness({ requestId });
-
-        if (
-          stillPending.some(
-            (item) => item.sourceId === part.sourceId && item.requestId === part.requestId
-          )
-        )
-          await deferred.await(attachmentGate(part.sourceId, part.requestId));
-      }
+      await awaitPendingAttachments(context, requestId);
 
       await publish({ name: 'seal-reply-attachments', success: replySnapshotSchema }, (inner) =>
         inner.notes.sealReplyAttachments({ requestId })
@@ -197,36 +188,7 @@ export const noteReplyRegistration = defineWorkflowHandler(noteReplyWorkflow, {
     } catch (error) {
       if (!isFailure(error)) throw error;
 
-      let conversion = false;
-
-      try {
-        const snapshot = await notes.inspectReplySnapshot({ requestId });
-
-        conversion = snapshot.generation?.conversion !== undefined;
-      } catch (cause) {
-        if (!isFailure(cause)) throw cause;
-      }
-
-      if (conversion)
-        await publish({ name: 'fail-conversion', success: Schema.Boolean }, (inner) =>
-          inner.notes.failConversion(event)
-        );
-
-      const assistant = (await notes.noteMode(event.noteId)) === NoteMode.Assistant;
-
-      if (
-        !conversion &&
-        !assistant &&
-        ['invalid_input', 'not_found', 'unsupported'].includes(error.kind)
-      )
-        await publish({ name: 'retire-invalid-reply', success: Schema.Void }, async (inner) => {
-          await inner.notes.abandonReply({
-            requestId,
-            noteId: event.noteId,
-            messageId: event.messageId,
-            versionId: event.versionId
-          });
-        });
+      await settleFailedReply(context, event, error.kind);
 
       throw error;
     }
@@ -241,6 +203,66 @@ export const noteReplyRegistration = defineWorkflowHandler(noteReplyWorkflow, {
 });
 
 export const { handler: noteReplyHandler } = noteReplyRegistration;
+
+type ReplyContext = Pick<WorkflowContext<typeof replyUses>, 'notes' | 'publish' | 'deferred'>;
+
+type ReplyEvent = typeof noteGenerationRequestedSchema.Type;
+
+/** Waits on the gate of each captured attachment that is still being prepared. */
+async function awaitPendingAttachments({ notes, deferred }: ReplyContext, requestId: string) {
+  const pending = await notes.replyReadiness({ requestId });
+
+  for (const part of pending) {
+    const stillPending = await notes.replyReadiness({ requestId });
+
+    if (
+      stillPending.some(
+        (item) => item.sourceId === part.sourceId && item.requestId === part.requestId
+      )
+    )
+      await deferred.await(attachmentGate(part.sourceId, part.requestId));
+  }
+}
+
+/** Whether the captured request is a conversion; an unreadable snapshot counts as not one. */
+async function isCapturedConversion({ notes }: ReplyContext, requestId: string) {
+  try {
+    const snapshot = await notes.inspectReplySnapshot({ requestId });
+
+    return snapshot.generation?.conversion !== undefined;
+  } catch (cause) {
+    if (!isFailure(cause)) throw cause;
+
+    return false;
+  }
+}
+
+/**
+ * Settles a failed reply before its failure is rethrown: a conversion is marked failed, and a
+ * non-assistant reply rejected for its input is retired so it is not retried.
+ */
+async function settleFailedReply(context: ReplyContext, event: ReplyEvent, kind: ErrorKind) {
+  const { notes, publish } = context;
+  const { requestId } = event;
+  const conversion = await isCapturedConversion(context, requestId);
+
+  if (conversion)
+    await publish({ name: 'fail-conversion', success: Schema.Boolean }, (inner) =>
+      inner.notes.failConversion(event)
+    );
+
+  const assistant = (await notes.noteMode(event.noteId)) === NoteMode.Assistant;
+
+  if (!conversion && !assistant && ['invalid_input', 'not_found', 'unsupported'].includes(kind))
+    await publish({ name: 'retire-invalid-reply', success: Schema.Void }, async (inner) => {
+      await inner.notes.abandonReply({
+        requestId,
+        noteId: event.noteId,
+        messageId: event.messageId,
+        versionId: event.versionId
+      });
+    });
+}
 
 /** Assistant replies carry no citations; other modes cite the selection catalog. */
 function replyCitations(

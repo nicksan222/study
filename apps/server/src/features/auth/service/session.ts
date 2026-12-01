@@ -25,6 +25,16 @@ const same = (a: Account, b: Account) =>
   a.sharing === b.sharing &&
   a.email === b.email;
 
+/**
+ * Keeps the refresh token the manager rotated while replacing the saved account with the same
+ * account, so the newer token is not overwritten by the stale one from sign-in.
+ */
+function withRotatedToken(account: Account, before?: Account, after?: Account): Account {
+  return before && after && same(before, account) && !same(before, after)
+    ? { ...account, refreshToken: after.refreshToken }
+    : account;
+}
+
 const cancelled = () => new StudyError('cancelled', 'Sign-in cancelled');
 
 function savedAccount(tx: Transaction) {
@@ -85,6 +95,15 @@ export function* makeAuth() {
       return await work();
     } catch (error) {
       throw authFailure(error);
+    }
+  }
+
+  /** Puts the credential manager back on the saved account, signing out when that fails. */
+  async function restoreManager(saved: Account | undefined) {
+    try {
+      await managed(() => (saved ? manager.replace(saved) : manager.signOut()));
+    } catch {
+      await managed(() => manager.signOut());
     }
   }
 
@@ -193,10 +212,7 @@ export function* makeAuth() {
 
           const after = atomic(savedAccount);
 
-          const account =
-            before && after && same(before, result.account) && !same(before, after)
-              ? { ...result.account, refreshToken: after.refreshToken }
-              : result.account;
+          const account = withRotatedToken(result.account, before, after);
 
           try {
             if (closing || active !== attempt) throw cancelled();
@@ -205,11 +221,7 @@ export function* makeAuth() {
 
             return { signedIn: true, email: account.email ?? null, sharing: account.sharing };
           } catch (error) {
-            try {
-              await managed(() => (after ? manager.replace(after) : manager.signOut()));
-            } catch {
-              await managed(() => manager.signOut());
-            }
+            await restoreManager(after);
 
             throw error;
           }

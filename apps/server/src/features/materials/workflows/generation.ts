@@ -21,6 +21,24 @@ export const materialGenerationWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
+type GenerationEvent = typeof materialGenerationRequestedSchema.Type;
+
+/** Whether `event` is the original, unchained request for exactly this stored generation. */
+function identifiesGeneration(
+  event: GenerationEvent,
+  generation: { readonly id: string } & Pick<GenerationEvent, 'projectId' | 'kind'>
+) {
+  return (
+    event.causationId === null &&
+    event.correlationId === event.requestId &&
+    event.inputVersion === 1 &&
+    event.depth === 0 &&
+    generation.id === event.requestId &&
+    generation.projectId === event.projectId &&
+    generation.kind === event.kind
+  );
+}
+
 export const materialGenerationRegistration = defineWorkflowHandler(materialGenerationWorkflow, {
   workload: 'bulk',
   uses: {
@@ -34,15 +52,7 @@ export const materialGenerationRegistration = defineWorkflowHandler(materialGene
       verifyOnly: true
     });
 
-    if (
-      event.causationId !== null ||
-      event.correlationId !== event.requestId ||
-      event.inputVersion !== 1 ||
-      event.depth !== 0 ||
-      initial.id !== event.requestId ||
-      initial.projectId !== event.projectId ||
-      initial.kind !== event.kind
-    )
+    if (!identifiesGeneration(event, initial))
       throw new StudyError('invalid_input', 'Material generation event identity mismatch');
 
     if (initial.resultVersionId !== null) return initial.resultVersionId;
