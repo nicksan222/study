@@ -24,7 +24,7 @@ import { pageLibraryOperations } from './library.ts';
 import { wholeDocumentExcerpts } from './merge.ts';
 import { pageProposalOperations } from './proposals.ts';
 import { created, proposalCommitted } from './publication.ts';
-import { pageRetirementOperations, retirementControl } from './retirement.ts';
+import { bodyRetirement, pageRetirementOperations } from './retirement.ts';
 import { pageTransformOperations, workflowCancellation } from './transform-operations.ts';
 import {
   publishTransform,
@@ -35,7 +35,7 @@ import {
 
 export const Pages = defineService(
   'study/Pages',
-  { control: retirementControl, workflows: workflowCancellation },
+  { retirement: bodyRetirement, workflows: workflowCancellation },
   (waiting) => ({
     ...pageLibraryOperations(),
     ...pageEvidenceOperations(),
