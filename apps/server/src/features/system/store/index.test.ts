@@ -15,6 +15,7 @@ import { promisified, useStore } from '@study/server';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
+import type { Effect } from 'effect';
 import { Layer } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
@@ -25,7 +26,9 @@ import { SystemStore } from './index.ts';
 /** The system store over a fresh database, with raw SQL seeding on the same connection. */
 async function openSearch(feature: test.server.Context['feature']) {
   const host = await feature(Layer.empty);
-  const store = promisified(await host.run(useStore(SystemStore)), host.run);
+  const store = promisified(await host.run(useStore(SystemStore)), (effect) =>
+    host.run(effect as Effect.Effect<never, unknown, never>)
+  );
 
   return {
     host,
@@ -257,7 +260,9 @@ test.server.stable(
     const assert: test.Assert = assertions;
     const host = await feature(Pages.layer);
     const documents = await host.use(Pages);
-    const store = promisified(await host.run(useStore(SystemStore)), host.run);
+    const store = promisified(await host.run(useStore(SystemStore)), (effect) =>
+      host.run(effect as Effect.Effect<never, unknown, never>)
+    );
     const find = (query: string) => store.searches({ query, kinds: ['page'], limit: 10 });
     const document = await documents.create({
       createKey: 'search-document',

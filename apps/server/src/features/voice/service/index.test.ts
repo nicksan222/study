@@ -25,11 +25,13 @@ async function openVoice(
 ) {
   const app = await resources.openApp({ voice });
   const run = app.nativeRuntime.runPromise.bind(app.nativeRuntime);
+  const bind = <S extends object>(service: S) =>
+    promisified(service, (effect) => run(effect as Effect.Effect<never, unknown, never>));
 
   return {
     app,
-    voice: promisified(await run(Voice), run),
-    settings: promisified(await run(Settings), run)
+    voice: bind(await run(Voice)),
+    settings: bind(await run(Settings))
   };
 }
 

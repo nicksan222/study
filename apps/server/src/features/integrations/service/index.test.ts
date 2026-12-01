@@ -36,14 +36,16 @@ const input = (text = '# Cells\n\nSee [[DNA]].') => ({
 /** The app's import-related services as promises, with a bounded wait for a settled import. */
 async function openImports(server: test.server.Context['server']) {
   const { run } = server;
-  const integrations = promisified(await run(Integrations), run);
+  const bind = <S extends object>(service: S) =>
+    promisified(service, (effect) => run(effect as Effect.Effect<never, unknown, never>));
+  const integrations = bind(await run(Integrations));
 
   return {
     integrations,
-    notes: promisified(await run(Notes), run),
-    pages: promisified(await run(Pages), run),
-    projects: promisified(await run(Projects), run),
-    sources: promisified(await run(Sources), run),
+    notes: bind(await run(Notes)),
+    pages: bind(await run(Pages)),
+    projects: bind(await run(Projects)),
+    sources: bind(await run(Sources)),
     settled: (id: Parameters<typeof integrations.import>[0]['id']) =>
       run(
         Effect.flatMap(Integrations, (service) =>

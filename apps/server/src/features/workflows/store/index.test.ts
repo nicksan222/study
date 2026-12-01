@@ -13,6 +13,7 @@
 import { workflow_executions } from '@study/db';
 import { promisified, useStore } from '@study/server';
 import { test } from '@study/testing';
+import type { Effect } from 'effect';
 import { Layer } from 'effect';
 
 import { ExecutionStore } from './index.ts';
@@ -27,7 +28,9 @@ async function openStore(feature: test.server.Context['feature'], rows: readonly
     for (const row of rows) tx.db.orm.insert(workflow_executions).values(row).run();
   });
 
-  return promisified(await host.run(useStore(ExecutionStore)), host.run);
+  return promisified(await host.run(useStore(ExecutionStore)), (effect) =>
+    host.run(effect as Effect.Effect<never, unknown, never>)
+  );
 }
 
 const execution = (execution_id: string, row: Partial<Execution> = {}): Execution => ({

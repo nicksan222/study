@@ -1,4 +1,4 @@
-import type { MaterialVersionId } from '@study/contracts';
+import type { MaterialVersionId, StudyError } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies guarded material generation publishes once, replays its receipt without   │
@@ -41,6 +41,13 @@ const evidence = (text: string) => ({
     omissions: []
   }
 });
+
+/** Fails the test when `effect` succeeds; otherwise yields its failure kind. */
+const failureKind = <A, R>(effect: Effect.Effect<A, StudyError, R>) =>
+  Effect.flip(effect).pipe(
+    Effect.orDie,
+    Effect.map((error) => error.kind)
+  );
 
 test.server.stable(
   'guarded generation publishes once and replays its receipt',
@@ -112,51 +119,22 @@ test.server.stable(
               ]
             };
 
-            assert.ok(
-              (yield* Effect.flip(materials.publishMaterialGeneration({ ...value, citations: [] })))
-                .kind === 'invalid_input'
-            );
+            const citation = value.citations[0]!;
+            const invalidPublications = [
+              { ...value, citations: [] },
+              { ...value, content: { kind: 'quiz' as const, questions: [] } },
+              { ...value, citations: [{ ...citation, quote: 'forged' }] },
+              { ...value, citations: [{ ...citation, blockOrdinal: 100 }] },
+              { ...value, citations: [citation, citation] },
+              { ...value, citations: [{ ...citation, marker: 0n }] }
+            ];
 
-            assert.ok(
-              (yield* Effect.flip(
-                materials.publishMaterialGeneration({
-                  ...value,
-                  content: { kind: 'quiz', questions: [] }
-                })
-              )).kind === 'invalid_input'
-            );
-            assert.ok(
-              (yield* Effect.flip(
-                materials.publishMaterialGeneration({
-                  ...value,
-                  citations: [{ ...value.citations[0]!, quote: 'forged' }]
-                })
-              )).kind === 'invalid_input'
-            );
-            assert.ok(
-              (yield* Effect.flip(
-                materials.publishMaterialGeneration({
-                  ...value,
-                  citations: [{ ...value.citations[0]!, blockOrdinal: 100 }]
-                })
-              )).kind === 'invalid_input'
-            );
-            assert.ok(
-              (yield* Effect.flip(
-                materials.publishMaterialGeneration({
-                  ...value,
-                  citations: [value.citations[0]!, value.citations[0]!]
-                })
-              )).kind === 'invalid_input'
-            );
-            assert.ok(
-              (yield* Effect.flip(
-                materials.publishMaterialGeneration({
-                  ...value,
-                  citations: [{ ...value.citations[0]!, marker: 0n }]
-                })
-              )).kind === 'invalid_input'
-            );
+            for (const input of invalidPublications)
+              assert.strictEqual(
+                yield* failureKind(materials.publishMaterialGeneration(input)),
+                'invalid_input'
+              );
+
             const other = yield* projects.createProject({ name: 'Other' });
             const foreign = yield* documents.create({
               createKey: crypto.randomUUID(),
@@ -171,7 +149,7 @@ test.server.stable(
             });
 
             assert.ok(
-              (yield* Effect.flip(
+              (yield* failureKind(
                 materials.publishMaterialGeneration({
                   ...value,
                   citations: [
@@ -181,14 +159,14 @@ test.server.stable(
                     }
                   ]
                 })
-              )).kind === 'invalid_input'
+              )) === 'invalid_input'
             );
             context.db.exec(
               "CREATE TRIGGER reject_generated_event BEFORE INSERT ON workflow_events WHEN NEW.type='MaterialPublished' BEGIN SELECT RAISE(ABORT, 'rejected'); END"
             );
             const count = context.db.orm.all(sql`SELECT * FROM materials`).length;
 
-            yield* Effect.flip(materials.publishMaterialGeneration(value));
+            yield* failureKind(materials.publishMaterialGeneration(value));
             assert.strictEqual(context.db.orm.all(sql`SELECT * FROM materials`).length, count);
             assert.ok(
               (yield* materials.materialGeneration({ requestId: request.id })).resultVersionId ===
@@ -265,25 +243,25 @@ test.server.stable(
 
             for (const questions of invalidQuestions)
               assert.strictEqual(
-                (yield* Effect.flip(
+                yield* failureKind(
                   materials.publishMaterialGeneration({
                     requestId: configuredQuiz.id,
                     title: 'Source evidence and understanding',
                     citations: value.citations,
                     content: { kind: 'quiz', questions }
                   })
-                )).kind,
+                ),
                 'invalid_input'
               );
 
             assert.strictEqual(
-              (yield* Effect.flip(
+              yield* failureKind(
                 materials.publishMaterialGeneration({
                   requestId: configuredQuiz.id,
                   citations: value.citations,
                   content: { kind: 'quiz', questions: [configuredQuestion, configuredQuestion] }
                 })
-              )).kind,
+              ),
               'invalid_input'
             );
             const configuredVersion = yield* materials.publishMaterialGeneration({
@@ -309,14 +287,14 @@ test.server.stable(
               configuredVersion
             );
             assert.strictEqual(
-              (yield* Effect.flip(
+              yield* failureKind(
                 materials.publishMaterialGeneration({
                   requestId: configuredQuiz.id,
                   title: 'A different title',
                   citations: value.citations,
                   content: { kind: 'quiz', questions: [configuredQuestion, configuredQuestion] }
                 })
-              )).kind,
+              ),
               'invalid_input'
             );
 
@@ -344,16 +322,16 @@ test.server.stable(
             };
 
             assert.ok(
-              (yield* Effect.flip(
+              (yield* failureKind(
                 materials.publishMaterialGeneration({
                   requestId: quiz.id,
                   citations: value.citations,
                   content: { kind: 'quiz', questions: [question, question] }
                 })
-              )).kind === 'invalid_input'
+              )) === 'invalid_input'
             );
             assert.ok(
-              (yield* Effect.flip(
+              (yield* failureKind(
                 materials.publishMaterialGeneration({
                   requestId: quiz.id,
                   citations: value.citations,
@@ -372,7 +350,7 @@ test.server.stable(
                     ]
                   }
                 })
-              )).kind === 'invalid_input'
+              )) === 'invalid_input'
             );
             yield* materials.publishMaterialGeneration({
               requestId: quiz.id,
@@ -383,9 +361,9 @@ test.server.stable(
 
             yield* materials.closeGenerationScope(scope);
             assert.ok(
-              (yield* Effect.flip(
+              (yield* failureKind(
                 materials.publishMaterialGeneration({ ...value, requestId: late.id })
-              )).kind === 'invalid_input'
+              )) === 'invalid_input'
             );
             assert.strictEqual(yield* materials.publishMaterialGeneration(value), result);
             assert.strictEqual(
@@ -411,12 +389,12 @@ test.server.stable(
 
             expect(blocked.blockedVersionIds).toStrictEqual([doc.version!.id]);
             assert.ok(
-              (yield* Effect.flip(
+              (yield* failureKind(
                 materials.publishMaterialGeneration({
                   ...value,
                   content: { ...value.content, cards: [{ front: 'Changed', back: 'A' }] }
                 })
-              )).kind === 'invalid_input'
+              )) === 'invalid_input'
             );
 
             for (const content of [
@@ -458,13 +436,13 @@ test.server.stable(
 
             yield* documents.archive({ id: doc.id, archived: true });
             assert.ok(
-              (yield* Effect.flip(materials.materialGeneration({ requestId: stale.id }))).kind ===
+              (yield* failureKind(materials.materialGeneration({ requestId: stale.id }))) ===
                 'invalid_input'
             );
             assert.ok(
-              (yield* Effect.flip(
+              (yield* failureKind(
                 materials.publishMaterialGeneration({ ...value, requestId: stale.id })
-              )).kind === 'invalid_input'
+              )) === 'invalid_input'
             );
             assert.strictEqual(yield* materials.publishMaterialGeneration(value), result);
             const events = context.db.orm.all<{
