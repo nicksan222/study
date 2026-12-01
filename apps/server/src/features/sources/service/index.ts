@@ -6,7 +6,6 @@ import type {
   exactExtractionInputSchema,
   sourceLinkSchema
 } from '@study/contracts';
-import { sniff } from '@study/contracts';
 import { defineService } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Effect, Option } from 'effect';
@@ -21,7 +20,7 @@ import {
 } from '#server/features/sources/store/exact-extraction';
 import { SourceStore } from '#server/features/sources/store/index';
 
-import { sourceAcquisitionOperations } from './acquisition.ts';
+import { createUploadedSource, sourceAcquisitionOperations } from './acquisition.ts';
 import { sourceCapabilityOperations } from './capabilities.ts';
 import { sourceDeletionOperations } from './deletion.ts';
 import { sourceHistoryOperations } from './history.ts';
@@ -44,26 +43,7 @@ export const Sources = defineService(
     createImportedInTransaction: (
       tx: Transaction,
       input: { name: string; bytes: Uint8Array; projectId: ProjectId | null }
-    ) => {
-      const requestId = crypto.randomUUID();
-      const detected = sniff(input.name, input.bytes);
-      const source = tx
-        .store(SourceStore)
-        .createSource({ ...input, ...detected, origin: 'import', uri: null, requestId });
-
-      tx.emit({
-        type: 'SourceProcessingRequested',
-        eventId: crypto.randomUUID(),
-        causationId: null,
-        correlationId: requestId,
-        inputVersion: 1,
-        depth: 0,
-        sourceId: source.id,
-        requestId
-      });
-
-      return source;
-    },
+    ) => createUploadedSource(tx, input, 'import'),
     currentExtractionInTransaction: (tx: Transaction, id: SourceId) => {
       tx.store(SourceStore).source(id);
 

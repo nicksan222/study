@@ -3,6 +3,7 @@
 import type { NoteId, ProjectId, SourceId } from '@study/contracts';
 import { StudyError, sniff } from '@study/contracts';
 import { atomic, publicationTransaction, validateLink } from '@study/server';
+import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
 import { SourceStore } from '#server/features/sources/store/index';
@@ -10,22 +11,28 @@ import { RecordingImportStore } from '#server/features/sources/store/recording';
 
 import { requested } from './processing-events.ts';
 
+type SourceUpload = { name: string; bytes: Uint8Array; projectId: ProjectId | null };
+
+export function createUploadedSource(
+  tx: Transaction,
+  input: SourceUpload,
+  origin: 'attachment' | 'import'
+) {
+  const requestId = crypto.randomUUID();
+  const detected = sniff(input.name, input.bytes);
+  const source = tx
+    .store(SourceStore)
+    .createSource({ ...input, ...detected, origin, uri: null, requestId });
+
+  requested(tx, source.id, 1, requestId);
+
+  return source;
+}
+
 export function sourceAcquisitionOperations() {
   return {
-    createSource: atomic(
-      (tx, input: { name: string; bytes: Uint8Array; projectId: ProjectId | null }) => {
-        const requestId = crypto.randomUUID();
-
-        const detected = sniff(input.name, input.bytes);
-
-        const source = tx
-          .store(SourceStore)
-          .createSource({ ...input, ...detected, origin: 'attachment', uri: null, requestId });
-
-        requested(tx, source.id, 1, requestId);
-
-        return source;
-      }
+    createSource: atomic((tx, input: SourceUpload) =>
+      createUploadedSource(tx, input, 'attachment')
     ),
     addLink: atomic((tx, input: { url: string; projectId: ProjectId | null; name?: string }) => {
       const uri = validateLink(input.url);
