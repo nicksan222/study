@@ -37,12 +37,18 @@ function auxiliaryGeneration(body: string) {
   return undefined;
 }
 
-for (const mode of [
-  'normal',
-  'invalid-model',
-  'archived-before-request',
-  'transient-exhausted'
-] as const)
+/** What each mode settles to: its feedback timing, failed initial slots and total generations. */
+const modes = {
+  normal: { feedbackTiming: 'immediate', failed: 0, generations: 2 },
+  'invalid-model': { feedbackTiming: 'end', failed: 1, generations: 3 },
+  'archived-before-request': { feedbackTiming: 'end', failed: 2, generations: 2 },
+  'transient-exhausted': { feedbackTiming: 'end', failed: 2, generations: 10 }
+} as const;
+
+for (const [mode, expected] of Object.entries(modes) as [
+  keyof typeof modes,
+  (typeof modes)[keyof typeof modes]
+][])
   test.server.stable(
     `HTTP practice ${mode} recovers, replenishes and stops without further provider work`,
     { timeout: 20000 },
@@ -233,7 +239,7 @@ for (const mode of [
           });
           yield* client['settings.saveQuizSettings']({
             ...defaultQuizSettings,
-            feedbackTiming: mode === 'normal' ? 'immediate' : 'end',
+            feedbackTiming: expected.feedbackTiming,
             questionKind: 'open',
             questionCount: 1
           });
@@ -258,12 +264,14 @@ for (const mode of [
           if (mode === 'archived-before-request')
             yield* client['pages.archive']({ id: document.id, archived: false });
 
-          if (mode !== 'normal') {
+          if (mode !== 'normal') ready = yield* recover(ready.slots);
+
+          function* recover(slots: typeof ready.slots) {
             mark('recovery');
             transient = false;
-            const failed = ready.slots.filter((slot) => slot.status === 'failed');
+            const failed = slots.filter((slot) => slot.status === 'failed');
 
-            assert.strictEqual(failed.length, mode === 'invalid-model' ? 1 : 2);
+            assert.strictEqual(failed.length, expected.failed);
 
             if (mode === 'transient-exhausted')
               assert.strictEqual(failedCalls, 8, JSON.stringify({ healthyStarts, trace }));
@@ -286,7 +294,7 @@ for (const mode of [
               yield* client['learning.retryPracticeQuestion']({ slotId: slot.slotId });
             }
 
-            ready = yield* settledPractice;
+            return yield* settledPractice;
           }
 
           assert.ok(
@@ -310,7 +318,7 @@ for (const mode of [
             assert.strictEqual(attempt.status, 'in_progress');
 
             if (attempt.status === 'in_progress') {
-              assert.strictEqual(attempt.feedbackTiming, mode === 'normal' ? 'immediate' : 'end');
+              assert.strictEqual(attempt.feedbackTiming, expected.feedbackTiming);
               assert.strictEqual(attempt.questions.length, 1);
               assert.ok(['single_choice', 'multiple_choice'].includes(attempt.questions[0]!.kind));
             }
@@ -318,7 +326,7 @@ for (const mode of [
 
           assert.strictEqual(
             generations,
-            mode === 'invalid-model' ? 3 : mode === 'transient-exhausted' ? 10 : 2,
+            expected.generations,
             JSON.stringify({ failedCalls, healthyStarts, trace })
           );
 

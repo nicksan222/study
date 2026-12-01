@@ -15,6 +15,9 @@
 import { sql } from '@study/db';
 import { test } from '@study/testing';
 
+// Loaded at collection, so the 5 s budget covers the application rather than module loading.
+import '#server/runtime/index';
+
 test.server.stable(
   'a failed dispatcher tick recovers without restarting the application',
   { timeout: 5000 },
