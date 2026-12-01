@@ -239,7 +239,7 @@ test.server.stable(
     let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
 
     try {
-      const requested = await Effect.runPromise(
+      const requested = await source.run(
         Effect.gen(function* () {
           const c = yield* Notes;
 
@@ -253,7 +253,7 @@ test.server.stable(
           });
 
           return { note, request };
-        }).pipe(Effect.provide(source.domain()))
+        })
       );
 
       const event = source.context.db.orm
@@ -270,37 +270,33 @@ test.server.stable(
       assert.ok(event?.type === 'NoteGenerationRequested');
 
       source.replies.push({ kind: 'output', output: 'Exact native answer' });
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+      await source.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-            admitTestExecution(source.context, noteReplyWorkflow, 'completed-answer', { event });
-            yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-            yield* engine.execute(noteReplyWorkflow, {
-              executionId: 'completed-answer',
-              payload: { event }
-            });
-          }).pipe(Effect.provide(source.services()))
-        )
+          admitTestExecution(source.context, noteReplyWorkflow, 'completed-answer', { event });
+          yield* engine.register(noteReplyWorkflow, noteReplyHandler);
+          yield* engine.execute(noteReplyWorkflow, {
+            executionId: 'completed-answer',
+            payload: { event }
+          });
+        })
       );
 
-      const before = await Effect.runPromise(
-        Effect.flatMap(Notes, (c) => c.message(requested.request.messageId)).pipe(
-          Effect.provide(source.domain())
-        )
+      const before = await source.run(
+        Effect.flatMap(Notes, (c) => c.message(requested.request.messageId))
       );
 
-      const snapshot = await Effect.runPromise(
+      const snapshot = await source.run(
         Effect.flatMap(Notes, (c) =>
           c.inspectReplySnapshot({ requestId: requested.request.requestId })
-        ).pipe(Effect.provide(source.domain()))
+        )
       );
 
-      const rewrite = await Effect.runPromise(
+      const rewrite = await source.run(
         Effect.flatMap(Notes, (c) =>
           c.rewriteMessage({ messageId: requested.request.messageId, origin: 'improve' })
-        ).pipe(Effect.provide(source.domain()))
+        )
       );
 
       const bytes = await exportSnapshot(source.context.db);

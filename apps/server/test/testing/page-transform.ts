@@ -196,7 +196,9 @@ async function openFixture(
       })
     );
   };
+
   type Services = Layer.Success<ReturnType<typeof services>>;
+
   /** Run against fresh feature services, as each request to the application would. */
   const run = <A, E>(effect: Effect.Effect<A, E, Domain | Scope.Scope>) =>
     Effect.runPromise(effect.pipe(Effect.scoped, Effect.provide(domain())));

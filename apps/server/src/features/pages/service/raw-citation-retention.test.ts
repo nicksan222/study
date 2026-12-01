@@ -31,7 +31,7 @@ for (const mode of ['history', 'delete'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -109,11 +109,11 @@ for (const mode of ['history', 'delete'] as const)
               document: { ...document, version: document.version },
               messageId: request.messageId
             };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         await f.reopen();
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -151,7 +151,7 @@ for (const mode of ['history', 'delete'] as const)
               (yield* Effect.flip(docs.version({ id: saved.document.version.id }))).kind ===
                 'not_found'
             );
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
       } finally {

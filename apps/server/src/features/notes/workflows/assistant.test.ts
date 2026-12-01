@@ -193,18 +193,14 @@ test.server.stable(
 
       const environment = { language: 'en', searchSources: () => Effect.succeed([]) };
 
-      await host.run(
-        Effect.gen(function* () {
-          expect(
-            (yield* subjectTools.list_subjects.execute({ limit: 100 }, environment)).items.map(
-              (subject) => subject.name
-            )
-          ).toStrictEqual(['Biology']);
-          expect(
-            (yield* settingsTools.read_settings.execute({}, environment)).review.newCardsPerDay
-          ).toBe(12);
-        })
+      const subjects = await host.run(
+        subjectTools.list_subjects.execute({ limit: 100 }, environment)
       );
+
+      expect(subjects.items.map((subject) => subject.name)).toStrictEqual(['Biology']);
+      expect(
+        (await host.run(settingsTools.read_settings.execute({}, environment))).review.newCardsPerDay
+      ).toBe(12);
       expect(bodies[2]).toContain('function_call_output');
       expect(bodies.at(-1)).toContain('Explain gravity.');
       expect(bodies.at(-1)).toContain('Hello learner. Index array[0], then consider [1].');
@@ -292,17 +288,13 @@ test.server.stable(
       await expect(
         execute('Read the missing subject.', 'assistant-missing-subject')
       ).rejects.toBeDefined();
-      await host.run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const history = (yield* c.thread({ noteId: note.id, limit: 30 })).items;
-          const failed = history.at(-1)!;
+      const failed = (
+        await (await host.use(Notes)).thread({ noteId: note.id, limit: 30 })
+      ).items.at(-1)!;
 
-          expect(failed.role).toBe('assistant');
-          expect(
-            failed.versions.find((version) => version.id === failed.activeVersionId)?.status
-          ).toBe('pending');
-        })
+      expect(failed.role).toBe('assistant');
+      expect(failed.versions.find((version) => version.id === failed.activeVersionId)?.status).toBe(
+        'pending'
       );
       const scoped = await host.run(
         Effect.gen(function* () {
@@ -345,20 +337,16 @@ test.server.stable(
       expect(scopedRequest).toContain('SESSION_SCOPE_ORIGINAL_NOTE');
       expect(scopedRequest).not.toContain('PRIVATE_OTHER_NOTE');
       await host.reopen();
-      await host.run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const edited = yield* c.message(scoped.note.id);
+      const notes = await host.use(Notes);
+      const edited = await notes.message(scoped.note.id);
 
-          expect(
-            edited.versions.find((version) => version.id === edited.activeVersionId)?.text
-          ).toBe('Improved by the note assistant');
-          expect(
-            edited.versions.some((version) => version.text === 'SESSION_SCOPE_ORIGINAL_NOTE')
-          ).toBe(true);
-          expect((yield* c.noteAssistant({ noteId: scoped.notebook.id })).id).toBe(scoped.chat.id);
-        })
+      expect(edited.versions.find((version) => version.id === edited.activeVersionId)?.text).toBe(
+        'Improved by the note assistant'
       );
+      expect(
+        edited.versions.some((version) => version.text === 'SESSION_SCOPE_ORIGINAL_NOTE')
+      ).toBe(true);
+      expect((await notes.noteAssistant({ noteId: scoped.notebook.id })).id).toBe(scoped.chat.id);
     });
   }
 );

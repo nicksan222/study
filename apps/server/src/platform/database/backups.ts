@@ -633,9 +633,7 @@ export class ManagedBackups {
 
       if (identity !== journal.target) return await abandon('target-changed');
 
-      if (digest(await boundedRead(staged, MAX_BACKUP_BYTES)) !== journal.sha256) throw invalid();
-
-      if ((await validateSnapshot(policy, staged)).identity !== journal.restored) throw invalid();
+      await verifyStaged(policy, staged, journal);
 
       // Exactly one explicit private, durable rollback copy; retained until discardRecovery.
       await removeDatabase(previous);
@@ -665,8 +663,26 @@ export class ManagedBackups {
   }
 }
 
+/** The staged file must still be the accepted bytes and restore the accepted content. */
+async function verifyStaged(policy: SnapshotPolicy, staged: string, journal: Journal) {
+  if (digest(await boundedRead(staged, MAX_BACKUP_BYTES)) !== journal.sha256) throw invalid();
+
+  if ((await validateSnapshot(policy, staged)).identity !== journal.restored) throw invalid();
+}
+
 /** The backup operations the System feature reaches through `BackupStorage`. */
-type BackupOwner = Omit<ManagedBackups, 'root' | 'close'>;
+type BackupOwner = Pick<
+  ManagedBackups,
+  | 'create'
+  | 'list'
+  | 'read'
+  | 'import'
+  | 'delete'
+  | 'previewRestore'
+  | 'accept'
+  | 'status'
+  | 'discardRecovery'
+>;
 
 export class BackupStorage extends Context.Service<
   BackupStorage,

@@ -36,16 +36,16 @@ test.server.stable(
 
     try {
       const bytes = new TextEncoder().encode('Original source evidence');
-      const source = await Effect.runPromise(
+      const source = await f.run(
         Effect.flatMap(Sources, (sources) =>
           sources.createSource({ name: 'corrections.txt', bytes, projectId: null })
-        ).pipe(Effect.provide(f.domain()))
+        )
       );
       const first = await processSource(f, assert);
       const corrected: Awaited<ReturnType<typeof processSource>>[] = [];
 
       for (const after of ['First corrected evidence', 'Current corrected evidence']) {
-        await Effect.runPromise(
+        await f.runEngine(
           Effect.gen(function* () {
             const sources = yield* Sources;
             const before = yield* sources.sourceDocument(source.id);
@@ -66,7 +66,7 @@ test.server.stable(
               })).document.blocks[0]?.text,
               before.document.blocks[0]?.text
             );
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         corrected.push(await processSource(f, assert, true));
       }
@@ -78,7 +78,7 @@ test.server.stable(
         .map((row) => decodeEvent(row.payload));
       const current = corrected[1]!.documentId;
 
-      await Effect.runPromise(
+      await f.runEngine(
         Effect.gen(function* () {
           const sources = yield* Sources;
 
@@ -169,7 +169,7 @@ test.server.stable(
           expect(
             (yield* sources.exportRevision({ sourceId: source.id, revision: 1n })).bytes
           ).toStrictEqual(bytes);
-        }).pipe(Effect.provide(f.services()))
+        })
       );
       await f.reopen();
 
@@ -201,26 +201,24 @@ test.server.stable(
         }
 
         await expect(
-          Effect.runPromise(
-            Effect.scoped(
-              Effect.gen(function* () {
-                const engine = yield* WorkflowEngine.WorkflowEngine;
+          f.runEngine(
+            Effect.gen(function* () {
+              const engine = yield* WorkflowEngine.WorkflowEngine;
 
-                yield* engine.register(sourceCorrectionWorkflow, sourceCorrectionHandler);
+              yield* engine.register(sourceCorrectionWorkflow, sourceCorrectionHandler);
 
-                admitTestExecution(
-                  f.context,
-                  sourceCorrectionWorkflow,
-                  `retired-replay/${event.eventId}`,
-                  { event }
-                );
+              admitTestExecution(
+                f.context,
+                sourceCorrectionWorkflow,
+                `retired-replay/${event.eventId}`,
+                { event }
+              );
 
-                return yield* engine.execute(sourceCorrectionWorkflow, {
-                  executionId: `retired-replay/${event.eventId}`,
-                  payload: { event }
-                });
-              }).pipe(Effect.provide(f.services()))
-            )
+              return yield* engine.execute(sourceCorrectionWorkflow, {
+                executionId: `retired-replay/${event.eventId}`,
+                payload: { event }
+              });
+            })
           )
         ).rejects.toMatchObject({ kind: 'not_found' });
       }
@@ -228,7 +226,7 @@ test.server.stable(
       const pending = await processSource(f, assert, true);
 
       assert.notStrictEqual(pending.documentId, current);
-      await Effect.runPromise(
+      await f.runEngine(
         Effect.gen(function* () {
           const sources = yield* Sources;
           const history = yield* sources.extractions({ sourceId: source.id, limit: 10 });
@@ -254,7 +252,7 @@ test.server.stable(
             (yield* sources.currentExtraction({ id: source.id }))?.document.blocks[0]?.text ===
               'Pending correction completes'
           );
-        }).pipe(Effect.provide(f.services()))
+        })
       );
       assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
       assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 0n);

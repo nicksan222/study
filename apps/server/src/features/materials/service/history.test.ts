@@ -58,7 +58,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const m = yield* Materials;
 
@@ -124,12 +124,12 @@ test.server.stable(
           );
 
           return { root, kept, current, derivative, input };
-        }).pipe(Effect.provide(f.domain()), Effect.scoped)
+        })
       );
 
       await cleanup(f, saved.input.operationId, assert);
 
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const m = yield* Materials;
 
@@ -167,7 +167,7 @@ test.server.stable(
           expect(yield* m.requestHistoryPrune(saved.input)).toStrictEqual(
             yield* m.historyPrune({ operationId: saved.input.operationId })
           );
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       const markerRows = f.context.db.orm.all(
@@ -196,7 +196,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const input = await Effect.runPromise(
+      const input = await f.run(
         Effect.gen(function* () {
           const m = yield* Materials;
 
@@ -281,17 +281,17 @@ test.server.stable(
             candidateIds: [],
             token: noop.token
           });
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       await cleanup(f, input.operationId, assert);
 
       assert.ok(
         (
-          await Effect.runPromise(
+          await f.run(
             Effect.gen(function* () {
               return yield* (yield* Materials).historyPrune({ operationId: input.operationId });
-            }).pipe(Effect.provide(f.domain()))
+            })
           )
         ).status === 'completed'
       );
@@ -309,7 +309,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const m = yield* Materials;
 
@@ -361,10 +361,10 @@ test.server.stable(
           );
 
           return { root, accepted };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
-      const failure = await Effect.runPromise(
+      const failure = await f.run(
         withTestPublication(
           f.context,
           Effect.gen(function* () {
@@ -377,7 +377,7 @@ test.server.stable(
               })).status === 'pending'
             );
           }).pipe(Effect.provide(f.domain()))
-        ).pipe(Effect.provide(f.domain()))
+        )
       );
 
       assert.strictEqual(failure, undefined);
@@ -401,7 +401,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const chats = yield* Notes;
@@ -475,12 +475,12 @@ test.server.stable(
             captureId: capture.requestId,
             requestId: generation.id
           };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       await cleanupNote(f, saved.noteId, assert);
       await f.reopen();
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const chats = yield* Notes;
@@ -527,7 +527,7 @@ test.server.stable(
             (yield* docs.page({ id: saved.rootId })).headVersionId,
             saved.currentId
           );
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
       assert.strictEqual(
         f.context.db.orm.get(
@@ -550,7 +550,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const m = yield* Materials;
 
@@ -593,12 +593,12 @@ test.server.stable(
           });
 
           return { scope, ids };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       await cleanup(f, 'bounded-batch', assert);
 
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const m = yield* Materials;
 
@@ -612,7 +612,7 @@ test.server.stable(
             (yield* m.material({ id: saved.scope.materialId })).version.id,
             saved.ids[102]
           );
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();

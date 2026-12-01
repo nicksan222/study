@@ -53,7 +53,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const page = yield* create({ assert }, 'PRIVATE_TITLE', 'First body');
@@ -105,7 +105,7 @@ test.server.stable(
             versionId: page.version.id,
             annotationId: annotation.annotation.id
           };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       await f.reopen();
@@ -153,7 +153,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const document = yield* create({ assert }, 'Annotations', 'Retained annotated content');
@@ -224,7 +224,7 @@ test.server.stable(
             moved: moved.annotation.id,
             sibling: sibling.annotation.id
           };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
       const visible = ({
         assert: assertions,
@@ -232,7 +232,7 @@ test.server.stable(
       }: Pick<test.server.Context, 'assert' | 'expect'>) => {
         const assert: test.Assert = assertions;
 
-        return Effect.runPromise(
+        return f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -271,7 +271,7 @@ test.server.stable(
               [1n, 'Retained original note']
             ]);
             assert.ok(prior.nextCursor === null);
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
       };
 
@@ -298,7 +298,7 @@ for (const mode of ['delete', 'prune'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const evidence = yield* create({ assert }, 'Evidence', 'Evidence passage');
@@ -350,7 +350,7 @@ for (const mode of ['delete', 'prune'] as const)
               });
 
             return { removed, kept: claims[1]! };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         const retire = () =>
           Effect.gen(function* () {
@@ -380,7 +380,7 @@ for (const mode of ['delete', 'prune'] as const)
         f.context.db.exec('DROP TRIGGER reject_retirement');
         await Effect.runPromise(retire());
         await f.reopen();
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -397,7 +397,7 @@ for (const mode of ['delete', 'prune'] as const)
 
             assert.ok(kept.items[0]?.state === 'assessed');
             assert.ok(kept.items[0]?.assessment.note === 'Retained judgment');
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         assert.strictEqual(
           f.context.db.orm.select().from(s.page_citation_assessments).all().length,
@@ -418,7 +418,7 @@ for (const mode of ['delete', 'prune'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const evidence = yield* create({ assert }, 'Evidence', 'Evidence passage');
@@ -515,11 +515,11 @@ for (const mode of ['delete', 'prune'] as const)
               });
 
             return { evidence, input, citation };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         await f.reopen();
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -554,7 +554,7 @@ for (const mode of ['delete', 'prune'] as const)
                 )).kind === 'not_found'
               );
             }
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
       } finally {

@@ -24,7 +24,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const notes = yield* Notes;
           const documents = yield* Pages;
@@ -106,7 +106,7 @@ test.server.stable(
           });
           yield* notes.deleteMessage(noteMessage.id);
           expect(yield* notes.archivedItems({ noteId: first.id })).toHaveLength(0);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();
@@ -120,7 +120,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const notes = yield* Notes;
           const sources = yield* Sources;
@@ -181,7 +181,7 @@ test.server.stable(
           );
 
           expect(failure.kind).toBe('not_enough');
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();
@@ -195,7 +195,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const notes = yield* Notes;
           const first = yield* notes.createNote({ title: 'First' });
@@ -215,7 +215,7 @@ test.server.stable(
 
           expect(failure.kind).toBe('not_found');
           expect((yield* notes.thread({ noteId: second.id, limit: 30 })).items).toHaveLength(1);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();
@@ -229,7 +229,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const notes = yield* Notes;
           const note = yield* notes.createNote({ title: 'Archive pages' });
@@ -256,7 +256,7 @@ test.server.stable(
 
           expect(items).toHaveLength(101);
           expect(new Set(items.map((item) => item.target.id))).toEqual(new Set(ids));
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();

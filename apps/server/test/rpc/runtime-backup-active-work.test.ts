@@ -42,7 +42,7 @@ for (const action of ['apply', 'keep'] as const)
       let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await source.run(
           Effect.gen(function* () {
             const m = yield* Pages;
 
@@ -87,7 +87,7 @@ for (const action of ['apply', 'keep'] as const)
             });
 
             return { document: { ...document, version: document.version }, capture, request };
-          }).pipe(Effect.provide(source.domain()))
+          })
         );
 
         source.replies.push(
@@ -110,10 +110,10 @@ for (const action of ['apply', 'keep'] as const)
           expectedVersionId: saved.document.version.id
         };
 
-        const outcome = await Effect.runPromise(
+        const outcome = await source.run(
           Effect.flatMap(Notes, (c) =>
             action === 'apply' ? c.applyPageProposal(input) : c.keepPageProposal(input)
-          ).pipe(Effect.provide(source.domain()))
+          )
         );
 
         assert.ok(outcome.resultVersionId !== null);
@@ -312,19 +312,19 @@ test.server.stable(
     let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
 
     try {
-      const original = await Effect.runPromise(
+      const original = await source.run(
         Effect.flatMap(Sources, (sources) =>
           sources.createSource({
             name: 'correct.txt',
             bytes: Buffer.from('Completed extraction'),
             projectId: null
           })
-        ).pipe(Effect.provide(source.domain()))
+        )
       );
 
       const completed = await processSource(source, assert);
 
-      await Effect.runPromise(
+      await source.run(
         Effect.gen(function* () {
           const sources = yield* Sources;
 
@@ -337,7 +337,7 @@ test.server.stable(
             before: before.document.blocks[0]!.text,
             after: 'Pending correction'
           });
-        }).pipe(Effect.provide(source.domain()))
+        })
       );
 
       const pending = source.context.db.orm

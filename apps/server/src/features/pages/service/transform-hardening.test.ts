@@ -151,9 +151,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
-        capture({ assert }, false).pipe(Effect.provide(f.domain()))
-      );
+      const saved = await f.run(capture({ assert }, false));
       const cited = saved.publication.citations[0]!;
       const forged: (typeof citationSchema.Type)[] = [
         { ...cited, target: null },
@@ -232,19 +230,13 @@ test.server.stable(
       await f.reopen();
       await Effect.runPromise(publish(f, saved.publication));
       expect(state(f)).toStrictEqual(after);
-      await Effect.runPromise(
-        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)).pipe(
-          Effect.provide(f.domain())
-        )
-      );
+      await f.run(Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)));
       const retired = state(f);
 
       await Effect.runPromise(publish(f, saved.publication));
       expect(state(f)).toStrictEqual(retired);
-      const docs = await Effect.runPromise(Pages.pipe(Effect.provide(f.domain())));
-      const version = await Effect.runPromise(
-        docs.version({ id: versionId }).pipe(Effect.provide(f.domain()))
-      );
+      const docs = await f.run(Pages);
+      const version = await f.run(docs.version({ id: versionId }));
 
       expect(version.citations).toStrictEqual(saved.publication.citations);
       expect(version.inputs).toStrictEqual([saved.input]);
@@ -262,7 +254,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const block = paragraph('😀 echo');
@@ -317,7 +309,7 @@ test.server.stable(
             )).kind === 'not_found'
           );
           expect(state(f)).toStrictEqual(before);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();
@@ -333,7 +325,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const note = yield* chats.createUntitledNote({});
@@ -378,7 +370,7 @@ test.server.stable(
 
           assert.ok(failure.kind === 'invalid_input');
           expect(state(f)).toStrictEqual(before);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();
@@ -395,9 +387,7 @@ for (const table of ['page_proposals', 'page_transform_requests'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
-          capture({ assert }, true).pipe(Effect.provide(f.domain()))
-        );
+        const saved = await f.run(capture({ assert }, true));
         const before = state(f);
 
         f.context.db.exec(

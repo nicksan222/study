@@ -15,7 +15,6 @@ import { defaultAgentRules } from '@study/contracts';
  */
 import { eq } from '@study/db';
 import * as tables from '@study/db';
-import type { ServerContext } from '@study/server';
 import {
   agentsLayer,
   Database,
@@ -153,7 +152,6 @@ test.server.stable(
           assertEventType({ assert }, generation, 'NoteGenerationRequested', 'wrong event');
 
           yield* executeAdmitted(
-            context,
             noteReplyWorkflow,
             receipt.executionId,
             { event: generation },
@@ -167,16 +165,16 @@ test.server.stable(
 
           assert.ok(result.value._tag === 'Suspended');
           assert.strictEqual(calls, 0);
-          const sourceEvent = events(context).find(
+          const sourceEvent = (yield* events).find(
             (event) => event.type === 'SourceProcessingRequested'
           );
 
           assertEventType({ assert }, sourceEvent, 'SourceProcessingRequested', 'missing event');
 
-          yield* executeAdmitted(context, sourceIngestionWorkflow, 'ingestion', {
+          yield* executeAdmitted(sourceIngestionWorkflow, 'ingestion', {
             event: sourceEvent
           });
-          const indexed = events(context).find((event) => event.type === 'SourceIndexed');
+          const indexed = (yield* events).find((event) => event.type === 'SourceIndexed');
 
           assertEventType({ assert }, indexed, 'SourceIndexed', 'missing index event');
 
@@ -193,10 +191,10 @@ test.server.stable(
             .where(eq(tables.workflowReceipts.eventId, indexed.eventId))
             .get()!;
 
-          yield* executeAdmitted(context, noteAttachmentWakeWorkflow, wakeReceipt.executionId, {
+          yield* executeAdmitted(noteAttachmentWakeWorkflow, wakeReceipt.executionId, {
             event: indexed
           });
-          yield* executeAdmitted(context, noteReplyWorkflow, receipt.executionId, {
+          yield* executeAdmitted(noteReplyWorkflow, receipt.executionId, {
             event: generation
           });
           assert.strictEqual(calls, 1);
@@ -241,7 +239,7 @@ test.server.stable(
           });
 
           assert.strictEqual(earlySnapshot.pendingAttachments?.[0]?.partId, threadRoot);
-          const earlyIngestion = events(context).find(
+          const earlyIngestion = (yield* events).find(
             (item) => item.type === 'SourceProcessingRequested' && item.sourceId === earlySource.id
           );
 
@@ -252,16 +250,16 @@ test.server.stable(
             'missing ingestion'
           );
 
-          yield* executeAdmitted(context, sourceIngestionWorkflow, 'early-ingestion', {
+          yield* executeAdmitted(sourceIngestionWorkflow, 'early-ingestion', {
             event: earlyIngestion
           });
-          const earlyIndex = events(context).find(
+          const earlyIndex = (yield* events).find(
             (item) => item.type === 'SourceIndexed' && item.sourceId === earlySource.id
           );
 
           assertEventType({ assert }, earlyIndex, 'SourceIndexed', 'missing index');
 
-          yield* executeAdmitted(context, noteAttachmentWakeWorkflow, 'early-wake', {
+          yield* executeAdmitted(noteAttachmentWakeWorkflow, 'early-wake', {
             event: earlyIndex
           });
           yield* dispatchPending(context, noteReplyRegistration.triggers, Date.now());
@@ -280,7 +278,7 @@ test.server.stable(
             .where(eq(tables.workflowReceipts.eventId, earlyEvent.eventId))
             .get()!;
 
-          yield* executeAdmitted(context, noteReplyWorkflow, earlyReceipt.executionId, {
+          yield* executeAdmitted(noteReplyWorkflow, earlyReceipt.executionId, {
             event: earlyEvent
           });
           assert.strictEqual(calls, 2);
@@ -301,7 +299,7 @@ test.server.stable(
             sourceIds: [failedSource.id]
           });
           const failedRequest = yield* notes.requestReply({ noteId: failedNote.id });
-          const failedIngestion = events(context).find(
+          const failedIngestion = (yield* events).find(
             (item) => item.type === 'SourceProcessingRequested' && item.sourceId === failedSource.id
           );
 
@@ -313,11 +311,11 @@ test.server.stable(
           );
 
           yield* Effect.flip(
-            executeAdmitted(context, sourceIngestionWorkflow, 'early-failure-ingestion', {
+            executeAdmitted(sourceIngestionWorkflow, 'early-failure-ingestion', {
               event: failedIngestion
             })
           );
-          const failureNotice = events(context).find(
+          const failureNotice = (yield* events).find(
             (item) => item.type === 'SourceProcessingFailed' && item.sourceId === failedSource.id
           );
 
@@ -328,7 +326,7 @@ test.server.stable(
             'missing failure notice'
           );
 
-          yield* executeAdmitted(context, noteAttachmentWakeWorkflow, 'early-failure-wake', {
+          yield* executeAdmitted(noteAttachmentWakeWorkflow, 'early-failure-wake', {
             event: failureNotice
           });
           yield* dispatchPending(context, noteReplyRegistration.triggers, Date.now());
@@ -347,7 +345,7 @@ test.server.stable(
             .where(eq(tables.workflowReceipts.eventId, failedEvent.eventId))
             .get()!;
           const earlyFailure = yield* Effect.flip(
-            executeAdmitted(context, noteReplyWorkflow, failedReceipt.executionId, {
+            executeAdmitted(noteReplyWorkflow, failedReceipt.executionId, {
               event: failedEvent
             })
           );
@@ -402,7 +400,7 @@ test.server.stable(
                 : undefined;
 
             if (mode === 'ready-reference') {
-              const ingestion = events(context).find(
+              const ingestion = (yield* events).find(
                 (item) =>
                   item.type === 'SourceProcessingRequested' && item.sourceId === nextSource.id
               );
@@ -414,7 +412,7 @@ test.server.stable(
                 'missing ingestion'
               );
 
-              yield* executeAdmitted(context, sourceIngestionWorkflow, 'ready-reference-source', {
+              yield* executeAdmitted(sourceIngestionWorkflow, 'ready-reference-source', {
                 event: ingestion
               });
             }
@@ -450,7 +448,6 @@ test.server.stable(
               .get()!;
 
             yield* executeAdmitted(
-              context,
               noteReplyWorkflow,
               nextReceipt.executionId,
               { event: nextEvent },
@@ -519,7 +516,7 @@ test.server.stable(
               }
 
               if (mode === 'unsupported') {
-                const ingestion = events(context).find(
+                const ingestion = (yield* events).find(
                   (item) =>
                     item.type === 'SourceProcessingRequested' && item.sourceId === nextSource.id
                 );
@@ -532,7 +529,7 @@ test.server.stable(
                 );
 
                 yield* Effect.flip(
-                  executeAdmitted(context, sourceIngestionWorkflow, `ingestion-${mode}`, {
+                  executeAdmitted(sourceIngestionWorkflow, `ingestion-${mode}`, {
                     event: ingestion
                   })
                 );
@@ -556,7 +553,7 @@ test.server.stable(
 
             assertWakeEvent({ assert }, wake);
 
-            yield* executeAdmitted(context, noteAttachmentWakeWorkflow, `wake-${mode}`, {
+            yield* executeAdmitted(noteAttachmentWakeWorkflow, `wake-${mode}`, {
               event: wake
             });
             yield* assertReplyCompleted({ pollUntil });
@@ -574,7 +571,7 @@ test.server.stable(
             }
 
             const error = yield* Effect.flip(
-              executeAdmitted(context, noteReplyWorkflow, nextReceipt.executionId, {
+              executeAdmitted(noteReplyWorkflow, nextReceipt.executionId, {
                 event: nextEvent
               })
             );
@@ -677,7 +674,7 @@ test.server.stable(
 
           assertEventType({ assert }, event, 'NoteGenerationRequested', 'wrong event');
 
-          yield* executeAdmitted(context, noteReplyWorkflow, receipt.executionId, { event }, true);
+          yield* executeAdmitted(noteReplyWorkflow, receipt.executionId, { event }, true);
           const result = yield* pollUntil(
             engine.poll(noteReplyWorkflow, receipt.executionId),
             Option.isSome,
@@ -727,18 +724,18 @@ test.server.stable(
             );
 
           assertEventType({ assert }, cleanup, 'NoteDeletionRequested', 'missing cleanup event');
-          yield* executeAdmitted(context, noteDeletionWorkflow, 'reopen-cleanup', {
+          yield* executeAdmitted(noteDeletionWorkflow, 'reopen-cleanup', {
             event: cleanup
           });
           assert.ok(workflowStore(context).execution(saved.executionId)?.status === 'cancelled');
           assert.strictEqual(yield* sources.deleteSource({ id: saved.sourceId }), true);
-          const deleted = events(context).find(
+          const deleted = (yield* events).find(
             (event) => event.type === 'SourceDeleted' && event.sourceId === saved.sourceId
           );
 
           assertEventType({ assert }, deleted, 'SourceDeleted', 'missing deletion');
 
-          yield* executeAdmitted(context, noteAttachmentWakeWorkflow, 'reopen-wake', {
+          yield* executeAdmitted(noteAttachmentWakeWorkflow, 'reopen-wake', {
             event: deleted
           });
           assert.strictEqual(
@@ -756,13 +753,16 @@ test.server.stable(
 );
 
 /** Decoded workflow events, skipping rows that carry no payload. */
-const events = (context: ServerContext) =>
-  context.db.orm
-    .select()
-    .from(tables.workflowEvents)
-    .all()
-    .filter((row) => row.payload !== '{}')
-    .map((row) => decodeEvent(row.payload));
+const events = Database.use(({ store }) =>
+  Effect.sync(() =>
+    store.db.orm
+      .select()
+      .from(tables.workflowEvents)
+      .all()
+      .filter((row) => row.payload !== '{}')
+      .map((row) => decodeEvent(row.payload))
+  )
+);
 
 /** Admits `payload` and executes `workflow` for it on the test engine, as dispatch would. */
 function executeAdmitted<
@@ -772,19 +772,20 @@ function executeAdmitted<
   E extends Schema.Top,
   const Discard extends boolean = false
 >(
-  context: ServerContext,
   workflow: Workflow.Workflow<Name, P, S, E>,
   executionId: string,
   payload: P['Type'],
   discard?: Discard
 ) {
-  return withTestAdmission(
-    context,
-    workflow,
-    executionId,
-    payload,
-    WorkflowEngine.WorkflowEngine.use((engine) =>
-      engine.execute(workflow, { executionId, payload, discard })
+  return Database.use(({ store }) =>
+    withTestAdmission(
+      store,
+      workflow,
+      executionId,
+      payload,
+      WorkflowEngine.WorkflowEngine.use((engine) =>
+        engine.execute(workflow, { executionId, payload, discard })
+      )
     )
   );
 }

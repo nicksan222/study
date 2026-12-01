@@ -1,37 +1,28 @@
-import { eq, sql } from '@study/db';
 /**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises learning history generation behavior through real persistence            │
- * │ boundaries.                                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies completed learning generation cleanup proof rejects restoring private         │
- * │   payload, result, pins or ownership.                                                    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses isolated SQLite fixtures and real service dependencies; never opens live user data. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ * @file Generated learning history owns private retirement; exact authored inputs stay pinned
+ * until release, and the cleanup proof rejects restoring private payload, result or ownership.
  */
+import { eq, sql } from '@study/db';
 import * as s from '@study/db';
 import { workflowStore } from '@study/server';
 import { test } from '@study/testing';
-/** Generated learning history owns private retirement; exact authored inputs stay pinned until release. */
-import { Effect } from 'effect';
 
 import { Materials } from '#server/features/materials/index';
 import { makeGenerationRetirement } from '#server/features/materials/store/generation-retirement';
 import { Pages } from '#server/features/pages/index';
-import { learningGeneration, queueLearningGeneration } from '#testing/material-deletion';
-import { deletionDocument } from '#testing/material-deletion';
+import {
+  deletionDocument,
+  learningGeneration,
+  queueLearningGeneration
+} from '#testing/material-deletion';
 import { acceptHistory, cleanupHistory } from '#testing/material-history';
 import { assertScrubbed } from '#testing/note-deletion';
+import type { PageTransformFixture } from '#testing/page-transform';
 import { pageTransformFixture } from '#testing/page-transform';
-
-type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
 
 function assertRetired(
   { assert: assertions, expect }: Pick<test.server.Context, 'assert' | 'expect'>,
-  f: Fixture,
+  f: PageTransformFixture,
   requestId: string
 ) {
   const assert: test.Assert = assertions;
@@ -70,52 +61,41 @@ for (const attemptInputFirst of [false, true])
 
         queueLearningGeneration(f);
         const versionId = await f.execute(event, 'history-generated');
-        const kept = await Effect.runPromise(
-          Effect.gen(function* () {
-            const m = yield* Materials;
-            const docs = yield* Pages;
-            const output = yield* m.materialVersion({ id: versionId });
+        const m = await f.use(Materials);
+        const docs = await f.use(Pages);
+        const output = await m.materialVersion({ id: versionId });
 
-            assert.ok(output.content.kind === 'flashcards');
+        assert.ok(output.content.kind === 'flashcards');
+        assert.ok(!(output.content.kind !== 'flashcards'), 'Expected flashcards');
+        const content = {
+          kind: 'flashcards' as const,
+          cards: output.content.cards.map(({ front, back }) => ({ front, back }))
+        };
+        const copy = await m.create({ title: 'Independent publication', content, publish: true });
+        const current = await m.createVersion({
+          materialId: output.material_id,
+          content,
+          publish: true
+        });
 
-            assert.ok(!(output.content.kind !== 'flashcards'), 'Expected flashcards');
+        await docs.save({
+          pageId: saved.input.id,
+          expectedVersionId: saved.input.version.id,
+          key: 'advance',
+          document: deletionDocument('Current input')
+        });
+        const scope = { pageId: saved.input.id, keepLatest: 1 };
 
-            const content = {
-              kind: 'flashcards' as const,
-              cards: output.content.cards.map(({ front, back }) => ({ front, back }))
-            };
-            const copy = yield* m.create({
-              title: 'Independent publication',
-              content,
-              publish: true
-            });
-            const current = yield* m.createVersion({
-              materialId: output.material_id,
-              content,
-              publish: true
-            });
+        if (attemptInputFirst) {
+          const blocked = await docs.previewHistory(scope);
 
-            yield* docs.save({
-              pageId: saved.input.id,
-              expectedVersionId: saved.input.version.id,
-              key: 'advance',
-              document: deletionDocument('Current input')
-            });
-            const scope = { pageId: saved.input.id, keepLatest: 1 };
+          expect(blocked.blockedVersionIds).toStrictEqual([saved.input.version.id]);
+          await expect(
+            docs.retireHistory({ ...scope, token: blocked.token })
+          ).rejects.toMatchObject({ kind: 'invalid_input' });
+        }
 
-            if (attemptInputFirst) {
-              const blocked = yield* docs.previewHistory(scope);
-
-              expect(blocked.blockedVersionIds).toStrictEqual([saved.input.version.id]);
-              assert.ok(
-                (yield* Effect.flip(docs.retireHistory({ ...scope, token: blocked.token })))
-                  .kind === 'invalid_input'
-              );
-            }
-
-            return { copy, current, owner: output.material_id, content, scope };
-          }).pipe(Effect.provide(f.domain()))
-        );
+        const kept = { copy, current, owner: output.material_id, content, scope };
         const accepted = await acceptHistory(f, kept.owner, 'history-output');
 
         expect(accepted.candidateIds).toStrictEqual([versionId]);
@@ -135,33 +115,33 @@ for (const attemptInputFirst of [false, true])
 
         assert.ok(native?.payload === '{}');
         assert.ok(native.result === null);
-        await Effect.runPromise(
-          Effect.gen(function* () {
-            const m = yield* Materials;
-            const docs = yield* Pages;
+        const materials = await f.use(Materials);
+        const pages = await f.use(Pages);
 
-            assert.ok(
-              (yield* m.historyPrune({ operationId: 'history-output' })).status === 'completed'
-            );
-            assert.strictEqual((yield* m.material({ id: kept.owner })).version.id, kept.current.id);
-            expect(yield* m.materialVersion({ id: kept.copy.version.id })).toStrictEqual(
-              kept.copy.version
-            );
-            expect((yield* m.materialVersion({ id: kept.current.id })).content).toStrictEqual(
-              kept.current.content
-            );
-            assert.ok(
-              (yield* Effect.flip(m.materialVersion({ id: versionId }))).kind === 'not_found'
-            );
-
-            if (attemptInputFirst) {
-              const preview = yield* docs.previewHistory(kept.scope);
-
-              expect(preview.blockedVersionIds).toStrictEqual([]);
-              yield* docs.retireHistory({ ...kept.scope, token: preview.token });
-            }
-          }).pipe(Effect.provide(f.domain()))
+        assert.ok(
+          (await materials.historyPrune({ operationId: 'history-output' })).status === 'completed'
         );
+        assert.strictEqual(
+          (await materials.material({ id: kept.owner })).version.id,
+          kept.current.id
+        );
+        expect(await materials.materialVersion({ id: kept.copy.version.id })).toStrictEqual(
+          kept.copy.version
+        );
+        expect((await materials.materialVersion({ id: kept.current.id })).content).toStrictEqual(
+          kept.current.content
+        );
+        await expect(materials.materialVersion({ id: versionId })).rejects.toMatchObject({
+          kind: 'not_found'
+        });
+
+        if (attemptInputFirst) {
+          const preview = await pages.previewHistory(kept.scope);
+
+          expect(preview.blockedVersionIds).toStrictEqual([]);
+          await pages.retireHistory({ ...kept.scope, token: preview.token });
+        }
+
         const calls = f.bodies.length;
 
         await expect(f.execute(event, 'late-history-generation')).rejects.toSatisfy(() => true);
@@ -192,23 +172,18 @@ test.server.stable(
 
       queueLearningGeneration(f);
       const versionId = await f.execute(f.event(saved.request.id), 'scrub-proof-generation');
-      const owner = await Effect.runPromise(
-        Effect.gen(function* () {
-          const m = yield* Materials;
-          const output = yield* m.materialVersion({ id: versionId });
+      const m = await f.use(Materials);
+      const output = await m.materialVersion({ id: versionId });
 
-          yield* m.createVersion({
-            materialId: output.material_id,
-            content: {
-              kind: 'flashcards',
-              cards: [{ front: 'Current proof output', back: 'Current' }]
-            },
-            publish: true
-          });
-
-          return output.material_id;
-        }).pipe(Effect.provide(f.domain()))
-      );
+      await m.createVersion({
+        materialId: output.material_id,
+        content: {
+          kind: 'flashcards',
+          cards: [{ front: 'Current proof output', back: 'Current' }]
+        },
+        publish: true
+      });
+      const owner = output.material_id;
       const retirement = () => makeGenerationRetirement(f.context);
 
       assert.ok(retirement().isScrubbed(saved.request.id) === false);

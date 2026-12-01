@@ -377,7 +377,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const c = yield* Notes;
           const sources = yield* Sources;
@@ -421,7 +421,7 @@ test.server.stable(
           expect(counts()).toStrictEqual(committed);
           expect(yield* c.ask(input)).toStrictEqual(result);
           expect(counts()).toStrictEqual(committed);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();
@@ -438,7 +438,7 @@ for (const mode of ['history', 'material', 'note'] as const) {
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.run(
           Effect.gen(function* () {
             const c = yield* Notes;
             const documents = yield* Pages;
@@ -503,10 +503,10 @@ for (const mode of ['history', 'material', 'note'] as const) {
               });
 
             return { input, result, material, note, manualVersionId: manual.activeVersionId! };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -541,11 +541,11 @@ for (const mode of ['history', 'material', 'note'] as const) {
 
             expect(yield* chats.ask(saved.input)).toStrictEqual(saved.result);
             yield* chats.deleteNote(saved.note.id);
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         await cleanup(f, saved.note.id, assert);
 
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const c = yield* Notes;
             const count = f.context.db.orm.select().from(s.messages).all().length;
@@ -570,7 +570,7 @@ for (const mode of ['history', 'material', 'note'] as const) {
                 .all().length,
               0
             );
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
       } finally {
         await f.close();

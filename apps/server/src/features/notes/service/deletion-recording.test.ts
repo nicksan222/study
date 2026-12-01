@@ -49,7 +49,7 @@ test.server.stable(
     try {
       const saved = await setup(fixture, assert, marker);
 
-      const post = await Effect.runPromise(
+      const post = await fixture.run(
         Effect.gen(function* () {
           const recordings = yield* Recordings;
 
@@ -62,7 +62,7 @@ test.server.stable(
             recording: recording.id,
             name: 'independent-audio.wav'
           });
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
 
       const persistedEvent = fixture.context.db.orm
@@ -77,238 +77,234 @@ test.server.stable(
 
       assert.ok(!(event.type !== 'RecordingPostRequested'), 'Expected recording event');
 
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+      await fixture.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-            const chats = yield* Notes;
+          const chats = yield* Notes;
 
-            const recordings = yield* Recordings;
+          const recordings = yield* Recordings;
 
-            const sources = yield* Sources;
+          const sources = yield* Sources;
 
-            const recordingGate = DurableDeferred.make('recording-after-import');
+          const recordingGate = DurableDeferred.make('recording-after-import');
 
-            const sourceGate = DurableDeferred.make('independent-source-reader');
+          const sourceGate = DurableDeferred.make('independent-source-reader');
 
-            const sourceReader = Workflow.make('independent-recording-source-reader', {
-              payload: { event: sourceProcessingRequestedSchema },
-              idempotencyKey: ({ event }) => event.eventId,
-              success: Schema.Uint8Array,
-              error: failureSchema
+          const sourceReader = Workflow.make('independent-recording-source-reader', {
+            payload: { event: sourceProcessingRequestedSchema },
+            idempotencyKey: ({ event }) => event.eventId,
+            success: Schema.Uint8Array,
+            error: failureSchema
+          });
+
+          // Real snapshot/import Activities establish the publication boundary before the
+          // recording handler attaches a message. This native fixture owns the timing gate.
+          const heldRecordingHandler = Effect.fn(function* (
+            payload: Parameters<typeof recordingPostHandler>[0]
+          ) {
+            const snapshot = yield* Activity.make({
+              name: 'captured-recording',
+              success: recordingPostSnapshotSchema,
+              error: failureSchema,
+              execute: recordings.recordingPostSnapshot({ requestId: payload.event.requestId })
             });
 
-            // Real snapshot/import Activities establish the publication boundary before the
-            // recording handler attaches a message. This native fixture owns the timing gate.
-            const heldRecordingHandler = Effect.fn(function* (
-              payload: Parameters<typeof recordingPostHandler>[0]
-            ) {
-              const snapshot = yield* Activity.make({
-                name: 'captured-recording',
-                success: recordingPostSnapshotSchema,
-                error: failureSchema,
-                execute: recordings.recordingPostSnapshot({ requestId: payload.event.requestId })
-              });
-
-              yield* Activity.make({
-                name: 'import-recording',
-                success: sourceIdSchema,
-                error: failureSchema,
-                execute: withPublicationGuard(
-                  fixture.context,
-                  sources.importRecording({
-                    requestId: payload.event.requestId,
-                    noteId: snapshot.noteId,
-                    projectId: snapshot.projectId,
-                    name: snapshot.name,
-                    bytes: snapshot.bytes,
-                    durationMs: snapshot.durationMs
-                  })
-                ).pipe(Effect.map(importedSourceId))
-              });
-
-              yield* DurableDeferred.await(recordingGate);
-
-              return yield* recordingPostHandler(payload);
+            yield* Activity.make({
+              name: 'import-recording',
+              success: sourceIdSchema,
+              error: failureSchema,
+              execute: withPublicationGuard(
+                fixture.context,
+                sources.importRecording({
+                  requestId: payload.event.requestId,
+                  noteId: snapshot.noteId,
+                  projectId: snapshot.projectId,
+                  name: snapshot.name,
+                  bytes: snapshot.bytes,
+                  durationMs: snapshot.durationMs
+                })
+              ).pipe(Effect.map(importedSourceId))
             });
 
-            yield* engine.register(recordingPostWorkflow, heldRecordingHandler);
+            yield* DurableDeferred.await(recordingGate);
 
-            const heldSourceHandler = Effect.fn(function* ({
-              event: value
-            }: {
-              event: typeof sourceProcessingRequestedSchema.Type;
-            }) {
-              const snapshot = yield* sources.sourceSnapshot({
-                id: value.sourceId,
-                revision: value.inputVersion
-              });
+            return yield* recordingPostHandler(payload);
+          });
 
-              yield* DurableDeferred.await(sourceGate);
+          yield* engine.register(recordingPostWorkflow, heldRecordingHandler);
 
-              return snapshot.bytes;
+          const heldSourceHandler = Effect.fn(function* ({
+            event: value
+          }: {
+            event: typeof sourceProcessingRequestedSchema.Type;
+          }) {
+            const snapshot = yield* sources.sourceSnapshot({
+              id: value.sourceId,
+              revision: value.inputVersion
             });
 
-            yield* engine.register(sourceReader, heldSourceHandler);
+            yield* DurableDeferred.await(sourceGate);
 
-            yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
+            return snapshot.bytes;
+          });
 
-            yield* withTestAdmission(
+          yield* engine.register(sourceReader, heldSourceHandler);
+
+          yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
+
+          yield* withTestAdmission(
+            fixture.context,
+            recordingPostWorkflow,
+            'recording-in-flight',
+            { event },
+            engine.execute(recordingPostWorkflow, {
+              executionId: 'recording-in-flight',
+              payload: { event },
+              discard: true
+            })
+          );
+
+          yield* awaitNativeStatus(fixture, 'recording-in-flight', 'suspended');
+
+          const imported = fixture.context.db.orm.select().from(s.source_recording_imports).get();
+
+          assert.ok(imported);
+
+          const snapshot = yield* sources.sourceSnapshot({ id: imported.source_id, revision: 1 });
+
+          const sourceEventRow = fixture.context.db.orm
+            .select()
+            .from(s.workflowEvents)
+            .where(eq(s.workflowEvents.type, 'SourceProcessingRequested'))
+            .get();
+
+          assert.ok(sourceEventRow);
+
+          const sourceEvent = decodeEvent(sourceEventRow.payload);
+
+          assert.ok(!(sourceEvent.type !== 'SourceProcessingRequested'), 'Expected source event');
+
+          assert.strictEqual(sourceEvent.correlationId, event.correlationId);
+
+          yield* withTestAdmission(
+            fixture.context,
+            sourceReader,
+            'shared-source-reader',
+            { event: sourceEvent },
+            engine.execute(sourceReader, {
+              executionId: 'shared-source-reader',
+              payload: { event: sourceEvent },
+              discard: true
+            })
+          );
+
+          yield* awaitNativeStatus(fixture, 'shared-source-reader', 'suspended');
+
+          yield* chats.deleteNote(saved.note.id);
+
+          yield* withTestAdmission(
+            fixture.context,
+            noteDeletionWorkflow,
+            'recording-cleanup',
+            { event: deletionEvent(fixture, saved.note.id, assert) },
+            engine.execute(noteDeletionWorkflow, {
+              executionId: 'recording-cleanup',
+              payload: { event: deletionEvent(fixture, saved.note.id, assert) }
+            })
+          );
+
+          assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
+
+          assert.ok(
+            workflowStore(fixture.context).execution('recording-in-flight')?.status === 'cancelled'
+          );
+
+          assert.ok(
+            workflowStore(fixture.context).execution('shared-source-reader')?.status === 'suspended'
+          );
+
+          assert.strictEqual(fixture.context.db.orm.select().from(s.recordings).all().length, 0);
+
+          assert.strictEqual(
+            fixture.context.db.orm.select().from(s.recording_chunks).all().length,
+            0
+          );
+
+          assert.strictEqual(
+            fixture.context.db.orm.select().from(s.recording_posts).all().length,
+            0
+          );
+
+          assert.strictEqual(
+            fixture.context.db.orm.select().from(s.note_recording_posts).all().length,
+            0
+          );
+
+          yield* engine.deferredDone(recordingGate, {
+            workflowName: recordingPostWorkflow._tag,
+            executionId: 'recording-in-flight',
+            deferredName: recordingGate.name,
+            exit: Exit.void
+          });
+
+          assert.strictEqual(workflowStore(fixture.context).retired('recording-in-flight'), true);
+
+          const rejected = yield* Effect.flip(
+            withTestPublication(
               fixture.context,
-              recordingPostWorkflow,
-              'recording-in-flight',
-              { event },
-              engine.execute(recordingPostWorkflow, {
-                executionId: 'recording-in-flight',
-                payload: { event },
-                discard: true
-              })
-            );
+              chats
+                .postRecordingMessage({
+                  requestId: event.requestId,
+                  noteId: saved.note.id,
+                  projectId: null,
+                  sourceId: imported.source_id,
+                  durationMs: 0
+                })
+                .pipe(Effect.asVoid)
+            )
+          );
 
-            yield* awaitNativeStatus(fixture, 'recording-in-flight', 'suspended');
+          assert.ok(rejected.kind === 'invalid_input');
 
-            const imported = fixture.context.db.orm.select().from(s.source_recording_imports).get();
+          yield* engine.deferredDone(sourceGate, {
+            workflowName: sourceReader._tag,
+            executionId: 'shared-source-reader',
+            deferredName: sourceGate.name,
+            exit: Exit.void
+          });
 
-            assert.ok(imported);
+          const bytes = yield* withTestAdmission(
+            fixture.context,
+            sourceReader,
+            'shared-source-reader',
+            { event: sourceEvent },
+            engine.execute(sourceReader, {
+              executionId: 'shared-source-reader',
+              payload: { event: sourceEvent }
+            })
+          );
 
-            const snapshot = yield* sources.sourceSnapshot({ id: imported.source_id, revision: 1 });
+          expect(bytes).toStrictEqual(snapshot.bytes);
 
-            const sourceEventRow = fixture.context.db.orm
+          expect(
+            (yield* sources.sourceSnapshot({ id: imported.source_id, revision: 1 })).bytes
+          ).toStrictEqual(snapshot.bytes);
+
+          assert.strictEqual(
+            fixture.context.db.orm.select().from(s.source_recording_imports).all().length,
+            1
+          );
+
+          assert.strictEqual(
+            fixture.context.db.orm
               .select()
               .from(s.workflowEvents)
-              .where(eq(s.workflowEvents.type, 'SourceProcessingRequested'))
-              .get();
-
-            assert.ok(sourceEventRow);
-
-            const sourceEvent = decodeEvent(sourceEventRow.payload);
-
-            assert.ok(!(sourceEvent.type !== 'SourceProcessingRequested'), 'Expected source event');
-
-            assert.strictEqual(sourceEvent.correlationId, event.correlationId);
-
-            yield* withTestAdmission(
-              fixture.context,
-              sourceReader,
-              'shared-source-reader',
-              { event: sourceEvent },
-              engine.execute(sourceReader, {
-                executionId: 'shared-source-reader',
-                payload: { event: sourceEvent },
-                discard: true
-              })
-            );
-
-            yield* awaitNativeStatus(fixture, 'shared-source-reader', 'suspended');
-
-            yield* chats.deleteNote(saved.note.id);
-
-            yield* withTestAdmission(
-              fixture.context,
-              noteDeletionWorkflow,
-              'recording-cleanup',
-              { event: deletionEvent(fixture, saved.note.id, assert) },
-              engine.execute(noteDeletionWorkflow, {
-                executionId: 'recording-cleanup',
-                payload: { event: deletionEvent(fixture, saved.note.id, assert) }
-              })
-            );
-
-            assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
-
-            assert.ok(
-              workflowStore(fixture.context).execution('recording-in-flight')?.status ===
-                'cancelled'
-            );
-
-            assert.ok(
-              workflowStore(fixture.context).execution('shared-source-reader')?.status ===
-                'suspended'
-            );
-
-            assert.strictEqual(fixture.context.db.orm.select().from(s.recordings).all().length, 0);
-
-            assert.strictEqual(
-              fixture.context.db.orm.select().from(s.recording_chunks).all().length,
-              0
-            );
-
-            assert.strictEqual(
-              fixture.context.db.orm.select().from(s.recording_posts).all().length,
-              0
-            );
-
-            assert.strictEqual(
-              fixture.context.db.orm.select().from(s.note_recording_posts).all().length,
-              0
-            );
-
-            yield* engine.deferredDone(recordingGate, {
-              workflowName: recordingPostWorkflow._tag,
-              executionId: 'recording-in-flight',
-              deferredName: recordingGate.name,
-              exit: Exit.void
-            });
-
-            assert.strictEqual(workflowStore(fixture.context).retired('recording-in-flight'), true);
-
-            const rejected = yield* Effect.flip(
-              withTestPublication(
-                fixture.context,
-                chats
-                  .postRecordingMessage({
-                    requestId: event.requestId,
-                    noteId: saved.note.id,
-                    projectId: null,
-                    sourceId: imported.source_id,
-                    durationMs: 0
-                  })
-                  .pipe(Effect.asVoid)
-              )
-            );
-
-            assert.ok(rejected.kind === 'invalid_input');
-
-            yield* engine.deferredDone(sourceGate, {
-              workflowName: sourceReader._tag,
-              executionId: 'shared-source-reader',
-              deferredName: sourceGate.name,
-              exit: Exit.void
-            });
-
-            const bytes = yield* withTestAdmission(
-              fixture.context,
-              sourceReader,
-              'shared-source-reader',
-              { event: sourceEvent },
-              engine.execute(sourceReader, {
-                executionId: 'shared-source-reader',
-                payload: { event: sourceEvent }
-              })
-            );
-
-            expect(bytes).toStrictEqual(snapshot.bytes);
-
-            expect(
-              (yield* sources.sourceSnapshot({ id: imported.source_id, revision: 1 })).bytes
-            ).toStrictEqual(snapshot.bytes);
-
-            assert.strictEqual(
-              fixture.context.db.orm.select().from(s.source_recording_imports).all().length,
-              1
-            );
-
-            assert.strictEqual(
-              fixture.context.db.orm
-                .select()
-                .from(s.workflowEvents)
-                .where(eq(s.workflowEvents.eventId, sourceEvent.eventId))
-                .get()?.payload,
-              sourceEventRow.payload
-            );
-          }).pipe(Effect.provide(fixture.services()))
-        )
+              .where(eq(s.workflowEvents.eventId, sourceEvent.eventId))
+              .get()?.payload,
+            sourceEventRow.payload
+          );
+        })
       );
 
       assertScrubbed(fixture, assert, marker);

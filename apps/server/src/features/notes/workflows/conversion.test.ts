@@ -2,8 +2,14 @@ import { sourceProcessingRequestedSchema, noteGenerationRequestedSchema } from '
 import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { workflowEvents } from '@study/db';
-import { agentsLayer, normalizeError, WorkflowConfiguration, decodeEvent } from '@study/server';
-import type { AgentsConfig, ServerContext } from '@study/server';
+import {
+  agentsLayer,
+  Database,
+  normalizeError,
+  WorkflowConfiguration,
+  decodeEvent
+} from '@study/server';
+import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
@@ -32,7 +38,7 @@ import { testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
-type Event = ReturnType<typeof decodeEvent>;
+type GenerationEvent = Extract<ReturnType<typeof decodeEvent>, { type: 'NoteGenerationRequested' }>;
 
 /** Notes, sources and settings with the reply workflow answering on the small tier. */
 const conversionHost = (
@@ -63,30 +69,47 @@ const conversionHost = (
     )
   );
 
-const events = (context: ServerContext) =>
-  context.db.orm
-    .select()
-    .from(workflowEvents)
-    .all()
-    .map((row) => decodeEvent(row.payload));
+/** Every decoded workflow event, oldest first. */
+const events = Database.use(({ store }) =>
+  Effect.sync(() =>
+    store.db.orm
+      .select()
+      .from(workflowEvents)
+      .all()
+      .map((row) => decodeEvent(row.payload))
+  )
+);
 
-/** The first generation request `matches` selects, decoded as the reply workflow payload. */
+/** The first generation request with `fields`, other than `exceptEventId`, as the reply payload. */
 const generation = (
-  context: ServerContext,
-  matches: (event: Extract<Event, { type: 'NoteGenerationRequested' }>) => boolean
+  fields: Partial<Pick<GenerationEvent, 'requestId' | 'messageId'>>,
+  exceptEventId?: string
 ) =>
-  Schema.decodeUnknownSync(noteGenerationRequestedSchema)(
-    events(context).find((event) => event.type === 'NoteGenerationRequested' && matches(event))
+  events.pipe(
+    Effect.map((all) =>
+      Schema.decodeUnknownSync(noteGenerationRequestedSchema)(
+        all.find(
+          (event) =>
+            event.type === 'NoteGenerationRequested' &&
+            event.eventId !== exceptEventId &&
+            Object.entries(fields).every(
+              ([key, value]) => event[key as keyof typeof fields] === value
+            )
+        )
+      )
+    )
   );
 
-const reply = (context: ServerContext, id: string, event: ReturnType<typeof generation>) =>
-  withTestAdmission(
-    context,
-    noteReplyWorkflow,
-    id,
-    { event },
-    WorkflowEngine.WorkflowEngine.use((engine) =>
-      engine.execute(noteReplyWorkflow, { executionId: id, payload: { event } })
+const reply = (id: string, event: Effect.Success<ReturnType<typeof generation>>) =>
+  Database.use(({ store }) =>
+    withTestAdmission(
+      store,
+      noteReplyWorkflow,
+      id,
+      { event },
+      WorkflowEngine.WorkflowEngine.use((engine) =>
+        engine.execute(noteReplyWorkflow, { executionId: id, payload: { event } })
+      )
     )
   );
 
@@ -127,7 +150,7 @@ test.server.stable(
           const receipt = yield* c.convertMessage(input);
 
           yield* c.convertMessage(input);
-          const requested = events(context).filter(
+          const requested = (yield* events).filter(
             (event) =>
               event.type === 'NoteGenerationRequested' && event.requestId === receipt.requestId
           );
@@ -135,8 +158,7 @@ test.server.stable(
           expect(requested).toHaveLength(1);
           const event = Schema.decodeUnknownSync(noteGenerationRequestedSchema)(requested[0]);
 
-          for (let attempt = 0; attempt < 2; attempt++)
-            yield* reply(context, 'conversion-test', event);
+          for (let attempt = 0; attempt < 2; attempt++) yield* reply('conversion-test', event);
 
           const completed = yield* c.message(noteMessage.id);
 
@@ -158,7 +180,7 @@ test.server.stable(
             projectId: null
           });
           const sourceEvent = Schema.decodeUnknownSync(sourceProcessingRequestedSchema)(
-            events(context).find(
+            (yield* events).find(
               (event) => event.type === 'SourceProcessingRequested' && event.sourceId === source.id
             )
           );
@@ -199,10 +221,10 @@ test.server.stable(
             expectedActiveVersionId: attachment.activeVersionId!,
             strategyId: 'chatgpt'
           });
+
           yield* reply(
-            context,
             'pdf-conversion-test',
-            generation(context, (event) => event.requestId === converted.requestId)
+            yield* generation({ requestId: converted.requestId })
           );
           const pdf = yield* c.message(attachment.id);
 
@@ -224,10 +246,10 @@ test.server.stable(
             expectedActiveVersionId: threaded.activeVersionId!,
             strategyId: 'chatgpt'
           });
+
           yield* reply(
-            context,
             'thread-pdf-conversion-test',
-            generation(context, (event) => event.requestId === threadReceipt.requestId)
+            yield* generation({ requestId: threadReceipt.requestId })
           );
           expect((yield* c.message(threaded.id)).versions.at(-1)?.text).toBe(
             'First page\n\nSecond page'
@@ -253,9 +275,7 @@ test.server.stable(
           : new Response('Unavailable', { status: 503 });
       },
       async (model) => {
-        const { context, run } = await conversionHost({ feature, expect }, () =>
-          Effect.succeed(model)
-        );
+        const { run } = await conversionHost({ feature, expect }, () => Effect.succeed(model));
 
         await run(
           Effect.gen(function* () {
@@ -272,8 +292,8 @@ test.server.stable(
               text: 'Saved\ntext.',
               requestReply: false
             });
-            const event = generation(context, (event) => event.messageId === noteMessage.id);
-            const result = yield* Effect.result(reply(context, 'failed-conversion-test', event));
+            const event = yield* generation({ messageId: noteMessage.id });
+            const result = yield* Effect.result(reply('failed-conversion-test', event));
 
             expect(result._tag).toBe('Failure');
             expect(calls).toBe(4);
@@ -291,14 +311,10 @@ test.server.stable(
               expectedActiveVersionId: noteMessage.activeVersionId!,
               strategyId: 'chatgpt'
             });
+
             yield* reply(
-              context,
               'retried-conversion-test',
-              generation(
-                context,
-                (candidate) =>
-                  candidate.requestId === retry.requestId && candidate.eventId !== event.eventId
-              )
+              yield* generation({ requestId: retry.requestId }, event.eventId)
             );
             expect(calls).toBe(5);
             expect((yield* c.message(noteMessage.id)).versions.at(-1)).toMatchObject({

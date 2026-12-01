@@ -11,10 +11,10 @@ import { StudyError } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { createBlock } from '@study/contracts';
-import type { Block } from '@study/contracts';
+import type { Block, pageGenerationRequestedSchema } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { reconcileCancellation, workflowStore } from '@study/server';
+import { Database, reconcileCancellation, workflowStore } from '@study/server';
 import { test } from '@study/testing';
 import { Deferred, Effect, Exit, Fiber } from 'effect';
 import { Activity, WorkflowEngine } from 'effect/workflow';
@@ -504,16 +504,7 @@ test.server.stable(
           );
           yield* engine.register(pageTransformWorkflow, pageTransformHandler);
           const fiber = yield* Effect.forkChild(
-            withTestAdmission(
-              fixture.context,
-              pageTransformWorkflow,
-              'cancel-before-publication',
-              { event },
-              engine.execute(pageTransformWorkflow, {
-                executionId: 'cancel-before-publication',
-                payload: { event }
-              })
-            )
+            executeTransform('cancel-before-publication', event)
           );
 
           yield* Deferred.await(received);
@@ -596,18 +587,7 @@ test.server.stable(
 
           yield* Effect.addFinalizer(() => Deferred.succeed(finish, undefined));
           yield* engine.register(pageTransformWorkflow, holdAfterPublication(published, finish));
-          const fiber = yield* Effect.forkChild(
-            withTestAdmission(
-              fixture.context,
-              pageTransformWorkflow,
-              'publication-wins',
-              { event },
-              engine.execute(pageTransformWorkflow, {
-                executionId: 'publication-wins',
-                payload: { event }
-              })
-            )
-          );
+          const fiber = yield* Effect.forkChild(executeTransform('publication-wins', event));
 
           yield* Deferred.await(published);
           workflowStore(fixture.context).requestCancellation('publication-wins', 'safe');
@@ -854,6 +834,21 @@ for (const barrier of ['cancel', 'note-delete'] as const) {
 }
 
 /** Hold the real handler after publication while the native checkpoint is still pending. */
+/** Admits `event` and executes the transform on the current engine, as dispatch would. */
+function executeTransform(executionId: string, event: typeof pageGenerationRequestedSchema.Type) {
+  return Database.use(({ store }) =>
+    withTestAdmission(
+      store,
+      pageTransformWorkflow,
+      executionId,
+      { event },
+      WorkflowEngine.WorkflowEngine.use((engine) =>
+        engine.execute(pageTransformWorkflow, { executionId, payload: { event } })
+      )
+    )
+  );
+}
+
 function holdAfterPublication(published: Deferred.Deferred<void>, finish: Deferred.Deferred<void>) {
   return (payload: typeof pageTransformWorkflow.payloadSchema.Type) =>
     pageTransformHandler(payload).pipe(
@@ -882,13 +877,9 @@ for (const size of [90_000]) {
 
             yield* engine.register(pageTransformWorkflow, pageTransformHandler);
 
-            return yield* withTestAdmission(
-              fixture.context,
-              pageTransformWorkflow,
-              executionId,
-              { event },
-              engine.execute(pageTransformWorkflow, { executionId, payload: { event } })
-            ).pipe(Effect.catch((error) => Effect.succeed(error.kind)));
+            return yield* executeTransform(executionId, event).pipe(
+              Effect.catch((error) => Effect.succeed(error.kind))
+            );
           })
         );
 

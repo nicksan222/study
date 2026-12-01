@@ -57,34 +57,32 @@ test.server.stable(
       return decoded;
     };
     const execute = (request: ReturnType<typeof event>, executionId: string) =>
-      Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+      f.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-            yield* engine.register(sourceCorrectionWorkflow, sourceCorrectionHandler);
+          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
+          yield* engine.register(sourceCorrectionWorkflow, sourceCorrectionHandler);
 
-            admitTestExecution(
-              f.context,
-              request.type === 'SourceProcessingRequested'
-                ? sourceIngestionWorkflow
-                : sourceCorrectionWorkflow,
-              executionId,
-              { event: request }
-            );
+          admitTestExecution(
+            f.context,
+            request.type === 'SourceProcessingRequested'
+              ? sourceIngestionWorkflow
+              : sourceCorrectionWorkflow,
+            executionId,
+            { event: request }
+          );
 
-            return request.type === 'SourceProcessingRequested'
-              ? yield* engine.execute(sourceIngestionWorkflow, {
-                  executionId,
-                  payload: { event: request }
-                })
-              : yield* engine.execute(sourceCorrectionWorkflow, {
-                  executionId,
-                  payload: { event: request }
-                });
-          }).pipe(Effect.provide(f.services()))
-        )
+          return request.type === 'SourceProcessingRequested'
+            ? yield* engine.execute(sourceIngestionWorkflow, {
+                executionId,
+                payload: { event: request }
+              })
+            : yield* engine.execute(sourceCorrectionWorkflow, {
+                executionId,
+                payload: { event: request }
+              });
+        })
       );
 
     try {
@@ -275,7 +273,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.runEngine(
         Effect.scoped(
           Effect.gen(function* () {
             const sources = yield* Sources;
@@ -321,7 +319,7 @@ test.server.stable(
             assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
             assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 0n);
           })
-        ).pipe(Effect.provide(f.services()))
+        )
       );
     } finally {
       await f.close();

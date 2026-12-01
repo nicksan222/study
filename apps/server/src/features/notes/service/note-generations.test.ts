@@ -32,7 +32,7 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
+      const setup = await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const documents = yield* Pages;
@@ -87,7 +87,7 @@ test.server.stable(
             input,
             requests: requests.sort((a, b) => (a.requestId < b.requestId ? 1 : -1))
           };
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
 
       await fixture.reopen();
@@ -132,7 +132,7 @@ test.server.stable(
           )
         )
       );
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
 
@@ -146,9 +146,9 @@ test.server.stable(
           expect(page.items.map((item) => item.requestId)).toStrictEqual(
             setup.requests.map((item) => item.requestId)
           );
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const chats = yield* Notes;
@@ -160,11 +160,11 @@ test.server.stable(
           assert.ok(page.items[0]?.cancelled === true);
           assert.ok(page.items.every((item) => item.state === 'available'));
           yield* chats.deleteNote(setup.note.id);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       await cleanup(fixture, setup.note.id, assert);
       await fixture.reopen();
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
 
@@ -177,7 +177,7 @@ test.server.stable(
 
           assert.ok(retained.version);
           assert.ok(retained.version.document.blocks[0]?.text === 'Retained discovery evidence');
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
     } finally {
       await fixture.close();

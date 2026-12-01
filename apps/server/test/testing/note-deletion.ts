@@ -84,7 +84,14 @@ export async function setup(
     preferences: {}
   });
 
-  return { note, other, library: { ...library, version: library.version }, capture, request, pending };
+  return {
+    note,
+    other,
+    library: { ...library, version: library.version },
+    capture,
+    request,
+    pending
+  };
 }
 
 export function deletionEvent(f: PageTransformFixture, id: NoteId, assert: TestAssertion) {
@@ -172,7 +179,13 @@ export async function annotateLibrary(
     const created = await pages.createAnnotation({
       target: {
         pageId: version.pageId,
-        range: { versionId: id, snapshotId: version.snapshotId, blockId: block.id, start: 0, end: 1 }
+        range: {
+          versionId: id,
+          snapshotId: version.snapshotId,
+          blockId: block.id,
+          start: 0,
+          end: 1
+        }
       },
       kind: 'note',
       note: 'Independent retained annotation'

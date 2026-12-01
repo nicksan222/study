@@ -30,7 +30,7 @@ for (const mode of ['history', 'delete'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -71,7 +71,7 @@ for (const mode of ['history', 'delete'] as const)
             });
 
             return { input: { ...input, version: input.version }, note, capture, request };
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         const event = f.authoredEvent(saved.request.id);
 
@@ -98,7 +98,7 @@ for (const mode of ['history', 'delete'] as const)
         f.context.db.orm.run(
           sql`INSERT INTO workflow_executions(execution_id,workflow_tag,version,payload,status,created_at,updated_at) VALUES('independent-native','document-transform/v1',1,${independentPayload},'suspended',1,1)`
         );
-        const retained = await Effect.runPromise(
+        const retained = await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -179,7 +179,7 @@ for (const mode of ['history', 'delete'] as const)
             );
 
             return { copy: copy.version, outputId: output.pageId };
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         // Reopen with the raw note retained: retiring its independent output is sufficient.
 
@@ -197,7 +197,7 @@ for (const mode of ['history', 'delete'] as const)
           f.executeAuthored(event, 'retired-body-note-retained-replay')
         ).rejects.toSatisfy(() => true);
         assert.strictEqual(f.bodies.length, callsBeforeReplay);
-        await Effect.runPromise(
+        await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -220,11 +220,11 @@ for (const mode of ['history', 'delete'] as const)
 
             expect(released.blockedVersionIds).toStrictEqual([]);
             yield* docs.delete({ pageId: saved.input.id, token: released.token });
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         await cleanup(f, saved.note.id, assert);
         await f.reopen();
-        await Effect.runPromise(
+        await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -242,7 +242,7 @@ for (const mode of ['history', 'delete'] as const)
             assert.strictEqual(request.instruction, '');
             assert.strictEqual(request.title, '-');
             assert.strictEqual(request.report, null);
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         const receipt = f.context.db.orm.select().from(s.page_generation_requests).get();
 

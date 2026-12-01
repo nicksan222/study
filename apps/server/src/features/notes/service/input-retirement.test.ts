@@ -67,60 +67,64 @@ for (const kind of ['document', 'source'] as const)
         try {
           const evidence =
             kind === 'document'
-              ? await Effect.runPromise(
-                  Effect.flatMap(Pages, (docs) =>
-                    docs.create({
-                      createKey: crypto.randomUUID(),
-                      title: 'Evidence',
-                      document: deletionDocument('Historical exact evidence'),
-                      inputs: [],
-                      citations: []
-                    })
-                  ).pipe(Effect.provide(f.domain()))
-                ).then((value) => {
-                  assert.ok(value.version);
+              ? await f
+                  .run(
+                    Effect.flatMap(Pages, (docs) =>
+                      docs.create({
+                        createKey: crypto.randomUUID(),
+                        title: 'Evidence',
+                        document: deletionDocument('Historical exact evidence'),
+                        inputs: [],
+                        citations: []
+                      })
+                    )
+                  )
+                  .then((value) => {
+                    assert.ok(value.version);
 
-                  return {
-                    input: { kind: 'page' as const, versionId: value.version.id },
-                    document: value.version.document,
-                    documentId: value.id,
-                    snapshotId: value.version.snapshotId
-                  };
-                })
+                    return {
+                      input: { kind: 'page' as const, versionId: value.version.id },
+                      document: value.version.document,
+                      documentId: value.id,
+                      snapshotId: value.version.snapshotId
+                    };
+                  })
               : await (async () => {
-                  const source = await Effect.runPromise(
+                  const source = await f.run(
                     Effect.flatMap(Sources, (sources) =>
                       sources.createSource({
                         name: 'attachment.txt',
                         bytes: new TextEncoder().encode('Historical exact evidence'),
                         projectId: null
                       })
-                    ).pipe(Effect.provide(f.domain()))
+                    )
                   );
                   const body = await processSource(f, assert);
 
-                  return Effect.runPromise(
-                    Effect.flatMap(Sources, (sources) =>
-                      sources.extraction({
+                  return f
+                    .run(
+                      Effect.flatMap(Sources, (sources) =>
+                        sources.extraction({
+                          sourceId: source.id,
+                          revision: 1n,
+                          snapshotId: body.documentId
+                        })
+                      )
+                    )
+                    .then((value) => ({
+                      input: {
+                        kind: 'source' as const,
                         sourceId: source.id,
                         revision: 1n,
-                        snapshotId: body.documentId
-                      })
-                    ).pipe(Effect.provide(f.domain()))
-                  ).then((value) => ({
-                    input: {
-                      kind: 'source' as const,
-                      sourceId: source.id,
-                      revision: 1n,
+                        snapshotId: value.snapshotId
+                      },
+                      document: value.document,
+                      documentId: undefined,
                       snapshotId: value.snapshotId
-                    },
-                    document: value.document,
-                    documentId: undefined,
-                    snapshotId: value.snapshotId
-                  }));
+                    }));
                 })();
           const input: ContentInput = evidence.input;
-          const saved = await Effect.runPromise(
+          const saved = await f.run(
             Effect.gen(function* () {
               const chats = yield* Notes;
               const note = yield* chats.createUntitledNote({});
@@ -217,7 +221,7 @@ for (const kind of ['document', 'source'] as const)
                 unrelatedSnapshot,
                 otherThread
               };
-            }).pipe(Effect.provide(f.domain()))
+            })
           );
           const event = replyEvent({ assert }, f, saved.pending.requestId);
           const otherEvent = replyEvent({ assert }, f, saved.unrelated.requestId);
@@ -232,7 +236,7 @@ for (const kind of ['document', 'source'] as const)
               { kind: 'output', output: 'PRIVATE_REPLY_CHECKPOINT [1]' }
             );
             await expect(
-              Effect.runPromise(
+              f.runEngine(
                 Effect.scoped(
                   Effect.gen(function* () {
                     const engine = yield* WorkflowEngine.WorkflowEngine;
@@ -249,7 +253,7 @@ for (const kind of ['document', 'source'] as const)
                       })
                     );
                   })
-                ).pipe(Effect.provide(f.services()))
+                )
               )
             ).rejects.toSatisfy(() => true);
             assert.strictEqual(f.replies.length, 0);
@@ -263,7 +267,7 @@ for (const kind of ['document', 'source'] as const)
           }
 
           if (input.kind === 'page')
-            await Effect.runPromise(
+            await f.run(
               Effect.gen(function* () {
                 const docs = yield* Pages;
                 const old = yield* docs.version({ id: input.versionId });
@@ -280,10 +284,10 @@ for (const kind of ['document', 'source'] as const)
                 });
 
                 assert.ok(preview.blockedVersionIds.includes(old.id));
-              }).pipe(Effect.provide(f.domain()))
+              })
             );
           else {
-            await Effect.runPromise(
+            await f.run(
               Effect.flatMap(Sources, (sources) =>
                 sources.replaceSource({
                   id: input.sourceId,
@@ -291,10 +295,10 @@ for (const kind of ['document', 'source'] as const)
                   name: 'current.txt',
                   bytes: new TextEncoder().encode('Current exact evidence')
                 })
-              ).pipe(Effect.provide(f.domain()))
+              )
             );
             await processSource(f, assert);
-            await Effect.runPromise(
+            await f.run(
               Effect.gen(function* () {
                 const sources = yield* Sources;
                 const preview = yield* sources.previewHistory({
@@ -312,11 +316,11 @@ for (const kind of ['document', 'source'] as const)
                     })
                   )).kind === 'invalid_input'
                 );
-              }).pipe(Effect.provide(f.domain()))
+              })
             );
           }
 
-          await Effect.runPromise(
+          await f.runEngine(
             Effect.scoped(
               Effect.gen(function* () {
                 const engine = yield* WorkflowEngine.WorkflowEngine;
@@ -401,10 +405,10 @@ for (const kind of ['document', 'source'] as const)
                 );
                 assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
               })
-            ).pipe(Effect.provide(f.services()))
+            )
           );
           await f.reopen();
-          await Effect.runPromise(
+          await f.run(
             Effect.gen(function* () {
               const chats = yield* Notes;
 
@@ -449,7 +453,7 @@ for (const kind of ['document', 'source'] as const)
                   (yield* sources.exportRevision({ sourceId: input.sourceId, revision: 1n })).bytes
                 ).toStrictEqual(new TextEncoder().encode('Historical exact evidence'));
               }
-            }).pipe(Effect.provide(f.domain()))
+            })
           );
           assertScrubbed(f, assert, 'RAW_PRIVATE_QUESTION');
           assertScrubbed(f, assert, 'PRIVATE_UNFINISHED_REPLY');
@@ -458,7 +462,7 @@ for (const kind of ['document', 'source'] as const)
           const calls = f.bodies.length;
 
           await expect(
-            Effect.runPromise(
+            f.runEngine(
               Effect.scoped(
                 Effect.gen(function* () {
                   const engine = yield* WorkflowEngine.WorkflowEngine;
@@ -475,7 +479,7 @@ for (const kind of ['document', 'source'] as const)
                     })
                   );
                 })
-              ).pipe(Effect.provide(f.services()))
+              )
             )
           ).rejects.toSatisfy(() => true);
           assert.strictEqual(f.bodies.length, calls);

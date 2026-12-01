@@ -43,7 +43,7 @@ test.server.stable(
     try {
       const saved = await setup(fixture, assert, 'DIRECT_QUERY_BINDING_8');
 
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const status = yield* useStore(NoteDeletionStore);
 
@@ -81,12 +81,12 @@ test.server.stable(
               tx.store(NoteDeletionCorrelationStore).deletionCorrelation(saved.note.id)
             )
           ).toStrictEqual(retained);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
 
       await fixture.reopen();
 
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const status = yield* useStore(NoteDeletionStore);
 
@@ -99,7 +99,7 @@ test.server.stable(
               saved.request.id
             )
           );
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
     } finally {
       await fixture.close();
@@ -120,204 +120,201 @@ for (const state of ['running', 'suspended'] as const) {
       try {
         const saved = await setup(fixture, assert, marker);
 
-        await Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const chats = yield* Notes;
+        await fixture.runEngine(
+          Effect.gen(function* () {
+            const chats = yield* Notes;
 
-              const engine = yield* WorkflowEngine.WorkflowEngine;
+            const engine = yield* WorkflowEngine.WorkflowEngine;
 
-              const accepted = yield* chats.deleteNote(saved.note.id);
+            const accepted = yield* chats.deleteNote(saved.note.id);
 
-              const event = deletionEvent(fixture, saved.note.id, assert);
+            const event = deletionEvent(fixture, saved.note.id, assert);
 
-              const entered = yield* Deferred.make<void>();
+            const entered = yield* Deferred.make<void>();
 
-              const release = yield* Deferred.make<void>();
+            const release = yield* Deferred.make<void>();
 
-              const durable = DurableDeferred.make('hold-deletion-owner');
+            const durable = DurableDeferred.make('hold-deletion-owner');
 
-              const probe = Workflow.make('note-deletion-owner-probe', {
-                payload: { event: noteDeletionRequestedSchema },
-                idempotencyKey: ({ event }) => event.eventId
+            const probe = Workflow.make('note-deletion-owner-probe', {
+              payload: { event: noteDeletionRequestedSchema },
+              idempotencyKey: ({ event }) => event.eventId
+            });
+
+            let currentRuns = 0;
+
+            yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+
+            const probeHandler = Effect.fn(function* ({
+              event: value
+            }: {
+              event: typeof noteDeletionRequestedSchema.Type;
+            }) {
+              if (
+                value.eventId !== event.eventId ||
+                value.correlationId !== event.correlationId ||
+                currentRuns++ === 0
+              )
+                return;
+
+              yield* Deferred.succeed(entered, undefined);
+
+              if (state === 'running') yield* Deferred.await(release);
+              else yield* DurableDeferred.await(durable);
+            });
+
+            yield* engine.register(probe, probeHandler);
+
+            yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
+            // A terminal run from another event in this operation does not prove dispatch of attempt 1.
+            admitTestExecution(fixture.context, probe, 'older-terminal', {
+              event: { ...event, eventId: `${accepted.operationId}/older` }
+            });
+            yield* engine.execute(probe, {
+              executionId: 'older-terminal',
+              payload: { event: { ...event, eventId: `${accepted.operationId}/older` } }
+            });
+
+            expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(accepted);
+
+            admitTestExecution(fixture.context, probe, 'other-operation', {
+              event: { ...event, correlationId: 'other-operation' }
+            });
+            yield* engine.execute(probe, {
+              executionId: 'other-operation',
+              payload: { event: { ...event, correlationId: 'other-operation' } }
+            });
+
+            yield* withTestAdmission(
+              fixture.context,
+              probe,
+              'current-terminal',
+              { event },
+              engine.execute(probe, { executionId: 'current-terminal', payload: { event } })
+            );
+
+            yield* withTestAdmission(
+              fixture.context,
+              probe,
+              'current-held',
+              { event },
+              engine.execute(probe, {
+                executionId: 'current-held',
+                payload: { event },
+                discard: true
+              })
+            );
+
+            yield* Deferred.await(entered);
+
+            yield* awaitNativeStatus(fixture, 'current-held', state, probe);
+
+            const runs = yield* transaction((tx) =>
+              Workflows.correlatedExecutions(tx, accepted.operationId, event.eventId)
+            );
+
+            expect(runs.map((run) => run.id).sort()).toStrictEqual([
+              'current-held',
+              'current-terminal'
+            ]);
+
+            assert.strictEqual(
+              (yield* transaction((tx) => Workflows.correlatedExecutions(tx, accepted.operationId)))
+                .length,
+              3
+            );
+
+            expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(accepted);
+
+            assert.strictEqual(deletionEvents(fixture).length, 1);
+
+            if (state === 'running') yield* Deferred.succeed(release, undefined);
+            else
+              yield* engine.deferredDone(durable, {
+                workflowName: probe._tag,
+                executionId: 'current-held',
+                deferredName: durable.name,
+                exit: Exit.void
               });
 
-              let currentRuns = 0;
+            yield* awaitNativeStatus(fixture, 'current-held', 'completed', probe);
 
-              yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+            const retry = yield* chats.retryNoteDeletion(saved.note.id);
 
-              const probeHandler = Effect.fn(function* ({
-                event: value
-              }: {
-                event: typeof noteDeletionRequestedSchema.Type;
-              }) {
-                if (
-                  value.eventId !== event.eventId ||
-                  value.correlationId !== event.correlationId ||
-                  currentRuns++ === 0
-                )
-                  return;
+            assert.strictEqual(retry.operationId, accepted.operationId);
 
-                yield* Deferred.succeed(entered, undefined);
+            assert.strictEqual(retry.attempt, 2);
 
-                if (state === 'running') yield* Deferred.await(release);
-                else yield* DurableDeferred.await(durable);
-              });
+            assert.strictEqual(deletionEvents(fixture).length, 2);
+            // No attempt-2 execution exists yet: old terminal owners cannot cause a third attempt.
+            expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(retry);
 
-              yield* engine.register(probe, probeHandler);
+            expect(
+              yield* chats.failNoteDeletion({
+                noteId: saved.note.id,
+                errorKind: 'internal',
+                attempt: 1
+              })
+            ).toStrictEqual(retry);
 
-              yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
-              // A terminal run from another event in this operation does not prove dispatch of attempt 1.
-              admitTestExecution(fixture.context, probe, 'older-terminal', {
-                event: { ...event, eventId: `${accepted.operationId}/older` }
-              });
-              yield* engine.execute(probe, {
-                executionId: 'older-terminal',
-                payload: { event: { ...event, eventId: `${accepted.operationId}/older` } }
-              });
+            yield* withTestPublication(
+              fixture.context,
+              chats.finishNoteDeletion({ noteId: saved.note.id, attempt: 1 }).pipe(Effect.asVoid)
+            );
 
-              expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(accepted);
+            expect(yield* chats.noteDeletion(saved.note.id)).toStrictEqual(retry);
 
-              admitTestExecution(fixture.context, probe, 'other-operation', {
-                event: { ...event, correlationId: 'other-operation' }
-              });
-              yield* engine.execute(probe, {
-                executionId: 'other-operation',
-                payload: { event: { ...event, correlationId: 'other-operation' } }
-              });
+            assert.notStrictEqual(
+              fixture.context.db.orm
+                .select()
+                .from(s.material_generation_requests)
+                .where(eq(s.material_generation_requests.id, saved.request.id))
+                .get()?.payload,
+              '{}'
+            );
+            // Replayed old handler cannot run its Activity against the newer attempt either.
+            yield* withTestAdmission(
+              fixture.context,
+              noteDeletionWorkflow,
+              'stale-handler',
+              { event },
+              engine.execute(noteDeletionWorkflow, {
+                executionId: 'stale-handler',
+                payload: { event }
+              })
+            );
 
-              yield* withTestAdmission(
-                fixture.context,
-                probe,
-                'current-terminal',
-                { event },
-                engine.execute(probe, { executionId: 'current-terminal', payload: { event } })
-              );
+            expect(yield* chats.noteDeletion(saved.note.id)).toStrictEqual(retry);
 
-              yield* withTestAdmission(
-                fixture.context,
-                probe,
-                'current-held',
-                { event },
-                engine.execute(probe, {
-                  executionId: 'current-held',
-                  payload: { event },
-                  discard: true
-                })
-              );
+            yield* withTestAdmission(
+              fixture.context,
+              noteDeletionWorkflow,
+              'current-cleanup',
+              { event: deletionEvent(fixture, saved.note.id, assert) },
+              engine.execute(noteDeletionWorkflow, {
+                executionId: 'current-cleanup',
+                payload: { event: deletionEvent(fixture, saved.note.id, assert) }
+              })
+            );
 
-              yield* Deferred.await(entered);
+            const completed = yield* chats.noteDeletion(saved.note.id);
 
-              yield* awaitNativeStatus(fixture, 'current-held', state, probe);
+            assert.ok(completed.status === 'completed');
 
-              const runs = yield* transaction((tx) =>
-                Workflows.correlatedExecutions(tx, accepted.operationId, event.eventId)
-              );
+            assert.strictEqual(completed.attempt, 2);
 
-              expect(runs.map((run) => run.id).sort()).toStrictEqual([
-                'current-held',
-                'current-terminal'
-              ]);
+            expect(
+              yield* chats.failNoteDeletion({
+                noteId: saved.note.id,
+                errorKind: 'internal',
+                attempt: 1
+              })
+            ).toStrictEqual(completed);
 
-              assert.strictEqual(
-                (yield* transaction((tx) =>
-                  Workflows.correlatedExecutions(tx, accepted.operationId)
-                )).length,
-                3
-              );
+            expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(completed);
 
-              expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(accepted);
-
-              assert.strictEqual(deletionEvents(fixture).length, 1);
-
-              if (state === 'running') yield* Deferred.succeed(release, undefined);
-              else
-                yield* engine.deferredDone(durable, {
-                  workflowName: probe._tag,
-                  executionId: 'current-held',
-                  deferredName: durable.name,
-                  exit: Exit.void
-                });
-
-              yield* awaitNativeStatus(fixture, 'current-held', 'completed', probe);
-
-              const retry = yield* chats.retryNoteDeletion(saved.note.id);
-
-              assert.strictEqual(retry.operationId, accepted.operationId);
-
-              assert.strictEqual(retry.attempt, 2);
-
-              assert.strictEqual(deletionEvents(fixture).length, 2);
-              // No attempt-2 execution exists yet: old terminal owners cannot cause a third attempt.
-              expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(retry);
-
-              expect(
-                yield* chats.failNoteDeletion({
-                  noteId: saved.note.id,
-                  errorKind: 'internal',
-                  attempt: 1
-                })
-              ).toStrictEqual(retry);
-
-              yield* withTestPublication(
-                fixture.context,
-                chats.finishNoteDeletion({ noteId: saved.note.id, attempt: 1 }).pipe(Effect.asVoid)
-              );
-
-              expect(yield* chats.noteDeletion(saved.note.id)).toStrictEqual(retry);
-
-              assert.notStrictEqual(
-                fixture.context.db.orm
-                  .select()
-                  .from(s.material_generation_requests)
-                  .where(eq(s.material_generation_requests.id, saved.request.id))
-                  .get()?.payload,
-                '{}'
-              );
-              // Replayed old handler cannot run its Activity against the newer attempt either.
-              yield* withTestAdmission(
-                fixture.context,
-                noteDeletionWorkflow,
-                'stale-handler',
-                { event },
-                engine.execute(noteDeletionWorkflow, {
-                  executionId: 'stale-handler',
-                  payload: { event }
-                })
-              );
-
-              expect(yield* chats.noteDeletion(saved.note.id)).toStrictEqual(retry);
-
-              yield* withTestAdmission(
-                fixture.context,
-                noteDeletionWorkflow,
-                'current-cleanup',
-                { event: deletionEvent(fixture, saved.note.id, assert) },
-                engine.execute(noteDeletionWorkflow, {
-                  executionId: 'current-cleanup',
-                  payload: { event: deletionEvent(fixture, saved.note.id, assert) }
-                })
-              );
-
-              const completed = yield* chats.noteDeletion(saved.note.id);
-
-              assert.ok(completed.status === 'completed');
-
-              assert.strictEqual(completed.attempt, 2);
-
-              expect(
-                yield* chats.failNoteDeletion({
-                  noteId: saved.note.id,
-                  errorKind: 'internal',
-                  attempt: 1
-                })
-              ).toStrictEqual(completed);
-
-              expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(completed);
-
-              assert.strictEqual(deletionEvents(fixture).length, 2);
-            }).pipe(Effect.provide(fixture.services()))
-          )
+            assert.strictEqual(deletionEvents(fixture).length, 2);
+          })
         );
 
         assertScrubbed(fixture, assert, marker);

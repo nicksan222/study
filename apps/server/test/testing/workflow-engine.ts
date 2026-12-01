@@ -1,4 +1,4 @@
-/** @file The production workflow engine over the `feature` fixture database, rebuilt by each reopen. */
+/** @file The production workflow engine over the `feature` fixture database, and execution waits. */
 
 import { Database, workflowEngineLayer } from '@study/server';
 import { pollUntil } from '@study/testing/effect';
@@ -30,3 +30,10 @@ export function awaitReply<
     )
   ).pipe(Effect.map(Option.getOrThrow));
 }
+
+/** A `workflows.executions` page holding exactly one durable configuration wait. */
+export const hasOneConfigurationWait = ({
+  items
+}: {
+  readonly items: readonly { readonly configurationWaitReason: string | null }[];
+}) => items.filter((item) => item.configurationWaitReason !== null).length === 1;

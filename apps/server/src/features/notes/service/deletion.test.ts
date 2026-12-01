@@ -50,10 +50,8 @@ test.server.stable(
 
     try {
       const saved = await setup(fixture, assert, marker);
-      const otherThread = await Effect.runPromise(
-        Effect.flatMap(Notes, (chats) => chats.thread({ noteId: saved.other.id, limit: 10 })).pipe(
-          Effect.provide(fixture.domain())
-        )
+      const otherThread = await fixture.run(
+        Effect.flatMap(Notes, (chats) => chats.thread({ noteId: saved.other.id, limit: 10 }))
       );
       const handlers = NotesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
         Layer.provideMerge(fixture.domain())
@@ -141,7 +139,7 @@ test.server.stable(
       );
       await fixture.reopen();
       await cleanup(fixture, saved.note.id, assert);
-      const done = await Effect.runPromise(
+      const done = await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const status = yield* chats.noteDeletion(saved.note.id);
@@ -166,17 +164,13 @@ test.server.stable(
           );
 
           return status;
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
 
       assertScrubbed(fixture, assert, marker, true);
       await fixture.reopen();
       expect(
-        await Effect.runPromise(
-          Effect.flatMap(Notes, (chats) => chats.noteDeletion(saved.note.id)).pipe(
-            Effect.provide(fixture.domain())
-          )
-        )
+        await fixture.run(Effect.flatMap(Notes, (chats) => chats.noteDeletion(saved.note.id)))
       ).toStrictEqual(done);
       assert.strictEqual(
         admitPending(
@@ -216,7 +210,7 @@ test.server.stable(
         sql.raw(`CREATE TRIGGER reject_deletion_event BEFORE INSERT ON workflow_events
       WHEN NEW.type='NoteDeletionRequested' BEGIN SELECT RAISE(ABORT, 'injected'); END`)
       );
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
 
@@ -226,7 +220,7 @@ test.server.stable(
             (yield* chats.noteContext({ requestId: saved.capture.requestId })).instruction ===
               'ROLLBACK_DELETE_8-instruction'
           );
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       assert.strictEqual(fixture.context.db.orm.select().from(s.note_deletions).all().length, 0);
       assert.strictEqual(
@@ -254,10 +248,8 @@ test.server.stable(
 
     try {
       const saved = await setup(fixture, assert, marker);
-      const accepted = await Effect.runPromise(
-        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)).pipe(
-          Effect.provide(fixture.domain())
-        )
+      const accepted = await fixture.run(
+        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id))
       );
 
       fixture.context.db.orm.run(
@@ -265,7 +257,7 @@ test.server.stable(
       WHEN NEW.payload='{}' BEGIN SELECT RAISE(ABORT, 'injected private content must not enter status'); END`)
       );
       await cleanup(fixture, saved.note.id, assert).catch(() => undefined);
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const failed = yield* chats.noteDeletion(saved.note.id);
@@ -278,11 +270,11 @@ test.server.stable(
               typeof value === 'bigint' ? String(value) : value
             ).includes('private content')
           );
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       fixture.context.db.orm.run(sql.raw('DROP TRIGGER reject_retirement'));
       await fixture.reopen();
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const retry = yield* chats.retryNoteDeletion(saved.note.id);
@@ -291,7 +283,7 @@ test.server.stable(
           assert.strictEqual(retry.attempt, 2);
           assert.ok(retry.status === 'pending');
           expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(retry);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       await cleanup(fixture, saved.note.id, assert);
       assertScrubbed(fixture, assert, marker, true);
@@ -319,10 +311,8 @@ test.server.stable(
 
     try {
       const saved = await setup(fixture, assert, marker);
-      const accepted = await Effect.runPromise(
-        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)).pipe(
-          Effect.provide(fixture.domain())
-        )
+      const accepted = await fixture.run(
+        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id))
       );
 
       fixture.context.db.orm.run(
@@ -344,7 +334,7 @@ test.server.stable(
       fixture.context.db.orm.run(sql.raw('DROP TRIGGER reject_private_retirement'));
       fixture.context.db.orm.run(sql.raw('DROP TRIGGER reject_failure_settlement'));
       await fixture.reopen();
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const retry = yield* chats.retryNoteDeletion(saved.note.id);
@@ -353,7 +343,7 @@ test.server.stable(
           assert.strictEqual(retry.attempt, 2);
           assert.ok(retry.status === 'pending');
           expect(yield* chats.retryNoteDeletion(saved.note.id)).toStrictEqual(retry);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       await cleanup(fixture, saved.note.id, assert);
       assertScrubbed(fixture, assert, marker, true);
@@ -417,11 +407,7 @@ test.server.stable(
         }
       }));
 
-      await Effect.runPromise(
-        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)).pipe(
-          Effect.provide(fixture.domain())
-        )
-      );
+      await fixture.run(Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)));
       await cleanup(fixture, saved.note.id, assert);
       assertScrubbed(fixture, assert, marker, true);
       assert.strictEqual(
@@ -432,7 +418,7 @@ test.server.stable(
           .get()?.result_version_id,
         receipt.result_version_id
       );
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const result = yield* (yield* Pages).version({
             id: receipt.result_version_id!
@@ -444,7 +430,7 @@ test.server.stable(
               typeof value === 'bigint' ? String(value) : value
             ).includes('INTENTIONAL_PUBLISHED_COPY_8')
           );
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       const libraryEvent = fixture.context.db.orm
         .select()
@@ -558,93 +544,91 @@ test.server.stable(
         success: Schema.String
       });
 
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-            const chats = yield* Notes;
+      await fixture.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
+          const chats = yield* Notes;
 
-            const suspendedGeneration = Effect.gen(function* () {
-              yield* Activity.make({
-                name: 'session-partial',
-                success: Schema.String,
-                execute: Effect.succeed(marker)
-              });
-              yield* DurableDeferred.await(gate);
-
-              return saved.library.version.id;
+          const suspendedGeneration = Effect.gen(function* () {
+            yield* Activity.make({
+              name: 'session-partial',
+              success: Schema.String,
+              execute: Effect.succeed(marker)
             });
+            yield* DurableDeferred.await(gate);
 
-            yield* engine.register(pageTransformWorkflow, () => suspendedGeneration);
-            yield* engine.register(independent, () =>
-              DurableDeferred.await(independentGate).pipe(Effect.as('independent survived'))
-            );
-            yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
-            yield* withTestAdmission(
-              fixture.context,
-              pageTransformWorkflow,
-              'suspended-note-run',
-              { event },
-              engine.execute(pageTransformWorkflow, {
-                executionId: 'suspended-note-run',
-                payload: { event },
-                discard: true
-              })
-            );
-            yield* withTestAdmission(
-              fixture.context,
-              independent,
-              'independent-run',
-              { id: 'independent' },
-              engine.execute(independent, {
-                executionId: 'independent-run',
-                payload: { id: 'independent' },
-                discard: true
-              })
-            );
+            return saved.library.version.id;
+          });
 
-            yield* awaitNativeStatus(fixture, 'suspended-note-run', 'suspended');
-            yield* awaitNativeStatus(fixture, 'independent-run', 'suspended');
-
-            yield* chats.deleteNote(saved.note.id);
-            const deletion = deletionEvent(fixture, saved.note.id, assert);
-
-            yield* withTestAdmission(
-              fixture.context,
-              noteDeletionWorkflow,
-              'suspended-cleanup',
-              { event: deletion },
-              engine.execute(noteDeletionWorkflow, {
-                executionId: 'suspended-cleanup',
-                payload: { event: deletion }
-              })
-            );
-            assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
-            assert.ok(
-              workflowStore(fixture.context).execution('suspended-note-run')?.status === 'cancelled'
-            );
-            assert.ok(
-              workflowStore(fixture.context).execution('independent-run')?.status === 'suspended'
-            );
-            yield* engine.deferredDone(gate, {
-              workflowName: pageTransformWorkflow._tag,
+          yield* engine.register(pageTransformWorkflow, () => suspendedGeneration);
+          yield* engine.register(independent, () =>
+            DurableDeferred.await(independentGate).pipe(Effect.as('independent survived'))
+          );
+          yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
+          yield* withTestAdmission(
+            fixture.context,
+            pageTransformWorkflow,
+            'suspended-note-run',
+            { event },
+            engine.execute(pageTransformWorkflow, {
               executionId: 'suspended-note-run',
-              deferredName: gate.name,
-              exit: Exit.void
-            });
-            assert.strictEqual(workflowStore(fixture.context).retired('suspended-note-run'), true);
-            yield* engine.deferredDone(independentGate, {
-              workflowName: independent._tag,
+              payload: { event },
+              discard: true
+            })
+          );
+          yield* withTestAdmission(
+            fixture.context,
+            independent,
+            'independent-run',
+            { id: 'independent' },
+            engine.execute(independent, {
               executionId: 'independent-run',
-              deferredName: independentGate.name,
-              exit: Exit.void
-            });
+              payload: { id: 'independent' },
+              discard: true
+            })
+          );
 
-            yield* awaitNativeStatus(fixture, 'independent-run', 'completed');
+          yield* awaitNativeStatus(fixture, 'suspended-note-run', 'suspended');
+          yield* awaitNativeStatus(fixture, 'independent-run', 'suspended');
 
-            assertScrubbed(fixture, assert, marker, true);
-          }).pipe(Effect.provide(fixture.services()))
-        )
+          yield* chats.deleteNote(saved.note.id);
+          const deletion = deletionEvent(fixture, saved.note.id, assert);
+
+          yield* withTestAdmission(
+            fixture.context,
+            noteDeletionWorkflow,
+            'suspended-cleanup',
+            { event: deletion },
+            engine.execute(noteDeletionWorkflow, {
+              executionId: 'suspended-cleanup',
+              payload: { event: deletion }
+            })
+          );
+          assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
+          assert.ok(
+            workflowStore(fixture.context).execution('suspended-note-run')?.status === 'cancelled'
+          );
+          assert.ok(
+            workflowStore(fixture.context).execution('independent-run')?.status === 'suspended'
+          );
+          yield* engine.deferredDone(gate, {
+            workflowName: pageTransformWorkflow._tag,
+            executionId: 'suspended-note-run',
+            deferredName: gate.name,
+            exit: Exit.void
+          });
+          assert.strictEqual(workflowStore(fixture.context).retired('suspended-note-run'), true);
+          yield* engine.deferredDone(independentGate, {
+            workflowName: independent._tag,
+            executionId: 'independent-run',
+            deferredName: independentGate.name,
+            exit: Exit.void
+          });
+
+          yield* awaitNativeStatus(fixture, 'independent-run', 'completed');
+
+          assertScrubbed(fixture, assert, marker, true);
+        })
       );
       await fixture.reopen();
       assertScrubbed(fixture, assert, marker, true);
@@ -676,7 +660,7 @@ test.server.stable(
         fixture.authoredEvent(saved.request.id),
         'proposal-before-delete'
       );
-      const retained = await Effect.runPromise(
+      const retained = await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const keep = yield* chats.keepPageProposal({
@@ -695,7 +679,7 @@ test.server.stable(
           yield* chats.deleteNote(saved.note.id);
 
           return { keep, apply, applyValue };
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
 
       const retainedProposal = fixture.context.db.orm.select().from(s.page_proposals).all();
@@ -717,7 +701,7 @@ test.server.stable(
       );
       assertScrubbed(fixture, assert, marker, true);
       await fixture.reopen();
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const documents = yield* Pages;
@@ -751,7 +735,7 @@ test.server.stable(
             (yield* documents.version({ id: applied.resultVersionId! })).citations.length,
             1
           );
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
     } finally {
       await fixture.close();

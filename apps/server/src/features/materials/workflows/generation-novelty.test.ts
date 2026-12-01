@@ -65,7 +65,7 @@ for (const kind of ['quiz', 'flashcards'] as const) {
             : { kind, cards: [{ front: prompt, back: 'ATP carries energy [1]' }] };
 
         try {
-          const request = await Effect.runPromise(
+          const request = await f.run(
             Effect.gen(function* () {
               const project = yield* (yield* Projects).createProject({ name: 'Cells' });
               const page = yield* (yield* Pages).create({
@@ -110,7 +110,7 @@ for (const kind of ['quiz', 'flashcards'] as const) {
                 kind,
                 inputs
               });
-            }).pipe(Effect.provide(f.domain()))
+            })
           );
 
           f.replies.push(
@@ -139,10 +139,10 @@ for (const kind of ['quiz', 'flashcards'] as const) {
             await expect(f.execute(event, request.id)).rejects.toMatchObject({
               kind: scenario.failure
             });
-            const state = await Effect.runPromise(
+            const state = await f.run(
               Effect.flatMap(Materials, (m) =>
                 m.materialGeneration({ requestId: request.id, verifyOnly: true })
-              ).pipe(Effect.provide(f.domain()))
+              )
             );
 
             expect(state.resultVersionId).toBeNull();
@@ -160,10 +160,8 @@ for (const kind of ['quiz', 'flashcards'] as const) {
           }
 
           const versionId = await f.execute(event, request.id);
-          const result = await Effect.runPromise(
-            Effect.flatMap(Materials, (m) => m.materialVersion({ id: versionId })).pipe(
-              Effect.provide(f.domain())
-            )
+          const result = await f.run(
+            Effect.flatMap(Materials, (m) => m.materialVersion({ id: versionId }))
           );
 
           const prompt =

@@ -1,15 +1,8 @@
-import { eq, sql } from '@study/db';
 /**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises cleanup rollback, failed settlement, restart and exact attempt fencing.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Injects SQLite failures while native cleanup and publication ownership remain active.  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ No failure setter substitutes for the cleanup path; temporary triggers only inject I/O.  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ * @file Injects SQLite failures while native history cleanup and publication ownership remain
+ * active, then checks rollback, failed settlement, restart and exact attempt fencing.
  */
+import { eq, sql } from '@study/db';
 import * as s from '@study/db';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
@@ -30,33 +23,28 @@ for (const failSettlement of [false, true]) {
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
-          Effect.gen(function* () {
-            const m = yield* Materials;
-
-            const root = yield* m.create({
-              title: 'Atomic pruning',
-              publish: true,
-              content: {
-                kind: 'flashcards',
-                cards: [{ front: 'flowchart TD\nA[ROLLBACK_HISTORY_PRIVATE]', back: 'Answer' }]
-              }
-            });
-
-            const current = yield* m.createVersion({
-              materialId: root.id,
-              publish: true,
-              content: {
-                kind: 'flashcards',
-                cards: [{ front: 'flowchart TD\nA[ROLLBACK_CURRENT_KEEP]', back: 'Answer' }]
-              }
-            });
-
-            const currentVersion = yield* m.materialVersion({ id: current.id });
-
-            return { root, current, currentVersion };
-          }).pipe(Effect.provide(f.domain()))
-        );
+        const m = await f.use(Materials);
+        const root = await m.create({
+          title: 'Atomic pruning',
+          publish: true,
+          content: {
+            kind: 'flashcards',
+            cards: [{ front: 'flowchart TD\nA[ROLLBACK_HISTORY_PRIVATE]', back: 'Answer' }]
+          }
+        });
+        const current = await m.createVersion({
+          materialId: root.id,
+          publish: true,
+          content: {
+            kind: 'flashcards',
+            cards: [{ front: 'flowchart TD\nA[ROLLBACK_CURRENT_KEEP]', back: 'Answer' }]
+          }
+        });
+        const saved = {
+          root,
+          current,
+          currentVersion: await m.materialVersion({ id: current.id })
+        };
 
         await acceptHistory(f, saved.root.id, 'history-rollback');
 
@@ -78,11 +66,7 @@ for (const failSettlement of [false, true]) {
           awaitNativeStatus(f, 'history-test/history-rollback/1', 'completed')
         );
 
-        const state = await Effect.runPromise(
-          Effect.flatMap(Materials, (m) =>
-            m.historyPrune({ operationId: 'history-rollback' })
-          ).pipe(Effect.provide(f.domain()))
-        );
+        const state = await m.historyPrune({ operationId: 'history-rollback' });
 
         assert.strictEqual(state.status, failSettlement ? 'pending' : 'failed');
 
@@ -111,30 +95,24 @@ for (const failSettlement of [false, true]) {
 
         await f.reopen();
 
-        await Effect.runPromise(
-          Effect.gen(function* () {
-            const m = yield* Materials;
+        const reopened = await f.use(Materials);
+        const retry = await reopened.retryHistoryPrune({ operationId: state.operationId });
 
-            const retry = yield* m.retryHistoryPrune({ operationId: state.operationId });
-
-            assert.strictEqual(retry.attempt, 2);
-
-            assert.strictEqual(
-              (yield* m.retryHistoryPrune({ operationId: state.operationId })).attempt,
-              2
-            );
-
-            assert.ok(
-              (yield* m.failMaterialHistory({
-                operationId: state.operationId,
-                attempt: 1,
-                errorKind: 'internal'
-              })).status === 'pending'
-            );
-          }).pipe(Effect.provide(f.domain()))
+        assert.strictEqual(retry.attempt, 2);
+        assert.strictEqual(
+          (await reopened.retryHistoryPrune({ operationId: state.operationId })).attempt,
+          2
         );
-
-        await Effect.runPromise(
+        assert.ok(
+          (
+            await reopened.failMaterialHistory({
+              operationId: state.operationId,
+              attempt: 1,
+              errorKind: 'internal'
+            })
+          ).status === 'pending'
+        );
+        await f.run(
           withTestPublication(
             f.context,
             Effect.gen(function* () {
@@ -145,9 +123,8 @@ for (const failSettlement of [false, true]) {
                 })).status === 'pending'
               );
             }).pipe(Effect.provide(f.domain()))
-          ).pipe(Effect.provide(f.domain()))
+          )
         );
-
         expect(f.context.db.orm.select().from(s.material_flashcard_versions).all()).toStrictEqual(
           before
         );
@@ -158,27 +135,18 @@ for (const failSettlement of [false, true]) {
 
         assertScrubbed(f, assert, 'ROLLBACK_HISTORY_PRIVATE');
 
-        await Effect.runPromise(
-          Effect.gen(function* () {
-            const m = yield* Materials;
+        const final = await f.use(Materials);
+        const completed = await final.historyPrune({ operationId: state.operationId });
 
-            const completed = yield* m.historyPrune({ operationId: state.operationId });
-
-            assert.ok(completed.status === 'completed');
-
-            assert.strictEqual(completed.attempt, 2);
-
-            assert.strictEqual(
-              (yield* m.retryHistoryPrune({ operationId: state.operationId })).attempt,
-              2
-            );
-
-            expect(yield* m.materialVersion({ id: saved.current.id })).toStrictEqual(
-              saved.currentVersion
-            );
-          }).pipe(Effect.provide(f.domain()))
+        assert.ok(completed.status === 'completed');
+        assert.strictEqual(completed.attempt, 2);
+        assert.strictEqual(
+          (await final.retryHistoryPrune({ operationId: state.operationId })).attempt,
+          2
         );
-
+        expect(await final.materialVersion({ id: saved.current.id })).toStrictEqual(
+          saved.currentVersion
+        );
         await acceptMaterialDeletion(f, saved.root.id);
 
         await cleanupMaterial(f, saved.root.id, assert);
