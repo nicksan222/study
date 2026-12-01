@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes synchronous Learning participants for exact Material history cleanup.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Delegates inspection and cleanup to this feature’s canonical history store.            │
- * │ - Shares the caller transaction without exporting private persistence capabilities.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Materials coordinates policy through the public service; this feature owns its writes.   │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exposes synchronous Learning participants for exact Material history cleanup. */
 
 import type { historyVersionIdsSchema } from '@study/contracts';
 import type { Transaction } from '@study/server';

@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reports typed missing record and invalid input failures for Page stores.           │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reports typed missing record and invalid input failures for Page stores.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reports typed missing record and invalid input failures for Page stores. */
 
 import { StudyError } from '@study/contracts';
 

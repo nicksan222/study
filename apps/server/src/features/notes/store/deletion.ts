@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists idempotent note deletion barriers and content-free cleanup status.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retains durable ownership and content-free retirement state.                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy uses public participants; native Workflow owns execution.                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists idempotent note deletion barriers and content-free cleanup status. */
 
 import { StudyError, errorKindSchema } from '@study/contracts';
 import { noteIdSchema } from '@study/contracts';

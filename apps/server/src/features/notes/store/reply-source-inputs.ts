@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists exact source evidence pins owned by captured note replies.                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists exact source evidence pins owned by captured note replies.                    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside its feature; callers own transaction scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists exact source evidence pins owned by captured note replies. */
 
 import { StudyError } from '@study/contracts';
 import type { replySnapshotSchema } from '@study/contracts';

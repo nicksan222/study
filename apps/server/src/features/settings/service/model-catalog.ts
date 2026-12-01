@@ -19,6 +19,19 @@ import { Effect } from 'effect';
 
 import { selectedModel } from './models.ts';
 
+/** The model a catalog recommends for each tier when nothing is selected yet. */
+function tierDefaults(catalog: {
+  recommend: (id: string | undefined, tier: ModelTier) => string | undefined;
+}) {
+  return Object.fromEntries(
+    modelTiers.flatMap((tier) => {
+      const id = catalog.recommend(undefined, tier);
+
+      return id ? [[tier, id]] : [];
+    })
+  );
+}
+
 /** Resolve with the value, or `undefined` for an expected failure; defects still reject. */
 const expected = <T>(promise: Promise<T>) =>
   promise.then(
@@ -105,16 +118,7 @@ export const makeModelCatalogRefresh = (
         });
 
         const suggestions = Object.fromEntries(
-          [...providers].map(([provider, catalog]) => [
-            provider,
-            Object.fromEntries(
-              modelTiers.flatMap((tier) => {
-                const id = catalog.recommend(undefined, tier);
-
-                return id ? [[tier, id]] : [];
-              })
-            )
-          ])
+          [...providers].map(([provider, catalog]) => [provider, tierDefaults(catalog)])
         );
 
         await context.save(

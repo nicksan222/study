@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines the typed agent for immutable note Page transformation.                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Declares composable transformation policy and structured provider output.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The provider platform executes requests; Materials validates and persists                │
- * │ canonical Pages.                                                                         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines the typed agent for immutable note Page transformation. */
 
 import { pageTransformOutputSchema } from '@study/contracts';
 import { promptInputSchema } from '@study/contracts';

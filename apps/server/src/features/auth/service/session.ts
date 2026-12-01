@@ -1,4 +1,4 @@
-/** @file Owns session within this feature. */
+/** @file Owns ChatGPT sign-in attempts, the saved account and credential transitions. */
 
 import { StudyError } from '@study/contracts';
 import {

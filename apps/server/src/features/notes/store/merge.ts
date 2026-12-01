@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Copies independent notebook histories and records atomic manual merge receipts.    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Preserves copied content and original notebook ownership.                              │
- * │ - Verifies or enforces atomic merge identity and persistence.                            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Note stores retain private persistence behind typed transaction participants.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Copies independent notebook histories and records atomic manual merge receipts. */
 
 import { StudyError } from '@study/contracts';
 import { materialIdSchema, pageIdSchema, sourceIdSchema, noteIdSchema } from '@study/contracts';

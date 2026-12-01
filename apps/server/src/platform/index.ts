@@ -57,12 +57,7 @@ export { defineAgent, defineTool } from './definitions/define-agent.ts';
 export { agentGeneration, agentRunner } from './definitions/agent-generation.ts';
 export { bindable, fromAsync, isFailure, perCall } from './definitions/async-bridge.ts';
 export type { AsyncContext, Promisified } from './definitions/async-bridge.ts';
-export type {
-  AgentDefinition,
-  AgentEnvironment,
-  AiRuntimeAdapters,
-  ToolWiki
-} from './definitions/define-agent.ts';
+export type { AgentDefinition, AiRuntimeAdapters, ToolWiki } from './definitions/define-agent.ts';
 export { defineProcedure, runProcedure, procedureTool } from './definitions/define-procedure.ts';
 export { withProcedures } from './definitions/define-procedure.ts';
 export type { ProcedureContext } from './definitions/define-procedure.ts';
@@ -138,3 +133,4 @@ export type { SpeechAsset } from './speech/models.ts';
 export { VoiceRuntime, transcribeInProcess } from './speech/runtime.ts';
 export type { VoiceRuntimeAdapters, VoiceRecognitionInput } from './speech/runtime.ts';
 export { optional } from './definitions/define-rpc.ts';
+export { snapshotFeed } from './definitions/snapshot-feed.ts';

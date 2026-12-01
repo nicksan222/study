@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads supported Office archive documents and converts their structured text and    │
- * │ tables into canonical document blocks.                                                   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Source decoders convert bounded input bytes into canonical document data.              │
- * │ - Validates format input and constructs decoded content.                                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Does not choose ingestion policy or persist source state.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads supported Office archive documents and converts their structured text and tables into canonical document blocks. */
 
 import { StudyError } from '@study/contracts';
 import { createBlock, plainBlock } from '@study/contracts';

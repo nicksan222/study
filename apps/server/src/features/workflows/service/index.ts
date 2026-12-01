@@ -42,7 +42,8 @@ export const Workflows = defineService('study/Workflows', makeWorkflows, {
 
       if (!runs.length) return;
 
-      if (!control) throw new StudyError('unsupported', 'Native cancellation control is unavailable');
+      if (!control)
+        throw new StudyError('unsupported', 'Native cancellation control is unavailable');
 
       for (const run of runs) await control.cancel({ id: run.id, mode: 'safe' });
     }

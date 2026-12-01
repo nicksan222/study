@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Restores an archived material to the active project list.                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Restores archived material visibility within its project.                              │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Restores an archived material to the active project list. */
 
 import type { unarchiveInputSchema } from '@study/contracts';
 import type { StoreResources } from '@study/server';

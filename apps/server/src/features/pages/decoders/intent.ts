@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Hashes schema-encoded Page operation intents with stable object ordering.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Hashes schema-encoded Page operation intents with stable object ordering.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Pure schema and content validation grants no persistence or publication authority.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Hashes schema-encoded Page operation intents with stable object ordering. */
 
 import { CryptoHasher } from 'bun';
 import { Schema } from 'effect';

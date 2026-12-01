@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Extracts readable article or body content from HTML into canonical document blocks │
- * │ while excluding page chrome.                                                             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Source decoders convert bounded input bytes into canonical document data.              │
- * │ - Validates format input and constructs decoded content.                                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Does not choose ingestion policy or persist source state.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Extracts readable article or body content from HTML into canonical document blocks while excluding page chrome. */
 
 import { createBlock } from '@study/contracts';
 import type { Block, Document } from '@study/contracts';

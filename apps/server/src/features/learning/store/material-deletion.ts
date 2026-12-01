@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Learning retires only slots and grading attempts owned by accepted Material scope. │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps exact deletion behavior behind the owning feature boundary.                      │
- * │ - Preserves durable identities without retaining private captured content.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Workflow owns execution; public participants coordinate synchronous feature       │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Learning retires only slots and grading attempts owned by accepted Material scope. */
 
 import { materialIdSchema } from '@study/contracts';
 import { inArray } from '@study/db';

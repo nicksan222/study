@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Lists the version history for a material.                                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Returns the version sequence associated with one material.                             │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Lists the version history for a material. */
 
 import type { materialVersionsInputSchema } from '@study/contracts';
 import { StudyError, materialVersionSummarySchema } from '@study/contracts';

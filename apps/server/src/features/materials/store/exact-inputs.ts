@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists learning-owned exact references to independent readable evidence inputs.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists learning-owned exact references to independent readable evidence inputs.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside its feature; callers own transaction scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists learning-owned exact references to independent readable evidence inputs. */
 
 import { StudyError } from '@study/contracts';
 import type { MaterialVersionId } from '@study/contracts';

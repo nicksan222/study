@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Registers the available conversion implementations in one canonical location.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Connects concrete conversion implementations to shared discovery and dispatch.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature services expose capabilities while workflow activities own execution.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Registers the available conversion implementations in one canonical location. */
 
 import { chatGptConversion } from './chatgpt.ts';
 import { makeConversionRegistry } from './registry.ts';

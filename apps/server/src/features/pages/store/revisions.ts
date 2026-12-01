@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists canonical authored version bodies, lineage and exact evidence roots.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists canonical authored version bodies, lineage and exact evidence roots.          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists canonical authored version bodies, lineage and exact evidence roots. */
 
 import type { PageId, PageVersionId } from '@study/contracts';
 import * as c from '@study/contracts';

@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists Assistant chat identities, history pagination and compacted memory.       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps Assistant note state typed and durably persisted.                                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private stores own SQLite; public feature services coordinate behavior.                  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists Assistant chat identities, history pagination and compacted memory. */
 
 import { StudyError } from '@study/contracts';
 import { noteIdSchema } from '@study/contracts';

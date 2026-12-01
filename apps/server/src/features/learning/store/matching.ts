@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates matching associations and reads private attempt snapshots.               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks complete permutations and keeps correct associations private.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private learning stores own matching behavior inside caller transactions.                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates matching associations and reads private attempt snapshots. */
 
 import type { MatchingDefinitionId } from '@study/contracts';
 import { matchingAssociationsSchema } from '@study/contracts';

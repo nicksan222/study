@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Removes explicitly retired private note captures without deleting note             │
- * │ messages.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps exact deletion behavior behind the owning feature boundary.                      │
- * │ - Preserves durable identities without retaining private captured content.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Workflow owns execution; public participants coordinate synchronous feature       │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Removes explicitly retired private note captures without deleting note messages. */
 
 import { eq } from '@study/db';
 import * as s from '@study/db';

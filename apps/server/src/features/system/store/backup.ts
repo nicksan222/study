@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Inspects application content scope for managed backup descriptors and deliberate   │
- * │ replacement previews.                                                                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Counts retained content and durable deletion barriers without changing feature         │
- * │   records.                                                                               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature services retain mutation authority; this System inventory reads supported SQLite │
- * │ tables only.                                                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Inspects application content scope for managed backup descriptors and deliberate replacement previews. */
 
 import { backupScopeSchema } from '@study/contracts';
 import { sql } from '@study/db';

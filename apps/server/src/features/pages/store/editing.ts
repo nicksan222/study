@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists independent authored Pages with immutable versions and guarded heads.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists independent authored Pages with immutable versions and guarded heads.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists independent authored Pages with immutable versions and guarded heads. */
 
 import type { PageId } from '@study/contracts';
 import * as e from '@study/contracts';

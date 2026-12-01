@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Declares the tool-enabled noteal Assistant and its learning-focused                │
- * │ policy.                                                                                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Supplies canonical message schemas and configurable reply instructions.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The shared runner owns models and streaming; durable note workflows own                  │
- * │ publication.                                                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Declares the tool-enabled noteal Assistant and its learning-focused policy. */
 
 import { replyInputSchema, replyOutputSchema } from '@study/contracts';
 import { AgentRule } from '@study/contracts';

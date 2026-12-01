@@ -7,22 +7,24 @@
  * │ generation outside shared runtime/providers, and feature model work without Activity     │
  * │ ownership, preflight checks and activity-owned retries. Agents cannot import stores.     │
  * │ Awaited generation uses `agentRunner` or `agentGeneration` dependencies, built only in   │
- * │ workflow and procedure modules; there every `.generate(...)` call ends with options that │
- * │ pass a preflight and literal `maxRetries: 0`.                                            │
+ * │ workflow and procedure modules; there every `.generate(...)` call sits in a `step` or    │
+ * │ `publish` callback or procedure `execute` (directly or through a helper only called      │
+ * │ there), so replay never repeats it, and ends with a preflight and `maxRetries: 0`.       │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/platform/ai/agents.ts                                               │
  * │   import { LanguageModel } from 'effect/ai';                                             │
  * │   LanguageModel.streamText(options);                                                     │
  * │   // apps/server/src/features/notes/workflows/title.ts                                   │
- * │   await titles.generate(input, { maxRetries: 0, preflight });                            │
+ * │   await step(o, ({ titles }) => titles.generate(input, { maxRetries: 0, preflight }));   │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   // apps/server/src/features/sources/service.ts                                         │
  * │   import { LanguageModel } from 'effect/ai';                                             │
  * │   LanguageModel.generateText(options);                                                   │
  * │   // apps/server/src/features/notes/workflows/title.ts                                   │
- * │   await titles.generate(input, { preflight });                                           │
+ * │   await step(o, ({ titles }) => titles.generate(input, { preflight }));                  │
+ * │   execute: async ({ titles }) => titles.generate(input, options), // replayed body       │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
@@ -254,6 +256,51 @@ export default defineRule({
       );
     }
 
+    /** A callback passed to a workflow `step(...)` or `publish(...)` checkpoint. */
+    function checkpointCallback(fn: any): boolean {
+      const call = fn.parent;
+      const name = call?.callee?.type === 'Identifier' ? call.callee.name : property(call?.callee);
+
+      return (
+        call?.type === 'CallExpression' &&
+        call.arguments.includes(fn) &&
+        (name === 'step' || name === 'publish')
+      );
+    }
+
+    /** A module function whose every reference is itself inside a checkpoint. */
+    function checkpointedHelper(fn: any, seen: Set<any>): boolean {
+      const name =
+        fn.type === 'FunctionDeclaration'
+          ? fn.id
+          : constantDeclarator(fn.parent) && fn.parent.id.type === 'Identifier'
+            ? fn.parent.id
+            : null;
+      const references = (binding(context, name)?.references ?? []).filter(
+        (reference: any) => !reference.init
+      );
+
+      return (
+        references.length > 0 &&
+        references.every((reference: any) => checkpointPlaced(reference.identifier, seen))
+      );
+    }
+
+    /** Lexically inside a step or publish callback or a procedure `execute`, so replay skips it. */
+    function checkpointPlaced(node: any, seen = new Set<any>()): boolean {
+      if (!enterNode(node, seen)) return false;
+
+      for (let parent = node.parent; parent; parent = parent.parent) {
+        if (activityExecute(parent)) return true;
+
+        if (!/Function/.test(parent.type)) continue;
+
+        if (checkpointCallback(parent) || checkpointedHelper(parent, seen)) return true;
+      }
+
+      return false;
+    }
+
     function checkAwaitedGeneration(node: any) {
       if (agentDependency(node.callee) && !generationModule)
         context.report({
@@ -262,11 +309,19 @@ export default defineRule({
         });
 
       if (
-        generationModule &&
-        node.callee.type === 'MemberExpression' &&
-        property(node.callee) === 'generate' &&
-        (node.arguments.length < 2 || !requestOptions(constant(node.arguments.at(-1))))
+        !generationModule ||
+        node.callee.type !== 'MemberExpression' ||
+        property(node.callee) !== 'generate'
       )
+        return;
+
+      if (!checkpointPlaced(node))
+        context.report({
+          node,
+          message:
+            'Awaited generation belongs in a workflow step or publish callback or a procedure execute body.'
+        });
+      else if (node.arguments.length < 2 || !requestOptions(constant(node.arguments.at(-1))))
         reportOptions(node);
     }
 

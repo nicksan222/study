@@ -11,7 +11,7 @@ import {
   versionIdSchema
 } from '@study/contracts';
 import { defineWorkflow, defineWorkflowHandler, isFailure } from '@study/server';
-import { Effect, Option, Schema } from 'effect';
+import { Option, Schema } from 'effect';
 
 import { rewriteAgent } from '#server/features/notes/agents/rewrite';
 import { convertCaptured } from '#server/features/notes/service/conversion';
@@ -46,7 +46,6 @@ export const noteReplyWorkflow = defineWorkflow({
 const replyUses = {
   notes: Notes,
   sources: Sources,
-  settings: Effect.provide(Effect.service(Settings), Settings.layer),
   agents: replyAgents
 };
 
@@ -78,7 +77,7 @@ export const noteReplyRegistration = defineWorkflowHandler(noteReplyWorkflow, {
         { name: 'resolve-reply-preferences', success: runPreferencesSchema },
         async (inner) => {
           const snapshot = await inner.notes.replySnapshot({ requestId });
-          const defaults = await inner.settings.workspacePreferences();
+          const defaults = inner.atomic((tx) => Settings.workspacePreferencesInTransaction(tx));
 
           return {
             ...snapshot.context?.preferences,

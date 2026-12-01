@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Generates titled flashcards using the existing evidence grounded agent.            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Uses the same source tools and model tier as untitled generation.                      │
- * │ - Requires both a generated title and canonical material content.                        │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The generation workflow owns validation, persistence and publication fencing.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Generates titled flashcards using the existing evidence grounded agent. */
 
 import { promptInputSchema } from '@study/contracts';
 import { titledFlashcardsGenerationOutputSchema } from '@study/contracts';

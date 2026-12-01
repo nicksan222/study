@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Discards unfinished reply versions while preserving completed message history.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Restores the previous completed selection when abandoning a reply or rewrite.          │
- * │ - Removes empty reply shells and their private instructions.                             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Note stores invoke this helper inside their owning synchronous transaction.              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Discards unfinished reply versions while preserving completed message history. */
 
 import { and, desc, eq } from '@study/db';
 import { messages, message_versions } from '@study/db';

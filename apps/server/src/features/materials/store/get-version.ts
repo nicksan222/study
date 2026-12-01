@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Loads a material version with its persisted content and links.                     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Loads content and link metadata for a specific immutable version.                      │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Loads a material version with its persisted content and links. */
 
 import type { materialVersionInputSchema } from '@study/contracts';
 import type { StoreResources } from '@study/server';

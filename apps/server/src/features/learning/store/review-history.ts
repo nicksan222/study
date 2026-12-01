@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads the learner’s completed flashcard review history.                            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reads review outcomes used to present a learner’s study history.                       │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the learning service applies policy and         │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads the learner’s completed flashcard review history. */
 
 import type { reviewHistoryInputSchema } from '@study/contracts';
 import * as s from '@study/db';

@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads independent authored Pages and exact retained version bodies.                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reads independent authored Pages and exact retained version bodies.                    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads independent authored Pages and exact retained version bodies. */
 
 import { StudyError } from '@study/contracts';
 import type { PageId, PageVersionId, ContentSnapshotId } from '@study/contracts';

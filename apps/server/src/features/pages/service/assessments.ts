@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates user citation judgments against exact claim and evidence ranges.         │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates user citation judgments against exact claim and evidence ranges.             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy coordinates public services and private stores within caller-owned        │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates user citation judgments against exact claim and evidence ranges. */
 
 import { StudyError } from '@study/contracts';
 import * as c from '@study/contracts';

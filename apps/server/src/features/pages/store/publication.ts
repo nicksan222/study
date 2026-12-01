@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Binds shared authored editing operations for generation and proposal publication.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Composes exact reads, evidence validation, immutable revisions and guarded edits.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private factories share caller-owned store resources without opening transactions or     │
- * │ publishing events.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Binds shared authored editing operations for generation and proposal publication. */
 
 import type { StoreResources } from '@study/server';
 

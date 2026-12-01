@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Composes private authored persistence for synchronous caller-owned Page            │
- * │ transactions.                                                                            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Composes private authored persistence for synchronous caller-owned Page                │
- * │   transactions.                                                                          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Composes private authored persistence for synchronous caller-owned Page transactions. */
 
 import type { StoreResources } from '@study/server';
 

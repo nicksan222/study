@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Retains exact authored proposals until explicit user application or retirement.    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retains exact authored proposals until explicit user application or retirement.        │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Retains exact authored proposals until explicit user application or retirement. */
 
 import * as e from '@study/contracts';
 import { blockIdSchema } from '@study/contracts';

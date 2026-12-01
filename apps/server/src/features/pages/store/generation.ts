@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Publishes generated authored alternatives with immutable idempotent request        │
- * │ receipts.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Publishes generated authored alternatives with immutable idempotent request receipts.  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Publishes generated authored alternatives with immutable idempotent request receipts. */
 
 import * as e from '@study/contracts';
 import { eq } from '@study/db';

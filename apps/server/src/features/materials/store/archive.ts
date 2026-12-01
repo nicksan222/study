@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Archives a material through the transaction-safe store action.                     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Composes archive state changes with their transaction and publication effects.         │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Archives a material through the transaction-safe store action. */
 
 import type { archiveInputSchema } from '@study/contracts';
 import type { StoreResources } from '@study/server';

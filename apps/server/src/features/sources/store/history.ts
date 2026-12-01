@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Retires exact extraction bodies while retaining original byte revisions.           │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retires exact extraction bodies while retaining original byte revisions.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside its feature; callers own transaction scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Retires exact extraction bodies while retaining original byte revisions. */
 
 import { StudyError } from '@study/contracts';
 import { contentSnapshotIdSchema, sourceIdSchema } from '@study/contracts';

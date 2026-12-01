@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists grading results for a learner response.                                   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists typed grading outcomes associated with the owning quiz attempt.               │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the learning service applies policy and         │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists grading results for a learner response. */
 
 import type { gradeResponseInputSchema } from '@study/contracts';
 import { isTextQuestionKind } from '@study/contracts';

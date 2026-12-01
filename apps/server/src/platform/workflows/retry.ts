@@ -36,7 +36,9 @@ export function settleWorkflowFailure<E, R>(
   if (Cause.hasInterrupts(cause)) return Effect.interrupt;
 
   const failure = Cause.squash(cause);
-  const kind = failure instanceof StudyError ? failure.kind : 'internal';
+  // Activity failures arrive decoded from the failure schema, not as StudyError instances.
+  const kind =
+    failure instanceof StudyError || Schema.is(failureSchema)(failure) ? failure.kind : 'internal';
   const error = new StudyError(kind, message);
 
   return settle(kind).pipe(

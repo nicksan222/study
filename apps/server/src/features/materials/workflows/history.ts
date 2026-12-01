@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Executes durable history cleanup with cancellation and guarded native Activities.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Cancels exactly retired executions before synchronous content cleanup.                 │
- * │ - Settles failures and rejects stale attempts through the Material service.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Workflow owns execution lifetime; Materials owns transactional cleanup policy.    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Executes durable history cleanup with cancellation and guarded native Activities. */
 
 import { failureSchema } from '@study/contracts';
 import { materialHistoryPruneRequestedSchema } from '@study/contracts';

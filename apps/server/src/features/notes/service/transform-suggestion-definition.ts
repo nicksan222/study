@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines the durable contract for generating transformation field suggestions.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Shares typed payloads and results between request orchestration and execution.         │
- * │ - Keeps event identity stable for checkpointed suggestion retries.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This descriptor contains no handler or persistence logic; workflows own execution.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines the durable contract for generating transformation field suggestions. */
 
 import { failureSchema } from '@study/contracts';
 import { transformSuggestionRequestedSchema } from '@study/contracts';

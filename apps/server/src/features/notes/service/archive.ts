@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Collects archived note items through bounded transactional store reads.            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Preserves complete archive results while respecting store pagination limits.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The owning note transaction supplies persistence access and note identity.               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Collects archived note items through bounded transactional store reads. */
 
 import type { NoteId } from '@study/contracts';
 import type { ArchivedNoteItem } from '@study/contracts';

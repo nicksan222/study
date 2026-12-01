@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Changes material ordering within its owning project.                               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists project-local ordering without changing material content.                     │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies policy and        │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Changes material ordering within its owning project. */
 
 import type { reorderInputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';

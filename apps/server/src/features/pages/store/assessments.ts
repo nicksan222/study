@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists append-only user judgments separately from citation locations and truth.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists append-only user judgments separately from citation locations and truth.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists append-only user judgments separately from citation locations and truth. */
 
 import * as c from '@study/contracts';
 import { and, desc, eq, lt } from '@study/db';

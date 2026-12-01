@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists version bound classifications and unique question answer receipts.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Fences classifications against edits and explicit manual corrections.                  │
- * │ - Retains answer identities for deduplication and terminal recovery.                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private stores own SQLite access while note services coordinate domain behavior.         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists version bound classifications and unique question answer receipts. */
 
 import { StudyError } from '@study/contracts';
 import {

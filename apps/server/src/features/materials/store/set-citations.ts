@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Binds exact learning citation replacement to its owning persistence operations.    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Binds exact learning citation replacement to its owning persistence operations.        │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside its feature; callers own transaction scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Binds exact learning citation replacement to its owning persistence operations. */
 
 import type { setCitationsInputSchema } from '@study/contracts';
 import type { StoreResources } from '@study/server';

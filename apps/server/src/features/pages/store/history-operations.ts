@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Previews and retires unprotected authored history with durable identity checks.    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Previews and retires unprotected authored history with durable identity checks.        │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Previews and retires unprotected authored history with durable identity checks. */
 
 import type { PageId, PageVersionId } from '@study/contracts';
 import * as s from '@study/db';

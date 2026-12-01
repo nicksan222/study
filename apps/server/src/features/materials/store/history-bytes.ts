@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Counts logical history body columns without claiming physical SQLite reclamation.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Includes selected payload text and obsolete Document body columns.                     │
- * │ - Leaves shared source BLOB ownership accounting to the Sources participant.             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ These counts describe stored columns and exclude private native payload and index sizes. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Counts logical history body columns without claiming physical SQLite reclamation. */
 
 import type { MaterialVersionId } from '@study/contracts';
 import { inArray, eq } from '@study/db';

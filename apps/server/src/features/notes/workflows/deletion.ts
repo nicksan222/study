@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Runs retryable note cleanup using native cancellation and guarded Activity.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retains durable ownership and content-free retirement state.                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy uses public participants; native Workflow owns execution.                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Runs retryable note cleanup using native cancellation and guarded Activity. */
 
 import { failureSchema } from '@study/contracts';
 import { noteDeletionRequestedSchema } from '@study/contracts';

@@ -277,16 +277,38 @@ test.unit.stable(
       'src/features/notes/workflows/title.ts': `import { agentGeneration, agentRunner } from '@study/server';
 const uses = { titles: agentGeneration(titleAgent), agents: agentRunner() };
 const options = { maxRetries: 0, preflight };
-async function body({ titles, agents }) {
-  await titles.generate(input, { maxRetries: 0, preflight: () => check() });
-  await agents.generate(definition, input, options);
-  await titles.generate(input, { preflight });
-  await agents.generate(definition, input, { maxRetries: 0, preflight: undefined });
-  await titles.generate(input);
+const handler = defineWorkflowHandler(workflow, uses, {
+  execute: async ({ step, publish, titles }) => {
+    await step(o, async ({ titles, agents }) => {
+      await titles.generate(input, { maxRetries: 0, preflight: () => check() });
+      await agents.generate(definition, input, options);
+      await titles.generate(input, { preflight });
+      await agents.generate(definition, input, { maxRetries: 0, preflight: undefined });
+      await titles.generate(input);
+    });
+    await step(o, (inner) => helper(inner));
+    await context.publish(o, (inner) => helper(inner));
+    await titles.generate(input, options);
+    await replayed({ titles });
+  }
+});
+async function helper({ titles }) {
+  return titles.generate(input, options);
+}
+const replayed = async ({ titles }) => titles.generate(input, options);
+replayed;
+async function unused({ titles }) {
+  return titles.generate(input, options);
 }`,
       'src/features/materials/procedures/generation.ts': `import { agentRunner } from '#server/platform/definitions/agent-generation';
 const uses = { agents: agentRunner() };
-const run = (ctx) => ctx.agents.generate(definition, input, { scope, sources, maxRetries: 1, preflight });`,
+import { defineProcedure } from '@study/server';
+const run = (ctx) => ctx.agents.generate(definition, input, { scope, sources, maxRetries: 1, preflight });
+const procedure = defineProcedure({ uses, execute: async (ctx) => {
+  const nested = () => ctx.agents.generate(definition, input, { scope, sources, maxRetries: 0, preflight });
+  return nested();
+} });
+run;`,
       'src/features/notes/service/title.ts': `import { agentGeneration } from '@study/server';
 import { generateAgent } from '#server/platform/ai/agents';
 const uses = { titles: agentGeneration(titleAgent) };
@@ -295,17 +317,26 @@ const cast = generateAgent as typeof generate;
 cast(agent, input);`
     });
 
-    const paths = diagnostics
-      .map(({ filename }) => filename.slice(filename.indexOf('src/')))
-      .sort();
+    const placement =
+      'Awaited generation belongs in a workflow step or publish callback or a procedure execute body.';
+    const fence =
+      'Workflow generation requires a request preflight and maxRetries: 0; activities own retries.';
 
-    assert.deepStrictEqual(paths, [
-      'src/features/materials/procedures/generation.ts',
-      'src/features/notes/service/title.ts',
-      'src/features/notes/service/title.ts',
-      'src/features/notes/workflows/title.ts',
-      'src/features/notes/workflows/title.ts',
-      'src/features/notes/workflows/title.ts'
-    ]);
+    assert.deepStrictEqual(
+      diagnostics
+        .map(({ filename, message }) => `${filename.slice(filename.indexOf('src/'))}: ${message}`)
+        .sort(),
+      [
+        `src/features/materials/procedures/generation.ts: ${placement}`,
+        'src/features/notes/service/title.ts: Agent generation belongs in a native workflow activity execute effect.',
+        'src/features/notes/service/title.ts: Agent generation dependencies belong in workflow and procedure modules.',
+        `src/features/notes/workflows/title.ts: ${placement}`,
+        `src/features/notes/workflows/title.ts: ${placement}`,
+        `src/features/notes/workflows/title.ts: ${placement}`,
+        `src/features/notes/workflows/title.ts: ${fence}`,
+        `src/features/notes/workflows/title.ts: ${fence}`,
+        `src/features/notes/workflows/title.ts: ${fence}`
+      ]
+    );
   }
 );

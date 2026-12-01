@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Material deletion owns exact scope, barriers and content retirement; native        │
- * │ Workflow owns execution.                                                                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps exact deletion behavior behind the owning feature boundary.                      │
- * │ - Preserves durable identities without retaining private captured content.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Workflow owns execution; public participants coordinate synchronous feature       │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Material deletion owns exact scope, barriers and content retirement; native Workflow owns execution. */
 
 import { StudyError, errorKindSchema } from '@study/contracts';
 import { materialIdSchema } from '@study/contracts';

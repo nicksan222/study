@@ -5,7 +5,8 @@
  * │ Prevents:                                                                                │
  * │ Prevents async callbacks and returned Promise or Effect work from escaping the SQLite    │
  * │ transaction lifetime. Recognizes typed database owners and canonical transaction         │
- * │ helpers, including constant aliases and named callbacks.                                 │
+ * │ helpers, including constant aliases, named callbacks and `atomic` taken from an async    │
+ * │ context parameter.                                                                       │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import type { Db } from '@study/db';                                                   │
@@ -239,8 +240,36 @@ function transaction(context: any, node: any): boolean {
     ((property(node.callee) === 'transaction' && typedOwner(context, node.callee.object)) ||
       ['transaction', 'atomic', 'publicationAtomic'].some((name) =>
         canonicalImport(context, node.callee, 'define-store', name)
-      ))
+      ) ||
+      contextAtomic(context, node.callee))
   );
+}
+
+/** `atomic` destructured from, or read on, an async context parameter. */
+function contextAtomic(context: any, callee: any): boolean {
+  if (callee?.type === 'MemberExpression') {
+    const owner = parameterBinding(context, callee.object);
+
+    return property(callee) === 'atomic' && owner?.parent?.params?.includes(owner) === true;
+  }
+
+  if (callee?.type !== 'Identifier') return false;
+
+  const pattern = parameterBinding(context, callee)?.parent;
+
+  return (
+    pattern?.type === 'Property' &&
+    (pattern.key.name ?? pattern.key.value) === 'atomic' &&
+    pattern.parent?.type === 'ObjectPattern'
+  );
+}
+
+/** The identifier that binds `node` when it is a function parameter. */
+function parameterBinding(context: any, node: any): any {
+  if (node?.type !== 'Identifier') return;
+
+  return binding(context, node)?.defs.find((definition: any) => definition.type === 'Parameter')
+    ?.name;
 }
 
 export function callbackTarget(context: any, node: any, seen = new Set<any>()): any {

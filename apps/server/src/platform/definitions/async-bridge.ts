@@ -7,6 +7,7 @@ import { Cause, Clock, Context, Effect, Exit, Fiber } from 'effect';
 import type { SyncResult, Transaction } from '#server/platform/definitions/define-store';
 import { transactionWith } from '#server/platform/definitions/define-store';
 import { normalizeError } from '#server/platform/errors/classify-error';
+import { recordCleanupFailure } from '#server/platform/observability/index';
 
 /** Named dependencies: service tags or any effect that yields the dependency value. */
 export type Dependencies = Record<string, Effect.Effect<any, any, any>>;
@@ -280,12 +281,17 @@ export class Invocation {
     return Effect.suspend(() => Fiber.interruptAll([...this.#fibers]));
   }
 
-  /** Run registered cleanup once, most recent first. */
-  finalize(): Effect.Effect<void, StudyError> {
+  /**
+   * Run registered cleanup once, most recent first. Every finalizer runs even when an earlier one
+   * fails; a failure is reported and never replaces the body's outcome.
+   */
+  finalize(): Effect.Effect<void> {
     return Effect.suspend(() =>
-      Effect.forEach(this.#finalizers.splice(0).reverse(), (finalizer) => finalizer, {
-        discard: true
-      })
+      Effect.forEach(
+        this.#finalizers.splice(0).reverse(),
+        (finalizer) => Effect.catchCause(finalizer, () => recordCleanupFailure()),
+        { discard: true }
+      )
     );
   }
 }

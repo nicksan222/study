@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Lists a learner’s prior quiz attempts.                                             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Scopes attempt history queries to the learner and requested quiz.                      │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the learning service applies policy and         │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Lists a learner’s prior quiz attempts. */
 
 import type { attemptsInputSchema } from '@study/contracts';
 import { and, desc, eq, lt } from '@study/db';

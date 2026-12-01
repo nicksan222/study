@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates original source bytes and managed image retention roots inside supported │
- * │ backup snapshots.                                                                        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks original hashes, byte lengths and exact managed image revision roots.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Sources owns asset interpretation; snapshot validation performs no extraction or         │
- * │ external reads.                                                                          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates original source bytes and managed image retention roots inside supported backup snapshots. */
 
 import { StudyError } from '@study/contracts';
 import { decodeBlockContent } from '@study/contracts';

@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Proves exact generation ownership for accepted deletion and history scopes.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Rejects overlapping owners until the entire prior generation cleanup is complete.      │
- * │ - Delegates private payload retirement to the shared Material retirement writer.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This store owns cleanup proofs; native checkpoint writes remain behind Workflows.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Proves exact generation ownership for accepted deletion and history scopes. */
 
 import { StudyError } from '@study/contracts';
 import { materialIdSchema, materialVersionIdSchema } from '@study/contracts';

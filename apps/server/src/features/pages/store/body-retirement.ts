@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Retires exact generated Page bodies without transferring raw note                  │
- * │ ownership.                                                                               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retires exact generated Page bodies without transferring raw note ownership.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Retires exact generated Page bodies without transferring raw note ownership. */
 
 import { pageVersionIdSchema } from '@study/contracts';
 import { sql } from '@study/db';

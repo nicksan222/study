@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Shares exact generation dependency scans and private-payload retirement writes.    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Finds affected generation inputs, outputs and captured contexts using canonical        │
- * │   codecs.                                                                                │
- * │ - Scrubs proposal drafts and generation payloads through the Material owner.             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Callers prove operation ownership; this helper grants no deletion or history authority.  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Shares exact generation dependency scans and private-payload retirement writes. */
 
 import type { MaterialVersionId, MaterialId } from '@study/contracts';
 import { eq, inArray, and, sql } from '@study/db';

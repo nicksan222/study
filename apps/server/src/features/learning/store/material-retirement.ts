@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Retires practice slots and answers tied to exact historical Material versions.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Includes pending input dependencies and completed version-specific attempts.           │
- * │ - Keeps unrelated schedules and stable card identities outside version cleanup.          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Learning owns practice persistence; native retirement handles correlated private         │
- * │ payloads.                                                                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Retires practice slots and answers tied to exact historical Material versions. */
 
 import type { materialVersionIdSchema } from '@study/contracts';
 import { eq, inArray, sql } from '@study/db';

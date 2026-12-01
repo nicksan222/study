@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Converts PDF pages and pasted text with the configured AI model provider.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Prepares faithful transcription inputs and validates ordered page outputs.             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Workflow activities supply model execution and own retries and publication.              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Converts PDF pages and pasted text with the configured AI model provider. */
 
 import { StudyError } from '@study/contracts';
 

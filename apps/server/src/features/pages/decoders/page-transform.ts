@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates derivative Pages against captured passage and asset authorization.       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Rejects fabricated provenance, unauthorized assets and citations.                      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This feature validator reads typed captures without accessing persistence or             │
- * │ providers.                                                                               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates derivative Pages against captured passage and asset authorization. */
 
 import { StudyError } from '@study/contracts';
 import type { PageVersionId, VersionId } from '@study/contracts';

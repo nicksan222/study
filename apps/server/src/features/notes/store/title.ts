@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists generated or user-edited note titles.                                     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Stores title request state and the accepted note title.                                │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the notes service applies policy and            │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists generated or user-edited note titles. */
 
 import { StudyError } from '@study/contracts';
 import { noteTitleRequestedSchema } from '@study/contracts';

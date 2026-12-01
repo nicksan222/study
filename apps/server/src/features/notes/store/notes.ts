@@ -133,19 +133,19 @@ export function makeNoteStore({ db, timestampClock }: StoreResources) {
           Option.map(
             Option.fromNullishOr(
               db.orm
-              .select()
-              .from(notes)
-              .where(
-                and(
-                  eq(notes.title, input.title),
-                  eq(notes.mode, NoteMode.Notebook),
-                  sql`${notes.archived_at} IS NULL`,
-                  projectMembership(input.project ?? null)
+                .select()
+                .from(notes)
+                .where(
+                  and(
+                    eq(notes.title, input.title),
+                    eq(notes.mode, NoteMode.Notebook),
+                    sql`${notes.archived_at} IS NULL`,
+                    projectMembership(input.project ?? null)
+                  )
                 )
-              )
-              .orderBy(asc(notes.id))
-              .limit(1)
-              .get()
+                .orderBy(asc(notes.id))
+                .limit(1)
+                .get()
             ),
             present
           )

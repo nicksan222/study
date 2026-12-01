@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Derives a plain-text preview line from a note's Markdown.                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Skips headings, tables, rules, images and fenced code.                                 │
- * │ - Strips list markers and inline emphasis, links and code spans.                         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Pure text projection used by the note summary store; it never reads the database.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Derives a plain-text preview line from a note's Markdown. */
 
 const fence = /^(```|~~~)/;
 

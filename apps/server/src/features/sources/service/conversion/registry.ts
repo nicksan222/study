@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines typed conversion strategies and validates their canonical document         │
- * │ outputs.                                                                                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Discovers registered conversion methods and dispatches typed inputs.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Callers own workflow activities, model execution and all persistent publication.         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines typed conversion strategies and validates their canonical document outputs. */
 
 import { StudyError } from '@study/contracts';
 import { conversionStrategyIdSchema, textConversionInputSchema } from '@study/contracts';

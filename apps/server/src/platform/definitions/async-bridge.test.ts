@@ -268,6 +268,36 @@ test.unit.stable(
   }
 );
 
+test.unit.stable(
+  'a failing deferred cleanup runs every finalizer and keeps the body outcome',
+  async ({ expect }) => {
+    const cleanupFailure = new StudyError('internal', 'cleanup');
+    const bodyFailure = new StudyError('not_found', 'body');
+    const outcome = (body: () => Promise<string>) => {
+      const order: string[] = [];
+
+      return Effect.runPromise(
+        Effect.exit(
+          runAsync(async (invocation) => {
+            invocation.defer(Effect.sync(() => order.push('first')));
+            invocation.defer(Effect.fail(cleanupFailure));
+            invocation.defer(Effect.sync(() => order.push('last')));
+
+            return body();
+          })
+        )
+      ).then((exit) => ({ exit, order }));
+    };
+
+    const succeeded = await outcome(async () => 'value');
+    const failed = await outcome(() => Promise.reject(bodyFailure));
+
+    expect(succeeded).toStrictEqual({ exit: Exit.succeed('value'), order: ['last', 'first'] });
+    expect(failed.order).toStrictEqual(['last', 'first']);
+    expect(Exit.isFailure(failed.exit) && Cause.squash(failed.exit.cause)).toBe(bodyFailure);
+  }
+);
+
 test.unit.stable('awaited sleeps follow the TestClock deterministically', async ({ expect }) => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {

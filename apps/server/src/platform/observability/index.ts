@@ -248,6 +248,12 @@ export const recordModelUpdateFailure = () =>
     Effect.provideService(References.CurrentLogAnnotations, {})
   );
 
+/** Deferred cleanup failed after its body settled; the body's own outcome stands. */
+export const recordCleanupFailure = () =>
+  Effect.logWarning('async.cleanup.failure').pipe(
+    Effect.provideService(References.CurrentLogAnnotations, {})
+  );
+
 /** A failed reconciliation tick remains retryable without logging database or request data. */
 export const recordReactiveReconciliationFailure = () =>
   Effect.logWarning('rpc.reconciliation.failure').pipe(

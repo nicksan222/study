@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Routes recognized source content to supported ingestion decoder paths.             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Matches source kinds and MIME types to local decoder implementations.                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Recognition does not grant processing support or invoke external model providers.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Routes recognized source content to supported ingestion decoder paths. */
 
 import { viewerExtension } from '@study/contracts';
 import type { SourceKind } from '@study/contracts';
