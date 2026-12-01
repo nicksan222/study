@@ -161,9 +161,7 @@ function directTestFixtureApi(context: any, node: any): boolean {
 
   return (
     value?.source === '@study/testing' &&
-    ['test.createTestDatabase', 'test.createServerFixture'].includes(
-      value.name
-    )
+    ['test.createTestDatabase', 'test.createServerFixture'].includes(value.name)
   );
 }
 
