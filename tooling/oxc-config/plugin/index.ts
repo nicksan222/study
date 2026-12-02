@@ -33,7 +33,6 @@ import guardedMutations from './rules/guarded-mutations.ts';
 import harnessBoundary from './rules/harness-boundary.ts';
 import iconAliases from './rules/icon-aliases.ts';
 import integrationTestEnvironment from './rules/integration-test-environment.ts';
-import libraryOwnership from './rules/library-ownership.ts';
 import metricCardinality from './rules/metric-cardinality.ts';
 import moduleFactories from './rules/module-factories.ts';
 import nativeClock from './rules/native-clock.ts';
@@ -44,7 +43,6 @@ import noLossyIds from './rules/no-lossy-ids.ts';
 import noNonNullQueryResults from './rules/no-non-null-query-results.ts';
 import operationConventions from './rules/operation-conventions.ts';
 import packageBoundary from './rules/package-boundary.ts';
-import packageRootExports from './rules/package-root-exports.ts';
 import parameterizedSql from './rules/parameterized-sql.ts';
 import preserveErrorCause from './rules/preserve-error-cause.ts';
 import serverFileDescription from './rules/server-file-description.ts';
@@ -110,7 +108,6 @@ export default definePlugin({
     'harness-boundary': harnessBoundary,
     'icon-aliases': iconAliases,
     'integration-test-environment': integrationTestEnvironment,
-    'library-ownership': libraryOwnership,
     'metric-cardinality': metricCardinality,
     'module-factories': moduleFactories,
     'native-clock': nativeClock,
@@ -121,7 +118,6 @@ export default definePlugin({
     'no-non-null-query-results': noNonNullQueryResults,
     'operation-conventions': operationConventions,
     'package-boundary': packageBoundary,
-    'package-root-exports': packageRootExports,
     'parameterized-sql': parameterizedSql,
     'preserve-error-cause': preserveErrorCause,
     'server-file-description': serverFileDescription,

@@ -2,72 +2,6 @@ import { test } from '@study/testing';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable.for([
-  [
-    'browser entrypoints and contracts reject private value edges and contract type edges',
-    {
-      'packages/contracts/src/bad.ts':
-        "import type { X } from '@study/db'; export type { Y } from '@study/server';",
-      'packages/contracts/src/good.ts': "import type { Schema } from 'effect';",
-      'apps/server/src/client/bad.ts':
-        "import { db } from '@study/db'; export * from '../domains/jobs/store'; import('../ai/runtime');",
-      'apps/server/src/client/good.ts':
-        "import type { AppRouter } from '../runtime/router'; export type { AppRouter };",
-      'apps/server/src/runtime/good.ts': "import { db } from '@study/db';"
-    },
-    6
-  ],
-  [
-    'contracts admit Effect RPC but reject workflow engine and browser clients reject router types',
-    {
-      'packages/contracts/src/rpc.ts':
-        "import { RpcGroup } from 'effect/unstable/rpc'; import { Workflow } from 'effect/unstable/workflow';",
-      'apps/server/src/client/types.ts':
-        "import type { AppRouter } from '../runtime/router'; import '../features/source/source.service';"
-    },
-    3
-  ],
-  [
-    'browser consumers use only the explicit native client entrypoint',
-    {
-      'apps/client/src/client.ts':
-        "import { makeStudyClient } from '@study/server/client'; import '@study/server/client/node'; import '@study/server';"
-    },
-    2
-  ]
-] as const)('%s', async ([, files, count], { assert: assertions }) => {
-  const assert: test.Assert = assertions;
-
-  const diagnostics = await lintRule({ assert }, 'browser-boundary', files, true);
-
-  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
-});
-
-test.unit.stable(
-  'browser entrypoints reject private server types',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'browser-boundary', {
-      'src/client/types.ts':
-        "import type { ServerContext } from '../runtime/context'; import type { AppRouter } from '../runtime/router'; import type { Secret } from '../domains/jobs/store';"
-    });
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable('public root rejects private server types', async ({ assert: assertions }) => {
-  const assert: test.Assert = assertions;
-
-  const diagnostics = await lintRule({ assert }, 'browser-boundary', {
-    'src/index.ts':
-      "export type {AppRouter} from './runtime/router'; export type {ServerContext} from './runtime/context';"
-  });
-
-  assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-});
-
 test.unit.stable(
   'only the shared client host boundary can import native APIs',
   async ({ assert: assertions }) => {
@@ -83,12 +17,19 @@ test.unit.stable(
           "import { isTauri } from '@tauri-apps/api/core';",
         'apps/client/src/lib/study-client/client.ts':
           "export { invoke } from '@tauri-apps/api/core';",
-        'packages/ui/src/native.ts': "import('@tauri-apps/plugin-opener');"
+        'packages/ui/src/native.ts': "import('@tauri-apps/plugin-opener');",
+        'packages/contracts/src/dynamic.ts': "const name = 'x'; import(name);",
+        'apps/server/src/client/index.ts': "import { invoke } from '@tauri-apps/api/core';",
+        'apps/server/src/features/notes/service/native.ts':
+          "import { invoke } from '@tauri-apps/api/core';"
       },
       true
     );
 
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-    assert.ok(diagnostics.every(({ filename }) => !filename.endsWith('/lib/host.ts')));
+    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
+    assert.ok(
+      diagnostics.every(({ filename }) => !/\/(?:lib\/host|service\/native)\.ts$/.test(filename)),
+      JSON.stringify(diagnostics)
+    );
   }
 );

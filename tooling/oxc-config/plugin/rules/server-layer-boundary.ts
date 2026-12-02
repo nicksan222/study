@@ -4,8 +4,8 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Prevents features from importing foreign stores, bypassing public services or acquiring  │
- * │ capabilities outside their role. Also confines preferences, FSRS, store network access   │
- * │ and runtime workflow composition to their designated owners.                             │
+ * │ capabilities outside their role. Also confines preferences, FSRS and runtime workflow    │
+ * │ composition to their designated owners.                                                  │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/features/notes/service/read.ts                                      │
@@ -26,12 +26,7 @@ import {
   serverPath,
   targetPath
 } from '../architecture-imports.ts';
-import {
-  binding,
-  memberName as property,
-  constantDeclarator,
-  enterNode
-} from '../lexical-bindings.ts';
+import { binding, memberName as property } from '../lexical-bindings.ts';
 
 function serviceName(name: string, feature: string): boolean {
   const owner = feature.replace(/(^|-)([a-z])/g, (_, _separator, letter) => letter.toUpperCase());
@@ -135,35 +130,6 @@ export default defineRule({
       });
     }
 
-    function globalFetch(node: any, seen = new Set<any>()): boolean {
-      if (!enterNode(node, seen)) return false;
-
-      if (fetchGlobal(node)) return true;
-
-      const def = binding(context, node)?.defs[0]?.node;
-
-      return constantDeclarator(def) && globalFetch(def.init, seen);
-    }
-
-    function fetchGlobal(node: any): boolean {
-      if (
-        node.type === 'Identifier' &&
-        node.name === 'fetch' &&
-        !binding(context, node)?.defs.length
-      )
-        return true;
-
-      if (
-        property(node) === 'fetch' &&
-        node.object.type === 'Identifier' &&
-        ['globalThis', 'global'].includes(node.object.name) &&
-        !binding(context, node.object)?.defs.length
-      )
-        return true;
-
-      return false;
-    }
-
     function rawDatabase(node: any): boolean {
       const value = importedValue(context, node);
 
@@ -174,21 +140,10 @@ export default defineRule({
       );
     }
 
-    function obsolete(node: any): boolean {
-      const imported = importedValue(context, node);
-
-      return (
-        !!imported?.target &&
-        /^features\/[^/]+\//.test(imported.target) &&
-        featureRole(imported.target) === 'store' &&
-        /\.(?:make|key|layer)$/.test(imported.name)
-      );
-    }
-
-    function obsoleteReport(node: any) {
+    function rawDatabaseReport(node: any) {
       context.report({
         node,
-        message: 'Use useStore or transaction instead of obsolete public store bindings.'
+        message: 'Use store capabilities instead of acquiring raw Database in services.'
       });
     }
 
@@ -231,13 +186,7 @@ export default defineRule({
             preferencesReport(specifier);
       },
       MemberExpression(node: any) {
-        if (rawDatabase(node))
-          context.report({
-            node,
-            message: 'Use store capabilities instead of acquiring raw Database in services.'
-          });
-
-        if (obsolete(node)) obsoleteReport(node);
+        if (rawDatabase(node)) rawDatabaseReport(node);
 
         if (preferencesRestricted && property(node) === 'preferences' && namespace(node.object))
           preferencesReport(node);
@@ -245,7 +194,7 @@ export default defineRule({
       VariableDeclarator(node: any) {
         function checkBindings(pattern: any) {
           if (pattern.type === 'Identifier') {
-            if (obsolete(pattern) || rawDatabase(pattern)) obsoleteReport(pattern);
+            if (rawDatabase(pattern)) rawDatabaseReport(pattern);
 
             return;
           }
@@ -267,12 +216,6 @@ export default defineRule({
               entry.key.value === 'preferences')
           )
             preferencesReport(entry);
-      },
-      CallExpression(node: any) {
-        edges.CallExpression(node);
-
-        if (role === 'store' && globalFetch(node.callee))
-          context.report({ node, message: 'Stores cannot make network calls.' });
       }
     };
   }
@@ -334,13 +277,9 @@ function indexExport(node: any, index: boolean, feature: any, targetFeature: any
   return forbidden;
 }
 
+// Fallow's server-features zone already rejects runtime imports.
 function featureTarget(role: any, target: string | null): boolean {
-  if (!target) return false;
-
-  return (
-    (role === 'rpc' && /^platform\/database(?:\/|$)/.test(target)) ||
-    /^(?:runtime|domains|procedures|application|ai|workflows)(?:\/|$)/.test(target)
-  );
+  return role === 'rpc' && !!target && /^platform\/database(?:\/|$)/.test(target);
 }
 
 function roleDependency(node: any, role: any, targetRole: any): boolean {

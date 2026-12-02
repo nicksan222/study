@@ -130,9 +130,7 @@ export const lint = {
     // Module ownership and shared browser presentation.
     'study/server-file-description': 'error',
     'study/server-no-mocks': 'error',
-    'study/package-root-exports': 'error',
     'study/database-ownership': 'error',
-    'study/library-ownership': 'error',
     'study/browser-boundary': 'error',
     'study/package-boundary': 'error',
     'study/integration-test-environment': 'error',

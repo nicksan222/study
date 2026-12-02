@@ -38,7 +38,7 @@ test.unit.stable(
     );
 
     assert.ok(diagnostics.length > 0);
-    assert.ok(diagnostics.every(({ code }) => !code.includes('browser-boundary')));
+    assert.ok(diagnostics.every(({ code }) => !code.includes('package-boundary')));
     assert.ok(diagnostics.some(({ code }) => code.includes('consistent-type-specifier-style')));
   }
 );
@@ -186,39 +186,18 @@ test.unit.stable('production config loads the Study plugin', async ({ assert: as
   const diagnostics = await lintFiles(
     { assert },
     {
-      'src/shared/boundary-smoke.ts': "export * from '#server/runtime/context';\n"
+      'src/features/notes/service/boundary-smoke.ts':
+        "export { MaterialsStore } from '#server/features/materials/store/index';\n"
     }
   );
 
   assert.ok(
     diagnostics.some(
       ({ code, filename }) =>
-        code === 'study(browser-boundary)' && filename.endsWith('/src/shared/boundary-smoke.ts')
+        code === 'study(server-layer-boundary)' && filename.endsWith('/service/boundary-smoke.ts')
     )
   );
 });
-
-test.unit.stable(
-  'future contracts subpaths are checked against explicit manifest exports',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/domains/projects/schema.ts':
-          "export { projectSchema } from '@study/contracts/projects';",
-        'src/domains/sources/schema.ts': "export { privateSchema } from '@study/contracts/private';"
-      },
-      'package-boundary',
-      false,
-      { contracts: { '.': './src/index.ts', './projects': './src/projects.ts' } }
-    );
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-    assert.ok(diagnostics[0]?.filename.endsWith('/src/domains/sources/schema.ts'));
-  }
-);
 
 test.unit.stable(
   'Vitest expectations accept a diagnostic message and reject a third argument',
