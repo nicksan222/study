@@ -258,7 +258,7 @@ export function makeQuiz(resources: StoreResources) {
       if (q.kind === 'matching')
         return {
           ...base,
-          ...matchingView(q.matching_pairs!, q.matching_order ?? [], response?.answer ?? null)
+          ...matchingView(q.matching_pairs!, q.matching_order ?? [], storedResponse(response))
         };
 
       if (isTextQuestionKind(q.kind))
@@ -411,6 +411,11 @@ function responseGrading(response: typeof s.material_quiz_responses.$inferSelect
   if (!response) return 'unanswered' as const;
 
   return response.score === null ? ('ungraded' as const) : ('graded' as const);
+}
+
+/** Return the persisted structured answer, keeping unanswered questions explicit. */
+function storedResponse(response: typeof s.material_quiz_responses.$inferSelect | undefined) {
+  return response?.answer ?? null;
 }
 
 /** Only submitted answers may disclose their correction before completion. */

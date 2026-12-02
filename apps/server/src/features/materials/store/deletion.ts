@@ -96,6 +96,7 @@ function makeDeletion({ db, clock, timestampClock }: StoreResources) {
         )
       ]
     };
+
     return { ...value, token: impactToken({ value, versions }) };
   }
 

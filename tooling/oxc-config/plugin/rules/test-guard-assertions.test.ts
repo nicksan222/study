@@ -3,9 +3,9 @@ import { test } from '@study/testing';
 import { lintRule } from '../test/utils.ts';
 
 test.unit.stable.for([
-  {
-    name: 'requires assertions instead of return guards in test callbacks',
-    files: {
+  [
+    'requires assertions instead of return guards in test callbacks',
+    {
       'src/a.test.ts': `import { test } from '@study/testing';
  const check = test.unit.stable;
  check('x', () => { if (!x) return;
@@ -16,22 +16,22 @@ test.unit.stable.for([
 `,
       'src/a.ts': `if (!x) { throw new Error('missing'); }`
     },
-    count: 2
-  },
-  {
-    name: 'rejects unbraced guard throws while allowing a final callback return',
-    files: {
+    2
+  ],
+  [
+    'rejects unbraced guard throws while allowing a final callback return',
+    {
       'src/a.test.ts': `import { test } from '@study/testing';
  test.unit.stable('x', () => { if (!x) throw new Error('missing');
  return;
  });
 `
     },
-    count: 1
-  },
-  {
-    name: 'tracks namespace and constant aliases while respecting shadowed Error and test bindings',
-    files: {
+    1
+  ],
+  [
+    'tracks namespace and constant aliases while respecting shadowed Error and test bindings',
+    {
       'src/aliases.test.ts': `import * as runner from 'vite-plus/test'; import { test } from '@study/testing';
       const check = test.unit.stable;
       check('alias', () => { if (!value) throw new Error('missing'); });
@@ -39,20 +39,20 @@ test.unit.stable.for([
       function helper(test) { test.unit.stable('local', () => { if (!value) return; }); }
       test.unit.stable('shadowed Error', () => { class Error {} if (!value) throw new Error(); });`
     },
-    count: 2
-  },
-  {
-    name: 'preserves deliberate callback failures, helpers, and non-guard branches',
-    files: {
+    2
+  ],
+  [
+    'preserves deliberate callback failures, helpers, and non-guard branches',
+    {
       'src/callbacks.test.ts': `import { test } from '@study/testing';
       test.unit.stable('rollback', () => { transaction(() => { throw new Error('rollback'); }); });
       test.unit.stable('helper', () => { function helper() { if (!value) return; } helper(); });
       test.unit.stable('branch', () => { if (mode) { record(); throw new Error('injected'); } });
       test.unit.stable('done', () => { return; });`
     },
-    count: 0
-  }
-])('$name', async ({ files, count }, { assert: assertions }) => {
+    0
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
   const assert: test.Assert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'test-guard-assertions', files);

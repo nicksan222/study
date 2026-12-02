@@ -74,6 +74,7 @@ export const SourceHistoryStore = defineStore({
           .map((item) => item.snapshotId),
         semantics: 'retire_extractions_keep_original_revisions' as const
       };
+
       return { ...value, token: impactToken({ value, current }) };
     }
 

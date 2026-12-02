@@ -16,9 +16,9 @@ test.unit.stable(
 );
 
 test.unit.stable.for([
-  {
-    name: 'platform AI runtime owns generation and respects lexical shadowing',
-    files: {
+  [
+    'platform AI runtime owns generation and respects lexical shadowing',
+    {
       'src/platform/ai/schema.ts': `import { LanguageModel as Model } from 'effect/ai';
  const run = Model.generateText;
  run({});
@@ -27,11 +27,11 @@ test.unit.stable.for([
       'src/platform/ai/agents.ts':
         "import { LanguageModel } from 'effect/ai'; LanguageModel.generateText({});"
     },
-    count: 1
-  },
-  {
-    name: 'feature agents and tools use narrow capabilities and reject retired SDKs',
-    files: {
+    1
+  ],
+  [
+    'feature agents and tools use narrow capabilities and reject retired SDKs',
+    {
       'src/features/source/source.agent.ts': `import { generateText } from 'ai';
  import '@ai-sdk/openai';
  import '@study/db';
@@ -41,11 +41,11 @@ test.unit.stable.for([
       'src/platform/ai/agents.ts':
         "import { LanguageModel } from 'effect/ai'; LanguageModel.generateText({});"
     },
-    count: 5
-  },
-  {
-    name: 'model work stays in checkpointed workflow activities',
-    files: {
+    5
+  ],
+  [
+    'model work stays in checkpointed workflow activities',
+    {
       'src/features/sources/service.ts': `import {generateAgent as generate} from '#server/platform/ai/agents';
  const run = generate;
  run(agent,input);
@@ -58,11 +58,11 @@ Activity.make({execute:Effect.gen(function*(){return yield* generateAgent(agent,
       'src/platform/ai/agents.ts':
         "import {LanguageModel} from 'effect/ai'; LanguageModel.streamText({});"
     },
-    count: 2
-  },
-  {
-    name: 'destructured generation aliases cannot bypass checkpoint ownership',
-    files: {
+    2
+  ],
+  [
+    'destructured generation aliases cannot bypass checkpoint ownership',
+    {
       'src/features/sources/service.ts': `import * as api from '#server/platform/ai/agents';
 const ns = api;
 const {generateAgent: run} = ns;
@@ -72,21 +72,21 @@ function f(alias) {alias(agent,input);}`,
       'src/features/sources/workflow.ts':
         "import * as api from '#server/platform/ai/agents'; const ns = api; ns.streamAgent(agent,input);"
     },
-    count: 2
-  },
-  {
-    name: 'feature declarations and prompts may use native AI without executing models',
-    files: {
+    2
+  ],
+  [
+    'feature declarations and prompts may use native AI without executing models',
+    {
       'src/platform/definitions/define-agent.ts':
         "import type {Prompt} from 'effect/ai'; import {LanguageModel} from 'effect/ai'; LanguageModel.generateText({});",
       'src/features/sources/agents/transcribe.ts':
         "import {Prompt} from 'effect/ai'; const input = Prompt.make('hello');"
     },
-    count: 1
-  },
-  {
-    name: 'workflow model calls declare a last-boundary preflight and leave retries to activities',
-    files: {
+    1
+  ],
+  [
+    'workflow model calls declare a last-boundary preflight and leave retries to activities',
+    {
       'src/features/source/workflow.ts': `import {Effect} from 'effect';
 import {Activity} from 'effect/workflow';
 import {generateAgent} from '#server/platform/ai/agents';
@@ -95,11 +95,11 @@ yield* generateAgent(agent,input,{maxRetries:1,preflight:Effect.void});
 const options={maxRetries:0,preflight:check};
 yield* generateAgent(agent,input,options);})});`
     },
-    count: 2
-  },
-  {
-    name: 'shared context preparation owns agent plumbing while callers retain checkpoint and preflight fences',
-    files: {
+    2
+  ],
+  [
+    'shared context preparation owns agent plumbing while callers retain checkpoint and preflight fences',
+    {
       'src/platform/ai/context-preparation/agent.ts':
         "import {generateAgent} from '#server/platform/ai/agents'; generateAgent(agent, input, {maxRetries:0, preflight:check}); generateAgent(agent, input);",
       'src/platform/ai/context-preparation/unrelated.ts':
@@ -111,9 +111,9 @@ yield* generateAgent(agent,input,options);})});`
       'src/features/example/service/index.ts':
         "import * as api from '#server/platform/ai/agents'; const {generateAgent: run} = api; run(agent,input,{preflight}); function shadow(run) {run(agent,input);}"
     },
-    count: 6
-  }
-])('$name', async ({ files, count }, { assert: assertions }) => {
+    6
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
   const assert: test.Assert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'ai-boundary', files);

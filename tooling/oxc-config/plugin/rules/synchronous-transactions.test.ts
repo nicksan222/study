@@ -78,9 +78,9 @@ function f(E) { db.transaction(() => E.succeed(1));
 );
 
 test.unit.stable.for([
-  {
-    name: 'named block callbacks and constant database aliases stay synchronous',
-    files: {
+  [
+    'named block callbacks and constant database aliases stay synchronous',
+    {
       'src/bad.ts': `import type { ServerContext } from '#server/platform/database/context';
 function operation(ctx: ServerContext) { const db = ctx.db;
 const work = () => { return Promise.resolve(1);
@@ -92,21 +92,21 @@ function next() { return Promise.resolve(2);
       'src/good.ts':
         'const db = { transaction: f => f() }; const work = () => Promise.resolve(1); db.transaction(work);'
     },
-    count: 2
-  },
-  {
-    name: 'factory-owned database callbacks cannot start asynchronous transactions',
-    files: {
+    2
+  ],
+  [
+    'factory-owned database callbacks cannot start asynchronous transactions',
+    {
       'src/features/items/store/index.ts': `import { defineStore, storeMutation as command } from '#server/platform/definitions/define-store';
  defineStore({ make: ({db}) => ({queries: {}, mutations: {save: command({ run(input) { db.transaction(async () => 1);
  } })}}) });
 `
     },
-    count: 1
-  },
-  {
-    name: 'operation transaction helpers reject asynchronous and deferred callbacks',
-    files: {
+    1
+  ],
+  [
+    'operation transaction helpers reject asynchronous and deferred callbacks',
+    {
       'src/features/items/service/index.ts': `import { Effect } from 'effect';
 import { atomic, publicationAtomic } from '@study/server';
 export const read = atomic((tx, id) => id);
@@ -115,9 +115,9 @@ export const late = atomic(async (tx, id) => id);
 export const deferred = publicationAtomic((tx, id) => Effect.succeed(id));
 `
     },
-    count: 2
-  }
-])('$name', async ({ files, count }, { assert: assertions }) => {
+    2
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
   const assert: test.Assert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'synchronous-transactions', files);

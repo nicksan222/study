@@ -23,9 +23,9 @@ test.unit.stable(
 );
 
 test.unit.stable.for([
-  {
-    name: 'recognizes aliases without flagging unrelated or shadowed helpers',
-    files: {
+  [
+    'recognizes aliases without flagging unrelated or shadowed helpers',
+    {
       'src/features/example/agents/a.ts': `import * as runtime from '#server/platform/definitions/define-agent';
 const make = runtime.defineAgent;
 export const a = make({ id: 'x' });
@@ -35,31 +35,31 @@ function f(make: any) { return make({});
       'src/features/example/agents/b.ts':
         'const defineAgent = (x: any) => x; const a = defineAgent({});'
     },
-    count: 1
-  },
-  {
-    name: 'rejects inline schema shapes, constructed models and per-agent limits',
-    files: {
+    1
+  ],
+  [
+    'rejects inline schema shapes, constructed models and per-agent limits',
+    {
       'src/features/example/agents/a.ts': `import { defineAgent as define } from '#server/platform/definitions/define-agent';
 import { Schema } from 'effect';
 export const a = define({ id: 'a', input: Schema.Struct({ id: Schema.String }), output: Schema.Struct({ id: Schema.String }), model: provider('x'), instructions: 'a', prompt: 'b' });`
     },
-    count: 1
-  },
-  {
-    name: 'checks wrapped aliased definitions, identity and canonical schemas',
-    files: {
+    1
+  ],
+  [
+    'checks wrapped aliased definitions, identity and canonical schemas',
+    {
       'src/features/example/agents/grade.ts': `import { defineAgent } from '#server/platform/definitions/define-agent.ts';
 import { Input, Output } from '@study/contracts';
 const cfg = { id: 'wrong', input: Input, output: Output, model: 'tiny', instructions: '', prompt: '' } as const;
 export const grade = defineAgent(cfg satisfies object);`,
       'src/features/example/agents/other.ts': "export const otherAgent = { id: 'other' };"
     },
-    count: 2
-  },
-  {
-    name: 'accepts canonical schema transformations and rejects unrelated schemas',
-    files: {
+    2
+  ],
+  [
+    'accepts canonical schema transformations and rejects unrelated schemas',
+    {
       'src/features/example/agents/good.ts': `import { defineAgent } from '#server/platform/definitions/define-agent';
 import { Input, Output } from '@study/contracts';
 import { Schema } from 'effect';
@@ -68,24 +68,24 @@ defineAgent({ id: 'good', input: Schema.Array(Input), output: Output.pipe(Schema
 import { z } from 'zod';
 defineAgent({ id: 'bad', input: z.string(), output: z.string(), model: 'tiny', instructions: '', prompt: '' });`
     },
-    count: 1
-  },
-  {
-    name: 'local export lists and default exports cannot publish raw agents',
-    files: {
+    1
+  ],
+  [
+    'local export lists and default exports cannot publish raw agents',
+    {
       'src/features/example/agents/rogue.ts': 'const agent = { id: 1 }; export { agent };',
       'src/features/example/agents/other.ts': 'export default { id: 1 };'
     },
-    count: 2
-  },
-  {
-    name: 'agents in feature-owned folders also require canonical definitions',
-    files: {
+    2
+  ],
+  [
+    'agents in feature-owned folders also require canonical definitions',
+    {
       'src/features/sources/agents/vision.ts': 'export const vision = { generate() {} };'
     },
-    count: 1
-  }
-])('$name', async ({ files, count }, { assert: assertions }) => {
+    1
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
   const assert: test.Assert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'agent-definition', files);

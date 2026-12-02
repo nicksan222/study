@@ -95,9 +95,9 @@ test.unit.stable(
 );
 
 test.unit.stable.for([
-  {
-    name: 'deletion and retired receipt identities remain lossless while attempt counters are numeric',
-    files: {
+  [
+    'deletion and retired receipt identities remain lossless while attempt counters are numeric',
+    {
       'src/features/notes/store/deletion.ts': `Number(row.note_id); parseInt(value.noteId, 10); Number(row.attempt);`,
       'src/features/materials/store/note-retirement.ts': `Number(row.result_version_id);
  Number(row.proposed_version_id);
@@ -105,21 +105,21 @@ test.unit.stable.for([
  String(value.requestId);
 `
     },
-    count: 4
-  },
-  {
-    name: 'Material cleanup members, original sources and retained candidate identities stay lossless',
-    files: {
+    4
+  ],
+  [
+    'Material cleanup members, original sources and retained candidate identities stay lossless',
+    {
       'src/features/sources/store/material-deletion.ts': `
       Number(candidate.source_id); parseInt(member.materialId, 10); Number(owner.deletion_id);
       Number(candidate.revision); Number(status.attempt); String(candidate.source_id); String(owner.deletion_id);
     `
     },
-    count: 3
-  },
-  {
-    name: 'history candidates and exact attachment roots remain lossless across preview and SQL proofs',
-    files: {
+    3
+  ],
+  [
+    'history candidates and exact attachment roots remain lossless across preview and SQL proofs',
+    {
       'src/features/notes/store/material-history.ts': `
       Number(attachment.documentId); parseInt(attachment.sourceId, 10); Number(member.version_id);
 
@@ -127,19 +127,19 @@ test.unit.stable.for([
 
     `
     },
-    count: 3
-  },
-  {
-    name: 'backup inventories keep exact content identities while bounded scope counts remain numeric',
-    files: {
+    3
+  ],
+  [
+    'backup inventories keep exact content identities while bounded scope counts remain numeric',
+    {
       'src/features/system/store/backup.ts':
         'Number(row.material_id); parseInt(row.version_id, 10); Number(row.n); Number(scope.tombstones); String(row.document_id);',
       'src/features/notes/store/backup.ts':
         'Number(row.note_id); String(row.request_id); Number(row.revision);'
     },
-    count: 3
-  }
-])('$name', async ({ files, count }, { assert: assertions }) => {
+    3
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
   const assert: test.Assert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'no-lossy-ids', files);

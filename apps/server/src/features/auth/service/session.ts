@@ -18,6 +18,7 @@ import { Effect, Exit, Option, Scope } from 'effect';
 import { AuthGenerationStore, AuthStore } from '#server/features/auth/store/index';
 
 import { authApiKeyOperations } from './api-keys.ts';
+
 const same = (a: Account, b: Account) =>
   a.subject === b.subject &&
   a.clientId === b.clientId &&

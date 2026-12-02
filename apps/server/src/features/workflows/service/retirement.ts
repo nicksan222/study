@@ -30,5 +30,7 @@ export function correlatedExecutions(tx: Transaction, correlationId: string, eve
 export function attemptTerminal(tx: Transaction, operationId: string, attempt: number) {
   const runs = correlatedExecutions(tx, operationId, `${operationId}/${attempt}`);
 
-  return runs.length > 0 && runs.every((run) => run.status === 'completed' || run.status === 'cancelled');
+  return (
+    runs.length > 0 && runs.every((run) => run.status === 'completed' || run.status === 'cancelled')
+  );
 }
