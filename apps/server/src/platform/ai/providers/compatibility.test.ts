@@ -5,11 +5,7 @@ import { test } from '@study/testing';
 import { Effect, Schema, Stream } from 'effect';
 import { LanguageModel, OpenAiStructuredOutput, Tool, Toolkit } from 'effect/ai';
 
-import { webSearchTool } from '#server/platform/ai/web-search-tool';
-
-import { createApiKeyModel } from './api-key-model.ts';
-import { apiKeyProviders, getApiKeyProvider } from './registry.ts';
-import { adaptProviderTool } from './tools.ts';
+import { apiKeyProviders, createApiKeyModel, getApiKeyProvider } from './registry.ts';
 
 test.unit.stable(
   'compatible providers stream schema-validated JSON without requiring strict JSON Schema',
@@ -107,9 +103,9 @@ test.unit.stable(
       modelId: 'gemini-3.6-flash'
     });
 
-    expect(adaptProviderTool(legacy, webSearchTool)).toBeDefined();
-    expect(adaptProviderTool(legacy, webSearchTool, true)).toBeUndefined();
-    expect(adaptProviderTool(current, webSearchTool, true)).toBeDefined();
+    expect(legacy.providerTools?.web_search).toBeDefined();
+    expect(legacy.supportsMixedTools).toBe(false);
+    expect(current.supportsMixedTools).toBe(true);
   }
 );
 

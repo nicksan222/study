@@ -2,7 +2,11 @@
 
 import { test } from '@study/testing';
 
-import { AuthManager } from '#server/platform/ai/providers/chatgpt/session';
+import {
+  AuthManager,
+  decodeAccount,
+  encodeAccount
+} from '#server/platform/ai/providers/chatgpt/session';
 
 const account = {
   subject: 'user',
@@ -39,6 +43,16 @@ function hold() {
     }
   };
 }
+
+test.unit.stable(
+  'stored account round trips and rejects malformed credentials',
+  ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    expect(decodeAccount(encodeAccount(account))).toStrictEqual(account);
+    assert.throws(() => decodeAccount({ ...account, refreshToken: 42 }));
+  }
+);
 
 test.unit.stable(
   'refresh is shared and persists the rotation before exposing access',

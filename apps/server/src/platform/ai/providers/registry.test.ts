@@ -7,50 +7,33 @@ import { LanguageModel, Model } from 'effect/ai';
 
 import { apiKeyProviders, getApiKeyProvider, providerCatalog } from './registry.ts';
 
+const expectedOrigins: Record<string, string> = {
+  anthropic: 'https://api.anthropic.com',
+  google: 'https://generativelanguage.googleapis.com',
+  openrouter: 'https://openrouter.ai',
+  deepseek: 'https://api.deepseek.com',
+  mistral: 'https://api.mistral.ai',
+  groq: 'https://api.groq.com',
+  xai: 'https://api.x.ai',
+  together: 'https://api.together.xyz',
+  fireworks: 'https://api.fireworks.ai',
+  cerebras: 'https://api.cerebras.ai'
+};
+
 test.unit.stable(
-  'the provider registry exposes ten API-key providers without credentials',
+  'the registry exposes ten API-key providers without credentials and rejects unknown ids',
   ({ expect }) => {
-    expect(apiKeyProviders).toHaveLength(10);
-    expect(new Set(apiKeyProviders.map((provider) => provider.id)).size).toBe(10);
-    expect(providerCatalog().map((provider) => provider.id)).toContain('anthropic');
-    expect(providerCatalog().map((provider) => provider.id)).toContain('openrouter');
-    expect(providerCatalog().map((provider) => provider.id)).toContain('deepseek');
+    expect(providerCatalog().map((provider) => provider.id)).toStrictEqual(
+      Object.keys(expectedOrigins)
+    );
     expect(JSON.stringify(providerCatalog())).not.toContain('apiKey');
-  }
-);
-
-test.unit.stable('unknown providers fail before a request can be constructed', ({ expect }) => {
-  expect(() => getApiKeyProvider('unknown')).toThrow(StudyError);
-});
-
-test.unit.stable(
-  'each registry entry constructs a native Effect model with the requested id',
-  async ({ expect }) => {
-    for (const provider of apiKeyProviders) {
-      const model = provider.createModel({ apiKey: 'test-key', modelId: 'test-model' });
-
-      expect(await Effect.runPromise(Model.ModelName.pipe(Effect.provide(model)))).toBe(
-        'test-model'
-      );
-    }
+    expect(() => getApiKeyProvider('unknown')).toThrow(StudyError);
   }
 );
 
 test.unit.stable(
   'all providers serialize credentials and parse their native protocol over HTTP',
   async ({ expect }) => {
-    const expectedOrigins: Record<string, string> = {
-      anthropic: 'https://api.anthropic.com',
-      google: 'https://generativelanguage.googleapis.com',
-      openrouter: 'https://openrouter.ai',
-      deepseek: 'https://api.deepseek.com',
-      mistral: 'https://api.mistral.ai',
-      groq: 'https://api.groq.com',
-      xai: 'https://api.x.ai',
-      together: 'https://api.together.xyz',
-      fireworks: 'https://api.fireworks.ai',
-      cerebras: 'https://api.cerebras.ai'
-    };
     let selected = '';
     let authorization: string | undefined;
     let requestedModel: string | undefined;
@@ -109,12 +92,7 @@ test.unit.stable(
         return Response.json(response);
       }
     });
-    const address = { port: server.port };
-
-    expect(address).not.toBeNull();
-    expect(typeof address).toBe('object');
-
-    const base = `http://127.0.0.1:${(address as { port: number }).port}`;
+    const base = `http://127.0.0.1:${server.port}`;
 
     try {
       for (const provider of apiKeyProviders) {
@@ -129,6 +107,11 @@ test.unit.stable(
             return fetch(new URL(target.pathname + target.search, base), init);
           }
         });
+
+        expect(await Effect.runPromise(Model.ModelName.pipe(Effect.provide(model)))).toBe(
+          'test-model'
+        );
+
         const result = await Effect.runPromise(
           LanguageModel.generateText({ prompt: 'Hello' }).pipe(Effect.provide(model))
         );

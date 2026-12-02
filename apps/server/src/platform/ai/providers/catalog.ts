@@ -201,7 +201,7 @@ export const fetchApiKeyCatalog = (request?: FetchOptions['fetch']) =>
   fetchCatalog(request).pipe(
     Effect.map((catalog) =>
       apiKeyProviders.flatMap((provider) => {
-        const entries = Object.values(catalog[provider.catalogId]?.models ?? {});
+        const entries = Object.values(catalog[provider.catalogId ?? provider.id]?.models ?? {});
         const models = entries.flatMap((entry) => Option.toArray(decodeModel(entry)));
 
         if (!models.length) return [];

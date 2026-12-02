@@ -16,12 +16,7 @@ export interface ApiKeyModelOptions {
 export interface ApiKeyProvider {
   readonly id: string;
   readonly name: string;
-  readonly catalogId: string;
+  /** models.dev key when it differs from `id`. */
+  readonly catalogId?: string;
   readonly createModel: (options: ApiKeyModelOptions) => AiModel;
-}
-
-export function defineApiKeyProvider(
-  definition: Omit<ApiKeyProvider, 'catalogId'> & { readonly catalogId?: string }
-): ApiKeyProvider {
-  return { ...definition, catalogId: definition.catalogId ?? definition.id };
 }

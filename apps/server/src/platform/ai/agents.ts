@@ -41,7 +41,6 @@ import { AiRequestCheck } from '#server/platform/ai/model';
 import type { AiModel } from '#server/platform/ai/model';
 import { AiPhase } from '#server/platform/ai/phase';
 import { batchAgentProgress } from '#server/platform/ai/progress';
-import { adaptProviderTool } from '#server/platform/ai/providers/tools';
 import { makeAgentToolkit } from '#server/platform/ai/tool-adapter';
 import {
   agentNestingLimit,
@@ -53,7 +52,8 @@ import { normalizeUsage } from '#server/platform/ai/usage';
 import type {
   AgentDefinition,
   AgentEnvironment,
-  AiInvocation
+  AiInvocation,
+  ProviderTool
 } from '#server/platform/definitions/define-agent';
 import { recordAiRetry } from '#server/platform/observability/index';
 
@@ -315,12 +315,13 @@ export function streamAgent<
     const baseSystem = customRules.length
       ? `${instructions}\n\nUser preferences (apply where compatible with the task, required output format and source fidelity):\n${customRules.join('\n\n')}`
       : instructions;
-    const hasFunctionTools = Object.values(definition.tools ?? {}).some(
-      (tool) => !('provider' in tool)
-    );
-    const availableTools = Object.entries(definition.tools ?? {}).filter(
-      ([, tool]) =>
-        !('provider' in tool) || adaptProviderTool(model, tool, hasFunctionTools) !== undefined
+    const tools = Object.entries(definition.tools ?? {});
+    const mixingBlocked =
+      model.supportsMixedTools === false && tools.some(([, tool]) => !('provider' in tool));
+    const nativeTool = (tool: ProviderTool) =>
+      mixingBlocked ? undefined : model.providerTools?.[tool.provider];
+    const availableTools = tools.filter(
+      ([, tool]) => !('provider' in tool) || nativeTool(tool) !== undefined
     );
     const wiki = availableTools.map(
       ([name, tool]) =>
@@ -355,9 +356,7 @@ export function streamAgent<
         ),
         service,
         emit,
-        availableTools.flatMap(([, tool]) =>
-          'provider' in tool ? [adaptProviderTool(model, tool, hasFunctionTools)!] : []
-        )
+        availableTools.flatMap(([, tool]) => ('provider' in tool ? [nativeTool(tool)!] : []))
       );
       const structured = yield* Effect.try({
         try: () =>

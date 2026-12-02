@@ -18,7 +18,7 @@ import { makeAdmission } from '#server/platform/ai/admission';
 import { Agents, generateAgent, layer, streamAgent } from '#server/platform/ai/agents';
 import type { AgentProgress, AgentsConfig } from '#server/platform/ai/agents';
 import type { AiModel } from '#server/platform/ai/model';
-import { deepseek } from '#server/platform/ai/providers/deepseek';
+import { getApiKeyProvider } from '#server/platform/ai/providers/registry';
 import {
   chatGptPeer,
   completed,
@@ -1320,7 +1320,7 @@ for (const [status, kind] of [
   test.server.stable(
     `preserves native provider HTTP ${status} classification`,
     async ({ expect }) => {
-      const model = deepseek.createModel({
+      const model = getApiKeyProvider('deepseek').createModel({
         apiKey: 'test',
         modelId: 'test',
         fetch: async () => new Response(null, { status })
@@ -1339,7 +1339,7 @@ for (const phase of ['prompt', 'schema'] as const) {
     `synchronous ${phase} builder failures stay typed and sanitize private details`,
     async ({ expect }) => {
       let requests = 0;
-      const model = deepseek.createModel({
+      const model = getApiKeyProvider('deepseek').createModel({
         apiKey: 'test',
         modelId: 'test',
         fetch: async () => {

@@ -21,8 +21,8 @@ import type { AgentDefinition } from '#server/platform/definitions/define-agent'
 import { asyncOperation } from '#server/platform/definitions/define-service';
 
 import { defineContextPreparation } from './agent.ts';
+import type { ContextServices } from './agent.ts';
 import { document, inWorkflow, sources } from './test-support.ts';
-import type { ProcessingServices } from './test-support.ts';
 
 const notesSchema = Schema.Struct({
   notes: Schema.Array(Schema.Struct({ text: Schema.String, markers: Schema.Array(Schema.Number) }))
@@ -263,7 +263,7 @@ function fixtureModel(prompts: string[]): AiModel {
 
 function run<A, E>(
   databases: Parameters<typeof inWorkflow>[0],
-  effect: Effect.Effect<A, E, ProcessingServices | Agents>,
+  effect: Effect.Effect<A, E, ContextServices | Agents>,
   schema: Schema.Codec<A, unknown>,
   prompts: string[],
   observations: (typeof agentObservationSchema.Type)[] = [],

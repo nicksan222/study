@@ -1,4 +1,4 @@
-/** @file Defines Anthropic defaults and API key model construction for the shared provider registry. */
+/** @file Constructs native Effect adapters for Anthropic API keys. */
 
 import { AnthropicClient, AnthropicLanguageModel, AnthropicTool } from '@effect/ai-anthropic';
 import { Effect, Layer, Schema } from 'effect';
@@ -7,16 +7,9 @@ import { AnthropicStructuredOutput, Model } from 'effect/ai';
 import type { AiModel } from '#server/platform/ai/model';
 
 import type { ApiKeyModelOptions } from './definition.ts';
-import { defineApiKeyProvider } from './definition.ts';
 import { providerHttpLayer } from './transport.ts';
 
-export const anthropic = defineApiKeyProvider({
-  id: 'anthropic',
-  name: 'Anthropic',
-  createModel: createAnthropicModel
-});
-
-function createAnthropicModel(options: ApiKeyModelOptions): AiModel {
+export function createAnthropicModel(options: ApiKeyModelOptions): AiModel {
   const clientLayer = Layer.effect(
     AnthropicClient.AnthropicClient,
     Effect.gen(function* () {

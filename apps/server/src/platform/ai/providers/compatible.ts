@@ -6,17 +6,15 @@ import { Model, OpenAiStructuredOutput } from 'effect/ai';
 
 import type { AiModel } from '#server/platform/ai/model';
 
-import { defineApiKeyProvider } from './definition.ts';
 import type { ApiKeyModelOptions, ApiKeyProvider } from './definition.ts';
 import { providerHttpLayer } from './transport.ts';
 
 export function compatibleProvider(
-  definition: Omit<ApiKeyProvider, 'createModel' | 'catalogId'> & {
-    baseURL: string;
-    catalogId?: string;
-  }
-) {
-  const { baseURL, ...metadata } = definition;
+  id: string,
+  name: string,
+  baseURL: string,
+  catalogId?: string
+): ApiKeyProvider {
   const createModel = (options: ApiKeyModelOptions): AiModel => {
     const clientLayer = Layer.effect(
       OpenAiClient.OpenAiClient,
@@ -47,7 +45,7 @@ export function compatibleProvider(
 
     return Object.assign(
       Model.make(
-        metadata.id as string,
+        id,
         options.modelId,
         OpenAiLanguageModel.layer({ model: options.modelId }).pipe(Layer.provide(clientLayer))
       ),
@@ -60,5 +58,5 @@ export function compatibleProvider(
     );
   };
 
-  return defineApiKeyProvider({ ...metadata, createModel });
+  return { id, name, catalogId, createModel };
 }

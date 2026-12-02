@@ -7,8 +7,7 @@ import { LanguageModel } from 'effect/ai';
 
 import { AiRequestCheck } from '#server/platform/ai/model';
 
-import { createApiKeyModel } from './api-key-model.ts';
-import { getApiKeyProvider } from './registry.ts';
+import { createApiKeyModel, getApiKeyProvider } from './registry.ts';
 
 test.unit.stable(
   'preflight blocks API-key model requests before the transport sees credentials',
