@@ -2,12 +2,10 @@ import { test } from '@study/testing';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable(
-  'RPC adapters delegate subscriptions instead of owning database capabilities',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
+test.unit.stable.for([
+  {
+    name: 'RPC adapters delegate subscriptions instead of owning database capabilities',
+    files: {
       'src/features/workflows/rpc.ts': `
       import { Database } from '#server/platform/database/database';
       import type { ServerContext } from '../../platform/database/context';
@@ -16,29 +14,146 @@ test.unit.stable(
       'src/features/workflows/service.ts': `
       import { databaseChanges } from '#server/platform/database/database';
     `
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'store network calls follow global fetch aliases without matching shadows',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
+    },
+    count: 2
+  },
+  {
+    name: 'store network calls follow global fetch aliases without matching shadows',
+    files: {
       'src/features/jobs/jobs.store.ts': `const request = globalThis.fetch;
  const run = request;
  run('https://example.com');
  function f(fetch: () => void) { const request = fetch;
  request();
  }`
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
+    },
+    count: 1
+  },
+  {
+    name: 'feature roles enforce private stores and public cross-feature services',
+    files: {
+      'src/features/source/source.service.ts': `import '#server/features/project';
+ import '#server/features/project/project.service';
+ import './source.workflow';
+`,
+      'src/features/source/source.workflow.ts':
+        "import './source.service'; import './source.store'; import '@study/db';",
+      'src/features/source/source.rpc.ts':
+        "import './source.service'; import './source.store'; import '@study/db';",
+      'src/features/source/source.store.ts':
+        "import './source.service'; const request = globalThis.fetch; request('/');",
+      'src/features/source/source.service.test.ts': "import './source.store'; import '@study/db';"
+    },
+    count: 8
+  },
+  {
+    name: 'feature boundaries inspect aliases and loaders without confusing shadowed require',
+    files: {
+      'src/features/source/source.workflow.ts': `const load = require;
+load('#server/features/source/source.store');
+function f(require: (x: string) => void) { require('#server/features/source/source.store');
+} import('#server/features/source/source.store');`
+    },
+    count: 2
+  },
+  {
+    name: 'feature public indexes cannot expose stores and only stores own database access',
+    files: {
+      'src/features/source/index.ts':
+        "export { SourceService } from './source.service'; export { SourceStore } from './source.store';",
+      'src/features/source/source.service.ts':
+        "import { db } from '@study/db'; import type { Db } from '@study/db';",
+      'src/features/source/source.decoder.ts': "import '@study/db';",
+      'src/features/source/source.store.ts': "import '@study/db';"
+    },
+    count: 4
+  },
+  {
+    name: 'feature public exports and adapters retain role boundaries',
+    files: {
+      'src/features/a/index.ts':
+        "export { helper } from './helper'; export { AService } from './a.service';",
+      'src/features/a/a.rpc.ts': "import './helper'; import './a.service';",
+      'src/features/a/a.workflow.ts': "import type { Db } from '@study/db';"
+    },
+    count: 3
+  },
+  {
+    name: 'plain role filenames enforce the same boundaries as suffixed filenames',
+    files: {
+      'src/features/sources/store.ts': "import '@study/db'; import './service'; fetch('/');",
+      'src/features/sources/service.ts': "import './workflow'; import '@study/db';",
+      'src/features/sources/workflow.ts': "import './store'; import './service';",
+      'src/features/sources/rpc.ts': "import './store'; import './service';",
+      'src/features/sources/index.ts':
+        "export { Sources } from './service'; export { SourceStore } from './store';"
+    },
+    count: 7
+  },
+  {
+    name: 'FSRS has one platform adapter rather than feature-specific copies',
+    files: {
+      'src/platform/scheduling/fsrs.ts': "import { fsrs } from 'ts-fsrs';",
+      'src/features/learning/srs.ts': "import { fsrs } from 'ts-fsrs';",
+      'src/features/practice/store.ts': "import type { Card } from 'ts-fsrs';"
+    },
+    count: 2
+  },
+  {
+    name: 'preferences are private to settings, auth, and themes stores',
+    files: {
+      'src/features/settings/store.ts': "import { preferences } from '@study/db';",
+      'src/features/auth/token.store.ts': "import { preferences as credentials } from '@study/db';",
+      'src/features/themes/store/selection.ts':
+        "import * as schema from '@study/db'; schema.preferences;",
+      'src/features/learning/store.ts': "import { preferences as prefs } from '@study/db';",
+      'src/features/materials/materials.store.ts': "import { preferences } from '@study/db';",
+      'src/features/notes/store/query.ts':
+        "import * as schema from '@study/db'; schema.preferences; schema['preferences'];",
+      'src/features/sources/store.ts': `import * as schema from '@study/db';
+ const tables = schema;
+ const { ['preferences']: prefs } = tables;
+`,
+      'src/features/settings/service.ts': "import { preferences } from '@study/db';",
+      'src/features/learning/store.test.ts': "import { preferences } from '@study/db';"
+    },
+    count: 6
+  },
+  {
+    name: 'preferences checks respect shadows, type imports, and unrelated tables',
+    files: {
+      'src/features/learning/store.ts': `import * as schema from '@study/db';
+import type { preferences } from '@study/db';
+schema.cards;
+const { cards } = schema;
+function f(schema: { preferences: string }) { const tables = schema;
+tables.preferences;
+const { preferences } = tables;
+}`,
+      'src/features/materials/store.ts':
+        "import type * as schema from '@study/db'; type P = typeof schema.preferences;"
+    },
+    count: 0
+  },
+  {
+    name: 'runtime assembles feature workflows only through the dispatch and recovery registry',
+    files: {
+      'src/runtime/workflows.ts':
+        "import { sourceIngestionHandlerLayer } from '#server/features/sources/workflow';",
+      'src/runtime/native.ts':
+        "import { sourceIngestionHandlerLayer } from '#server/features/sources/workflow';",
+      'src/runtime/workers.ts':
+        "import { sourceIngestionWorkflow } from '#server/features/sources/workflow';"
+    },
+    count: 2
   }
-);
+])('$name', async ({ files, count }, { assert: assertions }) => {
+  const assert: test.Assert = assertions;
+
+  const diagnostics = await lintRule({ assert }, 'server-layer-boundary', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'real SQLite tests can inspect persistence and runtime while production adapters cannot',
@@ -57,97 +172,6 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'feature roles enforce private stores and public cross-feature services',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
-      'src/features/source/source.service.ts': `import '#server/features/project';
- import '#server/features/project/project.service';
- import './source.workflow';
-`,
-      'src/features/source/source.workflow.ts':
-        "import './source.service'; import './source.store'; import '@study/db';",
-      'src/features/source/source.rpc.ts':
-        "import './source.service'; import './source.store'; import '@study/db';",
-      'src/features/source/source.store.ts':
-        "import './source.service'; const request = globalThis.fetch; request('/');",
-      'src/features/source/source.service.test.ts': "import './source.store'; import '@study/db';"
-    });
-
-    assert.strictEqual(diagnostics.length, 8, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'feature boundaries inspect aliases and loaders without confusing shadowed require',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
-      'src/features/source/source.workflow.ts': `const load = require;
-load('#server/features/source/source.store');
-function f(require: (x: string) => void) { require('#server/features/source/source.store');
-} import('#server/features/source/source.store');`
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'feature public indexes cannot expose stores and only stores own database access',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
-      'src/features/source/index.ts':
-        "export { SourceService } from './source.service'; export { SourceStore } from './source.store';",
-      'src/features/source/source.service.ts':
-        "import { db } from '@study/db'; import type { Db } from '@study/db';",
-      'src/features/source/source.decoder.ts': "import '@study/db';",
-      'src/features/source/source.store.ts': "import '@study/db';"
-    });
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'feature public exports and adapters retain role boundaries',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
-      'src/features/a/index.ts':
-        "export { helper } from './helper'; export { AService } from './a.service';",
-      'src/features/a/a.rpc.ts': "import './helper'; import './a.service';",
-      'src/features/a/a.workflow.ts': "import type { Db } from '@study/db';"
-    });
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'plain role filenames enforce the same boundaries as suffixed filenames',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
-      'src/features/sources/store.ts': "import '@study/db'; import './service'; fetch('/');",
-      'src/features/sources/service.ts': "import './workflow'; import '@study/db';",
-      'src/features/sources/workflow.ts': "import './store'; import './service';",
-      'src/features/sources/rpc.ts': "import './store'; import './service';",
-      'src/features/sources/index.ts':
-        "export { Sources } from './service'; export { SourceStore } from './store';"
-    });
-
-    assert.strictEqual(diagnostics.length, 7, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
   'platform capabilities are valid service dependencies but private store type exports are not',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
@@ -162,87 +186,6 @@ test.unit.stable(
 
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
     assert.ok(diagnostics[0].filename.endsWith('/features/materials/service.ts'));
-  }
-);
-
-test.unit.stable(
-  'FSRS has one platform adapter rather than feature-specific copies',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
-      'src/platform/scheduling/fsrs.ts': "import { fsrs } from 'ts-fsrs';",
-      'src/features/learning/srs.ts': "import { fsrs } from 'ts-fsrs';",
-      'src/features/practice/store.ts': "import type { Card } from 'ts-fsrs';"
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'preferences are private to settings, auth, and themes stores',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
-      'src/features/settings/store.ts': "import { preferences } from '@study/db';",
-      'src/features/auth/token.store.ts': "import { preferences as credentials } from '@study/db';",
-      'src/features/themes/store/selection.ts':
-        "import * as schema from '@study/db'; schema.preferences;",
-      'src/features/learning/store.ts': "import { preferences as prefs } from '@study/db';",
-      'src/features/materials/materials.store.ts': "import { preferences } from '@study/db';",
-      'src/features/notes/store/query.ts':
-        "import * as schema from '@study/db'; schema.preferences; schema['preferences'];",
-      'src/features/sources/store.ts': `import * as schema from '@study/db';
- const tables = schema;
- const { ['preferences']: prefs } = tables;
-`,
-      'src/features/settings/service.ts': "import { preferences } from '@study/db';",
-      'src/features/learning/store.test.ts': "import { preferences } from '@study/db';"
-    });
-
-    assert.strictEqual(diagnostics.length, 6, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'preferences checks respect shadows, type imports, and unrelated tables',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
-      'src/features/learning/store.ts': `import * as schema from '@study/db';
-import type { preferences } from '@study/db';
-schema.cards;
-const { cards } = schema;
-function f(schema: { preferences: string }) { const tables = schema;
-tables.preferences;
-const { preferences } = tables;
-}`,
-      'src/features/materials/store.ts':
-        "import type * as schema from '@study/db'; type P = typeof schema.preferences;"
-    });
-
-    assert.strictEqual(diagnostics.length, 0, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'runtime assembles feature workflows only through the dispatch and recovery registry',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'server-layer-boundary', {
-      'src/runtime/workflows.ts':
-        "import { sourceIngestionHandlerLayer } from '#server/features/sources/workflow';",
-      'src/runtime/native.ts':
-        "import { sourceIngestionHandlerLayer } from '#server/features/sources/workflow';",
-      'src/runtime/workers.ts':
-        "import { sourceIngestionWorkflow } from '#server/features/sources/workflow';"
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
   }
 );
 

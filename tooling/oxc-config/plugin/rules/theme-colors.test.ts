@@ -145,8 +145,6 @@ test.unit.stable(
     );
 
     assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-    assert.ok(
-      diagnostics.every(({ filename }) => filename.endsWith('/app/index.tsx'))
-    );
+    assert.ok(diagnostics.every(({ filename }) => filename.endsWith('/app/index.tsx')));
   }
 );

@@ -22,12 +22,10 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'recognizes aliases without flagging unrelated or shadowed helpers',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
+test.unit.stable.for([
+  {
+    name: 'recognizes aliases without flagging unrelated or shadowed helpers',
+    files: {
       'src/features/example/agents/a.ts': `import * as runtime from '#server/platform/definitions/define-agent';
 const make = runtime.defineAgent;
 export const a = make({ id: 'x' });
@@ -36,50 +34,32 @@ function f(make: any) { return make({});
 }`,
       'src/features/example/agents/b.ts':
         'const defineAgent = (x: any) => x; const a = defineAgent({});'
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'rejects inline schema shapes, constructed models and per-agent limits',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
+    },
+    count: 1
+  },
+  {
+    name: 'rejects inline schema shapes, constructed models and per-agent limits',
+    files: {
       'src/features/example/agents/a.ts': `import { defineAgent as define } from '#server/platform/definitions/define-agent';
 import { Schema } from 'effect';
 export const a = define({ id: 'a', input: Schema.Struct({ id: Schema.String }), output: Schema.Struct({ id: Schema.String }), model: provider('x'), instructions: 'a', prompt: 'b' });`
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'checks wrapped aliased definitions, identity and canonical schemas',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
+    },
+    count: 1
+  },
+  {
+    name: 'checks wrapped aliased definitions, identity and canonical schemas',
+    files: {
       'src/features/example/agents/grade.ts': `import { defineAgent } from '#server/platform/definitions/define-agent.ts';
 import { Input, Output } from '@study/contracts';
 const cfg = { id: 'wrong', input: Input, output: Output, model: 'tiny', instructions: '', prompt: '' } as const;
 export const grade = defineAgent(cfg satisfies object);`,
       'src/features/example/agents/other.ts': "export const otherAgent = { id: 'other' };"
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'accepts canonical schema transformations and rejects unrelated schemas',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
+    },
+    count: 2
+  },
+  {
+    name: 'accepts canonical schema transformations and rejects unrelated schemas',
+    files: {
       'src/features/example/agents/good.ts': `import { defineAgent } from '#server/platform/definitions/define-agent';
 import { Input, Output } from '@study/contracts';
 import { Schema } from 'effect';
@@ -87,11 +67,31 @@ defineAgent({ id: 'good', input: Schema.Array(Input), output: Output.pipe(Schema
       'src/features/example/agents/bad.ts': `import { defineAgent } from '#server/platform/definitions/define-agent';
 import { z } from 'zod';
 defineAgent({ id: 'bad', input: z.string(), output: z.string(), model: 'tiny', instructions: '', prompt: '' });`
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
+    },
+    count: 1
+  },
+  {
+    name: 'local export lists and default exports cannot publish raw agents',
+    files: {
+      'src/features/example/agents/rogue.ts': 'const agent = { id: 1 }; export { agent };',
+      'src/features/example/agents/other.ts': 'export default { id: 1 };'
+    },
+    count: 2
+  },
+  {
+    name: 'agents in feature-owned folders also require canonical definitions',
+    files: {
+      'src/features/sources/agents/vision.ts': 'export const vision = { generate() {} };'
+    },
+    count: 1
   }
-);
+])('$name', async ({ files, count }, { assert: assertions }) => {
+  const assert: test.Assert = assertions;
+
+  const diagnostics = await lintRule({ assert }, 'agent-definition', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'canonical schema composition permits codec options and rejects fake harness imports and raw exported agents',
@@ -112,33 +112,6 @@ export const grade = defineAgent({id:'grade', input: Schema.Union([requestSchema
 
     assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
     assert.ok(diagnostics.every(({ filename }) => !filename.endsWith('/agents/grade.ts')));
-  }
-);
-
-test.unit.stable(
-  'local export lists and default exports cannot publish raw agents',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
-      'src/features/example/agents/rogue.ts': 'const agent = { id: 1 }; export { agent };',
-      'src/features/example/agents/other.ts': 'export default { id: 1 };'
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'agents in feature-owned folders also require canonical definitions',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
-      'src/features/sources/agents/vision.ts': 'export const vision = { generate() {} };'
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
   }
 );
 

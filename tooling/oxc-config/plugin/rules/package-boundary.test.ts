@@ -76,8 +76,14 @@ test.unit.stable(
           'packages/localization/src/bad.ts',
           '@study/localization cannot depend on @study/ui; use its owning layer.'
         ],
-        ['packages/db/src/bad.ts', '@study/db cannot depend on @study/integrations; use its owning layer.'],
-        ['packages/integrations/src/bad.ts', '@study/integrations cannot depend on @study/db; use its owning layer.'],
+        [
+          'packages/db/src/bad.ts',
+          '@study/db cannot depend on @study/integrations; use its owning layer.'
+        ],
+        [
+          'packages/integrations/src/bad.ts',
+          '@study/integrations cannot depend on @study/db; use its owning layer.'
+        ],
         [
           'apps/server/src/bad.ts',
           '@study/server cannot depend on @study/ui; use its owning layer.'

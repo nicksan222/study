@@ -94,73 +94,58 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'deletion and retired receipt identities remain lossless while attempt counters are numeric',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'no-lossy-ids', {
+test.unit.stable.for([
+  {
+    name: 'deletion and retired receipt identities remain lossless while attempt counters are numeric',
+    files: {
       'src/features/notes/store/deletion.ts': `Number(row.note_id); parseInt(value.noteId, 10); Number(row.attempt);`,
       'src/features/materials/store/note-retirement.ts': `Number(row.result_version_id);
  Number(row.proposed_version_id);
  String(row.base_version_id);
  String(value.requestId);
 `
-    });
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'Material cleanup members, original sources and retained candidate identities stay lossless',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'no-lossy-ids', {
+    },
+    count: 4
+  },
+  {
+    name: 'Material cleanup members, original sources and retained candidate identities stay lossless',
+    files: {
       'src/features/sources/store/material-deletion.ts': `
       Number(candidate.source_id); parseInt(member.materialId, 10); Number(owner.deletion_id);
       Number(candidate.revision); Number(status.attempt); String(candidate.source_id); String(owner.deletion_id);
     `
-    });
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'history candidates and exact attachment roots remain lossless across preview and SQL proofs',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'no-lossy-ids', {
+    },
+    count: 3
+  },
+  {
+    name: 'history candidates and exact attachment roots remain lossless across preview and SQL proofs',
+    files: {
       'src/features/notes/store/material-history.ts': `
       Number(attachment.documentId); parseInt(attachment.sourceId, 10); Number(member.version_id);
 
       String(attachment.documentId); String(attachment.sourceId); Number(policy.keepLatest); Number(state.attempt);
 
     `
-    });
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'backup inventories keep exact content identities while bounded scope counts remain numeric',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'no-lossy-ids', {
+    },
+    count: 3
+  },
+  {
+    name: 'backup inventories keep exact content identities while bounded scope counts remain numeric',
+    files: {
       'src/features/system/store/backup.ts':
         'Number(row.material_id); parseInt(row.version_id, 10); Number(row.n); Number(scope.tombstones); String(row.document_id);',
       'src/features/notes/store/backup.ts':
         'Number(row.note_id); String(row.request_id); Number(row.revision);'
-    });
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
+    },
+    count: 3
   }
-);
+])('$name', async ({ files, count }, { assert: assertions }) => {
+  const assert: test.Assert = assertions;
+
+  const diagnostics = await lintRule({ assert }, 'no-lossy-ids', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'workspace project selections and membership identities stay lossless',

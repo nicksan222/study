@@ -15,12 +15,10 @@ test.unit.stable('reports the prohibited pattern', async ({ assert: assertions }
   assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
 });
 
-test.unit.stable(
-  'checks imported Effect aliases, lazy IO, mapped promises and shadowing',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'effect-lazy-boundary', {
+test.unit.stable.for([
+  {
+    name: 'checks imported Effect aliases, lazy IO, mapped promises and shadowing',
+    files: {
       'src/a.ts': String.raw`import * as E from "effect/Effect";
 const alias = E;
 alias.sync(() => JSON.parse(text));
@@ -32,18 +30,12 @@ function f(E: any, Promise: any) {
 }
 alias.sync(() => 1);
 Promise.all([Promise.resolve(1)]);`
-    });
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'recognizes fs and Promise aliases and async try object while respecting resource path',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'effect-lazy-boundary', {
+    },
+    count: 3
+  },
+  {
+    name: 'recognizes fs and Promise aliases and async try object while respecting resource path',
+    files: {
       'src/a.ts': String.raw`import { Effect } from "effect";
 import { readFileSync as read } from "node:fs";
 const readAlias = read;
@@ -54,18 +46,12 @@ Effect.try({ try: async () => 1, catch: (e) => e });
 all(items.map(task));`,
       'src/ai/runtime/resourceAnything.ts':
         "import { Effect } from 'effect'; Effect.uninterruptible(work);"
-    });
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'deferred nested functions remain lazy and eager filesystem calls do not',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'effect-lazy-boundary', {
+    },
+    count: 4
+  },
+  {
+    name: 'deferred nested functions remain lazy and eager filesystem calls do not',
+    files: {
       'src/a.ts': String.raw`import { Effect } from "effect";
 import { readFileSync } from "node:fs";
 Effect.sync(() => () => JSON.parse(text));
@@ -80,24 +66,23 @@ Effect.sync(() => {
   JSON.parse(text);
   return 1;
 });`
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'rejects recognized database execution during store construction but allows deferred operations',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'effect-lazy-boundary', {
+    },
+    count: 2
+  },
+  {
+    name: 'rejects recognized database execution during store construction but allows deferred operations',
+    files: {
       'src/features/a/store/index.ts': `import { defineStore, storeQuery } from '#server/platform/definitions/define-store'; defineStore({make: ({db}) => { const alias = db; alias.orm.select().from(items).get(); db.orm.update(items).set({x: 1}).where(eq(items.id, 1)).run(); const helper = () => db.orm.select().from(items).all(); unrelated.run(); return {queries: {read: storeQuery({run: input => db.orm.select().from(items).get()})}, mutations: {}}; }});`
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
+    },
+    count: 2
   }
-);
+])('$name', async ({ files, count }, { assert: assertions }) => {
+  const assert: test.Assert = assertions;
+
+  const diagnostics = await lintRule({ assert }, 'effect-lazy-boundary', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'direct SQL execution stays deferred until a store operation runs',
