@@ -1,6 +1,5 @@
 /** @file Owns themes within this feature. */
 
-import type { themePageInputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
@@ -22,17 +21,7 @@ const save = (tx: Transaction, json: string, replace: boolean) =>
 export function themeOperations() {
   return {
     theme: storeOperation(ThemeStore, 'theme'),
-    themes: atomic((tx, input: typeof themePageInputSchema.Type) => {
-      const themes = tx.store(ThemeStore);
-      const items = themes.themes(input);
-      const last = items.at(-1);
-      const more =
-        last && items.length === input.limit
-          ? themes.themes({ ...input, limit: 1, before: last.id })
-          : [];
-
-      return { items, next: more.length && last ? last.id : null };
-    }),
+    themes: storeOperation(ThemeStore, 'themes'),
     selectedTheme: atomic((tx) => tx.store(ThemeSelectionStore).selection(undefined).selected),
     importTheme: atomic((tx, { json }: { json: string }) => save(tx, json, false)),
     saveTheme: atomic((tx, { json }: { json: string }) => save(tx, json, true)),

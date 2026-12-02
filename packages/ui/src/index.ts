@@ -155,7 +155,6 @@ export {
   WorkspaceWork
 } from './components/workspace.tsx';
 export { downloadFile } from './download.ts';
-export { applyThemeToDocument, observeSystemAppearance } from './theme.ts';
 export { cn } from './utils.ts';
 export { Badge } from './components/badge.tsx';
 export { RunSteps } from './components/run-steps.tsx';

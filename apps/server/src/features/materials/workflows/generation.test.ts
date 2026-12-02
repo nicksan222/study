@@ -34,7 +34,7 @@ import {
 import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents, testAgents } from '#testing/workflow-engine';
+import { decodedEvents, findEvent, testAgents } from '#testing/workflow-engine';
 
 import { materialGenerationWorkflow, materialGenerationHandler } from './generation.ts';
 
@@ -47,10 +47,9 @@ test.server.stable(
     const host = await feature(
       Layer.mergeAll(Projects.layer, Materials.layer, Sources.layer, Pages.layer)
     );
-    const outboxEvents = () => decodedEvents(host.context);
     /** The latest outbox event, which must be a generation request. */
     const requested = () => {
-      const event = outboxEvents().at(-1);
+      const event = decodedEvents(host.context).at(-1);
 
       assert.ok(event?.type === 'MaterialGenerationRequested', 'wrong event');
 
@@ -164,28 +163,22 @@ test.server.stable(
         name: 'evidence.txt',
         bytes: new TextEncoder().encode('alpha evidence')
       });
-      const state = await sources.sourceProcessing(source.id);
+      const ingestion = findEvent(
+        assert,
+        host.context,
+        'SourceProcessingRequested',
+        (event) => event.sourceId === source.id
+      );
 
-      assert.ok(state.requestId);
       await host.run(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-
-            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-            yield* executeAdmitted(sourceIngestionWorkflow, 'import-evidence', {
-              event: {
-                type: 'SourceProcessingRequested' as const,
-                eventId: 'import-evidence',
-                causationId: null,
-                correlationId: state.requestId!,
-                inputVersion: state.revision,
-                depth: 0,
-                sourceId: source.id,
-                requestId: state.requestId!
-              }
-            });
-          }).pipe(Effect.provide(services()))
+        WorkflowEngine.WorkflowEngine.use((engine) =>
+          engine.register(sourceIngestionWorkflow, sourceIngestionHandler)
+        ).pipe(
+          Effect.andThen(
+            executeAdmitted(sourceIngestionWorkflow, 'import-evidence', { event: ingestion })
+          ),
+          Effect.provide(services()),
+          Effect.scoped
         )
       );
       const exact = await sources.currentExtraction({ id: source.id });
@@ -219,10 +212,9 @@ test.server.stable(
         execute({ ...(await request('mismatch')), kind: 'quiz' }, 'mismatch')
       ).rejects.toSatisfy(() => true);
       assert.strictEqual(calls, 0, 'a mismatched event must not reach a provider');
-      const failedRequests = (requestId: string) =>
-        outboxEvents().filter(
-          (item) => item.type === 'MaterialGenerationFailed' && item.requestId === requestId
-        );
+      /** Committed generation failures whose `key` names `id`. */
+      const failures = (key: 'requestId' | 'generationEventId', id: string) =>
+        decodedEvents(host.context, 'MaterialGenerationFailed').filter((item) => item[key] === id);
       /** Generates `content`, then checks reopening replays the receipt without provider calls. */
       const generate = async (
         kind: 'flashcards' | 'quiz',
@@ -259,7 +251,9 @@ test.server.stable(
         sql`CREATE TRIGGER fail_generation BEFORE UPDATE OF creator ON material_versions WHEN NEW.creator = 'agent' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`
       );
       await expect(execute(failing)).rejects.toMatchObject({ kind: 'internal' });
-      expect(failedRequests(failing.requestId)).toMatchObject([{ causationId: failing.eventId }]);
+      expect(failures('requestId', failing.requestId)).toMatchObject([
+        { causationId: failing.eventId }
+      ]);
       const completedCalls = calls;
 
       assert.strictEqual(completedCalls - beforeCorrection, 4);
@@ -270,7 +264,7 @@ test.server.stable(
         message: 'Operation failed'
       });
       assert.strictEqual(calls, completedCalls, 'reopening must reuse the terminal failure');
-      assert.strictEqual(failedRequests(failing.requestId).length, 1);
+      assert.strictEqual(failures('requestId', failing.requestId).length, 1);
       const quiz = await generate('quiz', {
         kind: 'quiz',
         questions: [
@@ -424,17 +418,11 @@ test.server.stable(
         (await materials.materialGeneration({ requestId: forged.requestId })).resultVersionId ===
           null
       );
-      const generationFailures = (generationEventId: string) =>
-        outboxEvents().filter(
-          (item) =>
-            item.type === 'MaterialGenerationFailed' && item.generationEventId === generationEventId
-        );
-
-      expect(generationFailures(forged.eventId)).toMatchObject([
+      expect(failures('generationEventId', forged.eventId)).toMatchObject([
         { causationId: forged.eventId, correlationId: forged.requestId }
       ]);
       await rejects(forged);
-      assert.strictEqual(generationFailures(forged.eventId).length, 1);
+      assert.strictEqual(failures('generationEventId', forged.eventId).length, 1);
       await materials.retryMaterialGenerationOnce({
         requestId: forged.requestId,
         retryId: 'explicit-retry'
@@ -478,7 +466,7 @@ test.server.stable(
 
       await rejects(closedEvent);
       assert.strictEqual(calls, beforeClosed);
-      assert.strictEqual(generationFailures(closedEvent.eventId).length, 1);
+      assert.strictEqual(failures('generationEventId', closedEvent.eventId).length, 1);
       const cancelled = await request('race');
 
       answer({ kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] });

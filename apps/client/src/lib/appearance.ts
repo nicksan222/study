@@ -1,8 +1,8 @@
 import { Appearance, defaultAppearancePreferences } from '@study/contracts';
 import { createThemeStore, defaultThemeId } from '@study/theme';
-import { applyThemeToDocument, observeSystemAppearance } from '@study/ui';
 
 import { loadAppearance } from './study-client/appearance';
+import { applyThemeToDocument, observeSystemAppearance } from './theme-document';
 import { phoneViewportQuery } from './viewport';
 
 let store = createThemeStore({ appearance: 'dark' });

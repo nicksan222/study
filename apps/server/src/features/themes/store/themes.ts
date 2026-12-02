@@ -2,23 +2,17 @@
 
 import {
   StudyError,
-  themeCatalogEntrySchema,
   themeFileSchema,
-  themePageInputSchema
+  themePageInputSchema,
+  themePageSchema
 } from '@study/contracts';
 import { eq, gt, sql, themes } from '@study/db';
 import { storeMutation, storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
-function makeHelpers({ db }: StoreResources) {
+export function makeThemeStore({ db }: StoreResources) {
   const find = (id: string) => db.orm.select().from(themes).where(eq(themes.id, id)).get();
-
-  return { find };
-}
-
-export function makeThemeStore({ db, clock, timestampClock }: StoreResources) {
-  const { find } = makeHelpers({ db, clock, timestampClock });
 
   return {
     queries: {
@@ -35,18 +29,23 @@ export function makeThemeStore({ db, clock, timestampClock }: StoreResources) {
         }
       }),
       themes: storeQuery({
-        role: 'collection',
+        role: 'required',
         input: themePageInputSchema,
-        output: Schema.Array(themeCatalogEntrySchema),
-        run: ({ limit, before }) =>
-          db.orm
+        output: themePageSchema,
+        run: ({ limit, before }) => {
+          const rows = db.orm
             .select()
             .from(themes)
             .where(before === undefined ? undefined : gt(themes.id, before))
             .orderBy(themes.id)
-            .limit(limit)
-            .all()
-            .map((row) => ({ ...row.definition, builtin: row.builtin }))
+            .limit(limit + 1)
+            .all();
+          const items = rows
+            .slice(0, limit)
+            .map((row) => ({ ...row.definition, builtin: row.builtin }));
+
+          return { items, next: rows.length > limit ? items.at(-1)!.id : null };
+        }
       })
     },
     mutations: {

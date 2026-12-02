@@ -1,7 +1,7 @@
 import { test } from '@study/testing';
 import { createThemeStore, resolveTheme } from '@study/theme';
 
-import { applyThemeToDocument, observeSystemAppearance } from './theme.ts';
+import { applyThemeToDocument, observeSystemAppearance } from './theme-document';
 
 test.unit.stable(
   'resolves appearance and merges common and variant overrides',

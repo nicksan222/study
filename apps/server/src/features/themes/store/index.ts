@@ -36,11 +36,11 @@ export const ThemeBackupStore = defineStore({
 export const ThemeSelectionStore = defineStore({
   name: 'study/ThemeSelectionStore',
   entity: { singular: 'selection', plural: 'selections' },
-  make: (resources) => makeThemeSelectionStore(resources)
+  make: makeThemeSelectionStore
 });
 
 export const ThemeStore = defineStore({
   name: 'study/ThemeStore',
   entity: { singular: 'theme', plural: 'themes' },
-  make: (resources) => makeThemeStore(resources)
+  make: makeThemeStore
 });
