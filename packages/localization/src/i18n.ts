@@ -2,8 +2,6 @@ import { catalogs } from './catalog.ts';
 import type { Locale, MessageKey } from './catalog.ts';
 import type { ParameterNames } from './parameters.ts';
 
-const localeCode = (locale: Locale): 'en' | 'it' => (locale === 'italian' ? 'it' : 'en');
-
 /** Values are inserted literally; renderers remain responsible for escaping HTML. */
 export type MessageParameters<K extends MessageKey> = {
   [P in ParameterNames<(typeof catalogs.english)[K]>]: string | number | bigint;
@@ -28,11 +26,7 @@ export interface Translate {
 }
 
 const plurals = {
-  en: {
-    row_one: '{count} row',
-    row_other: '{count} rows',
-    column_one: '{count} column',
-    column_other: '{count} columns',
+  english: {
     file_one: '{count} file',
     file_other: '{count} files',
     card_one: '{count} card',
@@ -47,14 +41,6 @@ const plurals = {
     note_other: '{count} notes',
     supportedLanguage_one: '{count} supported language.',
     supportedLanguage_other: '{count} supported languages.',
-    reply_one: '{count} reply',
-    reply_other: '{count} replies',
-    thread_one: '{count} thread',
-    thread_other: '{count} threads',
-    project_one: '{count} project',
-    project_other: '{count} projects',
-    result_one: '{count} result ready',
-    result_other: '{count} results ready',
     question_one: '{count} question',
     question_other: '{count} questions',
     section_one: '{count} section',
@@ -82,11 +68,7 @@ const plurals = {
     slide_one: '{count} slide',
     slide_other: '{count} slides'
   },
-  it: {
-    row_one: '{count} riga',
-    row_other: '{count} righe',
-    column_one: '{count} colonna',
-    column_other: '{count} colonne',
+  italian: {
     file_one: '{count} file',
     file_other: '{count} file',
     card_one: '{count} flashcard',
@@ -101,14 +83,6 @@ const plurals = {
     note_other: '{count} note',
     supportedLanguage_one: '{count} lingua supportata.',
     supportedLanguage_other: '{count} lingue supportate.',
-    reply_one: '{count} risposta',
-    reply_other: '{count} risposte',
-    thread_one: '{count} thread',
-    thread_other: '{count} thread',
-    project_one: '{count} progetto',
-    project_other: '{count} progetti',
-    result_one: '{count} risultato pronto',
-    result_other: '{count} risultati pronti',
     question_one: '{count} domanda',
     question_other: '{count} domande',
     section_one: '{count} sezione',
@@ -138,7 +112,7 @@ const plurals = {
   }
 } as const;
 
-export type CountKey = keyof typeof plurals.en extends `${infer Key}_${'one' | 'other'}`
+export type CountKey = keyof typeof plurals.english extends `${infer Key}_${'one' | 'other'}`
   ? Key
   : never;
 
@@ -181,7 +155,7 @@ function translate(
 export function countText(locale: Locale, key: CountKey, count: number): string {
   const category = pluralRules[locale].select(count) === 'one' ? 'one' : 'other';
 
-  return plurals[localeCode(locale)][`${key}_${category}`].replace('{count}', String(count));
+  return plurals[locale][`${key}_${category}`].replace('{count}', String(count));
 }
 
 /** A synchronous, immutable translator. Methods can safely be destructured. */

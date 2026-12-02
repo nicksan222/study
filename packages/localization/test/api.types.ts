@@ -12,31 +12,31 @@ function publicContract(key: MessageKey, label: StaticMessageKey) {
   // @ts-expect-error catalogs cannot be changed by consumers
   catalogs.english.Home = 'Changed';
   // @ts-expect-error parameterized messages cannot be used as static labels
-  const invalidLabel: StaticMessageKey = 'SubjectWelcome';
+  const invalidLabel: StaticMessageKey = 'VoiceDownloadSize';
 
   void invalidLabel;
-  l.t('SubjectWelcome', { subject: 'Biology' });
-  text('italian', 'SubjectDueCards', { count: 2 });
+  l.t('VoiceDownloadSize', { size: '1 MB' });
+  text('italian', 'PracticeDueCards', { count: 2 });
   // @ts-expect-error unknown message
   l.t('MissingMessage');
   // @ts-expect-error missing required interpolation
-  l.t('SubjectWelcome');
+  l.t('VoiceDownloadSize');
   // @ts-expect-error wrong interpolation name
-  l.t('SubjectWelcome', { name: 'Biology' });
+  l.t('VoiceDownloadSize', { name: 'Biology' });
   // @ts-expect-error excess interpolation
-  l.t('SubjectWelcome', { subject: 'Biology', extra: 1 });
-  const params = { subject: 'Biology', extra: 1 };
+  l.t('VoiceDownloadSize', { size: '1 MB', extra: 1 });
+  const params = { size: '1 MB', extra: 1 };
 
   // @ts-expect-error excess fields in a variable
-  l.t('SubjectWelcome', params);
+  l.t('VoiceDownloadSize', params);
   // @ts-expect-error excess fields at the locale-explicit entry point
-  text('english', 'SubjectWelcome', params);
+  text('english', 'VoiceDownloadSize', params);
   // @ts-expect-error excess fields from a spread
-  l.t('SubjectWelcome', { ...params });
+  l.t('VoiceDownloadSize', { ...params });
   // @ts-expect-error plain messages take no parameters
-  l.t('Home', { subject: 'Biology' });
+  l.t('Home', { size: '1 MB' });
   // @ts-expect-error invalid interpolation value
-  l.t('SubjectDueCards', { count: {} });
+  l.t('PracticeDueCards', { count: {} });
   // @ts-expect-error a union containing parameterized keys requires narrowing
   l.t(key);
   // @ts-expect-error locales are fixed
