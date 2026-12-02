@@ -47,6 +47,23 @@ const runners =
 
 const rawNames = new Set(['test', 'it', 'fit', 'xit', 'xtest', 'ftest']);
 
+const environments = new Set(['unit', 'server', 'browser']);
+
+/** Hooks and modifiers that belong under an environment namespace, not on `test` itself. */
+const hookMembers = new Set([
+  'describe',
+  'suite',
+  'beforeEach',
+  'afterEach',
+  'beforeAll',
+  'afterAll',
+  'each',
+  'for',
+  'concurrent',
+  'skip',
+  'only'
+]);
+
 const scenarioModules = new Set(['#client/test/scenarios.tsx', '#testing/scenarios']);
 
 const forbidden = new Set([
@@ -151,17 +168,21 @@ function approved({ context, filename }: Scope, node: any): boolean {
   return adapterRegistration(filename, definition.parent.source.value, definition);
 }
 
+/** The dotted path of an imported value, such as `['test', 'unit', 'stable']`. */
+function importedPath(context: any, node: any): (string | undefined)[] {
+  return importedValue(context, node)?.name.split('.') ?? [];
+}
+
 /** `test.<environment>.stable` from the canonical import. */
 function classification(scope: Scope, node: any): boolean {
   if (!node) return false;
 
-  const [rootName, environment, method, ...rest] =
-    importedValue(scope.context, node)?.name.split('.') ?? [];
+  const [rootName, environment, method, ...rest] = importedPath(scope.context, node);
 
   return (
     rest.length === 0 &&
     rootName === 'test' &&
-    ['unit', 'server', 'browser'].includes(environment!) &&
+    environments.has(environment!) &&
     method === 'stable' &&
     approved(scope, root(node))
   );
@@ -349,18 +370,15 @@ function rawRegistration(scope: Scope, owner: any): boolean {
 /** Registrations must use the canonical environment-qualified `test` API. */
 function checkRegistrationName(scope: Scope, node: any, owner: any): void {
   const { context, filename, report } = scope;
-  const name = importedValue(context, node.callee)?.name ?? '';
+  const [rootName, member, method] = importedPath(context, node.callee);
 
-  if (/^test\.stable(?:\.|$)/.test(name)) report(node, 'environment');
+  if (rootName !== 'test') return;
 
-  if (
-    /^test\.(?:describe|suite|beforeEach|afterEach|beforeAll|afterAll|each|for|concurrent|skip|only)(?:\.|$)/.test(
-      name
-    )
-  )
-    report(node, 'hookEnvironment');
+  if (member === 'stable') report(node, 'environment');
 
-  if (/^test\.(?:unit|server|browser)\.stable(?:\.|$)/.test(name)) {
+  if (hookMembers.has(member!)) report(node, 'hookEnvironment');
+
+  if (environments.has(member!) && method === 'stable') {
     if (!approved(scope, owner)) report(node, 'canonicalName');
 
     if (nestedRegistration(node) && !testApiOwnerPath(filename)) report(node, 'hiddenWrapper');
@@ -444,8 +462,9 @@ function checkMember(scope: Scope, node: any): void {
   const { context, report } = scope;
   const name = memberName(node);
 
-  if (/^test\.stable(?:\.|$)/.test(importedValue(context, node)?.name ?? ''))
-    report(node, 'environment');
+  const [rootName, member] = importedPath(context, node);
+
+  if (rootName === 'test' && member === 'stable') report(node, 'environment');
 
   if (classification(scope, node) && !immediateUse(node)) report(node, 'modifierAlias');
 

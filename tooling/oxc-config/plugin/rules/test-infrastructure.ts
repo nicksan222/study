@@ -299,27 +299,27 @@ function checkTestCall(context: any, node: any, fixtureOwner: boolean): void {
   if (localPolicy(context, node.callee)) context.report({ node, messageId: 'policy' });
 }
 
-function mockFixtureParameter(context: any, callback: any): any | undefined {
-  const registration = importedValue(context, registrationCallee(callback));
-  const index = registration?.name.endsWith('.for') ? 1 : 0;
+const testHook = /^test\.(?:unit|server|browser)\.(?:beforeEach|afterEach)$/;
 
-  return callback.params?.[index];
+/** A test body or hook callback receives its fixtures as the first parameter, after case data for `.for`. */
+function testCallbackFixtures(
+  context: any,
+  callback: any
+): { name: string; parameter: any } | undefined {
+  const registration = importedValue(context, registrationCallee(callback));
+  const name: string = registration?.name ?? '';
+
+  if (!canonicalTestBody(registration) && !testHook.test(name)) return undefined;
+
+  return { name, parameter: callback.params?.[name.endsWith('.for') ? 1 : 0] };
 }
 
-function callbackForTest(context: any, node: any): any | undefined {
-  for (let owner = node.parent; owner; owner = owner.parent) {
-    if (
-      !['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(owner.type)
-    )
-      continue;
+/** The fixture parameter of the nearest enclosing test body or hook. */
+function enclosingFixtureParameter(context: any, node: any): any | undefined {
+  for (let owner = callbackOwner(node); owner; owner = callbackOwner(owner)) {
+    const fixtures = testCallbackFixtures(context, owner);
 
-    const registration = importedValue(context, registrationCallee(owner));
-
-    if (
-      canonicalTestBody(registration) ||
-      /^test\.(?:unit|server|browser)\.(?:beforeEach|afterEach)$/.test(registration?.name ?? '')
-    )
-      return owner;
+    if (fixtures) return fixtures.parameter;
   }
 
   return undefined;
@@ -408,11 +408,9 @@ function bindingProvidesFixture(
 }
 
 function isFixtureHelperCall(context: any, node: any, name: string): boolean {
-  const callback = callbackForTest(context, node);
+  const parameter = enclosingFixtureParameter(context, node);
 
-  if (!callback) return false;
-
-  const parameter = mockFixtureParameter(context, callback);
+  if (!parameter) return false;
 
   if (node.callee.type === 'Identifier')
     return bindingProvidesFixture(context, node.callee, parameter, name);
@@ -476,65 +474,39 @@ function testNamespace(context: any, node: any): boolean {
   return value?.source === '@study/testing' && value.name === 'test';
 }
 
-function checkTestNamespaceMember(context: any, node: any): void {
-  if (!testNamespace(context, node.object)) return;
-
-  const member = memberName(node);
-
-  if (member && !testNamespaceMembers.has(member))
+function checkNamespaceMember(context: any, node: any, member: unknown): void {
+  if (typeof member === 'string' && member && !testNamespaceMembers.has(member))
     context.report({ node, messageId: 'testHelperFixture' });
+}
+
+function opaqueFixtures(context: any, node: any): void {
+  context.report({ node, messageId: 'opaqueTestFixtures' });
 }
 
 function checkTestNamespaceDestructure(context: any, node: any): void {
   if (node.id?.type !== 'ObjectPattern' || !testNamespace(context, node.init)) return;
 
   for (const property of node.id.properties) {
-    if (property.type === 'RestElement') {
-      context.report({ node: property, messageId: 'opaqueTestFixtures' });
-
-      continue;
-    }
-
-    if (property.type !== 'Property') continue;
-
-    const member = property.key.name ?? property.key.value;
-
-    if (typeof member === 'string' && !testNamespaceMembers.has(member))
-      context.report({ node: property, messageId: 'testHelperFixture' });
+    if (property.type === 'RestElement') opaqueFixtures(context, property);
+    else if (property.type === 'Property')
+      checkNamespaceMember(context, property, property.key.name ?? property.key.value);
   }
 }
 
-function hasRestProperty(pattern: any): boolean {
-  return (
-    pattern?.type === 'ObjectPattern' &&
-    pattern.properties.some((property: any) => property.type === 'RestElement')
-  );
-}
-
 function checkOpaqueFixtureParameter(context: any, node: any): void {
-  const registration = importedValue(context, registrationCallee(node));
-
-  if (
-    !canonicalTestBody(registration) &&
-    !/^test\.(?:unit|server|browser)\.(?:beforeEach|afterEach)$/.test(registration?.name ?? '')
-  )
-    return;
+  const fixtures = testCallbackFixtures(context, node);
 
   // Native each callbacks receive case data, not the test fixture object.
-  if (registration?.name.endsWith('.each')) return;
+  if (!fixtures || fixtures.name.endsWith('.each')) return;
 
-  const parameter = mockFixtureParameter(context, node);
+  const { parameter } = fixtures;
 
-  if (parameter && parameter.type !== 'ObjectPattern')
-    context.report({ node: parameter, messageId: 'opaqueTestFixtures' });
-
-  if (hasRestProperty(parameter))
-    context.report({ node: parameter, messageId: 'opaqueTestFixtures' });
-}
-
-function checkOpaqueFixtureSpread(context: any, node: any): void {
-  if (testNamespace(context, node.argument))
-    context.report({ node, messageId: 'opaqueTestFixtures' });
+  if (
+    parameter &&
+    (parameter.type !== 'ObjectPattern' ||
+      parameter.properties.some((property: any) => property.type === 'RestElement'))
+  )
+    opaqueFixtures(context, parameter);
 }
 
 /** Test-body helpers come from callback fixtures, outside the files that own the test API. */
@@ -542,10 +514,15 @@ function testHelperFixtureVisitors(context: any) {
   const opaqueParameter = (node: any) => checkOpaqueFixtureParameter(context, node);
 
   return {
-    MemberExpression: (node: any) => checkTestNamespaceMember(context, node),
+    MemberExpression(node: any) {
+      if (testNamespace(context, node.object))
+        checkNamespaceMember(context, node, memberName(node));
+    },
     ArrowFunctionExpression: opaqueParameter,
     FunctionExpression: opaqueParameter,
-    SpreadElement: (node: any) => checkOpaqueFixtureSpread(context, node),
+    SpreadElement(node: any) {
+      if (testNamespace(context, node.argument)) opaqueFixtures(context, node);
+    },
     VariableDeclarator: (node: any) => checkTestNamespaceDestructure(context, node)
   };
 }
