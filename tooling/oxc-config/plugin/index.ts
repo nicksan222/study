@@ -1,6 +1,5 @@
 import { definePlugin } from 'vite-plus/lint/plugins';
 
-import activityHarness from './rules/activity-harness.ts';
 import agentDefinition from './rules/agent-definition.ts';
 import aiBoundary from './rules/ai-boundary.ts';
 import aiReadiness from './rules/ai-readiness.ts';
@@ -8,8 +7,6 @@ import applicationTransactions from './rules/application-transactions.ts';
 import assertionBoundary from './rules/assertion-boundary.ts';
 import browserBoundary from './rules/browser-boundary.ts';
 import buildArtifactOwnership from './rules/build-artifact-ownership.ts';
-import cleanupHarness from './rules/cleanup-harness.ts';
-import contextIdentity from './rules/context-identity.ts';
 import contractSchema from './rules/contract-schema.ts';
 import databaseOwnership from './rules/database-ownership.ts';
 import decodePersistedJson from './rules/decode-persisted-json.ts';
@@ -19,7 +16,6 @@ import effectAbortSignal from './rules/effect-abort-signal.ts';
 import effectBoundedConcurrency from './rules/effect-bounded-concurrency.ts';
 import effectBoundedRetries from './rules/effect-bounded-retries.ts';
 import effectLazyBoundary from './rules/effect-lazy-boundary.ts';
-import effectNativeCombinators from './rules/effect-native-combinators.ts';
 import effectNoDiscarded from './rules/effect-no-discarded.ts';
 import effectNoNativeTimers from './rules/effect-no-native-timers.ts';
 import effectNoOrDie from './rules/effect-no-or-die.ts';
@@ -38,7 +34,6 @@ import harnessBoundary from './rules/harness-boundary.ts';
 import iconAliases from './rules/icon-aliases.ts';
 import integrationTestEnvironment from './rules/integration-test-environment.ts';
 import libraryOwnership from './rules/library-ownership.ts';
-import lintRuleDescription from './rules/lint-rule-description.ts';
 import metricCardinality from './rules/metric-cardinality.ts';
 import moduleFactories from './rules/module-factories.ts';
 import nativeClock from './rules/native-clock.ts';
@@ -55,7 +50,6 @@ import preserveErrorCause from './rules/preserve-error-cause.ts';
 import serverFileDescription from './rules/server-file-description.ts';
 import serverLayerBoundary from './rules/server-layer-boundary.ts';
 import serverNoMocks from './rules/server-no-mocks.ts';
-import serviceAccess from './rules/service-access.ts';
 import serviceDefinition from './rules/service-definition.ts';
 import sharedErrorState from './rules/shared-error-state.ts';
 import sharedLoading from './rules/shared-loading.ts';
@@ -69,7 +63,6 @@ import testGuardAssertions from './rules/test-guard-assertions.ts';
 import testInfrastructure from './rules/test-infrastructure.ts';
 import themeColors from './rules/theme-colors.ts';
 import transactionNoIo from './rules/transaction-no-io.ts';
-import validatedMutation from './rules/validated-mutation.ts';
 import webBoundaries from './rules/web-boundaries.ts';
 import webE2eHarness from './rules/web-e2e-harness.ts';
 import webPageContract from './rules/web-page-contract.ts';
@@ -84,7 +77,6 @@ import workflowPersistenceBoundary from './rules/workflow-persistence-boundary.t
 export default definePlugin({
   meta: { name: 'study' },
   rules: {
-    'activity-harness': activityHarness,
     'agent-definition': agentDefinition,
     'ai-boundary': aiBoundary,
     'ai-readiness': aiReadiness,
@@ -92,8 +84,6 @@ export default definePlugin({
     'assertion-boundary': assertionBoundary,
     'browser-boundary': browserBoundary,
     'build-artifact-ownership': buildArtifactOwnership,
-    'cleanup-harness': cleanupHarness,
-    'context-identity': contextIdentity,
     'contract-schema': contractSchema,
     'database-ownership': databaseOwnership,
     'decode-persisted-json': decodePersistedJson,
@@ -103,7 +93,6 @@ export default definePlugin({
     'effect-bounded-concurrency': effectBoundedConcurrency,
     'effect-bounded-retries': effectBoundedRetries,
     'effect-lazy-boundary': effectLazyBoundary,
-    'effect-native-combinators': effectNativeCombinators,
     'effect-no-discarded': effectNoDiscarded,
     'effect-no-native-timers': effectNoNativeTimers,
     'effect-no-or-die': effectNoOrDie,
@@ -122,7 +111,6 @@ export default definePlugin({
     'icon-aliases': iconAliases,
     'integration-test-environment': integrationTestEnvironment,
     'library-ownership': libraryOwnership,
-    'lint-rule-description': lintRuleDescription,
     'metric-cardinality': metricCardinality,
     'module-factories': moduleFactories,
     'native-clock': nativeClock,
@@ -139,7 +127,6 @@ export default definePlugin({
     'server-file-description': serverFileDescription,
     'server-layer-boundary': serverLayerBoundary,
     'server-no-mocks': serverNoMocks,
-    'service-access': serviceAccess,
     'service-definition': serviceDefinition,
     'shared-error-state': sharedErrorState,
     'shared-loading': sharedLoading,
@@ -153,7 +140,6 @@ export default definePlugin({
     'test-infrastructure': testInfrastructure,
     'theme-colors': themeColors,
     'transaction-no-io': transactionNoIo,
-    'validated-mutation': validatedMutation,
     'web-boundaries': webBoundaries,
     'web-e2e-harness': webE2eHarness,
     'web-page-contract': webPageContract,

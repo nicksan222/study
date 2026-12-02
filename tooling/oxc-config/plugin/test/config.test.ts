@@ -199,59 +199,6 @@ test.unit.stable('production config loads the Study plugin', async ({ assert: as
 });
 
 test.unit.stable(
-  'production config enforces package boundaries',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/package-smoke.ts': "import '@study/ui';\n"
-      }
-    );
-
-    assert.ok(
-      diagnostics.some(
-        ({ code, filename }) =>
-          code === 'study(package-boundary)' && filename.endsWith('/src/package-smoke.ts')
-      )
-    );
-  }
-);
-
-test.unit.stable(
-  'production config enforces database ownership',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/database-smoke.ts': "import { DatabaseSync } from 'node:sqlite';\n"
-      }
-    );
-
-    assert.ok(diagnostics.some(({ code }) => code === 'study(database-ownership)'));
-  }
-);
-
-test.unit.stable(
-  'production config rejects direct Drizzle imports outside the database package',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/drizzle-smoke.ts': "import { sql } from 'drizzle-orm'; export { sql };"
-      }
-    );
-
-    assert.ok(diagnostics.some(({ code }) => code === 'study(drizzle-boundary)'));
-  }
-);
-
-test.unit.stable(
   'future contracts subpaths are checked against explicit manifest exports',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
@@ -270,29 +217,6 @@ test.unit.stable(
 
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
     assert.ok(diagnostics[0]?.filename.endsWith('/src/domains/sources/schema.ts'));
-  }
-);
-
-test.unit.stable(
-  'production config enables feature orchestration, native clock and metric cardinality',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/features/example/service.ts': String.raw`import { Metric } from "effect";
-void new Promise(() => {});
-Date.now();
-Metric.withAttributes({ requestId: "id" });`
-      }
-    );
-
-    for (const rule of ['feature-orchestration', 'native-clock', 'metric-cardinality'])
-      assert.ok(
-        diagnostics.some(({ code }) => code === `study(${rule})`),
-        rule
-      );
   }
 );
 

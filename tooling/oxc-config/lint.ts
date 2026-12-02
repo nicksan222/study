@@ -73,15 +73,10 @@ export const lint = {
     'unicorn/no-useless-spread': 'error',
 
     // Server construction, feature architecture and test harnesses.
-    'study/service-access': 'error',
-    'study/validated-mutation': 'error',
-    'study/cleanup-harness': 'error',
     'study/build-artifact-ownership': 'error',
-    'study/activity-harness': 'error',
     'study/feature-orchestration': 'error',
     'study/native-clock': 'error',
     'study/metric-cardinality': 'error',
-    'study/context-identity': 'error',
     'study/service-definition': 'error',
     'study/module-factories': 'error',
     'study/operation-conventions': 'error',
@@ -134,10 +129,8 @@ export const lint = {
 
     // Module ownership and shared browser presentation.
     'study/server-file-description': 'error',
-    'study/lint-rule-description': 'error',
     'study/server-no-mocks': 'error',
     'study/package-root-exports': 'error',
-    'study/effect-native-combinators': 'error',
     'study/database-ownership': 'error',
     'study/library-ownership': 'error',
     'study/browser-boundary': 'error',
