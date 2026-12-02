@@ -7,3 +7,11 @@ export function messageSectionTitle(
 ) {
   return message.sectionTitle?.versionId === versionId ? message.sectionTitle.title : undefined;
 }
+
+/** Untitled entries are named by their kind. */
+export const messageFallbackKey = (message: ChatMessage) =>
+  message.format === 'document'
+    ? 'NoteNewPage'
+    : message.role === 'assistant'
+      ? 'NoteReply'
+      : 'NoteNote';

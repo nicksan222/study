@@ -5,10 +5,6 @@ import { useCursorWindow } from '#client/lib/cursor-window.tsx';
 
 type Window<Cursor> = ReturnType<typeof useCursorWindow<Cursor>>;
 
-function noteWindowInput<Cursor>(noteId: NoteId, pagination: Window<Cursor>) {
-  return { noteId, before: pagination.cursor, limit: pagination.limit };
-}
-
 function withWindowNavigation<
   Cursor,
   Query extends { data?: { readonly next: Cursor | null }; isFetching: boolean }
@@ -25,7 +21,11 @@ function withWindowNavigation<
 /** Each bounded live window refreshes its complete membership and ordering. */
 export function useThreadPage(noteId: NoteId) {
   const pagination = useCursorWindow<MessageId>(String(noteId));
-  const state = rpc.notes.thread.useQuery(noteWindowInput(noteId, pagination));
+  const state = rpc.notes.thread.useQuery({
+    noteId,
+    before: pagination.cursor,
+    limit: pagination.limit
+  });
 
   return withWindowNavigation(state, pagination);
 }

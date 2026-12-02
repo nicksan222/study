@@ -18,7 +18,7 @@ import { NoteWorkbench } from './workbench';
 import { WorkspaceHeader } from './workspace-header';
 
 /** Keeps the starter and active notebook under the same context-panel owner. */
-export function NoteWorkspace({ id }: { id?: NoteId } = {}) {
+export function NoteWorkspace({ id }: { id?: NoteId }) {
   return (
     <WorkspaceCard.Provider>
       {id ? (
@@ -171,7 +171,6 @@ function NoteBody({ id }: { id: NoteId }) {
 
 /** Refreshes navigation hints and leaves the deleted URL without losing its subject scope. */
 function useCompletedDeletion(completed: boolean, project: ProjectId | undefined) {
-  const cache = useContext(RegistryContext);
   const navigate = useNavigate();
   const search = useSearch({ from: '__root__' });
 
@@ -181,7 +180,7 @@ function useCompletedDeletion(completed: boolean, project: ProjectId | undefined
     const subject = project ? String(project) : search.project;
 
     void navigate({ to: '/notes', search: subject ? { project: subject } : {}, replace: true });
-  }, [completed, cache, navigate, project, search.project]);
+  }, [completed, navigate, project, search.project]);
 }
 
 /** Presents independent note and deletion read failures without exposing editable content. */

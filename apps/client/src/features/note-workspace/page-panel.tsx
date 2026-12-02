@@ -1,15 +1,14 @@
 import type { NoteId } from '@study/contracts';
-import { SavedIcon, UnsavedIcon, SaveErrorIcon } from '@study/icons';
-import { Disclosure, WorkspaceDeskSurface as Desk } from '@study/ui';
+import { Disclosure, WorkspaceDeskSurface as Desk, RichNoteContent } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { Description } from './description';
 import { PageDetails } from './history';
-import { NoteEditor, NoteContent } from './note-editor';
+import { NoteEditor } from './note-editor';
 import { pageIdentity, usePageAutosave } from './page-autosave.queries';
 import type { PageTarget } from './page-autosave.queries';
-import { SaveRecoveryNotice } from './save-recovery';
+import { SaveRecoveryNotice, SaveStatus } from './save-recovery';
 
 type Model = ReturnType<typeof usePageAutosave>;
 
@@ -27,7 +26,11 @@ export function PagePanel({ id, target }: { id: NoteId; target: PageTarget }) {
           onChange={model.setText}
           toolbarEnd={
             <>
-              <SaveStatus model={model} />
+              <SaveStatus
+                pending={draft.pending}
+                dirty={draft.text !== draft.savedText}
+                failed={!!draft.error}
+              />
               {target.kind === 'message' && (
                 <>
                   <Description message={target.message} />
@@ -39,21 +42,6 @@ export function PagePanel({ id, target }: { id: NoteId; target: PageTarget }) {
         />
       </Desk.Editor>
     </>
-  );
-}
-
-function SaveStatus({ model }: { model: Model }) {
-  const { t } = useI18n();
-  const { draft } = model;
-  const saved = draft.text === draft.savedText;
-  const Icon = draft.error ? SaveErrorIcon : saved ? SavedIcon : UnsavedIcon;
-  const label = draft.pending ? 'NoteAutosaving' : saved ? 'NoteAutosaved' : 'NoteAutosavePending';
-
-  return (
-    <Desk.SaveStatus role="status">
-      <Icon size={14} />
-      {t(label)}
-    </Desk.SaveStatus>
   );
 }
 
@@ -72,7 +60,7 @@ function SaveRecovery({ model }: { model: Model }) {
       />
       {draft.conflict && (
         <Disclosure summary={<> {t('NoteSavedPage')} </>}>
-          <NoteContent
+          <RichNoteContent
             value={
               draft.conflict.versions.find(
                 (version) => version.id === draft.conflict?.activeVersionId

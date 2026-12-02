@@ -11,8 +11,7 @@ export function useNoteTitle(id: NoteId) {
 
   return {
     ...mutation,
-    mutate: (title: string) => mutation.mutate({ id, title }),
-    mutateAsync: (title: string) => mutation.mutateAsync({ id, title })
+    mutate: (title: string) => mutation.mutate({ id, title })
   };
 }
 

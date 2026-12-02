@@ -1,4 +1,4 @@
-import { RichNoteEditor, RichNoteContent, RichNoteSummary } from '@study/ui';
+import { RichNoteEditor } from '@study/ui';
 import type { RichNoteEditorHandle } from '@study/ui';
 import { useLayoutEffect, useRef } from 'react';
 import type { Ref, ReactNode } from 'react';
@@ -69,7 +69,3 @@ export function NoteEditor({
     />
   );
 }
-
-export const NoteContent = RichNoteContent;
-
-export const NoteSummary = RichNoteSummary;

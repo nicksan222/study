@@ -37,8 +37,7 @@ export function useMessageConversion(message: ChatMessage, versionId: VersionId)
     retry:
       readiness === 'ready'
         ? () => {
-            if (readiness === 'ready' && mutation.variables)
-              void mutation.mutate(mutation.variables).catch(() => {});
+            if (mutation.variables) void mutation.mutate(mutation.variables).catch(() => {});
           }
         : undefined,
     blocked: message.versions.some(

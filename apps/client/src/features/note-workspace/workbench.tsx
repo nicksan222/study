@@ -1,7 +1,7 @@
 import type { NoteId, PageId, ProjectId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { BackIcon } from '@study/icons';
-import { Notebook, WorkspaceDeskSurface as Desk } from '@study/ui';
+import { Notebook, WorkspaceDeskSurface as Desk, RichNoteSummary } from '@study/ui';
 import { useRef, useState } from 'react';
 
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
@@ -9,7 +9,6 @@ import { useI18n } from '#client/lib/i18n.tsx';
 
 import { NoteAssistantPanel } from '../assistant';
 import { History } from './history';
-import { NoteSummary } from './note-editor';
 import { NotePagePanel } from './note-page-panel';
 import { useLinkedPages } from './note-page.queries';
 import { useThreadPage } from './note-reads';
@@ -34,7 +33,7 @@ function TabLabel({ target }: { target: WorkbenchTarget }) {
       : (target.message.versions.find((version) => version.id === target.message.activeVersionId)
           ?.text ?? '');
 
-  return <NoteSummary value={text} fallback={t('NoteNewPage')} />;
+  return <RichNoteSummary value={text} fallback={t('NoteNewPage')} />;
 }
 
 function PageTab({ target }: { target: Extract<WorkbenchTarget, { kind: 'page' }> }) {
@@ -64,7 +63,7 @@ function HistoryBoard({
 
   return (
     <>
-      <BoardFeedback listError={pages.error} reload={() => void pages.refetch()} />
+      {pages.error && <NoteReadError error={pages.error} retry={() => void pages.refetch()} />}
       <History
         id={id}
         state={thread}
@@ -215,8 +214,4 @@ function EditorPanel({
       )}
     </Desk.Panel>
   );
-}
-
-function BoardFeedback({ listError, reload }: { listError: unknown; reload: () => void }) {
-  return listError ? <NoteReadError error={listError} retry={reload} /> : null;
 }

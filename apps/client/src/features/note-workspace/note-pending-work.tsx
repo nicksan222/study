@@ -23,24 +23,19 @@ import type { NoteWorkItem } from './note-pending-work.queries';
 import { NoteReadError } from './status';
 import { workActivityState } from './work-state';
 
-const kinds = {
-  transform: { label: 'NoteWorkTransform' },
-  reply: { label: 'NoteWorkReply' },
-  attachment: { label: 'NoteWorkAttachment' },
-  title: { label: 'NoteWorkTitle' }
+const kindLabels = {
+  transform: 'NoteWorkTransform',
+  reply: 'NoteWorkReply',
+  attachment: 'NoteWorkAttachment',
+  title: 'NoteWorkTitle'
 } as const;
 
 /** Shows committed work for this notebook independently of the selected dialog. */
 export function NotePendingWork({ id }: { id: NoteId }) {
   const { t } = useI18n();
   const [before, setBefore] = useState<typeof noteWorkPageSchema.Type.next>();
-  const query = rpc.notes.noteWork.useQuery({ noteId: id, limit: 20, before: before ?? undefined });
-  const state = {
-    ...query,
-    hasNextPage: !!query.data?.next,
-    isFetchingNextPage: query.isFetching,
-    fetchNextPage: () => setBefore(query.data?.next ?? undefined)
-  };
+  const state = rpc.notes.noteWork.useQuery({ noteId: id, limit: 20, before: before ?? undefined });
+  const next = state.data?.next;
   const visible = state.data?.items.filter((item) => item.kind !== 'attachment');
   const items = [...new Map(visible?.map((item) => [item.execution.id, item])).values()];
   const refresh = async () => {
@@ -70,12 +65,12 @@ export function NotePendingWork({ id }: { id: NoteId }) {
           <WorkRow key={item.execution.id} item={item} refresh={refresh} />
         ))}
       </WorkspaceWork.List>
-      {state.hasNextPage && (
+      {!!next && (
         <LoadMoreButton
           size="sm"
           variant="ghost-muted"
-          disabled={state.isFetchingNextPage}
-          onClick={() => void state.fetchNextPage()}
+          disabled={state.isFetching}
+          onClick={() => setBefore(next)}
           label={t('LibraryMore')}
         />
       )}
@@ -101,7 +96,7 @@ function WorkRow({ item, refresh }: { item: NoteWorkItem; refresh: () => Promise
   const status = item.execution.status;
   const stopping = cancel.isPending || status === 'cancelling';
   const stateLabel = workStateLabel(item, stopping);
-  const { label } = kinds[item.kind];
+  const label = kindLabels[item.kind];
   const title = item.title || t(label);
   const activity = workActivityState(item.execution, stopping);
 
@@ -114,7 +109,6 @@ function WorkRow({ item, refresh }: { item: NoteWorkItem; refresh: () => Promise
           size="icon-sm"
           variant="ghost-muted"
           label={t('NoteWorkStop', { title })}
-
           disabled={stopping || !item.execution.canCancel || cancel.isError}
           aria-busy={stopping}
           onClick={() => {
