@@ -6,17 +6,13 @@ mod server;
 mod transport;
 mod update_menu;
 mod updater;
+use std::path::PathBuf;
 use tauri::Manager as _;
 use transport::NativeError;
 
-pub struct Shell {
-    server: tokio::sync::Mutex<server::Server>,
-}
 #[tauri::command]
-async fn server_connection(
-    shell: tauri::State<'_, std::sync::Arc<Shell>>,
-) -> Result<transport::Connection, NativeError> {
-    Ok(shell.server.lock().await.client.connection())
+fn server_connection(server: tauri::State<'_, server::Server>) -> transport::Connection {
+    server.connection.clone()
 }
 /// Records that the rendered client received its first healthy live RPC snapshot.
 #[tauri::command]
@@ -26,12 +22,12 @@ fn report_server_connected() {
 /// Returns a bounded snapshot of the canonical desktop diagnostic log.
 #[tauri::command]
 async fn diagnostic_log(app: tauri::AppHandle) -> Result<String, NativeError> {
-    let data = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| NativeError::internal(e.to_string()))?;
-    diagnostics::recent(&data.join("diagnostics.log"))
-        .map_err(|e| NativeError::internal(e.to_string()))
+    let data = app.path().app_data_dir()?;
+    Ok(diagnostics::recent(&data.join(diagnostics::FILE))?)
+}
+/// A path from the environment, for development and tests, or the packaged default.
+fn path_override(name: &str, default: impl FnOnce() -> PathBuf) -> PathBuf {
+    std::env::var_os(name).map_or_else(default, PathBuf::from)
 }
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -59,35 +55,27 @@ pub fn run() {
             std::fs::create_dir_all(&data)?;
             logging::install(&data);
             let resources = app.path().resource_dir()?;
-            let bun = std::env::var_os("STUDY_BUN_PATH")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| {
-                    if cfg!(debug_assertions) {
-                        "bun".into()
-                    } else {
-                        resources.join(if cfg!(windows) { "bun.exe" } else { "bun" })
-                    }
-                });
-            let entry = std::env::var_os("STUDY_SERVER_ENTRY")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| {
-                    if cfg!(debug_assertions) {
-                        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                            .join("../../../apps/server/src/runtime/main.ts")
-                    } else {
-                        resources.join("server/main.js")
-                    }
-                });
-            let database = std::env::var_os("STUDY_DATABASE")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| data.join("study.sqlite"));
+            let bun = path_override("STUDY_BUN_PATH", || {
+                if cfg!(debug_assertions) {
+                    "bun".into()
+                } else {
+                    resources.join(if cfg!(windows) { "bun.exe" } else { "bun" })
+                }
+            });
+            let entry = path_override("STUDY_SERVER_ENTRY", || {
+                if cfg!(debug_assertions) {
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                        .join("../../../apps/server/src/runtime/main.ts")
+                } else {
+                    resources.join("server/main.js")
+                }
+            });
+            let database = path_override("STUDY_DATABASE", || data.join("study.sqlite"));
             let server =
-                tauri::async_runtime::block_on(server::Server::start(bun, entry, database))
+                tauri::async_runtime::block_on(server::Server::start(&bun, &entry, &database))
                     .map_err(|e| std::io::Error::other(e.message))?;
             tracing::info!("private server is ready");
-            app.manage(std::sync::Arc::new(Shell {
-                server: tokio::sync::Mutex::new(server),
-            }));
+            app.manage(server);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -114,14 +102,7 @@ pub fn run() {
 }
 
 async fn shutdown_server(app: &tauri::AppHandle) {
-    if let Err(error) = app
-        .state::<std::sync::Arc<Shell>>()
-        .server
-        .lock()
-        .await
-        .shutdown()
-        .await
-    {
+    if let Err(error) = app.state::<server::Server>().shutdown().await {
         tracing::error!(message=%error.message, "server shutdown failed");
     }
 }

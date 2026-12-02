@@ -23,11 +23,10 @@ pub fn set_desktop_update_menu(
     let existing = app.menu();
     let menu = match &existing {
         Some(menu) => menu.clone(),
-        None => Menu::new(&app).map_err(menu_error)?,
+        None => Menu::new(&app)?,
     };
     let submenu = if cfg!(target_os = "macos") {
-        menu.items()
-            .map_err(menu_error)?
+        menu.items()?
             .first()
             .and_then(|item| item.as_submenu())
             .cloned()
@@ -36,11 +35,11 @@ pub fn set_desktop_update_menu(
         .get(MENU_ID)
         .and_then(|item| item.as_submenu().cloned())
     {
-        submenu.set_text(&menu_label).map_err(menu_error)?;
+        submenu.set_text(&menu_label)?;
         submenu
     } else {
-        let submenu = Submenu::with_id(&app, MENU_ID, &menu_label, true).map_err(menu_error)?;
-        menu.append(&submenu).map_err(menu_error)?;
+        let submenu = Submenu::with_id(&app, MENU_ID, &menu_label, true)?;
+        menu.append(&submenu)?;
         submenu
     };
 
@@ -48,15 +47,14 @@ pub fn set_desktop_update_menu(
         .get(CHECK_ID)
         .and_then(|item| item.as_menuitem().cloned())
     {
-        item.set_text(item_label).map_err(menu_error)?;
+        item.set_text(item_label)?;
     } else {
-        let item = MenuItem::with_id(&app, CHECK_ID, item_label, true, None::<&str>)
-            .map_err(menu_error)?;
-        submenu.append(&item).map_err(menu_error)?;
+        let item = MenuItem::with_id(&app, CHECK_ID, item_label, true, None::<&str>)?;
+        submenu.append(&item)?;
     }
 
     if existing.is_none() {
-        app.set_menu(menu).map_err(menu_error)?;
+        app.set_menu(menu)?;
     }
 
     Ok(())
@@ -68,8 +66,4 @@ pub fn on_menu_event(app: &tauri::AppHandle, event: MenuEvent) {
     {
         tracing::warn!(%error, "could not request a desktop update check");
     }
-}
-
-fn menu_error(error: tauri::Error) -> NativeError {
-    NativeError::internal(error.to_string())
 }

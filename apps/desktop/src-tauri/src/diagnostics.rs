@@ -10,13 +10,14 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-type Result<T> = io::Result<T>;
+/// The log's file name in the app data directory.
+pub const FILE: &str = "diagnostics.log";
 
 /// How many of the most recent lines the log keeps.
 pub const KEPT_LINES: usize = 10_000;
 
 /// Read a bounded snapshot of the newest complete lines.
-pub fn recent(path: &Path) -> Result<String> {
+pub fn recent(path: &Path) -> io::Result<String> {
     const MAX_BYTES: u64 = 1024 * 1024;
     let mut file = match File::open(path) {
         Ok(file) => file,
@@ -41,9 +42,6 @@ pub fn recent(path: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&kept).into_owned())
 }
 
-#[cfg(test)]
-const LOG_FILE: &str = "diagnostics.log";
-
 /// The diagnostic log file. It implements [`Write`]; each write is appended at once, never
 /// buffered, so the lines before the app crashes are in the file.
 #[derive(Debug)]
@@ -59,11 +57,11 @@ pub struct DiagnosticLog {
 impl DiagnosticLog {
     /// Opens the log at `path` for appending, creating it if needed and dropping all but
     /// its last `KEPT_LINES` lines.
-    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+    pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
         Self::keeping(path, KEPT_LINES)
     }
 
-    fn keeping(path: impl AsRef<Path>, keep: usize) -> Result<Self> {
+    fn keeping(path: impl AsRef<Path>, keep: usize) -> io::Result<Self> {
         let path = path.as_ref().to_owned();
         let file = append(&path)?;
         let lines = lines(&fs::read(&path)?).count();
@@ -77,11 +75,6 @@ impl DiagnosticLog {
             log.trim()?;
         }
         Ok(log)
-    }
-
-    /// The log file.
-    pub fn path(&self) -> &Path {
-        &self.path
     }
 
     /// The most lines the file holds before it is trimmed.
@@ -145,9 +138,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn recent_handles_missing_and_byte_boundary() -> Result<()> {
+    fn recent_handles_missing_and_byte_boundary() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join(LOG_FILE);
+        let path = dir.path().join(FILE);
         assert_eq!(recent(&path)?, "");
         let content = format!("{}é\nlast\n", "a".repeat(1024 * 1024));
         fs::write(&path, content)?;
@@ -156,9 +149,9 @@ mod tests {
     }
 
     #[test]
-    fn recent_limits_lines() -> Result<()> {
+    fn recent_limits_lines() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join(LOG_FILE);
+        let path = dir.path().join(FILE);
         fs::write(&path, "line\n".repeat(KEPT_LINES + 1))?;
         assert_eq!(recent(&path)?.lines().count(), KEPT_LINES);
         Ok(())
@@ -173,9 +166,9 @@ mod tests {
     }
 
     #[test]
-    fn appends_to_what_is_already_there() -> Result<()> {
+    fn appends_to_what_is_already_there() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join(LOG_FILE);
+        let path = dir.path().join(FILE);
         fs::write(&path, "earlier\n")?;
         let mut log = DiagnosticLog::open(&path)?;
         log.write_all(b"now\n")?;
@@ -184,9 +177,9 @@ mod tests {
     }
 
     #[test]
-    fn keeps_only_the_last_lines_once_past_the_limit() -> Result<()> {
+    fn keeps_only_the_last_lines_once_past_the_limit() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join(LOG_FILE);
+        let path = dir.path().join(FILE);
         let mut log = DiagnosticLog::keeping(&path, 10)?;
         for line in 0..11 {
             writeln!(log, "{line}")?;
@@ -205,9 +198,9 @@ mod tests {
     }
 
     #[test]
-    fn another_instance_keeps_appending_after_a_trim() -> Result<()> {
+    fn another_instance_keeps_appending_after_a_trim() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join(LOG_FILE);
+        let path = dir.path().join(FILE);
         let mut first = DiagnosticLog::keeping(&path, 10)?;
         let mut second = DiagnosticLog::keeping(&path, 10)?;
         for line in 0..12 {
@@ -222,10 +215,10 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_failed_trim_keeps_the_line_and_waits_for_the_headroom() -> Result<()> {
+    fn a_failed_trim_keeps_the_line_and_waits_for_the_headroom() -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join(LOG_FILE);
+        let path = dir.path().join(FILE);
         let mut log = DiagnosticLog::keeping(&path, 2)?;
         // Write-only: the log still appends, but the trim cannot read the file.
         fs::set_permissions(&path, fs::Permissions::from_mode(0o200))?;
@@ -248,19 +241,19 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_new_log_is_readable_only_by_its_owner() -> Result<()> {
+    fn a_new_log_is_readable_only_by_its_owner() -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join(LOG_FILE);
+        let path = dir.path().join(FILE);
         DiagnosticLog::open(&path)?;
         assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, 0o600);
         Ok(())
     }
 
     #[test]
-    fn trims_a_long_file_when_opened() -> Result<()> {
+    fn trims_a_long_file_when_opened() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join(LOG_FILE);
+        let path = dir.path().join(FILE);
         let old: String = (0..30).map(|line| format!("{line}\n")).collect();
         fs::write(&path, old)?;
         let log = DiagnosticLog::keeping(&path, 10)?;

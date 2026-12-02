@@ -63,8 +63,7 @@ pub async fn check_for_update(
                 .build()
                 .map_err(update_error)?;
             tokio::time::timeout(std::time::Duration::from_secs(30), updater.check())
-                .await
-                .map_err(|error| NativeError::internal(error.to_string()))?
+                .await?
                 .map_err(update_error)
         },
     )
@@ -137,8 +136,7 @@ impl InstallOperations for DesktopInstall<'_> {
         // Windows invokes its synchronous pre-exit callback during installation.
         // Keep the async runtime available while that callback waits for server shutdown.
         tauri::async_runtime::spawn_blocking(move || update.install(bytes))
-            .await
-            .map_err(|error| NativeError::internal(error.to_string()))?
+            .await?
             .map_err(update_error)
     }
     async fn shutdown(&self) {
@@ -164,7 +162,12 @@ async fn install_checked<O: InstallOperations>(
     let update = checked
         .as_ref()
         .ok_or_else(|| NativeError::internal("no checked update"))?;
-    verify_announced_version(O::version(update), expected)?;
+    // Reject stale notice actions before downloading or stopping the private server.
+    if O::version(update) != expected {
+        return Err(NativeError::internal(
+            "announced update is no longer pending",
+        ));
+    }
     let bytes = operations.download(update).await?;
     if let Err(error) = operations.install(update.clone(), bytes).await {
         if operations.restart_after_failure() {
@@ -177,19 +180,9 @@ async fn install_checked<O: InstallOperations>(
     Ok(())
 }
 
-/// Reject stale notice actions before downloading or stopping the private server.
-fn verify_announced_version(actual: &str, expected: &str) -> Result<(), NativeError> {
-    if actual != expected {
-        return Err(NativeError::internal(
-            "announced update is no longer pending",
-        ));
-    }
-    Ok(())
-}
-
 fn update_error(error: tauri_plugin_updater::Error) -> NativeError {
     tracing::warn!(%error, "desktop update failed");
-    NativeError::internal(error.to_string())
+    error.into()
 }
 
 #[cfg(test)]
@@ -231,59 +224,36 @@ mod tests {
         assert_eq!(pending, None);
     }
 
-    #[tokio::test]
-    async fn installation_rejects_missing_stale_and_concurrent_requests() {
-        let pending = tokio::sync::Mutex::new(None::<String>);
-        let calls = std::sync::Mutex::new(Vec::new());
-        assert!(exercise(&pending, "1", &calls, false).await.is_err());
-        *pending.lock().await = Some("2".into());
-        assert!(exercise(&pending, "1", &calls, false).await.is_err());
-        let held = pending.lock().await;
-        assert!(exercise(&pending, "2", &calls, false).await.is_err());
-        drop(held);
-        assert!(calls.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn failed_install_remains_retryable_and_success_shuts_down_before_restart() {
-        let pending = tokio::sync::Mutex::new(Some("1".to_string()));
-        let calls = std::sync::Mutex::new(Vec::new());
-        assert!(exercise(&pending, "1", &calls, true).await.is_err());
-        exercise(&pending, "1", &calls, false).await.unwrap();
-        assert_eq!(
-            *calls.lock().unwrap(),
-            [
-                "download", "install", "download", "install", "shutdown", "restart"
-            ]
-        );
-    }
-
-    struct TestInstall<'a> {
-        calls: &'a std::sync::Mutex<Vec<&'static str>>,
-        fail: bool,
+    #[derive(Default)]
+    struct TestInstall {
+        calls: std::sync::Mutex<Vec<&'static str>>,
         fail_download: bool,
-        restart_failure: bool,
+        fail_install: bool,
+        restart_after_failure: bool,
     }
-    impl InstallOperations for TestInstall<'_> {
+    impl TestInstall {
+        fn record(&self, call: &'static str, fail: bool) -> Result<(), NativeError> {
+            self.calls.lock().unwrap().push(call);
+            if fail {
+                Err(NativeError::internal(call))
+            } else {
+                Ok(())
+            }
+        }
+        fn calls(&self) -> Vec<&'static str> {
+            self.calls.lock().unwrap().clone()
+        }
+    }
+    impl InstallOperations for TestInstall {
         type Update = String;
         fn version(update: &String) -> &str {
             update
         }
         async fn download(&self, _: &String) -> Result<Vec<u8>, NativeError> {
-            self.calls.lock().unwrap().push("download");
-            if self.fail_download {
-                Err(NativeError::internal("download failed"))
-            } else {
-                Ok(vec![])
-            }
+            self.record("download", self.fail_download).map(|()| vec![])
         }
         async fn install(&self, _: String, _: Vec<u8>) -> Result<(), NativeError> {
-            self.calls.lock().unwrap().push("install");
-            if self.fail {
-                Err(NativeError::internal("failed"))
-            } else {
-                Ok(())
-            }
+            self.record("install", self.fail_install)
         }
         async fn shutdown(&self) {
             self.calls.lock().unwrap().push("shutdown");
@@ -292,65 +262,55 @@ mod tests {
             self.calls.lock().unwrap().push("restart");
         }
         fn restart_after_failure(&self) -> bool {
-            self.restart_failure
+            self.restart_after_failure
         }
-    }
-    async fn exercise(
-        pending: &tokio::sync::Mutex<Option<String>>,
-        expected: &str,
-        calls: &std::sync::Mutex<Vec<&'static str>>,
-        fail: bool,
-    ) -> Result<(), NativeError> {
-        install_checked(
-            pending,
-            expected,
-            &TestInstall {
-                calls,
-                fail,
-                fail_download: false,
-                restart_failure: false,
-            },
-        )
-        .await
     }
 
     #[tokio::test]
-    async fn download_failure_can_retry_without_shutdown() {
+    async fn installation_rejects_missing_stale_and_concurrent_requests() {
+        let pending = tokio::sync::Mutex::new(None::<String>);
+        let operations = TestInstall::default();
+        assert!(install_checked(&pending, "1", &operations).await.is_err());
+        *pending.lock().await = Some("2".into());
+        assert!(install_checked(&pending, "1", &operations).await.is_err());
+        assert!(install_checked(&pending, "", &operations).await.is_err());
+        let held = pending.lock().await;
+        assert!(install_checked(&pending, "2", &operations).await.is_err());
+        drop(held);
+        assert!(operations.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn failed_download_or_install_stays_retryable_and_success_shuts_down_before_restart() {
         let pending = tokio::sync::Mutex::new(Some("1".to_string()));
-        let calls = std::sync::Mutex::new(Vec::new());
-        let operations = TestInstall {
-            calls: &calls,
-            fail: false,
+        let mut operations = TestInstall {
             fail_download: true,
-            restart_failure: false,
+            ..TestInstall::default()
         };
         assert!(install_checked(&pending, "1", &operations).await.is_err());
-        exercise(&pending, "1", &calls, false).await.unwrap();
+        operations.fail_download = false;
+        operations.fail_install = true;
+        assert!(install_checked(&pending, "1", &operations).await.is_err());
+        operations.fail_install = false;
+        install_checked(&pending, "1", &operations).await.unwrap();
         assert_eq!(
-            *calls.lock().unwrap(),
-            ["download", "download", "install", "shutdown", "restart"]
+            operations.calls(),
+            [
+                "download", "download", "install", "download", "install", "shutdown", "restart"
+            ]
         );
     }
 
     #[tokio::test]
     async fn failed_windows_install_restarts_if_callback_already_shut_down() {
         let pending = tokio::sync::Mutex::new(Some("1".to_string()));
-        let calls = std::sync::Mutex::new(Vec::new());
         let operations = TestInstall {
-            calls: &calls,
-            fail: true,
-            fail_download: false,
-            restart_failure: true,
+            fail_install: true,
+            restart_after_failure: true,
+            ..TestInstall::default()
         };
         assert!(install_checked(&pending, "1", &operations).await.is_err());
-        assert_eq!(*calls.lock().unwrap(), ["download", "install", "restart"]);
-    }
-
-    #[test]
-    fn installation_requires_the_announced_version() {
-        assert!(verify_announced_version("0.1.42", "0.1.42").is_ok());
-        assert!(verify_announced_version("0.1.43", "0.1.42").is_err());
-        assert!(verify_announced_version("0.1.42", "").is_err());
+        assert_eq!(operations.calls(), ["download", "install", "restart"]);
     }
 }
 
