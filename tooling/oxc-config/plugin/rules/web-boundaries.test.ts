@@ -167,7 +167,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'only the isolated feature preview layer may compose private feature views',
+  'modules outside recognized layers cannot compose private feature views',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -177,14 +177,13 @@ test.unit.stable(
           { assert },
           'web-boundaries',
           {
-            'apps/client/src/feature-previews/index.tsx':
-              "import { QuizQuestion } from '../features/practice/quiz-question'; export { QuizQuestion };",
-            'apps/client/src/features/practice/leak.ts': "import '../../feature-previews';"
+            'apps/client/src/previews/index.tsx':
+              "import { QuizQuestion } from '../features/practice/quiz-question'; export { QuizQuestion };"
           },
           true
         )
       ).map(({ filename }) => filename.split('/').at(-1))
-    ).toStrictEqual(['leak.ts']);
+    ).toStrictEqual(['index.tsx', 'index.tsx']);
   }
 );
 

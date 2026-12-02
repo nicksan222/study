@@ -44,7 +44,6 @@ test.unit.stable(
           "import '@study/server/testing'; import '@study/testing/resources'; import '@study/testing/process'; import '@study/testing/effect'; import '@study/testing/playwright'; import '@study/contracts/testing';",
         'apps/client/src/app-facets.ts': `import '@study/server/runtime';
  import '@study/server/runtime/database';
- import '@study/client/feature-previews/catalog';
 
 `,
         'tooling/scripts/dev.ts': "import '@study/tooling/development/rpc-proxy';\n"
