@@ -1,6 +1,7 @@
 /** @file Checks reply workflow checkpointing and rejects stale note context or citations absent from captured evidence. */
 
 import { blockIdSchema, defaultWorkspacePreferences } from '@study/contracts';
+import type { SourceId } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
 import { test } from '@study/testing';
@@ -28,20 +29,26 @@ test.server.stable(
     let output = 'A plain answer';
     let toolCall = false;
     const bodies: string[] = [];
-    let duringCall: (() => Promise<void>) | undefined;
-    let duringModelResolution: (() => Promise<void>) | undefined;
-    let duringLanguageResolution: (() => Promise<void>) | undefined;
-    let duringToolCall: (() => Promise<void>) | undefined;
+    const lastBody = () => bodies.at(-1)!;
+    /** One-shot actions run inside the next model resolution, language resolution, tool or text call. */
+    const during: Partial<Record<'model' | 'language' | 'tool' | 'call', () => Promise<unknown>>> =
+      {};
+    /** Runs and clears the `hook` action, then yields `value`. */
+    const fire = async <T>(hook: keyof typeof during, value?: T) => {
+      const action = during[hook];
+
+      delete during[hook];
+      await action?.();
+
+      return value as T;
+    };
     const respond = async (_: Request, body: string) => {
       bodies.push(body);
       calls++;
 
       if (toolCall) {
         toolCall = false;
-        const action = duringToolCall;
-
-        duringToolCall = undefined;
-        await action?.();
+        await fire('tool');
 
         return eventsResponse(
           toolResponseEvents({
@@ -54,10 +61,7 @@ test.server.stable(
         );
       }
 
-      const action = duringCall;
-
-      duringCall = undefined;
-      await action?.();
+      await fire('call');
 
       return eventsResponse(textResponseEvents(output));
     };
@@ -72,23 +76,8 @@ test.server.stable(
               Pages.layer,
               Settings.layer,
               testAgents({
-                model: () =>
-                  Effect.promise(async () => {
-                    const action = duringModelResolution;
-
-                    duringModelResolution = undefined;
-                    await action?.();
-
-                    return model;
-                  }),
-                language: Effect.promise(async () => {
-                  const action = duringLanguageResolution;
-
-                  duringLanguageResolution = undefined;
-                  await action?.();
-
-                  return 'en';
-                })
+                model: () => Effect.promise(() => fire('model', model)),
+                language: Effect.promise(() => fire('language', 'en' as const))
               })
             )
           ),
@@ -97,6 +86,10 @@ test.server.stable(
       );
       const { run } = host;
       let notes = await host.use(Notes);
+      const reopen = async () => {
+        await host.reopen();
+        notes = await host.use(Notes);
+      };
       const requested = () => {
         const event = decodedEvents(host.context).at(-1);
 
@@ -104,7 +97,10 @@ test.server.stable(
 
         return event;
       };
-      const versionOf = (id: typeof s.message_versions.$inferSelect.id) =>
+
+      type Requested = ReturnType<typeof requested>;
+
+      const versionOf = (id: Requested['versionId']) =>
         host.context.db.orm
           .select()
           .from(s.message_versions)
@@ -122,14 +118,30 @@ test.server.stable(
 
         return requested();
       };
-      const execute = (event: Awaited<ReturnType<typeof request>>, id: string) =>
+      /** Posts `text` to `noteId` and requests its reply. */
+      const ask = async (noteId: typeof note.id, text: string, sourceIds?: SourceId[]) => {
+        await notes.postMessage({ noteId, text, sourceIds });
+        await notes.requestReply({ noteId });
+
+        return requested();
+      };
+      const execute = (event: Requested, id: string) =>
         run(executeAdmitted(noteReplyWorkflow, id, { event }));
-      const cancel = (id: string) =>
-        run(
-          WorkflowEngine.WorkflowEngine.use((engine) =>
-            engine.interruptUnsafe(noteReplyWorkflow, id)
-          )
-        );
+      const rejects = (event: Requested, id: string) =>
+        expect(execute(event, id)).rejects.toSatisfy(() => true);
+      /** Executes `event`, then again after reopening, and checks the replay reuses its checkpoint. */
+      const executeAndReplay = async (event: Requested, id: string, providerCalls = 1) => {
+        const before = calls;
+
+        await execute(event, id);
+        assert.strictEqual(calls, before + providerCalls);
+        await reopen();
+        await execute(event, id);
+        assert.strictEqual(calls, before + providerCalls, `${id} must replay its checkpoint`);
+      };
+      const deleteDuring = (hook: keyof typeof during, event: Requested) => {
+        during[hook] = () => notes.deleteMessage(event.messageId);
+      };
 
       await run(
         Effect.flatMap(Settings, (settings) =>
@@ -140,53 +152,32 @@ test.server.stable(
         )
       );
       const first = await post();
-      const stale = await request();
 
-      await notes.deleteMessage(stale.messageId);
-      await expect(execute(stale, 'stale')).rejects.toSatisfy(() => true);
-      assert.strictEqual(calls, 0);
-      const resolverRace = await request();
+      for (const [hook, id] of [
+        [undefined, 'stale'],
+        ['model', 'model-resolution-race'],
+        ['language', 'language-resolution-race']
+      ] as const) {
+        const stale = await request();
 
-      duringModelResolution = async () => {
-        await notes.deleteMessage(resolverRace.messageId);
-      };
-      await expect(execute(resolverRace, 'model-resolution-race')).rejects.toSatisfy(() => true);
-      assert.strictEqual(
-        calls,
-        0,
-        'stale context must not reach the provider after model resolution'
-      );
-      const languageRace = await request();
+        if (hook) deleteDuring(hook, stale);
+        else await notes.deleteMessage(stale.messageId);
 
-      duringLanguageResolution = async () => {
-        await notes.deleteMessage(languageRace.messageId);
-      };
-      await expect(execute(languageRace, 'language-resolution-race')).rejects.toSatisfy(() => true);
-      assert.strictEqual(
-        calls,
-        0,
-        'stale context must not reach the provider after language resolution'
-      );
+        await rejects(stale, id);
+        assert.strictEqual(calls, 0, `${id}: stale context must not reach the provider`);
+      }
+
       const current = await request('brief');
 
-      await expect(execute({ ...current, messageId: first.id }, 'wrong-target')).rejects.toSatisfy(
-        () => true
-      );
+      await rejects({ ...current, messageId: first.id }, 'wrong-target');
       await notes.replySnapshot({ requestId: current.requestId });
-
-      await execute(current, 'replay');
-      assert.strictEqual(calls, 1);
+      await executeAndReplay(current, 'replay');
       expect(bodies[0]!).toMatch(/detail.*brief/);
-      await host.reopen();
-      notes = await host.use(Notes);
-      await execute(current, 'replay');
-      assert.strictEqual(calls, 1);
       assert.ok(versionOf(current.versionId)?.text === 'A plain answer');
       const reanswer = await notes.reanswer({ messageId: current.messageId });
-      const reanswerEvent = requested();
 
       output = 'Another answer';
-      await execute(reanswerEvent, 'reanswer');
+      await execute(requested(), 'reanswer');
       const answered = await notes.message(current.messageId);
 
       assert.strictEqual(reanswer.messageId, current.messageId);
@@ -197,77 +188,60 @@ test.server.stable(
         origin: 'instruction',
         instruction: 'Use bullet points'
       });
-      const rewriteEvent = requested();
 
       output = 'Rewritten answer';
-      const beforeRewrite = calls;
-
-      await execute(rewriteEvent, 'rewrite');
-      assert.strictEqual(calls, beforeRewrite + 1);
-      await host.reopen();
-      notes = await host.use(Notes);
-      await execute(rewriteEvent, 'rewrite');
-      assert.strictEqual(calls, beforeRewrite + 1);
-      const rewritten = await notes.message(current.messageId);
+      await executeAndReplay(requested(), 'rewrite');
+      const rewritten = (await notes.message(current.messageId)).versions.at(-1)!;
 
       assert.strictEqual(rewrite.messageId, current.messageId);
-      assert.ok(rewritten.versions.at(-1)!.origin === 'instruction');
-      assert.ok(rewritten.versions.at(-1)!.instruction === 'Use bullet points');
-      expect(bodies.at(-1)!).toMatch(/Another answer/);
-      assert.strictEqual(bodies.at(-1)!.match(/Use bullet points/g)?.length, 1);
-      expect(bodies.at(-1)!).not.toMatch(/Preferences: \{\}/);
-      expect(bodies.at(-1)!).toMatch(/detail.*detailed/);
+      assert.ok(rewritten.origin === 'instruction');
+      assert.ok(rewritten.instruction === 'Use bullet points');
+      expect(lastBody()).toMatch(/Another answer/);
+      assert.strictEqual(lastBody().match(/Use bullet points/g)?.length, 1);
+      expect(lastBody()).not.toMatch(/Preferences: \{\}/);
+      expect(lastBody()).toMatch(/detail.*detailed/);
       const userRewrite = await notes.rewriteMessage({ messageId: first.id, origin: 'summarize' });
-      const userEvent = requested();
 
       output = 'Short question';
-      await execute(userEvent, 'rewrite-user');
-      expect(bodies.at(-1)!).not.toMatch(/Preferences: \{\}/);
+      await execute(requested(), 'rewrite-user');
+      expect(lastBody()).not.toMatch(/Preferences: \{\}/);
       const userResult = await notes.message(first.id);
 
       assert.ok(userResult.versions.at(-1)!.origin === 'summarize');
       assert.strictEqual(userResult.activeVersionId, userRewrite.versionId);
-      const oldRequest = await notes.rewriteMessage({
+      const superseded = await notes.rewriteMessage({
         messageId: current.messageId,
         origin: 'improve'
       });
-      const oldEvent = requested();
-
+      const supersededEvent = requested();
       const newer = await notes.rewriteMessage({
         messageId: current.messageId,
         origin: 'improve',
         instruction: 'Be clear'
       });
-
-      assert.notStrictEqual(oldRequest.versionId, newer.versionId);
-      const callsBeforeOld = calls;
-
-      await expect(execute(oldEvent, 'superseded')).rejects.toSatisfy(() => true);
-      assert.strictEqual(calls, callsBeforeOld);
       const newerEvent = requested();
+      const callsBeforeSuperseded = calls;
 
+      assert.notStrictEqual(superseded.versionId, newer.versionId);
+      await rejects(supersededEvent, 'superseded');
       await notes.editMessage({ messageId: current.messageId, text: 'Manual edit' });
-      await expect(execute(newerEvent, 'manual-edit')).rejects.toSatisfy(() => true);
-      assert.strictEqual(calls, callsBeforeOld);
+      await rejects(newerEvent, 'manual-edit');
+      assert.strictEqual(calls, callsBeforeSuperseded);
       output = 'A plain answer';
       await post();
       const racing = await request();
 
-      duringCall = async () => {
-        await notes.deleteMessage(racing.messageId);
-      };
-      await expect(execute(racing, 'race')).rejects.toSatisfy(() => true);
+      deleteDuring('call', racing);
+      await rejects(racing, 'race');
       output = 'Fake [1]';
       const fake = await request();
 
-      await expect(execute(fake, 'fake')).rejects.toSatisfy(() => true);
-      expect(bodies.at(-1)!).toMatch(/Manual edit/);
-      expect(bodies.at(-1)!).toMatch(/"role":"assistant"/);
-      expect(bodies.at(-1)!).toMatch(/"role":"user"/);
+      await rejects(fake, 'fake');
+      expect(lastBody()).toMatch(/Manual edit/);
+      expect(lastBody()).toMatch(/"role":"assistant"/);
+      expect(lastBody()).toMatch(/"role":"user"/);
       assert.strictEqual(versionOf(fake.versionId)?.status, undefined);
-      const retryAfterInvalidOutput = await request();
-
-      assert.notStrictEqual(retryAfterInvalidOutput.requestId, fake.requestId);
+      assert.notStrictEqual((await request()).requestId, fake.requestId);
       const groundedNote = await notes.createNote({ project: project.id, title: 'Grounded' });
       const source = host.context.db.orm
         .insert(s.sources)
@@ -341,14 +315,7 @@ test.server.stable(
           document_id: old.id
         })
         .run();
-      await notes.postMessage({
-        noteId: groundedNote.id,
-        text: 'Find alpha',
-        sourceIds: [source.id]
-      });
-      await notes.requestReply({ noteId: groundedNote.id });
-      const grounded = requested();
-
+      const grounded = await ask(groundedNote.id, 'Find alpha', [source.id]);
       const replacement = evidence('alpha new evidence', 2);
 
       host.context.db.orm.run(
@@ -357,120 +324,87 @@ test.server.stable(
       toolCall = true;
       output = 'Grounded [1]';
       await execute(grounded, 'grounded');
-      expect(bodies.at(-1)!).toMatch(/alpha old evidence/);
-      expect(bodies.at(-1)!).not.toMatch(/alpha new evidence/);
+      expect(lastBody()).toMatch(/alpha old evidence/);
+      expect(lastBody()).not.toMatch(/alpha new evidence/);
 
-      await notes.postMessage({ noteId: groundedNote.id, text: 'One more alpha question' });
-
-      await notes.requestReply({ noteId: groundedNote.id });
-      const toolRace = requested();
-
+      const toolRace = await ask(groundedNote.id, 'One more alpha question');
       const callsBeforeToolRace = calls;
 
       toolCall = true;
-      duringToolCall = async () => {
-        await notes.deleteMessage(toolRace.messageId);
-      };
-      await expect(execute(toolRace, 'tool-step-race')).rejects.toSatisfy(() => true);
+      deleteDuring('tool', toolRace);
+      await rejects(toolRace, 'tool-step-race');
       assert.strictEqual(
         calls,
         callsBeforeToolRace + 1,
         'a stale tool round trip must not start another provider call'
       );
 
-      await notes.postMessage({ noteId: groundedNote.id, text: 'Cancel this' });
-      await notes.requestReply({ noteId: groundedNote.id });
-      const cancelled = requested();
+      const cancelled = await ask(groundedNote.id, 'Cancel this');
 
       output = 'Cancelled answer';
-      duringCall = async () => {
-        await cancel('cancelled');
-      };
-      await expect(execute(cancelled, 'cancelled')).rejects.toSatisfy(() => true);
+      during.call = () =>
+        run(
+          WorkflowEngine.WorkflowEngine.use((engine) =>
+            engine.interruptUnsafe(noteReplyWorkflow, 'cancelled')
+          )
+        );
+      await rejects(cancelled, 'cancelled');
       assert.notStrictEqual(versionOf(cancelled.versionId)?.status, 'complete');
-      assert.ok(
-        host.context.db.orm
-          .select()
-          .from(s.citations)
-          .all()
-          .find((c) => c.version_id === grounded.versionId)?.quote === 'alpha old evidence'
-      );
       const attachmentAnswer = await notes.message(grounded.messageId);
       const attachmentEdit = await notes.editMessage({
         messageId: grounded.messageId,
         text: 'Edited attachment answer [1]'
       });
 
-      assert.strictEqual(attachmentAnswer.citations[0]?.sourceId, source.id);
+      expect(attachmentAnswer.citations[0]).toMatchObject({
+        sourceId: source.id,
+        quote: 'alpha old evidence'
+      });
       expect(attachmentEdit.citations).toStrictEqual(attachmentAnswer.citations);
-      const selected = await run(
-        Effect.gen(function* () {
-          const materials = yield* Pages;
-          const notes = yield* Notes;
-          const note = yield* notes.createNote({ title: 'Selected passages' });
-          const block = paragraph('secret before alpha selected passage secret after alpha');
-          const material = yield* materials.create({
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'Exact authored input',
-            noteId: note.id,
-            document: document([block])
-          });
+      const pages = await host.use(Pages);
+      const selectedNote = await notes.createNote({ title: 'Selected passages' });
+      const block = paragraph('secret before alpha selected passage secret after alpha');
+      const material = await pages.create({
+        createKey: crypto.randomUUID(),
+        inputs: [],
+        citations: [],
+        title: 'Exact authored input',
+        noteId: selectedNote.id,
+        document: document([block])
+      });
 
-          assert.ok(material.version);
+      assert.ok(material.version);
+      await notes.updateNoteSelection({
+        noteId: selectedNote.id,
+        expectedRevision: 0n,
+        targets: [
+          {
+            input: { kind: 'page', versionId: material.version.id },
+            scope: {
+              kind: 'ranges',
+              ranges: (
+                [
+                  [14, 36],
+                  [14, 19],
+                  [50, 55]
+                ] as const
+              ).map(([start, end]) => ({ blockId: block.id, start, end }))
+            }
+          }
+        ]
+      });
+      const question = await notes.postMessage({ noteId: selectedNote.id, text: 'Explain alpha' });
+      const selected = await notes.requestReply({
+        noteId: selectedNote.id,
+        intentKey: 'exact-workflow'
+      });
 
-          yield* notes.updateNoteSelection({
-            noteId: note.id,
-            expectedRevision: 0n,
-            targets: [
-              {
-                input: { kind: 'page', versionId: material.version.id },
-                scope: {
-                  kind: 'ranges',
-                  ranges: [
-                    {
-                      blockId: block.id,
-                      start: 14,
-                      end: 36
-                    },
-                    {
-                      blockId: block.id,
-                      start: 14,
-                      end: 19
-                    },
-                    {
-                      blockId: block.id,
-                      start: 50,
-                      end: 55
-                    }
-                  ]
-                }
-              }
-            ]
-          });
-          const message = yield* notes.postMessage({
-            noteId: note.id,
-            text: 'Explain alpha'
-          });
-          const request = yield* notes.requestReply({
-            noteId: note.id,
-            intentKey: 'exact-workflow'
-          });
-
-          yield* notes.updateNoteSelection({
-            noteId: note.id,
-            expectedRevision: 1n,
-            targets: []
-          });
-          yield* notes.editMessage({
-            messageId: message.id,
-            text: 'New unrelated message'
-          });
-
-          return request;
-        })
-      );
+      await notes.updateNoteSelection({
+        noteId: selectedNote.id,
+        expectedRevision: 1n,
+        targets: []
+      });
+      await notes.editMessage({ messageId: question.id, text: 'New unrelated message' });
       const selectedEvent = findEvent(
         assert,
         host.context,
@@ -480,46 +414,47 @@ test.server.stable(
 
       toolCall = true;
       output = 'Exact answer [1]';
-      await execute(selectedEvent, 'selected-range');
-      expect(bodies.at(-1)!).toMatch(/alpha selected passage/);
-      expect(bodies.at(-1)!).toMatch(/secret before.*secret after/);
-      expect(bodies.at(-1)!).not.toMatch(/New unrelated message/);
+      await executeAndReplay(selectedEvent, 'selected-range', 2);
+      expect(lastBody()).toMatch(/alpha selected passage/);
+      expect(lastBody()).toMatch(/secret before.*secret after/);
+      expect(lastBody()).not.toMatch(/New unrelated message/);
       const selectedAnswer = await notes.message(selected.messageId);
 
-      assert.ok(
-        selectedAnswer.citations[0]?.quote ===
-          'secret before alpha selected passage secret after alpha'
-      );
-      assert.strictEqual(selectedAnswer.citations[0]?.rangeStart, 0);
       expect(
-        selectedAnswer.citations.map((citation) => [citation.rangeStart, citation.rangeEnd])
-      ).toStrictEqual([[0, 55]]);
-      await execute(selectedEvent, 'selected-range');
+        selectedAnswer.citations.map(({ quote, rangeStart, rangeEnd }) => [
+          quote,
+          rangeStart,
+          rangeEnd
+        ])
+      ).toStrictEqual([['secret before alpha selected passage secret after alpha', 0, 55]]);
       const selectedEdit = await notes.editMessage({
         messageId: selected.messageId,
         text: 'Retained evidence [1]'
       });
 
       expect(selectedEdit.citations).toStrictEqual(selectedAnswer.citations);
-      await assertLongHistoryPreservesEarlyMessages({ assert });
+      const longNote = await notes.createNote({ project: project.id, title: 'Long' });
+      const early = await notes.postMessage({ noteId: longNote.id, text: 'Early message' });
 
-      const marked = await run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const notebook = yield* c.createNote({ title: 'Question and answer' });
-          const note = yield* c.postMessage({
-            noteId: notebook.id,
-            text: 'Why does ice float?',
-            requestReply: false
-          });
+      for (let i = 0; i < 55; i++) {
+        await notes.postMessage({ noteId: longNote.id, text: `Later ${i}` });
+      }
 
-          return yield* c.setMessageKind({
-            messageId: note.id,
-            expectedActiveVersionId: note.activeVersionId!,
-            kind: 'question'
-          });
-        })
-      );
+      const earlyRewrite = await notes.rewriteMessage({ messageId: early.id, origin: 'improve' });
+      const earlySnapshot = await notes.replySnapshot({ requestId: earlyRewrite.requestId });
+
+      assert.ok(earlySnapshot.messages.at(-1)?.text === 'Early message');
+      const questionNote = await notes.createNote({ title: 'Question and answer' });
+      const asked = await notes.postMessage({
+        noteId: questionNote.id,
+        text: 'Why does ice float?',
+        requestReply: false
+      });
+      const marked = await notes.setMessageKind({
+        messageId: asked.id,
+        expectedActiveVersionId: asked.activeVersionId!,
+        kind: 'question'
+      });
       const questionEvent = findEvent(
         assert,
         host.context,
@@ -528,11 +463,7 @@ test.server.stable(
       );
 
       output = 'Ice is less dense than water.';
-      const callsBeforeQuestion = calls;
-
-      await execute(questionEvent, 'answer-question-in-place');
-      await execute(questionEvent, 'answer-question-in-place');
-      expect(calls).toBe(callsBeforeQuestion + 1);
+      await executeAndReplay(questionEvent, 'answer-question-in-place');
       const answeredQuestion = await notes.message(marked.id);
 
       expect(answeredQuestion.activeVersionId).toBe(questionEvent.versionId);
@@ -540,24 +471,6 @@ test.server.stable(
       expect(answeredQuestion.versions.at(-1)!.text).toBe(
         '**Question**\n\nWhy does ice float?\n\n**Answer**\n\nIce is less dense than water.'
       );
-
-      async function assertLongHistoryPreservesEarlyMessages({
-        assert: assertions
-      }: Pick<test.server.Context, 'assert'>) {
-        const assert: test.Assert = assertions;
-
-        const longNote = await notes.createNote({ project: project.id, title: 'Long' });
-        const early = await notes.postMessage({ noteId: longNote.id, text: 'Early message' });
-
-        for (let i = 0; i < 55; i++) {
-          await notes.postMessage({ noteId: longNote.id, text: `Later ${i}` });
-        }
-
-        const earlyRewrite = await notes.rewriteMessage({ messageId: early.id, origin: 'improve' });
-        const earlySnapshot = await notes.replySnapshot({ requestId: earlyRewrite.requestId });
-
-        assert.ok(earlySnapshot.messages.at(-1)?.text === 'Early message');
-      }
     });
   }
 );
