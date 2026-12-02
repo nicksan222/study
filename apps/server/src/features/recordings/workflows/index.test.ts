@@ -15,17 +15,15 @@ import { eq, sql } from '@study/db';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import * as tables from '@study/db';
-import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Layer } from 'effect';
-import { WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/index';
 import { Projects } from '#server/features/projects/index';
 import { Recordings } from '#server/features/recordings/service/index';
 import { Sources } from '#server/features/sources/index';
-import { admitTestExecution } from '#testing/workflow-admission';
-import { testWorkflowEngine } from '#testing/workflow-engine';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { recordingPostHandler, recordingPostWorkflow } from './index.ts';
 
@@ -84,22 +82,12 @@ for (const deleteCommittedMessage of [false, true])
       ])
         assert.throws(() => orm().run(mutation));
 
-      const event = decodeEvent(orm().select().from(tables.workflowEvents).all().at(-1)!.payload);
+      const event = decodedEvents(host.context).at(-1);
 
-      assert.ok(event.type === 'RecordingPostRequested', 'unexpected event');
+      assert.ok(event?.type === 'RecordingPostRequested', 'unexpected event');
 
-      const execute = () => {
-        admitTestExecution(host.context, recordingPostWorkflow, event.requestId, { event });
-
-        return host.run(
-          WorkflowEngine.WorkflowEngine.use((engine) =>
-            engine.execute(recordingPostWorkflow, {
-              executionId: event.requestId,
-              payload: { event }
-            })
-          )
-        );
-      };
+      const execute = () =>
+        host.run(executeAdmitted(recordingPostWorkflow, event.requestId, { event }));
       const committedResult = await execute();
 
       assert.strictEqual(orm().select().from(tables.source_recording_imports).all().length, 1);
@@ -121,12 +109,7 @@ for (const deleteCommittedMessage of [false, true])
       assert.ok(result.sourceId);
       expect(await execute()).toStrictEqual(result);
       assert.strictEqual(orm().select().from(tables.sources).all().length, 1);
-      const caused = orm()
-        .select()
-        .from(tables.workflowEvents)
-        .all()
-        .map((row) => decodeEvent(row.payload))
-        .find((item) => item.type === 'SourceProcessingRequested');
+      const [caused] = decodedEvents(host.context, 'SourceProcessingRequested');
 
       const retainedMessages = deleteCommittedMessage ? 0 : 1;
 

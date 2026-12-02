@@ -28,7 +28,7 @@ import { Projects } from '#server/features/projects/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { createUnregisteredSource } from '#testing/source';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
 
 import { Sources } from './index.ts';
 
@@ -93,70 +93,60 @@ test.server.stable(
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const { context, run } = await feature(Sources.layer);
+    const { context, use } = await feature(Sources.layer);
+    const sources = await use(Sources);
 
-    await run(
-      Effect.gen(function* () {
-        const sources = yield* Sources;
-        const absent = 99999n as SourceId;
+    const absent = 99999n as SourceId;
 
-        assert.ok(Option.isNone(yield* sources.findSource(absent)));
-        assert.ok((yield* Effect.flip(sources.source(absent))).kind === 'not_found');
-        const input = {
-          name: 'test.txt',
-          bytes: new TextEncoder().encode('hello'),
-          projectId: null
-        };
-        const first = yield* sources.createSource({ ...input, name: 'older.txt' });
-        const second = yield* sources.createSource(input);
-        const page = yield* sources.sources({ limit: 1 });
+    assert.ok(Option.isNone(await sources.findSource(absent)));
+    await expect(sources.source(absent)).rejects.toMatchObject({ kind: 'not_found' });
+    const input = {
+      name: 'test.txt',
+      bytes: new TextEncoder().encode('hello'),
+      projectId: null
+    };
+    const first = await sources.createSource({ ...input, name: 'older.txt' });
+    const second = await sources.createSource(input);
+    const page = await sources.sources({ limit: 1 });
 
-        assert.strictEqual(page.next, second.id);
-        assert.ok((yield* sources.sources({ limit: 1, before: page.next! })).next === null);
-        const named = yield* sources.sources({ limit: 1, nameContains: 'TEST.' });
+    assert.strictEqual(page.next, second.id);
+    assert.ok((await sources.sources({ limit: 1, before: page.next! })).next === null);
+    const named = await sources.sources({ limit: 1, nameContains: 'TEST.' });
 
-        expect(named.items.map((item) => item.id)).toEqual([second.id]);
-        expect(named.next).toBeNull();
-        const state = yield* sources.sourceProcessing(first.id);
+    expect(named.items.map((item) => item.id)).toEqual([second.id]);
+    expect(named.next).toBeNull();
+    const state = await sources.sourceProcessing(first.id);
 
-        assert.ok(
-          (yield* Effect.flip(
-            sources.requestSourceProcessing({ id: first.id, expectedRevision: 2 })
-          )).kind === 'invalid_input'
-        );
-        expect(yield* sources.sourceProcessing(first.id)).toStrictEqual(state);
-        assert.strictEqual(context.db.orm.all(sql`SELECT * FROM workflow_events`).length, 2);
-        assert.ok(
-          (yield* Effect.flip(
-            sources.replaceSource({
-              id: first.id,
-              expectedRevision: 1,
-              name: '   ',
-              bytes: new Uint8Array([1])
-            })
-          )).kind === 'invalid_input'
-        );
-        assert.ok(
-          (yield* Effect.flip(
-            sources.replaceSource({
-              id: first.id,
-              expectedRevision: 1,
-              name: 'empty.txt',
-              bytes: new Uint8Array()
-            })
-          )).kind === 'invalid_input'
-        );
-        expect(yield* sources.sourceProcessing(first.id)).toStrictEqual(state);
-        const next = yield* sources.requestSourceProcessing({
-          id: first.id,
-          expectedRevision: 1
-        });
-
-        assert.notStrictEqual(next.requestId, state.requestId);
-        assert.strictEqual(context.db.orm.all(sql`SELECT * FROM workflow_events`).length, 3);
-        assert.ok((yield* sources.sourceSnapshot({ id: first.id, revision: 1 })).kind === 'text');
+    await expect(
+      sources.requestSourceProcessing({ id: first.id, expectedRevision: 2 })
+    ).rejects.toMatchObject({ kind: 'invalid_input' });
+    expect(await sources.sourceProcessing(first.id)).toStrictEqual(state);
+    assert.strictEqual(context.db.orm.all(sql`SELECT * FROM workflow_events`).length, 2);
+    await expect(
+      sources.replaceSource({
+        id: first.id,
+        expectedRevision: 1,
+        name: '   ',
+        bytes: new Uint8Array([1])
       })
-    );
+    ).rejects.toMatchObject({ kind: 'invalid_input' });
+    await expect(
+      sources.replaceSource({
+        id: first.id,
+        expectedRevision: 1,
+        name: 'empty.txt',
+        bytes: new Uint8Array()
+      })
+    ).rejects.toMatchObject({ kind: 'invalid_input' });
+    expect(await sources.sourceProcessing(first.id)).toStrictEqual(state);
+    const next = await sources.requestSourceProcessing({
+      id: first.id,
+      expectedRevision: 1
+    });
+
+    assert.notStrictEqual(next.requestId, state.requestId);
+    assert.strictEqual(context.db.orm.all(sql`SELECT * FROM workflow_events`).length, 3);
+    assert.ok((await sources.sourceSnapshot({ id: first.id, revision: 1 })).kind === 'text');
   }
 );
 
@@ -165,19 +155,15 @@ test.server.stable(
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const { context, run } = await feature(Sources.layer);
+    const { context, use } = await feature(Sources.layer);
+    const sources = await use(Sources);
 
-    const existing = await run(
-      Effect.gen(function* () {
-        const sources = yield* Sources;
+    const existing = await sources.createSource({
+      name: 'before.txt',
+      bytes: new Uint8Array([1]),
+      projectId: null
+    });
 
-        return yield* sources.createSource({
-          name: 'before.txt',
-          bytes: new Uint8Array([1]),
-          projectId: null
-        });
-      })
-    );
     const before = context.db.orm.get(
       sql`SELECT request_id FROM source_processing WHERE source_id = ${existing.id}`
     );
@@ -185,29 +171,24 @@ test.server.stable(
     context.db.orm.run(
       sql`CREATE TRIGGER reject_source_event BEFORE INSERT ON workflow_events BEGIN SELECT RAISE(ABORT, 'rejected'); END`
     );
-    await run(
-      Effect.gen(function* () {
-        const sources = yield* Sources;
-
-        yield* Effect.flip(
-          sources.createSource({ name: 'test.txt', bytes: new Uint8Array([1]), projectId: null })
-        );
-        yield* Effect.flip(
-          sources.requestSourceProcessing({ id: existing.id, expectedRevision: 1 })
-        );
-        yield* Effect.flip(
-          sources.replaceSource({
-            id: existing.id,
-            expectedRevision: 1,
-            name: 'new.pdf',
-            bytes: new Uint8Array([2])
-          })
-        );
-        assert.ok((yield* sources.source(existing.id)).name === 'before.txt');
-        assert.strictEqual((yield* sources.sourceProcessing(existing.id)).revision, 1);
-        assert.strictEqual(context.db.orm.all(sql`SELECT * FROM source_snapshots`).length, 1);
+    await expect(
+      sources.createSource({ name: 'test.txt', bytes: new Uint8Array([1]), projectId: null })
+    ).rejects.toBeDefined();
+    await expect(
+      sources.requestSourceProcessing({ id: existing.id, expectedRevision: 1 })
+    ).rejects.toBeDefined();
+    await expect(
+      sources.replaceSource({
+        id: existing.id,
+        expectedRevision: 1,
+        name: 'new.pdf',
+        bytes: new Uint8Array([2])
       })
-    );
+    ).rejects.toBeDefined();
+    assert.ok((await sources.source(existing.id)).name === 'before.txt');
+    assert.strictEqual((await sources.sourceProcessing(existing.id)).revision, 1);
+    assert.strictEqual(context.db.orm.all(sql`SELECT * FROM source_snapshots`).length, 1);
+
     assert.strictEqual(context.db.orm.all(sql`SELECT * FROM sources`).length, 1);
     assert.strictEqual(context.db.orm.all(sql`SELECT * FROM source_processing`).length, 1);
     expect(
@@ -382,16 +363,7 @@ test.server.stable(
       }
 
       yield* engine.register(workflow, () => runWorkflow());
-      yield* withTestAdmission(
-        context,
-        workflow,
-        'source-publication-test',
-        { id: 'one' },
-        engine.execute(workflow, {
-          executionId: 'source-publication-test',
-          payload: { id: 'one' }
-        })
-      );
+      yield* executeAdmitted(workflow, 'source-publication-test', { id: 'one' });
       assert.notStrictEqual((yield* sources.sourceProcessing(source.id)).documentId, null);
       const hits = context.db.orm.all(
         sql`SELECT c.text, c.anchor, c.first_block, c.last_block FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid WHERE chunks_fts MATCH 'hello'`
@@ -659,16 +631,7 @@ test.server.stable(
       }
 
       yield* engine.register(workflow, () => runWorkflow({ assert }));
-      yield* withTestAdmission(
-        context,
-        workflow,
-        'source-delete-test',
-        { id: 'one' },
-        engine.execute(workflow, {
-          executionId: 'source-delete-test',
-          payload: { id: 'one' }
-        })
-      );
+      yield* executeAdmitted(workflow, 'source-delete-test', { id: 'one' });
       assert.strictEqual(
         context.db.orm.all(sql`SELECT * FROM chunks_fts WHERE chunks_fts MATCH 'fencedword'`)
           .length,
@@ -768,30 +731,26 @@ test.server.stable(
   async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const { run } = await feature(Sources.layer);
+    const { use } = await feature(Sources.layer);
+    const sources = await use(Sources);
 
-    await run(
-      Effect.gen(function* () {
-        const sources = yield* Sources;
-        const bytes = new TextEncoder().encode('original');
-        const source = yield* sources.createSource({
-          name: 'original.txt',
-          bytes,
-          projectId: null
-        });
-        const exported = yield* sources.sourceExport(source.id);
+    const bytes = new TextEncoder().encode('original');
+    const source = await sources.createSource({
+      name: 'original.txt',
+      bytes,
+      projectId: null
+    });
+    const exported = await sources.sourceExport(source.id);
 
-        expect(exported).toStrictEqual({ source, bytes });
-        const link = yield* sources.addLink({ url: 'https://example.com/path', projectId: null });
-        const exportedLink = yield* sources.sourceExport(link.id);
+    expect(exported).toStrictEqual({ source, bytes });
+    const link = await sources.addLink({ url: 'https://example.com/path', projectId: null });
+    const exportedLink = await sources.sourceExport(link.id);
 
-        assert.ok(exportedLink.source.uri === 'https://example.com/path');
-        assert.strictEqual(new TextDecoder().decode(exportedLink.bytes), link.uri);
-        assert.ok(
-          (yield* Effect.flip(sources.sourceExport(99999n as SourceId))).kind === 'not_found'
-        );
-      })
-    );
+    assert.ok(exportedLink.source.uri === 'https://example.com/path');
+    assert.strictEqual(new TextDecoder().decode(exportedLink.bytes), link.uri);
+    await expect(sources.sourceExport(99999n as SourceId)).rejects.toMatchObject({
+      kind: 'not_found'
+    });
   }
 );
 
@@ -1043,7 +1002,8 @@ test.server.stable(
   async ({ feature, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const { context, run } = await feature(Sources.layer);
+    const { context, use } = await feature(Sources.layer);
+    const sources = await use(Sources);
 
     context.db.orm.run(
       sql`INSERT INTO projects (id, name, created_at, updated_at) VALUES (1, 'One', 1, 1), (2, 'Two', 1, 1)`
@@ -1054,22 +1014,17 @@ test.server.stable(
     context.db.orm.run(
       sql`INSERT INTO messages (id, note_id, role, created_at) VALUES (1, 1, 'user', 1)`
     );
-    await run(
-      Effect.gen(function* () {
-        const sources = yield* Sources;
-        const source = yield* sources.createSource({
-          name: 'a.txt',
-          bytes: new Uint8Array([1]),
-          projectId: 1n as ProjectId
-        });
+    const source = await sources.createSource({
+      name: 'a.txt',
+      bytes: new Uint8Array([1]),
+      projectId: 1n as ProjectId
+    });
 
-        context.db.orm.run(
-          sql`INSERT INTO message_parts (message_id, ordinal, source_id, source_name, source_kind) VALUES (1, 0, ${source.id}, 'a.txt', 'text')`
-        );
-        yield* sources.setSourceProject({ id: source.id, projectId: 2n as ProjectId });
-        assert.strictEqual((yield* sources.source(source.id)).projectId, 2n);
-      })
+    context.db.orm.run(
+      sql`INSERT INTO message_parts (message_id, ordinal, source_id, source_name, source_kind) VALUES (1, 0, ${source.id}, 'a.txt', 'text')`
     );
+    await sources.setSourceProject({ id: source.id, projectId: 2n as ProjectId });
+    assert.strictEqual((await sources.source(source.id)).projectId, 2n);
   }
 );
 

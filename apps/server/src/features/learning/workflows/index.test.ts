@@ -25,7 +25,6 @@ import {
   reconcileCancellation,
   WorkflowConfiguration,
   cancelExecution,
-  decodeEvent,
   withPublicationGuard
 } from '@study/server';
 import { test } from '@study/testing';
@@ -37,8 +36,8 @@ import { Learning } from '#server/features/learning/service/index';
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
-import { withTestAdmission } from '#testing/workflow-admission';
-import { awaitReply, testWorkflowEngine } from '#testing/workflow-engine';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { awaitReply, decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import {
   quizGradingHandler,
@@ -134,26 +133,14 @@ test.server.stable(
     const ids = { attemptId: attempt.id, questionId: question.id };
     const submit = async (answer: string) => {
       await learning.answerQuestion({ ...ids, answer: { type: 'open', answer } });
-      const event = decodeEvent(
-        host.context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-      );
+      const event = decodedEvents(host.context).at(-1);
 
-      assert.ok(event.type === 'QuizAnswerSubmitted', 'wrong event');
+      assert.ok(event?.type === 'QuizAnswerSubmitted', 'wrong event');
 
       return event;
     };
     const execute = (event: Awaited<ReturnType<typeof submit>>, id: string) =>
-      host.run(
-        withTestAdmission(
-          host.context,
-          quizGradingWorkflow,
-          id,
-          { event },
-          WorkflowEngine.WorkflowEngine.use((engine) =>
-            engine.execute(quizGradingWorkflow, { executionId: id, payload: { event } })
-          )
-        )
-      );
+      host.run(executeAdmitted(quizGradingWorkflow, id, { event }));
     const old = await submit('same');
     const current = await submit('same');
 
@@ -284,43 +271,19 @@ test.server.stable(
             projectId: project.id,
             inputs: [{ kind: 'page', versionId: doc.version!.id }]
           });
-          const event = decodeEvent(
-            db
-              .select()
-              .from(s.workflowEvents)
-              .all()
-              .find((row) => row.type === 'PracticeSlotRequested')!.payload
-          );
+          const [event] = decodedEvents(context, 'PracticeSlotRequested');
 
-          assert.ok(!(event.type !== 'PracticeSlotRequested'), 'wrong event');
+          assert.ok(event, 'wrong event');
 
           assert.ok(yield* learning.practiceSlot(event.slotId));
           yield* engine.register(practiceSlotWorkflow, practiceSlotHandler);
           yield* engine.register(practicePublicationWorkflow, practicePublicationHandler);
-          yield* withTestAdmission(
-            context,
-            practiceSlotWorkflow,
-            'practice-a',
-            { event },
-            engine.execute(practiceSlotWorkflow, {
-              executionId: 'practice-a',
-              payload: { event }
-            })
-          );
+          yield* executeAdmitted(practiceSlotWorkflow, 'practice-a', { event });
           const settings = yield* Settings;
           const appSettings = yield* settings.appSettings();
 
           yield* settings.saveAppSettings({ ...appSettings, language: 2 });
-          yield* withTestAdmission(
-            context,
-            practiceSlotWorkflow,
-            'practice-b',
-            { event },
-            engine.execute(practiceSlotWorkflow, {
-              executionId: 'practice-b',
-              payload: { event }
-            })
-          );
+          yield* executeAdmitted(practiceSlotWorkflow, 'practice-b', { event });
           assert.strictEqual(db.select().from(s.material_generation_requests).all().length, 1);
           assert.strictEqual(
             db
@@ -340,18 +303,7 @@ test.server.stable(
           yield* engine.register(terminal, () =>
             Effect.fail({ kind: 'config' as const, message: 'private', retryAfterMs: null })
           );
-          yield* Effect.flip(
-            withTestAdmission(
-              context,
-              terminal,
-              'failed-generation',
-              { id: event.slotId },
-              engine.execute(terminal, {
-                executionId: 'failed-generation',
-                payload: { id: event.slotId }
-              })
-            )
-          );
+          yield* Effect.flip(executeAdmitted(terminal, 'failed-generation', { id: event.slotId }));
           db.insert(s.workflowReceipts)
             .values({
               eventId: event.slotId,
@@ -382,16 +334,9 @@ test.server.stable(
           };
 
           assert.strictEqual(
-            yield* withTestAdmission(
-              context,
-              practiceFailureWorkflow,
-              'record-failure',
-              { event: failedEvent },
-              engine.execute(practiceFailureWorkflow, {
-                executionId: 'record-failure',
-                payload: { event: failedEvent }
-              })
-            ),
+            yield* executeAdmitted(practiceFailureWorkflow, 'record-failure', {
+              event: failedEvent
+            }),
             true
           );
           const failed = (yield* learning.practice({ projectId: project.id })).slots[0]!;
@@ -406,45 +351,18 @@ test.server.stable(
           expect(retried.inputs).toStrictEqual(failed.inputs);
           yield* learning.retryPracticeQuestion({ slotId: event.slotId });
           assert.strictEqual(
-            yield* withTestAdmission(
-              context,
-              practiceFailureWorkflow,
-              'stale-failure',
-              { event: failedEvent },
-              engine.execute(practiceFailureWorkflow, {
-                executionId: 'stale-failure',
-                payload: { event: failedEvent }
-              })
-            ),
+            yield* executeAdmitted(practiceFailureWorkflow, 'stale-failure', {
+              event: failedEvent
+            }),
             false
           );
-          const retryEvent = db
-            .select()
-            .from(s.workflowEvents)
-            .all()
-            .map((row) => decodeEvent(row.payload))
-            .find(
-              (value) =>
-                value.type === 'PracticeSlotRequested' &&
-                value.slotId === event.slotId &&
-                value.eventId !== event.eventId
-            );
-
-          assert.ok(
-            !(!retryEvent || retryEvent.type !== 'PracticeSlotRequested'),
-            'missing retry event'
+          const retryEvent = decodedEvents(context, 'PracticeSlotRequested').find(
+            (value) => value.slotId === event.slotId && value.eventId !== event.eventId
           );
 
-          yield* withTestAdmission(
-            context,
-            practiceSlotWorkflow,
-            'practice-retry',
-            { event: retryEvent },
-            engine.execute(practiceSlotWorkflow, {
-              executionId: 'practice-retry',
-              payload: { event: retryEvent }
-            })
-          );
+          assert.ok(retryEvent, 'missing retry event');
+
+          yield* executeAdmitted(practiceSlotWorkflow, 'practice-retry', { event: retryEvent });
           assert.strictEqual(
             db
               .select()
@@ -453,30 +371,13 @@ test.server.stable(
               .filter((row) => row.type === 'MaterialGenerationRequested').length,
             2
           );
-          const secondEvent = db
-            .select()
-            .from(s.workflowEvents)
-            .all()
-            .map((row) => decodeEvent(row.payload))
-            .find(
-              (value) => value.type === 'PracticeSlotRequested' && value.slotId !== event.slotId
-            );
-
-          assert.ok(
-            !(!secondEvent || secondEvent.type !== 'PracticeSlotRequested'),
-            'missing second slot'
+          const secondEvent = decodedEvents(context, 'PracticeSlotRequested').find(
+            (value) => value.slotId !== event.slotId
           );
 
-          yield* withTestAdmission(
-            context,
-            practiceSlotWorkflow,
-            'practice-second',
-            { event: secondEvent },
-            engine.execute(practiceSlotWorkflow, {
-              executionId: 'practice-second',
-              payload: { event: secondEvent }
-            })
-          );
+          assert.ok(secondEvent, 'missing second slot');
+
+          yield* executeAdmitted(practiceSlotWorkflow, 'practice-second', { event: secondEvent });
           const cancelledWorkflow = Workflow.make('practice-cancel-test', {
             payload: { id: Schema.String },
             idempotencyKey: ({ id }) => id
@@ -484,16 +385,11 @@ test.server.stable(
           const gate = DurableDeferred.make('practice-cancel-gate');
 
           yield* engine.register(cancelledWorkflow, () => DurableDeferred.await(gate));
-          yield* withTestAdmission(
-            context,
+          yield* executeAdmitted(
             cancelledWorkflow,
             'cancelled-generation',
             { id: secondEvent.slotId },
-            engine.execute(cancelledWorkflow, {
-              executionId: 'cancelled-generation',
-              payload: { id: secondEvent.slotId },
-              discard: true
-            })
+            { discard: true }
           );
 
           yield* awaitReply(cancelledWorkflow, 'cancelled-generation', 'Suspended');
@@ -578,51 +474,25 @@ test.server.stable(
               )
             })
           );
-          const versionId = yield* withTestAdmission(
-            context,
-            publisher,
-            'practice-generate',
-            { id: event.slotId },
-            engine.execute(publisher, {
-              executionId: 'practice-generate',
-              payload: { id: event.slotId }
-            })
-          );
-          const publication = decodeEvent(
-            db
-              .select()
-              .from(s.workflowEvents)
-              .all()
-              .find((row) => row.type === 'MaterialPublished' && row.causationId === event.slotId)!
-              .payload
+          const versionId = yield* executeAdmitted(publisher, 'practice-generate', {
+            id: event.slotId
+          });
+          const publication = decodedEvents(context, 'MaterialPublished').find(
+            (value) => value.causationId === event.slotId
           );
 
-          assert.ok(!(publication.type !== 'MaterialPublished'), 'wrong publication');
+          assert.ok(publication, 'wrong publication');
 
           assert.strictEqual(
-            yield* withTestAdmission(
-              context,
-              practicePublicationWorkflow,
-              'attach-practice',
-              { event: publication },
-              engine.execute(practicePublicationWorkflow, {
-                executionId: 'attach-practice',
-                payload: { event: publication }
-              })
-            ),
+            yield* executeAdmitted(practicePublicationWorkflow, 'attach-practice', {
+              event: publication
+            }),
             true
           );
           assert.strictEqual(
-            yield* withTestAdmission(
-              context,
-              practicePublicationWorkflow,
-              'attach-practice-again',
-              { event: publication },
-              engine.execute(practicePublicationWorkflow, {
-                executionId: 'attach-practice-again',
-                payload: { event: publication }
-              })
-            ),
+            yield* executeAdmitted(practicePublicationWorkflow, 'attach-practice-again', {
+              event: publication
+            }),
             true
           );
           const snapshot = yield* learning.practice({ projectId: project.id });
@@ -722,16 +592,9 @@ test.server.stable(
           };
 
           assert.strictEqual(
-            yield* withTestAdmission(
-              context,
-              practicePublicationWorkflow,
-              'manual-practice',
-              { event: manual },
-              engine.execute(practicePublicationWorkflow, {
-                executionId: 'manual-practice',
-                payload: { event: manual }
-              })
-            ),
+            yield* executeAdmitted(practicePublicationWorkflow, 'manual-practice', {
+              event: manual
+            }),
             false
           );
         })

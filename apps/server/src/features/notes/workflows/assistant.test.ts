@@ -187,9 +187,7 @@ test.server.stable(
       expect(bodies.at(-1)).toContain('Explain gravity.');
       expect(bodies.at(-1)).toContain('Hello learner. Index array[0], then consider [1].');
       expect(bodies.at(-1)).toContain('What did I ask?');
-      expect(
-        decodedEvents(host.context, 'NoteQuestionRequested').length > 0
-      ).toBe(false);
+      expect(decodedEvents(host.context, 'NoteQuestionRequested').length > 0).toBe(false);
       await host.run(
         settingsTools.update_review_settings.execute({ newCardsPerDay: 20 }, environment)
       );

@@ -13,7 +13,7 @@ import { defaultQuizSettings } from '@study/contracts';
  */
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { decodeEvent, transaction } from '@study/server';
+import { transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Layer } from 'effect';
 
@@ -21,6 +21,7 @@ import { AttemptStore } from '#server/features/learning/store/index';
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
+import { decodedEvents } from '#testing/workflow-engine';
 
 import { Learning } from './index.ts';
 
@@ -89,15 +90,9 @@ test.server.stable(
       type: 'open',
       answer: 'mitochondrion'
     });
-    const event = decodeEvent(
-      db
-        .select()
-        .from(s.workflowEvents)
-        .all()
-        .find((row) => row.type === 'QuizAnswerSubmitted')!.payload
-    );
+    const [event] = decodedEvents(host.context, 'QuizAnswerSubmitted');
 
-    assert.ok(event.type === 'QuizAnswerSubmitted');
+    assert.ok(event);
     expect(await learning.gradingSnapshot(event)).toMatchObject({
       referenceAnswer: 'mitochondrion',
       learnerAnswer: 'mitochondrion'

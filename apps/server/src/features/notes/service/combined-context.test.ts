@@ -33,7 +33,7 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const client = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
           const materials = yield* Pages;
@@ -202,14 +202,7 @@ test.server.stable(
           );
 
           assert.ok(retry.kind === 'not_found');
-        }).pipe(
-          Effect.scoped,
-          Effect.provide(
-            NotesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-              Layer.provideMerge(fixture.domain())
-            )
-          )
-        )
+        }).pipe(Effect.provide(NotesRpcLive.pipe(Layer.provide(testLiveQueries))))
       );
     } finally {
       await fixture.close();

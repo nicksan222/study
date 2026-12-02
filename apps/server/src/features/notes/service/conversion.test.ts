@@ -1,5 +1,4 @@
 import { workflowEvents } from '@study/db';
-import { decodeEvent } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Tests conversion receipts and preservation of original message versions.           │
@@ -18,6 +17,7 @@ import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { withTestPublication } from '#testing/publication';
+import { decodedEvents } from '#testing/workflow-engine';
 
 type Publication = Parameters<typeof withTestPublication>[1];
 
@@ -30,10 +30,7 @@ async function conversionHost(feature: test.server.Context['feature']) {
     notes: await host.use(Notes),
     settings: await host.use(Settings),
     rows,
-    generations: () =>
-      rows()
-        .map((row) => decodeEvent(row.payload))
-        .filter((event) => event.type === 'NoteGenerationRequested'),
+    generations: () => decodedEvents(host.context, 'NoteGenerationRequested'),
     publish: (action: (notes: typeof Notes.Service) => Publication) =>
       host.run(Notes.use((notes) => withTestPublication(host.context, action(notes))))
   };

@@ -53,70 +53,64 @@ test.server.stable(
       const otherThread = await fixture.run(
         Effect.flatMap(Notes, (chats) => chats.thread({ noteId: saved.other.id, limit: 10 }))
       );
-      const handlers = NotesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-        Layer.provideMerge(fixture.domain())
-      );
-      const accepted = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
-            const status = yield* client('notes.deleteNote', { id: saved.note.id });
+      const handlers = NotesRpcLive.pipe(Layer.provide(testLiveQueries));
+      const accepted = await fixture.run(
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
+          const status = yield* client('notes.deleteNote', { id: saved.note.id });
 
-            assert.ok(status.status === 'pending');
+          assert.ok(status.status === 'pending');
 
-            expect(yield* client('notes.noteDeletion', { id: saved.note.id })).toStrictEqual(
-              status
-            );
-            expect(yield* client('notes.retryNoteDeletion', { id: saved.note.id })).toStrictEqual(
-              status
-            );
-            const rejected = [
-              client('notes.renameNote', {
-                id: saved.note.id,
-                title: 'Late rename'
-              }).pipe(Effect.asVoid),
-              client('notes.requestTitle', { noteId: saved.note.id }).pipe(Effect.asVoid),
-              client('notes.updateNoteSelection', {
+          expect(yield* client('notes.noteDeletion', { id: saved.note.id })).toStrictEqual(status);
+          expect(yield* client('notes.retryNoteDeletion', { id: saved.note.id })).toStrictEqual(
+            status
+          );
+          const rejected = [
+            client('notes.renameNote', {
+              id: saved.note.id,
+              title: 'Late rename'
+            }).pipe(Effect.asVoid),
+            client('notes.requestTitle', { noteId: saved.note.id }).pipe(Effect.asVoid),
+            client('notes.updateNoteSelection', {
+              noteId: saved.note.id,
+              expectedRevision: 1n,
+              targets: [
+                {
+                  input: { kind: 'page', versionId: saved.library.version.id },
+                  scope: { kind: 'document' }
+                }
+              ]
+            }).pipe(Effect.asVoid)
+          ];
+
+          for (const action of rejected)
+            assert.ok((yield* Effect.flip(action)).kind === 'not_found');
+
+          expect(yield* client('notes.deleteNote', { id: saved.note.id })).toStrictEqual(status);
+          assert.ok(Option.isNone(yield* client('notes.findNote', { id: saved.note.id })));
+          assert.strictEqual((yield* client('notes.notes', { limit: 10 })).items.length, 1);
+          assert.ok(
+            (yield* Effect.flip(
+              client('notes.postMessage', {
                 noteId: saved.note.id,
-                expectedRevision: 1n,
-                targets: [
-                  {
-                    input: { kind: 'page', versionId: saved.library.version.id },
-                    scope: { kind: 'document' }
-                  }
-                ]
-              }).pipe(Effect.asVoid)
-            ];
+                text: 'late message',
+                requestReply: false
+              })
+            )).kind === 'not_found'
+          );
+          assert.ok(
+            (yield* Effect.flip(
+              client('notes.captureNoteContext', {
+                noteId: saved.note.id,
+                intentKey: 'late',
+                instruction: '',
+                preferences: {}
+              })
+            )).kind === 'not_found'
+          );
 
-            for (const action of rejected)
-              assert.ok((yield* Effect.flip(action)).kind === 'not_found');
-
-            expect(yield* client('notes.deleteNote', { id: saved.note.id })).toStrictEqual(status);
-            assert.ok(Option.isNone(yield* client('notes.findNote', { id: saved.note.id })));
-            assert.strictEqual((yield* client('notes.notes', { limit: 10 })).items.length, 1);
-            assert.ok(
-              (yield* Effect.flip(
-                client('notes.postMessage', {
-                  noteId: saved.note.id,
-                  text: 'late message',
-                  requestReply: false
-                })
-              )).kind === 'not_found'
-            );
-            assert.ok(
-              (yield* Effect.flip(
-                client('notes.captureNoteContext', {
-                  noteId: saved.note.id,
-                  intentKey: 'late',
-                  instruction: '',
-                  preferences: {}
-                })
-              )).kind === 'not_found'
-            );
-
-            return status;
-          }).pipe(Effect.provide(handlers))
-        )
+          return status;
+        }).pipe(Effect.provide(handlers))
       );
       // The original generation event is still queued, but may never start after acceptance.
 
@@ -288,12 +282,7 @@ test.server.stable(
       await cleanup(fixture, saved.note.id, assert);
       assertScrubbed(fixture, assert, marker, true);
       assert.ok(
-        (await Effect.runPromise(
-          Effect.flatMap(Notes, (chats) => chats.noteDeletion(saved.note.id)).pipe(
-            Effect.map((value) => value.status),
-            Effect.provide(fixture.domain())
-          )
-        )) === 'completed'
+        (await (await fixture.use(Notes)).noteDeletion(saved.note.id)).status === 'completed'
       );
     } finally {
       await fixture.close();
@@ -493,12 +482,7 @@ test.server.stable(
         }
       );
       fixture.beforeOutput(() =>
-        Effect.runPromise(
-          Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)).pipe(
-            Effect.asVoid,
-            Effect.provide(fixture.domain())
-          )
-        )
+        fixture.run(Notes.use((chats) => chats.deleteNote(saved.note.id)).pipe(Effect.asVoid))
       );
       await expect(fixture.executeAuthored(event, 'late-provider-delete')).rejects.toSatisfy(
         () => true

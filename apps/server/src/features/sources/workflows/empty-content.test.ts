@@ -21,8 +21,7 @@ import {
   transaction,
   normalizeError,
   WorkflowConfiguration,
-  workflowEngineLayer,
-  decodeEvent
+  workflowEngineLayer
 } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
@@ -32,6 +31,7 @@ import { Materials } from '#server/features/materials/index';
 import { Sources } from '#server/features/sources/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { admitTestExecution } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 import {
   sourceIngestionWorkflow,
@@ -144,14 +144,9 @@ for (const [name, text] of [
               before: text,
               after: ' '
             });
-            const correction = context.db.orm
-              .select()
-              .from(tables.workflowEvents)
-              .all()
-              .map((row) => decodeEvent(row.payload))
-              .find((item) => item.type === 'SourceCorrectionRequested');
+            const [correction] = decodedEvents(context, 'SourceCorrectionRequested');
 
-            assert.ok(correction?.type === 'SourceCorrectionRequested');
+            assert.ok(correction);
             admitTestExecution(context, sourceCorrectionWorkflow, 'empty-correction', {
               event: correction
             });
@@ -163,17 +158,9 @@ for (const [name, text] of [
 
           for (let replay = 0; replay < 2; replay++) {
             assert.ok((yield* Effect.flip(execution)).kind === 'invalid_input');
-            const failure = context.db.orm
-              .select()
-              .from(tables.workflowEvents)
-              .all()
-              .map((row) => decodeEvent(row.payload))
-              .findLast((event) => event.type === 'SourceProcessingFailed');
+            const failure = decodedEvents(context, 'SourceProcessingFailed').at(-1);
 
-            assert.strictEqual(
-              failure?.type === 'SourceProcessingFailed' && failure.sourceId,
-              source.id
-            );
+            assert.strictEqual(failure?.sourceId, source.id);
             assert.strictEqual(
               (yield* sources.sourceProcessing(source.id)).documentId,
               retainedDocumentId

@@ -5,7 +5,6 @@
 import { createBlock } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 
 import { Notes } from '#server/features/notes/index';
@@ -19,6 +18,7 @@ import { Sources } from '#server/features/sources/index';
 import { deletionDocument } from '#testing/material-deletion';
 import type { PageTransformFixture } from '#testing/page-transform';
 import { pageTransformFixture } from '#testing/page-transform';
+import { decodedEvents } from '#testing/workflow-engine';
 
 /** Publish a real recording Source while the note keeps its own audio. */
 async function recordingSource(f: PageTransformFixture, assert: test.Assert) {
@@ -32,16 +32,11 @@ async function recordingSource(f: PageTransformFixture, assert: test.Assert) {
     recording: recording.id,
     name: 'source-copy.wav'
   });
-  const row = f.context.db.orm
-    .select()
-    .from(s.workflowEvents)
-    .where(eq(s.workflowEvents.eventId, post.requestId))
-    .get();
+  const event = decodedEvents(f.context, 'RecordingPostRequested').find(
+    (item) => item.eventId === post.requestId
+  );
 
-  assert.ok(row);
-  const event = decodeEvent(row.payload);
-
-  if (event.type !== 'RecordingPostRequested') throw new Error('Expected recording post event');
+  assert.ok(event, 'Expected recording post event');
 
   await f.executeWorkflow(
     recordingPostWorkflow,

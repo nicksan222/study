@@ -3,9 +3,10 @@ import { defaultAgentRules } from '@study/contracts';
 import { defaultWorkspacePreferences } from '@study/contracts';
 import { createBlock } from '@study/contracts';
 import { blockIdSchema } from '@study/contracts';
+import type { WorkflowEvent } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { agentsLayer, WorkflowConfiguration, decodeEvent } from '@study/server';
+import { agentsLayer, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
 import { Schema } from 'effect';
 import { Effect, Layer } from 'effect';
@@ -116,8 +117,7 @@ test.server.stable(
         )
       );
       const { run } = host;
-      const lastEvent = () =>
-        decodedEvents(host.context).at(-1)!;
+      const lastEvent = () => decodedEvents(host.context).at(-1)!;
       const project = host.context.db.orm
         .insert(s.projects)
         .values({ name: 'P', created_at: 1n, updated_at: 1n })
@@ -710,12 +710,12 @@ test.server.stable(
   }
 );
 
-function assertEventType<T extends ReturnType<typeof decodeEvent>['type']>(
+function assertEventType<T extends WorkflowEvent['type']>(
   { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  event: ReturnType<typeof decodeEvent> | undefined,
+  event: WorkflowEvent | undefined,
   type: T,
   message: string
-): asserts event is Extract<ReturnType<typeof decodeEvent>, { type: T }> {
+): asserts event is Extract<WorkflowEvent, { type: T }> {
   const assert: test.Assert = assertions;
 
   assert.ok(event && event.type === type, message);

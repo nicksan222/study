@@ -12,7 +12,6 @@ import type { ContentInput } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { sql } from '@study/db';
-import * as s from '@study/db';
 import { workflowStore } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Schema } from 'effect';

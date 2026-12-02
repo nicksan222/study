@@ -60,8 +60,7 @@ export function eventFor(context: ServerContext, message: ChatMessage) {
     (row) => row.messageId === message.id && row.versionId === message.activeVersionId
   );
 
-  if (!event)
-    throw new Error('Missing committed section-title event');
+  if (!event) throw new Error('Missing committed section-title event');
 
   return event;
 }

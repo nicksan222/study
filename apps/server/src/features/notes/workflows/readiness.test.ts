@@ -28,10 +28,8 @@ import {
 } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Option } from 'effect';
-import type { Schema } from 'effect';
 import type { MessageStorage, Sharding } from 'effect/cluster';
 import { WorkflowEngine } from 'effect/workflow';
-import type { Workflow } from 'effect/workflow';
 
 import { replyAgent } from '#server/features/notes/agents/reply';
 import { Notes } from '#server/features/notes/service/index';

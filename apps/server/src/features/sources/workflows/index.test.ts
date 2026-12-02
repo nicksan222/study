@@ -1,8 +1,7 @@
-import type { ProjectId } from '@study/contracts';
+import type { ProjectId, SourceId } from '@study/contracts';
 import { NotesRpc } from '@study/contracts';
 import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import type { Db } from '@study/db';
 import { sql } from '@study/db';
 import * as tables from '@study/db';
 import {
@@ -11,8 +10,7 @@ import {
   AuthManager,
   normalizeError,
   WorkflowConfiguration,
-  workflowEngineLayer,
-  decodeEvent
+  workflowEngineLayer
 } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
@@ -44,24 +42,20 @@ import { testLiveQueries } from '#testing/live-queries';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { textResponseEvents } from '#testing/responses';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
-function admitted(database: { readonly orm: Db['orm'] }, tag: string, id: string) {
-  database.orm
-    .insert(tables.workflow_executions)
-    .values({
-      execution_id: id,
-      workflow_tag: tag,
-      version: 1,
-      payload: '{}',
-      status: 'running',
-      created_at: 1n,
-      updated_at: 1n
-    })
-    .onConflictDoNothing()
-    .run();
-
-  return id;
-}
+/** The processing event Sources commits for `requestId`, as dispatch delivers it. */
+const processing = (sourceId: SourceId, requestId: string, eventId: string, inputVersion = 1) => ({
+  type: 'SourceProcessingRequested' as const,
+  sourceId,
+  requestId,
+  inputVersion,
+  eventId,
+  causationId: null,
+  correlationId: requestId,
+  depth: 0
+});
 
 type Model = Parameters<typeof agentsLayer>[0]['model'];
 
@@ -132,32 +126,15 @@ test.server.stable(
             const state = yield* sources.sourceProcessing(source.id);
 
             assert.ok(state.requestId);
-            const event = {
-              type: 'SourceProcessingRequested' as const,
-              sourceId: source.id,
-              requestId: state.requestId,
-              inputVersion: revision,
-              eventId: 'ingest-' + revision,
-              causationId: null,
-              correlationId: state.requestId,
-              depth: 0
-            };
-            const documentId = yield* engine.execute(sourceIngestionWorkflow, {
-              executionId: admitted(
-                host.context.db,
-                sourceIngestionWorkflow._tag,
-                'text-' + revision
-              ),
-              payload: { event }
+            const event = processing(source.id, state.requestId, 'ingest-' + revision, revision);
+            const documentId = yield* executeAdmitted(sourceIngestionWorkflow, 'text-' + revision, {
+              event
             });
-            const indexed = host.context.db.orm
-              .select()
-              .from(tables.workflowEvents)
-              .all()
-              .map((row) => decodeEvent(row.payload))
-              .find((item) => item.type === 'SourceIndexed' && item.documentId === documentId);
+            const indexed = decodedEvents(host.context, 'SourceIndexed').find(
+              (item) => item.documentId === documentId
+            );
 
-            assert.ok(indexed?.type === 'SourceIndexed');
+            assert.ok(indexed);
 
             if (revision === 1) {
               assert.strictEqual(indexed.projectId, collection.id);
@@ -309,21 +286,9 @@ test.server.stable(
               ? sourceIngestionHandler(payload)
               : DurableDeferred.await(release).pipe(Effect.andThen(sourceIngestionHandler(payload)))
           );
-          const event = {
-            type: 'SourceProcessingRequested' as const,
-            sourceId: source.id,
-            requestId: old.requestId,
-            inputVersion: 1,
-            eventId: 'old',
-            causationId: null,
-            correlationId: old.requestId,
-            depth: 0
-          };
+          const event = processing(source.id, old.requestId, 'old');
           const failure = yield* Effect.flip(
-            engine.execute(sourceIngestionWorkflow, {
-              executionId: admitted(context.db, sourceIngestionWorkflow._tag, 'stale'),
-              payload: { event }
-            })
+            executeAdmitted(sourceIngestionWorkflow, 'stale', { event })
           );
 
           assert.ok(failure.kind === 'invalid_input');
@@ -352,10 +317,7 @@ test.server.stable(
             eventId: 'old-revision'
           };
           const revisionFailure = yield* Effect.flip(
-            engine.execute(sourceIngestionWorkflow, {
-              executionId: admitted(context.db, sourceIngestionWorkflow._tag, 'stale-revision'),
-              payload: { event: revisionEvent }
-            })
+            executeAdmitted(sourceIngestionWorkflow, 'stale-revision', { event: revisionEvent })
           );
 
           assert.ok(revisionFailure.kind === 'invalid_input');
@@ -463,39 +425,20 @@ for (const input of ['attachment', 'link'] as const)
             const state = yield* sources.sourceProcessing(source.id);
 
             assert.ok(state.requestId);
-            const event = {
-              type: 'SourceProcessingRequested' as const,
-              sourceId: source.id,
-              requestId: state.requestId,
-              inputVersion: 1,
-              eventId: 'pdf-event',
-              causationId: null,
-              correlationId: state.requestId,
-              depth: 0
-            };
+            const event = processing(source.id, state.requestId, 'pdf-event');
             const engine = yield* WorkflowEngine.WorkflowEngine;
 
             yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
             const stale = yield* Effect.flip(
-              engine.execute(sourceIngestionWorkflow, {
-                executionId: admitted(
-                  host.context.db,
-                  sourceIngestionWorkflow._tag,
-                  'superseded-pdf'
-                ),
-                payload: {
-                  event: { ...event, requestId: 'superseded-request', eventId: 'superseded-pdf' }
-                }
+              executeAdmitted(sourceIngestionWorkflow, 'superseded-pdf', {
+                event: { ...event, requestId: 'superseded-request', eventId: 'superseded-pdf' }
               })
             );
 
             assert.ok(stale.kind === 'invalid_input');
             assert.strictEqual(calls, 0);
             const exit = yield* Effect.exit(
-              engine.execute(sourceIngestionWorkflow, {
-                executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'pdf'),
-                payload: { event }
-              })
+              executeAdmitted(sourceIngestionWorkflow, 'pdf', { event })
             );
 
             assert.ok(exit._tag === 'Success');
@@ -515,10 +458,7 @@ for (const input of ['attachment', 'link'] as const)
             const engine = yield* WorkflowEngine.WorkflowEngine;
 
             yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-            yield* engine.execute(sourceIngestionWorkflow, {
-              executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'pdf'),
-              payload
-            });
+            yield* executeAdmitted(sourceIngestionWorkflow, 'pdf', payload);
           })
         ).pipe(Effect.provide(workflowEngineLayer(host.context)))
       );
@@ -594,19 +534,9 @@ test.server.stable(
             const state = yield* sources.sourceProcessing(source.id);
 
             assert.ok(state.requestId);
-            const event = {
-              type: 'SourceProcessingRequested' as const,
-              sourceId: source.id,
-              requestId: state.requestId,
-              inputVersion: 1,
-              eventId: `format-${index}`,
-              causationId: null,
-              correlationId: state.requestId,
-              depth: 0
-            };
-            const id = yield* engine.execute(sourceIngestionWorkflow, {
-              executionId: admitted(context.db, sourceIngestionWorkflow._tag, `format-${index}`),
-              payload: { event }
+            const event = processing(source.id, state.requestId, `format-${index}`);
+            const id = yield* executeAdmitted(sourceIngestionWorkflow, `format-${index}`, {
+              event
             });
 
             assert.strictEqual((yield* sources.sourceProcessing(source.id)).documentId, id);
@@ -647,10 +577,7 @@ test.server.stable(
             depth: 0
           };
 
-          yield* engine.execute(sourceIngestionWorkflow, {
-            executionId: admitted(context.db, sourceIngestionWorkflow._tag, 'web'),
-            payload: { event: webEvent }
-          });
+          yield* executeAdmitted(sourceIngestionWorkflow, 'web', { event: webEvent });
           const anchor = context.db.orm.all<{ anchor: string }>(
             'SELECT anchor FROM blocks ORDER BY rowid DESC LIMIT 1'
           )[0].anchor;
@@ -675,25 +602,9 @@ test.server.stable(
             const state = yield* sources.sourceProcessing(source.id);
 
             assert.ok(state.requestId);
-            const event = {
-              type: 'SourceProcessingRequested' as const,
-              sourceId: source.id,
-              requestId: state.requestId,
-              inputVersion: 1,
-              eventId: `unsupported-${index}`,
-              causationId: null,
-              correlationId: state.requestId,
-              depth: 0
-            };
+            const event = processing(source.id, state.requestId, `unsupported-${index}`);
             const failure = yield* Effect.flip(
-              engine.execute(sourceIngestionWorkflow, {
-                executionId: admitted(
-                  context.db,
-                  sourceIngestionWorkflow._tag,
-                  `unsupported-${index}`
-                ),
-                payload: { event }
-              })
+              executeAdmitted(sourceIngestionWorkflow, `unsupported-${index}`, { event })
             );
 
             assert.ok(failure.kind === 'unsupported', name);
@@ -739,23 +650,11 @@ test.server.stable(
           const state = yield* sources.sourceProcessing(source.id);
 
           assert.ok(state.requestId);
-          const event = {
-            type: 'SourceProcessingRequested' as const,
-            sourceId: source.id,
-            requestId: state.requestId,
-            inputVersion: 1,
-            eventId: 'link',
-            causationId: null,
-            correlationId: state.requestId,
-            depth: 0
-          };
+          const event = processing(source.id, state.requestId, 'link');
           const engine = yield* WorkflowEngine.WorkflowEngine;
 
           yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-          yield* engine.execute(sourceIngestionWorkflow, {
-            executionId: admitted(context.db, sourceIngestionWorkflow._tag, 'link'),
-            payload: { event }
-          });
+          yield* executeAdmitted(sourceIngestionWorkflow, 'link', { event });
           const rows = context.db.orm.all<{ text: string; anchor: string }>(
             'SELECT text, anchor FROM blocks'
           );
@@ -800,35 +699,21 @@ test.server.stable(
           const state = yield* sources.sourceProcessing(source.id);
 
           assert.ok(state.requestId);
-          const event = {
-            type: 'SourceProcessingRequested' as const,
-            sourceId: source.id,
-            requestId: state.requestId,
-            inputVersion: 1,
-            eventId: 'replay-link',
-            causationId: null,
-            correlationId: state.requestId,
-            depth: 0
-          };
+          const event = processing(source.id, state.requestId, 'replay-link');
           const engine = yield* WorkflowEngine.WorkflowEngine;
 
           yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
           const stale = yield* Effect.flip(
-            engine.execute(sourceIngestionWorkflow, {
-              executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'stale-link'),
-              payload: { event: { ...event, requestId: 'stale' } }
+            executeAdmitted(sourceIngestionWorkflow, 'stale-link', {
+              event: { ...event, requestId: 'stale' }
             })
           );
 
           assert.ok(stale.kind === 'invalid_input');
           assert.strictEqual(calls, 0);
           assert.ok(
-            (yield* Effect.exit(
-              engine.execute(sourceIngestionWorkflow, {
-                executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'replay-link'),
-                payload: { event }
-              })
-            ))._tag === 'Success'
+            (yield* Effect.exit(executeAdmitted(sourceIngestionWorkflow, 'replay-link', { event })))
+              ._tag === 'Success'
           );
 
           return { event };
@@ -844,10 +729,7 @@ test.server.stable(
           const engine = yield* WorkflowEngine.WorkflowEngine;
 
           yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-          yield* engine.execute(sourceIngestionWorkflow, {
-            executionId: admitted(host.context.db, sourceIngestionWorkflow._tag, 'replay-link'),
-            payload
-          });
+          yield* executeAdmitted(sourceIngestionWorkflow, 'replay-link', payload);
         })
       ).pipe(Effect.provide(workflowEngineLayer(host.context)))
     );
@@ -900,24 +782,16 @@ test.server.stable(
           const state = yield* sources.sourceProcessing(source.id);
 
           assert.ok(state.requestId);
-          const event = {
-            type: 'SourceProcessingRequested' as const,
-            sourceId: source.id,
-            requestId: state.requestId,
-            inputVersion: 1,
-            eventId: 'interrupt-link',
-            causationId: null,
-            correlationId: state.requestId,
-            depth: 0
-          };
+          const event = processing(source.id, state.requestId, 'interrupt-link');
           const engine = yield* WorkflowEngine.WorkflowEngine;
 
           yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-          yield* engine.execute(sourceIngestionWorkflow, {
-            executionId: admitted(context.db, sourceIngestionWorkflow._tag, 'interrupt-link'),
-            payload: { event },
-            discard: true
-          });
+          yield* executeAdmitted(
+            sourceIngestionWorkflow,
+            'interrupt-link',
+            { event },
+            { discard: true }
+          );
           yield* Effect.promise(() => startedPromise);
           yield* engine.interruptUnsafe(sourceIngestionWorkflow, 'interrupt-link');
           yield* Effect.promise(() => closedPromise);
@@ -1000,10 +874,7 @@ test.server.stable(
           const engine = yield* WorkflowEngine.WorkflowEngine;
 
           yield* engine.register(sourceCorrectionWorkflow, sourceCorrectionHandler);
-          const id = yield* engine.execute(sourceCorrectionWorkflow, {
-            executionId: admitted(host.context.db, sourceCorrectionWorkflow._tag, 'correct'),
-            payload: { event }
-          });
+          const id = yield* executeAdmitted(sourceCorrectionWorkflow, 'correct', { event });
 
           assert.notStrictEqual(id, old.documentId);
           const current = yield* sources.sourceDocument(source.id);
@@ -1027,10 +898,7 @@ test.server.stable(
           assert.strictEqual(indexed[0].causation_id, event.eventId);
           assert.strictEqual(indexed[0].correlation_id, event.correlationId);
           assert.strictEqual(
-            yield* engine.execute(sourceCorrectionWorkflow, {
-              executionId: admitted(host.context.db, sourceCorrectionWorkflow._tag, 'correct'),
-              payload: { event }
-            }),
+            yield* executeAdmitted(sourceCorrectionWorkflow, 'correct', { event }),
             id
           );
           assert.strictEqual(
@@ -1063,10 +931,7 @@ test.server.stable(
 
           yield* engine.register(sourceCorrectionWorkflow, sourceCorrectionHandler);
           assert.strictEqual(
-            yield* engine.execute(sourceCorrectionWorkflow, {
-              executionId: admitted(host.context.db, sourceCorrectionWorkflow._tag, 'correct'),
-              payload: { event: captured.event }
-            }),
+            yield* executeAdmitted(sourceCorrectionWorkflow, 'correct', { event: captured.event }),
             captured.id
           );
           assert.ok(

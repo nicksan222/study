@@ -1,5 +1,4 @@
 import { workflowEvents, workflow_executions } from '@study/db';
-import { decodeEvent } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises persisted question classification and targeted answer request behavior.  │
@@ -20,6 +19,7 @@ import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { withTestPublication } from '#testing/publication';
+import { decodedEvents } from '#testing/workflow-engine';
 
 type Publication = Parameters<typeof withTestPublication>[1];
 
@@ -274,7 +274,7 @@ test.server.stable(
 test.server.stable(
   'explicit Ask and requested replies are reused by automatic answering',
   async ({ feature, expect }) => {
-    const { notes, publish, events } = await questionsHost(feature, true);
+    const { host, notes, publish } = await questionsHost(feature, true);
     const answersWith = async (input: Parameters<typeof notes.answerQuestion>[0]) => {
       await publish((c) => c.publishQuestion({ ...input, kind: 'question' }));
 
@@ -301,12 +301,7 @@ test.server.stable(
       text: 'Why is the sky blue?',
       requestReply: true
     });
-    const latest = events()
-      .map((e) => decodeEvent(e.payload))
-      .filter((e) => e.type === 'NoteGenerationRequested')
-      .at(-1)!;
-
-    if (latest.type !== 'NoteGenerationRequested') throw Error('missing generation');
+    const latest = decodedEvents(host.context, 'NoteGenerationRequested').at(-1)!;
 
     await notes.replySnapshot({ requestId: latest.requestId });
     expect(

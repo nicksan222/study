@@ -62,8 +62,7 @@ test.server.stable(
       )
     );
     let notes = await host.use(Notes);
-    const lastEvent = () =>
-      decodedEvents(host.context).at(-1)!;
+    const lastEvent = () => decodedEvents(host.context).at(-1)!;
     const project = host.context.db.orm
       .insert(s.projects)
       .values({ name: 'P', created_at: 1n, updated_at: 1n })

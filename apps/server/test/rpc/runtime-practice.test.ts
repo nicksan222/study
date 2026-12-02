@@ -136,25 +136,37 @@ for (const [mode, expected] of Object.entries(modes) as [
           }
 
           const content = practiceContent(open, toolResult ? ++outputs : outputs);
-          const invalid = toolResult && invalidResponse;
+          const events = providerEvents();
 
-          if (invalid) invalidResponse = false;
+          function providerEvents() {
+            const call = {
+              type: 'function_call',
+              id: 'tool-item',
+              call_id: 'source-call',
+              name: 'sources',
+              arguments: '{"query":"alpha"}'
+            };
+            const invalid = toolResult && invalidResponse;
 
-          const output =
-            auxiliary ??
-            (invalid
-              ? { ...content, questions: [content.questions[0], content.questions[0]] }
-              : content);
-          const events =
-            toolResult || auxiliary
-              ? textResponseEvents(JSON.stringify(output))
-              : toolResponseEvents({
-                  type: 'function_call',
-                  id: 'tool-item',
-                  call_id: 'source-call',
-                  name: 'sources',
-                  arguments: '{"query":"alpha"}'
-                });
+            if (invalid) invalidResponse = false;
+
+            const events =
+              toolResult || auxiliary
+                ? textResponseEvents(
+                    JSON.stringify(
+                      auxiliary ??
+                        (invalid
+                          ? {
+                              ...content,
+                              questions: [content.questions[0], content.questions[0]]
+                            }
+                          : content)
+                    )
+                  )
+                : toolResponseEvents(call);
+
+            return events;
+          }
 
           return new Response(
             events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') +

@@ -1,13 +1,8 @@
 import { sourceProcessingRequestedSchema, noteGenerationRequestedSchema } from '@study/contracts';
 import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import {
-  agentsLayer,
-  Database,
-  normalizeError,
-  WorkflowConfiguration,
-  decodeEvent
-} from '@study/server';
+import type { WorkflowEvent } from '@study/contracts';
+import { agentsLayer, Database, normalizeError, WorkflowConfiguration } from '@study/server';
 import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
@@ -36,7 +31,7 @@ import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
-type GenerationEvent = Extract<ReturnType<typeof decodeEvent>, { type: 'NoteGenerationRequested' }>;
+type GenerationEvent = Extract<WorkflowEvent, { type: 'NoteGenerationRequested' }>;
 
 /** Notes, sources and settings with the reply workflow answering on the small tier. */
 const conversionHost = (
@@ -91,7 +86,7 @@ const generation = (
   );
 
 const reply = (id: string, event: Effect.Success<ReturnType<typeof generation>>) =>
-  Database.use(({ store }) => executeAdmitted(noteReplyWorkflow, id, { event }));
+  executeAdmitted(noteReplyWorkflow, id, { event });
 
 test.server.stable(
   'conversion executes on the small tier, captures only its target and checkpoints publication',

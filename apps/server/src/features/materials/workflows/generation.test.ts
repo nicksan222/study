@@ -24,8 +24,7 @@ import {
   normalizeError,
   WorkflowConfiguration,
   cancelExecution,
-  workflowEngineLayer,
-  decodeEvent
+  workflowEngineLayer
 } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
@@ -41,7 +40,8 @@ import {
   sourceIngestionHandler
 } from '#server/features/sources/workflows/index';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 import { materialGenerationWorkflow, materialGenerationHandler } from './generation.ts';
 
@@ -55,12 +55,7 @@ async function open(
     Layer.mergeAll(Projects.layer, Materials.layer, Sources.layer, Pages.layer)
   );
   /** Every persisted outbox event, decoded. */
-  const outboxEvents = () =>
-    host.context.db.orm
-      .select()
-      .from(s.workflowEvents)
-      .all()
-      .map((row) => decodeEvent(row.payload));
+  const outboxEvents = () => decodedEvents(host.context);
 
   return {
     host,
@@ -149,16 +144,7 @@ test.server.stable(
 
             yield* engine.register(materialGenerationWorkflow, materialGenerationHandler);
 
-            return yield* withTestAdmission(
-              host.context,
-              materialGenerationWorkflow,
-              'mismatch',
-              { event },
-              engine.execute(materialGenerationWorkflow, {
-                executionId: 'mismatch',
-                payload: { event }
-              })
-            );
+            return yield* executeAdmitted(materialGenerationWorkflow, 'mismatch', { event });
           }).pipe(
             Effect.provide(
               withEngine(
@@ -281,13 +267,7 @@ test.server.stable(
               );
             yield* engine.register(materialGenerationWorkflow, materialGenerationHandler);
 
-            return yield* withTestAdmission(
-              host.context,
-              materialGenerationWorkflow,
-              executionId,
-              { event },
-              engine.execute(materialGenerationWorkflow, { executionId, payload: { event } })
-            );
+            return yield* executeAdmitted(materialGenerationWorkflow, executionId, { event });
           }).pipe(Effect.provide(services()))
         )
       );
@@ -319,16 +299,7 @@ test.server.stable(
           const engine = yield* WorkflowEngine.WorkflowEngine;
 
           yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-          yield* withTestAdmission(
-            host.context,
-            sourceIngestionWorkflow,
-            'import-evidence',
-            ingestion,
-            engine.execute(sourceIngestionWorkflow, {
-              executionId: 'import-evidence',
-              payload: ingestion
-            })
-          );
+          yield* executeAdmitted(sourceIngestionWorkflow, 'import-evidence', ingestion);
         }).pipe(Effect.provide(services()))
       )
     );

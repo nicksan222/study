@@ -26,7 +26,7 @@ import { defaultQuizSettings } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import * as s from '@study/db';
 import { eq, sql } from '@study/db';
-import { decodeEvent, emitEvent, transaction } from '@study/server';
+import { emitEvent, transaction } from '@study/server';
 import type { ServerContext } from '@study/server';
 import { test } from '@study/testing';
 import { Layer, Option, Schema } from 'effect';
@@ -36,6 +36,7 @@ import { Materials } from '#server/features/materials/index';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
+import { decodedEvents } from '#testing/workflow-engine';
 
 import { Learning } from './index.ts';
 
@@ -187,9 +188,9 @@ test.server.stable(
       questionId: choiceQuestion.id,
       answer: { type: 'choice', choiceIds: [choice!.id] }
     });
-    const event = decodeEvent(db.select().from(s.workflowEvents).all()[0]!.payload);
+    const [event] = decodedEvents(host.context);
 
-    assert.ok(event.type === 'QuizAnswerSubmitted', 'wrong event');
+    assert.ok(event?.type === 'QuizAnswerSubmitted', 'wrong event');
     expect(event.attemptId).toBe(a.id);
     const otherAttempt = await learning.startQuiz({ versionId: other.version.id });
 

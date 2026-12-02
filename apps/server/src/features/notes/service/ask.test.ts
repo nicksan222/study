@@ -13,7 +13,6 @@ import { NotesRpc } from '@study/contracts';
  */
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -28,6 +27,7 @@ import { deletionDocument } from '#testing/material-deletion';
 import { cleanup } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
+import { decodedEvents } from '#testing/workflow-engine';
 
 // No workers or providers are started: publication is controlled through the existing test fence.
 test.server.stable(
@@ -129,16 +129,9 @@ test.server.stable(
           expect(duplicates[1]).toStrictEqual(result);
           expect(counts().map((n, i) => n - empty[i]!)).toStrictEqual([2, 2, 1, 1, 3]);
           expect(
-            orm
-              .select()
-              .from(s.workflowEvents)
-              .all()
-              .map((event) => decodeEvent(event.payload))
-              .filter(
-                (event) =>
-                  event.type === 'NoteSectionTitleRequested' &&
-                  event.messageId === result.userMessageId
-              )
+            decodedEvents(host.context, 'NoteSectionTitleRequested').filter(
+              (event) => event.messageId === result.userMessageId
+            )
           ).toHaveLength(1);
           const captured = yield* rpc('notes.inspectNoteContext', {
             requestId: result.requestId

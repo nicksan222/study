@@ -18,7 +18,7 @@ import { MaterialsRpc, requestMaterialGenerationInputSchema } from '@study/contr
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
 import { workflowEvents } from '@study/db';
-import { decodeEvent, emitEvent, transaction } from '@study/server';
+import { emitEvent, transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -31,6 +31,7 @@ import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { materialRpcHandlers } from '#testing/material-rpc';
 import { withTestPublication } from '#testing/publication';
+import { decodedEvents } from '#testing/workflow-engine';
 
 const document = () => ({
   blocks: [plainBlock('paragraph', 'Canonical material', { type: 'authored' })],
@@ -107,7 +108,7 @@ test.server.stable(
   'Practice publishes exact evidence from a file kept in Materials after its note moves',
   async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
-    const { host, orm, projects, notes, materials, publish } = await open(feature, assert);
+    const { host, projects, notes, materials, publish } = await open(feature, assert);
     const sources = await host.use(Sources);
     const biology = await projects.createProject({ name: 'Biology' });
     const history = await projects.createProject({ name: 'History' });
@@ -123,14 +124,11 @@ test.server.stable(
     );
     await projects.removeNote({ projectId: biology.id, noteId: note.id });
     await projects.addNote({ projectId: history.id, noteId: note.id });
-    const stored = orm
-      .select()
-      .from(workflowEvents)
-      .all()
-      .map((row) => decodeEvent(row.payload))
-      .find((event) => event.type === 'SourceProcessingRequested' && event.sourceId === file.id);
+    const stored = decodedEvents(host.context, 'SourceProcessingRequested').find(
+      (event) => event.sourceId === file.id
+    );
 
-    assert.ok(stored?.type === 'SourceProcessingRequested');
+    assert.ok(stored);
     await host.run(
       Sources.use((service) =>
         withTestPublication(
@@ -312,14 +310,10 @@ test.server.stable(
     expect((await materials.materialGeneration({ requestId: request.id })).instruction).toBe(
       'Focus'
     );
-    const event = host.context.db.orm
-      .select()
-      .from(workflowEvents)
-      .all()
-      .find((row) => row.eventId === request.id);
+    const event = decodedEvents(host.context).find((item) => item.eventId === request.id);
 
     assert.ok(event);
-    expect(decodeEvent(event.payload)).toStrictEqual({
+    expect(event).toStrictEqual({
       type: 'MaterialGenerationRequested',
       eventId: request.id,
       causationId: null,

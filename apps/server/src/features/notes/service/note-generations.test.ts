@@ -91,46 +91,35 @@ test.server.stable(
       );
 
       await fixture.reopen();
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
-            const first = yield* rpc('notes.noteGenerations', {
-              noteId: setup.note.id,
-              limit: 1
-            });
+      await fixture.run(
+        Effect.gen(function* () {
+          const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
+          const first = yield* rpc('notes.noteGenerations', {
+            noteId: setup.note.id,
+            limit: 1
+          });
 
-            assert.strictEqual(first.items[0]?.requestId, setup.requests[0]!.requestId);
-            assert.strictEqual(
-              first.items[0]?.contextRequestId,
-              setup.requests[0]!.contextRequestId
-            );
-            assert.ok(first.items[0]?.state === 'available');
-            assert.strictEqual(first.next, setup.requests[0]!.requestId);
-            const rest = yield* rpc('notes.noteGenerations', {
-              noteId: setup.note.id,
-              limit: 2,
-              before: first.next!
-            });
+          assert.strictEqual(first.items[0]?.requestId, setup.requests[0]!.requestId);
+          assert.strictEqual(first.items[0]?.contextRequestId, setup.requests[0]!.contextRequestId);
+          assert.ok(first.items[0]?.state === 'available');
+          assert.strictEqual(first.next, setup.requests[0]!.requestId);
+          const rest = yield* rpc('notes.noteGenerations', {
+            noteId: setup.note.id,
+            limit: 2,
+            before: first.next!
+          });
 
-            expect(rest.items.map((i) => i.requestId)).toStrictEqual(
-              setup.requests.slice(1).map((i) => i.requestId)
-            );
-            assert.ok(rest.next === null);
-            expect(
-              (yield* rpc('notes.noteGenerations', {
-                noteId: setup.other.id,
-                limit: 100
-              })).items
-            ).toStrictEqual([]);
-          }).pipe(
-            Effect.provide(
-              NotesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-                Layer.provideMerge(fixture.domain())
-              )
-            )
-          )
-        )
+          expect(rest.items.map((i) => i.requestId)).toStrictEqual(
+            setup.requests.slice(1).map((i) => i.requestId)
+          );
+          assert.ok(rest.next === null);
+          expect(
+            (yield* rpc('notes.noteGenerations', {
+              noteId: setup.other.id,
+              limit: 100
+            })).items
+          ).toStrictEqual([]);
+        }).pipe(Effect.provide(NotesRpcLive.pipe(Layer.provide(testLiveQueries))))
       );
       await fixture.run(
         Effect.gen(function* () {

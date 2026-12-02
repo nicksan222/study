@@ -353,32 +353,34 @@ for (const mode of ['delete', 'prune'] as const)
           })
         );
         const retire = () =>
-          Effect.gen(function* () {
-            const docs = yield* Pages;
+          f.run(
+            Effect.gen(function* () {
+              const docs = yield* Pages;
 
-            if (mode === 'delete') {
-              const preview = yield* docs.previewDeletion({ id: saved.removed.id });
+              if (mode === 'delete') {
+                const preview = yield* docs.previewDeletion({ id: saved.removed.id });
 
-              yield* docs.delete({ pageId: saved.removed.id, token: preview.token });
-            } else {
-              const scope = { pageId: saved.removed.id, keepLatest: 1 };
-              const preview = yield* docs.previewHistory(scope);
+                yield* docs.delete({ pageId: saved.removed.id, token: preview.token });
+              } else {
+                const scope = { pageId: saved.removed.id, keepLatest: 1 };
+                const preview = yield* docs.previewHistory(scope);
 
-              yield* docs.retireHistory({ ...scope, token: preview.token });
-            }
-          }).pipe(Effect.provide(f.domain()));
+                yield* docs.retireHistory({ ...scope, token: preview.token });
+              }
+            })
+          );
 
         f.context.db.exec(
           "CREATE TRIGGER reject_retirement BEFORE DELETE ON blocks BEGIN SELECT RAISE(ABORT,'injected'); END"
         );
-        await expect(Effect.runPromise(retire())).rejects.toSatisfy(() => true);
+        await expect(retire()).rejects.toSatisfy(() => true);
         assert.strictEqual(
           f.context.db.orm.select().from(s.page_citation_assessments).all().length,
           2
         );
         await f.reopen();
         f.context.db.exec('DROP TRIGGER reject_retirement');
-        await Effect.runPromise(retire());
+        await retire();
         await f.reopen();
         await f.run(
           Effect.gen(function* () {

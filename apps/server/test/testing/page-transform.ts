@@ -46,8 +46,8 @@ import {
   sourceCorrectionWorkflow,
   sourceIngestionWorkflow
 } from '#server/features/sources/workflows/index';
+import { openFeature } from '#testing/feature-host';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
-import { openFeature } from '#testing/scenarios';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 

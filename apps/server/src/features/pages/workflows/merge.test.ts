@@ -12,7 +12,7 @@ import type { ProjectId } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import * as s from '@study/db';
-import { reconcileCancellation, decodeEvent, transaction, workflowStore } from '@study/server';
+import { reconcileCancellation, transaction, workflowStore } from '@study/server';
 import { test } from '@study/testing';
 import { Deferred, Effect, Exit, Fiber } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
@@ -28,6 +28,7 @@ import { Sources } from '#server/features/sources/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { pageTransformFixture } from '#testing/page-transform';
 import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 const content = () => ({
   blocks: [
@@ -87,15 +88,11 @@ function eventFor(
 ) {
   const assert: test.Assert = assertions;
 
-  const event = decodeEvent(
-    fixture.context.db.orm
-      .select()
-      .from(s.workflowEvents)
-      .all()
-      .find((row) => row.correlationId === requestId)!.payload
+  const event = decodedEvents(fixture.context, 'PageGenerationRequested').find(
+    (item) => item.correlationId === requestId
   );
 
-  assert.ok(event.type === 'PageGenerationRequested');
+  assert.ok(event);
 
   return event;
 }
