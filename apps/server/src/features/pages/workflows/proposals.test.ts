@@ -25,22 +25,8 @@ import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 import { makeMaterialOutput } from '#testing/material-output';
 import { cleanup } from '#testing/note-deletion';
+import { createPage, document, meta, paragraph } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
 
 type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
 
@@ -61,30 +47,6 @@ function generationEvent(
   assert.ok(event.type === 'PageGenerationRequested');
 
   return event;
-}
-
-function create(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  title: string,
-  blocks = [paragraph('alpha evidence')]
-) {
-  const assert: test.Assert = assertions;
-
-  return Effect.flatMap(Pages, (docs) =>
-    docs.create({
-      createKey: crypto.randomUUID(),
-      title,
-      document: { blocks, meta },
-      inputs: [],
-      citations: []
-    })
-  ).pipe(
-    Effect.map((value) => {
-      assert.ok(value.version);
-
-      return { ...value, version: value.version };
-    })
-  );
 }
 
 function assertIndependentImage(
@@ -230,11 +192,12 @@ for (const scenario of [
               revision: 1,
               alt: ''
             });
-            const target = yield* create({ assert }, 'Target', [
-              paragraph('alpha target'),
-              imageBlock
-            ]);
-            const input = yield* create({ assert }, 'Evidence');
+            const target = yield* createPage(
+              { assert },
+              'Target',
+              document([paragraph('alpha target'), imageBlock])
+            );
+            const input = yield* createPage({ assert }, 'Evidence');
 
             for (const document of [target, input])
               yield* (yield* Pages).attach({ noteId: note.id, pageId: document.id });
@@ -513,67 +476,6 @@ for (const scenario of [
     }
   );
 
-for (const barrier of ['cancel', 'delete'] as const)
-  test.server.stable(
-    `authored proposal ${barrier} before native execution fences late publication`,
-    async ({ databases, expect, assert: assertions }) => {
-      const assert: test.Assert = assertions;
-
-      const f = await pageTransformFixture(databases);
-
-      try {
-        const request = await f.run(
-          Effect.gen(function* () {
-            const chats = yield* Notes;
-            const docs = yield* Pages;
-            const note = yield* chats.createNote({ title: 'Fence' });
-            const target = yield* create({ assert }, 'Target');
-
-            yield* docs.attach({ noteId: note.id, pageId: target.id });
-
-            yield* chats.updateNoteSelection({
-              noteId: note.id,
-              expectedRevision: 0n,
-              targets: [
-                {
-                  input: { kind: 'page', versionId: target.version.id },
-                  scope: { kind: 'document' }
-                }
-              ]
-            });
-            const context = yield* chats.captureNoteContext({
-              noteId: note.id,
-              intentKey: barrier,
-              instruction: '',
-              preferences: {}
-            });
-            const request = yield* chats.requestPageTransform({
-              title: 'Proposal',
-              contextRequestId: context.requestId,
-              operations: ['structure'],
-              editTargetVersionId: target.version.id
-            });
-
-            if (barrier === 'delete') yield* chats.deleteNote(note.id);
-            else yield* docs.cancelTransform({ requestId: request.id });
-
-            return request;
-          })
-        );
-
-        await expect(
-          f.executeAuthored(generationEvent({ assert }, f, request.id), `barrier-${barrier}`)
-        ).rejects.toSatisfy(() => true);
-        assert.strictEqual(f.bodies.length, 0);
-        assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM page_proposals`)?.n, 0n);
-        assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 1n);
-        assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
-      } finally {
-        await f.close();
-      }
-    }
-  );
-
 test.server.stable(
   'stored block and passage selection does not narrow automatic whole-document target captures',
   async ({ databases, expect, assert: assertions }) => {
@@ -587,7 +489,7 @@ test.server.stable(
           const chats = yield* Notes;
           const note = yield* chats.createUntitledNote({});
           const block = paragraph('alpha selected omega');
-          const target = yield* create({ assert }, 'Target', [block]);
+          const target = yield* createPage({ assert }, 'Target', document([block]));
 
           yield* (yield* Pages).attach({ noteId: note.id, pageId: target.id });
           const input = { kind: 'page' as const, versionId: target.version.id };

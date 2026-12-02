@@ -20,22 +20,8 @@ import { Effect, Layer } from 'effect';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 import { makeMaterialOutput } from '#testing/material-output';
+import { meta, paragraph } from '#testing/page-document';
 import { createUnregisteredSource } from '#testing/source';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
 
 test.server.stable(
   'an image exclusive to a losing autosave retains its association and exact snapshot after reopen',

@@ -19,31 +19,8 @@ import { Effect } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
+import { createPage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
-
-function create(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  title: string,
-  text: string
-) {
-  const assert: test.Assert = assertions;
-
-  return Effect.flatMap(Pages, (docs) =>
-    docs.create({
-      createKey: crypto.randomUUID(),
-      title,
-      document: deletionDocument(text),
-      inputs: [],
-      citations: []
-    })
-  ).pipe(
-    Effect.map((value) => {
-      assert.ok(value.version);
-
-      return { ...value, version: value.version };
-    })
-  );
-}
 
 test.server.stable(
   'entity deletion scrubs owned metadata and annotation history atomically across reopen',
@@ -56,7 +33,11 @@ test.server.stable(
       const saved = await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
-          const page = yield* create({ assert }, 'PRIVATE_TITLE', 'First body');
+          const page = yield* createPage(
+            { assert },
+            'PRIVATE_TITLE',
+            deletionDocument('First body')
+          );
 
           assert.ok(page.version);
           yield* docs.updateMetadata({
@@ -156,7 +137,11 @@ test.server.stable(
       const saved = await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
-          const document = yield* create({ assert }, 'Annotations', 'Retained annotated content');
+          const document = yield* createPage(
+            { assert },
+            'Annotations',
+            deletionDocument('Retained annotated content')
+          );
           const oldTarget = target(document.version);
           const hidden = yield* docs.createAnnotation({
             target: oldTarget,
@@ -301,7 +286,11 @@ for (const mode of ['delete', 'prune'] as const)
         const saved = await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
-            const evidence = yield* create({ assert }, 'Evidence', 'Evidence passage');
+            const evidence = yield* createPage(
+              { assert },
+              'Evidence',
+              deletionDocument('Evidence passage')
+            );
             const input = { kind: 'page' as const, versionId: evidence.version.id };
             const evidenceRange = {
               blockId: evidence.version.document.blocks[0]!.id,
@@ -423,7 +412,11 @@ for (const mode of ['delete', 'prune'] as const)
         const saved = await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
-            const evidence = yield* create({ assert }, 'Evidence', 'Evidence passage');
+            const evidence = yield* createPage(
+              { assert },
+              'Evidence',
+              deletionDocument('Evidence passage')
+            );
             const input = { kind: 'page' as const, versionId: evidence.version.id };
             const range = { blockId: evidence.version.document.blocks[0]!.id, start: 0, end: 8 };
             const citation = {

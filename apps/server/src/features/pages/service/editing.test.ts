@@ -21,21 +21,7 @@ import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { testLiveQueries } from '#testing/live-queries';
 import { makeMaterialOutput } from '#testing/material-output';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
+import { meta, paragraph } from '#testing/page-document';
 
 test.server.stable(
   'native saves race on one expected revision, retain both rich alternatives and replay after reopen',

@@ -27,6 +27,7 @@ import {
 } from '#server/features/pages/workflows/transform';
 import { Sources } from '#server/features/sources/index';
 import { libraryState } from '#testing/note-deletion';
+import { document, paragraph } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
 import { executeAdmitted } from '#testing/workflow-admission';
@@ -37,28 +38,15 @@ const providerParagraph = (text: string) => ({
   inlines: [{ type: 'text' as const, text, marks: [] }]
 });
 
-const paragraph = (text: string) => createBlock(providerParagraph(text));
-
-const document = (blocks: Block[]) => ({
-  blocks,
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
-
 const notes = [
   { kind: 'limit' as const, explanation: 'Captured evidence only', blockOrdinals: [0] }
 ];
 
-function capture({ assert: assertions }: Pick<test.server.Context, 'assert'>, blocks: Block[]) {
+function capture(
+  { assert: assertions }: Pick<test.server.Context, 'assert'>,
+  blocks: Block[],
+  target = false
+) {
   const assert: test.Assert = assertions;
 
   return Effect.gen(function* () {
@@ -94,7 +82,8 @@ function capture({ assert: assertions }: Pick<test.server.Context, 'assert'>, bl
     const request = yield* chats.requestPageTransform({
       contextRequestId: snapshot.requestId,
       title: 'Derivative',
-      operations: ['clarity', 'translate']
+      operations: ['clarity', 'translate'],
+      ...(target ? { editTargetVersionId: original.version.id } : {})
     });
 
     return { original: { ...original, version: original.version }, note, snapshot, request };
@@ -788,16 +777,23 @@ test.server.stable(
   }
 );
 
-for (const barrier of ['cancel', 'note-delete'] as const) {
+for (const [kind, barrier] of [
+  ['derivative', 'cancel'],
+  ['derivative', 'note-delete'],
+  ['target proposal', 'cancel'],
+  ['target proposal', 'note-delete']
+] as const) {
   test.server.stable(
-    `native ${barrier} preflight prevents provider dispatch`,
+    `native ${kind} ${barrier} preflight prevents provider dispatch and late publication`,
     async ({ databases, expect, assert: assertions }) => {
       const assert: test.Assert = assertions;
 
       const fixture = await pageTransformFixture(databases);
 
       try {
-        const setup = await fixture.run(capture({ assert }, [paragraph('alpha selected')]));
+        const setup = await fixture.run(
+          capture({ assert }, [paragraph('alpha selected')], kind === 'target proposal')
+        );
         const event = fixture.authoredEvent(setup.request.id);
 
         await fixture.run(
@@ -807,11 +803,13 @@ for (const barrier of ['cancel', 'note-delete'] as const) {
             else yield* (yield* Notes).deleteNote(setup.note.id);
           })
         );
-        await expect(fixture.executeAuthored(event, `preflight-${barrier}`)).rejects.toSatisfy(
-          () => true
-        );
+        await expect(
+          fixture.executeAuthored(event, `preflight-${kind}-${barrier}`)
+        ).rejects.toSatisfy(() => true);
         assert.strictEqual(fixture.bodies.length, 0);
         assert.strictEqual(fixture.context.db.orm.select().from(s.pages).all().length, 1);
+        assert.strictEqual(fixture.context.db.orm.select().from(s.page_proposals).all().length, 0);
+        assert.strictEqual(fixture.context.db.orm.select().from(s.materials).all().length, 0);
         assert.ok(
           fixture.context.db.orm
             .select()
@@ -837,44 +835,42 @@ function holdAfterPublication(published: Deferred.Deferred<void>, finish: Deferr
     );
 }
 
-for (const size of [90_000]) {
-  test.server.stable(
-    `oversized captured Page input (${size}) fails with typed admission error before dispatch`,
-    async ({ databases, assert: assertions }) => {
-      const assert: test.Assert = assertions;
+test.server.stable(
+  'oversized captured Page input fails with typed admission error before dispatch',
+  async ({ databases, assert: assertions }) => {
+    const assert: test.Assert = assertions;
 
-      const fixture = await pageTransformFixture(databases);
+    const fixture = await pageTransformFixture(databases);
 
-      try {
-        const setup = await fixture.run(capture({ assert }, [paragraph('\u0000'.repeat(size))]));
-        const event = fixture.authoredEvent(setup.request.id);
-        const executionId = `oversized-${size}`;
-        const failure = await fixture.runEngine(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+    try {
+      const setup = await fixture.run(capture({ assert }, [paragraph('\u0000'.repeat(90_000))]));
+      const event = fixture.authoredEvent(setup.request.id);
+      const executionId = 'oversized';
+      const failure = await fixture.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-            yield* engine.register(pageTransformWorkflow, pageTransformHandler);
+          yield* engine.register(pageTransformWorkflow, pageTransformHandler);
 
-            return yield* executeAdmitted(pageTransformWorkflow, executionId, { event }).pipe(
-              Effect.catch((error) => Effect.succeed(error.kind))
-            );
-          })
-        );
+          return yield* executeAdmitted(pageTransformWorkflow, executionId, { event }).pipe(
+            Effect.catch((error) => Effect.succeed(error.kind))
+          );
+        })
+      );
 
-        assert.strictEqual(failure, 'not_enough');
-        assert.strictEqual(fixture.bodies.length, 0);
-        assert.strictEqual(fixture.context.db.orm.select().from(s.pages).all().length, 1);
-        assert.strictEqual(
-          fixture.context.db.orm
-            .select()
-            .from(s.page_transform_requests)
-            .where(eq(s.page_transform_requests.id, setup.request.id))
-            .get()?.result_version_id,
-          null
-        );
-      } finally {
-        await fixture.close();
-      }
+      assert.strictEqual(failure, 'not_enough');
+      assert.strictEqual(fixture.bodies.length, 0);
+      assert.strictEqual(fixture.context.db.orm.select().from(s.pages).all().length, 1);
+      assert.strictEqual(
+        fixture.context.db.orm
+          .select()
+          .from(s.page_transform_requests)
+          .where(eq(s.page_transform_requests.id, setup.request.id))
+          .get()?.result_version_id,
+        null
+      );
+    } finally {
+      await fixture.close();
     }
-  );
-}
+  }
+);

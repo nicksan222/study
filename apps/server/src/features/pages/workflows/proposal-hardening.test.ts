@@ -29,25 +29,8 @@ import {
   pageTransformWorkflow
 } from '#server/features/pages/workflows/transform';
 import { makeMaterialOutput } from '#testing/material-output';
+import { document, paragraph } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const document = (blocks: Block[]) => ({
-  blocks,
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
 
 const json = (value: unknown) =>
   JSON.stringify(value, (_, item: unknown) => (typeof item === 'bigint' ? String(item) : item));

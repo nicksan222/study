@@ -21,23 +21,9 @@ import { Effect, Schema } from 'effect';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { makeMaterialOutput } from '#testing/material-output';
+import { createPage, document, meta, paragraph } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
 
 type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
 
@@ -57,30 +43,6 @@ function publish(f: Fixture, value: Publication) {
   );
 }
 
-function create(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  title: string,
-  blocks = [paragraph('alpha evidence')]
-) {
-  const assert: test.Assert = assertions;
-
-  return Effect.flatMap(Pages, (docs) =>
-    docs.create({
-      createKey: crypto.randomUUID(),
-      title,
-      document: { blocks, meta },
-      inputs: [],
-      citations: []
-    })
-  ).pipe(
-    Effect.map((value) => {
-      assert.ok(value.version);
-
-      return { ...value, version: value.version };
-    })
-  );
-}
-
 function capture(
   { assert: assertions }: Pick<test.server.Context, 'assert'>,
   exactTarget: boolean
@@ -91,7 +53,11 @@ function capture(
     const chats = yield* Notes;
     const block = paragraph('😀 echo :: echo');
     const unselected = paragraph('echo');
-    const original = yield* create({ assert }, 'Repeated phrases', [block, unselected]);
+    const original = yield* createPage(
+      { assert },
+      'Repeated phrases',
+      document([block, unselected])
+    );
     const note = yield* chats.createUntitledNote({});
 
     yield* (yield* Pages).attach({ noteId: note.id, pageId: original.id });
@@ -256,7 +222,7 @@ test.server.stable(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const block = paragraph('😀 echo');
-          const evidence = yield* create({ assert }, 'Evidence', [block]);
+          const evidence = yield* createPage({ assert }, 'Evidence', document([block]));
           const input = { kind: 'page' as const, versionId: evidence.version.id };
           const citation = {
             marker: 1,

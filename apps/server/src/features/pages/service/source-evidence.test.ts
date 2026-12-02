@@ -28,6 +28,7 @@ import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { testLiveQueries } from '#testing/live-queries';
+import { meta } from '#testing/page-document';
 import { withTestPublication } from '#testing/publication';
 
 function requireRow<T>(
@@ -40,18 +41,6 @@ function requireRow<T>(
 
   return value;
 }
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
 
 test.server.stable(
   'source correction and replacement retain exact citations, independent authored copies and user judgments',
