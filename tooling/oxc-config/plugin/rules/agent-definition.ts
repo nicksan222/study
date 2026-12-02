@@ -171,7 +171,7 @@ export default defineRule({
       const value = importedValue(context, node);
 
       return (
-        value?.target === 'platform/ai/context-preparation/index' &&
+        value?.target === 'platform/ai/context-preparation/agent' &&
         value.name === 'defineContextPreparation'
       );
     }
