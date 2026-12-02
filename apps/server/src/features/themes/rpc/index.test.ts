@@ -34,9 +34,6 @@ test.server.stable(
         Effect.gen(function* () {
           const client = yield* RpcTest.makeClient(ThemesRpc, { flatten: true });
 
-          expect((yield* Effect.flip(client('themes.theme', { id: 'missing' }))).kind).toBe(
-            'not_found'
-          );
           expect((yield* Effect.flip(client('themes.importTheme', { json: '{}' }))).kind).toBe(
             'invalid_input'
           );
@@ -45,7 +42,11 @@ test.server.stable(
           });
           yield* client('themes.selectTheme', { id: 'rpc-test' });
           expect(yield* client('themes.selectedTheme', {})).toBe('rpc-test');
-          expect((yield* client('themes.theme', { id: 'rpc-test' })).name).toBe('RPC');
+          expect(
+            (yield* client('themes.themes', { limit: 100 })).items.find(
+              (theme) => theme.id === 'rpc-test'
+            )?.name
+          ).toBe('RPC');
         })
       )
     );

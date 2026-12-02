@@ -15,7 +15,6 @@ import {
   appearancePreferencesPatchSchema,
   llmSettingsSchema,
   saveModelTierSchema,
-  materialSettingsSchema,
   reviewSettingsSchema
 } from './schemas.ts';
 import { usageQuerySchema, usageReportSchema } from './usage.ts';
@@ -164,15 +163,6 @@ export const settingsEndpoints = {
     { payload: {}, success: llmSettingsSchema, error: failureSchema },
     { dependencies: allDependencies, refresh: 'database' }
   ),
-  materialSettings: liveQuery(
-    'settings.materialSettings',
-    {
-      payload: {},
-      success: materialSettingsSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   reviewSettings: liveQuery(
     'settings.reviewSettings',
     { payload: {}, success: reviewSettingsSchema, error: failureSchema },
@@ -186,15 +176,6 @@ export const settingsEndpoints = {
   saveLlmSettings: mutation(
     'settings.saveLlmSettings',
     { payload: llmSettingsSchema, success: saved, error: failureSchema },
-    { changes: ['settings'] }
-  ),
-  saveMaterialSettings: mutation(
-    'settings.saveMaterialSettings',
-    {
-      payload: materialSettingsSchema,
-      success: saved,
-      error: failureSchema
-    },
     { changes: ['settings'] }
   ),
   saveReviewSettings: mutation(

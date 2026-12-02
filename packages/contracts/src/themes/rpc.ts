@@ -21,15 +21,6 @@ const themeJsonInputSchema = Schema.Struct({ json: Schema.String });
 export const selectThemeInputSchema = Schema.Struct({ id: Schema.NullOr(Schema.String) });
 
 export const themesEndpoints = {
-  get: liveQuery(
-    'themes.theme',
-    {
-      payload: themeIdInputSchema,
-      success: themeFileSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   list: liveQuery(
     'themes.themes',
     {

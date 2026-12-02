@@ -57,7 +57,6 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
       document: material(41n, 'Current extraction 41').version!.document
     }),
     'sources.sources': async () => ({ items: [], next: null }),
-    'sources.noteSources': async () => [],
     'pages.page': rpc.material,
     'pages.pages': rpc.materials,
     'notes.thread': rpc.thread,

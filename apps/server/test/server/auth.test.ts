@@ -69,7 +69,7 @@ test.server.stable(
 
     expect(redirect.hostname).toBe('127.0.0.1');
     expect((await fetch(new URL('/unknown', redirect))).status).toBe(404);
-    expect(await rpc.runPromise(client['auth.publicAccount']({}))).toBeUndefined();
+    expect((await rpc.runPromise(client['auth.status']({}))).signedIn).toBe(false);
     expect(
       await rpc.runPromise(client['auth.cancelSignIn']({ attemptId: attempt.attemptId }))
     ).toBe(true);
@@ -99,7 +99,7 @@ test.server.stable(
     expect((await fetch(redirect)).status).toBe(400);
     expect(await first).toBeTruthy();
     await listenerClosed({ expect }, redirect);
-    expect(await rpc.runPromise(client['auth.publicAccount']({}))).toBeUndefined();
+    expect((await rpc.runPromise(client['auth.status']({}))).signedIn).toBe(false);
   }
 );
 
@@ -144,7 +144,7 @@ test.server.stable(
         yield* Effect.promise(() => withinTestDeadline(closed.promise));
         socket.end();
         yield* Effect.promise(() => listenerClosed({ expect }, redirect));
-        expect(yield* client['auth.publicAccount']({})).toBeUndefined();
+        expect((yield* client['auth.status']({})).signedIn).toBe(false);
       })
     );
     await rpc.reopen();
@@ -172,7 +172,7 @@ test.server.stable(
       await rpc.runPromise(client['auth.cancelSignIn']({ attemptId: current.attemptId }))
     ).toBe(true);
     await listenerClosed({ expect }, callback(current.url));
-    expect(await rpc.runPromise(client['auth.publicAccount']({}))).toBeUndefined();
+    expect((await rpc.runPromise(client['auth.status']({}))).signedIn).toBe(false);
   }
 );
 
@@ -189,7 +189,7 @@ test.server.stable(
     expect(await pending).toBeTruthy();
     await listenerClosed({ expect }, redirect);
     await rpc.reopen();
-    expect(await rpc.runPromise(rpc.client['auth.publicAccount']({}))).toBeUndefined();
+    expect((await rpc.runPromise(rpc.client['auth.status']({}))).signedIn).toBe(false);
   }
 );
 
@@ -222,7 +222,6 @@ test.server.stable(
     );
     expect(await call((client) => client['settings.llmSettings']({}))).toStrictEqual(llm);
     expect((await call((client) => client['settings.reviewSettings']({}))).newCardsPerDay).toBe(20);
-    expect((await call((client) => client['settings.materialSettings']({}))).sift).toBe(true);
     const saved = {
       language: Language.ITALIAN,
       appearance: Appearance.LIGHT,
@@ -232,7 +231,6 @@ test.server.stable(
 
     await call((client) => client['settings.saveAppSettings'](saved));
     await call((client) => client['settings.saveReviewSettings']({ newCardsPerDay: 35 }));
-    await call((client) => client['settings.saveMaterialSettings']({ sift: false }));
     const project = await call((client) => client['projects.createProject']({ name: 'Physics' }));
     const attempt = await call((client) => client['auth.startSignIn']({}));
     const pending = admittedFinish(rpc, attempt.attemptId);
@@ -241,13 +239,12 @@ test.server.stable(
     expect(await pending).toBe('cancelled');
     await listenerClosed({ expect }, callback(attempt.url));
     await rpc.reopen();
-    expect(await call((client) => client['auth.publicAccount']({}))).toBeUndefined();
+    expect((await call((client) => client['auth.status']({}))).signedIn).toBe(false);
     expect((await call((client) => client['projects.projects']({ limit: 20 }))).items[0]?.id).toBe(
       project.id
     );
     expect(await call((client) => client['settings.appSettings']({}))).toStrictEqual(saved);
     expect((await call((client) => client['settings.reviewSettings']({}))).newCardsPerDay).toBe(35);
-    expect((await call((client) => client['settings.materialSettings']({}))).sift).toBe(false);
   }
 );
 

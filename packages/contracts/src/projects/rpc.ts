@@ -46,15 +46,6 @@ export const projectsEndpoints = {
     },
     { changes: ['projects'] }
   ),
-  removeNote: mutation(
-    'projects.removeNote',
-    {
-      payload: projectNoteInputSchema,
-      success: Schema.Void,
-      error: failureSchema
-    },
-    { changes: ['projects'] }
-  ),
   get: liveQuery(
     'projects.project',
     {
@@ -114,15 +105,6 @@ export const projectsEndpoints = {
     {
       payload: setProjectIconInputSchema,
       success: projectSchema,
-      error: failureSchema
-    },
-    { changes: ['projects'] }
-  ),
-  setExam: mutation(
-    'projects.setExam',
-    {
-      payload: setExamInputSchema,
-      success: Schema.Boolean,
       error: failureSchema
     },
     { changes: ['projects'] }
