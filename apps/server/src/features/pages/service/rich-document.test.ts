@@ -32,6 +32,7 @@ import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { testLiveQueries } from '#testing/live-queries';
 import { materialRpcHandlers } from '#testing/material-rpc';
+import { meta, projectPage, standalonePage } from '#testing/page-document';
 
 const text = (value: string) => [{ type: 'text' as const, text: value, marks: [] }];
 
@@ -110,17 +111,7 @@ test.server.stable(
           inlines: text('Book')
         })
       ],
-      meta: {
-        extractor: null,
-        extractorVersion: 1,
-        provider: null,
-        durationMs: null,
-        pageCount: null,
-        refiners: [],
-        waitingFor: [],
-        corrected: false,
-        omissions: []
-      }
+      meta
     } satisfies typeof documentSchema.Type;
     const copyContent = {
       ...content,
@@ -132,20 +123,9 @@ test.server.stable(
           const rpc = yield* RpcTest.makeClient(PagesRpc.merge(MaterialsRpc, NotesRpc));
           const note = yield* rpc['notes.createNote']({ title: 'Asset copy' });
           const create = (title: string, document: typeof documentSchema.Type) =>
-            rpc['pages.create']({
-              createKey: crypto.randomUUID(),
-              title,
-              document,
-              inputs: [],
-              citations: [],
-              projectId: setup.collection.id
-            });
+            rpc['pages.create'](projectPage(setup.collection.id, title, document));
           const original = yield* rpc['pages.create']({
-            createKey: crypto.randomUUID(),
-            title: 'Rich',
-            document: content,
-            inputs: [],
-            citations: [],
+            ...standalonePage('Rich', content),
             noteId: note.id,
             projectId: setup.collection.id
           });
@@ -285,15 +265,8 @@ test.server.stable(
         };
 
         assert.ok(
-          (yield* Effect.flip(
-            docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Foreign location',
-              document: invalid,
-              inputs: [],
-              citations: []
-            })
-          )).kind === 'invalid_input'
+          (yield* Effect.flip(docs.create(standalonePage('Foreign location', invalid)))).kind ===
+            'invalid_input'
         );
         yield* sources.replaceSource({
           id: setup.image.id,
@@ -303,18 +276,14 @@ test.server.stable(
         });
         assert.ok(
           (yield* Effect.flip(
-            docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Wrong media',
-              document: {
+            docs.create(
+              standalonePage('Wrong media', {
                 ...content,
                 blocks: [
                   createBlock({ type: 'image', sourceId: setup.image.id, revision: 2, alt: '' })
                 ]
-              },
-              inputs: [],
-              citations: []
-            })
+              })
+            )
           )).kind === 'invalid_input'
         );
       })

@@ -11,8 +11,7 @@ test.unit.stable.for([
       'src/features/a/store/index.ts': `
         import type { Db } from '@study/db';
 
-        import { defineStore, storeQuery } from '#server/platform/definitions/define-store';
-        defineStore({ queries: {} });
+        import { storeQuery } from '#server/platform/definitions/define-store';
         storeQuery({ run: (db, input) => input });
         function query(db: Db) {
           return db;
@@ -26,7 +25,7 @@ test.unit.stable.for([
       `,
       'src/features/b/service/index.ts': 'export const x = 1;'
     },
-    5
+    4
   ],
   [
     'rejects public aliases and nested entrypoint loopholes',
@@ -38,6 +37,11 @@ test.unit.stable.for([
         defineStore({
           make: () => ({ queries: {}, mutations: { save: storeMutation({ run(db, input) {} }) } })
         });
+      `,
+      'src/features/d/store/index.ts': `
+        import { defineStore } from '#server/platform/definitions/define-store';
+        import { makeNotes } from './notes.ts';
+        defineStore({ name: 'Notes', entity: { singular: 'note', plural: 'notes' }, make: makeNotes });
       `
     },
     3
@@ -57,14 +61,6 @@ test.unit.stable.for([
       `
     },
     2
-  ],
-  [
-    'requires make to return bound descriptor groups',
-    {
-      'src/features/a/store/index.ts': `import { defineStore } from '#server/platform/definitions/define-store'; defineStore({make: () => ({})});`,
-      'src/features/b/store/index.ts': `import { defineStore } from '#server/platform/definitions/define-store'; defineStore({make: () => ({queries: {}, mutations: {}})});`
-    },
-    1
   ],
   [
     'resolves resource aliases and namespace types while restricting construction to stores',

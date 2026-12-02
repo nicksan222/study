@@ -9,7 +9,7 @@ import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 
-import type { processSourcePassages } from './runner.ts';
+import type { ContextServices } from './agent.ts';
 
 export function document(texts: string[]): Document {
   return {
@@ -41,14 +41,10 @@ export function sources(
   };
 }
 
-export type ProcessingServices = Effect.Services<
-  ReturnType<typeof processSourcePassages<string, string, never>>
->;
-
 /** Runs `effect` as the body of one in-memory native workflow over an isolated database. */
 export function inWorkflow<A, E, X = never>(
   databases: () => Promise<{ open(): Promise<ConstructorParameters<typeof ServerContext>[0]> }>,
-  effect: Effect.Effect<A, E, ProcessingServices | X>,
+  effect: Effect.Effect<A, E, ContextServices | X>,
   schema: Schema.Codec<A, unknown>,
   services: Layer.Layer<X> = Layer.empty as Layer.Layer<X>
 ) {

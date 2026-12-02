@@ -1,13 +1,12 @@
 /** @file Persists Assistant chat identities, history pagination and compacted memory. */
 
-import { StudyError } from '@study/contracts';
 import {
+  StudyError,
   assistantToolIntentSchema,
   assistantToolReceiptSchema,
   assistantToolResultSchema
 } from '@study/contracts';
-import { and, eq } from '@study/db';
-import { assistant_tool_receipts } from '@study/db';
+import { and, eq, assistant_tool_receipts } from '@study/db';
 import { defineStore, storeMutation } from '@study/server';
 import { Option, Schema } from 'effect';
 

@@ -43,12 +43,11 @@ test.unit.stable('forwards a ref and descriptive attributes', ({ render, expect,
 test.unit.stable(
   'gives skeletons one localized announcement and hides placeholder content',
   ({ render, screen, expect }) => {
-    const { container } = render(<LoadingSkeleton label="Caricamento studio" layout="sidebar" />);
+    const { container } = render(<LoadingSkeleton label="Caricamento studio" />);
     const status = screen.getByRole('status');
 
     expect(status).toHaveTextContent('Caricamento studio');
     expect(status).toHaveAttribute('aria-atomic', 'true');
-    expect(status).toHaveAttribute('data-layout', 'sidebar');
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(container.querySelector('[data-slot="loading-placeholder"]')).toHaveAttribute(
       'aria-hidden',

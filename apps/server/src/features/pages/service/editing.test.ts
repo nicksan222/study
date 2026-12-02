@@ -21,21 +21,7 @@ import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { testLiveQueries } from '#testing/live-queries';
 import { makeMaterialOutput } from '#testing/material-output';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
+import { meta, paragraph } from '#testing/page-document';
 
 test.server.stable(
   'native saves race on one expected revision, retain both rich alternatives and replay after reopen',
@@ -99,19 +85,9 @@ test.server.stable(
 
     const loser = results.find((r) => r.outcome === 'conflict')!;
 
-    const comparison = await pages.compare({
-      beforeVersionId: original.version!.id,
-      proposedVersionId: loser.submittedVersionId,
-      currentVersionId: winner.submittedVersionId
-    });
+    const retained = await pages.version({ id: loser.submittedVersionId });
 
-    assert.ok(comparison.evidence === 'structural_only');
-
-    assert.ok(comparison.proposed.document.blocks.length > 0);
-
-    assert.ok(comparison.proposedChanges.some((change) => change.kind === 'inserted'));
-
-    assert.ok(!comparison.proposedChanges.some((change) => change.blockId === stable.id));
+    assert.ok(retained.document.blocks.some((block) => block.id === stable.id));
 
     assert.strictEqual(host.context.db.orm.select().from(s.pages).all().length, 1);
 

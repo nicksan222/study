@@ -35,13 +35,10 @@ function editorInlines(inlines: readonly Inline[]): Node[] {
       {
         type: 'text',
         text: inline.text,
-        marks:
-          inline.type === 'link'
-            ? [
-                { type: 'link', attrs: { href: inline.href } },
-                ...(inline.marks ?? []).map((mark) => ({ type: marks[mark] }))
-              ]
-            : inline.marks.map((mark) => ({ type: marks[mark] }))
+        marks: [
+          ...(inline.type === 'link' ? [{ type: 'link', attrs: { href: inline.href } }] : []),
+          ...(inline.marks ?? []).map((mark) => ({ type: marks[mark] }))
+        ]
       }
     ];
   });
@@ -170,8 +167,7 @@ function editorLists(items: readonly ListItem[]): Node[] {
       continue;
     }
 
-    const parent = levels[item.depth - 1];
-    const lists = listChildren(parent?.item, roots);
+    const lists = listChildren(levels[item.depth - 1]?.item, roots);
     const type = item.ordered ? 'orderedList' : 'bulletList';
     const level = levels[item.depth];
     let list = level?.lists === lists ? level.list : undefined;
@@ -290,8 +286,6 @@ function canonicalListItem(list: Node, item: Node, start: number, depth: number)
   });
 }
 
-type ContentReader = (node: Node) => BlockContent;
-
 function readParagraph(node: Node): BlockContent {
   const inlines = canonicalInlines(node.content);
 
@@ -352,7 +346,7 @@ function readImage(node: Node): BlockContent {
   };
 }
 
-const contentReaders: Record<string, ContentReader> = {
+const contentReaders: Record<string, (node: Node) => BlockContent> = {
   paragraph: readParagraph,
   heading: (node) => ({
     type: 'heading',
@@ -375,10 +369,6 @@ const contentReaders: Record<string, ContentReader> = {
   orderedList: (node) => ({ type: 'list_item', items: canonicalList(node) })
 };
 
-function editorContent(node: Node): BlockContent {
-  return (contentReaders[node.type ?? 'paragraph'] ?? readParagraph)(node);
-}
-
 /** Carries retained metadata/anchors through edits; splits and pasted duplicates receive fresh IDs. */
 export function editorToDocument(editor: Node, original: EditableDocument): EditableDocument {
   const seen = new Set<string>();
@@ -389,7 +379,7 @@ export function editorToDocument(editor: Node, original: EditableDocument): Edit
     blocks: (editor.content ?? []).map((node) => {
       const previous = originals.get(node.attrs?.blockId);
       const retained = previous && !seen.has(previous.id) ? previous : undefined;
-      const content = editorContent(node);
+      const content = (contentReaders[node.type ?? 'paragraph'] ?? readParagraph)(node);
 
       if (retained) seen.add(retained.id);
 

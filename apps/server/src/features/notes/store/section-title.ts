@@ -24,7 +24,7 @@ import { Schema } from 'effect';
 
 import { activeMessageCondition } from './archive.ts';
 
-export const sectionTitleInputSchema = Schema.Struct({
+const sectionTitleInputSchema = Schema.Struct({
   messageId: messageIdSchema,
   expectedActiveVersionId: versionIdSchema
 });

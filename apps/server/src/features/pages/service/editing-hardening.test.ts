@@ -20,22 +20,8 @@ import { Effect, Layer } from 'effect';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 import { makeMaterialOutput } from '#testing/material-output';
+import { document, meta, paragraph, standalonePage } from '#testing/page-document';
 import { createUnregisteredSource } from '#testing/source';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
 
 test.server.stable(
   'an image exclusive to a losing autosave retains its association and exact snapshot after reopen',
@@ -60,24 +46,18 @@ test.server.stable(
           revision: 1,
           alt: 'Conflict only'
         });
-        const target = yield* pages.create({
-          title: 'Target',
-          createKey: crypto.randomUUID(),
-          inputs: [],
-          citations: [],
-          document: { blocks: [paragraph('Base')], meta }
-        });
+        const target = yield* pages.create(standalonePage('Target', document([paragraph('Base')])));
         const winner = yield* pages.save({
           pageId: target.id,
           expectedVersionId: target.version!.id,
           key: 'winner',
-          document: { blocks: [paragraph('Current')], meta }
+          document: document([paragraph('Current')])
         });
         const loser = yield* pages.save({
           pageId: target.id,
           expectedVersionId: target.version!.id,
           key: 'loser',
-          document: { blocks: [paragraph('Alternative'), block], meta }
+          document: document([paragraph('Alternative'), block])
         });
 
         assert.ok(winner.outcome === 'saved');
@@ -169,24 +149,17 @@ test.server.stable(
         };
         const stable = createBlock({ type: 'math', expression: 'a²' });
         const derivative = yield* pages.create({
-          title: 'Authored',
-          createKey: crypto.randomUUID(),
-          inputs: [input],
-          citations: [],
-          document: { blocks: [stable, paragraph('Authored reading')], meta }
+          ...standalonePage('Authored', document([stable, paragraph('Authored reading')])),
+          inputs: [input]
         });
-        const foreign = yield* pages.create({
-          title: 'Other Page',
-          createKey: crypto.randomUUID(),
-          inputs: [],
-          citations: [],
-          document: { blocks: [paragraph('Foreign editing identity')], meta }
-        });
+        const foreign = yield* pages.create(
+          standalonePage('Other Page', document([paragraph('Foreign editing identity')]))
+        );
         const save = {
           pageId: derivative.id,
           expectedVersionId: derivative.version!.id,
           key: 'save',
-          document: { blocks: [stable, paragraph('Revised reading')], meta }
+          document: document([stable, paragraph('Revised reading')])
         };
         const saved = yield* pages.save(save);
         const output = makeMaterialOutput(host.context);

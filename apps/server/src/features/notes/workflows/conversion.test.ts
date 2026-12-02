@@ -1,8 +1,7 @@
 import { sourceProcessingRequestedSchema, noteGenerationRequestedSchema } from '@study/contracts';
-import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
-import { agentsLayer, Database, normalizeError, WorkflowConfiguration } from '@study/server';
+import { Database } from '@study/server';
 import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
@@ -11,8 +10,8 @@ import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
 import { textConversionAgent } from '#server/features/sources/agents/text-conversion';
 import { Sources } from '#server/features/sources/index';
-import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
 import { withTestPublication } from '#testing/publication';
+import { chatGptPeer, eventsResponse, textResponseEvents } from '#testing/responses';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Tests durable text conversion and exact PDF attachment extraction reuse.           │
@@ -25,9 +24,8 @@ import { withTestPublication } from '#testing/publication';
  * │ Tests use real SQLite and workflow services with a controlled model transport.           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { textResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
+import { decodedEvents, mockModel, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
@@ -45,11 +43,8 @@ const conversionHost = (
           Notes.layer,
           Sources.layer,
           Settings.layer,
-          Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-          agentsLayer({
+          testAgents({
             language: 'english',
-            rules: Effect.succeed(defaultAgentRules),
-            searchSources: () => Effect.succeed([]),
             model: (tier, call) => {
               expect(tier).toBe('tiny');
 
@@ -92,9 +87,7 @@ test.server.stable(
   'conversion executes on the small tier, captures only its target and checkpoints publication',
   async ({ feature, createAiMock, expect }) => {
     using mock = createAiMock();
-    const { context, run } = await conversionHost({ feature, expect }, (tier, call) =>
-      mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError))
-    );
+    const { context, run } = await conversionHost({ feature, expect }, mockModel(mock));
     const conversion = mock.next(textConversionAgent, {
       input: { text: 'A complete\nparagraph.' },
       output: 'A complete paragraph.'
@@ -241,65 +234,63 @@ test.server.stable(
     let calls = 0;
     let available = false;
 
-    await chatGptPeer(
-      () => {
-        calls++;
+    await using chatGpt = await chatGptPeer(() => {
+      calls++;
 
-        return available
-          ? eventsResponse(textResponseEvents('Saved text.'))
-          : new Response('Unavailable', { status: 503 });
-      },
-      async (model) => {
-        const { run } = await conversionHost({ feature, expect }, () => Effect.succeed(model));
+      return available
+        ? eventsResponse(textResponseEvents('Saved text.'))
+        : new Response('Unavailable', { status: 503 });
+    });
+    const { model } = chatGpt;
 
-        await run(
-          Effect.gen(function* () {
-            const c = yield* Notes;
-            const settings = yield* Settings;
+    const { run } = await conversionHost({ feature, expect }, () => Effect.succeed(model));
 
-            yield* settings.saveWorkspacePreferences({
-              ...(yield* settings.workspacePreferences()),
-              textConversionMode: 'automatic'
-            });
-            const note = yield* c.createNote({ title: 'Failed automatic conversion' });
-            const noteMessage = yield* c.postMessage({
-              noteId: note.id,
-              text: 'Saved\ntext.',
-              requestReply: false
-            });
-            const event = yield* generation({ messageId: noteMessage.id });
-            const result = yield* Effect.result(reply('failed-conversion-test', event));
+    await run(
+      Effect.gen(function* () {
+        const c = yield* Notes;
+        const settings = yield* Settings;
 
-            expect(result._tag).toBe('Failure');
-            expect(calls).toBe(4);
-            const failed = yield* c.message(noteMessage.id);
+        yield* settings.saveWorkspacePreferences({
+          ...(yield* settings.workspacePreferences()),
+          textConversionMode: 'automatic'
+        });
+        const note = yield* c.createNote({ title: 'Failed automatic conversion' });
+        const noteMessage = yield* c.postMessage({
+          noteId: note.id,
+          text: 'Saved\ntext.',
+          requestReply: false
+        });
+        const event = yield* generation({ messageId: noteMessage.id });
+        const result = yield* Effect.result(reply('failed-conversion-test', event));
 
-            expect(failed.activeVersionId).toBe(noteMessage.activeVersionId);
-            expect(failed.versions.at(-1)?.status).toBe('failed');
-            expect(
-              (yield* c.inspectReplySnapshot({ requestId: event.requestId })).messages[0].text
-            ).toBe('Saved\ntext.');
-            expect((yield* c.requestReply({ noteId: note.id })).requestId).toBeTruthy();
-            available = true;
-            const retry = yield* c.convertMessage({
-              messageId: noteMessage.id,
-              expectedActiveVersionId: noteMessage.activeVersionId!,
-              strategyId: 'chatgpt'
-            });
+        expect(result._tag).toBe('Failure');
+        expect(calls).toBe(4);
+        const failed = yield* c.message(noteMessage.id);
 
-            yield* reply(
-              'retried-conversion-test',
-              yield* generation({ requestId: retry.requestId }, event.eventId)
-            );
-            expect(calls).toBe(5);
-            expect((yield* c.message(noteMessage.id)).versions.at(-1)).toMatchObject({
-              id: event.versionId,
-              status: 'complete',
-              text: 'Saved text.'
-            });
-          })
+        expect(failed.activeVersionId).toBe(noteMessage.activeVersionId);
+        expect(failed.versions.at(-1)?.status).toBe('failed');
+        expect(
+          (yield* c.inspectReplySnapshot({ requestId: event.requestId })).messages[0].text
+        ).toBe('Saved\ntext.');
+        expect((yield* c.requestReply({ noteId: note.id })).requestId).toBeTruthy();
+        available = true;
+        const retry = yield* c.convertMessage({
+          messageId: noteMessage.id,
+          expectedActiveVersionId: noteMessage.activeVersionId!,
+          strategyId: 'chatgpt'
+        });
+
+        yield* reply(
+          'retried-conversion-test',
+          yield* generation({ requestId: retry.requestId }, event.eventId)
         );
-      }
+        expect(calls).toBe(5);
+        expect((yield* c.message(noteMessage.id)).versions.at(-1)).toMatchObject({
+          id: event.versionId,
+          status: 'complete',
+          text: 'Saved text.'
+        });
+      })
     );
   }
 );

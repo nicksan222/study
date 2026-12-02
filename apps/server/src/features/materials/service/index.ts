@@ -16,7 +16,6 @@ import {
 } from './deletion.ts';
 import { materialExportOperations } from './export.ts';
 import { generationDependencies, materialGenerationOperations } from './generation-requests.ts';
-import { assertGenerationActive } from './generation.ts';
 import { materialHistoryOperations } from './history.ts';
 import { materialLibraryOperations } from './library.ts';
 import { writtenExamOperations } from './written-exam.ts';
@@ -48,17 +47,6 @@ export const Materials = defineService(
         for (const citation of version.citations) assertContentCitation(tx, citation, true);
       }
     },
-    readGeneration,
     deletionParticipantsLayer
   }
 );
-
-/** Read the owned generation request within a cross-feature transaction. */
-
-function readGeneration(tx: Transaction, value: { requestId: string; verifyOnly?: boolean }) {
-  const request = tx.store(MaterialGenerationStore).materialGeneration(value);
-
-  if (!value.verifyOnly && request.resultVersionId === null) assertGenerationActive(tx, request.id);
-
-  return request;
-}

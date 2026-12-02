@@ -26,6 +26,7 @@ import { testLiveQueries } from '#testing/live-queries';
 import { deletionDocument } from '#testing/material-deletion';
 import { cleanup } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
+import { seedProject } from '#testing/projects';
 import { withTestPublication } from '#testing/publication';
 import { decodedEvents } from '#testing/workflow-engine';
 
@@ -289,15 +290,7 @@ test.server.stable(
             attachmentSnapshot.context?.messages.at(-1)?.versionId,
             threaded.userVersionId
           );
-          const movedProject = orm
-            .insert(s.projects)
-            .values({
-              name: 'Later organization',
-              created_at: 1n,
-              updated_at: 1n
-            })
-            .returning()
-            .get();
+          const movedProject = seedProject(orm, 'Later organization');
 
           yield* (yield* Sources).setSourceProject({ id: source.id, projectId: movedProject.id });
           expect(yield* rpc('notes.ask', attachmentInput)).toStrictEqual(threaded);

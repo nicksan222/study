@@ -6,7 +6,8 @@ import {
   ChatMessageText,
   ChatQuestionAnswer,
   EvidenceReference as EvidenceControl,
-  CitationSources
+  CitationSources,
+  RichNoteContent
 } from '@study/ui';
 import { useCallback } from 'react';
 import type { ReactNode } from 'react';
@@ -14,7 +15,6 @@ import type { ReactNode } from 'react';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CapturedInputLink } from '../source-library';
-import { NoteContent } from './note-editor';
 
 export type MessageCitation = ChatMessage['citations'][number];
 
@@ -108,7 +108,7 @@ export function MessageContent({
       <ChatQuestionAnswer
         label={t('NoteAnswer')}
         question={<NotebookMessageText value={original.text} renderText={citationRenderer} />}
-        answer={<NoteContent variant="notebook" value={answer} renderText={citationRenderer} />}
+        answer={<RichNoteContent variant="notebook" value={answer} renderText={citationRenderer} />}
       />
     );
   }
@@ -119,7 +119,7 @@ export function MessageContent({
     version.origin === 'improve' ||
     version.origin === 'summarize' ||
     version.origin === 'instruction' ? (
-    <NoteContent variant="notebook" value={version.text} renderText={citationRenderer} />
+    <RichNoteContent variant="notebook" value={version.text} renderText={citationRenderer} />
   ) : (
     <NotebookMessageText value={version.text} renderText={citationRenderer} />
   );
@@ -133,7 +133,7 @@ function NotebookMessageText({
   renderText?: (value: string) => ReactNode;
 }) {
   return (
-    <NoteContent
+    <RichNoteContent
       variant="notebook"
       value={value}
       renderText={renderText}

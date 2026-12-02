@@ -24,31 +24,6 @@ type Diagnostic = {
   message: string;
 };
 
-async function writeManifests(
-  directory: string,
-  manifests: Record<string, unknown>
-): Promise<void> {
-  for (const name of [
-    'contracts',
-    'ui',
-    'icons',
-    'theme',
-    'localization',
-    'db',
-    'server',
-    'client'
-  ]) {
-    const workspace = ['server', 'client'].includes(name) ? 'apps' : 'packages';
-    const path = join(directory, workspace, name, 'package.json');
-
-    await Effect.runPromise(fs.makeDirectory(dirname(path), { recursive: true }));
-
-    if (name in manifests) await Bun.write(path, JSON.stringify({ exports: manifests[name] }));
-    else if (await Bun.file(join(root, workspace, name, 'package.json')).exists())
-      await Effect.runPromise(fs.copyFile(join(root, workspace, name, 'package.json'), path));
-  }
-}
-
 async function writeSources(files: Record<string, string>, directory: string): Promise<void> {
   for (const [name, source] of Object.entries(files)) {
     const filename = join(directory, name);
@@ -58,31 +33,10 @@ async function writeSources(files: Record<string, string>, directory: string): P
   }
 }
 
-async function preparePlugin(
-  directory: string,
-  manifests?: Record<string, unknown>
-): Promise<string> {
-  if (!manifests) return join(root, pluginPath, 'index.ts');
-
-  await Effect.runPromise(
-    fs.makeDirectory(join(directory, 'tooling/oxc-config'), { recursive: true })
-  );
-  await Effect.runPromise(fs.copy(join(root, pluginPath), join(directory, pluginPath)));
-  await Effect.runPromise(fs.symlink(join(root, 'node_modules'), join(directory, 'node_modules')));
-  await writeManifests(directory, manifests);
-  const facade = 'apps/server/src/platform/index.ts';
-
-  await Effect.runPromise(fs.makeDirectory(dirname(join(directory, facade)), { recursive: true }));
-  await Effect.runPromise(fs.copyFile(join(root, facade), join(directory, facade)));
-
-  return join(directory, pluginPath, 'index.ts');
-}
-
 async function runLint(
   { assert: assertions }: Pick<test.unit.Context, 'assert'>,
   directory: string,
   server: string,
-  plugin: string,
   rule?: string,
   workspace = false,
   toolingFixtures: readonly string[] = []
@@ -95,7 +49,7 @@ async function runLint(
     await Bun.write(
       config,
       JSON.stringify({
-        jsPlugins: [{ name: 'study', specifier: plugin }],
+        jsPlugins: [{ name: 'study', specifier: join(root, pluginPath, 'index.ts') }],
         categories: { correctness: 'off' },
         rules: { [`study/${rule}`]: 'error' }
       })
@@ -142,8 +96,7 @@ export async function lintFiles(
   { assert: assertions }: Pick<test.unit.Context, 'assert'>,
   files: Record<string, string>,
   rule?: string,
-  workspace = false,
-  manifests?: Record<string, unknown>
+  workspace = false
 ): Promise<Diagnostic[]> {
   const assert: test.Assert = assertions;
 
@@ -152,13 +105,11 @@ export async function lintFiles(
   const server = join(directory, 'apps/server');
 
   await writeSources(files, workspace ? directory : server);
-  const plugin = await preparePlugin(directory, manifests);
 
   return await runLint(
     { assert },
     directory,
     server,
-    plugin,
     rule,
     workspace,
     Object.keys(files).filter((name) => name.startsWith('tooling/'))
@@ -169,12 +120,11 @@ export function lintRule(
   { assert: assertions }: Pick<test.unit.Context, 'assert'>,
   rule: string,
   files: Record<string, string>,
-  workspace = false,
-  manifests?: Record<string, unknown>
+  workspace = false
 ): Promise<Diagnostic[]> {
   const assert: test.Assert = assertions;
 
-  return lintFiles({ assert }, files, rule, workspace, manifests);
+  return lintFiles({ assert }, files, rule, workspace);
 }
 
 /** Run workspace fixtures through the shared runner and retain their supplied paths. */

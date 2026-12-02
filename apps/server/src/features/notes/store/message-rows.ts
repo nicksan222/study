@@ -1,6 +1,11 @@
 /** @file Owns message rows within this feature. */
 
-import type { MessageId, NoteId, postMessageInputSchema } from '@study/contracts';
+import type {
+  MessageId,
+  NoteId,
+  chatMessageSchema,
+  postMessageInputSchema
+} from '@study/contracts';
 import { StudyError, anchorSchema, notebookBodyCaptureKey } from '@study/contracts';
 import {
   and,
@@ -15,13 +20,50 @@ import {
   notes,
   sql
 } from '@study/db';
-import { unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
+import { unixSeconds } from '@study/server';
 import { Schema } from 'effect';
 
-import { citationInput, citationPrecision } from './citation-rows.ts';
-import { assertCaptureReplay } from './message-replay.ts';
 import { makeThread } from './thread.ts';
+
+type CitationRow = typeof citations.$inferSelect;
+
+function citationInput(row: CitationRow) {
+  if (row.authored_version_id !== null)
+    return { kind: 'page' as const, versionId: row.authored_version_id };
+
+  if (row.source_id !== null && row.source_revision !== null && row.document_id !== null)
+    return {
+      kind: 'source' as const,
+      sourceId: row.source_id,
+      revision: row.source_revision,
+      snapshotId: row.document_id
+    };
+
+  return null;
+}
+
+function citationPrecision(row: CitationRow) {
+  return citationInput(row) !== null &&
+    row.document_id !== null &&
+    row.block_id !== null &&
+    row.range_start !== null &&
+    row.range_end !== null
+    ? ('exact' as const)
+    : ('approximate' as const);
+}
+
+function assertCaptureReplay(
+  message: typeof chatMessageSchema.Type,
+  input: typeof postMessageInputSchema.Type
+) {
+  if (
+    message.format !== (input.format ?? 'text') ||
+    message.threadRoot !== (input.threadRoot ?? null) ||
+    message.versions[0]?.text !== input.text.trim()
+  )
+    throw new StudyError('invalid_input', 'capture key already belongs to another note');
+}
 
 /** Binds message reads and version projections to the current database and clock. */
 export function makeHelpers({ db, clock, timestampClock }: StoreResources) {

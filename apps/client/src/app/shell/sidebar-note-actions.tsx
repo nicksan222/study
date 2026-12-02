@@ -14,6 +14,7 @@ import type { ReactElement } from 'react';
 
 import { NoteDeleteDialog, useRegenerateNoteTitle } from '#client/features/note-workspace/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 /** Offers note actions without activating the row's navigation link. */
 export function SidebarNoteActions({
@@ -42,7 +43,7 @@ export function SidebarNoteActions({
               void navigate({
                 to: '/notes/$noteId',
                 params: { noteId: id },
-                search: project ? { project } : {}
+                search: projectSearch(project)
               });
             }}
           >

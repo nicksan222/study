@@ -3,7 +3,7 @@
 import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import type * as h from '@study/contracts';
-import { atomic, impactToken, publicationAtomic } from '@study/server';
+import { atomic, impactToken, publicationAtomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -64,9 +64,7 @@ export function materialHistoryOperations(waiting: DeletionWaiting) {
         return atomic((tx) => preview(tx, input, participants));
       }
     ),
-    historyPrune: atomic((tx, input: typeof h.historyOperationKeySchema.Type) =>
-      tx.store(MaterialHistoryStore).materialHistory(input)
-    ),
+    historyPrune: storeOperation(MaterialHistoryStore, 'materialHistory'),
     requestHistoryPrune: waiting(
       async (
         { participants: resolveParticipants, atomic },

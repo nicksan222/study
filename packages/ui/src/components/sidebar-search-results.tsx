@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { cn } from '../utils.ts';
 import { Sidebar } from './sidebar';
 
-export type SidebarSearchItem = {
+type SidebarSearchItem = {
   key: string;
   title: string;
   context: string;

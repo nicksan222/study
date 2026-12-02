@@ -1,7 +1,6 @@
 /** @file Owns practice queries within this feature. */
 
 import type { ErrorKind, ProjectId } from '@study/contracts';
-import { contentInputSchema } from '@study/contracts';
 import { and, eq, inArray } from '@study/db';
 import { invalid } from '@study/server';
 import type { StoreResources } from '@study/server';
@@ -9,7 +8,7 @@ import { Schema } from 'effect';
 
 import { makePracticeFailures } from './practice-failures.ts';
 import type { Slot } from './practice-schemas.ts';
-import { controls, slots } from './practice-schemas.ts';
+import { controls, inputsCodec, slots } from './practice-schemas.ts';
 
 export function makePracticeQueries(resources: StoreResources) {
   const { db } = resources;
@@ -23,9 +22,7 @@ export function makePracticeQueries(resources: StoreResources) {
     status: row.status === 'pending' && failure ? ('failed' as const) : row.status,
     generationAttempt: row.generation_attempt,
     failureKind: row.status === 'pending' ? failure : null,
-    inputs: Schema.decodeUnknownSync(
-      Schema.fromJsonString(Schema.toCodecJson(Schema.mutable(Schema.Array(contentInputSchema))))
-    )(row.inputs),
+    inputs: Schema.decodeUnknownSync(inputsCodec)(row.inputs),
     versionId: row.version_id,
     attemptId: row.attempt_id
   });

@@ -197,16 +197,6 @@
   margin-inline: auto;
 }
 
-.source-reader-views {
-  padding: 0 16px 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.source-reader-views .study-toggle-group {
-  flex-wrap: wrap;
-  max-width: 100%;
-}
-
 .source-reader-original {
   display: grid;
   justify-items: center;
@@ -386,10 +376,6 @@
     margin: 0 -0.25rem;
   }
 
-  .source-reader[data-materials-reader] .source-reader-aside > .source-reader-views {
-    padding: 0;
-  }
-
   .source-reader-aside > .material-extraction-summary {
     margin: 0;
     padding: 0.75rem 0 0;
@@ -421,11 +407,6 @@
     min-inline-size: 2.75rem;
   }
 }
-
-.source-reader[data-materials-reader] .source-reader-views {
-  padding: 0 0 0.75rem;
-}
-
 .source-reader[data-materials-reader] .source-reader-pdf-viewport {
   padding: 0;
   background: var(--background);
@@ -458,36 +439,8 @@
   padding: 1rem 0 0;
 }
 
-.source-reader-original-text {
-  margin: 0;
-  padding: 16px;
-  font-family: inherit;
-  line-height: 1.65;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.source-reader-original-text[data-code] {
-  font-family: var(--font-mono, monospace);
-}
-
-:is(.source-reader[data-materials-reader], .source-reader-main)
-  > :is(.source-markdown, .source-reader-original-text) {
+:is(.source-reader[data-materials-reader], .source-reader-main) > .source-markdown {
   padding: 1rem 0 0;
-}
-
-:is(.source-reader[data-materials-reader], .source-reader-main)
-  > .source-reader-original-text[data-code] {
-  margin-block-start: 1rem;
-  padding: 0.875rem 1.125rem;
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  background: var(--card);
-  font-size: 0.8125rem;
-  line-height: 1.375rem;
-  white-space: pre;
-  overflow-wrap: normal;
 }
 
 :is(.source-reader[data-materials-reader], .source-reader-main) > .workspace-desk-editor {

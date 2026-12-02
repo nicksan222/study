@@ -1,19 +1,19 @@
-import { defaultAgentRules } from '@study/contracts';
 import type { ChatMessage, noteSectionTitleRequestedSchema } from '@study/contracts';
 import { eq, workflow_configuration_waits } from '@study/db';
-import { agentsLayer, Database, WorkflowConfiguration, workflowEngineLayer } from '@study/server';
-import type { ServerContext } from '@study/server';
+import { Database, WorkflowConfiguration, workflowEngineLayer } from '@study/server';
+import type { AgentsConfig, ServerContext } from '@study/server';
 import { Effect, Layer } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { noteSectionTitleRegistration } from '#server/features/notes/workflows/section-title';
 import { Settings } from '#server/features/settings/index';
+import { neutralAgents } from '#testing/agent-environment';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents } from '#testing/workflow-engine';
 
 type SectionEvent = typeof noteSectionTitleRequestedSchema.Type;
 
-type Model = Parameters<typeof agentsLayer>[0]['model'];
+type Model = AgentsConfig['model'];
 
 function domain(context: ServerContext) {
   return Layer.merge(Notes.layer, Settings.layer).pipe(
@@ -31,12 +31,7 @@ export function services(
     Layer.provideMerge(
       Layer.mergeAll(
         domain(context),
-        agentsLayer({
-          model,
-          language,
-          rules: Effect.succeed(defaultAgentRules),
-          searchSources: () => Effect.succeed([])
-        }),
+        neutralAgents({ model, language }),
         Layer.succeed(WorkflowConfiguration, { revision: Effect.sync(revision) }),
         workflowEngineLayer(context)
       )

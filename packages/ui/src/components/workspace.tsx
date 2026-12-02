@@ -12,7 +12,6 @@ import type { ComponentProps, ReactNode, RefObject } from 'react';
 
 import { cn } from '../utils.ts';
 import { Button } from './button.tsx';
-import { ComposerSurface } from './composer.tsx';
 import { IconButton } from './icon-button.tsx';
 import { semanticPart as part } from './semantic-part';
 import { AttachmentIcon } from './workspace-desk';
@@ -124,10 +123,6 @@ function Heading({ className, ...props }: ComponentProps<'header'>) {
   return <header className={cn('ui-workspace-heading', className)} {...props} />;
 }
 
-function Controls({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('ui-workspace-controls', className)} {...props} />;
-}
-
 function Dock({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('ui-workspace-dock', className)} {...props} />;
 }
@@ -227,10 +222,6 @@ function Item({ className, ...props }: ComponentProps<typeof Button>) {
   );
 }
 
-function ComposerHint(props: Omit<ComponentProps<typeof ComposerSurface.Hint>, 'className'>) {
-  return <ComposerSurface.Hint {...props} className="sr-only" />;
-}
-
 function ComposerSubmit(props: Omit<ComponentProps<typeof Button>, 'className' | 'size'>) {
   return <Button {...props} size="icon" className="ui-composer-submit" />;
 }
@@ -240,13 +231,11 @@ export const WorkspaceSurface = {
   Body,
   Heading,
   Dock,
-  Controls,
   Container: part('section', 'note-workspace'),
   Section: part('div', 'note-section'),
   Deletion: part('section', 'note-delete'),
   ContextDialogBody: part('div', 'note-context-dialog-body'),
   Footer: part('div', 'note-workspace-meta'),
-  ComposerHint,
   ComposerSubmit
 };
 
@@ -308,17 +297,12 @@ export const WorkspaceAttachments = {
   Item: AttachmentItem
 };
 
-function Primary(props: ComponentProps<typeof Button>) {
-  return <Button {...props} size="sm" className="ui-workspace-card-primary" />;
-}
-
 export const WorkspaceCard = {
   Provider,
   Toggle,
   Root: Card,
   Group,
   Item,
-  Primary,
   Caption: part('p', 'ui-workspace-card-caption'),
   SheetHeader,
   Content: part('div', 'ui-workspace-card-content'),

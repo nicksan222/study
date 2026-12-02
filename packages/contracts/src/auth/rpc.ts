@@ -3,12 +3,7 @@ import { Schema } from 'effect';
 import { failureSchema } from '../errors.ts';
 import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import { aiProviderSchema, apiKeyInputSchema } from '../settings/schemas.ts';
-import {
-  publicAccountSchema,
-  signInAttemptSchema,
-  signInStatusSchema,
-  signInCallbackUrlSchema
-} from './schemas.ts';
+import { signInAttemptSchema, signInStatusSchema, signInCallbackUrlSchema } from './schemas.ts';
 
 export const authEndpoints = {
   providers: liveQuery(
@@ -32,15 +27,6 @@ export const authEndpoints = {
   status: liveQuery(
     'auth.status',
     { payload: {}, success: signInStatusSchema, error: failureSchema },
-    { dependencies: allDependencies, refresh: 'external' }
-  ),
-  publicAccount: liveQuery(
-    'auth.publicAccount',
-    {
-      payload: {},
-      success: Schema.UndefinedOr(publicAccountSchema),
-      error: failureSchema
-    },
     { dependencies: allDependencies, refresh: 'external' }
   ),
   startSignIn: mutation(

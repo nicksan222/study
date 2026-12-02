@@ -1,7 +1,21 @@
 import { detailSchema, plainBlock } from '@study/contracts';
+import type { documentSchema } from '@study/contracts';
 import { Schema } from 'effect';
 
-import { blankDocument } from './block-editor';
+export const blankDocument = (): typeof documentSchema.Type => ({
+  blocks: [],
+  meta: {
+    extractor: null,
+    extractorVersion: 1,
+    provider: null,
+    durationMs: null,
+    pageCount: null,
+    refiners: [],
+    waitingFor: [],
+    corrected: false,
+    omissions: []
+  }
+});
 
 export function authoredPage(id = 2n, text = '', versionId = 10n) {
   return Schema.decodeUnknownSync(detailSchema)({

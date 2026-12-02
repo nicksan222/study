@@ -192,7 +192,7 @@ test.unit.stable(
       'apps/client/src/test/good.ts':
         "import { rpcValuesTransport } from '@study/contracts/react/testing';",
       'apps/client/src/render.test.ts':
-        "import { renderPage } from '#client/test/render-page.tsx';",
+        "import { renderInRouter } from '#client/test/render-in-router.tsx';",
       'apps/server/src/features/notes/service/good.test.ts':
         "import { createServerFixture } from '@study/server/testing';"
     });

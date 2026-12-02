@@ -15,6 +15,7 @@ import {
 } from '#server/features/materials/workflows/deletion';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
+import { document } from '#testing/page-document';
 import type { PageTransformFixture } from '#testing/page-transform';
 import { refreshTestExecution } from '#testing/workflow-admission';
 import { decodedEvents } from '#testing/workflow-engine';
@@ -63,20 +64,7 @@ export function cleanupMaterial(
 }
 
 export function deletionDocument(text: string) {
-  return {
-    blocks: [plainBlock('paragraph', text, { type: 'authored' })],
-    meta: {
-      extractor: null,
-      extractorVersion: 1,
-      provider: null,
-      durationMs: null,
-      pageCount: null,
-      refiners: [],
-      waitingFor: [],
-      corrected: false,
-      omissions: []
-    }
-  };
+  return document([plainBlock('paragraph', text, { type: 'authored' })]);
 }
 
 /** Request flashcards from one authored evidence page in a fresh project. */

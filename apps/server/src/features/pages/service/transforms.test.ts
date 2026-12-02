@@ -12,7 +12,6 @@ import { PagesRpc } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import type { transformPublicationSchema } from '@study/contracts';
-import { createBlock } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
 import { test } from '@study/testing';
@@ -25,22 +24,8 @@ import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { Projects } from '#server/features/projects/index';
 import { Settings } from '#server/features/settings/index';
 import { testLiveQueries } from '#testing/live-queries';
+import { meta, paragraph } from '#testing/page-document';
 import { withTestPublication } from '#testing/publication';
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
 
 test.server.stable(
   'quick-note RPC captures exact note pages and publishes one independent derivative atomically',

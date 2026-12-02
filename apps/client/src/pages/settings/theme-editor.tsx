@@ -1,12 +1,6 @@
-import {
-  DangerDialog,
-  ErrorState,
-  JsonEditor,
-  parseTheme,
-  serializeTheme,
-  toastManager
-} from '@study/ui';
-import type { ThemeFile } from '@study/ui';
+import { parseTheme, serializeTheme } from '@study/theme';
+import type { ThemeFile } from '@study/theme';
+import { DangerDialog, ErrorState, JsonEditor, toastManager } from '@study/ui';
 import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';

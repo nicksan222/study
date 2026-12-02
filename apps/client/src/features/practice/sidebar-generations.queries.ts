@@ -7,8 +7,24 @@ const generationRetry = Atom.family((_requestId: string) =>
   Atom.make<{ key: string; acknowledged: boolean } | null>(null).pipe(Atom.keepAlive)
 );
 
+/** Stop and retry share one request; retrying clears a stale stop failure. */
+export function useGenerationControls(requestId: string) {
+  const stop = rpc.materials.cancelMaterialGeneration.useMutation();
+  const retry = useGenerationRetry(requestId);
+
+  return {
+    stop,
+    retry,
+    stopGeneration: () => void stop.mutate({ requestId }).catch(() => {}),
+    retryGeneration: () => {
+      stop.reset();
+      retry.retry();
+    }
+  };
+}
+
 /** An uncertain transport receipt retains its intent across navigation and caller remounts. */
-export function useGenerationRetry(requestId: string) {
+function useGenerationRetry(requestId: string) {
   const registry = useContext(RegistryContext);
   const atom = generationRetry(requestId);
   const attempt = useAtomValue(atom);

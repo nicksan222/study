@@ -10,6 +10,7 @@ import { Context, Effect, Layer, Schema } from 'effect';
 import { assistantAgent } from '#server/features/notes/agents/assistant';
 import { noteAssistantAgent } from '#server/features/notes/agents/note-assistant';
 import { defineAgent, defineTool } from '#server/platform/definitions/define-agent';
+import { toolEnvironment } from '#testing/agent-environment';
 
 test.unit.stable(
   'defineAgent preserves schemas and rejects invalid identifiers',
@@ -143,10 +144,7 @@ test.unit.stable(
         return count + offset + (language === 'it' ? 1 : 0);
       }
     });
-    const environment = {
-      language: 'it',
-      searchSources: () => Effect.succeed([])
-    };
+    const environment = { ...toolEnvironment, language: 'it' };
     const call = (count: number) =>
       Effect.runPromise(Effect.result(tool.execute({ count }, environment)));
 

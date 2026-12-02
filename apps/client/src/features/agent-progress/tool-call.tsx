@@ -16,7 +16,7 @@ import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { toolLabels } from './tool-labels';
+import { toolLabels } from './labels';
 
 const states = {
   running: 'AssistantToolWorking',
@@ -25,16 +25,10 @@ const states = {
   cancelled: 'AssistantToolCancelled'
 } as const;
 
-export function AgentToolCall({
-  tool,
-  details,
-  children
-}: {
-  tool: typeof agentToolProgressSchema.Type;
-  details?: ReactNode;
-  children?: ReactNode;
-}) {
-  const { t } = useI18n();
+type Tool = typeof agentToolProgressSchema.Type;
+
+export function AgentToolCall({ tool, children }: { tool: Tool; children?: ReactNode }) {
+  const { t, number } = useI18n();
   const key = Schema.is(assistantToolNameSchema)(tool.toolName)
     ? toolLabels[tool.toolName]
     : 'AssistantToolOther';
@@ -65,40 +59,24 @@ export function AgentToolCall({
       <TraceCollapsibleContent layout="details">
         <ToolActivity.Metadata>
           <ToolActivity.Name>{tool.toolName}</ToolActivity.Name>
-          <CallTiming tool={tool} />
+          {tool.startedAtMs !== undefined && tool.finishedAtMs !== undefined && (
+            <ToolActivity.Note>
+              {t('AssistantToolElapsed', {
+                seconds: elapsedSeconds(number, tool.startedAtMs, tool.finishedAtMs)
+              })}
+            </ToolActivity.Note>
+          )}
         </ToolActivity.Metadata>
-        {details ?? <CallDetails tool={tool} />}
+        <PayloadDetail label={t('AssistantToolInput')} detail={tool.input} />
+        <PayloadDetail label={t('AssistantToolOutput')} detail={tool.output} />
+        <ToolOutcome tool={tool} />
         {children}
       </TraceCollapsibleContent>
     </TraceCollapsible>
   );
 }
 
-function CallDetails({ tool }: { tool: typeof agentToolProgressSchema.Type }) {
-  const { t } = useI18n();
-
-  return (
-    <>
-      {tool.input && (
-        <ToolActivity.Detail
-          label={t('AssistantToolInput')}
-          text={tool.input.text}
-          notice={tool.input.truncated ? t('AssistantToolTruncated') : undefined}
-        />
-      )}
-      {tool.output && (
-        <ToolActivity.Detail
-          label={t('AssistantToolOutput')}
-          text={tool.output.text}
-          notice={tool.output.truncated ? t('AssistantToolTruncated') : undefined}
-        />
-      )}
-      <AgentToolOutcome tool={tool} />
-    </>
-  );
-}
-
-function AgentToolOutcome({ tool }: { tool: typeof agentToolProgressSchema.Type }) {
+function ToolOutcome({ tool }: { tool: Tool }) {
   const { t } = useI18n();
 
   return (
@@ -118,14 +96,27 @@ function AgentToolOutcome({ tool }: { tool: typeof agentToolProgressSchema.Type 
   );
 }
 
-function CallTiming({ tool }: { tool: typeof agentToolProgressSchema.Type }) {
-  const { t, number } = useI18n();
+/** Tool and run payloads share one bounded, possibly truncated text presentation. */
+export function PayloadDetail({ label, detail }: { label: string; detail: Tool['input'] }) {
+  const { t } = useI18n();
 
-  if (tool.startedAtMs === undefined || tool.finishedAtMs === undefined) return null;
+  if (!detail) return null;
 
-  const seconds = number(Math.max(0, Number(tool.finishedAtMs - tool.startedAtMs) / 1000), {
+  return (
+    <ToolActivity.Detail
+      label={label}
+      text={detail.text}
+      notice={detail.truncated ? t('AssistantToolTruncated') : undefined}
+    />
+  );
+}
+
+export function elapsedSeconds(
+  number: ReturnType<typeof useI18n>['number'],
+  startedAtMs: bigint,
+  finishedAtMs: bigint
+) {
+  return number(Math.max(0, Number(finishedAtMs - startedAtMs) / 1000), {
     maximumFractionDigits: 2
   });
-
-  return <ToolActivity.Note>{t('AssistantToolElapsed', { seconds })}</ToolActivity.Note>;
 }

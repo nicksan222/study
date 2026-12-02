@@ -5,6 +5,7 @@
  * │ Responsibilities:                                                                        │
  * │ - Commits a domain generation before executing an official test workflow.                │
  * │ - Preserves real publication authorization without replacing engine behavior.            │
+ * │ - Seeds bare execution rows for projections that read native workflow state.             │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Only test fixtures use this helper; production publication checks are never replaced.    │
@@ -14,10 +15,50 @@
 import { StudyError } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import { workflow_executions } from '@study/db';
+import type { DbTransaction } from '@study/db';
 import { Database } from '@study/server';
 import type { ServerContext } from '@study/server';
 import { Effect, Option, Schema } from 'effect';
 import { WorkflowEngine, Workflow } from 'effect/workflow';
+
+type ExecutionRow = typeof workflow_executions.$inferInsert;
+
+/**
+ * Seeds one execution row directly, as a running version 1 `test` execution at time 0 unless
+ * overridden. `correlationId` writes the event envelope that work projections correlate on.
+ */
+export function seedExecution(
+  db: Pick<DbTransaction, 'orm'>,
+  executionId: string,
+  {
+    tag = 'test',
+    version = 1,
+    status = 'running',
+    at = 0n,
+    correlationId,
+    payload = correlationId === undefined ? '{}' : JSON.stringify({ event: { correlationId } })
+  }: {
+    tag?: string;
+    version?: number;
+    status?: ExecutionRow['status'];
+    at?: bigint;
+    correlationId?: string | null;
+    payload?: string;
+  } = {}
+) {
+  db.orm
+    .insert(workflow_executions)
+    .values({
+      execution_id: executionId,
+      workflow_tag: tag,
+      version,
+      payload,
+      status,
+      created_at: at,
+      updated_at: at
+    })
+    .run();
+}
 
 /** Direct engine tests explicitly commit the domain admission required by publication. */
 export function admitTestExecution(

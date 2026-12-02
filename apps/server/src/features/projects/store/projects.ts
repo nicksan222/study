@@ -8,24 +8,13 @@ import {
   setExamInputSchema as examInput,
   projectIconSchema,
   projectIdSchema,
-  projectMaterialInputSchema,
   projectNoteInputSchema,
   projectPageInputSchema,
   projectSchema,
   renameProjectInputSchema as renameInput,
   setProjectIconInputSchema
 } from '@study/contracts';
-import {
-  and,
-  desc,
-  eq,
-  lt,
-  materials,
-  notes,
-  project_materials,
-  project_notes,
-  projects
-} from '@study/db';
+import { and, desc, eq, lt, notes, project_notes, projects } from '@study/db';
 import { storeMutation, storeQuery, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Option, Schema } from 'effect';
@@ -62,29 +51,6 @@ export function makeProjectsStore({ db, clock, timestampClock }: StoreResources)
 
   const assertProject = (id: typeof projectIdSchema.Type) => {
     if (!find(id)) throw new StudyError('not_found', 'Collection not found');
-  };
-  const materialMembership = (input: typeof projectMaterialInputSchema.Type, add: boolean) => {
-    assertProject(input.projectId);
-
-    if (!db.orm.select().from(materials).where(eq(materials.id, input.materialId)).get())
-      throw new StudyError('not_found', 'Material not found');
-
-    if (add)
-      db.orm
-        .insert(project_materials)
-        .values({ project_id: input.projectId, material_id: input.materialId })
-        .onConflictDoNothing()
-        .run();
-    else
-      db.orm
-        .delete(project_materials)
-        .where(
-          and(
-            eq(project_materials.project_id, input.projectId),
-            eq(project_materials.material_id, input.materialId)
-          )
-        )
-        .run();
   };
   const noteMembership = (input: typeof projectNoteInputSchema.Type, add: boolean) => {
     assertProject(input.projectId);
@@ -157,18 +123,6 @@ export function makeProjectsStore({ db, clock, timestampClock }: StoreResources)
       })
     },
     mutations: {
-      addMaterial: storeMutation({
-        changes: ['projects'],
-        input: projectMaterialInputSchema,
-        output: Schema.Void,
-        run: (input) => materialMembership(input, true)
-      }),
-      removeMaterial: storeMutation({
-        changes: ['projects'],
-        input: projectMaterialInputSchema,
-        output: Schema.Void,
-        run: (input) => materialMembership(input, false)
-      }),
       addNote: storeMutation({
         changes: ['projects'],
         input: projectNoteInputSchema,

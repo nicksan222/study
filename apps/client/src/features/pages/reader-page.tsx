@@ -1,14 +1,15 @@
 import { pageIdSchema } from '@study/contracts';
 import { WorkspaceDeskSurface as Desk } from '@study/ui';
 import { useParams, useSearch } from '@tanstack/react-router';
-import { Schema } from 'effect';
+
+import { routeId } from '#client/lib/navigation/route-contract.ts';
 
 import { AuthoredPageReader } from './reader';
 
 export function PageReaderPage() {
   const { pageId } = useParams({ from: '/practice/study-notes/$pageId' });
   const search = useSearch({ from: '__root__' });
-  const id = Schema.decodeUnknownSync(pageIdSchema)(BigInt(pageId));
+  const id = routeId(pageIdSchema, pageId);
 
   return (
     <Desk.PageReaderPage>

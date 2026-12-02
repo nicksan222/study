@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router';
 
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { ContentReadError } from '../document-presentation';
 import { PagesArchive } from './archive';
@@ -87,7 +88,7 @@ function PageRow({ item, project }: { item: PageSummary; project?: ProjectId }) 
         <Link
           to="/practice/study-notes/$pageId"
           params={{ pageId: String(item.id) }}
-          search={project ? { project: String(project) } : {}}
+          search={projectSearch(project)}
         >
           <PageRowContent item={item} />
         </Link>

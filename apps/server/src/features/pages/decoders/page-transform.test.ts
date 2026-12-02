@@ -19,22 +19,9 @@ import { createBlock } from '@study/contracts';
 import { test } from '@study/testing';
 import { Schema } from 'effect';
 
+import { meta, paragraph } from '#testing/page-document';
+
 import { authorizedTransformAssets, validatePageTransform } from './page-transform.ts';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
 
 function fixture() {
   const image = createBlock({

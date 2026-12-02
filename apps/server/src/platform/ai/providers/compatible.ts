@@ -1,23 +1,19 @@
 /** @file Constructs native Effect adapters for Chat Completions providers. */
 import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai-compat';
 import { Effect, Layer } from 'effect';
-import type { Schema } from 'effect';
-import { Model, OpenAiStructuredOutput } from 'effect/ai';
+import { OpenAiStructuredOutput } from 'effect/ai';
 
-import type { AiModel } from '#server/platform/ai/model';
-
-import { defineApiKeyProvider } from './definition.ts';
+import { adapterModel } from './definition.ts';
 import type { ApiKeyModelOptions, ApiKeyProvider } from './definition.ts';
 import { providerHttpLayer } from './transport.ts';
 
 export function compatibleProvider(
-  definition: Omit<ApiKeyProvider, 'createModel' | 'catalogId'> & {
-    baseURL: string;
-    catalogId?: string;
-  }
-) {
-  const { baseURL, ...metadata } = definition;
-  const createModel = (options: ApiKeyModelOptions): AiModel => {
+  id: string,
+  name: string,
+  baseURL: string,
+  catalogId?: string
+): ApiKeyProvider {
+  const layer = (options: ApiKeyModelOptions) => {
     const clientLayer = Layer.effect(
       OpenAiClient.OpenAiClient,
       Effect.gen(function* () {
@@ -45,20 +41,18 @@ export function compatibleProvider(
       })
     ).pipe(Layer.provide(providerHttpLayer(options)));
 
-    return Object.assign(
-      Model.make(
-        metadata.id as string,
-        options.modelId,
-        OpenAiLanguageModel.layer({ model: options.modelId }).pipe(Layer.provide(clientLayer))
-      ),
-      {
-        withOutputSchema: (schema: Schema.Top & Schema.ConstraintDecoder<unknown>) => ({
-          model: createModel({ ...options, outputSchema: schema }),
-          codec: OpenAiStructuredOutput.toCodecOpenAI(schema).codec
-        })
-      }
-    );
+    return OpenAiLanguageModel.layer({ model: options.modelId }).pipe(Layer.provide(clientLayer));
   };
 
-  return defineApiKeyProvider({ ...metadata, createModel });
+  return {
+    id,
+    name,
+    catalogId,
+    createModel: (options) =>
+      adapterModel(options, {
+        provider: id,
+        layer,
+        codec: (schema) => OpenAiStructuredOutput.toCodecOpenAI(schema).codec
+      })
+  };
 }

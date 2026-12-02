@@ -22,6 +22,7 @@ import {
   useStore
 } from '#server/platform/definitions/define-store';
 import { withPublicationGuard } from '#server/platform/workflows/publication';
+import { seedExecution } from '#testing/workflow-admission';
 
 /** Open a context on each of `count` fresh databases for `use`, then close every context. */
 async function withContexts(
@@ -690,18 +691,7 @@ test.server.stable(
           sql`SELECT key FROM preferences WHERE scope='publication' AND key=${key}`
         );
 
-      context.db.orm
-        .insert(workflow_executions)
-        .values({
-          execution_id: 'publication',
-          workflow_tag: workflow._tag,
-          version: 1,
-          payload: '{}',
-          status: 'running',
-          created_at: 0n,
-          updated_at: 0n
-        })
-        .run();
+      seedExecution(context.db, 'publication', { tag: workflow._tag });
 
       expect(await run(context, guarded('held'))).toBe('held');
       expect(stored('held')).toEqual({ key: 'held' });

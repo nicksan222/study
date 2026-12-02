@@ -1,9 +1,10 @@
-import { rpc } from '@study/contracts/react';
 import { useSearch } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 
 import { useAssistant, useAssistantComposer } from '#client/features/assistant/index.ts';
+import { useListedSubject } from '#client/features/subjects/index.ts';
 import { sidePanelWidth, useContainerWidth } from '#client/lib/container-width.ts';
+import { searchProjectId } from '#client/lib/navigation/search-project.ts';
 
 /**
  * Follows the available width for the details panel until the learner toggles it; a chat
@@ -13,11 +14,7 @@ export function usePage() {
   const note = useAssistant();
   const composer = useAssistantComposer(note);
   const { project } = useSearch({ strict: false });
-  const subjects = rpc.projects.list.useQuery({ limit: 100 });
-  const subjectId = note.note.data?.projectIds[0];
-  const subject = subjects.data?.items.find((item) =>
-    subjectId === undefined ? String(item.id) === project : item.id === subjectId
-  );
+  const subject = useListedSubject(note.note.data?.projectIds[0] ?? searchProjectId(project));
   const detailsPanel = useRef<HTMLElement>(null);
   const detailsToggle = useRef<HTMLButtonElement>(null);
   const { workspace, width } = useContainerWidth({ panel: detailsPanel, toggle: detailsToggle });

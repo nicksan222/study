@@ -21,24 +21,6 @@ const themeJsonInputSchema = Schema.Struct({ json: Schema.String });
 export const selectThemeInputSchema = Schema.Struct({ id: Schema.NullOr(Schema.String) });
 
 export const themesEndpoints = {
-  get: liveQuery(
-    'themes.theme',
-    {
-      payload: themeIdInputSchema,
-      success: themeFileSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  find: liveQuery(
-    'themes.findTheme',
-    {
-      payload: themeIdInputSchema,
-      success: Schema.Option(themeFileSchema),
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   list: liveQuery(
     'themes.themes',
     {
@@ -53,15 +35,6 @@ export const themesEndpoints = {
     {
       payload: Schema.Struct({}),
       success: Schema.NullOr(Schema.String),
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  exportTheme: liveQuery(
-    'themes.exportTheme',
-    {
-      payload: themeIdInputSchema,
-      success: Schema.String,
       error: failureSchema
     },
     { dependencies: allDependencies, refresh: 'database' }

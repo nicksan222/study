@@ -28,28 +28,11 @@ import { Sources } from '#server/features/sources/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { processSource } from '#testing/material-history';
 import { assertScrubbed, awaitNativeStatus, deletionEvent } from '#testing/note-deletion';
+import { createPage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents } from '#testing/workflow-engine';
-
-type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
-
-function replyEvent(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  f: Fixture,
-  requestId: string
-) {
-  const assert: test.Assert = assertions;
-
-  const event = decodedEvents(f.context).findLast(
-    (event) => event.type === 'NoteGenerationRequested' && event.requestId === requestId
-  );
-
-  assert.ok(event?.type === 'NoteGenerationRequested');
-
-  return event;
-}
+import { findEvent } from '#testing/workflow-engine';
 
 for (const kind of ['document', 'source'] as const)
   for (const second of [false, true])
@@ -65,26 +48,18 @@ for (const kind of ['document', 'source'] as const)
             kind === 'document'
               ? await f
                   .run(
-                    Effect.flatMap(Pages, (docs) =>
-                      docs.create({
-                        createKey: crypto.randomUUID(),
-                        title: 'Evidence',
-                        document: deletionDocument('Historical exact evidence'),
-                        inputs: [],
-                        citations: []
-                      })
+                    createPage(
+                      { assert },
+                      'Evidence',
+                      deletionDocument('Historical exact evidence')
                     )
                   )
-                  .then((value) => {
-                    assert.ok(value.version);
-
-                    return {
-                      input: { kind: 'page' as const, versionId: value.version.id },
-                      document: value.version.document,
-                      documentId: value.id,
-                      snapshotId: value.version.snapshotId
-                    };
-                  })
+                  .then(({ id, version }) => ({
+                    input: { kind: 'page' as const, versionId: version.id },
+                    document: version.document,
+                    documentId: id,
+                    snapshotId: version.snapshotId
+                  }))
               : await (async () => {
                   const source = await f.run(
                     Effect.flatMap(Sources, (sources) =>
@@ -219,8 +194,17 @@ for (const kind of ['document', 'source'] as const)
               };
             })
           );
-          const event = replyEvent({ assert }, f, saved.pending.requestId);
-          const otherEvent = replyEvent({ assert }, f, saved.unrelated.requestId);
+          const replyEvent = ({ requestId }: { requestId: string }) =>
+            findEvent(
+              assert,
+              f.context,
+              'NoteGenerationRequested',
+              (e) => e.requestId === requestId
+            );
+          const event = replyEvent(saved.pending);
+          const otherEvent = replyEvent(saved.unrelated);
+          const runReply = (id: string) =>
+            f.executeWorkflow(noteReplyWorkflow, noteReplyHandler, id, { event });
           const checkpoint = kind === 'source' && second;
 
           if (checkpoint) {
@@ -231,18 +215,7 @@ for (const kind of ['document', 'source'] as const)
               { kind: 'sources', query: 'Historical exact' },
               { kind: 'output', output: 'PRIVATE_REPLY_CHECKPOINT [1]' }
             );
-            await expect(
-              f.runEngine(
-                Effect.scoped(
-                  Effect.gen(function* () {
-                    const engine = yield* WorkflowEngine.WorkflowEngine;
-
-                    yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-                    yield* executeAdmitted(noteReplyWorkflow, 'checkpoint-reply', { event });
-                  })
-                )
-              )
-            ).rejects.toSatisfy(() => true);
+            await expect(runReply('checkpoint-reply')).rejects.toSatisfy(() => true);
             assert.strictEqual(f.replies.length, 0);
             assert.ok(
               JSON.stringify(
@@ -308,74 +281,70 @@ for (const kind of ['document', 'source'] as const)
           }
 
           await f.runEngine(
-            Effect.scoped(
-              Effect.gen(function* () {
-                const engine = yield* WorkflowEngine.WorkflowEngine;
-                const chats = yield* Notes;
-                const gate = DurableDeferred.make('retired-reply');
-                const otherGate = DurableDeferred.make('independent-reply');
+            Effect.gen(function* () {
+              const engine = yield* WorkflowEngine.WorkflowEngine;
+              const chats = yield* Notes;
+              const gate = DurableDeferred.make('retired-reply');
+              const otherGate = DurableDeferred.make('independent-reply');
 
-                function suspendedReply({
-                  event: run
-                }: typeof noteReplyWorkflow.payloadSchema.Type) {
-                  return Effect.gen(function* () {
-                    if (run.requestId === saved.pending.requestId) {
-                      yield* Activity.make({
-                        name: 'private-pending-reply',
-                        success: Schema.String,
-                        execute: Effect.succeed('PRIVATE_SUSPENDED_REPLY')
-                      });
-                      yield* DurableDeferred.await(gate);
-                    } else yield* DurableDeferred.await(otherGate);
+              function suspendedReply({ event: run }: typeof noteReplyWorkflow.payloadSchema.Type) {
+                return Effect.gen(function* () {
+                  if (run.requestId === saved.pending.requestId) {
+                    yield* Activity.make({
+                      name: 'private-pending-reply',
+                      success: Schema.String,
+                      execute: Effect.succeed('PRIVATE_SUSPENDED_REPLY')
+                    });
+                    yield* DurableDeferred.await(gate);
+                  } else yield* DurableDeferred.await(otherGate);
 
-                    return run.versionId;
-                  });
-                }
+                  return run.versionId;
+                });
+              }
 
-                yield* engine.register(noteReplyWorkflow, suspendedReply);
-                yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
+              yield* engine.register(noteReplyWorkflow, suspendedReply);
+              yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
 
-                if (!checkpoint)
-                  yield* executeAdmitted(
-                    noteReplyWorkflow,
-                    'pending-reply',
-                    { event },
-                    { discard: true }
-                  );
-
+              if (!checkpoint)
                 yield* executeAdmitted(
                   noteReplyWorkflow,
-                  'independent-reply',
-                  { event: otherEvent },
+                  'pending-reply',
+                  { event },
                   { discard: true }
                 );
 
-                if (!checkpoint) yield* awaitNativeStatus(f, 'pending-reply', 'suspended');
+              yield* executeAdmitted(
+                noteReplyWorkflow,
+                'independent-reply',
+                { event: otherEvent },
+                { discard: true }
+              );
 
-                yield* awaitNativeStatus(f, 'independent-reply', 'suspended');
-                const before = yield* chats.messageVersionCitations({
-                  noteId: saved.note.id,
-                  messageId: saved.completed.messageId,
-                  versionId: saved.completed.versionId
-                });
+              if (!checkpoint) yield* awaitNativeStatus(f, 'pending-reply', 'suspended');
 
-                assert.ok(before.citations[0]?.evidence?.availability === 'available');
-                yield* chats.deleteNote(saved.note.id);
-                yield* executeAdmitted(noteDeletionWorkflow, 'raw-input-cleanup', {
-                  event: deletionEvent(f, saved.note.id, assert)
-                });
+              yield* awaitNativeStatus(f, 'independent-reply', 'suspended');
+              const before = yield* chats.messageVersionCitations({
+                noteId: saved.note.id,
+                messageId: saved.completed.messageId,
+                versionId: saved.completed.versionId
+              });
 
-                if (!checkpoint)
-                  assert.ok(
-                    workflowStore(f.context).execution('pending-reply')?.status === 'cancelled'
-                  );
+              assert.ok(before.citations[0]?.evidence?.availability === 'available');
+              yield* chats.deleteNote(saved.note.id);
+              yield* executeAdmitted(noteDeletionWorkflow, 'raw-input-cleanup', {
+                event: deletionEvent(f, saved.note.id, assert)
+              });
 
+              if (!checkpoint)
                 assert.ok(
-                  workflowStore(f.context).execution('independent-reply')?.status === 'suspended'
+                  workflowStore(f.context).execution('pending-reply')?.status === 'cancelled'
                 );
-                assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
-              })
-            )
+
+              assert.ok(
+                workflowStore(f.context).execution('independent-reply')?.status === 'suspended'
+              );
+              assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
+            })
           );
           await f.reopen();
           await f.run(
@@ -425,24 +394,18 @@ for (const kind of ['document', 'source'] as const)
               }
             })
           );
-          assertScrubbed(f, assert, 'RAW_PRIVATE_QUESTION');
-          assertScrubbed(f, assert, 'PRIVATE_UNFINISHED_REPLY');
-          assertScrubbed(f, assert, 'PRIVATE_SUSPENDED_REPLY');
-          assertScrubbed(f, assert, 'PRIVATE_REPLY_CHECKPOINT');
+
+          for (const text of [
+            'RAW_PRIVATE_QUESTION',
+            'PRIVATE_UNFINISHED_REPLY',
+            'PRIVATE_SUSPENDED_REPLY',
+            'PRIVATE_REPLY_CHECKPOINT'
+          ])
+            assertScrubbed(f, assert, text);
+
           const calls = f.bodies.length;
 
-          await expect(
-            f.runEngine(
-              Effect.scoped(
-                Effect.gen(function* () {
-                  const engine = yield* WorkflowEngine.WorkflowEngine;
-
-                  yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-                  yield* executeAdmitted(noteReplyWorkflow, 'late-private-reply', { event });
-                })
-              )
-            )
-          ).rejects.toSatisfy(() => true);
+          await expect(runReply('late-private-reply')).rejects.toSatisfy(() => true);
           assert.strictEqual(f.bodies.length, calls);
           expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
         } finally {

@@ -2,14 +2,11 @@
 
 import { notebookBodyCaptureKey } from '@study/contracts';
 import type { ChatMessage } from '@study/contracts';
-import { publicationAtomic, atomic } from '@study/server';
+import { publicationAtomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { SectionTitleStore } from '#server/features/notes/store/section-title';
-import type {
-  publishSectionTitleInputSchema,
-  sectionTitleInputSchema
-} from '#server/features/notes/store/section-title';
+import type { publishSectionTitleInputSchema } from '#server/features/notes/store/section-title';
 import { Workflows } from '#server/features/workflows/index';
 
 function requestStillOwned(tx: Transaction, correlationId: string, eventId: string) {
@@ -61,14 +58,9 @@ export function scheduleSectionTitle(tx: Transaction, message: ChatMessage) {
   });
 }
 
-export function noteSectionTitleOperations() {
-  return {
-    sectionTitleSnapshot: atomic((tx, input: typeof sectionTitleInputSchema.Type) =>
-      tx.store(SectionTitleStore).sectionTitleSnapshot(input)
-    ),
-    publishSectionTitle: publicationAtomic(
-      (tx, input: typeof publishSectionTitleInputSchema.Type) =>
-        tx.store(SectionTitleStore).publishSectionTitle(input)
-    )
-  };
-}
+export const noteSectionTitleOperations = {
+  sectionTitleSnapshot: storeOperation(SectionTitleStore, 'sectionTitleSnapshot'),
+  publishSectionTitle: publicationAtomic((tx, input: typeof publishSectionTitleInputSchema.Type) =>
+    tx.store(SectionTitleStore).publishSectionTitle(input)
+  )
+};

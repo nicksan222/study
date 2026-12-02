@@ -1,9 +1,7 @@
 /** @file Reads active workflow identities associated with note-owned requests. */
 
-import { noteWorkInputSchema, noteWorkKindSchema } from '@study/contracts';
-import { executionIdSchema } from '@study/contracts';
-import { and, desc, inArray, or, sql } from '@study/db';
-import { workflow_executions } from '@study/db';
+import { noteWorkInputSchema, noteWorkKindSchema, executionIdSchema } from '@study/contracts';
+import { and, desc, inArray, or, sql, workflow_executions } from '@study/db';
 import { defineStore, storeQuery } from '@study/server';
 import { Schema } from 'effect';
 

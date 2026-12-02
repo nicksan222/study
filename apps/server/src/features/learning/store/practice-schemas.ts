@@ -1,6 +1,6 @@
 /** @file Owns practice schemas within this feature. */
 
-import { failureSchema, projectIdSchema } from '@study/contracts';
+import { contentInputSchema, failureSchema, projectIdSchema } from '@study/contracts';
 import * as s from '@study/db';
 import { Schema } from 'effect';
 import { Workflow } from 'effect/workflow';
@@ -25,3 +25,8 @@ export const controlSchema = Schema.Struct({
 });
 
 export const practiceSlotLookupSchema = Schema.Struct({ slotId: Schema.String });
+
+/** The JSON column holding a practice slot's captured content inputs. */
+export const inputsCodec = Schema.fromJsonString(
+  Schema.toCodecJson(Schema.mutable(Schema.Array(contentInputSchema)))
+);

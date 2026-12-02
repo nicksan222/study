@@ -1,4 +1,3 @@
-import { createBlock } from '@study/contracts';
 import { useStore, transaction } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
@@ -13,36 +12,16 @@ import { useStore, transaction } from '@study/server';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
-import { NoteDeletionCorrelationStore } from '#server/features/notes/store/deletion';
+import { NoteDeletionStore } from '#server/features/notes/store/deletion';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
+import { toolEnvironment } from '#testing/agent-environment';
+import { document as pageDocument, paragraph } from '#testing/page-document';
 
 import { noteAssistantTools } from './note-assistant.ts';
-
-const environment = { language: 'en', searchSources: () => Effect.succeed([]) };
-
-const body = (text: string) => ({
-  blocks: [
-    createBlock(
-      { type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] },
-      { type: 'authored' }
-    )
-  ],
-  meta: {
-    extractor: null,
-    extractorVersion: 0,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
 
 test.server.stable(
   'note tools enforce scope for every note, document and source and preserve edit versions',
@@ -65,7 +44,7 @@ test.server.stable(
         const document = yield* docs.create({
           createKey: 'visible',
           title: 'Visible document',
-          document: body('Original body'),
+          document: pageDocument([paragraph('Original body')]),
           inputs: [],
           citations: [],
           noteId: a.id
@@ -73,7 +52,7 @@ test.server.stable(
         const otherPage = yield* docs.create({
           createKey: 'other',
           title: 'PRIVATE OTHER DOCUMENT',
-          document: body('PRIVATE BODY'),
+          document: pageDocument([paragraph('PRIVATE BODY')]),
           inputs: [],
           citations: [],
           noteId: b.id
@@ -88,7 +67,7 @@ test.server.stable(
           Sources.attachInTransaction(tx, { noteId: b.id, sourceId: source.id })
         );
         const tools = noteAssistantTools(a.id);
-        const initial = yield* tools.read_note_context.execute({}, environment);
+        const initial = yield* tools.read_note_context.execute({}, toolEnvironment);
 
         expect(initial.notes.items.map((item) => item.id)).toEqual([note.id]);
         expect(initial.pages.items.map((item) => item.id)).toEqual([document.id]);
@@ -104,12 +83,12 @@ test.server.stable(
                 expectedActiveVersionId: otherNote.activeVersionId!,
                 text: 'Wrong'
               },
-              environment
+              toolEnvironment
             )
           )).kind
         ).toBe('not_found');
         expect(
-          (yield* Effect.flip(tools.read_page.execute({ id: otherPage.id }, environment))).kind
+          (yield* Effect.flip(tools.read_page.execute({ id: otherPage.id }, toolEnvironment))).kind
         ).toBe('not_found');
         assert.ok(otherPage.headVersionId);
         expect(
@@ -119,14 +98,15 @@ test.server.stable(
                 pageId: otherPage.id,
                 expectedVersionId: otherPage.headVersionId,
                 key: 'forbidden',
-                document: body('Wrong')
+                document: pageDocument([paragraph('Wrong')])
               },
-              environment
+              toolEnvironment
             )
           )).kind
         ).toBe('not_found');
         expect(
-          (yield* Effect.flip(tools.read_note_source.execute({ id: source.id }, environment))).kind
+          (yield* Effect.flip(tools.read_note_source.execute({ id: source.id }, toolEnvironment)))
+            .kind
         ).toBe('not_found');
         const edited = yield* tools.edit_note_message.execute(
           {
@@ -134,7 +114,7 @@ test.server.stable(
             expectedActiveVersionId: note.activeVersionId!,
             text: 'Improved note'
           },
-          environment
+          toolEnvironment
         );
 
         expect(edited.versions.some((version) => version.text === 'Original note')).toBe(true);
@@ -149,7 +129,7 @@ test.server.stable(
                 expectedActiveVersionId: note.activeVersionId!,
                 text: 'Stale overwrite'
               },
-              environment
+              toolEnvironment
             )
           ))._tag
         ).toBe('Failure');
@@ -159,9 +139,9 @@ test.server.stable(
             pageId: document.id,
             expectedVersionId: document.headVersionId,
             key: 'improve',
-            document: body('Improved body')
+            document: pageDocument([paragraph('Improved body')])
           },
-          environment
+          toolEnvironment
         );
 
         expect(saved.outcome).toBe('saved');
@@ -171,7 +151,9 @@ test.server.stable(
         yield* transaction((tx) =>
           Sources.attachInTransaction(tx, { noteId: a.id, sourceId: source.id })
         );
-        expect(yield* tools.read_note_source.execute({ id: source.id }, environment)).toBeNull();
+        expect(
+          yield* tools.read_note_source.execute({ id: source.id }, toolEnvironment)
+        ).toBeNull();
         yield* transaction((tx) =>
           Sources.archiveNoteInTransaction(tx, {
             noteId: a.id,
@@ -180,7 +162,8 @@ test.server.stable(
           })
         );
         expect(
-          (yield* Effect.flip(tools.read_note_source.execute({ id: source.id }, environment))).kind
+          (yield* Effect.flip(tools.read_note_source.execute({ id: source.id }, toolEnvironment)))
+            .kind
         ).toBe('not_found');
         yield* docs.detach({ pageId: document.id, noteId: a.id });
         expect(
@@ -190,9 +173,9 @@ test.server.stable(
                 pageId: document.id,
                 expectedVersionId: saved.currentVersionId,
                 key: 'after-detach',
-                document: body('Wrong')
+                document: pageDocument([paragraph('Wrong')])
               },
-              environment
+              toolEnvironment
             )
           )).kind
         ).toBe('not_found');
@@ -217,13 +200,13 @@ test.server.stable(
     const otherChat = await notes.noteAssistant({ noteId: other.id });
 
     await notes.deleteNote(parent.id);
-    const correlations = await run(useStore(NoteDeletionCorrelationStore));
+    const correlations = await run(useStore(NoteDeletionStore));
 
     expect((await run(correlations.deletionCorrelation(parent.id))).correlations).toContain(
       reply.requestId
     );
-    expect(Option.isNone(await notes.findNote(chat.id))).toBe(true);
-    expect(Option.isSome(await notes.findNote(otherChat.id))).toBe(true);
+    await expect(notes.note(chat.id)).rejects.toMatchObject({ kind: 'not_found' });
+    expect((await notes.note(otherChat.id)).id).toBe(otherChat.id);
     await expect(notes.replySnapshot({ requestId: reply.requestId })).rejects.toMatchObject({
       kind: 'not_found'
     });

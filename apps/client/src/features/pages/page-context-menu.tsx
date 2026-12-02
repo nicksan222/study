@@ -25,6 +25,7 @@ import { useState } from 'react';
 import type { ReactElement } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { ContentReadError } from '../document-presentation';
 import { PageMetadataDialog } from '../note-workspace';
@@ -46,7 +47,7 @@ export function PageContextMenu({
   const { t } = useI18n();
   const [action, setAction] = useState<Action>();
   const archive = rpc.pages.archive.useMutation();
-  const search = project ? { project: String(project) } : {};
+  const search = projectSearch(project);
 
   return (
     <>

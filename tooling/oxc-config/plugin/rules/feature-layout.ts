@@ -4,7 +4,7 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Prevents ambiguous feature layout, leaked entrypoint exports and per-operation resource  │
- * │ plumbing. Store factories bind resources once and return both groups.                    │
+ * │ plumbing. Store factories bind resources once; defineStore's type shapes make.           │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/features/notes/index.ts                                             │
@@ -21,7 +21,7 @@ import { defineRule } from 'vite-plus/lint/plugins';
 import { serverPath } from '../architecture-imports.ts';
 import { binding, constantDeclarator, enterNode } from '../lexical-bindings.ts';
 import { property as field } from './effect-lifecycle-syntax.ts';
-import { isFactory, resolveValue } from './module-factories.ts';
+import { resolveValue } from './module-factories.ts';
 import { resourceType } from './synchronous-transactions.ts';
 
 const roles = new Set([
@@ -145,41 +145,6 @@ export default defineRule({
       );
     }
 
-    function checkStore(node: any) {
-      if (isFactory(context, node.callee, 'store')) {
-        const descriptor = resolveValue(context, node.arguments[0]);
-        const make = resolveValue(context, field(descriptor, 'make'));
-
-        if (
-          !make ||
-          !['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(
-            make.type
-          )
-        )
-          report(node, 'defineStore requires a make factory for bound descriptors.');
-        else {
-          const result = makeResult(make);
-
-          if (
-            result?.type === 'ObjectExpression' &&
-            result.properties.every((item: any) => item.type !== 'SpreadElement') &&
-            (!field(result, 'queries') || !field(result, 'mutations'))
-          )
-            report(make, 'Store make must return queries and mutations.');
-        }
-      }
-    }
-
-    function makeResult(make: any): any {
-      const body =
-        make.body?.type === 'BlockStatement'
-          ? make.body.body.find((statement: any) => statement.type === 'ReturnStatement')?.argument
-          : make.body;
-      const result = resolveValue(context, body);
-
-      return result;
-    }
-
     return {
       Program(node: any) {
         if (
@@ -217,8 +182,6 @@ export default defineRule({
       FunctionExpression: checkFunction,
       ArrowFunctionExpression: checkFunction,
       CallExpression(node: any) {
-        checkStore(node);
-
         if (factory(node.callee, ['storeQuery', 'storeMutation'])) {
           const descriptor = resolveValue(context, node.arguments[0]);
           const run = resolveValue(context, field(descriptor, 'run'));

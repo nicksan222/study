@@ -23,6 +23,7 @@ import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { testLiveQueries } from '#testing/live-queries';
+import { seedExecution } from '#testing/workflow-admission';
 
 test.server.stable(
   'note work RPC scopes active executions, paginates, and preserves canonical cancellation state',
@@ -87,18 +88,7 @@ test.server.stable(
             ['transform-work', transform.id, 30n],
             ['foreign-work', foreignReply.requestId, 40n]
           ] as const)
-            orm
-              .insert(workflow_executions)
-              .values({
-                execution_id: id,
-                workflow_tag: 'test',
-                version: 1,
-                payload: JSON.stringify({ event: { correlationId } }),
-                status: 'running',
-                created_at: createdAt,
-                updated_at: createdAt
-              })
-              .run();
+            seedExecution(host.context.db, id, { at: createdAt, correlationId });
 
           const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
           const first = yield* rpc('notes.noteWork', {

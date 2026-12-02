@@ -3,16 +3,12 @@ import type { ReactNode } from 'react';
 
 type MediaKind = 'image' | 'video' | 'audio';
 
-export function attachmentMediaKind(kind: string): MediaKind | undefined {
-  if (kind === 'image' || kind === 'video' || kind === 'audio') return kind;
-}
-
-export function attachmentReaderKind(kind: string) {
+export function attachmentReaderKind(kind: string): MediaKind | 'pdf' | 'text' | undefined {
   if (kind === 'pdf') return 'pdf';
 
   if (kind === 'text' || kind === 'code') return 'text';
 
-  return attachmentMediaKind(kind);
+  if (kind === 'image' || kind === 'video' || kind === 'audio') return kind;
 }
 
 /** Shared local-media presentation; callers own URLs and revoke them after use. */

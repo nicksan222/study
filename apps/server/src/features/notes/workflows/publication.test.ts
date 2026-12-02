@@ -1,4 +1,3 @@
-import { blockIdSchema } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies guarded note publication validates captured citations and replays         │
@@ -13,16 +12,7 @@ import { blockIdSchema } from '@study/contracts';
  * │ replace production activities.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { eq, sql } from '@study/db';
-import {
-  blocks,
-  content_snapshots,
-  notes as noteTable,
-  source_processing,
-  sources,
-  source_snapshots,
-  source_extraction_revisions
-} from '@study/db';
+import { blocks, eq, notes as noteTable, sql } from '@study/db';
 import { workflowEngineLayer, withPublicationGuard } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
@@ -30,6 +20,7 @@ import { Activity, Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/service/index';
 import { Projects } from '#server/features/projects/index';
+import { seedSourceEvidence } from '#testing/projects';
 import { executeAdmitted } from '#testing/workflow-admission';
 
 test.server.stable(
@@ -51,80 +42,12 @@ test.server.stable(
         project: project.id,
         title: 'Chat'
       });
-      const source = context.db.orm
-        .insert(sources)
-        .values({
-          project_id: project.id,
-          origin: 'attachment',
-          kind: 'text',
-          mime: 'text/plain',
-          name: 'captured.txt',
-          size_bytes: 1n,
-          sha256: Buffer.alloc(32),
-          created_at: 1n
-        })
-        .returning()
-        .get();
-      const document = context.db.orm
-        .insert(content_snapshots)
-        .values({
-          source_id: source.id,
-          extractor_version: 1n,
-          meta: JSON.stringify({
-            extractor: null,
-            extractorVersion: 1,
-            provider: null,
-            durationMs: null,
-            pageCount: null,
-            refiners: [],
-            waitingFor: [],
-            corrected: false,
-            omissions: []
-          }),
-          created_at: 1n
-        })
-        .returning()
-        .get();
+      const { source, document } = seedSourceEvidence(context.db.orm, project.id, {
+        name: 'captured.txt',
+        text: 'A quoted passage',
+        page: 3
+      });
 
-      context.db.orm
-        .insert(blocks)
-        .values({
-          document_id: document.id,
-          ordinal: 0n,
-          kind: 'paragraph',
-          editing_id: Schema.decodeUnknownSync(blockIdSchema)(crypto.randomUUID()),
-          content: JSON.stringify({
-            type: 'paragraph',
-            inlines: [{ type: 'text', text: 'A quoted passage', marks: [] }]
-          }),
-          text: 'A quoted passage',
-          anchor: JSON.stringify({ type: 'page', page: 3 })
-        })
-        .run();
-      context.db.orm
-        .insert(source_processing)
-        .values({
-          source_id: source.id,
-          revision: 1n,
-          request_id: 'source',
-          published_request_id: 'source',
-          document_id: document.id
-        })
-        .run();
-      context.db.orm
-        .insert(source_snapshots)
-        .values({
-          source_id: source.id,
-          revision: 1n,
-          bytes: Buffer.from([1]),
-          kind: 'text',
-          mime: 'text/plain'
-        })
-        .run();
-      context.db.orm
-        .insert(source_extraction_revisions)
-        .values({ source_id: source.id, revision: 1n, snapshot_id: document.id })
-        .run();
       yield* notes.postMessage({
         noteId: note.id,
         text: 'question',

@@ -15,23 +15,15 @@ import { createBlock } from '@study/contracts';
 import { test } from '@study/testing';
 import { Schema } from 'effect';
 
+import { meta } from '#testing/page-document';
+
 import { pageTransformPrompt } from './page-transform-prompt.ts';
 
 function fixture(text = 'Exact 😀 target') {
   const block = createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
   const document = {
     blocks: [block],
-    meta: {
-      extractor: null,
-      extractorVersion: 1,
-      provider: null,
-      durationMs: null,
-      pageCount: null,
-      refiners: [],
-      waitingFor: [],
-      corrected: false,
-      omissions: []
-    }
+    meta
   };
   const request = Schema.decodeUnknownSync(transformSnapshotSchema)({
     id: 'transform',

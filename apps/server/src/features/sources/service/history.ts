@@ -1,7 +1,7 @@
 /** @file Owns history within this feature. */
 
-import type { sourceHistoryInputSchema, sourceHistoryRetireSchema } from '@study/contracts';
-import { atomic } from '@study/server';
+import type { sourceHistoryRetireSchema } from '@study/contracts';
+import { storeOperation } from '@study/server';
 
 import {
   SourceHistoryRetirementStore,
@@ -13,9 +13,7 @@ import type { RetirementWaiting } from './deletion.ts';
 
 export function sourceHistoryOperations(waiting: RetirementWaiting) {
   return {
-    previewHistory: atomic((tx, input: typeof sourceHistoryInputSchema.Type) =>
-      tx.store(SourceHistoryStore).sourceHistory(input)
-    ),
+    previewHistory: storeOperation(SourceHistoryStore, 'sourceHistory'),
     retireHistory: waiting(
       async (
         { atomic, interruptRetiredExecutions },

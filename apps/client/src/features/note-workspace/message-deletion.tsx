@@ -2,13 +2,13 @@ import type { VersionId, ChatMessage } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { RemoveFromPageIcon, DeleteIcon } from '@study/icons';
 import { DangerDialog, IconButton, Notebook } from '@study/ui';
+import type { ItemDeletionActions } from '@study/ui';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
-import type { ItemDeletionActions } from './item-deletion-menu';
 import { NoteError } from './status';
 
 /** Keeps whole-item removal and exact-version removal as separate confirmed intents. */

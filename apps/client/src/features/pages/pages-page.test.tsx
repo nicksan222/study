@@ -2,23 +2,16 @@ import { pageIdSchema, pageVersionIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
 import type { ReactNode } from 'react';
 
-import type * as __MockType0 from './pages-page';
+import type * as Subject from './pages-page';
 
-let PracticeStudyNotes: typeof __MockType0.PracticeStudyNotes;
+let PracticeStudyNotes: typeof Subject.PracticeStudyNotes;
 
-let api: ReturnType<typeof createMockState>['api'];
+const mockApi = (mock: test.Mock) => ({ pages: mock.fn() });
 
-function createMockState(mock: test.Mock) {
-  return {
-    api: (() => ({ pages: mock.fn() }))()
-  };
-}
+let api: ReturnType<typeof mockApi>;
 
 test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
-
-  api = __mockState.api;
-
+  api = mockApi(mock);
   mock('#client/lib/i18n.tsx', () => ({
     useI18n: () => ({ t: (key: string) => key, date: () => 'today' })
   }));
@@ -32,9 +25,7 @@ test.unit.beforeEach(async ({ mock }) => {
     PageContextMenu: ({ children }: { children: ReactNode }) => children
   }));
   mock('#client/features/pages/merge', () => ({ PageMerges: () => null }));
-  const __mockModule0 = await import('./pages-page');
-
-  PracticeStudyNotes = __mockModule0.PracticeStudyNotes;
+  ({ PracticeStudyNotes } = await import('./pages-page'));
 });
 
 test.unit.afterEach(({ cleanup, vi }) => {
@@ -77,7 +68,6 @@ test.unit.stable(
       </harness.wrapper>
     );
     await screen.findByText('First');
-    expect(screen.queryByRole('button', { name: 'PagesSelect' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /First/ })).toBeVisible();
   }
 );
@@ -106,6 +96,5 @@ test.unit.stable(
     await user.click(screen.getByRole('button', { name: 'PagesArchived' }));
     await screen.findByText('PagesArchivedEmpty');
     expect(api.pages).toHaveBeenCalledWith(true);
-    expect(screen.queryByRole('button', { name: 'PagesSelect' })).not.toBeInTheDocument();
   }
 );

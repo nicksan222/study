@@ -1,13 +1,11 @@
 /** @file Owns system within this feature. */
 
-import type { StudyError, materialSearchInputSchema, searchInputSchema } from '@study/contracts';
+import type { StudyError, searchInputSchema } from '@study/contracts';
 import { atomic } from '@study/server';
 import type { Waiting } from '@study/server';
 import type { Effect } from 'effect';
 
 import { HealthStore, SystemStore } from '#server/features/system/store/index';
-
-import { healthData } from './health.ts';
 
 /** The worker lifecycle as callable operations, so async bodies can await them. */
 export type Workers = {
@@ -21,18 +19,8 @@ export function systemOperations(waiting: Waiting<{ workers: Effect.Effect<Worke
     health: waiting(async ({ atomic, workers }) => {
       atomic((tx) => tx.store(HealthStore).health(undefined));
 
-      return healthData(await workers.started());
+      return { protocolVersion: 1, workersRunning: await workers.started(), testMode: false };
     }),
-    materialSearch: atomic((tx, input: typeof materialSearchInputSchema.Type) => ({
-      hits: tx
-        .store(SystemStore)
-        .searches({ ...input, kinds: ['material'] })
-        .flatMap((hit) =>
-          hit.target.type === 'material'
-            ? [{ ...hit, kind: 'material' as const, target: hit.target }]
-            : []
-        )
-    })),
     search: atomic((tx, input: typeof searchInputSchema.Type) => ({
       hits: tx.store(SystemStore).searches(input)
     })),

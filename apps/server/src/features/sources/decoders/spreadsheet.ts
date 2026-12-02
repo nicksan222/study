@@ -248,11 +248,9 @@ export async function decodeSpreadsheet(
     if (workbook.bookType !== 'xlsx' || !workbook.SheetNames.length)
       throw new StudyError('invalid_input', 'Excel workbook has no worksheets');
 
-    const result = document(workbookBlocks(workbook, signal), 'office');
-
-    result.meta.omissions = ['formatting', 'embedded_media', 'layout'];
-
-    return result;
+    return document(workbookBlocks(workbook, signal), 'office', {
+      omissions: ['formatting', 'embedded_media', 'layout']
+    });
   } catch (cause) {
     throw orStudyError('invalid_input', 'Invalid Excel workbook')(cause);
   }

@@ -3,27 +3,24 @@
 import { failureSchema } from '@study/contracts';
 import type { Failure } from '@study/contracts';
 import { Effect } from 'effect';
-import type { Schema } from 'effect';
+import type { Schema, Scope } from 'effect';
 import { Activity } from 'effect/workflow';
+import type { WorkflowEngine } from 'effect/workflow';
 
 import { retryResumableActivity } from '#server/platform/workflows/retry';
 
 type Definition<S extends Schema.Constraint> = { readonly name: string; readonly success?: S };
 
-export function defineActivity<
-  S extends Schema.Constraint = Schema.Void,
-  Y extends Effect.Effect<any, Failure, any> = never
->(
-  definition: Definition<S> & { readonly execute: () => Generator<Y, NoInfer<S['Type']>, never> }
-): ReturnType<typeof activityEffect<S, Effect.Services<Y>>>;
+type Owned<R> = Exclude<
+  R,
+  WorkflowEngine.WorkflowInstance | WorkflowEngine.WorkflowEngine | Scope.Scope
+>;
 
-export function defineActivity<S extends Schema.Constraint = Schema.Void, R = never>(
-  definition: Definition<S> & { readonly execute: Effect.Effect<NoInfer<S['Type']>, Failure, R> }
-): ReturnType<typeof activityEffect<S, R>>;
+type Native<S extends Schema.Constraint, R> = Activity.Activity<S, typeof failureSchema, Owned<R>>;
 
-export function defineActivity(definition: AnyDefinition) {
-  return activityEffect(effectOf(definition));
-}
+type Resumable<S extends Schema.Constraint, R> = ReturnType<
+  typeof retryResumableActivity<S, typeof failureSchema, Owned<R>>
+>;
 
 type AnyDefinition = Definition<Schema.Constraint> & {
   readonly execute:
@@ -31,16 +28,27 @@ type AnyDefinition = Definition<Schema.Constraint> & {
     | (() => Generator<Effect.Effect<any, Failure, any>, any, never>);
 };
 
-function effectOf(definition: AnyDefinition) {
-  const { execute } = definition;
+export function defineActivity<
+  S extends Schema.Constraint = Schema.Void,
+  Y extends Effect.Effect<any, Failure, any> = never
+>(
+  definition: Definition<S> & { readonly execute: () => Generator<Y, NoInfer<S['Type']>, never> }
+): Native<S, Effect.Services<Y>>;
 
-  return { ...definition, execute: typeof execute === 'function' ? Effect.gen(execute) : execute };
+export function defineActivity<S extends Schema.Constraint = Schema.Void, R = never>(
+  definition: Definition<S> & { readonly execute: Effect.Effect<NoInfer<S['Type']>, Failure, R> }
+): Native<S, R>;
+
+export function defineActivity(definition: AnyDefinition) {
+  return nativeActivity(definition);
 }
 
-function activityEffect<S extends Schema.Constraint, R>(
-  definition: Definition<S> & { readonly execute: Effect.Effect<S['Type'], Failure, R> }
-) {
-  return Activity.make({ ...definition, error: failureSchema });
+function nativeActivity({ execute, ...definition }: AnyDefinition) {
+  return Activity.make({
+    ...definition,
+    error: failureSchema,
+    execute: typeof execute === 'function' ? Effect.gen(execute) : execute
+  });
 }
 
 type RetryOptions = Parameters<typeof retryResumableActivity>[1];
@@ -52,20 +60,13 @@ export function resumableActivity<
 >(
   definition: Definition<S> & { readonly execute: () => Generator<Y, NoInfer<S['Type']>, never> },
   options?: RetryOptions
-): ReturnType<typeof resumableEffect<S, Effect.Services<Y>>>;
+): Resumable<S, Effect.Services<Y>>;
 
 export function resumableActivity<S extends Schema.Constraint = Schema.Void, R = never>(
   definition: Definition<S> & { readonly execute: Effect.Effect<NoInfer<S['Type']>, Failure, R> },
   options?: RetryOptions
-): ReturnType<typeof resumableEffect<S, R>>;
+): Resumable<S, R>;
 
 export function resumableActivity(definition: AnyDefinition, options?: RetryOptions) {
-  return resumableEffect(effectOf(definition), options);
-}
-
-function resumableEffect<S extends Schema.Constraint, R>(
-  definition: Definition<S> & { readonly execute: Effect.Effect<S['Type'], Failure, R> },
-  options?: RetryOptions
-) {
-  return retryResumableActivity(activityEffect(definition), options);
+  return retryResumableActivity(nativeActivity(definition), options);
 }

@@ -31,40 +31,24 @@ function Loading({ label, layout = 'inline', className, ...props }: LoadingProps
   );
 }
 
+/** A placeholder that names the content being opened beside a spinner. */
 function LoadingSkeleton({
   label,
-  layout = 'panel',
-  action,
-  showLabel = false,
   className,
   ...props
-}: Omit<ComponentPropsWithRef<'div'>, 'children' | 'role'> & {
-  label: string;
-  layout?: 'panel' | 'sidebar';
-  action?: ReactNode;
-  /** Shows the label beside a spinner, for content that names what is opening. */
-  showLabel?: boolean;
-}) {
+}: Omit<ComponentPropsWithRef<'div'>, 'children' | 'role'> & { label: string }) {
   return (
     <div
       {...props}
       role="status"
       aria-atomic="true"
       data-slot="loading-skeleton"
-      data-layout={layout}
       className={cn('study-loading-skeleton', className)}
     >
-      <div className="study-loading-skeleton-heading">
-        {showLabel ? (
-          <span className="study-loading-skeleton-label">
-            <Spinner label={label} size="xs" aria-hidden="true" role="presentation" />
-            {label}
-          </span>
-        ) : (
-          <span className="sr-only">{label}</span>
-        )}
-        {action}
-      </div>
+      <span className="study-loading-skeleton-label">
+        <Spinner label={label} size="xs" aria-hidden="true" role="presentation" />
+        {label}
+      </span>
       <div aria-hidden="true" data-slot="loading-placeholder" className="study-loading-placeholder">
         <span />
         <span />

@@ -365,13 +365,12 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'offers editing actions without Ask or Reanswer for existing entries',
+  'offers editing actions without Ask for existing entries',
   ({ expect, screen, render, rpcHandlersTransport }) => {
     const assistant = { ...message, role: 'assistant' as const, replyTo: message.id };
 
     mount({ render, rpcHandlersTransport }, actions(message.activeVersionId!, assistant));
     expect(screen.queryByRole('button', { name: 'NoteAsk' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'NoteReanswer' })).toBeNull();
     expect(screen.getByRole('button', { name: 'NoteImprove', hidden: true })).toBeVisible();
     expect(reanswerNote).not.toHaveBeenCalled();
     expect(ask).not.toHaveBeenCalled();

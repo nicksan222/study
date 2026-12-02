@@ -1,6 +1,5 @@
 import { writtenExamAnswerLimit } from '@study/contracts';
 import type { WrittenExamInput, WrittenExamResult } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { AssistantMessageIcon, BackIcon, CompletedIcon, HelpIcon, SendIcon } from '@study/icons';
 import {
   AiActivity,
@@ -38,7 +37,7 @@ import {
 } from '@tanstack/react-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { SubjectIdentity } from '#client/features/subjects/index.ts';
+import { SubjectIdentity, useListedSubject } from '#client/features/subjects/index.ts';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -170,8 +169,7 @@ function WrittenExamSession({ opening }: { opening: ExamOpening }) {
   const router = useRouter();
   const navigate = useNavigate();
   const page = useRef<HTMLElement>(null);
-  const subjects = rpc.projects.list.useQuery({ limit: 100 });
-  const owner = subjects.data?.items.find((subject) => subject.id === opening.projectId);
+  const owner = useListedSubject(opening.projectId);
   const active = !model.summary;
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
@@ -474,7 +472,7 @@ function ExamComposer({ model, openSettings }: { model: Conversation; openSettin
         void model.advance('answer');
       }}
     >
-      <ComposerSurface.Root variant="notebook">
+      <ComposerSurface.Root>
         <ComposerSurface.Input
           ref={model.composer}
           aria-label={t('StudyChatMessage')}

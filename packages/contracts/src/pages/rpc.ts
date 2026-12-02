@@ -11,8 +11,6 @@ import {
 } from '../ids.ts';
 import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import * as e from './editing.ts';
-import * as evidence from './evidence.ts';
-import { exportPageInputSchema, pageFileSchema } from './export.ts';
 import * as s from './schemas.ts';
 import * as t from './transform.ts';
 
@@ -69,12 +67,6 @@ export const sourceCopySchema = Schema.Struct({
   snapshotId: contentSnapshotIdSchema,
   projectId: Schema.optional(projectIdSchema),
   noteId: Schema.optional(noteIdSchema)
-});
-
-export const exportSchema = Schema.Struct({
-  version: s.versionSchema,
-  format: Schema.Literal('canonical_json'),
-  content: Schema.String
 });
 
 export const historySchema = Schema.Struct({
@@ -185,15 +177,6 @@ export const pagesEndpoints = {
     },
     { changes: ['pages'] }
   ),
-  compareProposal: liveQuery(
-    'pages.compareProposal',
-    {
-      payload: e.proposalKeySchema,
-      success: e.comparisonSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   proposal: liveQuery(
     'pages.proposal',
     {
@@ -217,69 +200,6 @@ export const pagesEndpoints = {
     {
       payload: e.keepProposalSchema,
       success: e.proposalOutcomeSchema,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
-  assessCitation: mutation(
-    'pages.assessCitation',
-    {
-      payload: evidence.assessCitationSchema,
-      success: evidence.assessmentRecordSchema,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
-  assessments: liveQuery(
-    'pages.assessments',
-    {
-      payload: evidence.assessmentsInputSchema,
-      success: evidence.assessmentsPageSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  annotations: liveQuery(
-    'pages.annotations',
-    {
-      payload: evidence.annotationsSchema,
-      success: evidence.annotationsPageSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  annotation: liveQuery(
-    'pages.annotation',
-    {
-      payload: evidence.annotationKeySchema,
-      success: evidence.annotationSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  annotationHistory: liveQuery(
-    'pages.annotationHistory',
-    {
-      payload: evidence.annotationHistorySchema,
-      success: evidence.annotationPageSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  createAnnotation: mutation(
-    'pages.createAnnotation',
-    {
-      payload: evidence.createAnnotationSchema,
-      success: evidence.annotationOutcomeSchema,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
-  reviseAnnotation: mutation(
-    'pages.reviseAnnotation',
-    {
-      payload: evidence.reviseAnnotationSchema,
-      success: evidence.annotationOutcomeSchema,
       error: failureSchema
     },
     { changes: ['pages'] }
@@ -339,15 +259,6 @@ export const pagesEndpoints = {
     },
     { changes: ['pages'] }
   ),
-  compare: liveQuery(
-    'pages.compare',
-    {
-      payload: e.compareSchema,
-      success: e.comparisonSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   copySource: mutation(
     'pages.copySource',
     {
@@ -362,51 +273,10 @@ export const pagesEndpoints = {
     { payload: archiveSchema, success: s.detailSchema, error: failureSchema },
     { changes: ['pages'] }
   ),
-  attachProject: mutation(
-    'pages.attachProject',
-    {
-      payload: projectLinkSchema,
-      success: Schema.Void,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
-  detachProject: mutation(
-    'pages.detachProject',
-    {
-      payload: projectLinkSchema,
-      success: Schema.Void,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
   attach: mutation(
     'pages.attach',
     { payload: linkSchema, success: Schema.Void, error: failureSchema },
     { changes: ['pages'] }
-  ),
-  detach: mutation(
-    'pages.detach',
-    { payload: linkSchema, success: Schema.Void, error: failureSchema },
-    { changes: ['pages'] }
-  ),
-  exportFile: liveQuery(
-    'pages.exportFile',
-    {
-      payload: exportPageInputSchema,
-      success: pageFileSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  exportVersion: liveQuery(
-    'pages.exportVersion',
-    {
-      payload: versionKeySchema,
-      success: exportSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
   ),
   previewHistory: liveQuery(
     'pages.previewHistory',

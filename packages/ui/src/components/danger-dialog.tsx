@@ -8,7 +8,7 @@ import { DIALOG_BACKDROP_CLASS, DIALOG_POPUP_CLASS } from './dialog-styles.ts';
 import { Input } from './input.tsx';
 import { Label } from './label.tsx';
 
-export type DangerDialogProps = {
+type DangerDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;

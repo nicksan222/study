@@ -55,14 +55,8 @@ export function AgentProgress({
 }
 
 export { useAgentProgress } from './use-agent-progress';
-
 export { settledAgentTool } from './tool-state';
-
 export { AgentActivity } from './activity';
-
-export { AgentActivityDetails, AgentActivityHistory } from './activity-details';
-
 export type { AgentActivityStatus } from './activity';
-export { workflowLabel } from './workflow-label';
-
-export { toolLabels } from './tool-labels';
+export { AgentActivityDetails, AgentActivityHistory } from './activity-details';
+export { toolLabels, workflowLabel } from './labels';

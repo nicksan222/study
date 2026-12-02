@@ -8,13 +8,13 @@ import type {
   setMessageKindInputSchema
 } from '@study/contracts';
 import { NoteMode, StudyError } from '@study/contracts';
-import { atomic } from '@study/server';
+import { atomic, storeOperation } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 import { Option } from 'effect';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
 import { MessageStore } from '#server/features/notes/store/message';
-import { QuestionAnswerStore, QuestionStore } from '#server/features/notes/store/questions';
+import { QuestionStore } from '#server/features/notes/store/questions';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
 import { Settings } from '#server/features/settings/index';
 import { Workflows } from '#server/features/workflows/index';
@@ -68,7 +68,7 @@ function emitQuestionRequest(
 
 /** Reuses an existing answer or captures the exact question version for generation. */
 function answerQuestion(tx: Transaction, input: typeof questionVersionInputSchema.Type) {
-  const existing = tx.store(QuestionAnswerStore).findQuestionAnswer(input);
+  const existing = tx.store(QuestionStore).findQuestionAnswer(input);
 
   if (Option.isSome(existing)) {
     if (!questionAnswerRetryable(tx, existing.value)) return existing.value;
@@ -167,12 +167,8 @@ export function noteQuestionOperations(waiting: Waiting<Record<never, never>>) {
 
       return tx.store(MessageStore).message(input.messageId);
     }),
-    answerQuestion: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
-      answerQuestion(tx, input)
-    ),
-    questionSnapshot: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
-      tx.store(QuestionStore).questionSnapshot(input)
-    ),
+    answerQuestion: atomic(answerQuestion),
+    questionSnapshot: storeOperation(QuestionStore, 'questionSnapshot'),
     /** Commits detection independently so rejected automatic answers cannot erase the saved kind. */
     publishQuestion: waiting(
       async (

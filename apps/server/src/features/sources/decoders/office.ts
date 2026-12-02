@@ -374,23 +374,20 @@ export async function decodeOffice(
   checkAbort(signal);
 
   if (input.kind === 'document') {
-    const result = document(readDocx(parts), 'office');
+    const blocks = readDocx(parts);
+    const nested = parseXml(parts.get('word/document.xml')!).root().find('w\\:tbl w\\:tbl').length;
 
-    result.meta.omissions = ['formatting', 'embedded_media'];
-
-    if (parseXml(parts.get('word/document.xml')!).root().find('w\\:tbl w\\:tbl').length)
-      result.meta.omissions.push('nested_table');
-
-    return result;
+    return document(blocks, 'office', {
+      omissions: ['formatting', 'embedded_media', ...(nested ? (['nested_table'] as const) : [])]
+    });
   }
 
-  const result = readPptx(parts);
+  const { blocks, pageCount } = readPptx(parts);
 
-  const doc = document(result.blocks, 'office', result.pageCount);
-
-  doc.meta.omissions = ['formatting', 'embedded_media', 'layout'];
-
-  return doc;
+  return document(blocks, 'office', {
+    pageCount,
+    omissions: ['formatting', 'embedded_media', 'layout']
+  });
 }
 
 function wordHeadingLevel(style: string, hasTitle: boolean) {

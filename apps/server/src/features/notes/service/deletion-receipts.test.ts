@@ -125,7 +125,7 @@ test.server.stable(
 
       await checkReplay({ expect, assert });
       rejectForged({ assert, expect });
-      await annotateLibrary(f, retained.ids, assert);
+      await annotateLibrary(f, retained.ids);
       const before = await libraryState(f, retained.ids);
       const after = before.map((state) => ({
         ...state,

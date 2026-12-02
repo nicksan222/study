@@ -22,7 +22,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { AgentActivityHistory } from '../agent-progress';
 import { PracticeSurface } from './landing';
 import { generationKinds } from './sidebar-generations';
-import { useGenerationRetry } from './sidebar-generations.queries';
+import { useGenerationControls } from './sidebar-generations.queries';
 
 type Generation = typeof materialGenerationSnapshotSchema.Type;
 
@@ -117,10 +117,8 @@ function GeneratedMaterial({
 
 function GenerationProgress({ generation }: { generation: Generation }) {
   const { t, locale } = useI18n();
-  const stop = rpc.materials.cancelMaterialGeneration.useMutation();
-  const retry = useGenerationRetry(generation.id);
+  const { stop, retry, stopGeneration, retryGeneration } = useGenerationControls(generation.id);
   const failure = retry.isPending ? null : generation.errorKind;
-  const stopGeneration = () => void stop.mutate({ requestId: generation.id }).catch(() => {});
   const { kind } = generationKinds[generation.kind];
 
   if (failure)
@@ -145,10 +143,7 @@ function GenerationProgress({ generation }: { generation: Generation }) {
               size="default"
               label={t('PracticeGenerationRetryAction')}
               disabled={stop.isPending}
-              onClick={() => {
-                stop.reset();
-                retry.retry();
-              }}
+              onClick={retryGeneration}
             />
             <Button variant="outline" disabled={stop.isPending} onClick={stopGeneration}>
               {t('PracticeGenerationDismiss')}

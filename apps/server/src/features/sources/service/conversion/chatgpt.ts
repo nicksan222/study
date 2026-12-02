@@ -1,4 +1,4 @@
-/** @file Converts PDF pages and pasted text with the configured AI model provider. */
+/** @file Converts PDF pages and pasted text with the configured AI model provider and registers the available conversions. */
 
 import { orStudyError } from '@study/server';
 
@@ -9,8 +9,9 @@ import { decodeText } from '#server/features/sources/decoders/text';
 import { visionDocument } from '#server/features/sources/decoders/vision';
 
 import type { ConversionStrategy } from './registry.ts';
+import { makeConversionRegistry } from './registry.ts';
 
-export const chatGptConversion: ConversionStrategy = {
+const chatGptConversion: ConversionStrategy = {
   id: 'chatgpt',
   label: 'ConversionChatGpt',
   supportedInputs: ['text', 'pdf'],
@@ -46,3 +47,5 @@ export const chatGptConversion: ConversionStrategy = {
     }
   }
 };
+
+export const conversions = makeConversionRegistry([chatGptConversion]);

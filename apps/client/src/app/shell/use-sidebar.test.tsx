@@ -211,22 +211,62 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
 
 const en = catalogs.english;
 
-async function renderWithNavigation({
-  render,
-  screen,
-  userEvent,
-  rpcTestTransport
-}: Pick<test.unit.Context, 'render' | 'screen' | 'userEvent' | 'rpcTestTransport'>) {
+type RenderContext = Pick<test.unit.Context, 'render' | 'screen' | 'rpcTestTransport'>;
+
+async function renderApp({ render, screen, rpcTestTransport }: RenderContext) {
   const fixture = sidebarTransport({ rpcTestTransport });
 
   configureRpcTransport(fixture.transport);
   render(<App transport={fixture.transport} />);
-  const toggle = await screen.findByRole('button', { name: en.ToggleSidebar });
+
+  return screen.findByRole('button', { name: en.ToggleSidebar });
+}
+
+async function renderWithNavigation(context: RenderContext & Pick<test.unit.Context, 'userEvent'>) {
+  const toggle = await renderApp(context);
 
   if (toggle.getAttribute('aria-expanded') === 'false') {
-    await userEvent.setup().click(toggle);
+    await context.userEvent.setup().click(toggle);
   }
 }
+
+function sidebarOf({ screen, within }: Pick<test.unit.Context, 'screen' | 'within'>) {
+  return within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
+}
+
+const searchedFor = (query: string, project: bigint | undefined) => ({
+  query,
+  project,
+  limit: 30,
+  kinds: ['note', 'message']
+});
+
+const noteRow = (id: bigint, title: string, projectIds: bigint[], titleSource = 'user') => ({
+  id,
+  projectIds,
+  title,
+  titleSource,
+  archivedAt: null,
+  createdAt: 0n,
+  updatedAt: 0n
+});
+
+const cellNotesPage = {
+  items: [
+    {
+      id: 10n,
+      title: 'Cell notes',
+      projectIds: [1n],
+      description: 'Cell study notes',
+      createdAt: 0n,
+      updatedAt: 0n,
+      archivedAt: null,
+      headVersionId: 101n,
+      sections: 0
+    }
+  ],
+  nextCursor: null
+};
 
 const subjects = [
   { id: 1n, name: 'Biology', examOn: null, createdAt: 0n, updatedAt: 0n },
@@ -242,26 +282,7 @@ test.unit.beforeEach(() => {
   api.pages.mockReset().mockResolvedValue({ items: [], nextCursor: null });
   api.document.mockReset().mockResolvedValue({ id: 10n, projectIds: [1n] });
   api.notes.mockResolvedValue({
-    items: [
-      {
-        id: 42n,
-        projectIds: [1n],
-        title: 'Cell division',
-        titleSource: 'user',
-        archivedAt: null,
-        createdAt: 0n,
-        updatedAt: 0n
-      },
-      {
-        id: 43n,
-        projectIds: [2n],
-        title: 'Roman Republic',
-        titleSource: 'user',
-        archivedAt: null,
-        createdAt: 0n,
-        updatedAt: 0n
-      }
-    ]
+    items: [noteRow(42n, 'Cell division', [1n]), noteRow(43n, 'Roman Republic', [2n])]
   });
   api.search.mockReset().mockResolvedValue({ hits: [] });
   api.createNote.mockReset().mockResolvedValue({ id: 7n });
@@ -299,12 +320,7 @@ test.unit.stable(
     await screen.findByLabelText('Biology');
     await user.type(screen.getByRole('searchbox'), 'cell');
     await user.click(await screen.findByRole('link', { name: /Cell division/ }));
-    expect(api.search).toHaveBeenLastCalledWith({
-      query: 'cell',
-      project: 1n,
-      limit: 30,
-      kinds: ['note', 'message']
-    });
+    expect(api.search).toHaveBeenLastCalledWith(searchedFor('cell', 1n));
     await waitFor(() => expect(location.pathname + location.search).toBe('/projects/1/notes/9'));
   }
 );
@@ -341,17 +357,12 @@ test.unit.stable(
 
     await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
     await screen.findByLabelText('Biology');
-    await user.click(
-      within(screen.getByRole('complementary', { name: en.SidebarNavigation })).getByRole(
-        'button',
-        { name: en.NewNote }
-      )
-    );
+    await user.click(sidebarOf({ screen, within }).getByRole('button', { name: en.NewNote }));
     await waitFor(() => expect(location.pathname + location.search).toBe('/projects/1/notes'));
     expect(api.createNote).not.toHaveBeenCalled();
     expect(await screen.findByRole('textbox', { name: en.NoteCompose })).toHaveValue('');
     await user.type(screen.getByRole('textbox', { name: en.NoteCompose }), 'Unsent biology notes');
-    const sidebar = within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
+    const sidebar = sidebarOf({ screen, within });
     const draft = await sidebar.findByRole('link', { name: /Unsent biology notes/ });
 
     expect(draft.closest('details')).toBeNull();
@@ -371,14 +382,7 @@ test.unit.stable(
     await screen.findByText(en.SubjectNotFound);
     await user.type(screen.getByRole('searchbox'), 'cell');
     expect(api.search).not.toHaveBeenCalled();
-    await user.click(
-      within(screen.getByRole('complementary', { name: en.SidebarNavigation })).getByRole(
-        'button',
-        {
-          name: en.NewNote
-        }
-      )
-    );
+    await user.click(sidebarOf({ screen, within }).getByRole('button', { name: en.NewNote }));
     await waitFor(() => expect(location.pathname + location.search).toBe('/notes'));
     expect(api.createNote).not.toHaveBeenCalled();
   }
@@ -403,11 +407,7 @@ test.unit.stable(
     vi.stubGlobal('innerWidth', 390);
 
     try {
-      const fixture = sidebarTransport({ rpcTestTransport });
-
-      configureRpcTransport(fixture.transport);
-      render(<App transport={fixture.transport} />);
-      const toggle = await screen.findByRole('button', { name: en.ToggleSidebar });
+      const toggle = await renderApp({ render, screen, rpcTestTransport });
 
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(
@@ -432,10 +432,7 @@ test.unit.stable(
     history.replaceState(null, '', '/projects');
 
     try {
-      const fixture = sidebarTransport({ rpcTestTransport });
-
-      configureRpcTransport(fixture.transport);
-      render(<App transport={fixture.transport} />);
+      await renderApp({ render, screen, rpcTestTransport });
       const notes = (await screen.findAllByRole('link')).find(
         (link) => link.getAttribute('href') === '/notes'
       );
@@ -479,12 +476,7 @@ test.unit.stable(
     await screen.findByRole('combobox', { name: en.ChooseProject });
     await user.type(screen.getByRole('searchbox'), 'cell');
     await waitFor(() =>
-      expect(api.search).toHaveBeenLastCalledWith({
-        query: 'cell',
-        project: undefined,
-        limit: 30,
-        kinds: ['note', 'message']
-      })
+      expect(api.search).toHaveBeenLastCalledWith(searchedFor('cell', undefined))
     );
   }
 );
@@ -538,34 +530,7 @@ test.unit.stable(
     });
     expect(screen.getByLabelText('Physics')).toBeInTheDocument();
     expect(screen.queryByText(en.SubjectNotFound)).not.toBeInTheDocument();
-    expect(
-      within(screen.getByRole('complementary', { name: en.SidebarNavigation })).getByRole(
-        'button',
-        {
-          name: en.NewNote
-        }
-      )
-    ).toBeEnabled();
-  }
-);
-
-test.unit.stable(
-  'searches note content without a sidebar filter control',
-  async ({ userEvent, screen, expect, waitFor, render, rpcTestTransport }) => {
-    const user = userEvent.setup();
-
-    await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
-    await screen.findByLabelText('Biology');
-    expect(screen.queryByRole('button', { name: en.SearchFilter })).not.toBeInTheDocument();
-    await user.type(screen.getByRole('searchbox'), 'cell');
-    await waitFor(() =>
-      expect(api.search).toHaveBeenLastCalledWith({
-        query: 'cell',
-        project: 1n,
-        limit: 30,
-        kinds: ['note', 'message']
-      })
-    );
+    expect(sidebarOf({ screen, within }).getByRole('button', { name: en.NewNote })).toBeEnabled();
   }
 );
 
@@ -659,20 +624,7 @@ test.unit.stable(
     api.notes.mockImplementation(({ before }) =>
       Promise.resolve(
         before
-          ? {
-              items: [
-                {
-                  id: 43n,
-                  projectIds: [1n],
-                  title: 'Later note',
-                  titleSource: 'user',
-                  archivedAt: null,
-                  createdAt: 0n,
-                  updatedAt: 0n
-                }
-              ],
-              next: null
-            }
+          ? { items: [noteRow(43n, 'Later note', [1n])], next: null }
           : { items: [], next: { id: 42n, updatedAt: 1n } }
       )
     );
@@ -775,62 +727,20 @@ test.unit.stable(
 
     await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
     await screen.findByLabelText('Biology');
-    api.notes.mockResolvedValue({
-      items: [
-        {
-          id: 7n,
-          projectIds: [1n],
-          title: 'Created note',
-          titleSource: 'user',
-          archivedAt: null,
-          createdAt: 0n,
-          updatedAt: 0n
-        }
-      ]
-    });
-    api.createNote.mockResolvedValue({
-      id: 7n,
-      projectIds: [1n],
-      title: 'Created note',
-      titleSource: 'provisional',
-      archivedAt: null,
-      createdAt: 0n,
-      updatedAt: 0n
-    });
-    await user.click(
-      within(screen.getByRole('complementary', { name: en.SidebarNavigation })).getByRole(
-        'button',
-        {
-          name: en.NewNote
-        }
-      )
-    );
+    api.notes.mockResolvedValue({ items: [noteRow(7n, 'Created note', [1n])] });
+    api.createNote.mockResolvedValue(noteRow(7n, 'Created note', [1n], 'provisional'));
+    await user.click(sidebarOf({ screen, within }).getByRole('button', { name: en.NewNote }));
     await user.type(await screen.findByRole('textbox', { name: en.NoteCompose }), 'First note');
     await waitFor(() => expect(location.pathname).toBe('/projects/1/notes/7'));
     await act(async () => {
       finish({ items: [] });
     });
     expect(await screen.findByRole('link', { name: /Created note/ })).toBeInTheDocument();
-    await user.click(
-      within(screen.getByRole('complementary', { name: en.SidebarNavigation })).getByRole(
-        'button',
-        {
-          name: en.NewNote
-        }
-      )
-    );
+    await user.click(sidebarOf({ screen, within }).getByRole('button', { name: en.NewNote }));
     const input = await screen.findByRole('textbox', { name: en.NoteCompose });
 
     expect(input).toHaveValue('');
-    const second = {
-      id: 8n,
-      projectIds: [1n],
-      title: 'Second note',
-      titleSource: 'provisional',
-      archivedAt: null,
-      createdAt: 0n,
-      updatedAt: 0n
-    };
+    const second = noteRow(8n, 'Second note', [1n], 'provisional');
 
     api.createNote.mockResolvedValueOnce(second);
     api.notes.mockResolvedValue({ items: [second] });
@@ -849,14 +759,7 @@ test.unit.stable.for(['/notes/42', '/projects/2/notes/42'])(
     expect(await screen.findByRole('link', { name: /Cell division/ })).toBeVisible();
     expect(screen.queryByRole('link', { name: /Roman Republic/ })).not.toBeInTheDocument();
     await userEvent.setup().type(screen.getByRole('searchbox'), 'cell');
-    await waitFor(() =>
-      expect(api.search).toHaveBeenLastCalledWith({
-        query: 'cell',
-        project: 1n,
-        limit: 30,
-        kinds: ['note', 'message']
-      })
-    );
+    await waitFor(() => expect(api.search).toHaveBeenLastCalledWith(searchedFor('cell', 1n)));
   }
 );
 
@@ -884,25 +787,12 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'keeps the requested subject when the note itself cannot be read',
-  async ({ screen, userEvent, expect, within, render, rpcTestTransport }) => {
-    api.note.mockRejectedValue(new Error('missing'));
+test.unit.stable.for(['note', 'findProject'] as const)(
+  'keeps the requested, listed subject when the %s read fails',
+  async (read, { screen, userEvent, expect, within, render, rpcTestTransport }) => {
+    api[read].mockRejectedValue(new Error('unreadable'));
     await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
-    const sidebar = within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
-
-    expect(await sidebar.findByLabelText('Biology')).toBeVisible();
-    expect(await sidebar.findByRole('link', { name: /Cell division/ })).toBeVisible();
-    expect(sidebar.queryByText(en.SubjectsLoadError)).not.toBeInTheDocument();
-  }
-);
-
-test.unit.stable(
-  'keeps a listed subject when its own read fails',
-  async ({ screen, userEvent, expect, within, render, rpcTestTransport }) => {
-    api.findProject.mockRejectedValue(new Error('unreadable'));
-    await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
-    const sidebar = within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
+    const sidebar = sidebarOf({ screen, within });
 
     expect(await sidebar.findByLabelText('Biology')).toBeVisible();
     expect(await sidebar.findByRole('link', { name: /Cell division/ })).toBeVisible();
@@ -914,22 +804,7 @@ test.unit.stable.for(['/practice/study-notes/10', '/projects/2/pages/10'])(
   'uses route-owned document context and shows study notes in Practice: %s',
   async (url, { userEvent, expect, screen, waitFor, render, rpcTestTransport }) => {
     history.replaceState(null, '', url);
-    api.pages.mockResolvedValue({
-      items: [
-        {
-          id: 10n,
-          title: 'Cell notes',
-          projectIds: [1n],
-          description: 'Cell study notes',
-          createdAt: 0n,
-          updatedAt: 0n,
-          archivedAt: null,
-          headVersionId: 101n,
-          sections: 0
-        }
-      ],
-      nextCursor: null
-    });
+    api.pages.mockResolvedValue(cellNotesPage);
     const user = userEvent.setup();
 
     await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
@@ -951,26 +826,11 @@ test.unit.stable.for(['/practice/study-notes/10', '/projects/2/pages/10'])(
 test.unit.stable(
   'opens Practice with study notes and keeps subject sections in order',
   async ({ userEvent, within, screen, expect, waitFor, render, rpcTestTransport }) => {
-    api.pages.mockResolvedValue({
-      items: [
-        {
-          id: 10n,
-          title: 'Cell notes',
-          projectIds: [1n],
-          description: 'Cell study notes',
-          createdAt: 0n,
-          updatedAt: 0n,
-          archivedAt: null,
-          headVersionId: 101n,
-          sections: 0
-        }
-      ],
-      nextCursor: null
-    });
+    api.pages.mockResolvedValue(cellNotesPage);
     const user = userEvent.setup();
 
     await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
-    const sidebar = within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
+    const sidebar = sidebarOf({ screen, within });
 
     expect(await sidebar.findByRole('link', { name: /Cell division/ })).toBeVisible();
     expect(sidebar.queryByRole('link', { name: /Cell notes/ })).not.toBeInTheDocument();

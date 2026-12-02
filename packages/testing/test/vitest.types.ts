@@ -11,16 +11,6 @@ function frontendContract() {
   test.unit.stable.for([{ value: 42 }])('object inference', (item, { task, mock }) => {
     void [item.value, task, mock];
   });
-  test.unit.regression({ regression: 'evidence_integrity' })('regression fixture', () => {});
-  test.unit.migration({ migration: 'source_upgrade', retention: 'permanent' })(
-    'migration fixture',
-    () => {}
-  );
-  test.unit.characterization({
-    migration: 'source_upgrade',
-    retention: 'temporary',
-    removeWhen: 'The old format is unsupported'
-  })('characterization fixture', () => {});
 }
 
 void frontendContract;

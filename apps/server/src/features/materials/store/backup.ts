@@ -2,7 +2,7 @@
 
 import { StudyError } from '@study/contracts';
 import { contentInputSchema } from '@study/contracts';
-import { learningCitationSchema } from '@study/contracts';
+import { materialCitationSchema } from '@study/contracts';
 import { materialVersionDetailSchema, materialGenerationPayloadSchema } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
@@ -23,7 +23,7 @@ export const MaterialBackupStore = defineStore({
         output: Schema.Array(
           Schema.Struct({
             inputs: Schema.Array(contentInputSchema),
-            citations: Schema.Array(learningCitationSchema)
+            citations: Schema.Array(materialCitationSchema)
           })
         ),
         run: () => {

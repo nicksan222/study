@@ -26,6 +26,5 @@ test.unit.stable.for(['english', 'italian'] as const)(
     const main = within(screen.getByRole('main'));
 
     expect(main.queryByRole('button', { name: t.NoteSaveNote })).not.toBeInTheDocument();
-    expect(main.queryByLabelText(t.NoteAttachFiles)).not.toBeInTheDocument();
   }
 );

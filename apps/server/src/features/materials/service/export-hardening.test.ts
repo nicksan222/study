@@ -29,7 +29,7 @@ import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Materials } from '#server/features/materials/index';
-import { makeCitations } from '#server/features/materials/store/citation-operations';
+import { makeExactInputs } from '#server/features/materials/store/exact-inputs';
 import { MaterialExportCitationsStore } from '#server/features/materials/store/export';
 import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
@@ -49,7 +49,7 @@ const handlers = Layer.mergeAll(
 
 for (const retirement of ['deletion', 'prune'] as const) {
   test.server.stable(
-    `exact authored export and ancestor ${retirement} honor retained descendant pins`,
+    `exact authored version and ancestor ${retirement} honor retained descendant pins`,
     async ({ feature, assert: assertions, expect }) => {
       const assert: test.Assert = assertions;
 
@@ -84,10 +84,10 @@ for (const retirement of ['deletion', 'prune'] as const) {
             input = next.version.id;
           }
 
-          const key = { id: input, format: 'markdown' as const };
-          const before = yield* rpc('pages.exportFile', key);
+          const key = { id: input };
+          const before = yield* rpc('pages.version', key);
 
-          assert.ok(new TextDecoder().decode(before.bytes).includes('Derived 3'));
+          assert.ok(JSON.stringify(before.document).includes('Derived 3'));
 
           if (retirement === 'prune')
             yield* rpc('pages.save', {
@@ -110,7 +110,7 @@ for (const retirement of ['deletion', 'prune'] as const) {
               : rpc('pages.delete', { pageId: ancestor.id, token: preview.token });
 
           assert.ok((yield* Effect.flip(attempted)).kind === 'invalid_input');
-          expect(yield* rpc('pages.exportFile', key)).toStrictEqual(before);
+          expect(yield* rpc('pages.version', key)).toStrictEqual(before);
 
           for (const descendant of chain.slice(1).reverse()) {
             const selected = yield* rpc('pages.previewDeletion', { id: descendant.id });
@@ -131,9 +131,8 @@ for (const retirement of ['deletion', 'prune'] as const) {
           else yield* rpc('pages.delete', { pageId: ancestor.id, token: released.token });
 
           assert.ok(
-            (yield* Effect.flip(
-              rpc('pages.exportFile', { id: ancestor.version.id, format: 'markdown' })
-            )).kind === 'not_found'
+            (yield* Effect.flip(rpc('pages.version', { id: ancestor.version.id }))).kind ===
+              'not_found'
           );
         }).pipe(Effect.scoped)
       );
@@ -152,6 +151,7 @@ test.server.stable(
       Effect.scoped(
         Effect.gen(function* () {
           const rpc = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
+          const library = yield* Materials;
 
           const docs = yield* RpcTest.makeClient(PagesRpc, { flatten: true });
           const document = deletionDocument('Evidence é😀\nQuoted "text", next');
@@ -194,7 +194,7 @@ test.server.stable(
               content
             });
 
-            yield* rpc('materials.setCitations', {
+            yield* library.setCitations({
               id: aid.version.id,
               citations: [
                 {
@@ -216,9 +216,9 @@ test.server.stable(
                 }
               ]
             });
-            yield* rpc('materials.publishVersion', { id: aid.version.id });
+            yield* library.publishVersion({ id: aid.version.id });
             const version = yield* rpc('materials.materialVersion', { id: aid.version.id });
-            const citations = (yield* rpc('materials.citations', {
+            const citations = (yield* library.citations({
               id: aid.version.id,
               limit: 10
             })).items;
@@ -293,6 +293,7 @@ test.server.stable(
       Effect.scoped(
         Effect.gen(function* () {
           const rpc = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
+          const library = yield* Materials;
 
           const cells = [
             '=1+1',
@@ -328,7 +329,7 @@ test.server.stable(
               )
               .run();
 
-          yield* rpc('materials.publishVersion', { id: aid.version.id });
+          yield* library.publishVersion({ id: aid.version.id });
           const file = yield* rpc('materials.exportMaterialVersion', {
             id: aid.version.id,
             format: 'csv'
@@ -361,6 +362,7 @@ test.server.stable(
       Effect.scoped(
         Effect.gen(function* () {
           const rpc = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
+          const library = yield* Materials;
 
           const docs = yield* RpcTest.makeClient(PagesRpc, { flatten: true });
           const body = deletionDocument('é😀'.repeat(32 * 1024));
@@ -403,7 +405,7 @@ test.server.stable(
             }
           };
 
-          yield* rpc('materials.setCitations', { id: claim.version.id, citations: [first] });
+          yield* library.setCitations({ id: claim.version.id, citations: [first] });
           const snapshot = (budget: number) =>
             transaction((tx) =>
               tx
@@ -419,7 +421,7 @@ test.server.stable(
 
           expect(yield* snapshot(exact)).toStrictEqual(single);
           assert.ok((yield* Effect.flip(snapshot(exact - 1))).kind === 'invalid_input');
-          yield* rpc('materials.setCitations', {
+          yield* library.setCitations({
             id: claim.version.id,
             citations: [
               first,
@@ -432,13 +434,13 @@ test.server.stable(
               }
             ]
           });
-          yield* rpc('materials.publishVersion', { id: claim.version.id });
-          const expected = (yield* rpc('materials.citations', {
+          yield* library.publishVersion({ id: claim.version.id });
+          const expected = (yield* library.citations({
             id: claim.version.id,
             limit: 10
           })).items;
           const actual = host.context.transaction(['materials'], (tx) =>
-            makeCitations(tx).readCitations(claim.version.id)
+            makeExactInputs(tx).citations(claim.version.id)
           );
 
           expect(actual).toStrictEqual(expected);

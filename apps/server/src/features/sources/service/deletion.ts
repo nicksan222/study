@@ -28,31 +28,29 @@ export function sourceDeletionOperations(waiting: RetirementWaiting) {
         const { deleted, executions } = atomic((tx) => {
           const { ids } = tx.store(SourceRetirementStore).sourceRetirement(input.id);
           const deleted = tx.store(SourceStore).deleteSource(input.id);
-          const executions = deleted
-            ? Workflows.retireCorrelations(tx, ids, [
-                'SourceProcessingRequested',
-                'SourceCorrectionRequested',
-                'SourceProcessingFailed',
-                'SourceIndexed',
-                'SourceProjectChanged'
-              ])
-            : [];
 
-          if (deleted) Workflows.scrubRetiredCorrelations(tx, ids);
+          if (!deleted) return { deleted, executions: [] };
 
-          if (deleted) {
-            const eventId = crypto.randomUUID();
+          const executions = Workflows.retireCorrelations(tx, ids, [
+            'SourceProcessingRequested',
+            'SourceCorrectionRequested',
+            'SourceProcessingFailed',
+            'SourceIndexed',
+            'SourceProjectChanged'
+          ]);
 
-            tx.emit({
-              type: 'SourceDeleted',
-              eventId,
-              causationId: null,
-              correlationId: eventId,
-              inputVersion: 1,
-              depth: 0,
-              sourceId: input.id
-            });
-          }
+          Workflows.scrubRetiredCorrelations(tx, ids);
+          const eventId = crypto.randomUUID();
+
+          tx.emit({
+            type: 'SourceDeleted',
+            eventId,
+            causationId: null,
+            correlationId: eventId,
+            inputVersion: 1,
+            depth: 0,
+            sourceId: input.id
+          });
 
           return { deleted, executions };
         });

@@ -19,69 +19,31 @@
   font-weight: 600;
   font-display: swap;
 }
-@font-face {
-  font-family: 'Excalifont';
-  src: url('../../../../packages/ui/assets/fonts/Excalifont-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-display: swap;
-}
 
 :root {
   color-scheme: light dark;
 
-  --raised: var(--surface-raised);
-  --fill: var(--accent);
   --hover: var(--accent);
   --selected: var(--input);
-  --line: var(--border);
   --ink: var(--foreground);
   --ink-2: color-mix(in oklab, var(--foreground) 78%, var(--canvas));
   --ink-3: color-mix(in oklab, var(--foreground) 68%, var(--canvas));
   --hl-ink: #886108;
   --hl-wash: var(--search-match-background);
-  --hl-fill: var(--search-match-active-background);
-  --on-hl: var(--search-match-active-foreground);
-  --shadow: 0 8px 24px rgb(0 0 0 / 0.08);
-
-  /* Notebook washes use the app’s identity accents in either appearance. */
-  --blue-bg: color-mix(in oklab, var(--identity-blue) 9%, var(--canvas));
-  --blue-chip: color-mix(in oklab, var(--identity-blue) 20%, var(--canvas));
-  --blue-ink: var(--identity-blue);
-  --green-bg: color-mix(in oklab, var(--identity-green) 9%, var(--canvas));
-  --green-chip: color-mix(in oklab, var(--identity-green) 20%, var(--canvas));
-  --green-ink: var(--identity-green);
-  --orange-bg: color-mix(in oklab, var(--identity-orange) 9%, var(--canvas));
-  --orange-chip: color-mix(in oklab, var(--identity-orange) 20%, var(--canvas));
-  --orange-ink: var(--identity-orange);
-  --purple-bg: color-mix(in oklab, var(--identity-violet) 9%, var(--canvas));
-  --purple-chip: color-mix(in oklab, var(--identity-violet) 20%, var(--canvas));
-  --purple-ink: var(--identity-violet);
-  --pink-bg: color-mix(in oklab, var(--identity-pink) 9%, var(--canvas));
-  --pink-chip: color-mix(in oklab, var(--identity-pink) 20%, var(--canvas));
-  --pink-ink: var(--identity-pink);
 
   --font: 'Inter', system-ui, sans-serif;
-  --font-hand: 'Excalifont', 'Inter', system-ui, sans-serif;
 
   --r-sm: 6px;
   --r-md: 8px;
   --r-lg: 12px;
-  --r-xl: 20px;
 
-  --s-1: 4px;
   --s-2: 8px;
-  --s-3: 12px;
   --s-4: 16px;
-  --s-5: 24px;
-  --s-6: 32px;
   --s-7: 48px;
-  --s-8: 64px;
-  --s-9: 96px;
   --s-10: 144px;
 
   --frame: 1200px;
   --gutter: clamp(16px, 4vw, 48px);
-  --measure: 680px;
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -89,8 +51,6 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --hl-ink: #e0c270;
-
-    --shadow: 0 8px 24px rgb(0 0 0 / 0.45);
   }
 }
 
@@ -204,122 +164,6 @@ kbd {
   white-space: nowrap;
 }
 
-/* A margin note, in the diagrams' hand. */
-.hand {
-  font-family: var(--font-hand);
-  font-weight: 400;
-  color: var(--ink-2);
-  letter-spacing: 0;
-}
-.hand-note {
-  display: inline-block;
-  rotate: var(--r, -2deg);
-  transition: rotate var(--pace-draw, 300ms) var(--ease-out);
-}
-.ink {
-  display: block;
-  overflow: visible;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-/* The second, lighter pass of a stroke, a hair off the first, as a pen leaves it. */
-.ink .thin {
-  stroke-width: 1.1;
-  opacity: 0.55;
-  translate: 0.8px 0.6px;
-}
-
-/*
- * Ink and type, set down once as they come into view. Strokes draw along their length,
- * notes write word by word, and what the app writes types with a caret. The text is in the
- * page from the start; `js-ink` (absent without the script, or with reduced motion) only
- * hides what has not been set down yet.
- */
-.js-ink [data-ink]:not(.is-inked) .draw {
-  stroke-dasharray: 1 1;
-  stroke-dashoffset: 1;
-}
-.js-ink [data-ink]:not(.is-inked) .fade {
-  opacity: 0;
-}
-.js-ink .is-inked .draw {
-  stroke-dasharray: 1 1;
-  transition: stroke-dashoffset var(--pace-draw, 300ms) var(--ease-out) var(--d, 0ms);
-}
-.js-ink .is-inked .fade {
-  transition: opacity var(--pace-draw, 300ms) var(--ease-out) var(--d, 0ms);
-}
-.js-ink [data-type]:not(.typed) .t:not(.on) {
-  opacity: 0;
-}
-.js-ink [data-type]:not(.typed) tspan.t:not(.on) {
-  opacity: 1;
-  fill-opacity: 0;
-}
-.js-ink [data-type='w'] .t {
-  transition: opacity var(--pace-fade, 160ms) ease-out;
-}
-.js-ink [data-type='hand'] .t {
-  display: inline-block;
-  transition: clip-path var(--dur, var(--pace-step, 120ms)) linear;
-}
-.js-ink [data-type='hand']:not(.typed) .t:not(.on) {
-  opacity: 1;
-  clip-path: inset(-30% 100% -30% -10%);
-}
-.js-ink [data-type='hand'] .t.on {
-  clip-path: inset(-30% -10% -30% -10%);
-}
-.js-ink .hand-note[data-type]:not(.typed) {
-  rotate: calc(var(--r, -2deg) + 2.5deg);
-}
-.js-ink [data-type]:not(.typed) .wash {
-  background-size: 0% 88%;
-}
-.js-ink [data-type] .wash {
-  transition: background-size var(--pace-draw, 300ms) var(--ease-out);
-}
-.js-ink .cite.t {
-  transition:
-    opacity var(--pace-fade, 160ms) ease-out,
-    scale var(--pace-draw, 300ms) var(--ease-out);
-}
-.js-ink [data-type]:not(.typed) .cite.t:not(.on) {
-  scale: 0.6;
-}
-.js-ink [data-seq]:not(.done) .pop {
-  opacity: 0;
-  translate: 0 4px;
-}
-.js-ink [data-seq] .pop {
-  transition:
-    opacity var(--pace-fade, 160ms) ease-out,
-    translate var(--pace-draw, 300ms) var(--ease-out);
-}
-/* The caret, only while something is typing. */
-.t.at {
-  position: relative;
-}
-.t.at::after {
-  content: '';
-  position: absolute;
-  left: calc(100% + 1px);
-  top: 0.12em;
-  width: 2px;
-  height: 1.05em;
-  border-radius: 1px;
-  background: var(--hl-ink);
-  animation: caret 900ms steps(1) infinite;
-}
-@keyframes caret {
-  50% {
-    opacity: 0;
-  }
-}
-
 /* The page frame: centred, with the gutter on each side. */
 .frame {
   width: 100%;
@@ -328,7 +172,7 @@ kbd {
   padding-inline: var(--gutter);
 }
 
-/* Buttons, as in the app: 8px radius, no border; one highlighter button per screen. */
+/* Buttons, as in the app: 8px radius, no border. */
 .button {
   display: inline-flex;
   align-items: center;
@@ -345,65 +189,12 @@ kbd {
   width: 16px;
   height: 16px;
 }
-.button-highlighter {
-  background: var(--hl-fill);
-  color: var(--on-hl);
-}
-.button-highlighter:hover {
-  background: color-mix(in oklab, var(--hl-fill), #000 8%);
-}
-.button-highlighter:active {
-  background: color-mix(in oklab, var(--hl-fill), #000 14%);
-}
 .button-quiet {
   background: var(--hover);
   color: var(--ink);
 }
 .button-quiet:hover {
   background: var(--selected);
-}
-.button-ghost {
-  color: var(--ink-2);
-}
-.button-ghost:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.button-large {
-  min-height: 48px;
-  padding: 0 var(--s-5);
-  font-size: 16px;
-}
-
-/* The marker stroke: a wash behind ink, slightly ragged at its ends like a real one. */
-.wash {
-  background: linear-gradient(var(--hl-wash), var(--hl-wash)) no-repeat 0 55% / 100% 88%;
-  border-radius: 3px 5px 4px 6px;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  padding: 0 2px;
-  margin: 0 -2px;
-}
-
-/* A citation, as the app draws it: the source's number as a raised chip. */
-.cite {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  margin-left: 2px;
-  border-radius: var(--r-sm);
-  background: var(--selected);
-  color: var(--ink-2);
-  font: 500 11px/1 var(--font);
-  vertical-align: 0.45em;
-  text-decoration: none;
-}
-a.cite:hover {
-  background: var(--hl-wash);
-  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -413,14 +204,4 @@ a.cite:hover {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-.hand-note[hidden] {
-  display: none;
-}
-
-/* A headline's one key phrase, underlined or ringed by hand (components/landing/text.ts). */
-.key {
-  position: relative;
-  white-space: nowrap;
 }

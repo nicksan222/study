@@ -1,4 +1,5 @@
 import type { WorkspacePreferences } from '@study/contracts';
+import { rpc } from '@study/contracts/react';
 import type { StaticMessageKey } from '@study/localization';
 import { RetryButton, Loading, Settings } from '@study/ui';
 import { createContext, useContext, useState } from 'react';
@@ -6,7 +7,6 @@ import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 import { validSettingsNumber, isPersistedNumberDraft } from '#client/lib/settings-autosave.ts';
-import { useConversionStrategies } from '#client/lib/study-client/conversion.queries.ts';
 import { useWorkspacePreferenceControls } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
 import { unsavedSettingDetail } from './unsaved-setting.ts';
@@ -335,7 +335,7 @@ export function AiWritingSettings() {
 function ConversionStrategySetting() {
   const { t } = useI18n();
   const { data, mutation } = useControls();
-  const strategies = useConversionStrategies();
+  const strategies = rpc.sources.conversionStrategies.useQuery({});
   const selected = data.textConversionStrategy;
 
   if (strategies.error)

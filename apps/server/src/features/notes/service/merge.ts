@@ -13,10 +13,11 @@ import { Context, Effect, Layer } from 'effect';
 import { NoteBodyStore } from '#server/features/notes/store/body';
 import { NoteStore } from '#server/features/notes/store/index';
 import { NoteMergeStore } from '#server/features/notes/store/merge';
-import { TitleStore } from '#server/features/notes/store/title';
 import { Pages } from '#server/features/pages/index';
 import { Recordings } from '#server/features/recordings/index';
 import { Sources } from '#server/features/sources/index';
+
+import { requestTitleInTransaction } from './generation-events.ts';
 
 type AttachMaterial = (tx: Transaction, value: typeof attachInputSchema.Type) => void;
 
@@ -74,18 +75,7 @@ export function noteMergeOperations(waiting: Waiting<typeof mergeDependencies>) 
               materialLinks.attach(tx, { noteId: result.id, materialId });
             }
 
-            const requestId = crypto.randomUUID();
-            const snapshot = tx.store(TitleStore).captureTitle({ noteId: result.id, requestId });
-
-            tx.emit({
-              type: 'NoteTitleRequested',
-              eventId: crypto.randomUUID(),
-              causationId: null,
-              correlationId: requestId,
-              inputVersion: 1,
-              depth: 0,
-              ...snapshot
-            });
+            requestTitleInTransaction(tx, result.id);
           }
 
           return tx.store(NoteStore).note(result.id);

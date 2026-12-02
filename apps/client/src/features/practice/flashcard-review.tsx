@@ -9,6 +9,7 @@ import { useRef, useState } from 'react';
 
 import { useNativeAction } from '#client/lib/effect/native.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { ClientPracticePresentation } from './presentation';
 import { OperationError } from './quiz';
@@ -150,10 +151,7 @@ function ReviewCards({
           })
         ].join(' · ')}
         leave={
-          <Button
-            variant="ghost"
-            render={<Link to="/practice" search={project ? { project: String(project) } : {}} />}
-          >
+          <Button variant="ghost" render={<Link to="/practice" search={projectSearch(project)} />}>
             {t('BackToPractice')}
           </Button>
         }

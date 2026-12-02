@@ -6,21 +6,19 @@ export function DialogFormActions({
   cancelLabel,
   submitLabel,
   pending = false,
-  disabled = false,
-  form
+  disabled = false
 }: {
   cancelLabel: string;
   submitLabel: string;
   pending?: boolean;
   disabled?: boolean;
-  form?: string;
 }) {
   return (
     <DialogFooter>
       <DialogClose render={<Button variant="outline" />} disabled={pending}>
         {cancelLabel}
       </DialogClose>
-      <Button type="submit" form={form} disabled={pending || disabled} aria-busy={pending}>
+      <Button type="submit" disabled={pending || disabled} aria-busy={pending}>
         {submitLabel}
       </Button>
     </DialogFooter>

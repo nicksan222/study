@@ -7,7 +7,7 @@ import { eq, getTableColumns } from '@study/db';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
-export function makeHelpers({ db }: StoreResources) {
+export function makeHelpers(db: StoreResources['db']) {
   function selectSources() {
     return db.orm
       .select({ ...getTableColumns(tables.sources), project_name: tables.projects.name })

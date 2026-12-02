@@ -229,19 +229,6 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'offers page creation in the note context menu',
-  async ({ fireEvent, screen, expect, rpcTestTransport, render }) => {
-    mount({ rpcTestTransport, render });
-    fireEvent.contextMenu(await screen.findByRole('link', { name: 'Cell division' }), {
-      button: 2,
-      clientX: 80,
-      clientY: 80
-    });
-    expect(screen.queryByRole('menuitem', { name: en.NoteTransform })).toBeNull();
-  }
-);
-
-test.unit.stable(
   'regenerates the selected note title without navigating',
   async ({ fireEvent, screen, userEvent, waitFor, expect, rpcTestTransport, render }) => {
     titles.request.mockResolvedValue({ noteId: id, requestId: 'title-request' });
@@ -255,7 +242,6 @@ test.unit.stable(
       .click(await screen.findByRole('menuitem', { name: en.RegenerateTitle }));
     await waitFor(() => expect(titles.request).toHaveBeenCalledExactlyOnceWith({ noteId: id }));
     expect(router.state.location.pathname).toBe('/');
-    expect(notices.add).not.toHaveBeenCalledWith({ title: en.RegeneratingTitle, type: 'info' });
   }
 );
 

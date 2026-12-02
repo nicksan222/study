@@ -20,6 +20,7 @@ import { useContext } from 'react';
 
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 const destinations = [
   ['/notes', 'Notes', NoteIcon],
@@ -44,7 +45,7 @@ export function DefaultContextMenu({
   const { t } = useI18n();
   const navigate = useNavigate();
   const replay = useContext(ReplayContext);
-  const search = project ? { project: String(project) } : {};
+  const search = projectSearch(project);
 
   return (
     <ContextMenu>

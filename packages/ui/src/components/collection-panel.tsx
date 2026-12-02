@@ -1,6 +1,4 @@
 import { Button } from './button';
-
-import './material-library.css';
 import { semanticPart } from './semantic-part';
 
 export const CollectionPanel = {
@@ -21,8 +19,6 @@ export const CollectionPanel = {
   LinkText: semanticPart('span', 'underline'),
   RenameForm: semanticPart('form', 'flex flex-wrap items-end gap-3'),
   NameField: semanticPart('label', 'flex min-w-0 flex-1 flex-col gap-2'),
-  Delete: semanticPart('div', 'space-y-3'),
-  DeleteActions: semanticPart('div', 'flex gap-3'),
   Members: semanticPart('section', 'space-y-3'),
   MemberHeading: semanticPart('h3', 'font-medium'),
   List: semanticPart('ul', 'divide-y divide-border'),

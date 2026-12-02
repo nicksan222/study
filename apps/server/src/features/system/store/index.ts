@@ -1,14 +1,29 @@
 /** @file Composes system persistence with canonical typed store declarations. */
 
-import { defineStore } from '@study/server';
+import * as schema from '@study/db';
+import { defineStore, storeQuery } from '@study/server';
+import { Schema } from 'effect';
 
-import { makeHealthStore } from './health.ts';
 import { makeSystemStore } from './search.ts';
 
 export const HealthStore = defineStore({
   name: 'study/SystemHealthStore',
   entity: { singular: 'health', plural: 'healths' },
-  make: (resources) => makeHealthStore(resources)
+  make: ({ db }) => ({
+    queries: {
+      health: storeQuery({
+        role: 'required',
+        input: Schema.Void,
+        output: Schema.Boolean,
+        run: () => {
+          db.orm.select().from(schema.projects).limit(1).all();
+
+          return true;
+        }
+      })
+    },
+    mutations: {}
+  })
 });
 
 export const SystemStore = defineStore({

@@ -1,7 +1,7 @@
 /** @file Owns practice reservations within this feature. */
 
 import type { ContentInput, ProjectId } from '@study/contracts';
-import { contentInputKey, contentInputSchema } from '@study/contracts';
+import { contentInputKey } from '@study/contracts';
 import * as s from '@study/db';
 import { and, desc, eq, inArray } from '@study/db';
 import { contentInputColumns, requireRow, invalid } from '@study/server';
@@ -10,7 +10,7 @@ import { Schema } from 'effect';
 
 import { makePracticeQueries } from './practice-queries.ts';
 import type { Slot } from './practice-schemas.ts';
-import { controls, slots } from './practice-schemas.ts';
+import { controls, inputsCodec, slots } from './practice-schemas.ts';
 
 export function makePracticeReservations(resources: StoreResources) {
   const { db } = resources;
@@ -33,9 +33,7 @@ export function makePracticeReservations(resources: StoreResources) {
         ordinal,
         kind: ordinal % 3n === 2n ? 'open' : 'choice',
         status: 'pending',
-        inputs: Schema.encodeSync(
-          Schema.fromJsonString(Schema.toCodecJson(Schema.Array(contentInputSchema)))
-        )(inputs)
+        inputs: Schema.encodeSync(inputsCodec)([...inputs])
       })
       .run();
 

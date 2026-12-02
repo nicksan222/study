@@ -200,7 +200,7 @@ function mountSelectionSidebar({
 
 test.unit.stable(
   'starts selection from a row context menu without navigating',
-  async ({ fireEvent, screen, expect, within, render, rpcTestTransport }) => {
+  async ({ fireEvent, screen, expect, render, rpcTestTransport }) => {
     const router = mountSelectionSidebar({ render, rpcTestTransport });
 
     fireEvent.contextMenu(await screen.findByRole('link', { name: /\bNote 1\b/ }), {
@@ -226,7 +226,6 @@ test.unit.stable(
     const toolbar = screen.getByRole('toolbar', { name: 'SidebarSelectionActions' });
 
     expect(toolbar.parentElement).toBe(document.body);
-    expect(within(toolbar).queryByRole('button', { name: 'NoteCreatePage' })).toBeNull();
   }
 );
 
@@ -244,7 +243,6 @@ test.unit.stable(
     const toolbar = screen.getByRole('toolbar', { name: 'SidebarSelectionActions' });
 
     expect(toolbar).toHaveFocus();
-    expect(within(toolbar).queryByRole('button', { name: 'NoteCreatePage' })).toBeNull();
     expect(within(toolbar).getByRole('button', { name: 'SidebarDeleteSelected' })).toBeDisabled();
     fireEvent.click(within(toolbar).getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByRole('link', { name: /\bNote 1\b/ })).toBeVisible();

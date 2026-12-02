@@ -6,13 +6,12 @@ import { and, asc, eq, gt } from '@study/db';
 import { storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
 
-import { makeCitations } from './citation-operations.ts';
+import { makeExactInputs } from './exact-inputs.ts';
 import { makeReads } from './reads.ts';
 
 export function makeMaterialCitationsStore(resources: StoreResources) {
   const { db } = resources;
-  const { readCitationDetails } = makeCitations(resources);
-
+  const { citationValue } = makeExactInputs(resources);
   const { versionRow } = makeReads(resources);
 
   return {
@@ -39,7 +38,7 @@ export function makeMaterialCitationsStore(resources: StoreResources) {
             .limit(value.limit + 1)
             .all();
 
-          const items = rows.slice(0, value.limit).map(readCitationDetails);
+          const items = rows.slice(0, value.limit).map(citationValue);
 
           return { items, nextCursor: rows.length > value.limit ? items.at(-1)!.marker : null };
         }

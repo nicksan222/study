@@ -15,27 +15,31 @@ import type { NoteId, ProjectId } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import {
-  content_snapshots,
   eq,
   message_versions,
   note_reply_requests,
   notes as noteTable,
   source_processing,
-  source_snapshots,
   sources,
   sql,
   workflowEvents
 } from '@study/db';
 import { decodeEvent } from '@study/server';
-import type { ServerContext } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { deletionDocument } from '#testing/material-deletion';
+import {
+  seedProcessing,
+  seedRevision,
+  seedSnapshot,
+  seedSource,
+  seedSourceEvidence
+} from '#testing/projects';
 import { withTestPublication } from '#testing/publication';
 
 import { Notes } from './index.ts';
@@ -51,65 +55,6 @@ async function notesHost(feature: Feature, name = 'Notes') {
 }
 
 const invalid = { kind: 'invalid_input' };
-
-/** Database handle used to seed rows the services only read. */
-type Orm = ServerContext['db']['orm'];
-
-/** Insert an attachment source row, optionally with an indexed document. */
-function attachment(orm: Orm, projectId: ProjectId, name: string, indexed = false) {
-  const source = orm
-    .insert(sources)
-    .values({
-      project_id: projectId,
-      origin: 'attachment',
-      kind: 'text',
-      mime: 'text/plain',
-      name,
-      size_bytes: 1n,
-      sha256: Buffer.alloc(32),
-      created_at: 1n
-    })
-    .returning()
-    .get();
-
-  if (!indexed) return { source, document: null };
-
-  orm
-    .insert(source_snapshots)
-    .values({ source_id: source.id, revision: 1n, bytes: Buffer.from('a') })
-    .run();
-  const document = contentSnapshot(orm, source.id, 1n);
-
-  orm
-    .insert(source_processing)
-    .values({
-      source_id: source.id,
-      revision: 1n,
-      request_id: 'one',
-      published_request_id: 'one',
-      document_id: document.id
-    })
-    .run();
-
-  return { source, document };
-}
-
-function contentSnapshot(
-  orm: Orm,
-  sourceId: (typeof sources.$inferSelect)['id'],
-  createdAt: bigint
-) {
-  return orm
-    .insert(content_snapshots)
-    .values({
-      source_id: sourceId,
-      extractor_version: 1n,
-      meta: JSON.stringify(deletionDocument('').meta),
-      created_at: createdAt
-    })
-    .returning()
-    .get();
-}
 
 test.server.stable(
   'notes support normalized creation, bounded pagination and missing reads',
@@ -139,7 +84,6 @@ test.server.stable(
     expect((await notes.notes({ limit: 1 })).items[0]?.id).toBe(global.id);
     const absent = 999n as NoteId;
 
-    expect(Option.isNone(await notes.findNote(absent))).toBe(true);
     await expect(notes.note(absent)).rejects.toMatchObject({ kind: 'not_found' });
     await expect(notes.createNote({ project: project.id, title: ' ' })).rejects.toMatchObject(
       invalid
@@ -215,9 +159,9 @@ test.server.stable(
     const { host, notes, project, orm } = await notesHost(feature, 'One');
     const other = await (await host.use(Projects)).createProject({ name: 'Two' });
     const note = await notes.createNote({ project: project.id, title: 'Chat' });
-    const { source: a } = attachment(host.context.db.orm, project.id, 'a.txt');
-    const { source: b } = attachment(host.context.db.orm, project.id, 'b.txt');
-    const { source: foreign } = attachment(host.context.db.orm, other.id, 'foreign.txt');
+    const a = seedSource(orm, project.id, 'a.txt');
+    const b = seedSource(orm, project.id, 'b.txt');
+    const foreign = seedSource(orm, other.id, 'foreign.txt');
     const shared = await notes.postMessage({ noteId: note.id, text: 'x', sourceIds: [foreign.id] });
 
     expect(shared.parts[0]?.sourceId).toBe(foreign.id);
@@ -361,7 +305,9 @@ test.server.stable(
   async ({ feature, expect }) => {
     const { host, notes, project } = await notesHost(feature, 'History');
     const note = await notes.createNote({ project: project.id, title: 'Chat' });
-    const { source, document } = attachment(host.context.db.orm, project.id, 'a.txt', true);
+    const { source, document } = seedSourceEvidence(host.context.db.orm, project.id, {
+      name: 'a.txt'
+    });
     const message = await notes.postMessage({
       noteId: note.id,
       text: 'hello',
@@ -373,7 +319,7 @@ test.server.stable(
     const request = await notes.requestReply({ noteId: note.id });
 
     await host.reopen();
-    const newer = contentSnapshot(host.context.db.orm, source.id, 2n);
+    const newer = seedSnapshot(host.context.db.orm, source.id, { createdAt: 2n });
 
     host.context.db.orm
       .update(source_processing)
@@ -385,7 +331,7 @@ test.server.stable(
 
     expect(snapshot.messages[0]?.versionId).toBe(message.activeVersionId);
     expect(snapshot.messages[0]?.attachments[0]).toMatchObject({
-      snapshotId: document!.id,
+      snapshotId: document.id,
       sourceName: 'a.txt'
     });
     await reopened.setActiveVersion({ messageId: message.id, versionId: edited.activeVersionId! });
@@ -423,7 +369,7 @@ test.server.stable(
     const { host, notes, project, orm } = await notesHost(feature, 'Pages');
     const other = await (await host.use(Projects)).createProject({ name: 'Other' });
     const note = await notes.createNote({ project: project.id, title: 'Chat' });
-    const { source } = attachment(host.context.db.orm, project.id, 'a.txt');
+    const source = seedSource(orm, project.id, 'a.txt');
     const message = await notes.postMessage({
       noteId: note.id,
       text: 'hello',
@@ -438,20 +384,14 @@ test.server.stable(
     const setProject = (projectId: ProjectId) =>
       orm.update(sources).set({ project_id: projectId }).where(eq(sources.id, source.id)).run();
 
-    orm
-      .insert(source_snapshots)
-      .values({ source_id: source.id, revision: 1n, bytes: Buffer.from('a') })
-      .run();
-    orm
-      .insert(source_processing)
-      .values({ source_id: source.id, revision: 1n, request_id: 'one' })
-      .run();
+    seedRevision(orm, source.id);
+    seedProcessing(orm, source.id, 'one');
     const request = await notes.requestReply({ noteId: note.id });
     const pending = await notes.replySnapshot({ requestId: request.requestId });
 
     expect(pending.pendingAttachments?.map((item) => item.sourceId)).toStrictEqual([source.id]);
     setProcessing({
-      document_id: contentSnapshot(host.context.db.orm, source.id, 1n).id,
+      document_id: seedSnapshot(orm, source.id).id,
       published_request_id: 'one'
     });
     // Collection reassignment is permitted; keep the captured input unchanged for readiness.
@@ -572,10 +512,10 @@ test.server.stable(
 test.server.stable(
   'attachment threads are isolated, owned and paginated',
   async ({ feature, expect }) => {
-    const { host, notes, project, orm } = await notesHost(feature, 'Threads');
+    const { notes, project, orm } = await notesHost(feature, 'Threads');
     const note = await notes.createNote({ project: project.id, title: 'Chat' });
     const other = await notes.createNote({ project: project.id, title: 'Other' });
-    const { source } = attachment(host.context.db.orm, project.id, 'a.txt', true);
+    const { source } = seedSourceEvidence(orm, project.id, { name: 'a.txt' });
     const root = await notes.postMessage({ noteId: note.id, text: 'root', sourceIds: [source.id] });
     const part = root.parts[0]!.id;
     const complete = (versionId: (typeof message_versions.$inferSelect)['id'], text: string) =>

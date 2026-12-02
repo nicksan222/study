@@ -4,7 +4,7 @@ import { test } from '@study/testing';
 import { Clock, Effect } from 'effect';
 import { TestClock } from 'effect/testing';
 
-import { CardStore } from '#server/features/learning/store/index';
+import { CardStore } from '#server/features/learning/store/cards';
 import { MaterialsStore } from '#server/features/materials/store/index';
 import { NoteStore } from '#server/features/notes/store/index';
 import { ProjectsStore } from '#server/features/projects/store/index';
@@ -35,7 +35,7 @@ function checkAdvancingEligibility(
     );
     const cards = yield* useStore(CardStore);
     const query = { projectId: project.id, limit: 10, newCardsPerDay: 10 };
-    const initial = yield* cards.cards(query);
+    const { items: initial } = yield* cards.cards(query);
 
     assert.strictEqual(initial.length, 1);
     const cardId = initial[0]!.snapshot.card_id;
@@ -48,11 +48,11 @@ function checkAdvancingEligibility(
     expect(material.created_at).toBe(100n);
     expect(first.review.reviewed_at).toBe(unixSeconds(context.clock));
     assert.ok(due > unixSeconds(context.clock));
-    expect(yield* cards.cards(query)).toHaveLength(0);
+    expect((yield* cards.cards(query)).items).toHaveLength(0);
     yield* TestClock.setTime(Number(due * 1000n - 1000n));
-    expect(yield* cards.cards(query)).toHaveLength(0);
+    expect((yield* cards.cards(query)).items).toHaveLength(0);
     yield* TestClock.adjust('1 second');
-    const eligible = yield* cards.cards(query);
+    const { items: eligible } = yield* cards.cards(query);
 
     expect(eligible.map((card) => card.snapshot.card_id)).toEqual([cardId]);
     const second = yield* transaction((tx) => tx.store(CardStore).reviewCard(reviewInput));

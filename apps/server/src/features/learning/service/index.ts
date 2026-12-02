@@ -4,9 +4,11 @@ import type { historyVersionIdsSchema, MaterialId } from '@study/contracts';
 import { defineService } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import { LearningMaterialDeletionStore } from '#server/features/learning/store/material-deletion';
-import { LearningMaterialHistoryStore } from '#server/features/learning/store/material-history';
-import { PracticeBackupStore } from '#server/features/learning/store/practice-backup';
+import {
+  LearningMaterialDeletionStore,
+  LearningMaterialHistoryStore
+} from '#server/features/learning/store/material-retirement';
+import { PracticeStore } from '#server/features/learning/store/practice';
 
 import { learningPracticeOperations } from './practice.ts';
 import { learningQuizOperations } from './quizzes.ts';
@@ -23,7 +25,7 @@ export const Learning = defineService(
     ...learningReviewOperations()
   }),
   {
-    validateBackup: (tx: Transaction) => tx.store(PracticeBackupStore).backupQuiescent(undefined),
+    validateBackup: (tx: Transaction) => tx.store(PracticeStore).backupQuiescent(undefined),
     // Synchronous participants that keep Material history and deletion cleanup inside Learning.
     prepareMaterialHistory: (tx: Transaction, ids: VersionIds) =>
       tx.store(LearningMaterialHistoryStore).prepare(ids),

@@ -1,6 +1,70 @@
 import { test } from '@study/testing';
 
+import { packageExportIssues } from '../package-export-policy.ts';
 import { lintRule, root } from '../test/utils.ts';
+
+test.unit.stable('package manifests expose only approved explicit facets', ({ expect }) => {
+  expect(packageExportIssues('apps/server', { '.': './src/platform/index.ts' })).toEqual([]);
+  expect(packageExportIssues('apps/server', { './testing': './test/testing/fixture.ts' })).toEqual(
+    []
+  );
+  expect(packageExportIssues('apps/server', { './testing': './test/private.ts' })).toHaveLength(1);
+  expect(
+    packageExportIssues('apps/server', { './client': './test/testing/fixture.ts' })
+  ).toHaveLength(1);
+});
+
+test.unit.stable(
+  'workspace libraries are imported through their root with only approved facets',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule(
+      { assert },
+      'package-boundary',
+      {
+        'apps/server/src/ordinary.ts': "import { StudyError } from '@study/contracts/errors';\n",
+        'apps/server/src/type.ts': "import type { Db } from '@study/db/schema';\n",
+        'apps/server/src/reexport.ts': "export * from '@study/localization/catalog';\n",
+        'apps/server/src/reexport-type.ts':
+          "export type { Locale } from '@study/localization/catalog';\n",
+        'apps/server/src/type-query.ts':
+          "type Catalog = import('@study/localization/catalog').Locale;\n",
+        'apps/server/src/dynamic.ts': "const load = import('@study/theme/private');\n",
+        'apps/server/src/require.ts': "const { parse } = require('@study/contracts/errors');\n",
+        'apps/server/src/import-equals.ts': "import colors = require('@study/theme/private');\n",
+        'apps/server/src/root.ts': "import { StudyError } from '@study/contracts';\n",
+        'apps/server/src/features/example/agents/example.ts':
+          "import { defineAgent, sourcesTool } from '@study/server'; import '@study/server/runtime';\n",
+        'apps/client/src/approved.ts':
+          "import '@study/contracts/react'; import '@study/ui/theme.css'; import '@study/ui/styles.css'; import '@study/ui/presentation.css';\n",
+        'apps/client/src/unknown.ts': "import '@study/contracts/not-a-facet';\n",
+        'apps/client/src/client-root.ts': "import '@study/client';\n",
+        'apps/server/test/approved.test.ts':
+          "import '@study/server/testing'; import '@study/testing/resources'; import '@study/testing/process'; import '@study/testing/effect'; import '@study/testing/playwright'; import '@study/contracts/testing';",
+        'tooling/scripts/dev.ts': "import '@study/tooling/development/rpc-proxy';\n",
+        'packages/unowned/index.ts': "import '@study/testing/vitest'; import '@study/db/private';\n"
+      },
+      true
+    );
+
+    expect(diagnostics.map(({ filename }) => filename.split('/').at(-1)).sort()).toStrictEqual(
+      [
+        'client-root.ts',
+        'dynamic.ts',
+        'import-equals.ts',
+        'ordinary.ts',
+        'reexport-type.ts',
+        'reexport.ts',
+        'require.ts',
+        'type-query.ts',
+        'type.ts',
+        'unknown.ts',
+        'index.ts'
+      ].sort()
+    );
+  }
+);
 
 test.unit.stable(
   'the database testing entry owns fixtures without allowing production testing dependencies',
@@ -213,50 +277,6 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'manifest exports honor blocked exact and more specific patterns and conditional root',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'package-boundary',
-      {
-        'apps/client/src/blocked.ts': "import '@study/ui/private';\n",
-        'apps/client/src/pattern.ts': "import '@study/ui/internal/secret';\n",
-        'apps/client/src/conditional.ts': "import '@study/ui/conditional';\n",
-        'apps/client/src/good.ts':
-          "import '@study/ui/button';\nimport '@study/ui/nested';\nimport '@study/localization';\n"
-      },
-      true,
-      {
-        ui: {
-          './*': './src/*.tsx',
-          './private': null,
-          './internal/*': null,
-          './conditional': { import: null, default: './src/fallback.ts' },
-          './nested': { import: { browser: './src/browser.ts' }, default: './src/index.ts' }
-        },
-        localization: { import: './src/index.ts', default: './src/index.ts' }
-      }
-    );
-
-    expect(
-      diagnostics
-        .map(({ code, filename, message }) => {
-          assert.strictEqual(code, 'study(package-boundary)');
-
-          return [filename.split('/').at(-1), message];
-        })
-        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
-    ).toStrictEqual([
-      ['blocked.ts', '@study/ui/private is not a public package export.'],
-      ['conditional.ts', '@study/ui/conditional is not a public package export.'],
-      ['pattern.ts', '@study/ui/internal/secret is not a public package export.']
-    ]);
-  }
-);
-
-test.unit.stable(
   'the theme engine remains browser-safe while UI and server can consume its public API',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
@@ -267,7 +287,8 @@ test.unit.stable(
       {
         'packages/theme/src/bad.ts':
           "import { readFileSync } from 'node:fs'; export { readFileSync };",
-        'packages/ui/src/theme.ts': "export { parseTheme } from '@study/theme';",
+        'packages/ui/src/components/theme-preview.tsx':
+          "import { resolveTheme } from '@study/theme';",
         'apps/server/src/shared/themes/types.ts': "export type { ThemeFile } from '@study/theme';"
       },
       true
@@ -365,13 +386,7 @@ test.unit.stable(
         'apps/landing/src/private.ts': "import '@study/client/features/quiz';",
         'apps/landing/src/relative.ts': "import '../../client/src/previews/index.tsx';"
       },
-      true,
-      {
-        client: {
-          './previews': './src/previews/index.tsx',
-          './features/quiz': './src/features/quiz/index.ts'
-        }
-      }
+      true
     );
 
     expect(diagnostics.map(({ filename }) => filename.split('/').at(-1)).sort()).toStrictEqual([

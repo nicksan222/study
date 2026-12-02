@@ -32,6 +32,7 @@
   color: var(--contrast-sidebar-foreground);
   border-right: 1px solid var(--contrast-border);
   padding: 0.5rem;
+  overflow-y: auto;
 }
 .settings-search {
   height: 2.5rem;
@@ -615,10 +616,6 @@
   }
 }
 
-.settings-navigation {
-  overflow-y: auto;
-}
-
 .settings-actions [data-slot='button'] {
   min-height: 1.625rem;
   font-weight: 400;
@@ -693,30 +690,97 @@
   padding: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--workspace-supporting, var(--contrast-muted-foreground));
+  color: var(--contrast-muted-foreground);
   font: inherit;
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.settings-interface .settings-slider {
-  --primary: var(--contrast-muted-foreground);
-  --settings-slider-thumb-shadow: none;
-  --settings-slider-thumb-transition: none;
+/* Only the Interface section renders sliders; its quiet thumb scales only under keyboard focus. */
+.settings-slider {
+  --settings-slider-fill-position: calc(
+    var(--settings-slider-progress) + var(--settings-slider-fill-offset)
+  );
+  appearance: none;
+  height: 1.5rem;
+  background: transparent;
+  cursor: pointer;
 }
-.settings-interface .settings-slider:hover:not(:focus-visible)::-webkit-slider-thumb {
-  transform: none;
+.settings-slider::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--contrast-muted-foreground) 0 var(--settings-slider-fill-position),
+    color-mix(in srgb, var(--contrast-muted-foreground) 22%, transparent)
+      var(--settings-slider-fill-position) 100%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--contrast-border) 55%, transparent);
+}
+.settings-slider::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--contrast-muted-foreground) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--contrast-border) 55%, transparent);
+}
+.settings-slider::-moz-range-progress {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--contrast-muted-foreground);
+}
+.settings-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: -0.3125rem;
+  border: 2px solid var(--contrast-muted-foreground);
+  border-radius: 9999px;
+  background: var(--background);
   box-shadow: none;
+  transition: none;
 }
-.settings-interface .settings-slider:hover:not(:focus-visible)::-moz-range-thumb {
-  transform: none;
+.settings-slider::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--contrast-muted-foreground);
+  border-radius: 9999px;
+  background: var(--background);
   box-shadow: none;
+  transition: none;
 }
-.settings-interface .settings-slider:active::-webkit-slider-thumb {
-  transform: none;
+.settings-slider:hover:focus-visible:not(:active)::-webkit-slider-thumb {
+  transform: scale(1.08);
 }
-.settings-interface .settings-slider:active::-moz-range-thumb {
-  transform: none;
+.settings-slider:hover:focus-visible:not(:active)::-moz-range-thumb {
+  transform: scale(1.08);
+}
+.settings-slider:focus-visible {
+  outline: none;
+}
+.settings-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    inset 0 0 0 1px var(--background),
+    inset 0 0 0 3px var(--ring);
+}
+.settings-slider:focus-visible::-moz-range-thumb {
+  box-shadow:
+    inset 0 0 0 1px var(--background),
+    inset 0 0 0 3px var(--ring);
+}
+@media (forced-colors: active) {
+  .settings-slider {
+    appearance: auto;
+    accent-color: Highlight;
+  }
+  .settings-slider::-webkit-slider-runnable-track,
+  .settings-slider::-webkit-slider-thumb {
+    all: revert;
+  }
+  .settings-slider::-moz-range-track,
+  .settings-slider::-moz-range-progress,
+  .settings-slider::-moz-range-thumb {
+    all: revert;
+  }
 }
 
 /* A list of rows that each open a detail; the list reads as one solid card. */

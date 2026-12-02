@@ -1,13 +1,7 @@
 /** @file Owns recordings within this feature. */
 
-import type {
-  NoteId,
-  RecordingId,
-  appendRecordingInputSchema,
-  postRecordingInputSchema,
-  recordingPageInputSchema
-} from '@study/contracts';
-import { atomic, publicationAtomic, pageById } from '@study/server';
+import type { postRecordingInputSchema, recordingPageInputSchema } from '@study/contracts';
+import { atomic, publicationAtomic, pageById, storeOperation } from '@study/server';
 
 import {
   RecordingPostSnapshotStore,
@@ -24,19 +18,13 @@ const recordingPage = atomic((tx, input: RecordingPageInput) =>
 
 export function recordingOperations() {
   return {
-    recording: atomic((tx, id: RecordingId) => tx.store(RecordingStore).recording(id)),
-    recordingPost: atomic((tx, input: { requestId: string }) =>
-      tx.store(RecordingPostStore).recordingPost(input)
-    ),
-    recordingPostSnapshot: atomic((tx, input: { requestId: string }) =>
-      tx.store(RecordingPostSnapshotStore).recordingPostSnapshot(input)
-    ),
+    recording: storeOperation(RecordingStore, 'recording'),
+    recordingPost: storeOperation(RecordingPostStore, 'recordingPost'),
+    recordingPostSnapshot: storeOperation(RecordingPostSnapshotStore, 'recordingPostSnapshot'),
     recordings: (input: RecordingPageInput) => pageById(recordingPage, input),
-    createRecording: atomic((tx, id: NoteId) => tx.store(RecordingStore).createRecording(id)),
-    appendRecording: atomic((tx, input: typeof appendRecordingInputSchema.Type) =>
-      tx.store(RecordingStore).appendRecording(input)
-    ),
-    deleteRecording: atomic((tx, id: RecordingId) => tx.store(RecordingStore).deleteRecording(id)),
+    createRecording: storeOperation(RecordingStore, 'createRecording'),
+    appendRecording: storeOperation(RecordingStore, 'appendRecording'),
+    deleteRecording: storeOperation(RecordingStore, 'deleteRecording'),
     postRecording: atomic((tx, input: typeof postRecordingInputSchema.Type) => {
       const requestId = crypto.randomUUID();
       const post = tx.store(RecordingPostStore).captureRecordingPost({ ...input, requestId });

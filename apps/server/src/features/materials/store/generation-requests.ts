@@ -4,26 +4,25 @@ import type { ErrorKind } from '@study/contracts';
 import { StudyError, materialGenerationInputSchema } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
-import { decodeEvent } from '@study/server';
+import { decodeEvent, unixSeconds as now } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { CryptoHasher } from 'bun';
 import { Schema } from 'effect';
 
-import { makeGenerationEvents } from './generation-events.ts';
-import { makeGenerationQueries } from './generation-queries.ts';
-import { codec } from './generation-schemas.ts';
-import { makeGenerationScope } from './generation-scope.ts';
-import { makeGenerationValidation } from './generation-validation.ts';
+import { codec, makeGenerationQueries } from './generation-queries.ts';
 import { required } from './reads.ts';
-import { now } from './writes.ts';
 
 export function makeGenerationRequests(resources: StoreResources) {
   const { db, clock } = resources;
 
-  const { readGeneration, exact } = makeGenerationQueries(resources);
-  const { assertActiveScope } = makeGenerationScope(resources);
-  const { assertGenerationEvent } = makeGenerationEvents(resources);
-  const { assertNotCancelled, validateInputs } = makeGenerationValidation(resources);
+  const {
+    readGeneration,
+    exact,
+    assertActiveScope,
+    assertGenerationEvent,
+    assertNotCancelled,
+    validateInputs
+  } = makeGenerationQueries(resources);
 
   function requestGenerationOnce(value: {
     requestId: string;

@@ -19,6 +19,7 @@ import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { setup, cleanup, validPageTransformOutput } from '#testing/note-deletion';
+import { createPage, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 for (const apply of [false, true])
@@ -32,13 +33,12 @@ for (const apply of [false, true])
       try {
         const additional = await f.runEngine(
           Effect.flatMap(Pages, (docs) =>
-            docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Supporting evidence',
-              document: deletionDocument('Additional proposal evidence'),
-              inputs: [],
-              citations: []
-            })
+            docs.create(
+              standalonePage(
+                'Supporting evidence',
+                deletionDocument('Additional proposal evidence')
+              )
+            )
           )
         );
 
@@ -126,15 +126,11 @@ for (const apply of [false, true])
                 keepLatest: 1
               })).blockedVersionIds.includes(additional.version!.id)
             );
-            const independent = yield* docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Intentional independent text',
-              document: deletionDocument('PUBLISHED_PROPOSAL_HISTORY_COPY'),
-              inputs: [],
-              citations: []
-            });
-
-            assert.ok(independent.version);
+            const independent = yield* createPage(
+              { assert },
+              'Intentional independent text',
+              deletionDocument('PUBLISHED_PROPOSAL_HISTORY_COPY')
+            );
             const removeCopy = yield* docs.previewDeletion({ id: copy.pageId });
 
             yield* docs.delete({ pageId: copy.pageId, token: removeCopy.token });

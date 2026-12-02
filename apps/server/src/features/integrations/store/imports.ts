@@ -1,4 +1,4 @@
-/** @file Builds integrations imports queries and mutations with bound store resources. */
+/** @file Stores integration import state with its staged notes and original files. */
 
 import {
   integrationImportIdSchema,
@@ -13,8 +13,7 @@ import {
   integration_imports,
   projects
 } from '@study/db';
-import { storeMutation, storeQuery } from '@study/server';
-import type { StoreResources } from '@study/server';
+import { defineStore, storeMutation, storeQuery } from '@study/server';
 import { Schema } from 'effect';
 
 const stagedImportSchema = Schema.Struct({
@@ -25,8 +24,10 @@ const stagedImportSchema = Schema.Struct({
 
 const stateJson = Schema.fromJsonString(Schema.toCodecJson(integrationImportSchema));
 
-export function makeIntegrationImportsStore({ db, clock }: StoreResources) {
-  return {
+export const IntegrationImportsStore = defineStore({
+  name: 'study/IntegrationImportsStore',
+  entity: { singular: 'integrationImport', plural: 'integrationImports' },
+  make: ({ db, clock }) => ({
     queries: {
       integrationImport: storeQuery({
         role: 'required',
@@ -117,5 +118,5 @@ export function makeIntegrationImportsStore({ db, clock }: StoreResources) {
         }
       })
     }
-  };
-}
+  })
+});

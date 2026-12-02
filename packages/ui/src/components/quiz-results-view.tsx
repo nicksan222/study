@@ -232,7 +232,7 @@ function QuizResultsPreview({ attempt }: { attempt: Completed }) {
 }
 
 /** Separates the learner response, reference, feedback and explanation without offering editable answer fields. */
-export function QuizQuestionReviewView({
+function QuizQuestionReviewView({
   question,
   index,
   total

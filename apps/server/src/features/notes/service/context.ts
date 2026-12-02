@@ -3,18 +3,14 @@
 import type {
   captureNoteContextSchema,
   noteContextIntentSchema,
-  noteSelectionInputSchema,
-  replySnapshotInputSchema,
   updateNoteSelectionSchema
 } from '@study/contracts';
 import { StudyError, resolvedSelectionSchema, selectionReferenceKey } from '@study/contracts';
-import { atomic } from '@study/server';
+import { atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option, Schema } from 'effect';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
-import { NoteContextIntentStore } from '#server/features/notes/store/context-intents';
-import { RetainedNoteContextStore } from '#server/features/notes/store/context-retention';
 import { NoteStore } from '#server/features/notes/store/index';
 import { NoteSelectionStore } from '#server/features/notes/store/selection';
 import { Pages } from '#server/features/pages/index';
@@ -51,7 +47,7 @@ export function captureContext(
 ) {
   const store = tx.store(NoteContextStore);
 
-  const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(input);
+  const existing = tx.store(NoteContextStore).findNoteContextIntent(input);
 
   if (Option.isSome(existing)) {
     for (const target of existing.value.inputs) assertCapturedTarget(tx, target);
@@ -180,28 +176,22 @@ export function readCapturedContext(tx: Transaction, requestId: string) {
   return snapshot;
 }
 
-export function noteContextOperations() {
-  return {
-    noteSelection: atomic((tx, input: typeof noteSelectionInputSchema.Type) =>
-      tx.store(NoteSelectionStore).noteSelection(input)
-    ),
-    updateNoteSelection: atomic((tx, input: typeof updateNoteSelectionSchema.Type) => {
-      resolveTargets(tx, input.targets);
+export const noteContextOperations = {
+  noteSelection: storeOperation(NoteSelectionStore, 'noteSelection'),
+  updateNoteSelection: atomic((tx, input: typeof updateNoteSelectionSchema.Type) => {
+    resolveTargets(tx, input.targets);
 
-      return tx.store(NoteSelectionStore).updateSelection(input);
-    }),
-    captureNoteContext: atomic((tx, input: typeof captureNoteContextSchema.Type) =>
-      captureContext(tx, input, crypto.randomUUID())
-    ),
-    inspectNoteContext: atomic((tx, input: typeof replySnapshotInputSchema.Type) =>
-      tx.store(RetainedNoteContextStore).retainedNoteContext(input)
-    ),
-    noteContext: atomic((tx, input: { requestId: string }) => {
-      const snapshot = tx.store(NoteContextStore).noteContext(input);
+    return tx.store(NoteSelectionStore).updateSelection(input);
+  }),
+  captureNoteContext: atomic((tx, input: typeof captureNoteContextSchema.Type) =>
+    captureContext(tx, input, crypto.randomUUID())
+  ),
+  inspectNoteContext: storeOperation(NoteContextStore, 'retainedNoteContext'),
+  noteContext: atomic((tx, input: { requestId: string }) => {
+    const snapshot = tx.store(NoteContextStore).noteContext(input);
 
-      for (const target of snapshot.inputs) assertCapturedTarget(tx, target);
+    for (const target of snapshot.inputs) assertCapturedTarget(tx, target);
 
-      return snapshot;
-    })
-  };
-}
+    return snapshot;
+  })
+};

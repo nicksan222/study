@@ -4,9 +4,9 @@
   width: 100%;
   min-width: 0;
   gap: 0.5rem;
-  padding: var(--composer-padding, 0.75rem);
+  padding: var(--composer-padding, 0.625rem);
   border: 0;
-  border-radius: var(--composer-radius, 1rem);
+  border-radius: 1.125rem;
   background: var(--card);
 }
 
@@ -15,46 +15,22 @@
   field-sizing: content;
   width: 100%;
   min-width: 0;
-  min-height: var(--composer-input-height, 5.5rem);
+  min-height: var(--composer-input-height, 5rem);
   max-height: 35dvh;
-  padding: var(--composer-input-padding, 0.5rem);
+  padding: var(--composer-input-padding, 0.375rem 0.5rem);
   border: 0;
   outline: none;
   background: transparent;
   color: var(--foreground);
   caret-color: var(--foreground);
   font: inherit;
-  line-height: var(--composer-line-height, 1.7);
+  line-height: 1.6;
   resize: none;
   overflow-wrap: anywhere;
 }
 
 .ui-composer-input::placeholder {
-  color: var(--composer-placeholder, var(--muted-foreground));
-}
-
-.ui-composer-footer {
-  display: flex;
-  flex-wrap: var(--composer-footer-wrap, wrap);
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-.ui-composer-hint {
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-  line-height: 1.6;
-}
-
-.ui-composer[data-variant='notebook'] {
-  --composer-padding: 0.625rem;
-  --composer-radius: 1.125rem;
-  --composer-input-height: 5rem;
-  --composer-input-padding: 0.375rem 0.5rem;
-  --composer-line-height: 1.6;
-  --composer-footer-wrap: nowrap;
-  --composer-placeholder: color-mix(in srgb, var(--foreground) 65%, var(--card));
+  color: color-mix(in srgb, var(--foreground) 65%, var(--card));
 }
 
 .ui-composer-submit {

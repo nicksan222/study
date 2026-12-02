@@ -103,6 +103,6 @@ test.server.stable(
         await rpc.runPromise(rpc.client['workflows.executions']({ workflows, limit: 10 }))
       ).items.map(waitsForConfiguration)
     ).toStrictEqual([true]);
-    expect(await rpc.runPromise(rpc.client['auth.publicAccount']({}))).toBeUndefined();
+    expect((await rpc.runPromise(rpc.client['auth.status']({}))).signedIn).toBe(false);
   }
 );

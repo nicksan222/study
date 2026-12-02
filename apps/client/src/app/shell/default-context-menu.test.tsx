@@ -26,7 +26,6 @@ test.unit.stable(
 
     fireEvent.contextMenu(await screen.findByText('Workspace'));
     expect(await screen.findByRole('menuitem', { name: en.NewNote })).toBeEnabled();
-    expect(screen.queryByRole('menuitem', { name: en.PageNew })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: en.Practice })).toHaveAttribute(
       'href',
       '/practice?project=2'

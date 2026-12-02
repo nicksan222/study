@@ -1,20 +1,40 @@
 /** @file Manages a ChatGPT account’s private OAuth session and access-token lifecycle. Concurrent refresh is shared, rotated credentials are persisted before access is returned, and replaced sessions are invalidated. */
 
 import { StudyError } from '@study/contracts';
-import { Clock, Effect, Schema } from 'effect';
+import { Clock, Context, Effect, Schema } from 'effect';
 
 import { runHttpPromise } from '#server/platform/http/index';
 import { liveClock } from '#server/platform/time/index';
 
 import { assertTokenResponse, requestToken } from './token-response.ts';
 
-export interface Account {
-  subject: string;
-  clientId: string;
-  refreshToken: string | null;
-  sharing: boolean;
-  email?: string;
-}
+const accountSchema = Schema.Struct({
+  subject: Schema.String,
+  clientId: Schema.String,
+  refreshToken: Schema.NullOr(Schema.String),
+  sharing: Schema.Boolean,
+  email: Schema.optionalKey(Schema.String)
+});
+
+/** Private credentials stored in preferences. */
+export type Account = typeof accountSchema.Type;
+
+/** Validate private credentials read from the preferences database. */
+export const decodeAccount = Schema.decodeUnknownSync(accountSchema);
+
+/** Return a JSON-compatible copy of the private credentials. */
+export const encodeAccount: (account: Account) => Schema.Json = Schema.encodeSync(accountSchema);
+
+/** Runtime-owned provider session; account persistence and sign-in behavior belong to Auth. */
+export class ChatGptSession extends Context.Service<
+  ChatGptSession,
+  {
+    readonly manager: AuthManager;
+    readonly issuer: string;
+    readonly hostId?: string;
+    readonly request?: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
+  }
+>()('study/ChatGptSession') {}
 
 interface AuthOptions {
   issuer: string;
@@ -173,7 +193,7 @@ class Session implements ChatGptCredentials {
     const tokens = readRefreshTokens(response.bytes);
 
     if (tokens.refresh_token) {
-      this.account.refreshToken = tokens.refresh_token;
+      this.account = { ...this.account, refreshToken: tokens.refresh_token };
       this.knownTokens.add(tokens.refresh_token);
       this.dirty = true;
     }

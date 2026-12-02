@@ -13,8 +13,8 @@ import { eq, sql } from '@study/db';
  * │ by the feature implementation.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import type { messages } from '@study/db';
-import { notes, sources } from '@study/db';
+import type { messages, sources } from '@study/db';
+import { notes } from '@study/db';
 import { workflowEngineLayer, withPublicationGuard } from '@study/server';
 import type { PublicationGuard } from '@study/server';
 import { test } from '@study/testing';
@@ -23,9 +23,12 @@ import { Effect, Layer, Schema } from 'effect';
 import { Activity, Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { Projects } from '#server/features/projects/index';
+import { seedSource } from '#testing/projects';
 import { admitTestExecution } from '#testing/workflow-admission';
 
 import { Notes } from './index.ts';
+
+const audio = { kind: 'audio', mime: 'audio/wav' } as const;
 
 test.server.stable(
   'recording publication posts once and rejects changed or deleted results',
@@ -81,20 +84,10 @@ test.server.stable(
         const project = yield* (yield* Projects).createProject({ name: 'Recordings' });
         const service = yield* Notes;
         const note = yield* service.createNote({ project: project.id, title: 'Chat' });
-        const source = host.context.db.orm
-          .insert(sources)
-          .values({
-            project_id: project.id,
-            origin: 'recording',
-            kind: 'audio',
-            mime: 'audio/wav',
-            name: 'Recording',
-            size_bytes: 1n,
-            sha256: Buffer.alloc(32),
-            created_at: 1n
-          })
-          .returning()
-          .get();
+        const source = seedSource(host.context.db.orm, project.id, 'Recording', {
+          ...audio,
+          origin: 'recording'
+        });
 
         input = {
           requestId: 'recording-one',
@@ -132,20 +125,10 @@ test.server.stable(
           1n
         );
         const other = yield* (yield* Projects).createProject({ name: 'Other' });
-        const wrongSource = host.context.db.orm
-          .insert(sources)
-          .values({
-            project_id: other.id,
-            origin: 'recording',
-            kind: 'audio',
-            mime: 'audio/wav',
-            name: 'Other',
-            size_bytes: 1n,
-            sha256: Buffer.alloc(32),
-            created_at: 1n
-          })
-          .returning()
-          .get();
+        const wrongSource = seedSource(host.context.db.orm, other.id, 'Other', {
+          ...audio,
+          origin: 'recording'
+        });
 
         assert.ok(
           (yield* Effect.flip(
@@ -160,20 +143,10 @@ test.server.stable(
           (yield* Effect.flip(service.postRecordingMessage({ ...input, sourceId: wrongSource.id })))
             .kind === 'invalid_input'
         );
-        const attachment = host.context.db.orm
-          .insert(sources)
-          .values({
-            project_id: input.projectId,
-            origin: 'attachment',
-            kind: 'audio',
-            mime: 'audio/wav',
-            name: 'Attachment',
-            size_bytes: 1n,
-            sha256: Buffer.alloc(32),
-            created_at: 1n
-          })
-          .returning()
-          .get();
+        const attachment = seedSource(host.context.db.orm, input.projectId, 'Attachment', {
+          ...audio,
+          origin: 'attachment'
+        });
 
         assert.ok(
           (yield* Effect.flip(

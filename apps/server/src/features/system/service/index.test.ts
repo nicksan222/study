@@ -1,10 +1,9 @@
-import { healthSchema, searchInputSchema } from '@study/contracts';
+import { searchInputSchema } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks health response shape and search input schema bounds.                       │
+ * │ @file Checks search input schema bounds.                                                  │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Exercises health reports the lifecycle state in the canonical health shape.            │
  * │ - Checks focused behavior using the file’s test fixtures.                                │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
@@ -14,22 +13,6 @@ import { healthSchema, searchInputSchema } from '@study/contracts';
  */
 import { test } from '@study/testing';
 import { Schema } from 'effect';
-
-import { healthData } from './health.ts';
-
-test.server.stable(
-  'health reports the lifecycle state in the canonical health shape',
-  ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    expect(Schema.decodeUnknownSync(healthSchema)(healthData(true))).toStrictEqual({
-      protocolVersion: 1,
-      workersRunning: true,
-      testMode: false
-    });
-    assert.ok(healthData(false).workersRunning === false);
-  }
-);
 
 test.server.stable(
   'search input rejects out-of-bounds limits and invalid project IDs',

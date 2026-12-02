@@ -1,8 +1,8 @@
-/** @file Tests the plain-text chat list presentation of Assistant replies and default titles. */
+/** @file Tests the plain-text chat list presentation of Assistant replies. */
 
 import { test } from '@study/testing';
 
-import { assistantChatTitle, plainPreview } from './assistant-text.ts';
+import { plainPreview } from './assistant-text.ts';
 
 test.unit.stable('chat previews show the visible text of a Markdown reply', ({ expect }) => {
   const cases: [markdown: string, preview: string][] = [
@@ -33,9 +33,4 @@ test.unit.stable('chat previews end on a whole word within the list measure', ({
 
   expect([...preview].length).toBeLessThanOrEqual(160);
   expect(preview).toMatch(/Mitocondrio…$/);
-});
-
-test.unit.stable('new chats carry the default title of the app language', ({ expect }) => {
-  expect(assistantChatTitle('english')).toBe('New chat');
-  expect(assistantChatTitle('italian')).toBe('Nuova chat');
 });

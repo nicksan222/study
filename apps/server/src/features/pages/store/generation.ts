@@ -8,12 +8,18 @@ import type { StoreResources } from '@study/server';
 
 import { intentHash } from '#server/features/pages/decoders/intent';
 
+import { makePageEditing } from './editing.ts';
 import { required } from './errors.ts';
-import { makePagePublication } from './publication.ts';
+import { makePageEvidence } from './provenance.ts';
+import { makePageReads } from './reads.ts';
+import { makePageRevisions } from './revisions.ts';
 
 export function makePageGeneration(resources: StoreResources) {
   const { db, clock } = resources;
-  const { reads, revisions, evidence, editing } = makePagePublication(resources);
+  const reads = makePageReads(resources);
+  const revisions = makePageRevisions(resources);
+  const evidence = makePageEvidence(resources);
+  const editing = makePageEditing(resources);
 
   const orm = db.orm;
   const now = () => unixSeconds(clock);

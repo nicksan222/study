@@ -5,11 +5,4 @@ import { defineRpc } from '@study/server';
 
 import { Workflows } from '#server/features/workflows/service/index';
 
-export const WorkflowsRpcLive = defineRpc(
-  WorkflowsRpc,
-  { workflows: Workflows },
-  ({ workflows }) => ({
-    'workflows.execution': ({ id }) => workflows.execution(id),
-    'workflows.findExecution': ({ id }) => workflows.findExecution(id)
-  })
-);
+export const WorkflowsRpcLive = defineRpc(WorkflowsRpc, { workflows: Workflows });

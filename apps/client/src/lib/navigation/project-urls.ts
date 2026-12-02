@@ -1,13 +1,9 @@
-import { projectIdSchema } from '@study/contracts';
 import type { LocationRewrite } from '@tanstack/react-router';
-import { Schema } from 'effect';
 
-const validProject = Schema.is(projectIdSchema);
+import { decimalId } from './route-contract';
 
 function projectIdentity(value: string | null | undefined) {
-  return value && /^[1-9][0-9]{0,18}$/.test(value) && validProject(BigInt(value))
-    ? value
-    : undefined;
+  return decimalId(value) ? value : undefined;
 }
 
 function projectPath(pathname: string) {

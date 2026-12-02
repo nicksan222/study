@@ -21,9 +21,6 @@ test.unit.stable(
 
     expect(pages).toHaveAttribute('href', '/practice?project=9007199254740993');
     expect(pages).toHaveAttribute('aria-current', 'page');
-    expect(
-      screen.queryByRole('link', { name: catalogs.english.SidebarLibrary })
-    ).not.toBeInTheDocument();
     await user.click(pages);
     expect(onNavigate).toHaveBeenCalledOnce();
   }

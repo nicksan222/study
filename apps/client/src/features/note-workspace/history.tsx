@@ -15,8 +15,10 @@ import {
   Notebook,
   StatusMessage,
   WorkspaceSurface,
-  WorkspaceDeskSurface as Desk
+  WorkspaceDeskSurface as Desk,
+  RichNoteSummary
 } from '@study/ui';
+import type { ItemDeletionActions } from '@study/ui';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -25,12 +27,10 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { ArchiveMenuItem } from './archive-menu-item';
 import { ItemContextMenu } from './item-context-menu';
 import { ItemDeletionMenu } from './item-deletion-menu';
-import type { ItemDeletionActions } from './item-deletion-menu';
 import { MessageActions } from './message-actions';
 import { MessageContent, MessageSources, useMessageCitations } from './message-citations';
 import type { MessageCitation } from './message-citations';
 import { MessageDeletion } from './message-deletion';
-import { NoteSummary } from './note-editor';
 import { NotePageCard } from './note-page-card';
 import { useThreadPage } from './note-reads';
 import { NotebookHeading } from './notebook-heading';
@@ -187,10 +187,13 @@ function PageEntry({
       }
     >
       <Desk.PageCard
-        title={<NoteSummary value={version?.text ?? ''} fallback={t('NoteNewPage')} />}
+        title={<RichNoteSummary value={version?.text ?? ''} fallback={t('NoteNewPage')} />}
         preview={
           message.description || (
-            <NoteSummary value={version?.text.split('\n').slice(1).join('\n') ?? ''} fallback="" />
+            <RichNoteSummary
+              value={version?.text.split('\n').slice(1).join('\n') ?? ''}
+              fallback=""
+            />
           )
         }
         onOpen={() => onOpen(message)}

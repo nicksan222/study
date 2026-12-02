@@ -4,8 +4,6 @@ import type { ItemDeletionActions } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-export type { ItemDeletionActions } from '@study/ui';
-
 export function ItemDeletionMenu({
   onDeleteItem,
   onDeleteVersion,

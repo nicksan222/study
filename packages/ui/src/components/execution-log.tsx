@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Notebook } from './note-workspace';
 
-export type ExecutionLogItem = {
+type ExecutionLogItem = {
   id: string;
   title: string;
   status: string;

@@ -1,6 +1,7 @@
+import { useSearchProject } from '#client/lib/navigation/search-project.ts';
+
 import { PageView } from './page.view';
-import { usePage } from './use-page';
 
 export function Page() {
-  return <PageView {...usePage()} />;
+  return <PageView project={useSearchProject()} />;
 }

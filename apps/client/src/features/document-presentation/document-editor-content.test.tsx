@@ -1,70 +1,38 @@
 import { sourceIdSchema, createBlock } from '@study/contracts';
 import type { BlockContent } from '@study/contracts';
+import { createLocalization, structuredEditorLabels } from '@study/localization';
 import { test } from '@study/testing';
 import { StructuredEditor } from '@study/ui';
 import type { StructuredEditorInstance } from '@study/ui';
 import { Schema } from 'effect';
+import type { ComponentProps } from 'react';
 import { useState } from 'react';
 
-import { blankDocument } from '../document-editing/block-editor';
+import { blankDocument } from '../document-editing/test-support';
 import { documentToEditor, editorToDocument } from './document-editor-content';
+import type { EditableDocument } from './document-editor-content';
 
 const plain = (text: string) => [{ type: 'text' as const, text, marks: [] }];
 
-const labels = {
-  formatting: 'Format',
-  bold: 'Bold',
-  italic: 'Italic',
-  underline: 'Underline',
-  strike: 'Strike',
-  paragraph: 'Normal text',
-  textStyle: 'Text style',
-  clear: 'Clear formatting',
-  heading: 'Heading',
-  subheading: 'Subheading',
-  bullets: 'Bullets',
-  numbered: 'Numbered',
-  quote: 'Quote',
-  code: 'Code',
-  undo: 'Undo',
-  redo: 'Redo',
-  cancel: 'Cancel',
-  contextMenu: 'Editing actions',
-  cut: 'Cut',
-  copy: 'Copy',
-  paste: 'Paste',
-  selectAll: 'Select all',
-  clipboardError: 'Clipboard unavailable',
-  imageDescription: 'Image description',
-  deleteImage: 'Remove image',
-  saveDescription: 'Save description',
-  table: 'Table actions',
-  insertTable: 'Insert table',
-  rows: 'Rows',
-  columns: 'Columns',
-  headerRow: 'Header row',
-  addRowBefore: 'Add row above',
-  addRowAfter: 'Add row below',
-  deleteRow: 'Delete row',
-  addColumnBefore: 'Add column before',
-  addColumnAfter: 'Add column after',
-  deleteColumn: 'Delete column',
-  toggleHeaderRow: 'Toggle header row',
-  mergeCells: 'Merge cells',
-  splitCell: 'Split cell',
-  deleteTable: 'Delete table',
-  image: 'Add image',
-  imageFile: 'Image file',
-  imageUploading: 'Adding image…',
-  imageError: 'The image could not be added. Choose an image file and try again.',
-  link: 'Insert or edit link',
-  linkUrl: 'Link address',
-  saveLink: 'Save link',
-  removeLink: 'Remove link',
-  invalidLink: 'Enter a valid web or email address.',
-  subscript: 'Subscript',
-  superscript: 'Superscript'
-};
+const labels = structuredEditorLabels(createLocalization('english').t);
+
+type EditorElement = HTMLElement & { editor: StructuredEditorInstance };
+
+function documentEditor(
+  document: EditableDocument,
+  props: Partial<ComponentProps<typeof StructuredEditor>> = {}
+) {
+  return (
+    <StructuredEditor
+      value={documentToEditor(document)}
+      onChange={() => {}}
+      labels={labels}
+      label="Document"
+      placeholder="Write"
+      {...props}
+    />
+  );
+}
 
 test.unit.stable(
   'retains imported rich structures, source anchors and block identity through the real editor',
@@ -122,15 +90,7 @@ test.unit.stable(
     };
     const onChange = vi.fn();
 
-    render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={onChange}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-      />
-    );
+    render(documentEditor(document, { onChange }));
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Heading' })).toBeInTheDocument();
     expect(screen.getByAltText('Original figure')).toBeInTheDocument();
@@ -162,15 +122,7 @@ test.unit.stable(
     };
     const onChange = vi.fn();
 
-    render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={onChange}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-      />
-    );
+    render(documentEditor(document, { onChange }));
     fireEvent.click(screen.getByRole('button', { name: /^Text style: / }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Heading' }));
     await waitFor(() => expect(onChange).toHaveBeenCalled());
@@ -197,51 +149,35 @@ test.unit.stable(
         blocks: [createBlock({ type: 'paragraph', inlines: [] })]
       }));
 
-      return (
-        <StructuredEditor
-          value={documentToEditor(document)}
-          onChange={(next) => change(editorToDocument(next, document))}
-          labels={labels}
-          label="Document"
-          placeholder="Write"
-        />
-      );
+      return documentEditor(document, {
+        onChange: (next) => change(editorToDocument(next, document))
+      });
     }
 
     render(<Controlled />);
-    const element = screen.getByRole('textbox', { name: 'Document' }) as HTMLElement & {
-      editor: {
-        commands: {
-          insertContent: (text: string) => boolean;
-          splitBlock: () => boolean;
-          setHeading: (options: { level: 1 }) => boolean;
-          undo: () => boolean;
-        };
-        state: { selection: { from: number; to: number } };
-      };
-    };
-    const editor = element.editor;
+    const element = screen.getByRole('textbox', { name: 'Document' }) as EditorElement;
+    const instance = element.editor;
 
     act(() => {
-      editor.commands.insertContent('First');
+      instance.commands.insertContent('First');
     });
-    expect(editor.state.selection.from).toBe(6);
+    expect(instance.state.selection.from).toBe(6);
     act(() => {
-      editor.commands.splitBlock();
+      instance.commands.splitBlock();
     });
-    expect(editor.state.selection.from).toBe(8);
+    expect(instance.state.selection.from).toBe(8);
     act(() => {
-      editor.commands.insertContent('Second');
+      instance.commands.insertContent('Second');
     });
-    expect(editor.state.selection.from).toBe(14);
+    expect(instance.state.selection.from).toBe(14);
     expect(element.querySelectorAll('p')).toHaveLength(2);
     expect(element.textContent).toBe('FirstSecond');
     act(() => {
-      editor.commands.setHeading({ level: 1 });
+      instance.commands.setHeading({ level: 1 });
     });
     expect(screen.getByRole('heading', { name: 'Second' })).toBeInTheDocument();
     act(() => {
-      editor.commands.undo();
+      instance.commands.undo();
     });
     await waitFor(() =>
       expect(screen.queryByRole('heading', { name: 'Second' })).not.toBeInTheDocument()
@@ -255,15 +191,7 @@ test.unit.stable(
     const document = blankDocument();
     const onChange = vi.fn();
 
-    render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={onChange}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-      />
-    );
+    render(documentEditor(document, { onChange }));
     fireEvent.click(screen.getByRole('button', { name: 'Insert table' }));
     const dialog = await screen.findByRole('dialog', { name: 'Insert table' });
 
@@ -293,16 +221,7 @@ test.unit.stable(
     const onChange = vi.fn();
     const upload = vi.fn().mockResolvedValue({ sourceId: '17', revision: 1, alt: 'Diagram' });
 
-    render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={onChange}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-        uploadImage={upload}
-      />
-    );
+    render(documentEditor(document, { onChange, uploadImage: upload }));
     const file = new File(['image'], 'diagram.png', { type: 'image/png' });
 
     fireEvent.change(screen.getByLabelText('Image file'), { target: { files: [file] } });
@@ -348,20 +267,8 @@ test.unit.stable(
     };
     const onChange = vi.fn();
 
-    render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={onChange}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-      />
-    );
-    const editor = (
-      screen.getByRole('textbox', { name: 'Document' }) as HTMLElement & {
-        editor: StructuredEditorInstance;
-      }
-    ).editor;
+    render(documentEditor(document, { onChange }));
+    const editor = (screen.getByRole('textbox', { name: 'Document' }) as EditorElement).editor;
 
     act(() => {
       editor.chain().setCellSelection({ anchorCell: 2, headCell: 6 }).mergeCells().run();
@@ -387,18 +294,8 @@ test.unit.stable(
     };
     const onChange = vi.fn();
 
-    render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={onChange}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-      />
-    );
-    const element = screen.getByRole('textbox', { name: 'Document' }) as HTMLElement & {
-      editor: StructuredEditorInstance;
-    };
+    render(documentEditor(document, { onChange }));
+    const element = screen.getByRole('textbox', { name: 'Document' }) as EditorElement;
 
     act(() => {
       element.editor.commands.setTextSelection({ from: 1, to: 9 });
@@ -437,15 +334,7 @@ test.unit.stable(
     };
     const onChange = vi.fn();
 
-    render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={onChange}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-      />
-    );
+    render(documentEditor(document, { onChange }));
     const image = screen.getByAltText('Original');
 
     fireEvent.load(image);
@@ -483,18 +372,8 @@ test.unit.stable(
     };
     const onChange = vi.fn();
 
-    render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={onChange}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-      />
-    );
-    const element = screen.getByRole('textbox', { name: 'Document' }) as HTMLElement & {
-      editor: StructuredEditorInstance;
-    };
+    render(documentEditor(document, { onChange }));
+    const element = screen.getByRole('textbox', { name: 'Document' }) as EditorElement;
 
     act(() => {
       element.editor.commands.setTextSelection({ from: 1, to: 9 });
@@ -538,15 +417,7 @@ test.unit.stable(
     };
     const onChange = vi.fn();
 
-    render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={onChange}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-      />
-    );
+    render(documentEditor(document, { onChange }));
     fireEvent.contextMenu(screen.getByRole('cell', { name: 'Cell' }));
     const menu = await screen.findByRole('menu', { name: 'Editing actions' });
 
@@ -565,14 +436,10 @@ test.unit.stable(
     const block = createBlock({ type: 'heading', level: 2, inlines: plain('Source heading') });
     const onChange = vi.fn();
     const { container } = render(
-      <StructuredEditor
-        value={documentToEditor({ ...blankDocument(), blocks: [block] })}
-        onChange={onChange}
-        labels={labels}
-        label="Source"
-        placeholder="Write"
-        readOnly
-      />
+      documentEditor(
+        { ...blankDocument(), blocks: [block] },
+        { onChange, label: 'Source', readOnly: true }
+      )
     );
 
     expect(screen.getByRole('heading', { name: 'Source heading' })).toHaveAttribute(
@@ -625,14 +492,12 @@ test.unit.stable(
     };
     const onChange = vi.fn();
     const { container } = render(
-      <StructuredEditor
-        value={documentToEditor(document, { '42:1': 'data:image/png;base64,' }, true)}
-        onChange={onChange}
-        labels={labels}
-        label="Source"
-        placeholder="Write"
-        readOnly
-      />
+      documentEditor(document, {
+        value: documentToEditor(document, { '42:1': 'data:image/png;base64,' }, true),
+        onChange,
+        label: 'Source',
+        readOnly: true
+      })
     );
 
     expect(screen.getByText('Continuation').closest('li')).toBe(
@@ -661,20 +526,8 @@ test.unit.stable(
       ]
     });
     const document = { ...blankDocument(), blocks: [paragraph, list] };
-    const { container } = render(
-      <StructuredEditor
-        value={documentToEditor(document)}
-        onChange={() => {}}
-        labels={labels}
-        label="Document"
-        placeholder="Write"
-      />
-    );
-    const editor = (
-      screen.getByRole('textbox', { name: 'Document' }) as HTMLElement & {
-        editor: StructuredEditorInstance;
-      }
-    ).editor;
+    const { container } = render(documentEditor(document));
+    const editor = (screen.getByRole('textbox', { name: 'Document' }) as EditorElement).editor;
 
     act(() => {
       editor.state.doc.descendants((node, position) => {

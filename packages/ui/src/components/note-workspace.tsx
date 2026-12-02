@@ -1,14 +1,7 @@
-import type { ComponentPropsWithRef } from 'react';
-
 import { ActionGroup } from './action-group';
 import { Button } from './button';
 import { Loading } from './loading';
 import { semanticPart as part } from './semantic-part';
-import { Textarea } from './textarea';
-
-function BlockText(props: Omit<ComponentPropsWithRef<typeof Textarea>, 'className'>) {
-  return <Textarea {...props} className="note-block-text" />;
-}
 
 const skeletonBullets = [0, 1, 2];
 
@@ -60,20 +53,11 @@ function Skeleton({ label }: { label: string }) {
 export const Notebook = {
   Skeleton,
   SectionTitle: part('h3', 'note-section-title'),
-  FieldHeading: part('div', 'note-field-heading'),
   AttemptRecovery: part('section', 'note-attempt-recovery'),
-  Workspace: part('section', 'note-workspace'),
-  Canvas: part('div', 'note-canvas'),
   Toolbar: part('div', 'note-toolbar'),
-  Start: part('section', 'note-start'),
-  StartContent: part('div', 'note-start-content'),
-  StartHeading: part('header', 'note-start-heading'),
-  StartKind: part('span', 'note-start-kind'),
-  StartRecovery: part('div', 'note-start-recovery'),
   List: part('ul', 'note-list'),
   Actions: part(ActionGroup, 'note-actions'),
   Muted: part('p', 'note-muted'),
-  MutedLabel: part('span', 'note-muted'),
   Status: part('div', 'note-muted'),
   WorkLog: part('div', 'note-work-log'),
   WorkRow: part('div', 'note-work-row'),
@@ -83,7 +67,6 @@ export const Notebook = {
   WorkMetadata: part('dl', 'note-work-metadata'),
   WorkSection: part('section', 'note-work-section'),
   WorkHeading: part('h3', 'note-work-heading'),
-  RowTools: part('div', 'note-row-tools'),
   VersionStepper: part('div', 'note-version-stepper'),
   VersionLabel: part('span', 'note-version-label'),
   ActionLabel: part('span', 'note-action-label'),
@@ -91,20 +74,13 @@ export const Notebook = {
   TargetPreview: part('blockquote', 'note-target-preview'),
   ActionRecovery: part('div', 'note-action-recovery'),
   BatchDeletionItem: part('section', 'note-batch-deletion-item'),
-  PageNotes: part('section', 'page-notes'),
-  PageSourceList: part('ul', 'page-source-list'),
   Section: part('details', 'note-section'),
-  Page: part('section', 'note-page'),
-  PageNavigation: part('div', 'note-page-navigation'),
   PageHeading: part('header', 'note-page-heading'),
   NotesHeading: part('div', 'note-notes-heading'),
   IndexTarget: part('div', 'note-index-target'),
   History: part('section', 'note-history'),
   HistoryBack: part(Button, 'note-history-back'),
-  EmptyCanvas: part('div', 'note-empty-canvas'),
-  Entry: part('article', 'note-entry'),
   Prose: part('div', 'note-prose'),
-  Instruction: part('p', 'note-prose'),
   Captured: part('div', 'note-captured'),
   ContextNotice: part('div', 'note-context-notice'),
   ContextCard: part('div', 'note-context-card'),
@@ -119,15 +95,8 @@ export const Notebook = {
   ContextTimeline: part('ol', 'note-context-timeline'),
   ContextEvent: part('li', 'note-context-event'),
   ContextMarker: part('span', 'note-context-marker'),
-  Selected: part('ul', 'note-selected'),
   Materials: part('ul', 'note-materials'),
-  ExactPage: part('div', 'note-exact-page'),
-  Block: part('div', 'note-block'),
   SelectedTarget: part('div', 'note-selected-target'),
-  SelectionExcerpts: part('div', 'note-selection-excerpts'),
-  CanvasToolbar: part('div', 'note-toolbar note-canvas-toolbar'),
   Delete: part('details', 'note-delete'),
-  Label: part('label', 'sr-only'),
-  AccessibleText: part('span', 'sr-only'),
-  BlockText
+  Label: part('label', 'sr-only')
 };

@@ -18,11 +18,13 @@ import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Notes } from '#server/features/notes/index';
+import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { Projects } from '#server/features/projects/index';
 import { testLiveQueries } from '#testing/live-queries';
 import { deletionDocument } from '#testing/material-deletion';
 import { cleanup } from '#testing/note-deletion';
+import { standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 test.server.stable(
@@ -36,17 +38,14 @@ test.server.stable(
       const saved = await f.run(
         Effect.gen(function* () {
           const rpc = yield* RpcTest.makeClient(PagesRpc);
+          const pages = yield* Pages;
           const projects = yield* Projects;
           const chats = yield* Notes;
           const a = yield* projects.createProject({ name: 'A' });
           const b = yield* projects.createProject({ name: 'B' });
           const note = yield* chats.createUntitledNote({});
           const document = yield* rpc['pages.create']({
-            createKey: crypto.randomUUID(),
-            title: 'Independent',
-            document: deletionDocument('Retained body'),
-            inputs: [],
-            citations: [],
+            ...standalonePage('Independent', deletionDocument('Retained body')),
             projectId: a.id,
             noteId: note.id
           });
@@ -54,8 +53,8 @@ test.server.stable(
           assert.ok(document.version);
           const link = { pageId: document.id, projectId: b.id };
 
-          yield* rpc['pages.attachProject'](link);
-          yield* rpc['pages.attachProject'](link);
+          yield* pages.attachProject(link);
+          yield* pages.attachProject(link);
           expect((yield* rpc['pages.page']({ id: document.id })).projectIds).toStrictEqual([
             a.id,
             b.id
@@ -65,10 +64,10 @@ test.server.stable(
             projectId: Schema.decodeUnknownSync(projectIdSchema)(b.id + 999n)
           };
 
-          assert.ok((yield* Effect.flip(rpc['pages.attachProject'](missing))).kind === 'not_found');
-          assert.ok((yield* Effect.flip(rpc['pages.detachProject'](missing))).kind === 'not_found');
-          yield* rpc['pages.detachProject']({ pageId: document.id, projectId: a.id });
-          yield* rpc['pages.detachProject']({ pageId: document.id, projectId: a.id });
+          assert.ok((yield* Effect.flip(pages.attachProject(missing))).kind === 'not_found');
+          assert.ok((yield* Effect.flip(pages.detachProject(missing))).kind === 'not_found');
+          yield* pages.detachProject({ pageId: document.id, projectId: a.id });
+          yield* pages.detachProject({ pageId: document.id, projectId: a.id });
           yield* projects.deleteProject({ id: a.id });
           yield* projects.deleteProject({ id: b.id });
           expect((yield* rpc['pages.page']({ id: document.id })).projectIds).toStrictEqual([]);

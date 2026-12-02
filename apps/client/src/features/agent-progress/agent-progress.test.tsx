@@ -1,20 +1,10 @@
 import { agentRunIdSchema, executionIdSchema } from '@study/contracts';
+import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
-import type * as __MockType0 from './index';
+import { AgentProgress } from './index';
 
-let AgentProgress: typeof __MockType0.AgentProgress;
-
-test.unit.beforeEach(async ({ mock }) => {
-  mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-  const __mockModule0 = await import('./index');
-
-  AgentProgress = __mockModule0.AgentProgress;
-});
-
-test.unit.afterEach(({ cleanup }) => {
-  cleanup();
-});
+const en = catalogs.english;
 
 test.unit.stable(
   'renders intermediate text and tool activity, replaces reconnect snapshots, and releases the viewer',
@@ -48,13 +38,15 @@ test.unit.stable(
 
     await screen.findByText('First');
     expect(screen.getByText('First')).toBeInTheDocument();
-    expect(screen.getByText('AssistantToolWorking')).toBeInTheDocument();
+    expect(screen.getByText(en.AssistantToolWorking)).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'AssistantCallReadSettings AssistantToolDone' })
+      screen.getByRole('button', {
+        name: `${en.AssistantCallReadSettings} ${en.AssistantToolDone}`
+      })
     ).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getAllByRole('button')).toHaveLength(2);
     await act(() => receive([{ ...run, text: 'First second', revision: 2n }]));
-    expect(screen.getByRole('region', { name: 'AgentStreamingPreview' })).toHaveTextContent(
+    expect(screen.getByRole('region', { name: en.AgentStreamingPreview })).toHaveTextContent(
       'First second'
     );
     expect(screen.queryByText('FirstFirst second')).not.toBeInTheDocument();
@@ -69,8 +61,10 @@ test.unit.stable(
         }
       ])
     );
-    expect(screen.getByRole('region', { name: 'workspace.state.completed' })).toBeInTheDocument();
-    expect(screen.queryByText('AgentStreamingPreview')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: en['workspace.state.completed'] })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(en.AgentStreamingPreview)).not.toBeInTheDocument();
     mounted.unmount();
   }
 );

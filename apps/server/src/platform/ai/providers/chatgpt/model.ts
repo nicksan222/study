@@ -3,18 +3,12 @@ import { OpenAiClient, OpenAiLanguageModel, OpenAiSchema, OpenAiTool } from '@ef
 import { StudyError } from '@study/contracts';
 import { Effect, Layer, Option, Schema, Stream } from 'effect';
 import { AiError, Model, OpenAiStructuredOutput } from 'effect/ai';
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpClientError,
-  HttpClientRequest,
-  HttpClientResponse
-} from 'effect/http';
+import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http';
 
 import { AiRequestCheck } from '#server/platform/ai/model';
 import type { AiModel } from '#server/platform/ai/model';
 import { requireAllowedAiModel } from '#server/platform/ai/providers/model-policy';
-import { providerFetch } from '#server/platform/ai/providers/transport';
+import { providerHttpClient, transportFailure } from '#server/platform/ai/providers/transport';
 
 import type { ChatGptCredentials } from './session.ts';
 
@@ -80,19 +74,8 @@ export function createChatGptModel(options: ChatGptModelOptions): AiModel {
 
   requireAllowedAiModel(modelId);
 
-  const http = Layer.effect(
-    HttpClient.HttpClient,
-    Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient;
-
-      return HttpClient.make((original) => chatHttpRequest(client, original, auth));
-    })
-  ).pipe(
-    Layer.provide(FetchHttpClient.layer),
-    Layer.provide(
-      Layer.succeed(FetchHttpClient.Fetch, providerFetch({ fetch, clock: auth.clock }))
-    ),
-    Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: 'error' }))
+  const http = providerHttpClient({ fetch, clock: auth.clock }, (client) =>
+    HttpClient.make((original) => chatHttpRequest(client, original, auth))
   );
   const clientLayer = Layer.effect(
     OpenAiClient.OpenAiClient,
@@ -261,19 +244,7 @@ function chatHttpRequest(
     }
 
     return yield* Effect.fail(new ChatGptRequestError('auth'));
-  }).pipe(
-    Effect.catch((cause) =>
-      cause instanceof StudyError
-        ? Effect.die(cause)
-        : Effect.fail(
-            cause instanceof HttpClientError.HttpClientError
-              ? cause
-              : new HttpClientError.HttpClientError({
-                  reason: new HttpClientError.TransportError({ request: original, cause })
-                })
-          )
-    )
-  );
+  }).pipe(transportFailure(original));
 }
 
 /** Subscription-sharing failures name their cause in `error.code`; any other body is ignored. */

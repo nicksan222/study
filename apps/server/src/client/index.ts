@@ -4,8 +4,8 @@
  * │ host URL lazily and reuses the resolved endpoint for subsequent requests.                │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Exports StudyClientOptions, makeStudyClient, workflowSnapshots. It resolves the host   │
- * │   URL lazily and reuses the resolved endpoint for subsequent requests.                   │
+ * │ - Exports StudyClientOptions, makeStudyClient. It resolves the host URL lazily and       │
+ * │   reuses the resolved endpoint for subsequent requests.                                  │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Consumes Study RPC contracts and Effect RPC APIs; caller scopes own network requests,    │
@@ -69,8 +69,6 @@ export function makeStudyClient<R extends Rpc.Any>(
 
   return RpcClient.make(group).pipe(Effect.provide(protocol));
 }
-
-export { workflowSnapshots } from './reactivity.ts';
 
 /** One memoized protocol per security context; observer scopes reference-count the socket. */
 export function studySocketProtocol(options: StudyClientOptions) {

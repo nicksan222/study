@@ -436,9 +436,8 @@ export default defineRule({
 
     function journeyRegistration(node: any): boolean {
       return (
-        ['stable', 'regression', 'migration', 'characterization'].includes(
-          registrationMethod(node.callee) ?? ''
-        ) && !(node.parent?.type === 'CallExpression' && node.parent.callee === node)
+        registrationMethod(node.callee) === 'stable' &&
+        !(node.parent?.type === 'CallExpression' && node.parent.callee === node)
       );
     }
 

@@ -5,13 +5,10 @@ import { storeMutation, storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
-import { makeHelpers } from './account.ts';
-import { providerScope } from './scopes.ts';
+import { providerScope, replaceGeneration } from './account.ts';
 
 /** Private provider credentials share the account's durable generation fence. */
-export function makeApiKeyStore({ db, clock, timestampClock }: StoreResources) {
-  const { replaceGeneration } = makeHelpers({ db, clock, timestampClock });
-
+export function makeApiKeyStore({ db }: StoreResources) {
   return {
     queries: {
       apiKeys: storeQuery({
@@ -56,7 +53,7 @@ export function makeApiKeyStore({ db, clock, timestampClock }: StoreResources) {
               .run();
           }
 
-          replaceGeneration();
+          replaceGeneration(db);
         }
       })
     }

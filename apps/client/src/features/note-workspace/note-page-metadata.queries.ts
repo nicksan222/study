@@ -16,14 +16,6 @@ export function usePageMetadata(page: Page) {
         description: description.trim() || null,
         expectedTitle: page.title,
         expectedDescription
-      }),
-    mutateAsync: () =>
-      operation.mutateAsync({
-        id: page.id,
-        title: title.trim(),
-        description: description.trim() || null,
-        expectedTitle: page.title,
-        expectedDescription
       })
   };
 

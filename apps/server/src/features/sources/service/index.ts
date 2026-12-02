@@ -11,7 +11,7 @@ import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
 import { decodeText } from '#server/features/sources/decoders/text';
-import { conversions } from '#server/features/sources/service/conversion/strategies';
+import { conversions } from '#server/features/sources/service/conversion/chatgpt';
 import { SourceBackupStore } from '#server/features/sources/store/backup';
 import {
   CurrentExtractionStore,

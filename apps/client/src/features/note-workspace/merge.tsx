@@ -1,3 +1,4 @@
+import { rpc } from '@study/contracts/react';
 import {
   Button,
   Dialog,
@@ -13,7 +14,6 @@ import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { useNoteMerge } from './merge.queries';
 import type { SelectedNote } from './selected-note';
 import { NoteError } from './status';
 
@@ -29,7 +29,7 @@ export function NoteMergeDialog({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const merge = useNoteMerge();
+  const merge = rpc.notes.mergeNotes.useMutation();
   const [intentKey] = useState(() => crypto.randomUUID());
 
   return (

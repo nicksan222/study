@@ -2,12 +2,11 @@ import { defaultQuizSettings } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises open-answer grading over RPC while signed out or with sharing disabled.  │
- * │ The grading workflow waits durably, and a manual grade remains authoritative when the    │
- * │ quiz is finished.                                                                        │
+ * │ The grading workflow waits durably, and the quiz can still be finished while it waits.   │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Asserts: an RPC open answer waits durably when <accountState> and keeps a manual       │
- * │   grade.                                                                                 │
+ * │ - Asserts: an RPC open answer waits durably when <accountState> and the quiz finishes    │
+ * │   ungraded.                                                                              │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses the rpc fixture with a seeded account, real SQLite and application resources;      │
@@ -17,13 +16,12 @@ import { defaultQuizSettings } from '@study/contracts';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
+import { seedAccount } from '#testing/accounts';
 import { hasOneConfigurationWait } from '#testing/workflow-engine';
-
-import { seedAccount } from './accounts.ts';
 
 for (const accountState of ['signed-out', 'not-shared'] as const)
   test.server.stable(
-    `an RPC open answer waits durably when ${accountState} and keeps a manual grade`,
+    `an RPC open answer waits durably when ${accountState} and the quiz finishes ungraded`,
     { timeout: 10000 },
     async ({ rpc, observeUntil, snapshotValues, assert: assertions }) => {
       const assert: test.Assert = assertions;
@@ -80,27 +78,11 @@ for (const accountState of ['signed-out', 'not-shared'] as const)
             snapshotValues(client['workflows.executions.live']({ limit: 10 })),
             hasOneConfigurationWait
           );
-          const graded = yield* client['learning.gradeResponse']({
-            attemptId: attempt.id,
-            questionId,
-            score: 1,
-            feedback: 'Reviewed manually'
-          });
-
-          assert.deepEqual(
-            graded.results?.map((result) => ({ score: result.score, text: result.feedback })),
-            [
-              {
-                score: 1,
-                text: 'Reviewed manually'
-              }
-            ]
-          );
           const completed = yield* client['learning.finishQuiz']({ attemptId: attempt.id });
 
           assert.ok(completed.status === 'completed');
-          assert.strictEqual(completed.questions[0]?.score, 1);
-          assert.ok(completed.questions[0]?.feedback === 'Reviewed manually');
+          assert.strictEqual(completed.questions[0]?.score, null);
+          assert.strictEqual(completed.questions[0]?.feedback, null);
         })
       );
     }
