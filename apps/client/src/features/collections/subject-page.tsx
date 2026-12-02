@@ -56,11 +56,6 @@ import { SubjectManagement, SubjectRemovalDialog } from './project-settings';
 
 /** Reads only the explicitly selected subject; a failed identity never exposes global content. */
 export function SubjectPage({ project }: { project: ProjectId }) {
-  return <SubjectSelection project={project} />;
-}
-
-/** The selected live identity owns pending and failed snapshots within the page. */
-function SubjectSelection({ project }: { project: ProjectId }) {
   const state = rpc.projects.get.useQuery({ id: project });
 
   if (state.isPending) return <SubjectOpening project={project} />;
@@ -361,16 +356,16 @@ type ReadState = {
 
 function ContentSection<Cursor>({
   title,
+  project,
   state,
-  empty,
-  children,
+  rows,
   navigation,
   next
 }: {
   title: string;
+  project: ProjectId;
   state: ReadState;
-  empty: boolean;
-  children: ReactNode;
+  rows: readonly SubjectRow[];
   navigation: ReturnType<typeof useCursorWindow<Cursor>>;
   next: Cursor | null | undefined;
 }) {
@@ -387,10 +382,12 @@ function ContentSection<Cursor>({
           title={t('collections.readError')}
           action={<RetryButton onClick={() => void state.refetch()} label={t('Retry')} />}
         />
-      ) : empty ? (
-        <SubjectWorkspace.EmptyList>{t('SubjectWorkspaceEmpty')}</SubjectWorkspace.EmptyList>
+      ) : rows.length ? (
+        <List bleed={false}>
+          <SubjectRows rows={rows} project={project} />
+        </List>
       ) : (
-        <List bleed={false}>{children}</List>
+        <SubjectWorkspace.EmptyList>{t('SubjectWorkspaceEmpty')}</SubjectWorkspace.EmptyList>
       )}
       <CursorWindowActions
         {...navigation}
@@ -493,120 +490,101 @@ function SubjectNotes({ project }: { project: ProjectId }) {
   const window = useCursorWindow<NonNullable<Parameters<typeof rpc.notes.list.read>[0]['before']>>(
     String(project)
   );
-  const limit = window.limit;
-  const state = rpc.notes.list.useQuery({ project, limit, before: window.cursor });
+  const state = rpc.notes.list.useQuery({ project, limit: window.limit, before: window.cursor });
 
   useCursorRecovery(window, state.error);
-  const items = state.data?.items ?? [];
 
   return (
     <ContentSection
       title={t('Notes')}
+      project={project}
       state={state}
       navigation={window}
       next={state.data?.next}
-      empty={!items.length}
-    >
-      <SubjectRows
-        project={project}
-        rows={items.map((item): SubjectRow => ({
-          title: item.title,
-          updatedAt: item.updatedAt,
-          icon: NoteIcon,
-          location: { kind: 'note', id: item.id }
-        }))}
-      />
-    </ContentSection>
+      rows={(state.data?.items ?? []).map((item): SubjectRow => ({
+        title: item.title,
+        updatedAt: item.updatedAt,
+        icon: NoteIcon,
+        location: { kind: 'note', id: item.id }
+      }))}
+    />
   );
 }
 
 function SubjectPages({ project }: { project: ProjectId }) {
   const { t } = useI18n();
-  const { query: state, navigation: window } = usePageBrowse(project);
-  const items = state.data?.items ?? [];
+  const { query: state, navigation } = usePageBrowse(project);
 
   return (
     <ContentSection
       title={t('SourcePage')}
+      project={project}
       state={state}
-      navigation={window}
+      navigation={navigation}
       next={state.data?.nextCursor}
-      empty={!items.length}
-    >
-      <SubjectRows
-        project={project}
-        rows={items.map((item): SubjectRow => ({
-          title: item.title,
-          updatedAt: item.updatedAt,
-          icon: PageIcon,
-          location: { kind: 'page', id: item.id }
-        }))}
-      />
-    </ContentSection>
+      rows={(state.data?.items ?? []).map((item): SubjectRow => ({
+        title: item.title,
+        updatedAt: item.updatedAt,
+        icon: PageIcon,
+        location: { kind: 'page', id: item.id }
+      }))}
+    />
   );
 }
 
 function SubjectSources({ project }: { project: ProjectId }) {
   const { t } = useI18n();
   const window = useCursorWindow<SourceId>(String(project));
-  const limit = window.limit;
-  const state = rpc.sources.list.useQuery({ projectId: project, limit, before: window.cursor });
+  const state = rpc.sources.list.useQuery({
+    projectId: project,
+    limit: window.limit,
+    before: window.cursor
+  });
 
   useCursorRecovery(window, state.error);
-  const items = state.data?.items ?? [];
 
   return (
     <ContentSection
       title={t('UploadedMaterials')}
+      project={project}
       state={state}
       navigation={window}
       next={state.data?.next}
-      empty={!items.length}
-    >
-      <SubjectRows
-        project={project}
-        rows={items.map((item): SubjectRow => ({
-          title: item.name,
-          updatedAt: item.createdAt,
-          icon: sourceIcons[item.kind],
-          location: { kind: 'source', id: item.id, origin: item.origin }
-        }))}
-      />
-    </ContentSection>
+      rows={(state.data?.items ?? []).map((item): SubjectRow => ({
+        title: item.name,
+        updatedAt: item.createdAt,
+        icon: sourceIcons[item.kind],
+        location: { kind: 'source', id: item.id, origin: item.origin }
+      }))}
+    />
   );
 }
 
 function SubjectMaterials({ project }: { project: ProjectId }) {
   const { t } = useI18n();
   const window = useCursorWindow<MaterialId>(String(project));
-  const limit = window.limit;
   const state = rpc.materials.list.useQuery({
     projectId: project,
     archived: false,
-    limit,
+    limit: window.limit,
     cursor: window.cursor
   });
 
   useCursorRecovery(window, state.error);
-  const items = state.data?.items ?? [];
 
   return (
     <ContentSection
       title={t('Practice')}
+      project={project}
       state={state}
       navigation={window}
       next={state.data?.nextCursor}
-      empty={!items.length}
-    >
-      <SubjectRows
-        project={project}
-        rows={items.map((item): SubjectRow => ({
-          title: item.title,
-          updatedAt: item.updated_at,
-          icon: materialIcons[item.kind],
-          location: { kind: 'material', id: item.id }
-        }))}
-      />
-    </ContentSection>
+      rows={(state.data?.items ?? []).map((item): SubjectRow => ({
+        title: item.title,
+        updatedAt: item.updated_at,
+        icon: materialIcons[item.kind],
+        location: { kind: 'material', id: item.id }
+      }))}
+    />
   );
 }

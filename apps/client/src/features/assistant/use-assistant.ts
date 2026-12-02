@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import type { AiReadiness } from '#client/lib/ai-readiness.ts';
 
-import { useAssistantChats, useAssistantReply, useAssistantThread } from './assistant.queries';
+import { useAssistantReply, useAssistantThread } from './assistant.queries';
 import { useAssistantDraft, useAssistantSelection } from './note';
 
 /** Reads committed history and keeps idempotent sends recoverable after transport failures. */
@@ -16,7 +16,6 @@ export function useAssistant(scope?: NoteId) {
   const note = useAssistantNote(scope);
   const noteId = note.data?.id;
   const { draft, setDraft } = useAssistantDraft(noteId);
-  const chats = useAssistantChats(scope === undefined);
   const createChat = rpc.notes.newAssistantNote.useMutation();
   const reply = useReplyState(noteId);
   const { history, latest, provenance, work, execution, busy } = reply;
@@ -28,7 +27,6 @@ export function useAssistant(scope?: NoteId) {
   const blocked = sendBlocked(readiness, busy, mutation.isPending, history.isSuccess);
 
   return {
-    chats,
     context,
     createChat,
     selectChat: (id: NoteId) => {
@@ -70,7 +68,7 @@ export function useAssistant(scope?: NoteId) {
     retry: () => {
       if (mutation.isError) mutation.reset();
 
-      [note, history, latest, provenance, work, chats, context].forEach((query) => query.refetch());
+      [note, history, latest, provenance, work, context].forEach((query) => query.refetch());
     },
     setDraft: (text: string) => {
       if (!mutation.isPending) mutation.reset();
@@ -125,10 +123,13 @@ function useReplyState(noteId: NoteId | undefined) {
   const latest = rpc.notes.thread.useQuery(
     noteId === undefined ? undefined : { noteId, limit: 30 }
   );
-  const messages = orderedMessages(history.data?.pages.flatMap((page) => page.items));
+  const messages = orderedMessages(history.data?.items);
   const pending = latest.data?.items.findLast(pendingReply);
   const provenance = useAssistantReply(pending);
-  const { requestId, work } = useReplyExecution(provenance.data);
+  const requestId = provenance.data?.state === 'available' ? provenance.data.requestId : undefined;
+  const work = rpc.workflows.executions.useQuery(
+    requestId ? { correlationId: requestId, limit: 1 } : undefined
+  );
   const execution = work.data?.items[0];
 
   return {
@@ -148,11 +149,6 @@ function cancellable(execution: typeof executionSchema.Type | undefined) {
   return !!execution?.canCancel && execution.status !== 'cancelling';
 }
 
-/** A chat nobody has written in or renamed has no title of its own yet. */
-function chatTitle(note: Note | undefined, empty: boolean) {
-  return empty && note?.createdAt === note?.updatedAt ? undefined : note?.title;
-}
-
 function sendBlocked(
   readiness: AiReadiness,
   busy: boolean,
@@ -160,6 +156,11 @@ function sendBlocked(
   historyReady: boolean
 ) {
   return readiness !== 'ready' || busy || sending || !historyReady;
+}
+
+/** A chat nobody has written in or renamed has no title of its own yet. */
+function chatTitle(note: Note | undefined, empty: boolean) {
+  return empty && note?.createdAt === note?.updatedAt ? undefined : note?.title;
 }
 
 function pendingReply(message: ChatMessage) {
@@ -183,13 +184,4 @@ function orderedMessages(messages: readonly ChatMessage[] = []) {
   return [...new Map(messages.map((message) => [message.id, message])).values()].toSorted((a, b) =>
     a.id < b.id ? -1 : 1
   );
-}
-
-function useReplyExecution(provenance: ReturnType<typeof useAssistantReply>['data']) {
-  const requestId = provenance?.state === 'available' ? provenance.requestId : undefined;
-  const work = rpc.workflows.executions.useQuery(
-    requestId ? { correlationId: requestId, limit: 1 } : undefined
-  );
-
-  return { requestId, work };
 }

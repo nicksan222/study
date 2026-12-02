@@ -17,8 +17,7 @@ import { useState } from 'react';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolLabels } from '../agent-progress';
-import { createdPage, toolDetail, toolResult } from './tool-details';
-import { toolSummary } from './tool-summary';
+import { createdPage, toolDetail, toolResult, toolSummary } from './tool-details';
 import { useToolActivity } from './use-tool-activity';
 
 type Tool = typeof agentToolProgressSchema.Type;

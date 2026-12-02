@@ -25,9 +25,9 @@ export function AssistantSidebarChats({
   const now = useNowMinute();
   const preferences = useWorkspacePreferences();
   const { selectedId, select } = useAssistantSelection();
-  const chats = useAssistantChats(true);
+  const chats = useAssistantChats();
   const needle = query.trim().toLocaleLowerCase();
-  const items = (chats.data?.pages.flatMap((page) => page.items) ?? []).filter((chat) =>
+  const items = (chats.data?.items ?? []).filter((chat) =>
     (chat.title || t('AssistantNewChat')).toLocaleLowerCase().includes(needle)
   );
 
@@ -81,13 +81,8 @@ export function AssistantSidebarChats({
       {chats.isSuccess && items.length === 0 && (
         <Sidebar.Message>{t(needle ? 'SearchNoResults' : 'AssistantNoChats')}</Sidebar.Message>
       )}
-      {chats.hasNextPage && (
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={chats.isFetchingNextPage}
-          onClick={chats.fetchNextPage}
-        >
+      {!!chats.data?.next && (
+        <Button size="sm" variant="ghost" disabled={chats.isFetching} onClick={chats.fetchNextPage}>
           {t('AssistantOlderChats')}
         </Button>
       )}

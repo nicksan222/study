@@ -261,20 +261,15 @@ test.unit.stable(
   'blocks new sends while setup is needed and keeps the draft editable',
   async ({ screen, waitFor, expect, fireEvent }) => {
     readiness.state = 'setup';
+    await mountAssistant();
+    const input = await screen.findByRole('textbox', { name: 'Message' });
 
-    try {
-      await mountAssistant();
-      const input = await screen.findByRole('textbox', { name: 'Message' });
-
-      await waitFor(() => expect(input).toBeEnabled());
-      fireEvent.change(input, { target: { value: 'Keep this draft' } });
-      expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
-      fireEvent.keyDown(input, { key: 'Enter' });
-      expect(api.ask).not.toHaveBeenCalled();
-      expect(input).toHaveValue('Keep this draft');
-    } finally {
-      readiness.state = 'ready';
-    }
+    await waitFor(() => expect(input).toBeEnabled());
+    fireEvent.change(input, { target: { value: 'Keep this draft' } });
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(api.ask).not.toHaveBeenCalled();
+    expect(input).toHaveValue('Keep this draft');
   }
 );
 
