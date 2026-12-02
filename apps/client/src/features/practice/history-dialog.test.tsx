@@ -245,10 +245,16 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'saved true or false history uses localized radio controls',
-  async ({ userEvent, expect, within, vi, screen, render, rpcHandlersTransport }) => {
-    const { rpc } = mount({ vi, render, rpcHandlersTransport });
+test.unit.stable.for([
+  ['English', false, /True/, /False/],
+  ['Italian', true, /Vero/, /Falso/]
+] as const)(
+  'saved true or false history uses %s radio controls',
+  async (
+    [, italian, truth, falsehood],
+    { userEvent, expect, within, vi, screen, render, rpcHandlersTransport }
+  ) => {
+    const { rpc } = mount({ vi, render, rpcHandlersTransport }, false, italian);
 
     rpc['learning.attempt'].mockReturnValue(
       Effect.succeed(
@@ -268,41 +274,10 @@ test.unit.stable(
         })
       )
     );
-    const dialog = await openHistory({ screen }, userEvent.setup());
+    const dialog = await openHistory({ screen }, userEvent.setup(), italian);
 
-    expect(await within(dialog).findByRole('radio', { name: /True/ })).toBeChecked();
-    expect(within(dialog).getByRole('radio', { name: /False/ })).toBeDisabled();
-    expect(within(dialog).queryByRole('checkbox')).toBeNull();
-  }
-);
-
-test.unit.stable(
-  'saved true or false history uses Italian radio controls',
-  async ({ userEvent, expect, within, vi, screen, render, rpcHandlersTransport }) => {
-    const { rpc } = mount({ vi, render, rpcHandlersTransport }, false, true);
-
-    rpc['learning.attempt'].mockReturnValue(
-      Effect.succeed(
-        Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
-          ...initial,
-          questions: [
-            {
-              ...choice,
-              kind: 'true_false',
-              prompt: 'ATP carries energy.',
-              choices: [
-                { id: 5n, position: 0n, text: 'true' },
-                { id: 6n, position: 1n, text: 'false' }
-              ]
-            }
-          ]
-        })
-      )
-    );
-    const dialog = await openHistory({ screen }, userEvent.setup(), true);
-
-    expect(await within(dialog).findByRole('radio', { name: /Vero/ })).toBeChecked();
-    expect(within(dialog).getByRole('radio', { name: /Falso/ })).toBeDisabled();
+    expect(await within(dialog).findByRole('radio', { name: truth })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: falsehood })).toBeDisabled();
     expect(within(dialog).queryByRole('checkbox')).toBeNull();
   }
 );
