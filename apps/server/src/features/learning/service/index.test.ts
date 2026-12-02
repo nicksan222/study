@@ -31,7 +31,7 @@ import type { ServerContext } from '@study/server';
 import { test } from '@study/testing';
 import { Layer, Option, Schema } from 'effect';
 
-import { AttemptStore } from '#server/features/learning/store/index';
+import { AttemptStore } from '#server/features/learning/store/attempts';
 import { Materials } from '#server/features/materials/index';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';

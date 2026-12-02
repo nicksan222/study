@@ -3,6 +3,7 @@
 import type {
   QuizAnswerSubmitted,
   QuizAttemptId,
+  QuizQuestionId,
   answerQuestionInputSchema,
   attemptInputSchema,
   attemptsInputSchema,
@@ -12,14 +13,37 @@ import type {
   startQuizInputSchema
 } from '@study/contracts';
 import { atomic, impactToken, publicationAtomic } from '@study/server';
+import type { Transaction } from '@study/server';
 
-import { AttemptStore, GradingSnapshotStore } from '#server/features/learning/store/index';
+import { AttemptStore } from '#server/features/learning/store/attempts';
 import { Settings } from '#server/features/settings/index';
+
+/** Queues durable grading for an open answer committed in the same transaction. */
+export function emitAnswerSubmitted(
+  tx: Transaction,
+  attemptId: QuizAttemptId,
+  questionId: QuizQuestionId,
+  answer: string
+) {
+  const eventId = crypto.randomUUID();
+
+  tx.emit({
+    type: 'QuizAnswerSubmitted',
+    eventId,
+    correlationId: eventId,
+    causationId: null,
+    inputVersion: 1,
+    depth: 0,
+    attemptId,
+    questionId,
+    answerHash: impactToken([answer, eventId])
+  });
+}
 
 export function learningQuizOperations() {
   return {
     gradingSnapshot: atomic((tx, input: QuizAnswerSubmitted) =>
-      tx.store(GradingSnapshotStore).gradingSnapshot(input)
+      tx.store(AttemptStore).gradingSnapshot(input)
     ),
     attempt: atomic((tx, id: QuizAttemptId) => tx.store(AttemptStore).attempt(id)),
     findAttempt: atomic((tx, id: QuizAttemptId) => tx.store(AttemptStore).findAttempt(id)),
@@ -31,21 +55,8 @@ export function learningQuizOperations() {
     answerQuestion: atomic((tx, input: typeof answerQuestionInputSchema.Type) => {
       const result = tx.store(AttemptStore).answerQuestion(input);
 
-      if (input.answer.type === 'open') {
-        const eventId = crypto.randomUUID();
-
-        tx.emit({
-          type: 'QuizAnswerSubmitted',
-          eventId,
-          correlationId: eventId,
-          causationId: null,
-          inputVersion: 1,
-          depth: 0,
-          attemptId: input.attemptId,
-          questionId: input.questionId,
-          answerHash: impactToken([input.answer.answer, eventId])
-        });
-      }
+      if (input.answer.type === 'open')
+        emitAnswerSubmitted(tx, input.attemptId, input.questionId, input.answer.answer);
 
       return result;
     }),
@@ -61,17 +72,8 @@ export function learningQuizOperations() {
     startQuiz: atomic((tx, input: typeof startQuizInputSchema.Type) =>
       tx.store(AttemptStore).startQuiz(input)
     ),
-    attempts: atomic((tx, input: typeof attemptsInputSchema.Type) => {
-      const items = tx.store(AttemptStore).attempts(input);
-
-      const last = items.at(-1);
-
-      const more =
-        last && items.length === input.limit
-          ? tx.store(AttemptStore).attempts({ ...input, cursor: last.attempt.id, limit: 1 })
-          : [];
-
-      return { items, nextCursor: more.length && last ? last.attempt.id : null };
-    })
+    attempts: atomic((tx, input: typeof attemptsInputSchema.Type) =>
+      tx.store(AttemptStore).attempts(input)
+    )
   };
 }

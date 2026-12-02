@@ -1,7 +1,7 @@
 /** @file Loads the immutable question and answer context used to grade a response. */
 
 import { StudyError } from '@study/contracts';
-import type { QuizAnswerSubmitted } from '@study/contracts';
+import type { QuizAnswerSubmitted, QuizAttemptId, QuizQuestionId } from '@study/contracts';
 import { isTextQuestionKind } from '@study/contracts';
 import { and, eq, sql } from '@study/db';
 import * as s from '@study/db';
@@ -10,24 +10,24 @@ import type { StoreResources } from '@study/server';
 
 import { makeQuiz } from './quiz.ts';
 
+export const staleGrade = (): never => {
+  throw new StudyError('invalid_input', 'stale quiz grade');
+};
+
 export function makeGradingSnapshot(resources: StoreResources) {
   const { db } = resources;
   const { attemptRow, published, attemptQuestions } = makeQuiz(resources);
 
-  function assertGradingEvent(event: QuizAnswerSubmitted) {
-    const stale = () => {
-      throw new StudyError('invalid_input', 'stale quiz grade');
-    };
+  /** Reads the latest answer submission recorded for one attempt question. */
+  function latestSubmission(attemptId: QuizAttemptId, questionId: QuizQuestionId) {
     const latest = db.orm
-      .select({
-        payload: s.workflowEvents.payload
-      })
+      .select({ payload: s.workflowEvents.payload })
       .from(s.workflowEvents)
       .where(
         and(
           eq(s.workflowEvents.type, 'QuizAnswerSubmitted'),
-          sql`json_extract(${s.workflowEvents.payload}, '$.attemptId') = ${event.attemptId.toString()}`,
-          sql`json_extract(${s.workflowEvents.payload}, '$.questionId') = ${event.questionId.toString()}`
+          sql`json_extract(${s.workflowEvents.payload}, '$.attemptId') = ${attemptId.toString()}`,
+          sql`json_extract(${s.workflowEvents.payload}, '$.questionId') = ${questionId.toString()}`
         )
       )
       .orderBy(sql`rowid DESC`)
@@ -35,27 +35,20 @@ export function makeGradingSnapshot(resources: StoreResources) {
       .get();
     const stored = latest ? decodeEvent(latest.payload) : null;
 
-    if (
-      !stored ||
-      stored.type !== 'QuizAnswerSubmitted' ||
-      encodeEvent(stored) !== encodeEvent(event)
-    )
-      return stale();
+    return stored?.type === 'QuizAnswerSubmitted' ? stored : null;
   }
 
   /** Loads the submitted text and reference answer only when the event identity and answer hash still match. */
   function gradingSnapshot(event: QuizAnswerSubmitted, allowGraded = false) {
-    const stale = () => {
-      throw new StudyError('invalid_input', 'stale quiz grade');
-    };
+    const stored = latestSubmission(event.attemptId, event.questionId);
 
-    assertGradingEvent(event);
+    if (!stored || encodeEvent(stored) !== encodeEvent(event)) return staleGrade();
 
     const attempt = attemptRow(event.attemptId);
     const version = published(attempt.version_id, 'quiz');
 
     if (!attemptQuestions(attempt.id).some((question) => question.id === event.questionId))
-      return stale();
+      return staleGrade();
 
     const row = db.orm
       .select({
@@ -96,9 +89,10 @@ export function makeGradingSnapshot(resources: StoreResources) {
       !row.reference.reference_answer.trim() ||
       (!allowGraded && row.response.score !== null)
     )
-      return stale();
+      return staleGrade();
 
-    if (impactToken([row.response.answer, event.eventId]) !== event.answerHash) return stale();
+    if (impactToken([row.response.answer, event.eventId]) !== event.answerHash)
+      return staleGrade();
 
     return {
       attemptId: attempt.id,
@@ -111,7 +105,5 @@ export function makeGradingSnapshot(resources: StoreResources) {
     };
   }
 
-  return {
-    gradingSnapshot
-  };
+  return { gradingSnapshot, latestSubmission };
 }

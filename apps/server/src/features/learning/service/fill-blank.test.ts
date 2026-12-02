@@ -17,7 +17,7 @@ import { transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Layer } from 'effect';
 
-import { AttemptStore } from '#server/features/learning/store/index';
+import { AttemptStore } from '#server/features/learning/store/attempts';
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';

@@ -3,7 +3,7 @@
 import type { dueCardsInputSchema, MaterialId } from '@study/contracts';
 import { and, asc, eq, gt, isNull, lte, or, sql } from '@study/db';
 import * as s from '@study/db';
-import { unixSeconds } from '@study/server';
+import { cursorPage, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 
 import { projectMaterialScope } from './project-scope.ts';
@@ -92,24 +92,15 @@ export function makeDueCards(resources: StoreResources) {
         )
       );
 
-  const dueCards = (input: Input) => {
-    const rows = eligibleCards(input)
-      .orderBy(asc(due), asc(s.material_flashcard_entries.card_id))
-      .limit(input.limit + 1)
-      .all();
-    const last = rows[input.limit - 1];
-
-    return {
-      items: rows.slice(0, input.limit),
-      nextCursor:
-        rows.length > input.limit && last
-          ? {
-              due: last.due,
-              cardId: last.snapshot.card_id
-            }
-          : null
-    };
-  };
+  const dueCards = (input: Input) =>
+    cursorPage(
+      eligibleCards(input)
+        .orderBy(asc(due), asc(s.material_flashcard_entries.card_id))
+        .limit(input.limit + 1)
+        .all(),
+      input.limit,
+      (row) => ({ due: row.due, cardId: row.snapshot.card_id })
+    );
 
   const dueCount = (input: Eligibility) =>
     Number(
