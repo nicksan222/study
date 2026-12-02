@@ -5,36 +5,62 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { runNativeExit } from './runtime.ts';
 
-export function useNativeAsync<A>(run: () => Promise<A>, enabled = true) {
+/**
+ * Runs the latest `run` into one local result that only the latest started run settles;
+ * failures keep the last success. `cancel` abandons and aborts the latest run.
+ */
+function useNativeRun<I, A>(run: (input: I) => Promise<A>, waiting = false) {
   const [result, setResult] = useState<AsyncResult.AsyncResult<A, unknown>>(() =>
-    AsyncResult.initial(enabled)
+    AsyncResult.initial(waiting)
   );
   const current = useRef(run);
+  const sequence = useRef(0);
+  const active = useRef<AbortController>(undefined);
 
   current.current = run;
-  const lifecycle = useRef<{ sequence: number; active: AbortController | undefined }>({
-    sequence: 0,
-    active: undefined
-  });
-  const state = lifecycle.current;
-  const refetch = useCallback(async () => {
-    const identity = ++state.sequence;
-
-    state.active?.abort();
+  const start = useCallback(async (input: I) => {
+    const identity = ++sequence.current;
     const controller = new AbortController();
 
-    state.active = controller;
+    active.current = controller;
     setResult((previous) => AsyncResult.waiting(previous));
     const exit = await runNativeExit(
-      Effect.tryPromise({ try: () => current.current(), catch: (error) => error }),
+      Effect.tryPromise({ try: () => current.current(input), catch: (error) => error }),
       controller.signal
     );
 
-    if (identity === state.sequence)
+    if (identity === sequence.current)
       setResult((previous) => AsyncResult.fromExitWithPrevious(exit, Option.some(previous)));
 
+    return exit;
+  }, []);
+  const cancel = useCallback(() => {
+    sequence.current++;
+    active.current?.abort();
+  }, []);
+
+  return {
+    result,
+    start,
+    cancel,
+    state: {
+      data: Option.getOrUndefined(AsyncResult.value(result)),
+      error: result._tag === 'Failure' ? Cause.squash(result.cause) : undefined,
+      isError: result._tag === 'Failure',
+      isSuccess: result._tag === 'Success',
+      reset: () => setResult(AsyncResult.initial())
+    }
+  };
+}
+
+export function useNativeAsync<A>(run: () => Promise<A>, enabled = true) {
+  const { result, start, cancel, state } = useNativeRun(() => run(), enabled);
+  const refetch = useCallback(async () => {
+    cancel();
+    const exit = await start(undefined);
+
     return exit._tag === 'Success' ? exit.value : undefined;
-  }, [state]);
+  }, [cancel, start]);
 
   useEffect(() => {
     let mounted = true;
@@ -46,64 +72,40 @@ export function useNativeAsync<A>(run: () => Promise<A>, enabled = true) {
 
     return () => {
       mounted = false;
-      state.sequence++;
-      state.active?.abort();
+      cancel();
     };
-  }, [enabled, refetch, state]);
+  }, [enabled, refetch, cancel]);
 
-  return {
-    data: Option.getOrUndefined(AsyncResult.value(result)),
-    error: result._tag === 'Failure' ? Cause.squash(result.cause) : undefined,
-    isPending: result._tag === 'Initial',
-    isFetching: result.waiting,
-    isError: result._tag === 'Failure',
-    isSuccess: result._tag === 'Success',
-    refetch,
-    reset: () => setResult(AsyncResult.initial())
-  };
+  return { ...state, isPending: result._tag === 'Initial', isFetching: result.waiting, refetch };
 }
 
 export function useNativeAction<I, A>(run: (input: I) => Promise<A>) {
-  const [result, setResult] = useState<AsyncResult.AsyncResult<A, unknown>>(() =>
-    AsyncResult.initial()
-  );
+  const { start, state } = useNativeRun(run);
   const [pending, setPending] = useState(0);
-  const identity = useRef(0);
-  const runRef = useRef(run);
+  const mutateAsync = useCallback(
+    async (input: I) => {
+      setPending((value) => value + 1);
 
-  runRef.current = run;
-  const mutateAsync = useCallback(async (input: I) => {
-    const execution = ++identity.current;
+      try {
+        const exit = await start(input);
 
-    setPending((value) => value + 1);
-    setResult((previous) => AsyncResult.waiting(previous));
+        if (exit._tag === 'Failure') throw Cause.squash(exit.cause);
 
-    try {
-      const exit = await runNativeExit(
-        Effect.tryPromise({ try: () => runRef.current(input), catch: (error) => error })
-      );
-
-      if (execution === identity.current) setResult(AsyncResult.fromExit(exit));
-
-      if (exit._tag === 'Failure') throw Cause.squash(exit.cause);
-
-      return exit.value;
-    } finally {
-      setPending((value) => value - 1);
-    }
-  }, []);
+        return exit.value;
+      } finally {
+        setPending((value) => value - 1);
+      }
+    },
+    [start]
+  );
 
   return {
+    ...state,
     isPending: pending > 0,
-    isError: result._tag === 'Failure',
-    isSuccess: result._tag === 'Success',
-    error: result._tag === 'Failure' ? Cause.squash(result.cause) : undefined,
-    data: Option.getOrUndefined(AsyncResult.value(result)),
     mutateAsync,
     mutate: (input: I) => {
       void mutateAsync(input).catch(() => {});
-    },
-    reset: () => setResult(AsyncResult.initial())
+    }
   };
 }
 
