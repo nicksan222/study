@@ -28,7 +28,6 @@ import effectRuntimeBoundary from './rules/effect-runtime-boundary.ts';
 import effectScopedFibers from './rules/effect-scoped-fibers.ts';
 import effectTryPromise from './rules/effect-try-promise.ts';
 import featureOrchestration from './rules/feature-orchestration.ts';
-import featurePreviewBoundary from './rules/feature-preview-boundary.ts';
 import harnessBoundary from './rules/harness-boundary.ts';
 import iconAliases from './rules/icon-aliases.ts';
 import integrationTestEnvironment from './rules/integration-test-environment.ts';
@@ -124,7 +123,6 @@ export default definePlugin({
     'package-boundary': packageBoundary,
     'package-root-exports': packageRootExports,
     'ai-readiness': aiReadiness,
-    'feature-preview-boundary': featurePreviewBoundary,
     'integration-test-environment': integrationTestEnvironment,
     'no-deep-relative-imports': noDeepRelativeImports,
     'theme-colors': themeRule,

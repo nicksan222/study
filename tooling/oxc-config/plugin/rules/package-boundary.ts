@@ -213,15 +213,6 @@ export default defineRule({
       return name !== owner && !allowed[owner].includes(name as Owner);
     }
 
-    function permitsPackageLayer(name: string, subpath: string, nativeClient: boolean): boolean {
-      const featurePreview =
-        owner === 'study-landing' &&
-        name === '@study/client' &&
-        ['/feature-previews', '/feature-previews/catalog'].includes(subpath);
-
-      return nativeClient || featurePreview || !disallowedPackage(name);
-    }
-
     function unsafeBrowserExport(name: string, subpath: string): boolean {
       return (
         owner === '@study/client' &&
@@ -244,7 +235,7 @@ export default defineRule({
         });
       } else if (!isPublic(name, subpath)) {
         context.report({ node, message: `${name}${subpath} is not a public package export.` });
-      } else if (!permitsPackageLayer(name, subpath, nativeClient)) {
+      } else if (!nativeClient && disallowedPackage(name)) {
         context.report({
           node,
           message: `${owner} cannot depend on ${name}; use its owning layer.`
