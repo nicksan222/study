@@ -55,12 +55,8 @@
   ::after {
     outline-offset: -2px;
   }
-  :where([data-slot='menu-popup'], [data-slot='select-popup'], [data-slot='popover-popup']):focus,
-  :where(
-    [data-slot='menu-popup'],
-    [data-slot='select-popup'],
-    [data-slot='popover-popup']
-  ):focus-visible {
+  :where([data-slot='menu-popup']):focus,
+  :where([data-slot='menu-popup']):focus-visible {
     @apply outline-none ring-0;
   }
   html,
@@ -73,10 +69,6 @@
 }
 
 @layer components {
-  .surface-subheader {
-    @apply flex h-10 min-h-10 shrink-0 items-center border-b border-border/60 bg-background;
-  }
-
   .settings-slider {
     --settings-slider-thumb-shadow: 0 1px 2px
       color-mix(in srgb, var(--contrast-foreground) 12%, transparent);
@@ -192,40 +184,6 @@
   }
 }
 
-/* Safe-area inset utilities for surfaces that opt into edge-to-edge rendering.
-   Insets resolve to 0 when the browser already constrains the layout viewport
-   to the safe area. */
-@utility pt-safe {
-  padding-top: max(env(safe-area-inset-top), 0px);
-}
-@utility pb-safe {
-  padding-bottom: max(env(safe-area-inset-bottom), 0px);
-}
-@utility pl-safe {
-  padding-left: max(env(safe-area-inset-left), 0px);
-}
-@utility pr-safe {
-  padding-right: max(env(safe-area-inset-right), 0px);
-}
-
-/* Grain texture for chrome surfaces that float above the body (see the
-   --surface-grain note). Layered over the element's background-color, so it
-   composes with bg-* utilities. */
-@utility surface-grain {
-  background-image: var(--surface-grain);
-  background-repeat: repeat;
-  background-size: var(--surface-grain-size);
-}
-
-/* Suppress all transitions during theme changes */
-.no-transitions,
-.no-transitions *,
-.no-transitions *::before,
-.no-transitions *::after {
-  transition-duration: 0s !important;
-  animation-duration: 0s !important;
-}
-
 body {
   /* Reference the theme token (not a literal stack) so the Settings ->
      Appearance runtime override of --font-sans reaches all interface text. */
@@ -238,11 +196,11 @@ html,
 body {
   /* Root zoom already scales the viewport-backed percentage height. */
   min-height: 100%;
+  height: 100%;
   overscroll-behavior: none;
 }
 
 body {
-  height: 100%;
   overflow: hidden;
 }
 
@@ -262,14 +220,8 @@ body {
    content) rather than a fixed overlay on top: a full-viewport overlay
    forces the compositor to re-blend every frame any animation produces,
    which multiplied idle GPU cost. The overlay's 0.035 opacity lives in the
-   SVG rect instead. Surfaces that float over the body (e.g. the inset main
-   card) must opt in via the surface-grain utility, or they lose the
-   grain's subtle brightening and stand out against the body. */
-:root {
-  --surface-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
-  --surface-grain-size: 256px 256px;
-}
-
+   SVG rect instead. Surfaces that float over the body must repeat the
+   --surface-grain background, or they stand out against the body. */
 body {
   background-image: var(--surface-grain);
   background-repeat: repeat;
@@ -303,25 +255,6 @@ code {
    Latch additions
    --------------------------------------------------------------------------- */
 
-@keyframes study-shake {
-  0%,
-  100% {
-    translate: 0;
-  }
-  20%,
-  60% {
-    translate: -6px;
-  }
-  40%,
-  80% {
-    translate: 6px;
-  }
-}
-
-@utility animate-shake {
-  animation: study-shake 0.4s ease-in-out;
-}
-
 /* Respect the OS reduced-motion preference everywhere (SPEC §9.5). */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -334,11 +267,6 @@ code {
   }
 }
 
-html,
-body {
-  height: 100%;
-}
-
 html {
   scroll-behavior: smooth;
 }
@@ -349,15 +277,6 @@ html {
 .study-combobox-popup,
 [data-slot='tooltip-popup'] {
   transition-duration: var(--ui-animation-duration);
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-slot='dialog-popup'],
-  [data-slot='dialog-backdrop'],
-  .study-menu-popup,
-  .study-combobox-popup,
-  [data-slot='tooltip-popup'] {
-    transition-duration: 0s;
-  }
 }
 
 @import './components/switch-control.css';

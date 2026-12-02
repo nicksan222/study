@@ -63,7 +63,7 @@
 .ui-ai-chat-layout [data-slot='message-content'] {
   gap: 0.75rem;
 }
-.ui-ai-chat-layout :is([data-slot='message-header'], [data-slot='message-footer']) {
+.ui-ai-chat-layout [data-slot='message-header'] {
   padding-inline: 0;
 }
 .ui-ai-chat-layout [data-slot='bubble'][data-variant='ghost'],
@@ -150,9 +150,6 @@
 }
 .ui-workspace[data-note='assistant'] .ui-ai-chat-layout [data-slot='message-header'] {
   padding-bottom: 0.375rem;
-}
-.ui-workspace[data-note='assistant'] .ui-ai-chat-layout [data-slot='message-footer'] {
-  margin-top: 0.5rem;
 }
 .ui-workspace[data-note='assistant'] .ui-ai-chat-layout [data-slot='bubble-content'] {
   font-size: inherit;

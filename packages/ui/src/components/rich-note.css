@@ -158,12 +158,6 @@
   background: var(--muted);
   font-weight: 600;
 }
-.rich-note-content [data-document-image] {
-  border: 1px solid var(--border);
-  padding: 1rem;
-  border-radius: var(--control-radius);
-  color: var(--muted-foreground);
-}
 .rich-note-content [data-document-math] {
   font-family: var(--font-mono, monospace);
 }

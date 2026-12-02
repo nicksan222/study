@@ -2,16 +2,12 @@
   --control-radius: 0.5rem;
   --theme-black: black;
   --theme-white: white;
-  --theme-zinc-25: oklch(99.2% 0 0);
   --scrollbar-thumb-light: rgb(217 217 217);
   --scrollbar-thumb-hover-light: rgb(191 191 191);
   --scrollbar-thumb-dark: rgb(255 255 255 / 8%);
   --scrollbar-thumb-hover-dark: rgb(255 255 255 / 12%);
-  --control-highlight: rgb(255 255 255 / 16%);
-  --control-pressed: rgb(0 0 0 / 8%);
   --dialog-shadow: rgb(0 0 0 / 65%);
   --dialog-highlight: rgb(255 255 255 / 4%);
-  --dialog-shadow-dark: rgb(0 0 0 / 90%);
   --menu-shadow: rgb(0 0 0 / 20%);
 }
 
@@ -20,7 +16,6 @@
   --radius: 0.5rem;
   --success: #416e61;
   --success-foreground: #416e61;
-  --sidebar-stage-fade: var(--sidebar);
   --media-overlay: var(--theme-black);
   --media-foreground: var(--theme-white);
   --control-on-destructive: var(--theme-white);
@@ -29,7 +24,6 @@
 :root.dark {
   color-scheme: dark;
   --success-foreground: #8fbaad;
-  --sidebar-stage-fade: var(--card);
   --success: #8fbaad;
 }
 
