@@ -92,18 +92,14 @@ export function makeConversionRegistry(strategies: readonly ConversionStrategy[]
 
   return {
     describe,
+    /** Unknown or unsuitable methods fail explicitly; never silently switch a document's provider. */
     forInput: (preferredId: string, kind: ConversionInput['kind']) => {
-      // Unknown methods are explicit failures; never silently switch a document's provider.
-      const preferred = requireStrategy(preferredId);
+      const preferred = describe(preferredId);
 
-      if (preferred.supportedInputs.includes(kind)) return describe(preferred.id);
-
-      const fallback = strategies.find((strategy) => strategy.supportedInputs.includes(kind));
-
-      if (!fallback)
+      if (!preferred.supportedInputs.includes(kind))
         throw new StudyError('unsupported', 'No conversion strategy supports this input');
 
-      return describe(fallback.id);
+      return preferred;
     },
     list: (locale: Locale) =>
       strategies.map((strategy) => ({

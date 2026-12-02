@@ -8,6 +8,8 @@ import type { BlockContent, Inline } from '@study/contracts';
 import { validDocumentHref } from '@study/contracts';
 import type { SourceKind } from '@study/contracts';
 
+import { document } from './common.ts';
+
 type TextInput = { bytes: Uint8Array; kind: SourceKind; mime: string };
 
 function textBlocks(input: TextInput): Block[] {
@@ -118,20 +120,9 @@ function textBlocks(input: TextInput): Block[] {
 }
 
 export function decodeText(input: TextInput): Document {
-  return {
-    blocks: textBlocks(input),
-    meta: {
-      extractor: 'text',
-      extractorVersion: 1,
-      provider: null,
-      durationMs: null,
-      pageCount: null,
-      refiners: [],
-      waitingFor: [],
-      corrected: false,
-      omissions: /markdown/i.test(input.mime) ? ['unsupported_markup'] : []
-    }
-  };
+  return document(textBlocks(input), 'text', {
+    omissions: /markdown/i.test(input.mime) ? ['unsupported_markup'] : []
+  });
 }
 
 function blockKind(

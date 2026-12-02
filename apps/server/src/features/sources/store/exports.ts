@@ -8,8 +8,8 @@ import type { StoreResources } from '@study/server';
 
 import { makeHelpers } from './rows.ts';
 
-export function makeSourceExportStore({ db, clock, timestampClock }: StoreResources) {
-  const { find } = makeHelpers({ db, clock, timestampClock });
+export function makeSourceExportStore({ db }: StoreResources) {
+  const { find } = makeHelpers(db);
 
   return {
     queries: {

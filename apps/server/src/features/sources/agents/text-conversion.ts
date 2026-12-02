@@ -1,4 +1,4 @@
-/** @file Defines small model agents for faithful PDF and pasted text conversion. */
+/** @file Defines the small model agent for faithful pasted text conversion. */
 
 import { AgentRule } from '@study/contracts';
 import { textConversionInputSchema, textConversionOutputSchema } from '@study/contracts';

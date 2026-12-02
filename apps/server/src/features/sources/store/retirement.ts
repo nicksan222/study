@@ -1,7 +1,6 @@
 /** @file Reads source retirement correlations and previews exact retained deletion blockers. */
 
 import { StudyError } from '@study/contracts';
-/** Source retirement also removes private native processing captures. */
 import { sourceIdSchema } from '@study/contracts';
 import { sourceDeletionPreviewSchema } from '@study/contracts';
 import { eq, sql } from '@study/db';

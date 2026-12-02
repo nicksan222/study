@@ -10,12 +10,12 @@ import * as tables from '@study/db';
 import { and, eq, inArray } from '@study/db';
 import { storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { makeHelpers } from './rows.ts';
 
-export function makeSourceProcessingStore({ db, clock, timestampClock }: StoreResources) {
-  const { processingRow, state } = makeHelpers({ db, clock, timestampClock });
+export function makeSourceProcessingStore({ db }: StoreResources) {
+  const { processingRow, state } = makeHelpers(db);
 
   return {
     queries: {
@@ -56,12 +56,6 @@ export function makeSourceProcessingStore({ db, clock, timestampClock }: StoreRe
             requestedAtMs: request ? Number(request.time) : null
           };
         }
-      }),
-      findSourceProcessing: storeQuery({
-        role: 'optional',
-        input: sourceIdSchema,
-        output: Schema.Option(sourceProcessingSchema),
-        run: (id) => Option.fromNullishOr(state(id))
       })
     },
     mutations: {}

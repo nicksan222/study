@@ -2,15 +2,11 @@
 
 import type { importCapabilityInputSchema, importCapabilitySchema } from '@study/contracts';
 import { atomic, ChatGptSession, optional } from '@study/server';
-import type { AuthManager, Waiting } from '@study/server';
+import type { Waiting } from '@study/server';
 
 import { Settings } from '#server/features/settings/index';
 import { decoderPath } from '#server/features/sources/decoders/capability';
-import type {
-  ConversionContext,
-  ConversionInput
-} from '#server/features/sources/service/conversion/registry';
-import { conversions } from '#server/features/sources/service/conversion/strategies';
+import { conversions } from '#server/features/sources/service/conversion/chatgpt';
 
 /** The ChatGPT session when the runtime provides one. */
 export const chatGptSession = optional(ChatGptSession);
@@ -18,18 +14,15 @@ export const chatGptSession = optional(ChatGptSession);
 export function sourceCapabilityOperations(waiting: Waiting<{ session: typeof chatGptSession }>) {
   return {
     conversionStrategies: atomic((tx) => conversions.list(Settings.appLanguage(tx))),
-    convertDocument: (strategyId: string, input: ConversionInput, context: ConversionContext) =>
-      conversions.convert(strategyId, input, context),
+    convertDocument: conversions.convert,
     importCapability: waiting(
       async ({ session }, input: typeof importCapabilityInputSchema.Type) => {
         const path = decoderPath(input);
-        const authentication = (() => {
-          if (!session) return 'unavailable' as const;
-
-          const auth: AuthManager = session.manager;
-
-          return auth.sessionConfigured ? ('session_configured' as const) : ('signed_out' as const);
-        })();
+        const authentication = !session
+          ? 'unavailable'
+          : session.manager.sessionConfigured
+            ? 'session_configured'
+            : 'signed_out';
 
         return {
           kind: input.kind,

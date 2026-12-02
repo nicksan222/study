@@ -1,9 +1,11 @@
 /** @file Owns library within this feature. */
 
+import { isDelimitedSource } from '@study/contracts';
 import type {
   ContentSnapshotId,
   ProjectId,
   SourceId,
+  SourcePreview,
   countSourcesInputSchema,
   currentExtractionInputSchema,
   exactExtractionInputSchema,
@@ -17,6 +19,7 @@ import type {
 import { atomic, pageById } from '@study/server';
 import { Option } from 'effect';
 
+import { delimitedPreview } from '#server/features/sources/decoders/attachment-preview';
 import {
   CurrentExtractionStore,
   NoteSourcesStore,
@@ -33,9 +36,22 @@ import {
 } from '#server/features/sources/store/index';
 import type { snapshotKey } from '#server/features/sources/store/schemas';
 
-import { previewSource } from './preview.ts';
-
 type SourcePageInput = typeof sourcePageInputSchema.Type;
+
+const maxPreviewBytes = 2n * 1024n * 1024n;
+
+/** Reads a CSV or TSV original within the table preview budget. */
+const previewSource = atomic((tx, id: SourceId): SourcePreview => {
+  const source = tx.store(SourceStore).source(id);
+
+  if (!isDelimitedSource(source)) return { kind: 'unavailable', reason: 'unsupported' };
+
+  if (source.sizeBytes > maxPreviewBytes) return { kind: 'unavailable', reason: 'size' };
+
+  const { bytes } = tx.store(SourceExportStore).sourceExport(id);
+
+  return delimitedPreview(bytes, source.mime);
+});
 
 const sourcePage = atomic((tx, input: SourcePageInput) => tx.store(SourceStore).sources(input));
 

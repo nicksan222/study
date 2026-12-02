@@ -305,9 +305,6 @@ export function decodeHtml(
   }
 
   walk(root.contents().toArray());
-  const result = document(blocks, 'web');
 
-  result.meta.omissions = [...omissions];
-
-  return result;
+  return document(blocks, 'web', { omissions: [...omissions] });
 }
