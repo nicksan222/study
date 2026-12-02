@@ -108,6 +108,49 @@ export const NoteDeletionStore = defineStore({
           input: noteIdSchema,
           output: Schema.Option(noteDeletionSchema),
           run: (id) => Option.fromNullishOr(read(id))
+        }),
+        /** Aggregate owned request identities, separate from deletion status queries. */
+        deletionOwnership: storeQuery({
+          role: 'required',
+          input: noteIdSchema,
+          output: Schema.Struct({
+            contextIds: Schema.Array(Schema.String),
+            correlations: Schema.Array(Schema.String)
+          }),
+          run: (id) => {
+            const contextIds = db.orm
+              .select()
+              .from(s.note_run_contexts)
+              .where(
+                sql`${s.note_run_contexts.note_id}=${id} OR EXISTS(SELECT 1 FROM json_each(${s.note_run_contexts.snapshot}, '$.additionalNoteIds') included WHERE CAST(included.value AS TEXT)=${String(id)})`
+              )
+              .all()
+              .map((row) => row.request_id);
+            const events = db.orm
+              .select()
+              .from(s.workflowEvents)
+              .where(sql`json_extract(${s.workflowEvents.payload}, '$.noteId') = ${String(id)}`)
+              .all();
+
+            return {
+              contextIds,
+              correlations: [...new Set([...contextIds, ...events.map((row) => row.correlationId)])]
+            };
+          }
+        }),
+        /** Read the retained correlation set as one aggregate, not an unbounded page. */
+        deletionCorrelation: storeQuery({
+          role: 'required',
+          input: noteIdSchema,
+          output: Schema.Struct({ correlations: Schema.Array(Schema.String) }),
+          run: (id) => ({
+            correlations: db.orm
+              .select()
+              .from(s.note_deletion_correlations)
+              .where(eq(s.note_deletion_correlations.note_id, id))
+              .all()
+              .map((row) => row.correlation_id)
+          })
         })
       },
       mutations: {
@@ -235,67 +278,4 @@ export const NoteDeletionStore = defineStore({
       }
     };
   }
-});
-
-/** Aggregate owned request identities, separate from deletion status queries. */
-export const NoteDeletionOwnershipStore = defineStore({
-  name: 'study/NoteDeletionOwnershipStore',
-  entity: { singular: 'deletionOwnership', plural: 'deletionOwnerships' },
-  make: ({ db }) => ({
-    queries: {
-      deletionOwnership: storeQuery({
-        role: 'required',
-        input: noteIdSchema,
-        output: Schema.Struct({
-          contextIds: Schema.Array(Schema.String),
-          correlations: Schema.Array(Schema.String)
-        }),
-        run: (id) => {
-          const contextIds = db.orm
-            .select()
-            .from(s.note_run_contexts)
-            .where(
-              sql`${s.note_run_contexts.note_id}=${id} OR EXISTS(SELECT 1 FROM json_each(${s.note_run_contexts.snapshot}, '$.additionalNoteIds') included WHERE CAST(included.value AS TEXT)=${String(id)})`
-            )
-            .all()
-            .map((row) => row.request_id);
-          const events = db.orm
-            .select()
-            .from(s.workflowEvents)
-            .where(sql`json_extract(${s.workflowEvents.payload}, '$.noteId') = ${String(id)}`)
-            .all();
-
-          return {
-            contextIds,
-            correlations: [...new Set([...contextIds, ...events.map((row) => row.correlationId)])]
-          };
-        }
-      })
-    },
-    mutations: {}
-  })
-});
-
-/** Read the retained correlation set as one aggregate, not an unbounded page. */
-export const NoteDeletionCorrelationStore = defineStore({
-  name: 'study/NoteDeletionCorrelationStore',
-  entity: { singular: 'deletionCorrelation', plural: 'deletionCorrelations' },
-  make: ({ db }) => ({
-    queries: {
-      deletionCorrelation: storeQuery({
-        role: 'required',
-        input: noteIdSchema,
-        output: Schema.Struct({ correlations: Schema.Array(Schema.String) }),
-        run: (id) => ({
-          correlations: db.orm
-            .select()
-            .from(s.note_deletion_correlations)
-            .where(eq(s.note_deletion_correlations.note_id, id))
-            .all()
-            .map((row) => row.correlation_id)
-        })
-      })
-    },
-    mutations: {}
-  })
 });

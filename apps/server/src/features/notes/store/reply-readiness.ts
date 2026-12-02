@@ -55,19 +55,7 @@ export const ReplyReadinessStore = defineStore({
               return !state?.document_id || state.published_request_id !== part.requestId;
             });
           }
-        })
-      },
-      mutations: {}
-    };
-  }
-});
-
-export const ReplyWakeStore = defineStore({
-  name: 'study/NoteReplyWakeStore',
-  entity: { singular: 'replyWake', plural: 'replyWakes' },
-  make: ({ db }) => {
-    return {
-      queries: {
+        }),
         replyWakes: storeQuery({
           role: 'collection',
           input: replyWakesInputSchema,

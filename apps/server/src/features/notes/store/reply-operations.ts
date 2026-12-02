@@ -13,8 +13,9 @@ import {
 } from '@study/contracts';
 import { and, eq, message_versions, messages, note_reply_requests, sql } from '@study/db';
 import { defineStore, storeMutation, storeQuery } from '@study/server';
-import { Schema } from 'effect';
+import { Option, Schema } from 'effect';
 
+import { makeReplyAttachments } from './reply-attachments.ts';
 import { makeReplyCapture } from './reply-capture.ts';
 import { generationMatches, replyTargetPredicate } from './reply-identity.ts';
 import { makeReplyPending } from './reply-pending.ts';
@@ -28,7 +29,8 @@ export const ReplyStore = defineStore({
   entity: { singular: 'replySnapshot', plural: 'replySnapshots' },
   make: ({ db, clock, timestampClock }) => {
     const { snapshot } = makeReplyCapture({ db, clock, timestampClock });
-    const { readReplySnapshot } = makeReplySnapshots({ db, clock, timestampClock });
+    const { readReplySnapshot, replyContext } = makeReplySnapshots({ db, clock, timestampClock });
+    const { assertSnapshotAttachments } = makeReplyAttachments({ db, clock, timestampClock });
     const { discardPending, retirePending, prepareReply } = makeReplyPending({
       db,
       clock,
@@ -58,6 +60,32 @@ export const ReplyStore = defineStore({
           input: replySnapshotInputSchema,
           output: replySnapshotSchema,
           run: readReplySnapshot
+        }),
+        retainedReplySnapshot: storeQuery({
+          role: 'required',
+          input: replySnapshotInputSchema,
+          output: replySnapshotSchema,
+          run: ({ requestId }) => replyContext(requestId, false).result
+        }),
+        findReplyRequest: storeQuery({
+          role: 'optional',
+          input: replySnapshotInputSchema,
+          output: Schema.Option(replyRequestSchema),
+          run: ({ requestId }) => {
+            const row = db.orm
+              .select()
+              .from(note_reply_requests)
+              .where(eq(note_reply_requests.request_id, requestId))
+              .get();
+
+            if (!row) return Option.none();
+
+            const snapshot = Schema.decodeUnknownSync(codec)(row.snapshot);
+
+            assertSnapshotAttachments(snapshot, true);
+
+            return Option.some(snapshot);
+          }
         })
       },
       mutations: {

@@ -16,7 +16,7 @@ import { test } from '@study/testing';
 import { Effect, Layer, Option } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
-import { NoteDeletionCorrelationStore } from '#server/features/notes/store/deletion';
+import { NoteDeletionStore } from '#server/features/notes/store/deletion';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 
@@ -217,7 +217,7 @@ test.server.stable(
     const otherChat = await notes.noteAssistant({ noteId: other.id });
 
     await notes.deleteNote(parent.id);
-    const correlations = await run(useStore(NoteDeletionCorrelationStore));
+    const correlations = await run(useStore(NoteDeletionStore));
 
     expect((await run(correlations.deletionCorrelation(parent.id))).correlations).toContain(
       reply.requestId

@@ -15,11 +15,10 @@ import type { Transaction, Waiting } from '@study/server';
 import { Option } from 'effect';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
-import { NoteContextIntentStore } from '#server/features/notes/store/context-intents';
+import { NoteContextStore } from '#server/features/notes/store/context';
 import { NoteStore } from '#server/features/notes/store/index';
 import { MessageStore } from '#server/features/notes/store/message';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { ReplyRequestStore } from '#server/features/notes/store/reply-requests';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
 import { NoteSelectionStore } from '#server/features/notes/store/selection';
 import { Settings } from '#server/features/settings/index';
@@ -91,11 +90,11 @@ function askInTransaction(tx: Transaction, input: typeof askInputSchema.Type) {
     preferences: normalized.preferences,
     askDigest
   };
-  const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(intent);
+  const existing = tx.store(NoteContextStore).findNoteContextIntent(intent);
 
   if (Option.isSome(existing)) {
     const context = existing.value;
-    const previous = tx.store(ReplyRequestStore).findReplyRequest({ requestId: context.requestId });
+    const previous = tx.store(ReplyStore).findReplyRequest({ requestId: context.requestId });
     const note = askUserTarget(context);
 
     if (Option.isNone(previous) || !note || note.role !== 'user')
@@ -170,11 +169,11 @@ export function noteRequestOperations(waiting: Waiting<Record<never, never>>) {
         preferences: input.preferences ?? {}
       };
 
-      const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(intent);
+      const existing = tx.store(NoteContextStore).findNoteContextIntent(intent);
 
       if (Option.isSome(existing)) {
         const previous = tx
-          .store(ReplyRequestStore)
+          .store(ReplyStore)
           .findReplyRequest({ requestId: existing.value.requestId });
 
         if (Option.isSome(previous)) {
@@ -192,7 +191,7 @@ export function noteRequestOperations(waiting: Waiting<Record<never, never>>) {
 
       const requestId = context.requestId;
 
-      const previous = tx.store(ReplyRequestStore).findReplyRequest({ requestId });
+      const previous = tx.store(ReplyStore).findReplyRequest({ requestId });
 
       if (Option.isSome(previous)) return previous.value;
 

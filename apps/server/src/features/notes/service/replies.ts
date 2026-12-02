@@ -16,9 +16,7 @@ import { NoteDeletionStore } from '#server/features/notes/store/deletion';
 import { MessageVersionCitationsStore } from '#server/features/notes/store/message-citations';
 import { QuestionStore } from '#server/features/notes/store/questions';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { ReplyReadinessStore, ReplyWakeStore } from '#server/features/notes/store/reply-readiness';
-import { ReplyRequestStore } from '#server/features/notes/store/reply-requests';
-import { RetainedReplySnapshotStore } from '#server/features/notes/store/reply-retention';
+import { ReplyReadinessStore } from '#server/features/notes/store/reply-readiness';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
@@ -41,9 +39,9 @@ export const noteReplyOperations = {
 
     return snapshot;
   }),
-  inspectReplySnapshot: storeOperation(RetainedReplySnapshotStore, 'retainedReplySnapshot'),
+  inspectReplySnapshot: storeOperation(ReplyStore, 'retainedReplySnapshot'),
   replyReadiness: storeOperation(ReplyReadinessStore, 'replyReadiness'),
-  replyWakes: storeOperation(ReplyWakeStore, 'replyWakes'),
+  replyWakes: storeOperation(ReplyReadinessStore, 'replyWakes'),
   sealReplyAttachments: publicationAtomic((tx, input: { requestId: string }) => {
     return tx.store(ReplyStore).sealReplyAttachments(input);
   }),
@@ -66,7 +64,7 @@ export const noteReplyOperations = {
     const versionId = tx.store(ReplyStore).publishReply({ ...input, language });
 
     if (preferences.autoTitleNotes) {
-      const reply = tx.store(ReplyRequestStore).findReplyRequest({ requestId: input.requestId });
+      const reply = tx.store(ReplyStore).findReplyRequest({ requestId: input.requestId });
 
       if (Option.isSome(reply)) scheduleAutomaticTitle(tx, reply.value.noteId);
     }

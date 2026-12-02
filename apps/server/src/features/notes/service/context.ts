@@ -11,8 +11,6 @@ import type { Transaction } from '@study/server';
 import { Option, Schema } from 'effect';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
-import { NoteContextIntentStore } from '#server/features/notes/store/context-intents';
-import { RetainedNoteContextStore } from '#server/features/notes/store/context-retention';
 import { NoteStore } from '#server/features/notes/store/index';
 import { NoteSelectionStore } from '#server/features/notes/store/selection';
 import { Pages } from '#server/features/pages/index';
@@ -49,7 +47,7 @@ export function captureContext(
 ) {
   const store = tx.store(NoteContextStore);
 
-  const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(input);
+  const existing = tx.store(NoteContextStore).findNoteContextIntent(input);
 
   if (Option.isSome(existing)) {
     for (const target of existing.value.inputs) assertCapturedTarget(tx, target);
@@ -188,7 +186,7 @@ export const noteContextOperations = {
   captureNoteContext: atomic((tx, input: typeof captureNoteContextSchema.Type) =>
     captureContext(tx, input, crypto.randomUUID())
   ),
-  inspectNoteContext: storeOperation(RetainedNoteContextStore, 'retainedNoteContext'),
+  inspectNoteContext: storeOperation(NoteContextStore, 'retainedNoteContext'),
   noteContext: atomic((tx, input: { requestId: string }) => {
     const snapshot = tx.store(NoteContextStore).noteContext(input);
 

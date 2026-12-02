@@ -39,7 +39,8 @@ const projectMembership = (project: ProjectId | null | undefined) =>
       ? sql`NOT EXISTS (SELECT 1 FROM ${project_notes} WHERE ${project_notes.note_id} = ${notes.id})`
       : sql`EXISTS (SELECT 1 FROM ${project_notes} WHERE ${project_notes.note_id} = ${notes.id} AND ${project_notes.project_id} = ${project})`;
 
-function noteTitle(value: string) {
+/** Trims a note title and rejects empty or overlong titles. */
+export function noteTitle(value: string) {
   const title = value.trim();
 
   if (!title || [...title].length > 200)

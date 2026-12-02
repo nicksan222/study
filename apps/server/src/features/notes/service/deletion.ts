@@ -5,17 +5,13 @@ import { publicationAtomic, atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
-import { NoteAssistantStore } from '#server/features/notes/store/assistant';
-import {
-  NoteDeletionCorrelationStore,
-  NoteDeletionOwnershipStore,
-  NoteDeletionStore
-} from '#server/features/notes/store/deletion';
+import { NoteModeStore } from '#server/features/notes/store/assistant';
+import { NoteDeletionStore } from '#server/features/notes/store/deletion';
 import { Pages } from '#server/features/pages/index';
 import { Workflows } from '#server/features/workflows/index';
 
 function deletionCorrelations(tx: Transaction, id: NoteId) {
-  return tx.store(NoteDeletionCorrelationStore).deletionCorrelation(id).correlations;
+  return tx.store(NoteDeletionStore).deletionCorrelation(id).correlations;
 }
 
 function emitDeletion(tx: Transaction, value: typeof noteDeletionSchema.Type) {
@@ -79,9 +75,9 @@ export const noteDeletionOperations = {
 
     if (Option.isSome(existing)) return existing.value;
 
-    const child = tx.store(NoteAssistantStore).findNoteAssistant(id);
+    const child = tx.store(NoteModeStore).findNoteAssistant(id);
     const ownership = (Option.isSome(child) ? [id, child.value] : [id]).map((noteId) =>
-      tx.store(NoteDeletionOwnershipStore).deletionOwnership(noteId)
+      tx.store(NoteDeletionStore).deletionOwnership(noteId)
     );
     const owned = {
       contextIds: ownership.flatMap((value) => value.contextIds),

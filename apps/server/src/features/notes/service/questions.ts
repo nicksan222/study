@@ -14,7 +14,7 @@ import { Option } from 'effect';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
 import { MessageStore } from '#server/features/notes/store/message';
-import { QuestionAnswerStore, QuestionStore } from '#server/features/notes/store/questions';
+import { QuestionStore } from '#server/features/notes/store/questions';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
 import { Settings } from '#server/features/settings/index';
 import { Workflows } from '#server/features/workflows/index';
@@ -68,7 +68,7 @@ function emitQuestionRequest(
 
 /** Reuses an existing answer or captures the exact question version for generation. */
 function answerQuestion(tx: Transaction, input: typeof questionVersionInputSchema.Type) {
-  const existing = tx.store(QuestionAnswerStore).findQuestionAnswer(input);
+  const existing = tx.store(QuestionStore).findQuestionAnswer(input);
 
   if (Option.isSome(existing)) {
     if (!questionAnswerRetryable(tx, existing.value)) return existing.value;

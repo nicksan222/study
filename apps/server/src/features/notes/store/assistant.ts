@@ -1,10 +1,11 @@
-/** @file Reads note modes and the dedicated Assistant note identity. */
+/** @file Reads note modes and binds Assistant chats to the notes they belong to. */
 
 import { noteIdSchema, NoteMode, noteModeSchema } from '@study/contracts';
 import { and, desc, eq, isNull, notes } from '@study/db';
 import { defineStore, storeQuery, storeMutation } from '@study/server';
 import { Option, Schema } from 'effect';
 
+/** A scoped chat is a child note, so deleting its notebook also deletes the private chat. */
 export const NoteModeStore = defineStore({
   name: 'study/NoteModeStore',
   entity: { singular: 'noteMode', plural: 'noteModes' },
@@ -17,17 +18,7 @@ export const NoteModeStore = defineStore({
         run: (id) =>
           db.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get()?.mode ??
           null
-      })
-    },
-    mutations: {}
-  })
-});
-
-export const AssistantNoteStore = defineStore({
-  name: 'study/AssistantNoteStore',
-  entity: { singular: 'assistantNote', plural: 'assistantNotes' },
-  make: ({ db }) => ({
-    queries: {
+      }),
       findAssistantNote: storeQuery({
         role: 'optional',
         input: Schema.Void,
@@ -41,18 +32,7 @@ export const AssistantNoteStore = defineStore({
               .orderBy(desc(notes.id))
               .get()?.id
           )
-      })
-    },
-    mutations: {}
-  })
-});
-
-/** A scoped chat is a child note, so deleting its notebook also deletes the private chat. */
-export const NoteAssistantStore = defineStore({
-  name: 'study/NoteAssistantStore',
-  entity: { singular: 'noteAssistant', plural: 'noteAssistants' },
-  make: ({ db }) => ({
-    queries: {
+      }),
       findNoteAssistant: storeQuery({
         role: 'optional',
         input: noteIdSchema,
@@ -65,30 +45,7 @@ export const NoteAssistantStore = defineStore({
               .where(eq(notes.assistant_for_note_id, id))
               .get()?.id
           )
-      })
-    },
-    mutations: {
-      bind: storeMutation({
-        changes: ['notes'],
-        input: Schema.Struct({ chatId: noteIdSchema, noteId: noteIdSchema }),
-        output: Schema.Void,
-        run: ({ chatId, noteId }) => {
-          db.orm
-            .update(notes)
-            .set({ assistant_for_note_id: noteId })
-            .where(eq(notes.id, chatId))
-            .run();
-        }
-      })
-    }
-  })
-});
-
-export const AssistantScopeStore = defineStore({
-  name: 'study/AssistantScopeStore',
-  entity: { singular: 'assistantScope', plural: 'assistantScopes' },
-  make: ({ db }) => ({
-    queries: {
+      }),
       findAssistantScope: storeQuery({
         role: 'optional',
         input: noteIdSchema,
@@ -103,6 +60,19 @@ export const AssistantScopeStore = defineStore({
           )
       })
     },
-    mutations: {}
+    mutations: {
+      bindAssistant: storeMutation({
+        changes: ['notes'],
+        input: Schema.Struct({ chatId: noteIdSchema, noteId: noteIdSchema }),
+        output: Schema.Void,
+        run: ({ chatId, noteId }) => {
+          db.orm
+            .update(notes)
+            .set({ assistant_for_note_id: noteId })
+            .where(eq(notes.id, chatId))
+            .run();
+        }
+      })
+    }
   })
 });
