@@ -12,7 +12,7 @@ import * as s from '@study/db';
 import { eq } from '@study/db';
 import { storeMutation, storeQuery, unixSeconds as now } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { makeExactInputs } from './exact-inputs.ts';
 import { makeList } from './list.ts';
@@ -65,12 +65,6 @@ export function makeMaterialsStore(resources: StoreResources) {
         input: input.materialInputSchema,
         output: materialDetailSchema,
         run: (value) => readMaterial(value.id)!
-      }),
-      findMaterial: storeQuery({
-        role: 'optional',
-        input: input.materialInputSchema,
-        output: Schema.Option(materialDetailSchema),
-        run: (value) => Option.fromNullishOr(readMaterial(value.id))
       }),
       materials: storeQuery({
         role: 'collection',

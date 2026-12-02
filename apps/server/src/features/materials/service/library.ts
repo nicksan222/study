@@ -15,11 +15,9 @@ import { published } from './publication.ts';
 export function materialLibraryOperations() {
   return {
     material: storeOperation(MaterialsStore, 'material'),
-    findMaterial: storeOperation(MaterialsStore, 'findMaterial'),
     materials: storeOperation(MaterialsStore, 'materials'),
     count: storeOperation(MaterialsStore, 'count'),
     materialVersion: storeOperation(MaterialVersionsStore, 'materialVersion'),
-    findMaterialVersion: storeOperation(MaterialVersionsStore, 'findMaterialVersion'),
     materialVersions: storeOperation(MaterialVersionsStore, 'materialVersions'),
     citations: storeOperation(MaterialCitationsStore, 'citations'),
     create: atomic((tx, value: typeof input.createInputSchema.Type) => {

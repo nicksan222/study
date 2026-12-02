@@ -16,7 +16,7 @@ import { MaterialsRpc, materialVersionIdSchema, plainBlock } from '@study/contra
  */
 import { workflowEvents } from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Layer, Option, Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Materials } from '#server/features/materials/index';
@@ -133,7 +133,7 @@ test.server.stable(
     expect(
       (await materials.materials({ projectId: project.id, archived: false, limit: 1 })).items
     ).toHaveLength(1);
-    expect(Option.isSome(await materials.findMaterial({ id: first.id }))).toBe(true);
+    expect((await materials.material({ id: first.id })).id).toBe(first.id);
     expect(
       orm
         .select()

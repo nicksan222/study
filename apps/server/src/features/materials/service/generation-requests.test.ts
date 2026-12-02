@@ -93,6 +93,9 @@ async function open(feature: test.server.Context['feature'], assert: test.Assert
     /** Runs a guarded publication with the Materials service. */
     publish: (action: (materials: (typeof Materials)['Service']) => Publication) =>
       host.run(Materials.use((materials) => withTestPublication(host.context, action(materials)))),
+    /** Closes a generation scope through the participant Practice uses. */
+    closeScope: (scope: { scopeId: string; projectId: ProjectId }) =>
+      host.run(transaction((tx) => Materials.closeGenerationScopeInTransaction(tx, scope))),
     generationEvents: () =>
       host.context.db.orm
         .select()
@@ -201,8 +204,9 @@ test.server.stable(
       quizConfig
     };
     const once = (changed: Partial<typeof request>) =>
-      materials.requestMaterialGenerationOnce({
+      materials.requestMaterialGenerationAttemptOnce({
         requestId: 'configured-quiz',
+        generationEventId: 'configured-quiz',
         request: { ...request, ...changed }
       });
 
@@ -372,16 +376,25 @@ test.server.stable(
       kind: 'quiz' as const,
       inputs: [{ kind: 'page' as const, versionId: doc.version.id }]
     };
-    const first = await materials.requestMaterialGenerationOnce({ requestId: 'slot-1', request });
+    const first = await materials.requestMaterialGenerationAttemptOnce({
+      requestId: 'slot-1',
+      generationEventId: 'slot-1',
+      request
+    });
 
     expect(
-      await materials.requestMaterialGenerationOnce({ requestId: 'slot-1', request })
+      await materials.requestMaterialGenerationAttemptOnce({
+        requestId: 'slot-1',
+        generationEventId: 'slot-1',
+        request
+      })
     ).toStrictEqual(first);
     expect(count('material_generation_requests')).toBe(1);
     expect(generationEvents()).toHaveLength(1);
     await expect(
-      materials.requestMaterialGenerationOnce({
+      materials.requestMaterialGenerationAttemptOnce({
         requestId: 'slot-1',
+        generationEventId: 'slot-1',
         request: { ...request, title: 'Changed' }
       })
     ).rejects.toMatchObject(invalid);
@@ -391,7 +404,7 @@ test.server.stable(
 test.server.stable(
   'generation scopes retain tombstones and fence requests by project and intent',
   async ({ feature, expect, assert: assertions }) => {
-    const { projects, materials, evidence } = await open(feature, assertions);
+    const { projects, materials, evidence, closeScope } = await open(feature, assertions);
     const project = await projects.createProject({ name: 'Scope' });
     const other = await projects.createProject({ name: 'Other' });
     const doc = await evidence({ projectId: project.id, title: 'Document' });
@@ -407,32 +420,42 @@ test.server.stable(
 
     await materials.openGenerationScope(scope);
     await materials.openGenerationScope(scope);
-    await materials.requestMaterialGenerationOnce({ requestId: 'slot', request });
+    await materials.requestMaterialGenerationAttemptOnce({
+      requestId: 'slot',
+      generationEventId: 'slot',
+      request
+    });
     expect((await materials.materialGeneration({ requestId: 'slot' })).questionSpec?.kind).toBe(
       'open'
     );
     await expect(
-      materials.requestMaterialGenerationOnce({
+      materials.requestMaterialGenerationAttemptOnce({
         requestId: 'slot',
+        generationEventId: 'slot',
         request: { ...request, questionSpec: { count: 1, kind: 'choice' } }
       })
     ).rejects.toMatchObject(invalid);
     await expect(
       materials.openGenerationScope({ ...scope, projectId: other.id })
     ).rejects.toMatchObject(invalid);
-    await materials.closeGenerationScope(scope);
+    await closeScope(scope);
     await materials.openGenerationScope(scope);
     await expect(materials.materialGeneration({ requestId: 'slot' })).rejects.toMatchObject(
       invalid
     );
     await expect(
-      materials.requestMaterialGenerationOnce({ requestId: 'new', request })
+      materials.requestMaterialGenerationAttemptOnce({
+        requestId: 'new',
+        generationEventId: 'new',
+        request
+      })
     ).rejects.toMatchObject(invalid);
-    await materials.closeGenerationScope({ ...scope, scopeId: 'early' });
+    await closeScope({ ...scope, scopeId: 'early' });
     await materials.openGenerationScope({ ...scope, scopeId: 'early' });
     await expect(
-      materials.requestMaterialGenerationOnce({
+      materials.requestMaterialGenerationAttemptOnce({
         requestId: 'early-slot',
+        generationEventId: 'early-slot',
         request: { ...request, scopeId: 'early' }
       })
     ).rejects.toMatchObject(invalid);
@@ -442,7 +465,10 @@ test.server.stable(
 test.server.stable(
   'explicit generation retries are idempotent and require active captured intent',
   async ({ feature, expect, assert: assertions }) => {
-    const { projects, materials, evidence, generationEvents } = await open(feature, assertions);
+    const { projects, materials, evidence, generationEvents, closeScope } = await open(
+      feature,
+      assertions
+    );
     const project = await projects.createProject({ name: 'Retry' });
     const doc = await evidence({ projectId: project.id, title: 'Document' });
     const request = {
@@ -454,8 +480,9 @@ test.server.stable(
       materials.retryMaterialGenerationOnce({ requestId, retryId });
 
     await materials.openGenerationScope({ scopeId: 'scope', projectId: project.id });
-    await materials.requestMaterialGenerationOnce({
+    await materials.requestMaterialGenerationAttemptOnce({
       requestId: 'request',
+      generationEventId: 'request',
       request: { ...request, title: 'Question', scopeId: 'scope' }
     });
     await retry('request', 'retry');
@@ -467,13 +494,14 @@ test.server.stable(
     await expect(
       materials.materialGeneration({ requestId: 'request', eventId: 'forged' })
     ).rejects.toMatchObject(invalid);
-    await materials.requestMaterialGenerationOnce({
+    await materials.requestMaterialGenerationAttemptOnce({
       requestId: 'other-request',
+      generationEventId: 'other-request',
       request: { ...request, title: 'Other' }
     });
     await expect(retry('other-request', 'retry')).rejects.toMatchObject(invalid);
     await expect(retry('request', 'other-request')).rejects.toMatchObject(invalid);
-    await materials.closeGenerationScope({ scopeId: 'scope', projectId: project.id });
+    await closeScope({ scopeId: 'scope', projectId: project.id });
     await expect(retry('request', 'retry-2')).rejects.toMatchObject(invalid);
   }
 );

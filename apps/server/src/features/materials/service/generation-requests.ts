@@ -97,7 +97,6 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
       }
     ),
     openGenerationScope: storeOperation(MaterialGenerationStore, 'openScope'),
-    closeGenerationScope: storeOperation(MaterialGenerationStore, 'closeScope'),
     activeMaterialGenerations: atomic((tx, value: { projectId?: ProjectId }) =>
       tx
         .store(MaterialActiveGenerationsStore)
@@ -244,22 +243,6 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
           });
 
         return prepared.request;
-      }
-    ),
-    requestMaterialGenerationOnce: atomic(
-      (tx, value: { requestId: string; request: typeof materialGenerationInputSchema.Type }) => {
-        assertContentInputs(tx, value.request.inputs, value.request.projectId, true);
-        const { request, created } = tx.store(MaterialGenerationStore).requestOnce(value);
-
-        if (created)
-          emitGenerationRequested(tx, {
-            eventId: request.id,
-            requestId: request.id,
-            projectId: request.projectId,
-            kind: request.kind
-          });
-
-        return request;
       }
     )
   };

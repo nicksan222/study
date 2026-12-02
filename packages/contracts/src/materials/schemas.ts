@@ -14,7 +14,7 @@ import {
   noteIdSchema
 } from '../ids.ts';
 import { contentInputSchema, contentInputKey, contentRangeSchema } from '../inputs.ts';
-import { learningCitationSchema } from './inputs.ts';
+import { anchorSchema } from '../sources/schemas.ts';
 
 const nonemptySchema = Schema.Trim.check(Schema.isMinLength(1));
 
@@ -446,7 +446,13 @@ export const materialDetailSchema = Schema.Struct({
   latestDraftVersion: Schema.NullOr(draftMaterialVersionDetailSchema)
 });
 
-export const materialCitationSchema = learningCitationSchema;
+export const materialCitationSchema = Schema.Struct({
+  marker: Schema.BigInt.check(Schema.isBetweenBigInt({ minimum: 1n, maximum: 4294967295n })),
+  input: contentInputSchema,
+  anchor: anchorSchema,
+  target: Schema.optional(contentRangeSchema),
+  quote: Schema.String.check(Schema.isMinLength(1))
+});
 
 const uniqueMaterialLinks = Schema.makeFilter(
   (links: { inputs?: readonly (typeof contentInputSchema.Type)[]; parents?: readonly bigint[] }) =>

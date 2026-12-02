@@ -116,7 +116,11 @@ function materialRequests(app: App) {
 
     return app.nativeRuntime.runPromise(
       Effect.flatMap(Materials, (materials) =>
-        materials.requestMaterialGenerationOnce({ requestId, request })
+        materials.requestMaterialGenerationAttemptOnce({
+          requestId,
+          generationEventId: requestId,
+          request
+        })
       )
     );
   };

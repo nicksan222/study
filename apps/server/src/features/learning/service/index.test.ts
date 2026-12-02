@@ -400,8 +400,9 @@ test.server.stable(
     });
     await materials.openGenerationScope({ scopeId: first.epoch!, projectId: project.id });
     await expect(
-      materials.requestMaterialGenerationOnce({
+      materials.requestMaterialGenerationAttemptOnce({
         requestId: slotId,
+        generationEventId: slotId,
         request: {
           projectId: project.id,
           title: 'Question',

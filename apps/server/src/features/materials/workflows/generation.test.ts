@@ -17,7 +17,7 @@ import type { materialGenerationInputSchema } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { cancelExecution, workflowEngineLayer } from '@study/server';
+import { cancelExecution, transaction, workflowEngineLayer } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import type { MessageStorage, Sharding } from 'effect/cluster';
@@ -449,8 +449,9 @@ test.server.stable(
     const closedScope = { scopeId: 'closed-scope', projectId: project.id };
 
     await materials.openGenerationScope(closedScope);
-    await materials.requestMaterialGenerationOnce({
+    await materials.requestMaterialGenerationAttemptOnce({
       requestId: 'closed-request',
+      generationEventId: 'closed-request',
       request: {
         projectId: project.id,
         title: 'closed',
@@ -459,7 +460,9 @@ test.server.stable(
         scopeId: 'closed-scope'
       }
     });
-    await materials.closeGenerationScope(closedScope);
+    await host.run(
+      transaction((tx) => Materials.closeGenerationScopeInTransaction(tx, closedScope))
+    );
     const closedEvent = requested();
     const beforeClosed = calls;
 

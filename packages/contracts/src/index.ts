@@ -195,7 +195,6 @@ export {
   historyVersionIdsSchema,
   requestHistoryPruneSchema
 } from './materials/history.ts';
-export { learningCitationSchema } from './materials/inputs.ts';
 export {
   archiveInputSchema,
   attachInputSchema,
@@ -602,7 +601,7 @@ export {
   themePageSchema,
   ThemesRpc
 } from './themes/rpc.ts';
-export { themeCatalogEntrySchema, themeFileSchema } from './themes/schemas.ts';
+export { themeFileSchema } from './themes/schemas.ts';
 export { WorkflowsRpc } from './workflows/rpc.ts';
 export {
   cancelExecutionInputSchema,

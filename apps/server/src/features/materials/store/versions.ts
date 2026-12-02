@@ -10,7 +10,7 @@ import * as s from '@study/db';
 import { and, desc, eq, lt } from '@study/db';
 import { storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { makeReads } from './reads.ts';
 
@@ -67,12 +67,6 @@ export function makeMaterialVersionsStore(resources: StoreResources) {
         input: input.materialVersionInputSchema,
         output: materialVersionDetailSchema,
         run: (value) => readVersion(value.id)!
-      }),
-      findMaterialVersion: storeQuery({
-        role: 'optional',
-        input: input.materialVersionInputSchema,
-        output: Schema.Option(materialVersionDetailSchema),
-        run: (value) => Option.fromNullishOr(readVersion(value.id))
       }),
       materialVersions: storeQuery({
         role: 'collection',

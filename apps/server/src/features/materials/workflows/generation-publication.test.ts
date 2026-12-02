@@ -15,7 +15,7 @@ import type { MaterialVersionId, StudyError } from '@study/contracts';
  */
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
-import { withPublicationGuard } from '@study/server';
+import { transaction, withPublicationGuard } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 
@@ -26,6 +26,10 @@ import { document, projectPage } from '#testing/page-document';
 import { withTestPublication } from '#testing/publication';
 
 const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer);
+
+/** Closes a generation scope through the participant Practice uses. */
+const closeScope = (scope: Parameters<typeof Materials.closeGenerationScopeInTransaction>[1]) =>
+  transaction((tx) => Materials.closeGenerationScopeInTransaction(tx, scope));
 
 /** An authored one-paragraph document. */
 const evidence = (text: string) => document([plainBlock('paragraph', text, { type: 'authored' })]);
@@ -252,7 +256,7 @@ test.server.stable(
             yield* materials.publishMaterialGeneration(openQuiz([question]));
             const result = yield* materials.publishMaterialGeneration(value);
 
-            yield* materials.closeGenerationScope(scope);
+            yield* closeScope(scope);
             yield* invalid({ ...value, requestId: late.id });
             assert.strictEqual(yield* materials.publishMaterialGeneration(value), result);
             assert.strictEqual(
