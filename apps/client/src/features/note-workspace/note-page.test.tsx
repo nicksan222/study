@@ -5,11 +5,10 @@ import { Schema } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import type { ReactNode } from 'react';
 
-import type * as __MockType0 from '../document-editing';
 import type * as __MockType1 from '../document-editing/test-support';
 import type * as __MockType2 from './note-page.queries';
 
-let blankDocument: typeof __MockType0.blankDocument;
+let blankDocument: typeof __MockType1.blankDocument;
 
 let authoredPage: typeof __MockType1.authoredPage;
 
@@ -88,11 +87,9 @@ test.unit.beforeEach(async ({ mock }) => {
 
   api = __mockState.api;
 
-  const __mockModule0 = await import('../document-editing');
-
-  blankDocument = __mockModule0.blankDocument;
   const __mockModule1 = await import('../document-editing/test-support');
 
+  blankDocument = __mockModule1.blankDocument;
   authoredPage = __mockModule1.authoredPage;
   const __mockModule2 = await import('./note-page.queries');
 

@@ -1,4 +1,4 @@
-import type { MaterialVersionId } from '@study/contracts';
+import type { MaterialId, MaterialVersionId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { Button, ErrorState, Loading, MaterialLibrary } from '@study/ui';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
@@ -11,7 +11,7 @@ import {
 } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { belongsToMaterial, materialId, versionId } from './identity';
+import { materialId, versionId } from './identity';
 import { MaterialLifecycle, DeletionRecovery } from './material-lifecycle';
 import { ReaderExport } from './reader-export';
 import { MaterialVersionContent } from './version-content';
@@ -83,9 +83,9 @@ function SelectedVersion({
   selected: requested,
   current
 }: {
-  id: ReturnType<typeof materialId>;
-  selected: ReturnType<typeof versionId>;
-  current: ReturnType<typeof versionId>;
+  id: MaterialId;
+  selected: MaterialVersionId;
+  current: MaterialVersionId;
 }) {
   const { t } = useI18n();
   const search = useSearch({ from: '__root__' });
@@ -94,7 +94,7 @@ function SelectedVersion({
 
   if (state.isPending) return <Loading label={t('LoadingStudy')} />;
 
-  if (state.isError || !state.data || !belongsToMaterial(state.data, id))
+  if (state.isError || !state.data || state.data.material_id !== id)
     return (
       <ErrorState
         title={t('ErrorStateTitle')}
@@ -139,13 +139,7 @@ function SelectedVersion({
   );
 }
 
-function History({
-  id,
-  current
-}: {
-  id: ReturnType<typeof materialId>;
-  current: ReturnType<typeof versionId>;
-}) {
+function History({ id, current }: { id: MaterialId; current: MaterialVersionId }) {
   const { t, date } = useI18n();
   const [open, setOpen] = useState(false);
   const window = useCursorWindow<MaterialVersionId>(String(id));

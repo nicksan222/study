@@ -54,27 +54,8 @@ export function useMaterialLifecycle(id: MaterialId) {
   }
 
   const [keep, setKeep] = useState('10');
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const lock = useRef(false);
+  const { busy, failed, setFailed, run } = useExclusiveRun();
   const operationId = useRef(crypto.randomUUID());
-
-  async function run(action: () => Promise<void>) {
-    if (lock.current) return;
-
-    lock.current = true;
-    setBusy(true);
-    setFailed(false);
-
-    try {
-      await action();
-    } catch {
-      setFailed(true);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
 
   function preview() {
     return run(async () => {
@@ -216,11 +197,23 @@ export function useMaterialLifecycle(id: MaterialId) {
 
 export function useDeletionRecovery(id: MaterialId) {
   const state = rpc.materials.deletion.useQuery({ materialId: id });
+  const { busy, failed, run } = useExclusiveRun();
+
+  return {
+    state,
+    busy,
+    failed,
+    retry: () => run(async () => void (await rpc.materials.retryDeletion.call({ materialId: id })))
+  };
+}
+
+/** Runs one action at a time, ignoring repeated submissions until it settles. */
+function useExclusiveRun() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const lock = useRef(false);
 
-  async function retry() {
+  async function run(action: () => Promise<void>) {
     if (lock.current) return;
 
     lock.current = true;
@@ -228,7 +221,7 @@ export function useDeletionRecovery(id: MaterialId) {
     setFailed(false);
 
     try {
-      await rpc.materials.retryDeletion.call({ materialId: id });
+      await action();
     } catch {
       setFailed(true);
     } finally {
@@ -237,5 +230,5 @@ export function useDeletionRecovery(id: MaterialId) {
     }
   }
 
-  return { state, busy, failed, retry };
+  return { busy, failed, setFailed, run };
 }

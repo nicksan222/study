@@ -53,7 +53,6 @@ export {
   DialogTrigger
 } from './components/dialog.tsx';
 export { Disclosure } from './components/disclosure.tsx';
-export { DocumentEditing } from './components/document-editing.tsx';
 export { ErrorState } from './components/error-state.tsx';
 export { EvidenceExcerpt } from './components/evidence-target.tsx';
 export { Field } from './components/field.tsx';

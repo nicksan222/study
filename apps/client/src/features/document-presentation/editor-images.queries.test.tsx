@@ -2,7 +2,7 @@ import { contentSnapshotIdSchema, sourceIdSchema, createBlock } from '@study/con
 import { test } from '@study/testing';
 import { createRef, useImperativeHandle } from 'react';
 
-import type * as __MockType0 from '../document-editing/block-editor';
+import type * as __MockType0 from '../document-editing/test-support';
 import type * as __MockType2 from './editor-images.queries';
 
 let blankDocument: typeof __MockType0.blankDocument;
@@ -30,7 +30,7 @@ test.unit.beforeEach(async ({ mock }) => {
   createUrl = __mockState.createUrl;
   revokeUrl = __mockState.revokeUrl;
 
-  const __mockModule0 = await import('../document-editing/block-editor');
+  const __mockModule0 = await import('../document-editing/test-support');
 
   blankDocument = __mockModule0.blankDocument;
   const __mockModule2 = await import('./editor-images.queries');

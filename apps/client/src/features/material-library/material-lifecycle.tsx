@@ -30,24 +30,22 @@ function PruneSettings({ c }: { c: LifecycleController }) {
   const { t } = useI18n();
   const { mode, pruneOperation, pruneInput, keep, busy, setKeep, setPrune } = c;
 
+  if (mode !== 'prune' || pruneOperation || pruneInput) return null;
+
   return (
-    <>
-      {mode === 'prune' && !pruneOperation && !pruneInput && (
-        <Field label={<> {t('PageKeepLatest')} </>}>
-          <Input
-            type="number"
-            min={1}
-            max={1000}
-            value={keep}
-            disabled={busy}
-            onValueChange={(value) => {
-              setKeep(value);
-              setPrune(undefined);
-            }}
-          />
-        </Field>
-      )}
-    </>
+    <Field label={<> {t('PageKeepLatest')} </>}>
+      <Input
+        type="number"
+        min={1}
+        max={1000}
+        value={keep}
+        disabled={busy}
+        onValueChange={(value) => {
+          setKeep(value);
+          setPrune(undefined);
+        }}
+      />
+    </Field>
   );
 }
 
@@ -55,21 +53,19 @@ function LifecyclePreview({ c }: { c: LifecycleController }) {
   const { t } = useI18n();
   const { operation, mode, pruneInput, busy, keep, preview } = c;
 
+  if (operation || (mode === 'prune' && pruneInput)) return null;
+
   return (
-    <>
-      {!operation && !(mode === 'prune' && pruneInput) && (
-        <Button
-          disabled={
-            busy ||
-            (mode === 'prune' &&
-              (!Number.isInteger(Number(keep)) || Number(keep) < 1 || Number(keep) > 1000))
-          }
-          onClick={() => void preview()}
-        >
-          {t('PagePreview')}
-        </Button>
-      )}
-    </>
+    <Button
+      disabled={
+        busy ||
+        (mode === 'prune' &&
+          (!Number.isInteger(Number(keep)) || Number(keep) < 1 || Number(keep) > 1000))
+      }
+      onClick={() => void preview()}
+    >
+      {t('PagePreview')}
+    </Button>
   );
 }
 
@@ -77,25 +73,23 @@ function DeletionPreview({ c }: { c: LifecycleController }) {
   const { t } = useI18n();
   const { deletion, mode, operation, busy } = c;
 
+  if (!deletion || mode !== 'delete' || operation) return null;
+
   return (
     <>
-      {deletion && mode === 'delete' && !operation && (
-        <>
-          <p>{t('PageDeleteImpact')}</p>
-          <ul>
-            {deletion.versionIds.map((version) => (
-              <li key={String(version)}>
-                {t('ReaderVersion')} {String(version)}
-              </li>
-            ))}
-          </ul>
-          <p>{t('LearningRetirementHelp')}</p>
+      <p>{t('PageDeleteImpact')}</p>
+      <ul>
+        {deletion.versionIds.map((version) => (
+          <li key={String(version)}>
+            {t('ReaderVersion')} {String(version)}
+          </li>
+        ))}
+      </ul>
+      <p>{t('LearningRetirementHelp')}</p>
 
-          <Button variant="destructive-outline" disabled={busy} onClick={c.confirmDeletion}>
-            {t('PageConfirmDelete')}
-          </Button>
-        </>
-      )}
+      <Button variant="destructive-outline" disabled={busy} onClick={c.confirmDeletion}>
+        {t('PageConfirmDelete')}
+      </Button>
     </>
   );
 }
@@ -104,32 +98,30 @@ function PrunePreview({ c }: { c: LifecycleController }) {
   const { t } = useI18n();
   const { prune, mode, operation, busy } = c;
 
+  if (!prune || mode !== 'prune' || operation) return null;
+
   return (
     <>
-      {prune && mode === 'prune' && !operation && (
-        <>
-          <p>{t('PagePruneImpact')}</p>
-          <ul>
-            {prune.candidateIds.map((version) => (
-              <li key={String(version)}>
-                {t('ReaderVersion')} {String(version)}
-              </li>
-            ))}
-          </ul>
+      <p>{t('PagePruneImpact')}</p>
+      <ul>
+        {prune.candidateIds.map((version) => (
+          <li key={String(version)}>
+            {t('ReaderVersion')} {String(version)}
+          </li>
+        ))}
+      </ul>
 
-          <p>
-            {t('PageProtectedVersions')} {prune.protected.length}
-          </p>
-          {prune.hasMore && <p>{t('PagePruneMore')}</p>}
-          <Button
-            variant="destructive-outline"
-            disabled={busy || prune.candidateIds.length === 0}
-            onClick={c.confirmPrune}
-          >
-            {t('PageConfirmPrune')}
-          </Button>
-        </>
-      )}
+      <p>
+        {t('PageProtectedVersions')} {prune.protected.length}
+      </p>
+      {prune.hasMore && <p>{t('PagePruneMore')}</p>}
+      <Button
+        variant="destructive-outline"
+        disabled={busy || prune.candidateIds.length === 0}
+        onClick={c.confirmPrune}
+      >
+        {t('PageConfirmPrune')}
+      </Button>
     </>
   );
 }
@@ -138,14 +130,12 @@ function PruneRetry({ c }: { c: LifecycleController }) {
   const { t } = useI18n();
   const { mode, pruneInput, pruneOperation, prune, busy } = c;
 
+  if (mode !== 'prune' || !pruneInput || pruneOperation || prune) return null;
+
   return (
-    <>
-      {mode === 'prune' && pruneInput && !pruneOperation && !prune && (
-        <Button disabled={busy} onClick={c.retryPruneInput}>
-          {t('PageRetryCleanup')}
-        </Button>
-      )}
-    </>
+    <Button disabled={busy} onClick={c.retryPruneInput}>
+      {t('PageRetryCleanup')}
+    </Button>
   );
 }
 
@@ -153,27 +143,23 @@ function CleanupOperation({ c }: { c: LifecycleController }) {
   const { t } = useI18n();
   const { operation, busy } = c;
 
+  if (!operation) return null;
+
   return (
     <>
-      {operation && (
-        <>
-          <StatusMessage>{t(cleanupMessage(operation.status))}</StatusMessage>
-          <Button disabled={busy} onClick={c.refreshOperation}>
-            {t('LibraryRefresh')}
-          </Button>
-          {operation.status === 'failed' && (
-            <ErrorState
-              title={t('ErrorStateTitle')}
-              description={
-                <>
-                  <Button disabled={busy} onClick={c.retryOperation}>
-                    {t('PageRetryCleanup')}
-                  </Button>
-                </>
-              }
-            />
-          )}
-        </>
+      <StatusMessage>{t(cleanupMessage(operation.status))}</StatusMessage>
+      <Button disabled={busy} onClick={c.refreshOperation}>
+        {t('LibraryRefresh')}
+      </Button>
+      {operation.status === 'failed' && (
+        <ErrorState
+          title={t('ErrorStateTitle')}
+          description={
+            <Button disabled={busy} onClick={c.retryOperation}>
+              {t('PageRetryCleanup')}
+            </Button>
+          }
+        />
       )}
     </>
   );
@@ -183,14 +169,12 @@ function PruneNext({ c }: { c: LifecycleController }) {
   const { t } = useI18n();
   const { mode, pruneOperation, busy } = c;
 
+  if (mode !== 'prune' || pruneOperation?.status !== 'completed') return null;
+
   return (
-    <>
-      {mode === 'prune' && pruneOperation?.status === 'completed' && (
-        <Button disabled={busy} onClick={c.nextPrune}>
-          {t('PagePruneNext')}
-        </Button>
-      )}
-    </>
+    <Button disabled={busy} onClick={c.nextPrune}>
+      {t('PagePruneNext')}
+    </Button>
   );
 }
 
@@ -315,11 +299,9 @@ export function DeletionRecovery({ id }: { id: MaterialId }) {
         <ErrorState
           title={t('ErrorStateTitle')}
           description={
-            <>
-              <Button disabled={busy} onClick={retry}>
-                {t('PageRetryCleanup')}
-              </Button>
-            </>
+            <Button disabled={busy} onClick={retry}>
+              {t('PageRetryCleanup')}
+            </Button>
           }
         />
       )}

@@ -1,6 +1,4 @@
 import { Button } from './button';
-
-import './material-library.css';
 import { semanticPart } from './semantic-part';
 
 export const CollectionPanel = {

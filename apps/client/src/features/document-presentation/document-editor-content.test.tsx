@@ -6,7 +6,7 @@ import type { StructuredEditorInstance } from '@study/ui';
 import { Schema } from 'effect';
 import { useState } from 'react';
 
-import { blankDocument } from '../document-editing/block-editor';
+import { blankDocument } from '../document-editing/test-support';
 import { documentToEditor, editorToDocument } from './document-editor-content';
 
 const plain = (text: string) => [{ type: 'text' as const, text, marks: [] }];
