@@ -20,6 +20,7 @@ import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
+import { meta, projectPage } from '#testing/page-document';
 
 test.server.stable(
   'authored images retain exact source bytes through replacement and project deletion',
@@ -47,26 +48,9 @@ test.server.stable(
           blocks: [
             createBlock({ type: 'image', sourceId: source.id, revision: 1, alt: 'Retained' })
           ],
-          meta: {
-            extractor: null,
-            extractorVersion: 1,
-            provider: null,
-            durationMs: null,
-            pageCount: null,
-            refiners: [],
-            waitingFor: [],
-            corrected: false,
-            omissions: []
-          }
+          meta
         };
-        const image = yield* docs.create({
-          createKey: crypto.randomUUID(),
-          title: 'Image',
-          projectId: project.id,
-          document,
-          inputs: [],
-          citations: []
-        });
+        const image = yield* docs.create(projectPage(project.id, 'Image', document));
 
         assert.ok(image.version);
         assert.strictEqual(

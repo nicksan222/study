@@ -17,7 +17,7 @@ import { Effect } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
-import { createPage } from '#testing/page-document';
+import { createPage, standalonePage } from '#testing/page-document';
 import { seedAnnotation, seedAssessment } from '#testing/page-evidence';
 import { pageTransformFixture } from '#testing/page-transform';
 
@@ -135,9 +135,7 @@ for (const mode of ['delete', 'prune'] as const)
 
             for (const note of ['Removed judgment', 'Retained judgment']) {
               const claim = yield* docs.create({
-                createKey: crypto.randomUUID(),
-                title: 'Claim',
-                document: deletionDocument('Claim text [1]'),
+                ...standalonePage('Claim', deletionDocument('Claim text [1]')),
                 inputs: [input],
                 citations: [
                   {
@@ -241,9 +239,7 @@ for (const mode of ['delete', 'prune'] as const)
               quote: 'Evidence'
             };
             const claim = yield* docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Claim',
-              document: deletionDocument('Claim [1]'),
+              ...standalonePage('Claim', deletionDocument('Claim [1]')),
               inputs: [input],
               citations: [citation]
             });
@@ -339,9 +335,7 @@ for (const mode of ['delete', 'prune'] as const)
             assert.ok(
               (yield* Effect.flip(
                 docs.create({
-                  createKey: crypto.randomUUID(),
-                  title: 'No resurrection',
-                  document: deletionDocument('Claim'),
+                  ...standalonePage('No resurrection', deletionDocument('Claim')),
                   inputs: [saved.input],
                   citations: [saved.citation]
                 })

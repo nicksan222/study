@@ -28,7 +28,7 @@ import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { testLiveQueries } from '#testing/live-queries';
-import { meta } from '#testing/page-document';
+import { meta, standalonePage } from '#testing/page-document';
 import { withTestPublication } from '#testing/publication';
 
 function requireRow<T>(
@@ -179,9 +179,7 @@ test.server.stable(
             inlines: [{ type: 'text', text: 'Independent [1]', marks: [] }]
           });
           const claim = yield* rpc['pages.create']({
-            createKey: crypto.randomUUID(),
-            title: 'Derivative',
-            document: { blocks: [claimBlock], meta },
+            ...standalonePage('Derivative', { blocks: [claimBlock], meta }),
             inputs: [input],
             citations: [{ marker: 1, input, target: range, anchor: block.anchor, quote: '😀' }]
           });

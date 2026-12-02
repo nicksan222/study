@@ -19,6 +19,7 @@ import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { assertScrubbed, cleanup, validPageTransformOutput } from '#testing/note-deletion';
+import { createPage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { seedExecution } from '#testing/workflow-admission';
 
@@ -36,15 +37,11 @@ for (const mode of ['history', 'delete'] as const)
             const docs = yield* Pages;
 
             const chats = yield* Notes;
-            const input = yield* docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Evidence',
-              document: deletionDocument('Generation evidence'),
-              inputs: [],
-              citations: []
-            });
-
-            assert.ok(input.version);
+            const input = yield* createPage(
+              { assert },
+              'Evidence',
+              deletionDocument('Generation evidence')
+            );
             const note = yield* chats.createUntitledNote({});
 
             yield* docs.attach({ noteId: note.id, pageId: input.id });
@@ -113,15 +110,12 @@ for (const mode of ['history', 'delete'] as const)
             expect(output.inputs).toStrictEqual([
               { kind: 'page', versionId: saved.input.version.id }
             ]);
-            const copy = yield* docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Independent intentional copy',
-              document: deletionDocument('Independent intentional copy'),
-              inputs: [],
-              citations: []
-            });
+            const copy = yield* createPage(
+              { assert },
+              'Independent intentional copy',
+              deletionDocument('Independent intentional copy')
+            );
 
-            assert.ok(copy.version);
             f.context.db.exec(
               "CREATE TRIGGER reject_private_retirement BEFORE DELETE ON blocks BEGIN SELECT RAISE(ABORT,'injected retirement rollback'); END"
             );

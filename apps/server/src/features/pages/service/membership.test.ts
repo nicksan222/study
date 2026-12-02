@@ -24,6 +24,7 @@ import { Projects } from '#server/features/projects/index';
 import { testLiveQueries } from '#testing/live-queries';
 import { deletionDocument } from '#testing/material-deletion';
 import { cleanup } from '#testing/note-deletion';
+import { standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 test.server.stable(
@@ -44,11 +45,7 @@ test.server.stable(
           const b = yield* projects.createProject({ name: 'B' });
           const note = yield* chats.createUntitledNote({});
           const document = yield* rpc['pages.create']({
-            createKey: crypto.randomUUID(),
-            title: 'Independent',
-            document: deletionDocument('Retained body'),
-            inputs: [],
-            citations: [],
+            ...standalonePage('Independent', deletionDocument('Retained body')),
             projectId: a.id,
             noteId: note.id
           });

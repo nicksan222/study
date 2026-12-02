@@ -22,7 +22,14 @@ import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
-import { meta, paragraph } from '#testing/page-document';
+import {
+  createPage,
+  document,
+  meta,
+  paragraph,
+  projectPage,
+  standalonePage
+} from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 test.server.stable(
@@ -37,13 +44,11 @@ test.server.stable(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const project = yield* (yield* Projects).createProject({ name: 'Historical request' });
-          const empty = yield* docs.create({
-            createKey: crypto.randomUUID(),
-            projectId: project.id,
-            title: 'Empty cells',
-            document: {
-              meta,
-              blocks: [
+          const empty = yield* docs.create(
+            projectPage(
+              project.id,
+              'Empty cells',
+              document([
                 createBlock({
                   type: 'table',
                   rows: [
@@ -55,11 +60,9 @@ test.server.stable(
                     }
                   ]
                 })
-              ]
-            },
-            inputs: [],
-            citations: []
-          });
+              ])
+            )
+          );
 
           assert.ok(empty.version);
 
@@ -142,37 +145,26 @@ test.server.stable(
 
           assert.ok(
             (yield* Effect.flip(
-              docs.create({
-                createKey: crypto.randomUUID(),
-                title: 'Invalid',
-                document: { blocks: [{ ...block, kind: 'heading' }], meta },
-                inputs: [],
-                citations: []
-              })
+              docs.create(
+                standalonePage('Invalid', { blocks: [{ ...block, kind: 'heading' }], meta })
+              )
             )).kind === 'invalid_input'
           );
           assert.strictEqual(f.context.db.orm.select().from(s.pages).all().length, 0);
           assert.strictEqual(f.context.db.orm.select().from(s.content_snapshots).all().length, 0);
-          const original = yield* docs.create({
-            createKey: crypto.randomUUID(),
-            title: 'Draft alternatives',
-            document: { blocks: [block], meta },
-            inputs: [],
-            citations: []
-          });
+          const original = yield* createPage({ assert }, 'Draft alternatives', document([block]));
 
-          assert.ok(original.version);
           yield* docs.save({
             pageId: original.id,
             expectedVersionId: original.version.id,
             key: 'first-save',
-            document: { blocks: [paragraph('Current')], meta }
+            document: document([paragraph('Current')])
           });
           const intent = {
             pageId: original.id,
             expectedVersionId: original.version.id,
             key: 'racing-save',
-            document: { blocks: [paragraph('Retained alternative')], meta }
+            document: document([paragraph('Retained alternative')])
           };
           const conflict = yield* docs.save(intent);
 
@@ -258,13 +250,7 @@ test.server.stable(
           const image = (sourceId: typeof first.id) =>
             createBlock({ type: 'image', sourceId, revision: 1, alt: 'Image' });
           const create = (title: string) =>
-            docs.create({
-              createKey: crypto.randomUUID(),
-              title,
-              document: { blocks: [image(first.id)], meta },
-              inputs: [],
-              citations: []
-            });
+            docs.create(standalonePage(title, document([image(first.id)])));
           const original = yield* create('Original');
           const copy = yield* create('Independent copy');
 
@@ -276,7 +262,7 @@ test.server.stable(
             pageId: original.id,
             expectedVersionId: original.version.id,
             key: crypto.randomUUID(),
-            document: { blocks: [{ ...replacement, id: oldBlock.id }], meta }
+            document: document([{ ...replacement, id: oldBlock.id }])
           });
 
           assert.ok(edit.outcome === 'saved');

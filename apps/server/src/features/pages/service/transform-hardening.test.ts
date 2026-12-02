@@ -21,7 +21,7 @@ import { Effect, Schema } from 'effect';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { makeMaterialOutput } from '#testing/material-output';
-import { createPage, document, meta, paragraph } from '#testing/page-document';
+import { createPage, document, meta, paragraph, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
 
@@ -233,9 +233,7 @@ test.server.stable(
           };
           const write = (value: typeof citationSchema.Type) =>
             docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Cited output',
-              document: { blocks: [paragraph('echo [1]')], meta },
+              ...standalonePage('Cited output', { blocks: [paragraph('echo [1]')], meta }),
               inputs: [input],
               citations: [value]
             });

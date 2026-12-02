@@ -29,7 +29,7 @@ import {
   pageTransformWorkflow
 } from '#server/features/pages/workflows/transform';
 import { makeMaterialOutput } from '#testing/material-output';
-import { document, paragraph } from '#testing/page-document';
+import { createPage, document, paragraph, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 const json = (value: unknown) =>
@@ -221,36 +221,13 @@ test.server.stable(
 
           const note = yield* chats.createNote({ title: 'Discrimination' });
 
-          const a = yield* materials.create({
-            noteId: note.id,
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'A',
-            document: document(richBlocks('A'))
-          });
-
+          const create = (title: string, blocks: Block[]) =>
+            materials.create({ ...standalonePage(title, document(blocks)), noteId: note.id });
+          const a = yield* create('A', richBlocks('A'));
           const code = createBlock({ type: 'code', code: 'support_only()', language: 'ts' });
-
-          const b = yield* materials.create({
-            noteId: note.id,
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'B',
-            document: document([...richBlocks('B'), code])
-          });
-
+          const b = yield* create('B', [...richBlocks('B'), code]);
           const selected = paragraph('HIDDEN BEFORE alpha evidence HIDDEN AFTER');
-
-          const support = yield* materials.create({
-            noteId: note.id,
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'Range',
-            document: document([selected])
-          });
+          const support = yield* create('Range', [selected]);
 
           assert.ok(a.version);
           assert.ok(b.version);
@@ -464,15 +441,11 @@ for (const barrier of ['cancel', 'delete'] as const) {
           Effect.gen(function* () {
             const chats = yield* Notes;
 
-            const target = yield* (yield* Pages).create({
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              title: 'Target',
-              document: document([paragraph('alpha target')])
-            });
-
-            assert.ok(target.version);
+            const target = yield* createPage(
+              { assert },
+              'Target',
+              document([paragraph('alpha target')])
+            );
             const note = yield* chats.createNote({ title: 'In flight' });
 
             yield* (yield* Pages).attach({ noteId: note.id, pageId: target.id });

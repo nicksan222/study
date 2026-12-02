@@ -27,7 +27,7 @@ import {
 } from '#server/features/pages/workflows/transform';
 import { Sources } from '#server/features/sources/index';
 import { libraryState } from '#testing/note-deletion';
-import { document, paragraph } from '#testing/page-document';
+import { document, paragraph, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
 import { executeAdmitted } from '#testing/workflow-admission';
@@ -54,12 +54,8 @@ function capture(
     const chats = yield* Notes;
     const note = yield* chats.createNote({ title: 'Transform' });
     const original = yield* materials.create({
-      noteId: note.id,
-      createKey: crypto.randomUUID(),
-      inputs: [],
-      citations: [],
-      title: 'Immutable original',
-      document: document(blocks)
+      ...standalonePage('Immutable original', document(blocks)),
+      noteId: note.id
     });
 
     assert.ok(original.version);

@@ -21,6 +21,7 @@ import { Effect, Schema } from 'effect';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 import { deletionDocument } from '#testing/material-deletion';
+import { createPage, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -54,24 +55,16 @@ for (const owner of ['none', 'draft', 'published'] as const)
                 })
               ]
             });
-            const create = () =>
-              docs.create({
-                createKey: crypto.randomUUID(),
-                title: 'Owner',
-                document: image(),
-                inputs: [],
-                citations: []
-              });
+            const create = () => docs.create(standalonePage('Owner', image()));
             const original =
               owner === 'none'
                 ? null
-                : yield* docs.create({
-                    createKey: crypto.randomUUID(),
-                    title: 'Existing owner',
-                    document: owner === 'draft' ? deletionDocument('Initial') : image(),
-                    inputs: [],
-                    citations: []
-                  });
+                : yield* docs.create(
+                    standalonePage(
+                      'Existing owner',
+                      owner === 'draft' ? deletionDocument('Initial') : image()
+                    )
+                  );
 
             if (original) assert.ok(original.version);
 
@@ -140,13 +133,7 @@ for (const owner of ['none', 'draft', 'published'] as const)
 
             assert.ok(
               (yield* Effect.flip(
-                docs.create({
-                  createKey: crypto.randomUUID(),
-                  title: 'Forbidden acquisition',
-                  document: saved.image(),
-                  inputs: [],
-                  citations: []
-                })
+                docs.create(standalonePage('Forbidden acquisition', saved.image()))
               )).kind === 'invalid_input'
             );
             assert.ok(
@@ -184,7 +171,6 @@ test.server.stable(
       const saved = await f.run(
         Effect.gen(function* () {
           const sources = yield* Sources;
-          const docs = yield* Pages;
           const source = yield* sources.createSource({
             projectId: null,
             name: 'retained.png',
@@ -197,29 +183,13 @@ test.server.stable(
             alt: 'Kept'
           });
           const body = { ...deletionDocument('Caption'), blocks: [image] };
-          const document = yield* docs.create({
-            createKey: crypto.randomUUID(),
-            title: 'Owner',
-            document: body,
-            inputs: [],
-            citations: []
-          });
-
-          assert.ok(document.version);
-          const unrelated = yield* docs.create({
-            createKey: crypto.randomUUID(),
-            title: 'Unrelated',
-            document: deletionDocument('Other'),
-            inputs: [],
-            citations: []
-          });
-
-          assert.ok(unrelated.version);
+          const document = yield* createPage({ assert }, 'Owner', body);
+          const unrelated = yield* createPage({ assert }, 'Unrelated', deletionDocument('Other'));
 
           return {
             source,
             body,
-            document: { ...document, version: document.version },
+            document,
             unrelated: unrelated.version
           };
         })
