@@ -52,7 +52,6 @@ export function useNativeAsync<A>(run: () => Promise<A>, enabled = true) {
   }, [enabled, refetch, state]);
 
   return {
-    result,
     data: Option.getOrUndefined(AsyncResult.value(result)),
     error: result._tag === 'Failure' ? Cause.squash(result.cause) : undefined,
     isPending: result._tag === 'Initial',
@@ -95,8 +94,6 @@ export function useNativeAction<I, A>(run: (input: I) => Promise<A>) {
   }, []);
 
   return {
-    result,
-    pending,
     isPending: pending > 0,
     isError: result._tag === 'Failure',
     isSuccess: result._tag === 'Success',

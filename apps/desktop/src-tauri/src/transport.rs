@@ -1,7 +1,7 @@
 //! Native command errors and private server discovery for the shared web client.
 use serde::Serialize;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Serialize)]
 pub struct NativeError {
     pub code: String,
     pub message: String,
