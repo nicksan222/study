@@ -1,9 +1,7 @@
 /** @file Checks notebook identity without exposing persistence to tools. */
 
-import { noteIdSchema } from '@study/contracts';
-import { NoteMode } from '@study/contracts';
-import { and, eq } from '@study/db';
-import { notes } from '@study/db';
+import { noteIdSchema, NoteMode } from '@study/contracts';
+import { and, eq, notes } from '@study/db';
 import { defineStore, storeQuery } from '@study/server';
 import { Schema } from 'effect';
 

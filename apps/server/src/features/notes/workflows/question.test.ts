@@ -1,4 +1,4 @@
-import { noteQuestionRequestedSchema } from '@study/contracts';
+import { noteQuestionRequestedSchema, defaultAgentRules } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises durable question classifier recovery and publication ownership fences.   │
@@ -12,7 +12,6 @@ import { noteQuestionRequestedSchema } from '@study/contracts';
  * │ services.                                                                                │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { defaultAgentRules } from '@study/contracts';
 import { agentsLayer, normalizeError, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';

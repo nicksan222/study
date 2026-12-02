@@ -1,9 +1,7 @@
 /** @file Reads note modes and the dedicated Assistant note identity. */
 
-import { noteIdSchema } from '@study/contracts';
-import { NoteMode, noteModeSchema } from '@study/contracts';
-import { and, desc, eq, isNull } from '@study/db';
-import { notes } from '@study/db';
+import { noteIdSchema, NoteMode, noteModeSchema } from '@study/contracts';
+import { and, desc, eq, isNull, notes } from '@study/db';
 import { defineStore, storeQuery, storeMutation } from '@study/server';
 import { Option, Schema } from 'effect';
 

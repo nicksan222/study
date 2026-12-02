@@ -1,6 +1,5 @@
 import type { MessageId, NoteId, VersionId } from '@study/contracts';
-import { NoteMode } from '@study/contracts';
-import { defaultAgentRules } from '@study/contracts';
+import { NoteMode, defaultAgentRules } from '@study/contracts';
 import * as s from '@study/db';
 import { agentsLayer, WorkflowConfiguration, decodeEvent } from '@study/server';
 import { test } from '@study/testing';

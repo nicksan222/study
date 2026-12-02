@@ -122,23 +122,19 @@ export const ReplyStore = defineStore({
               .where(eq(messages.id, version.message_id))
               .get();
 
-            assertAbandonTarget();
-
-            function assertAbandonTarget() {
-              if (
-                !message ||
-                message.note_id !== request!.note_id ||
-                message.id !== input.messageId ||
-                !generationMatches(
-                  version!,
-                  Schema.decodeUnknownSync(codec)(request!.snapshot),
-                  message.role
-                )
+            if (
+              !message ||
+              message.note_id !== request.note_id ||
+              message.id !== input.messageId ||
+              !generationMatches(
+                version,
+                Schema.decodeUnknownSync(codec)(request.snapshot),
+                message.role
               )
-                throw new StudyError('invalid_input', 'invalid reply target');
-            }
+            )
+              throw new StudyError('invalid_input', 'invalid reply target');
 
-            discardPending(message!, version);
+            discardPending(message, version);
 
             return true;
           }

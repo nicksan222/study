@@ -1,21 +1,52 @@
 /** @file Persists idempotent note deletion barriers and content-free cleanup status. */
 
-import { StudyError, errorKindSchema } from '@study/contracts';
-import { noteIdSchema } from '@study/contracts';
-import { noteDeletionSchema } from '@study/contracts';
+import { StudyError, errorKindSchema, noteDeletionSchema, noteIdSchema } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
 import { defineStore, storeMutation, storeQuery, unixSeconds } from '@study/server';
 import { Option, Schema } from 'effect';
 
-import { makeContextRetirement } from './context-retirement.ts';
+import { makeDiscardPending } from './pending.ts';
 
 export const NoteDeletionStore = defineStore({
   name: 'study/NoteDeletionStore',
   entity: { singular: 'noteDeletion', plural: 'noteDeletions' },
   make: (resources) => {
     const { db, clock } = resources;
-    const retirement = makeContextRetirement(resources);
+    const discardPending = makeDiscardPending(resources);
+
+    /** Removes explicitly retired private note captures without deleting note messages. */
+    function scrubRequest(requestId: string) {
+      const reply = db.orm
+        .select({ message: s.messages, version: s.message_versions })
+        .from(s.note_reply_requests)
+        .innerJoin(s.message_versions, eq(s.message_versions.id, s.note_reply_requests.version_id))
+        .innerJoin(s.messages, eq(s.messages.id, s.message_versions.message_id))
+        .where(eq(s.note_reply_requests.request_id, requestId))
+        .get();
+
+      // Older generated versions obtain their content-free identity before payload removal.
+      if (
+        reply &&
+        reply.version.status === 'complete' &&
+        reply.version.generation_request_id === null
+      )
+        db.orm
+          .update(s.message_versions)
+          .set({ generation_request_id: requestId })
+          .where(eq(s.message_versions.id, reply.version.id))
+          .run();
+
+      if (reply && reply.version.status !== 'complete')
+        discardPending(reply.message, reply.version);
+
+      db.orm
+        .delete(s.note_reply_requests)
+        .where(eq(s.note_reply_requests.request_id, requestId))
+        .run();
+
+      db.orm.delete(s.note_run_contexts).where(eq(s.note_run_contexts.request_id, requestId)).run();
+    }
 
     function read(id: typeof noteIdSchema.Type) {
       const row = db.orm
@@ -142,7 +173,7 @@ export const NoteDeletionStore = defineStore({
                   .onConflictDoNothing()
                   .run();
 
-              retirement.scrubRequest(id);
+              scrubRequest(id);
             }
           }
         }),

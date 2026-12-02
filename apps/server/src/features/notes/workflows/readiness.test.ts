@@ -42,15 +42,13 @@ import { createUnregisteredSource } from '#testing/source';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
-import { noteDeletionWorkflow, noteDeletionHandler } from './deletion.ts';
 import {
-  noteReplyHandler,
-  noteReplyWorkflow,
-  noteReplyRegistration,
   noteAttachmentWakeHandler,
-  noteAttachmentWakeWorkflow,
-  noteAttachmentWakeRegistration
-} from './index.ts';
+  noteAttachmentWakeRegistration,
+  noteAttachmentWakeWorkflow
+} from './attachment-wake.ts';
+import { noteDeletionWorkflow, noteDeletionHandler } from './deletion.ts';
+import { noteReplyHandler, noteReplyRegistration, noteReplyWorkflow } from './reply.ts';
 
 test.server.stable(
   'indexed source wakes the dispatched reply using its persisted receipt',

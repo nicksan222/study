@@ -2,8 +2,7 @@
 
 import { StudyError } from '@study/contracts';
 import { messageIdSchema, projectIdSchema, noteIdSchema, sourceIdSchema } from '@study/contracts';
-import { eq } from '@study/db';
-import { note_recording_posts, messages, notes, sources } from '@study/db';
+import { eq, note_recording_posts, messages, notes, sources } from '@study/db';
 import { defineStore, impactToken, storeMutation } from '@study/server';
 import { Schema } from 'effect';
 

@@ -1,5 +1,6 @@
 /** @file Owns reply within this feature. */
 
+import type { ErrorKind } from '@study/contracts';
 import {
   NoteMode,
   StudyError,
@@ -10,9 +11,8 @@ import {
   runPreferencesSchema,
   versionIdSchema
 } from '@study/contracts';
-import type { ErrorKind } from '@study/contracts';
-import { defineWorkflow, defineWorkflowHandler, isFailure, orStudyError } from '@study/server';
 import type { WorkflowContext } from '@study/server';
+import { defineWorkflow, defineWorkflowHandler, isFailure, orStudyError } from '@study/server';
 import { Option, Schema } from 'effect';
 
 import { rewriteAgent } from '#server/features/notes/agents/rewrite';
@@ -29,7 +29,6 @@ import {
 import { attachmentGate } from './internal/attachment-gate.ts';
 import {
   replyAgentForMode,
-  replyConversion,
   replyMessages,
   rewriteGeneration,
   selectionCatalog,
@@ -86,7 +85,7 @@ export const noteReplyRegistration = defineWorkflowHandler(noteReplyWorkflow, {
 
           if (snapshot.context) await inner.notes.noteContext({ requestId: snapshot.requestId });
 
-          const conversion = replyConversion(snapshot);
+          const conversion = snapshot.generation?.conversion;
 
           if (conversion) {
             const preflight = async () => {

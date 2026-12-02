@@ -1,8 +1,6 @@
 /** @file Exposes notebook note tools and their agent usage guides. */
 
 import * as r from '@study/contracts';
-import { noteSchema } from '@study/contracts';
-import * as p from '@study/contracts';
 import { defineTool } from '@study/server';
 import { Schema } from 'effect';
 
@@ -35,7 +33,7 @@ export const noteTools = {
         'Requires an exact listed note ID. Use read_note_history for messages and list_pages for linked pages.'
     },
     input: r.noteIdInputSchema,
-    output: noteSchema,
+    output: r.noteSchema,
     mutates: false,
     ...owner,
     execute: ({ notes }, input) => notes.notebookNote(input.id)
@@ -49,7 +47,7 @@ export const noteTools = {
         'Title must contain 1–200 characters after trimming. Reuses the earliest notebook with the same exact name and requested subject (or no subject), so retries do not duplicate it. Does not start model work or create messages.'
     },
     input: r.createNoteInputSchema,
-    output: noteSchema,
+    output: r.noteSchema,
     mutates: true,
     ...owner,
     execute: ({ notes }, input) => notes.ensureNote(input)
@@ -63,7 +61,7 @@ export const noteTools = {
         'Resolve the exact note ID first. Title must contain 1–200 characters. Preserves history and linked content.'
     },
     input: r.renameNoteInputSchema,
-    output: noteSchema,
+    output: r.noteSchema,
     mutates: true,
     ...owner,
     execute: async ({ notes }, input) => {
@@ -111,7 +109,7 @@ function membershipTool(description: string, example: string, add: boolean) {
       limits:
         'Resolve both exact IDs first. Notes may belong to several subjects. Preserves messages and pages; retries are safe.'
     },
-    input: p.projectNoteInputSchema,
+    input: r.projectNoteInputSchema,
     output: Schema.Boolean,
     mutates: true,
     uses: { notes: Notes, projects: Projects },

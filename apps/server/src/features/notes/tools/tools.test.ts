@@ -1,17 +1,6 @@
+/** @file Covers settings and subject tool behaviour through real feature services. */
+
 import { defaultAgentRules } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes schema-checked settings capabilities and their agent-facing usage          │
- * │ guides.                                                                                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses Settings service reads and writes with validated partial updates.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature services retain persistence policy; the agent runner provides dependencies and   │
- * │ tool execution.                                                                          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 

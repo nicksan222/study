@@ -1,4 +1,4 @@
-import { defaultAgentRules } from '@study/contracts';
+import { defaultAgentRules, defaultWorkspacePreferences } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies title workflow checkpointing and rejects stale context or notes           │
@@ -13,7 +13,6 @@ import { defaultAgentRules } from '@study/contracts';
  * │ replace production activities.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { defaultWorkspacePreferences } from '@study/contracts';
 import * as s from '@study/db';
 import { agentsLayer, normalizeError, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
