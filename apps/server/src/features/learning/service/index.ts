@@ -4,7 +4,10 @@ import type { historyVersionIdsSchema, MaterialId } from '@study/contracts';
 import { defineService } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import { LearningMaterialDeletionStore, LearningMaterialHistoryStore } from '#server/features/learning/store/material-retirement';
+import {
+  LearningMaterialDeletionStore,
+  LearningMaterialHistoryStore
+} from '#server/features/learning/store/material-retirement';
 import { PracticeStore } from '#server/features/learning/store/practice';
 
 import { learningPracticeOperations } from './practice.ts';

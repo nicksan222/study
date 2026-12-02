@@ -38,11 +38,16 @@ export function makeGradingSnapshot(resources: StoreResources) {
     return stored?.type === 'QuizAnswerSubmitted' ? stored : null;
   }
 
-  /** Loads the submitted text and reference answer only when the event identity and answer hash still match. */
-  function gradingSnapshot(event: QuizAnswerSubmitted, allowGraded = false) {
+  /** Rejects an event that is no longer the latest submission for its question. */
+  function assertLatestSubmission(event: QuizAnswerSubmitted) {
     const stored = latestSubmission(event.attemptId, event.questionId);
 
-    if (!stored || encodeEvent(stored) !== encodeEvent(event)) return staleGrade();
+    if (!stored || encodeEvent(stored) !== encodeEvent(event)) staleGrade();
+  }
+
+  /** Loads the submitted text and reference answer only when the event identity and answer hash still match. */
+  function gradingSnapshot(event: QuizAnswerSubmitted, allowGraded = false) {
+    assertLatestSubmission(event);
 
     const attempt = attemptRow(event.attemptId);
     const version = published(attempt.version_id, 'quiz');
@@ -91,8 +96,7 @@ export function makeGradingSnapshot(resources: StoreResources) {
     )
       return staleGrade();
 
-    if (impactToken([row.response.answer, event.eventId]) !== event.answerHash)
-      return staleGrade();
+    if (impactToken([row.response.answer, event.eventId]) !== event.answerHash) return staleGrade();
 
     return {
       attemptId: attempt.id,
