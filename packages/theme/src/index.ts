@@ -1,22 +1,17 @@
-import { color as parseColor } from '@csstools/css-color-parser';
-import { parseComponentValue } from '@csstools/css-parser-algorithms';
-import { tokenize } from '@csstools/css-tokenizer';
-import { themeColorKeys } from '@study/contracts';
+import { themeFileSchema } from '@study/contracts';
 import type { ThemeColorKey } from '@study/contracts';
-export { themeColorKeys };
-export type { ThemeColorKey };
+import { Schema } from 'effect';
 
-export type ThemeColors = Readonly<Partial<Record<ThemeColorKey, string>>>;
+/** Portable, versioned theme file. Omitted roles use the application palette. */
+export type ThemeFile = typeof themeFileSchema.Type;
+
+export type ThemeColors = NonNullable<ThemeFile['colors']>;
 
 export type ResolvedAppearance = 'light' | 'dark';
 
 export type Appearance = ResolvedAppearance | 'system';
 
-export interface ThemeDefinition {
-  readonly colors?: ThemeColors;
-  readonly light?: ThemeColors;
-  readonly dark?: ThemeColors;
-}
+export type ThemeDefinition = Pick<ThemeFile, 'colors' | 'light' | 'dark'>;
 
 export interface ThemeSnapshot {
   readonly appearance: ResolvedAppearance;
@@ -105,91 +100,18 @@ function copyTheme(theme: ThemeDefinition): ThemeDefinition {
   return { colors: { ...theme.colors }, light: { ...theme.light }, dark: { ...theme.dark } };
 }
 
-/** Portable, versioned theme file. Omitted roles use the application palette. */
-export interface ThemeFile extends ThemeDefinition {
-  readonly version: 1;
-  readonly id: string;
-  readonly name: string;
-}
-
 export class ThemeFileError extends Error {}
 
-function invalid(): never {
-  throw new ThemeFileError('Invalid theme file');
-}
-
-function object(value: unknown): Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return invalid();
-
-  return value as Record<string, unknown>;
-}
-
-function colors(value: unknown): ThemeColors {
-  const input = object(value);
-  const result: Partial<Record<ThemeColorKey, string>> = {};
-
-  for (const [key, raw] of Object.entries(input)) {
-    if (!themeColorKeys.includes(key as ThemeColorKey) || typeof raw !== 'string') invalid();
-
-    const color = raw.trim();
-    const node = parseComponentValue(tokenize({ css: color }));
-
-    if (color.length > 128 || !node || !parseColor(node)) invalid();
-
-    result[key as ThemeColorKey] = color;
-  }
-
-  return result;
-}
-
-function themeIdentity(input: Record<string, unknown>): Pick<ThemeFile, 'id' | 'name'> {
-  if (
-    input.version !== 1 ||
-    typeof input.id !== 'string' ||
-    !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(input.id) ||
-    typeof input.name !== 'string' ||
-    !input.name.trim() ||
-    input.name.length > 128 ||
-    Array.from(input.name).some(
-      (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127
-    )
-  )
-    invalid();
-
-  return { id: input.id as string, name: (input.name as string).trim() };
-}
+const decodeThemeFile = Schema.decodeUnknownSync(themeFileSchema);
 
 export function parseTheme(json: string): ThemeFile {
-  if (json.length > 65536) invalid();
-
-  let value: unknown;
-
   try {
-    value = JSON.parse(json);
-  } catch {
-    return invalid();
+    if (json.length > 65536) throw new RangeError('Theme file is too large');
+
+    return decodeThemeFile(JSON.parse(json), { onExcessProperty: 'error' });
+  } catch (cause) {
+    throw new ThemeFileError('Invalid theme file', { cause });
   }
-
-  const input = object(value);
-
-  if (
-    Object.keys(input).some(
-      (key) => !['version', 'id', 'name', 'colors', 'light', 'dark'].includes(key)
-    )
-  )
-    invalid();
-
-  const identity = themeIdentity(input);
-
-  const result: ThemeFile = {
-    version: 1,
-    ...identity,
-    ...(input.colors === undefined ? {} : { colors: colors(input.colors) }),
-    ...(input.light === undefined ? {} : { light: colors(input.light) }),
-    ...(input.dark === undefined ? {} : { dark: colors(input.dark) })
-  };
-
-  return result;
 }
 
 export function serializeTheme(theme: ThemeFile): string {

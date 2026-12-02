@@ -1,7 +1,7 @@
 import { Appearance } from '@study/contracts';
 import type { ProjectId, AppearancePreferencesPatch } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import type { Appearance as AppearanceMode } from '@study/ui';
+import type { Appearance as AppearanceMode } from '@study/theme';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 

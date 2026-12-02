@@ -9,10 +9,8 @@
     "test": "bun --bun vp test run --config ../../vite.config.ts --project server packages/theme"
   },
   "dependencies": {
-    "@csstools/css-color-parser": "4.2.6",
-    "@csstools/css-parser-algorithms": "4.0.2",
-    "@csstools/css-tokenizer": "4.0.2",
-    "@study/contracts": "*"
+    "@study/contracts": "*",
+    "effect": "4.0.7"
   },
   "devDependencies": {
     "@study/testing": "*"

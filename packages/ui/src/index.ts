@@ -155,28 +155,7 @@ export {
   WorkspaceWork
 } from './components/workspace.tsx';
 export { downloadFile } from './download.ts';
-export type {
-  Appearance,
-  ResolvedAppearance,
-  ThemeColorKey,
-  ThemeColors,
-  ThemeDefinition,
-  ThemeFile,
-  ThemeSnapshot,
-  ThemeStore
-} from './theme.ts';
-export {
-  applyThemeToDocument,
-  createThemeStore,
-  defaultThemeId,
-  observeSystemAppearance,
-  parseTheme,
-  renderThemeCss,
-  resolveTheme,
-  serializeTheme,
-  themeColorKeys,
-  ThemeFileError
-} from './theme.ts';
+export { applyThemeToDocument, observeSystemAppearance } from './theme.ts';
 export { cn } from './utils.ts';
 export { Badge } from './components/badge.tsx';
 export { RunSteps } from './components/run-steps.tsx';

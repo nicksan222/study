@@ -1,4 +1,3 @@
-export * from '@study/theme';
 import type { ThemeStore } from '@study/theme';
 
 /** Apply at the document root, where palette and derived CSS tokens are defined. */

@@ -1,4 +1,5 @@
-import type { ThemeFile } from '../theme';
+import type { ThemeFile } from '@study/theme';
+
 import { Settings } from './settings';
 import { ThemeWireframe } from './theme-preview';
 

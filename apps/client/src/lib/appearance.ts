@@ -1,10 +1,6 @@
 import { Appearance, defaultAppearancePreferences } from '@study/contracts';
-import {
-  applyThemeToDocument,
-  createThemeStore,
-  defaultThemeId,
-  observeSystemAppearance
-} from '@study/ui';
+import { createThemeStore, defaultThemeId } from '@study/theme';
+import { applyThemeToDocument, observeSystemAppearance } from '@study/ui';
 
 import { loadAppearance } from './study-client/appearance';
 import { phoneViewportQuery } from './viewport';
