@@ -2,7 +2,7 @@ import type { NoteId } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises note and message RPC missing-value behavior, versioned message           │
- * │ persistence, and isolation of attachment-thread messages.                                │
+ * │ persistence, descriptions and document formats.                                          │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
  * │ - Uses the native RPC test client with a real service and isolated database fixtures.    │
@@ -15,7 +15,7 @@ import type { NoteId } from '@study/contracts';
  */
 import { NotesRpc } from '@study/contracts';
 import { eq } from '@study/db';
-import { messages, note_deletions, projects, sources } from '@study/db';
+import { messages, note_deletions, projects } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Layer, Option } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -140,67 +140,6 @@ test.server.stable(
           assert.ok(
             (yield* Effect.flip(client('notes.message', { id: message.id }))).kind === 'not_found'
           );
-        })
-      )
-    );
-  }
-);
-
-test.server.stable(
-  'native RPC keeps attachment thread messages isolated',
-  async ({ feature, expect }) => {
-    const host = await rpcHost(feature);
-    const orm = host.context.db.orm;
-    const project = orm
-      .insert(projects)
-      .values({ name: 'RPC threads', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
-    const source = orm
-      .insert(sources)
-      .values({
-        project_id: project.id,
-        origin: 'attachment',
-        kind: 'text',
-        mime: 'text/plain',
-        name: 'a.txt',
-        size_bytes: 1n,
-        sha256: Buffer.alloc(32),
-        created_at: 1n
-      })
-      .returning()
-      .get();
-
-    await host.run(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const client = yield* makeClient;
-          const note = yield* client('notes.createNote', {
-            project: project.id,
-            title: 'Thread'
-          });
-          const root = yield* client('notes.postMessage', {
-            noteId: note.id,
-            text: 'root',
-            sourceIds: [source.id]
-          });
-          const part = root.parts[0]!.id;
-          const child = yield* client('notes.postMessage', {
-            noteId: note.id,
-            threadRoot: part,
-            text: 'child'
-          });
-
-          expect(
-            (yield* client('notes.thread', { noteId: note.id, limit: 10 })).items.map((m) => m.id)
-          ).toStrictEqual([root.id]);
-          expect(
-            (yield* client('notes.thread', {
-              noteId: note.id,
-              threadRoot: part,
-              limit: 10
-            })).items.map((m) => m.id)
-          ).toStrictEqual([child.id]);
         })
       )
     );

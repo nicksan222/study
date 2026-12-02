@@ -61,14 +61,11 @@ export function scheduleSectionTitle(tx: Transaction, message: ChatMessage) {
   });
 }
 
-export function noteSectionTitleOperations() {
-  return {
-    sectionTitleSnapshot: atomic((tx, input: typeof sectionTitleInputSchema.Type) =>
-      tx.store(SectionTitleStore).sectionTitleSnapshot(input)
-    ),
-    publishSectionTitle: publicationAtomic(
-      (tx, input: typeof publishSectionTitleInputSchema.Type) =>
-        tx.store(SectionTitleStore).publishSectionTitle(input)
-    )
-  };
-}
+export const noteSectionTitleOperations = {
+  sectionTitleSnapshot: atomic((tx, input: typeof sectionTitleInputSchema.Type) =>
+    tx.store(SectionTitleStore).sectionTitleSnapshot(input)
+  ),
+  publishSectionTitle: publicationAtomic((tx, input: typeof publishSectionTitleInputSchema.Type) =>
+    tx.store(SectionTitleStore).publishSectionTitle(input)
+  )
+};

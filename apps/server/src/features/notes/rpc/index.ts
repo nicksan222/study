@@ -8,7 +8,6 @@ import { suggestTransformField } from '#server/features/notes/service/transform-
 
 export const NotesRpcLive = defineRpc(NotesRpc, { notes: Notes }, ({ notes }) => ({
   'notes.suggestTransformField': suggestTransformField,
-  'notes.assistantNote': notes.assistantNote,
   'notes.replySnapshot': notes.inspectReplySnapshot,
   'notes.message': ({ id }) => notes.message(id),
   'notes.deleteMessage': ({ id }) => notes.deleteMessage(id),

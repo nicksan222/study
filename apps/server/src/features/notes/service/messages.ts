@@ -25,7 +25,7 @@ import { Sources } from '#server/features/sources/index';
 import { requireAvailableNote } from './availability.ts';
 import { resolveMessageCitations } from './citations.ts';
 import { captureContext } from './context.ts';
-import { scheduleAutomaticTitle } from './generation-events.ts';
+import { emitReplyRequest, scheduleAutomaticTitle } from './generation-events.ts';
 import { retainExplicitQuestionAnswer, scheduleQuestion } from './questions.ts';
 import { scheduleAutomaticConversion } from './request-targets.ts';
 import { scheduleSectionTitle } from './section-titles.ts';
@@ -50,169 +50,156 @@ export function postMessage(tx: Transaction, input: typeof postMessageInputSchem
   return message;
 }
 
-export function noteMessageOperations() {
-  return {
-    message: atomic((tx, id: MessageId) =>
-      resolveMessageCitations(tx, tx.store(MessageStore).message(id))
-    ),
-    thread: atomic((tx, input: typeof threadInputSchema.Type) => {
-      const messages = tx.store(MessageStore);
+export const noteMessageOperations = {
+  message: atomic((tx, id: MessageId) =>
+    resolveMessageCitations(tx, tx.store(MessageStore).message(id))
+  ),
+  thread: atomic((tx, input: typeof threadInputSchema.Type) => {
+    const messages = tx.store(MessageStore);
 
-      const items = messages.messages(input);
+    const items = messages.messages(input);
 
-      for (const message of items) scheduleSectionTitle(tx, message);
+    for (const message of items) scheduleSectionTitle(tx, message);
 
-      const first = items[0];
+    const first = items[0];
 
-      const more =
-        first && items.length === input.limit
-          ? messages.messages({
-              noteId: input.noteId,
-              threadRoot: input.threadRoot,
-              limit: 1,
-              before: first.id
-            })
-          : [];
-
-      return {
-        items: items.map((message) => resolveMessageCitations(tx, message)),
-        next: more.length && first ? first.id : null
-      };
-    }),
-    postRecordingMessage: publicationAtomic(
-      (
-        tx,
-        input: {
-          requestId: string;
-          noteId: NoteId;
-          sourceId: SourceId;
-          projectId: ProjectId | null;
-          durationMs: number;
-        }
-      ) => {
-        const recording = tx.store(RecordingPostStore);
-
-        const existing = recording.prepareRecordingPost(input);
-
-        if (existing !== null) return existing;
-
-        const message = postMessage(tx, {
-          noteId: input.noteId,
-          text: '',
-          sourceIds: [input.sourceId]
-        });
-
-        return recording.finishRecordingPost({ ...input, messageId: message.id });
-      }
-    ),
-    postMessage: atomic((tx, input: typeof postMessageInputSchema.Type) => {
-      const preferences = Settings.workspacePreferencesInTransaction(tx);
-
-      const message = postMessage(tx, input);
-
-      const mentioned = mentionsAssistant(input.text);
-
-      if (input.requestReply ?? mentioned) {
-        const requestId = crypto.randomUUID();
-
-        tx.store(ReplyStore).prepareReply({
-          noteId: input.noteId,
-          threadRoot: input.threadRoot
-        });
-
-        const context = captureContext(
-          tx,
-          {
+    const more =
+      first && items.length === input.limit
+        ? messages.messages({
             noteId: input.noteId,
             threadRoot: input.threadRoot,
-            intentKey: requestId,
-            instruction: '',
-            preferences: {}
-          },
-          requestId
-        );
+            limit: 1,
+            before: first.id
+          })
+        : [];
 
-        const result = tx.store(ReplyStore).requestReply({
+    return {
+      items: items.map((message) => resolveMessageCitations(tx, message)),
+      next: more.length && first ? first.id : null
+    };
+  }),
+  postRecordingMessage: publicationAtomic(
+    (
+      tx,
+      input: {
+        requestId: string;
+        noteId: NoteId;
+        sourceId: SourceId;
+        projectId: ProjectId | null;
+        durationMs: number;
+      }
+    ) => {
+      const recording = tx.store(RecordingPostStore);
+
+      const existing = recording.prepareRecordingPost(input);
+
+      if (existing !== null) return existing;
+
+      const message = postMessage(tx, {
+        noteId: input.noteId,
+        text: '',
+        sourceIds: [input.sourceId]
+      });
+
+      return recording.finishRecordingPost({ ...input, messageId: message.id });
+    }
+  ),
+  postMessage: atomic((tx, input: typeof postMessageInputSchema.Type) => {
+    const preferences = Settings.workspacePreferencesInTransaction(tx);
+
+    const message = postMessage(tx, input);
+
+    const mentioned = mentionsAssistant(input.text);
+
+    if (input.requestReply ?? mentioned) {
+      const requestId = crypto.randomUUID();
+
+      tx.store(ReplyStore).prepareReply({
+        noteId: input.noteId,
+        threadRoot: input.threadRoot
+      });
+
+      const context = captureContext(
+        tx,
+        {
           noteId: input.noteId,
           threadRoot: input.threadRoot,
-          requestId,
-          context
-        });
+          intentKey: requestId,
+          instruction: '',
+          preferences: {}
+        },
+        requestId
+      );
 
-        retainExplicitQuestionAnswer(tx, message, result);
-        tx.emit({
-          type: 'NoteGenerationRequested',
-          eventId: crypto.randomUUID(),
-          causationId: null,
-          correlationId: requestId,
-          inputVersion: 1,
-          depth: 0,
-          ...result,
-          operation: 'reply'
-        });
-      }
+      const result = tx.store(ReplyStore).requestReply({
+        noteId: input.noteId,
+        threadRoot: input.threadRoot,
+        requestId,
+        context
+      });
 
-      if (preferences.textConversionMode === 'automatic')
-        scheduleAutomaticConversion(tx, message, preferences.textConversionStrategy);
+      retainExplicitQuestionAnswer(tx, message, result);
+      emitReplyRequest(tx, result, 'reply');
+    }
 
-      if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, input.noteId);
+    if (preferences.textConversionMode === 'automatic')
+      scheduleAutomaticConversion(tx, message, preferences.textConversionStrategy);
 
-      return tx.store(MessageStore).message(message.id);
-    }),
-    updateMessageDescription: atomic((tx, input: typeof updateMessageDescriptionInputSchema.Type) =>
-      resolveMessageCitations(tx, tx.store(MessageStore).updateMessageDescription(input))
-    ),
-    editNoteNote: atomic((tx, noteId: NoteId, input: typeof editMessageInputSchema.Type) => {
-      requireAvailableNote(tx, noteId);
-      const note = tx.store(MessageStore).message(input.messageId);
+    if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, input.noteId);
 
-      if (
-        note.noteId !== noteId ||
-        note.role !== 'user' ||
-        note.parts.length ||
-        input.expectedActiveVersionId === undefined
-      )
-        throw new StudyError('not_found', 'Editable text note is not in this note');
+    return tx.store(MessageStore).message(message.id);
+  }),
+  updateMessageDescription: atomic((tx, input: typeof updateMessageDescriptionInputSchema.Type) =>
+    resolveMessageCitations(tx, tx.store(MessageStore).updateMessageDescription(input))
+  ),
+  editNoteNote: atomic((tx, noteId: NoteId, input: typeof editMessageInputSchema.Type) => {
+    requireAvailableNote(tx, noteId);
+    const note = tx.store(MessageStore).message(input.messageId);
 
-      const edited = tx.store(MessageStore).editMessage(input);
+    if (
+      note.noteId !== noteId ||
+      note.role !== 'user' ||
+      note.parts.length ||
+      input.expectedActiveVersionId === undefined
+    )
+      throw new StudyError('not_found', 'Editable text note is not in this note');
 
-      scheduleQuestion(tx, edited);
-      scheduleSectionTitle(tx, edited);
+    return editMessage(tx, input);
+  }),
+  editMessage: atomic(editMessage),
+  /** Preserves classification on no-op selections and requeues changed content versions. */
+  setActiveVersion: atomic((tx, input: typeof setActiveVersionInputSchema.Type) =>
+    changeActiveVersion(tx, input, 'setActiveVersion')
+  ),
+  /** Reclassifies only when version deletion selects different active content. */
+  deleteMessageVersion: atomic((tx, input: typeof setActiveVersionInputSchema.Type) =>
+    changeActiveVersion(tx, input, 'deleteMessageVersion')
+  ),
+  deleteMessage: atomic((tx, id: MessageId) => tx.store(MessageStore).deleteMessage(id))
+};
 
-      return resolveMessageCitations(tx, edited);
-    }),
-    editMessage: atomic((tx, input: typeof editMessageInputSchema.Type) => {
-      const message = tx.store(MessageStore).editMessage(input);
+function editMessage(tx: Transaction, input: typeof editMessageInputSchema.Type) {
+  const message = tx.store(MessageStore).editMessage(input);
 
-      scheduleQuestion(tx, message);
-      scheduleSectionTitle(tx, message);
+  scheduleQuestion(tx, message);
+  scheduleSectionTitle(tx, message);
 
-      return resolveMessageCitations(tx, message);
-    }),
-    /** Preserves classification on no-op selections and requeues changed content versions. */
-    setActiveVersion: atomic((tx, input: typeof setActiveVersionInputSchema.Type) => {
-      const previous = tx.store(MessageStore).message(input.messageId).activeVersionId;
-      const message = tx.store(MessageStore).setActiveVersion(input);
+  return resolveMessageCitations(tx, message);
+}
 
-      if (previous !== message.activeVersionId) {
-        scheduleQuestion(tx, message, true);
-        scheduleSectionTitle(tx, message);
-      }
+function changeActiveVersion(
+  tx: Transaction,
+  input: typeof setActiveVersionInputSchema.Type,
+  change: 'setActiveVersion' | 'deleteMessageVersion'
+) {
+  const messages = tx.store(MessageStore);
+  const previous = messages.message(input.messageId).activeVersionId;
+  const message = messages[change](input);
 
-      return resolveMessageCitations(tx, message);
-    }),
-    /** Reclassifies only when version deletion selects different active content. */
-    deleteMessageVersion: atomic((tx, input: typeof setActiveVersionInputSchema.Type) => {
-      const previous = tx.store(MessageStore).message(input.messageId).activeVersionId;
-      const message = tx.store(MessageStore).deleteMessageVersion(input);
+  if (previous !== message.activeVersionId) {
+    scheduleQuestion(tx, message, true);
+    scheduleSectionTitle(tx, message);
+  }
 
-      if (previous !== message.activeVersionId) {
-        scheduleQuestion(tx, message, true);
-        scheduleSectionTitle(tx, message);
-      }
-
-      return resolveMessageCitations(tx, message);
-    }),
-    deleteMessage: atomic((tx, id: MessageId) => tx.store(MessageStore).deleteMessage(id))
-  };
+  return resolveMessageCitations(tx, message);
 }

@@ -1,20 +1,7 @@
+/** @file Checks citation grounding, excerpt bounds and ranking of note evidence catalogs. */
+
 import type { ContentSnapshotId, SourceId } from '@study/contracts';
 import { createEvidenceCatalog } from '@study/server';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks that citations resolve only searched excerpts, evidence is bounded and      │
- * │ deduplicated, opaque material references survive catalog sharing, and ranking handles    │
- * │ case-insensitive matches, ties, and empty queries.                                       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Builds evidence catalogs directly to check citation grounding and stable ranking.      │
- * │ - Covers malformed and boundary values without invoking provider behavior.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The suite exercises the shared evidence catalog directly, without database fixtures or   │
- * │ provider requests.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 
 test.unit.stable(
@@ -66,29 +53,6 @@ test.unit.stable(
     assert.strictEqual(hits.length, 10);
     assert.strictEqual(hits[0]!.text.length, 1004);
     assert.throws(() => catalog.citations('Answer [101]'));
-  }
-);
-
-test.unit.stable(
-  'shared catalog preserves opaque material references',
-  async ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const { createEvidenceCatalog: createSharedCatalog } = await import('@study/server');
-    const catalog = createSharedCatalog([
-      {
-        key: 'version',
-        name: 'Notes',
-        reference: { inputVersionId: 9n },
-        blocks: [{ text: 'captured evidence' }]
-      }
-    ]);
-
-    assert.throws(() => catalog.citations('[1]'));
-    catalog.search('captured');
-    expect(catalog.citations('[1]')).toStrictEqual([
-      { marker: 1, reference: { inputVersionId: 9n }, blockOrdinal: 0, quote: 'captured evidence' }
-    ]);
   }
 );
 

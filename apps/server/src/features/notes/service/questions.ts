@@ -167,9 +167,7 @@ export function noteQuestionOperations(waiting: Waiting<Record<never, never>>) {
 
       return tx.store(MessageStore).message(input.messageId);
     }),
-    answerQuestion: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
-      answerQuestion(tx, input)
-    ),
+    answerQuestion: atomic(answerQuestion),
     questionSnapshot: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
       tx.store(QuestionStore).questionSnapshot(input)
     ),

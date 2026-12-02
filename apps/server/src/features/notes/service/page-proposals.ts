@@ -16,111 +16,105 @@ import { Pages } from '#server/features/pages/index';
 
 import { captureContext, inputIsCurrent, readCapturedContext } from './context.ts';
 
-export function notePageProposalOperations() {
-  return {
-    applyPageProposal: atomic((tx, value: typeof editing.applyProposalSchema.Type) => {
-      const replay = Pages.findProposalReceiptInTransaction(tx, {
-        ...value,
-        operation: 'apply'
-      });
+export const notePageProposalOperations = {
+  applyPageProposal: atomic((tx, value: typeof editing.applyProposalSchema.Type) => {
+    const replay = Pages.findProposalReceiptInTransaction(tx, {
+      ...value,
+      operation: 'apply'
+    });
 
-      if (replay) return replay;
+    if (replay) return replay;
 
-      const request = Pages.findTransformInTransaction(tx, value);
-      let relevantValid = true;
+    const request = Pages.findTransformInTransaction(tx, value);
+    let relevantValid = true;
 
-      if (request) {
-        if (request.cancelled)
-          throw new StudyError('cancelled', 'Proposal generation is unavailable');
+    if (request) {
+      if (request.cancelled)
+        throw new StudyError('cancelled', 'Proposal generation is unavailable');
 
-        const context = readCapturedContext(tx, request.contextRequestId);
-
-        relevantValid =
-          context.inputs.every((item) => inputIsCurrent(tx, item.input)) &&
-          tx
-            .store(NoteContextValidityStore)
-            .noteContextValidity({ requestId: request.contextRequestId });
-      }
-
-      return Pages.applyProposalInTransaction(tx, value, relevantValid);
-    }),
-    keepPageProposal: atomic((tx, value: typeof editing.keepProposalSchema.Type) => {
-      const replay = Pages.findProposalReceiptInTransaction(tx, {
-        ...value,
-        operation: 'keep'
-      });
-
-      if (replay) return replay;
-
-      const request = Pages.findTransformInTransaction(tx, value);
-
-      if (request) {
-        if (request.cancelled)
-          throw new StudyError('cancelled', 'Proposal generation is unavailable');
-
-        readCapturedContext(tx, request.contextRequestId);
-      }
-
-      return Pages.keepProposalInTransaction(tx, value);
-    }),
-    requestPageTransform: atomic((tx, value: typeof transformRequestSchema.Type) =>
-      Pages.requestTransformInTransaction(
-        tx,
-        readCapturedContext(tx, value.contextRequestId),
-        value
-      )
-    ),
-    pageTransformContext: atomic((tx, value: { requestId: string }) => {
-      const request = Pages.transformInTransaction(tx, value);
       const context = readCapturedContext(tx, request.contextRequestId);
 
-      if (request.cancelled || context.instruction !== request.instruction)
-        throw new StudyError('cancelled', 'Page generation is unavailable');
+      relevantValid =
+        context.inputs.every((item) => inputIsCurrent(tx, item.input)) &&
+        tx
+          .store(NoteContextValidityStore)
+          .noteContextValidity({ requestId: request.contextRequestId });
+    }
 
-      return context;
-    }),
-    publishPageTransform: publicationAtomic((tx, value: typeof transformPublicationSchema.Type) => {
-      const request = Pages.transformInTransaction(tx, value);
-      const context =
-        request.resultVersionId === null
-          ? readCapturedContext(tx, request.contextRequestId)
-          : undefined;
+    return Pages.applyProposalInTransaction(tx, value, relevantValid);
+  }),
+  keepPageProposal: atomic((tx, value: typeof editing.keepProposalSchema.Type) => {
+    const replay = Pages.findProposalReceiptInTransaction(tx, {
+      ...value,
+      operation: 'keep'
+    });
 
-      return Pages.publishTransformInTransaction(tx, context, value);
-    }),
-    retryPageTransform: atomic((tx, value: { requestId: string; retryId: string }) => {
-      const request = Pages.transformInTransaction(tx, value);
+    if (replay) return replay;
 
-      if (request.resultVersionId === null) readCapturedContext(tx, request.contextRequestId);
+    const request = Pages.findTransformInTransaction(tx, value);
 
-      return Pages.retryTransformInTransaction(tx, value);
-    }),
-    requestTransformSuggestion: atomic((tx, input: typeof transformSuggestionInputSchema.Type) => {
-      const capture = {
-        noteId: input.noteId,
-        additionalNoteIds: input.additionalNoteIds?.length ? input.additionalNoteIds : undefined,
-        intentKey: `suggest/${input.field}/${input.intentKey}`,
-        instruction: '',
-        preferences: { language: input.language }
-      };
-      const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(capture);
-      const context = captureContext(tx, capture, crypto.randomUUID());
-      const event = {
-        type: 'TransformSuggestionRequested' as const,
-        eventId: `suggest/${context.requestId}`,
-        causationId: null,
-        correlationId: context.requestId,
-        inputVersion: 1,
-        depth: 0,
-        noteId: input.noteId,
-        contextRequestId: context.requestId,
-        field: input.field,
-        language: input.language
-      };
+    if (request) {
+      if (request.cancelled)
+        throw new StudyError('cancelled', 'Proposal generation is unavailable');
 
-      if (Option.isNone(existing)) tx.emit(event);
+      readCapturedContext(tx, request.contextRequestId);
+    }
 
-      return event;
-    })
-  };
-}
+    return Pages.keepProposalInTransaction(tx, value);
+  }),
+  requestPageTransform: atomic((tx, value: typeof transformRequestSchema.Type) =>
+    Pages.requestTransformInTransaction(tx, readCapturedContext(tx, value.contextRequestId), value)
+  ),
+  pageTransformContext: atomic((tx, value: { requestId: string }) => {
+    const request = Pages.transformInTransaction(tx, value);
+    const context = readCapturedContext(tx, request.contextRequestId);
+
+    if (request.cancelled || context.instruction !== request.instruction)
+      throw new StudyError('cancelled', 'Page generation is unavailable');
+
+    return context;
+  }),
+  publishPageTransform: publicationAtomic((tx, value: typeof transformPublicationSchema.Type) => {
+    const request = Pages.transformInTransaction(tx, value);
+    const context =
+      request.resultVersionId === null
+        ? readCapturedContext(tx, request.contextRequestId)
+        : undefined;
+
+    return Pages.publishTransformInTransaction(tx, context, value);
+  }),
+  retryPageTransform: atomic((tx, value: { requestId: string; retryId: string }) => {
+    const request = Pages.transformInTransaction(tx, value);
+
+    if (request.resultVersionId === null) readCapturedContext(tx, request.contextRequestId);
+
+    return Pages.retryTransformInTransaction(tx, value);
+  }),
+  requestTransformSuggestion: atomic((tx, input: typeof transformSuggestionInputSchema.Type) => {
+    const capture = {
+      noteId: input.noteId,
+      additionalNoteIds: input.additionalNoteIds?.length ? input.additionalNoteIds : undefined,
+      intentKey: `suggest/${input.field}/${input.intentKey}`,
+      instruction: '',
+      preferences: { language: input.language }
+    };
+    const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(capture);
+    const context = captureContext(tx, capture, crypto.randomUUID());
+    const event = {
+      type: 'TransformSuggestionRequested' as const,
+      eventId: `suggest/${context.requestId}`,
+      causationId: null,
+      correlationId: context.requestId,
+      inputVersion: 1,
+      depth: 0,
+      noteId: input.noteId,
+      contextRequestId: context.requestId,
+      field: input.field,
+      language: input.language
+    };
+
+    if (Option.isNone(existing)) tx.emit(event);
+
+    return event;
+  })
+};

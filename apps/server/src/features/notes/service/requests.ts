@@ -4,7 +4,6 @@ import type {
   NoteId,
   askInputSchema,
   assistantAskInputSchema,
-  convertMessageInputSchema,
   reanswerInputSchema,
   replyRequestInputSchema,
   rewriteMessageInputSchema,
@@ -143,7 +142,7 @@ function askInTransaction(tx: Transaction, input: typeof askInputSchema.Type) {
 
 export function noteRequestOperations(waiting: Waiting<Record<never, never>>) {
   return {
-    ...assistantNoteOperations(),
+    ...assistantNoteOperations,
     ask: atomic(askInTransaction),
     assistantAsk: waiting(async ({ atomic }, input: typeof assistantAskInputSchema.Type) => {
       const note = atomic((tx) => assistantNoteInTransaction(tx, { id: input.noteId }));
@@ -211,9 +210,7 @@ export function noteRequestOperations(waiting: Waiting<Record<never, never>>) {
     reanswer: atomic((tx, input: typeof reanswerInputSchema.Type) =>
       requestTarget(tx, { ...input, origin: 'answer' })
     ),
-    convertMessage: atomic((tx, input: typeof convertMessageInputSchema.Type) =>
-      requestConversion(tx, input)
-    ),
+    convertMessage: atomic(requestConversion),
     rewriteMessage: atomic((tx, input: typeof rewriteMessageInputSchema.Type) =>
       requestTarget(tx, input)
     )

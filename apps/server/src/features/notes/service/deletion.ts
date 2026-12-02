@@ -47,71 +47,68 @@ const deletionEventTypes = [
   'MaterialGenerationFailed'
 ] as const;
 
-export function noteDeletionOperations() {
-  return {
-    noteDeletionExecutions: atomic((tx, id: NoteId) =>
-      Workflows.retireCorrelations(tx, deletionCorrelations(tx, id), deletionEventTypes)
-    ),
-    noteDeletion: atomic((tx, id: NoteId) => tx.store(NoteDeletionStore).noteDeletion(id)),
-    retryNoteDeletion: atomic((tx, id: NoteId) => {
-      const previous = tx.store(NoteDeletionStore).noteDeletion(id);
+export const noteDeletionOperations = {
+  noteDeletionExecutions: atomic((tx, id: NoteId) =>
+    Workflows.retireCorrelations(tx, deletionCorrelations(tx, id), deletionEventTypes)
+  ),
+  noteDeletion: atomic((tx, id: NoteId) => tx.store(NoteDeletionStore).noteDeletion(id)),
+  retryNoteDeletion: atomic((tx, id: NoteId) => {
+    const previous = tx.store(NoteDeletionStore).noteDeletion(id);
 
-      const result = tx.store(NoteDeletionStore).retry({
-        noteId: id,
-        pendingTerminal: Workflows.attemptTerminal(tx, previous.operationId, previous.attempt)
-      });
+    const result = tx.store(NoteDeletionStore).retry({
+      noteId: id,
+      pendingTerminal: Workflows.attemptTerminal(tx, previous.operationId, previous.attempt)
+    });
 
-      if (result.attempt !== previous.attempt) emitDeletion(tx, result);
+    if (result.attempt !== previous.attempt) emitDeletion(tx, result);
 
-      return result;
-    }),
-    finishNoteDeletion: publicationAtomic((tx, value: { noteId: NoteId; attempt: number }) => {
-      const status = tx.store(NoteDeletionStore).noteDeletion(value.noteId);
+    return result;
+  }),
+  finishNoteDeletion: publicationAtomic((tx, value: { noteId: NoteId; attempt: number }) => {
+    const status = tx.store(NoteDeletionStore).noteDeletion(value.noteId);
 
-      if (status.status === 'completed' || status.attempt !== value.attempt) return status;
+    if (status.status === 'completed' || status.attempt !== value.attempt) return status;
 
-      Workflows.scrubRetiredCorrelations(tx, deletionCorrelations(tx, value.noteId));
+    Workflows.scrubRetiredCorrelations(tx, deletionCorrelations(tx, value.noteId));
 
-      return tx.store(NoteDeletionStore).settle({ ...value, errorKind: null });
-    }),
-    failNoteDeletion: atomic(
-      (tx, value: { noteId: NoteId; errorKind: ErrorKind; attempt: number }) =>
-        tx.store(NoteDeletionStore).settle(value)
-    ),
-    deleteNote: atomic((tx, id: NoteId) => {
-      const existing = tx.store(NoteDeletionStore).findNoteDeletion(id);
+    return tx.store(NoteDeletionStore).settle({ ...value, errorKind: null });
+  }),
+  failNoteDeletion: atomic((tx, value: { noteId: NoteId; errorKind: ErrorKind; attempt: number }) =>
+    tx.store(NoteDeletionStore).settle(value)
+  ),
+  deleteNote: atomic((tx, id: NoteId) => {
+    const existing = tx.store(NoteDeletionStore).findNoteDeletion(id);
 
-      if (Option.isSome(existing)) return existing.value;
+    if (Option.isSome(existing)) return existing.value;
 
-      const child = tx.store(NoteAssistantStore).findNoteAssistant(id);
-      const ownership = (Option.isSome(child) ? [id, child.value] : [id]).map((noteId) =>
-        tx.store(NoteDeletionOwnershipStore).deletionOwnership(noteId)
-      );
-      const owned = {
-        contextIds: ownership.flatMap((value) => value.contextIds),
-        correlations: ownership.flatMap((value) => value.correlations)
-      };
+    const child = tx.store(NoteAssistantStore).findNoteAssistant(id);
+    const ownership = (Option.isSome(child) ? [id, child.value] : [id]).map((noteId) =>
+      tx.store(NoteDeletionOwnershipStore).deletionOwnership(noteId)
+    );
+    const owned = {
+      contextIds: ownership.flatMap((value) => value.contextIds),
+      correlations: ownership.flatMap((value) => value.correlations)
+    };
 
-      const status = tx
-        .store(NoteDeletionStore)
-        .accept({ noteId: id, operationId: crypto.randomUUID() });
+    const status = tx
+      .store(NoteDeletionStore)
+      .accept({ noteId: id, operationId: crypto.randomUUID() });
 
-      const generations = Pages.prepareNoteRetirement(tx, {
-        noteId: id,
-        contextIds: owned.contextIds
-      });
+    const generations = Pages.prepareNoteRetirement(tx, {
+      noteId: id,
+      contextIds: owned.contextIds
+    });
 
-      tx.store(NoteDeletionStore).retainCorrelations({
-        noteId: id,
-        correlations: [...owned.correlations, ...generations]
-      });
+    tx.store(NoteDeletionStore).retainCorrelations({
+      noteId: id,
+      correlations: [...owned.correlations, ...generations]
+    });
 
-      Workflows.retireCorrelations(tx, [...owned.correlations, ...generations], deletionEventTypes);
-      tx.store(NoteDeletionStore).retireCaptures(owned.contextIds);
-      tx.store(NoteDeletionStore).removeNote(id);
-      emitDeletion(tx, status);
+    Workflows.retireCorrelations(tx, [...owned.correlations, ...generations], deletionEventTypes);
+    tx.store(NoteDeletionStore).retireCaptures(owned.contextIds);
+    tx.store(NoteDeletionStore).removeNote(id);
+    emitDeletion(tx, status);
 
-      return status;
-    })
-  };
-}
+    return status;
+  })
+};

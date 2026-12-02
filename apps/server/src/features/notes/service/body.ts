@@ -23,15 +23,11 @@ export function saveBodyInTransaction(tx: Transaction, input: typeof saveNoteBod
   return tx.store(NoteBodyStore).saveBody(input);
 }
 
-export function noteBodyOperations() {
-  return {
-    body: atomic((tx, input: typeof noteBodyInputSchema.Type) => {
-      requireNotebook(tx, input);
+export const noteBodyOperations = {
+  body: atomic((tx, input: typeof noteBodyInputSchema.Type) => {
+    requireNotebook(tx, input);
 
-      return tx.store(NoteBodyStore).body(input);
-    }),
-    saveBody: atomic((tx, input: typeof saveNoteBodyInputSchema.Type) =>
-      saveBodyInTransaction(tx, input)
-    )
-  };
-}
+    return tx.store(NoteBodyStore).body(input);
+  }),
+  saveBody: atomic(saveBodyInTransaction)
+};

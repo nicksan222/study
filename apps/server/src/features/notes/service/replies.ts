@@ -9,6 +9,7 @@ import type {
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { publicationAtomic, atomic } from '@study/server';
+import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
@@ -29,128 +30,115 @@ import { resolveVersionCitations } from './citations.ts';
 import { assertCapturedTarget, readCapturedContext } from './context.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
 
-export function noteReplyOperations() {
-  return {
-    replySnapshot: atomic((tx, input: { requestId: string }) => {
-      tx.store(QuestionStore).assertQuestionAnswer(input);
-      const snapshot = tx.store(ReplyStore).replySnapshot(input);
+export const noteReplyOperations = {
+  replySnapshot: atomic((tx, input: { requestId: string }) => {
+    tx.store(QuestionStore).assertQuestionAnswer(input);
+    const snapshot = tx.store(ReplyStore).replySnapshot(input);
 
-      if (snapshot.context) {
-        tx.store(NoteContextStore).noteContext(input);
+    if (snapshot.context) {
+      tx.store(NoteContextStore).noteContext(input);
 
-        for (const target of snapshot.context.inputs) assertCapturedTarget(tx, target);
-      }
+      for (const target of snapshot.context.inputs) assertCapturedTarget(tx, target);
+    }
 
-      return snapshot;
-    }),
-    inspectReplySnapshot: atomic((tx, input: { requestId: string }) =>
-      tx.store(RetainedReplySnapshotStore).retainedReplySnapshot(input)
-    ),
-    replyReadiness: atomic((tx, input: typeof replySnapshotInputSchema.Type) =>
-      tx.store(ReplyReadinessStore).replyReadiness(input)
-    ),
-    replyWakes: atomic((tx, input: typeof replyWakesInputSchema.Type) =>
-      tx.store(ReplyWakeStore).replyWakes(input)
-    ),
-    sealReplyAttachments: publicationAtomic((tx, input: { requestId: string }) => {
-      return tx.store(ReplyStore).sealReplyAttachments(input);
-    }),
-    failConversion: publicationAtomic((tx, input: typeof replyRequestSchema.Type) =>
-      tx.store(ReplyStore).failConversion(input)
-    ),
-    abandonReply: publicationAtomic((tx, input: typeof replyRequestSchema.Type) => {
-      return tx.store(ReplyStore).abandonReply(input);
-    }),
-    publishReply: publicationAtomic((tx, input: typeof publishReplyInputSchema.Type) => {
-      const preferences = Settings.workspacePreferencesInTransaction(tx);
-      const language = Settings.appLanguage(tx);
+    return snapshot;
+  }),
+  inspectReplySnapshot: atomic((tx, input: { requestId: string }) =>
+    tx.store(RetainedReplySnapshotStore).retainedReplySnapshot(input)
+  ),
+  replyReadiness: atomic((tx, input: typeof replySnapshotInputSchema.Type) =>
+    tx.store(ReplyReadinessStore).replyReadiness(input)
+  ),
+  replyWakes: atomic((tx, input: typeof replyWakesInputSchema.Type) =>
+    tx.store(ReplyWakeStore).replyWakes(input)
+  ),
+  sealReplyAttachments: publicationAtomic((tx, input: { requestId: string }) => {
+    return tx.store(ReplyStore).sealReplyAttachments(input);
+  }),
+  failConversion: publicationAtomic((tx, input: typeof replyRequestSchema.Type) =>
+    tx.store(ReplyStore).failConversion(input)
+  ),
+  abandonReply: publicationAtomic((tx, input: typeof replyRequestSchema.Type) => {
+    return tx.store(ReplyStore).abandonReply(input);
+  }),
+  publishReply: publicationAtomic((tx, input: typeof publishReplyInputSchema.Type) => {
+    const preferences = Settings.workspacePreferencesInTransaction(tx);
+    const language = Settings.appLanguage(tx);
 
-      const context = tx.store(NoteContextStore).findNoteContext({ requestId: input.requestId });
+    const context = tx.store(NoteContextStore).findNoteContext({ requestId: input.requestId });
 
-      if (Option.isSome(context))
-        for (const target of context.value.inputs) assertCapturedTarget(tx, target);
+    if (Option.isSome(context))
+      for (const target of context.value.inputs) assertCapturedTarget(tx, target);
 
-      tx.store(QuestionStore).assertQuestionAnswer(input);
-      const versionId = tx.store(ReplyStore).publishReply({ ...input, language });
+    tx.store(QuestionStore).assertQuestionAnswer(input);
+    const versionId = tx.store(ReplyStore).publishReply({ ...input, language });
 
-      if (preferences.autoTitleNotes) {
-        const reply = tx.store(ReplyRequestStore).findReplyRequest({ requestId: input.requestId });
+    if (preferences.autoTitleNotes) {
+      const reply = tx.store(ReplyRequestStore).findReplyRequest({ requestId: input.requestId });
 
-        if (Option.isSome(reply)) scheduleAutomaticTitle(tx, reply.value.noteId);
-      }
+      if (Option.isSome(reply)) scheduleAutomaticTitle(tx, reply.value.noteId);
+    }
 
-      return versionId;
-    }),
-    messageVersionCitations: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
-      if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
-        throw new StudyError('not_found', 'Note is unavailable');
+    return versionId;
+  }),
+  messageVersionCitations: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
+    if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
+      throw new StudyError('not_found', 'Note is unavailable');
 
-      const value = tx.store(MessageVersionCitationsStore).messageVersionCitations(input);
+    const value = tx.store(MessageVersionCitationsStore).messageVersionCitations(input);
 
-      return { ...value, citations: resolveVersionCitations(tx, value.citations) };
-    }),
-    noteGenerations: atomic((tx, input: typeof noteGenerationPageInputSchema.Type) => {
-      requireAvailableNote(tx, input.noteId);
+    return { ...value, citations: resolveVersionCitations(tx, value.citations) };
+  }),
+  noteGenerations: atomic((tx, input: typeof noteGenerationPageInputSchema.Type) => {
+    requireAvailableNote(tx, input.noteId);
 
-      const items = Pages.transformsInTransaction(tx, input)
-        .map((request) => ({
-          requestId: request.id,
-          contextRequestId: request.contextRequestId,
-          state: 'available' as 'available' | 'unavailable' | 'retired',
-          cancelled: request.cancelled,
-          resultVersionId:
-            request.editTargetVersionId === undefined ? request.resultVersionId : null,
-          proposedVersionId:
-            request.editTargetVersionId === undefined ? null : request.resultVersionId,
-          baseVersionId: request.editTargetVersionId ?? null
-        }))
-        .map((item) => {
-          if (item.state !== 'available' || item.contextRequestId === null) return item;
+    const items = Pages.transformsInTransaction(tx, input).map((request) => ({
+      requestId: request.id,
+      contextRequestId: request.contextRequestId,
+      state:
+        request.contextRequestId === null || capturedContextAvailable(tx, request.contextRequestId)
+          ? ('available' as 'available' | 'unavailable' | 'retired')
+          : ('unavailable' as const),
+      cancelled: request.cancelled,
+      resultVersionId: request.editTargetVersionId === undefined ? request.resultVersionId : null,
+      proposedVersionId: request.editTargetVersionId === undefined ? null : request.resultVersionId,
+      baseVersionId: request.editTargetVersionId ?? null
+    }));
+    const last = items.at(-1);
+    const more =
+      last && items.length === input.limit
+        ? Pages.transformsInTransaction(tx, {
+            ...input,
+            limit: 1,
+            before: last.requestId
+          })
+        : [];
 
-          try {
-            readCapturedContext(tx, item.contextRequestId);
+    return { items, next: more.length && last ? last.requestId : null };
+  }),
+  replyVersion: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
+    const provenance = tx.store(ReplyVersionStore).replyVersion(input);
 
-            return item;
-          } catch (error) {
-            if (
-              error instanceof StudyError &&
-              (error.kind === 'not_found' || error.kind === 'invalid_input')
-            )
-              return { ...item, state: 'unavailable' as const };
+    if (provenance.state !== 'available' || capturedContextAvailable(tx, provenance.requestId))
+      return provenance;
 
-            throw error;
-          }
-        });
-      const last = items.at(-1);
-      const more =
-        last && items.length === input.limit
-          ? Pages.transformsInTransaction(tx, {
-              ...input,
-              limit: 1,
-              before: last.requestId
-            })
-          : [];
+    return { state: 'unavailable' as const, requestId: provenance.requestId };
+  })
+};
 
-      return { items, next: more.length && last ? last.requestId : null };
-    }),
-    replyVersion: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
-      const provenance = tx.store(ReplyVersionStore).replyVersion(input);
+/** A captured context that was deleted or no longer matches its note makes its result unavailable. */
+function capturedContextAvailable(tx: Transaction, requestId: string) {
+  try {
+    readCapturedContext(tx, requestId);
 
-      if (provenance.state !== 'available') return provenance;
+    return true;
+  } catch (error) {
+    if (
+      error instanceof StudyError &&
+      (error.kind === 'not_found' || error.kind === 'invalid_input')
+    )
+      return false;
 
-      try {
-        readCapturedContext(tx, provenance.requestId);
-
-        return provenance;
-      } catch (error) {
-        if (
-          error instanceof StudyError &&
-          (error.kind === 'not_found' || error.kind === 'invalid_input')
-        )
-          return { state: 'unavailable' as const, requestId: provenance.requestId };
-
-        throw error;
-      }
-    })
-  };
+    throw error;
+  }
 }
