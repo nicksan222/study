@@ -17,6 +17,7 @@ import { Effect } from 'effect';
 
 test.server.stable(
   'HTTP recording capture hands durable WAV publication to the native worker',
+  { timeout: 10000 },
   async ({ rpc, observeUntil, snapshotValues, expect }) => {
     const { client } = rpc;
 

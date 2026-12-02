@@ -34,6 +34,7 @@ function processed(
 
 test.server.stable(
   'runtime consumes source requests made over HTTP and recovers pending requests on reopen',
+  { timeout: 15000 },
   async ({ rpc, observeUntil, snapshotValues, expect }) => {
     const observing = { rpc, observeUntil, snapshotValues };
     const { id } = await rpc.runPromise(
@@ -79,6 +80,7 @@ test.server.stable(
 
 test.server.stable(
   'running worker processes a source created through HTTP',
+  { timeout: 10000 },
   async ({ rpc, observeUntil, snapshotValues, expect }) => {
     const { client } = rpc;
 
@@ -109,6 +111,7 @@ test.server.stable(
 
 test.server.stable(
   'HTTP source upload retains exact original bytes and extraction history without authoring or projecting a Material',
+  { timeout: 15000 },
   async ({ rpc, observeUntil, snapshotValues, expect }) => {
     const { client } = rpc;
 

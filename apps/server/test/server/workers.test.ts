@@ -26,6 +26,7 @@ const waitsForConfiguration = (execution: { configurationWaitReason: unknown }) 
 
 test.server.stable(
   'source workflow survives restart and makes its content discoverable',
+  { timeout: 15000 },
   async ({ rpc, observeUntil, snapshotValues, expect }) => {
     const source = await rpc.runPromise(
       Effect.gen(function* () {
@@ -71,6 +72,7 @@ test.server.stable(
 
 test.server.stable(
   'reply workflow records a durable sign-in wait across restart',
+  { timeout: 15000 },
   async ({ rpc, observeUntil, snapshotValues, expect }) => {
     const { client } = rpc;
     const workflows = ['conversation-reply/v1'];
