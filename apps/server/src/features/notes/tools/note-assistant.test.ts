@@ -18,11 +18,10 @@ import { Notes } from '#server/features/notes/index';
 import { NoteDeletionStore } from '#server/features/notes/store/deletion';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
+import { toolEnvironment } from '#testing/agent-environment';
 import { document as pageDocument, paragraph } from '#testing/page-document';
 
 import { noteAssistantTools } from './note-assistant.ts';
-
-const environment = { language: 'en', searchSources: () => Effect.succeed([]) };
 
 test.server.stable(
   'note tools enforce scope for every note, document and source and preserve edit versions',
@@ -68,7 +67,7 @@ test.server.stable(
           Sources.attachInTransaction(tx, { noteId: b.id, sourceId: source.id })
         );
         const tools = noteAssistantTools(a.id);
-        const initial = yield* tools.read_note_context.execute({}, environment);
+        const initial = yield* tools.read_note_context.execute({}, toolEnvironment);
 
         expect(initial.notes.items.map((item) => item.id)).toEqual([note.id]);
         expect(initial.pages.items.map((item) => item.id)).toEqual([document.id]);
@@ -84,12 +83,12 @@ test.server.stable(
                 expectedActiveVersionId: otherNote.activeVersionId!,
                 text: 'Wrong'
               },
-              environment
+              toolEnvironment
             )
           )).kind
         ).toBe('not_found');
         expect(
-          (yield* Effect.flip(tools.read_page.execute({ id: otherPage.id }, environment))).kind
+          (yield* Effect.flip(tools.read_page.execute({ id: otherPage.id }, toolEnvironment))).kind
         ).toBe('not_found');
         assert.ok(otherPage.headVersionId);
         expect(
@@ -101,12 +100,13 @@ test.server.stable(
                 key: 'forbidden',
                 document: pageDocument([paragraph('Wrong')])
               },
-              environment
+              toolEnvironment
             )
           )).kind
         ).toBe('not_found');
         expect(
-          (yield* Effect.flip(tools.read_note_source.execute({ id: source.id }, environment))).kind
+          (yield* Effect.flip(tools.read_note_source.execute({ id: source.id }, toolEnvironment)))
+            .kind
         ).toBe('not_found');
         const edited = yield* tools.edit_note_message.execute(
           {
@@ -114,7 +114,7 @@ test.server.stable(
             expectedActiveVersionId: note.activeVersionId!,
             text: 'Improved note'
           },
-          environment
+          toolEnvironment
         );
 
         expect(edited.versions.some((version) => version.text === 'Original note')).toBe(true);
@@ -129,7 +129,7 @@ test.server.stable(
                 expectedActiveVersionId: note.activeVersionId!,
                 text: 'Stale overwrite'
               },
-              environment
+              toolEnvironment
             )
           ))._tag
         ).toBe('Failure');
@@ -141,7 +141,7 @@ test.server.stable(
             key: 'improve',
             document: pageDocument([paragraph('Improved body')])
           },
-          environment
+          toolEnvironment
         );
 
         expect(saved.outcome).toBe('saved');
@@ -151,7 +151,9 @@ test.server.stable(
         yield* transaction((tx) =>
           Sources.attachInTransaction(tx, { noteId: a.id, sourceId: source.id })
         );
-        expect(yield* tools.read_note_source.execute({ id: source.id }, environment)).toBeNull();
+        expect(
+          yield* tools.read_note_source.execute({ id: source.id }, toolEnvironment)
+        ).toBeNull();
         yield* transaction((tx) =>
           Sources.archiveNoteInTransaction(tx, {
             noteId: a.id,
@@ -160,7 +162,8 @@ test.server.stable(
           })
         );
         expect(
-          (yield* Effect.flip(tools.read_note_source.execute({ id: source.id }, environment))).kind
+          (yield* Effect.flip(tools.read_note_source.execute({ id: source.id }, toolEnvironment)))
+            .kind
         ).toBe('not_found');
         yield* docs.detach({ pageId: document.id, noteId: a.id });
         expect(
@@ -172,7 +175,7 @@ test.server.stable(
                 key: 'after-detach',
                 document: pageDocument([paragraph('Wrong')])
               },
-              environment
+              toolEnvironment
             )
           )).kind
         ).toBe('not_found');

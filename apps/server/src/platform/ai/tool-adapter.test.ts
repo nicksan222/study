@@ -6,6 +6,7 @@ import { test } from '@study/testing';
 import { Context, Effect, Fiber, Schema, Stream } from 'effect';
 
 import { defineTool } from '#server/platform/definitions/define-agent';
+import { toolEnvironment } from '#testing/agent-environment';
 
 import { makeAgentToolkit } from './tool-adapter.ts';
 import { ProcedureTraceScope } from './trace.ts';
@@ -62,7 +63,7 @@ async function executeWithProgress(
               })
             ]
           ],
-          { language: 'en', searchSources: () => Effect.succeed([]) },
+          toolEnvironment,
           (event) =>
             Effect.sync(() => {
               events.push(event);
@@ -259,8 +260,7 @@ test.unit.stable(
         const toolkit = yield* makeAgentToolkit(
           [['lookup', definition]],
           {
-            language: 'en',
-            searchSources: () => Effect.succeed([]),
+            ...toolEnvironment,
             executeTool: mock.runtime.executeTool,
             runTool: (call, execute) => {
               receipts.push(call);
@@ -302,8 +302,7 @@ test.unit.stable(
         const toolkit = yield* makeAgentToolkit(
           [['lookup', definition]],
           {
-            language: 'en',
-            searchSources: () => Effect.succeed([]),
+            ...toolEnvironment,
             runTool: () => Effect.succeed({ id: '5' })
           },
           () => Effect.void
@@ -338,8 +337,7 @@ test.unit.stable(
       makeAgentToolkit(
         [['feature', definition]],
         {
-          language: 'en',
-          searchSources: () => Effect.succeed([]),
+          ...toolEnvironment,
           executeTool: (_call, execute) => execute(),
           runTool: (_call, execute) => execute
         },

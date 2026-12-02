@@ -15,7 +15,7 @@ import { TestClock } from 'effect/testing';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { makeAdmission } from '#server/platform/ai/admission';
-import { Agents, generateAgent, layer, streamAgent } from '#server/platform/ai/agents';
+import { Agents, generateAgent, streamAgent } from '#server/platform/ai/agents';
 import type { AgentProgress, AgentsConfig } from '#server/platform/ai/agents';
 import type { AiModel } from '#server/platform/ai/model';
 import { getApiKeyProvider } from '#server/platform/ai/providers/registry';
@@ -47,7 +47,9 @@ import { normalizeError } from '#server/platform/errors/classify-error';
 import { observeAgentProgress } from '#server/platform/workflows/agent-progress';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
+import { neutralAgents } from '#testing/agent-environment';
 import { admitTestExecution } from '#testing/workflow-admission';
+import { mockModel } from '#testing/workflow-engine';
 
 const definition = defineAgent({
   id: 'reply',
@@ -67,26 +69,15 @@ const objectDefinition = defineAgent({
   mode: 'object'
 });
 
-/** Supply the required Responses wire envelope while cases focus on the event under test. */
 type OpenResponse = ReturnType<typeof openResponse>;
 
-type AgentsLayer = ReturnType<typeof layer>;
-
-const agents = (config: Pick<AgentsConfig, 'model'> & Partial<AgentsConfig>) =>
-  layer({
-    language: 'en',
-    rules: Effect.succeed(defaultAgentRules),
-    searchSources: () => Effect.succeed([]),
-    ...config
-  });
+type AgentsLayer = ReturnType<typeof neutralAgents>;
 
 const fixedModel = (model: AiModel, config: Partial<AgentsConfig> = {}) =>
-  agents({ model: () => Effect.succeed(model), ...config });
+  neutralAgents({ model: () => Effect.succeed(model), ...config });
 
 const mockAgents = (mock: ReturnType<test.server.Context['createAiMock']>) =>
-  agents({
-    model: (tier, call) => mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError))
-  });
+  neutralAgents({ model: mockModel(mock) });
 
 function usageRecorder() {
   const records: Parameters<NonNullable<AgentsConfig['recordUsage']>>[0][] = [];
@@ -985,12 +976,12 @@ test.server.stable(
     const output = await Effect.runPromise(
       generateAgent(definition, 'cells').pipe(
         Effect.provide(
-          agents({
+          neutralAgents({
             model: (tier, call) => {
               expect(call.definition).toBe(definition);
               expect(call.input).toBe('cells');
 
-              return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+              return mockModel(mock)(tier, call);
             }
           })
         )

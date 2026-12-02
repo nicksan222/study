@@ -3,11 +3,9 @@
  * tests, execution waits and the decoded workflow event log.
  */
 
-import { defaultAgentRules } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
 import { workflowEvents } from '@study/db';
 import {
-  agentsLayer,
   Database,
   decodeEvent,
   normalizeError,
@@ -22,6 +20,8 @@ import type { Schema } from 'effect';
 import type { Workflow } from 'effect/workflow';
 import { WorkflowEngine } from 'effect/workflow';
 
+import { neutralAgents } from './agent-environment.ts';
+
 /** Direct engine tests share one composition with the application instead of rebuilding it. */
 export const testWorkflowEngine = Layer.unwrap(
   Database.use(({ store }) => Effect.succeed(workflowEngineLayer(store)))
@@ -31,12 +31,7 @@ export const testWorkflowEngine = Layer.unwrap(
 export const testAgents = (config: Pick<AgentsConfig, 'model'> & Partial<AgentsConfig>) =>
   Layer.mergeAll(
     Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-    agentsLayer({
-      language: 'en',
-      rules: Effect.succeed(defaultAgentRules),
-      searchSources: () => Effect.succeed([]),
-      ...config
-    })
+    neutralAgents(config)
   );
 
 /** The AI mock as an agents model, failing with normalized errors like the real provider. */

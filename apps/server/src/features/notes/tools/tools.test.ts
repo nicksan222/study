@@ -2,36 +2,36 @@
 
 import { defaultAgentRules } from '@study/contracts';
 import { test } from '@study/testing';
-import { Effect, Layer, Schema } from 'effect';
+import { Layer, Schema } from 'effect';
+
+import { toolEnvironment } from '#testing/agent-environment';
 
 import { settingsTools } from './settings.ts';
 import { subjectTools } from './subjects.ts';
-
-const environment = { language: 'en', searchSources: () => Effect.succeed([]) };
 
 test.server.stable(
   'settings patches preserve unrelated preferences and reject values outside canonical bounds',
   async ({ feature, expect }) => {
     const { run } = await feature(Layer.empty);
-    const before = await run(settingsTools.read_settings.execute({}, environment));
+    const before = await run(settingsTools.read_settings.execute({}, toolEnvironment));
     const updated = await run(
-      settingsTools.update_general_settings.execute({ appearance: 1 }, environment)
+      settingsTools.update_general_settings.execute({ appearance: 1 }, toolEnvironment)
     );
 
     expect(updated).toStrictEqual({ ...before.general, appearance: 1 });
     await run(
       settingsTools.update_workspace_settings.execute(
         { sidebarCompactNavigation: true },
-        environment
+        toolEnvironment
       )
     );
     await run(
       settingsTools.update_custom_instructions.execute(
         { pages: 'Include worked examples.' },
-        environment
+        toolEnvironment
       )
     );
-    const after = await run(settingsTools.read_settings.execute({}, environment));
+    const after = await run(settingsTools.read_settings.execute({}, toolEnvironment));
 
     expect(after.general).toStrictEqual(updated);
     expect(after.workspace).toStrictEqual({
@@ -57,15 +57,15 @@ test.server.stable(
   async ({ feature, expect }) => {
     const { run } = await feature(Layer.empty);
     const subject = await run(
-      subjectTools.create_subject.execute({ name: '  Biology  ' }, environment)
+      subjectTools.create_subject.execute({ name: '  Biology  ' }, toolEnvironment)
     );
     const repeated = await run(
-      subjectTools.create_subject.execute({ name: 'Biology' }, environment)
+      subjectTools.create_subject.execute({ name: 'Biology' }, toolEnvironment)
     );
 
     expect(repeated.id).toBe(subject.id);
     expect(
-      (await run(subjectTools.list_subjects.execute({ limit: 100 }, environment))).items
+      (await run(subjectTools.list_subjects.execute({ limit: 100 }, toolEnvironment))).items
     ).toHaveLength(1);
     const decoded = await run(
       Schema.decodeUnknownEffect(Schema.toCodecJson(subjectTools.read_subject.input))({
@@ -76,10 +76,13 @@ test.server.stable(
     expect(decoded.id).toBe(subject.id);
     expect(
       await run(
-        subjectTools.set_subject_exam.execute({ id: decoded.id, examOn: '2027-01-20' }, environment)
+        subjectTools.set_subject_exam.execute(
+          { id: decoded.id, examOn: '2027-01-20' },
+          toolEnvironment
+        )
       )
     ).toBe(true);
-    expect((await run(subjectTools.read_subject.execute(decoded, environment))).examOn).toBe(
+    expect((await run(subjectTools.read_subject.execute(decoded, toolEnvironment))).examOn).toBe(
       '2027-01-20'
     );
     const encoded = await run(
@@ -88,6 +91,6 @@ test.server.stable(
 
     expect(JSON.stringify(encoded)).toContain(String(subject.id));
     // @ts-expect-error tool inputs retain canonical branded IDs
-    subjectTools.read_subject.execute({ id: '1' }, environment);
+    subjectTools.read_subject.execute({ id: '1' }, toolEnvironment);
   }
 );

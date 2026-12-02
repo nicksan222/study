@@ -23,6 +23,7 @@ import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
  * │ Uses real SQLite and a local provider peer without accessing external accounts.          │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
+import { toolEnvironment } from '#testing/agent-environment';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
@@ -170,15 +171,14 @@ test.server.stable(
         expect(body).toContain('create_subject');
       }
 
-      const environment = { language: 'en', searchSources: () => Effect.succeed([]) };
-
       const subjects = await host.run(
-        subjectTools.list_subjects.execute({ limit: 100 }, environment)
+        subjectTools.list_subjects.execute({ limit: 100 }, toolEnvironment)
       );
 
       expect(subjects.items.map((subject) => subject.name)).toStrictEqual(['Biology']);
       expect(
-        (await host.run(settingsTools.read_settings.execute({}, environment))).review.newCardsPerDay
+        (await host.run(settingsTools.read_settings.execute({}, toolEnvironment))).review
+          .newCardsPerDay
       ).toBe(12);
       expect(bodies[2]).toContain('function_call_output');
       expect(bodies.at(-1)).toContain('Explain gravity.');
@@ -186,15 +186,18 @@ test.server.stable(
       expect(bodies.at(-1)).toContain('What did I ask?');
       expect(decodedEvents(host.context, 'NoteQuestionRequested').length > 0).toBe(false);
       await host.run(
-        settingsTools.update_review_settings.execute({ newCardsPerDay: 20 }, environment)
+        settingsTools.update_review_settings.execute({ newCardsPerDay: 20 }, toolEnvironment)
       );
       await host.run(
         Effect.gen(function* () {
-          const subjects = yield* subjectTools.list_subjects.execute({ limit: 100 }, environment);
+          const subjects = yield* subjectTools.list_subjects.execute(
+            { limit: 100 },
+            toolEnvironment
+          );
 
           yield* subjectTools.rename_subject.execute(
             { id: subjects.items[0]!.id, name: 'Updated biology' },
-            environment
+            toolEnvironment
           );
         })
       );
@@ -204,7 +207,7 @@ test.server.stable(
       await host.run(
         Effect.gen(function* () {
           expect(
-            (yield* settingsTools.read_settings.execute({}, environment)).review.newCardsPerDay
+            (yield* settingsTools.read_settings.execute({}, toolEnvironment)).review.newCardsPerDay
           ).toBe(20);
         })
       );
