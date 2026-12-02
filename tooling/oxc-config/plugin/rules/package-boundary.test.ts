@@ -287,7 +287,8 @@ test.unit.stable(
       {
         'packages/theme/src/bad.ts':
           "import { readFileSync } from 'node:fs'; export { readFileSync };",
-        'packages/ui/src/theme.ts': "export { parseTheme } from '@study/theme';",
+        'packages/ui/src/components/theme-preview.tsx':
+          "import { resolveTheme } from '@study/theme';",
         'apps/server/src/shared/themes/types.ts': "export type { ThemeFile } from '@study/theme';"
       },
       true

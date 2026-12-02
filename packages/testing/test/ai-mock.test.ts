@@ -11,14 +11,29 @@ const agent = {
 
 const tool = { input: Schema.Struct({ id: Schema.Int }), output: Schema.String };
 
+type Mock = ReturnType<test.unit.Context['createAiMock']>;
+
 const resolveModel = (
-  mock: ReturnType<test.unit.Context['createAiMock']>,
-  definition: typeof agent,
+  mock: Mock,
+  definition: Parameters<Mock['runtime']['model']>[1]['definition'],
   input = { text: 'one' }
 ) => Effect.runPromise(mock.runtime.model('tiny', { definition, input }));
 
-const generate = (model: Awaited<ReturnType<typeof resolveModel>>) =>
+type Model = Awaited<ReturnType<typeof resolveModel>>;
+
+const generate = (model: Model) =>
   Effect.runPromise(LanguageModel.generateText({ prompt: [] }).pipe(Effect.provide(model)));
+
+const stream = (model: Model) =>
+  Effect.runPromise(
+    LanguageModel.streamText({ prompt: [] }).pipe(Stream.runCollect, Effect.provide(model))
+  );
+
+const streamedText = (parts: Awaited<ReturnType<typeof stream>>) =>
+  parts
+    .filter((part) => part.type === 'text-delta')
+    .map((part) => part.delta)
+    .join('');
 
 test.unit.stable(
   'agent definitions infer and validate exact one-shot inputs and outputs',
@@ -46,17 +61,15 @@ test.unit.stable(
   'schema violations are rejected before registering an expectation',
   ({ createAiMock, expect }) => {
     const mock = createAiMock();
+    const invalid = [
+      { input: { text: 3 }, output: { count: 1 } },
+      { input: { text: 'one' }, output: { count: '1' } },
+      { input: { text: 'one', extra: true }, output: { count: 1 } },
+      { input: { text: 'one' }, output: { count: 1, extra: true } }
+    ];
 
-    expect(() => mock.next(agent, { input: { text: 3 } as never, output: { count: 1 } })).toThrow();
-    expect(() =>
-      mock.next(agent, { input: { text: 'one' }, output: { count: '1' } as never })
-    ).toThrow();
-    expect(() =>
-      mock.next(agent, { input: { text: 'one', extra: true } as never, output: { count: 1 } })
-    ).toThrow();
-    expect(() =>
-      mock.next(agent, { input: { text: 'one' }, output: { count: 1, extra: true } as never })
-    ).toThrow();
+    for (const plan of invalid) expect(() => mock.next(agent, plan as never)).toThrow();
+
     mock.verify();
   }
 );
@@ -100,15 +113,23 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'cancelled provider calls settle their expectation without returning a success',
-  async ({ createAiMock, expect }) => {
+test.unit.stable.for([
+  [
+    'generated',
+    (model: Model) => LanguageModel.generateText({ prompt: [] }).pipe(Effect.provide(model))
+  ],
+  [
+    'streamed',
+    (model: Model) =>
+      LanguageModel.streamText({ prompt: [] }).pipe(Stream.runCollect, Effect.provide(model))
+  ]
+] as const)(
+  'interrupting a held %s provider call settles its expectation without a success',
+  async ([, call], { createAiMock, expect }) => {
     const mock = createAiMock();
     const expected = mock.next(agent, { input: { text: 'one' }, output: { count: 1 }, hold: true });
     const model = await resolveModel(mock, agent);
-    const fiber = await Effect.runPromise(
-      LanguageModel.generateText({ prompt: [] }).pipe(Effect.provide(model), Effect.forkDetach)
-    );
+    const fiber = await Effect.runPromise(Effect.forkDetach(call(model)));
 
     await expected.called;
     await Effect.runPromise(Fiber.interrupt(fiber));
@@ -208,19 +229,13 @@ test.unit.stable(
     const definition = { ...agent, output: Schema.Struct({ count: Schema.BigIntFromString }) };
 
     mock.next(definition, { input: { text: 'one' }, output: { count: 3n } });
-    const model = await Effect.runPromise(
-      mock.runtime.model('tiny', { definition, input: { text: 'one' } })
-    );
-    const parts = await Effect.runPromise(
-      LanguageModel.streamText({ prompt: [] }).pipe(Stream.runCollect, Effect.provide(model))
-    );
-    const text = parts
-      .filter((part) => part.type === 'text-delta')
-      .map((part) => part.delta)
-      .join('');
+    const model = await resolveModel(mock, definition);
+    const parts = await stream(model);
 
     expect(
-      Schema.decodeUnknownSync(Schema.toCodecJson(definition.output))(JSON.parse(text))
+      Schema.decodeUnknownSync(Schema.toCodecJson(definition.output))(
+        JSON.parse(streamedText(parts))
+      )
     ).toEqual({ count: 3n });
     const structured = await Effect.runPromise(
       LanguageModel.generateObject({
@@ -277,43 +292,14 @@ test.unit.stable(
     const definition = { ...agent, mode: 'text' as const, output: Schema.String };
 
     mock.next(definition, { input: { text: 'one' }, output: 'A literal answer' });
-    const model = await Effect.runPromise(
-      mock.runtime.model('tiny', { definition, input: { text: 'one' } })
-    );
+    const model = await resolveModel(mock, definition);
     const result = await generate(model);
-    const parts = await Effect.runPromise(
-      LanguageModel.streamText({ prompt: [] }).pipe(Stream.runCollect, Effect.provide(model))
-    );
 
     expect(result.text).toBe('A literal answer');
-    expect(
-      parts
-        .filter((part) => part.type === 'text-delta')
-        .map((part) => part.delta)
-        .join('')
-    ).toBe(result.text);
+    expect(streamedText(await stream(model))).toBe(result.text);
     mock.verify();
   }
 );
-
-test.unit.stable('interruption cancels held native streams', async ({ createAiMock, expect }) => {
-  const mock = createAiMock();
-  const held = mock.next(agent, { input: { text: 'one' }, output: { count: 1 }, hold: true });
-  const model = await resolveModel(mock, agent);
-  const fiber = await Effect.runPromise(
-    LanguageModel.streamText({ prompt: [] }).pipe(
-      Stream.runCollect,
-      Effect.provide(model),
-      Effect.forkDetach
-    )
-  );
-
-  await held.called;
-  await Effect.runPromise(Fiber.interrupt(fiber));
-  await held.aborted;
-  expect(Exit.hasInterrupts(await Effect.runPromise(Fiber.await(fiber)))).toBe(true);
-  mock.verify();
-});
 
 test.unit.stable(
   'scripted tool calls precede the output and run the real tool behind their hold',
@@ -325,9 +311,7 @@ test.unit.stable(
       output: 'Counted.',
       tools: [{ name: 'count', params: { id: 1 }, hold: true }]
     });
-    const model = await Effect.runPromise(
-      mock.runtime.model('tiny', { definition, input: { text: 'one' } })
-    );
+    const model = await resolveModel(mock, definition);
     const count = Tool.make('count', {
       parameters: Schema.Struct({ id: Schema.Int }),
       success: Schema.String

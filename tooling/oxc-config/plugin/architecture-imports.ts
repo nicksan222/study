@@ -7,7 +7,8 @@ import {
   constantDeclarator,
   runtimeImport,
   staticMember,
-  enterNode
+  enterNode,
+  stringLiteral
 } from './lexical-bindings.ts';
 import { requireBindings } from './require-bindings.ts';
 import { serverExports, serverExportEdges, specifierName } from './server-exports.ts';
@@ -49,15 +50,7 @@ export function moduleEdges(
   context: any,
   check: (node: any, source: string | null, typeOnly: boolean) => void
 ) {
-  function literal(node: any): string | null {
-    if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
-
-    if (node?.type === 'TemplateLiteral' && node.expressions.length === 0)
-      return node.quasis[0]?.value.cooked ?? null;
-
-    return null;
-  }
-
+  const literal = (node: any) => stringLiteral(node) ?? null;
   const requireFunction = requireBindings(context);
 
   function edge(node: any, source: string | null, typeOnly: boolean) {
