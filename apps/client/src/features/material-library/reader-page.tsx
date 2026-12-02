@@ -10,6 +10,7 @@ import {
   CursorWindowActions
 } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { materialId, versionId } from './identity';
 import { MaterialLifecycle, DeletionRecovery } from './material-lifecycle';
@@ -36,9 +37,7 @@ export function ReaderPage() {
       <MaterialLibrary.ReaderToolbar>
         <Button
           variant="ghost"
-          render={
-            <Link to="/practice" search={search.project ? { project: search.project } : {}} />
-          }
+          render={<Link to="/practice" search={projectSearch(search.project)} />}
         >
           {t('Practice')}
         </Button>

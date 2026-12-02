@@ -25,6 +25,10 @@ export function useSidebarActions(
 
     void navigate({ to: subjectDestination, search: projectSearch(id) });
   };
+  const openNewSubject = () => {
+    setNewSubjectOpen(true);
+    setActionError(false);
+  };
   const createNote = async () => {
     if (creating) return;
 
@@ -59,7 +63,7 @@ export function useSidebarActions(
     name,
     setName,
     actionError,
-    setActionError,
+    openNewSubject,
     creating,
     selectSubject,
     createNote,

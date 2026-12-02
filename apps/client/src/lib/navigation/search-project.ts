@@ -7,7 +7,7 @@ export const searchProjectId = (project: string | undefined) =>
   project ? projectIdSchema.make(BigInt(project)) : undefined;
 
 /** The search that scopes a link to a subject, or to no subject. */
-export const projectSearch = (project: ProjectId | undefined) =>
+export const projectSearch = (project: ProjectId | string | null | undefined) =>
   project ? { project: String(project) } : {};
 
 /** The requested subject when an item belongs to it, otherwise the item's first subject. */

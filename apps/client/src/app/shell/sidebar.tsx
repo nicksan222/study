@@ -1,8 +1,10 @@
 import { useParams } from '@tanstack/react-router';
+import { useContext } from 'react';
 import type { ComponentType, Ref } from 'react';
 
 import { AssistantSidebarChats } from '#client/features/assistant/index.ts';
 import { LibraryList } from '#client/features/library/index.ts';
+import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import { PagesSidebar } from '#client/features/pages/index.ts';
 import { PracticeSidebarGenerations } from '#client/features/practice/index.ts';
 import { UploadedMaterialsSidebar } from '#client/features/source-library/index.ts';
@@ -14,23 +16,23 @@ import { SidebarView } from './sidebar.view';
 import { useSidebar } from './use-sidebar';
 import type { SidebarProps, SidebarModel } from './use-sidebar';
 
-type PanelProps = { model: SidebarModel; ready: boolean };
+type PanelProps = { model: SidebarModel; ready: boolean; onToggle: () => void };
 
 /** Each section owns its data and rendering; the shell only selects its registered panel. */
 const panels: Record<Section, ComponentType<PanelProps> | null> = {
   notes: null,
-  assistant: ({ model, ready }) =>
-    ready ? <AssistantSidebarChats query={model.query} onChosen={model.onToggle} /> : null,
-  uploads: ({ model, ready }) =>
+  assistant: ({ model, ready, onToggle }) =>
+    ready ? <AssistantSidebarChats query={model.query} onChosen={onToggle} /> : null,
+  uploads: ({ model, ready, onToggle }) =>
     ready ? (
       <UploadedMaterialsSidebar
         key={String(model.project)}
         project={model.project ?? null}
         query={model.query}
-        onReselect={model.onToggle}
+        onReselect={onToggle}
       />
     ) : null,
-  practice: ({ model, ready }) => <PracticePanel model={model} ready={ready} />
+  practice: PracticePanel
 };
 
 export function Sidebar({
@@ -39,9 +41,10 @@ export function Sidebar({
   ...props
 }: SidebarProps & { toggleRef?: Ref<HTMLButtonElement>; primary?: boolean }) {
   const model = useSidebar(props);
+  const replay = useContext(ReplayContext);
   const { sidebarCompactNavigation } = useWorkspacePreferences();
   const { noteId } = useParams({ strict: false });
-  const Panel = panels[model.section];
+  const Panel = panels[props.metadata.section];
   const ready =
     model.canSearch &&
     model.subjectState === 'ready' &&
@@ -57,12 +60,13 @@ export function Sidebar({
     <SidebarView
       counts={counts}
       compactNavigation={sidebarCompactNavigation}
+      {...props}
       {...model}
-      hidden={props.hidden}
       primary={primary}
+      replay={replay}
       toggleRef={toggleRef}
       selectedNote={noteId ? String(noteId) : null}
-      collection={Panel ? <Panel model={model} ready={ready} /> : null}
+      collection={Panel ? <Panel model={model} ready={ready} onToggle={props.onToggle} /> : null}
     />
   );
 }

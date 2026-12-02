@@ -8,6 +8,7 @@ import {
   GeneralSettingsIcon,
   CreateNoteIcon
 } from '@study/icons';
+import type { StaticMessageKey } from '@study/localization';
 import {
   LoadMoreButton,
   Button,
@@ -34,6 +35,7 @@ import {
 import { UploadMaterialAction } from '#client/features/source-library/index.ts';
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import {
   searchExcerpt,
   searchResultLocation,
@@ -44,22 +46,24 @@ import { Page as SettingsPage } from '#client/pages/settings/page.tsx';
 import { RichSidebarNotes } from './rich-sidebar';
 import type { useSidebarCounts } from './sidebar-counts.queries';
 import { SidebarNavigation } from './sidebar-navigation.view';
-import type { SidebarModel } from './use-sidebar';
+import type { SidebarModel, SidebarProps } from './use-sidebar';
 
-type SidebarViewModel = SidebarModel & {
-  collection: ReactNode;
-  hidden?: boolean;
-  primary?: boolean;
-  toggleRef?: Ref<HTMLButtonElement>;
-  selectedNote?: string | null;
-  counts?: ReturnType<typeof useSidebarCounts>;
-  compactNavigation?: boolean;
-};
+type SidebarViewModel = SidebarModel &
+  SidebarProps & {
+    collection: ReactNode;
+    replay?: (() => void) | null;
+    primary?: boolean;
+    toggleRef?: Ref<HTMLButtonElement>;
+    selectedNote?: string | null;
+    counts?: ReturnType<typeof useSidebarCounts>;
+    compactNavigation?: boolean;
+  };
 
 export function SidebarView(model: SidebarViewModel) {
   const { t } = useI18n();
   // Search results take over the sidebar while the collapsed rail keeps its navigation.
-  const searching = model.section === 'notes' && !model.collapsed && model.query.trim() !== '';
+  const searching =
+    model.metadata.section === 'notes' && !model.collapsed && model.query.trim() !== '';
 
   return (
     <SidebarUI.Root aria-label={t('SidebarNavigation')} hidden={model.hidden}>
@@ -70,7 +74,7 @@ export function SidebarView(model: SidebarViewModel) {
         <SidebarNavigation
           counts={model.counts}
           compact={model.compactNavigation && !model.collapsed}
-          section={model.section}
+          section={model.metadata.section}
           settings={model.metadata.title === 'Settings'}
           overview={model.metadata.title === 'Projects'}
           project={model.requestedProject}
@@ -138,7 +142,7 @@ function SidebarSearchResults({
         context: t(searchLabel(hit.kind)),
         render: (
           <Link
-            {...searchResultLocation(hit, global ? undefined : project?.toString())}
+            {...searchResultLocation(hit, global ? undefined : project)}
             onClick={clearSearch}
           />
         )
@@ -168,16 +172,18 @@ function SidebarNotes({
   notes,
   noteState,
   reloadNotes,
-  notesNext,
-  notesPrevious,
-  loadMoreNotes,
-  previousNotes
+  notePages
 }: SidebarViewModel) {
   const { t } = useI18n();
 
   return (
     <SidebarUI.Items id="study-sidebar-notes" aria-label={t('Notes')}>
-      <SidebarNotesStatus noteState={noteState} reloadNotes={reloadNotes} />
+      <SidebarListStatus
+        state={noteState}
+        loading="LoadingNotes"
+        error="NotesLoadError"
+        onRetry={reloadNotes}
+      />
       {noteState === 'ready' && !invalidSubject && (
         <RichSidebarNotes
           project={project}
@@ -186,12 +192,7 @@ function SidebarNotes({
           notes={notes}
         />
       )}
-      <SidebarPages
-        previous={notesPrevious}
-        onPrevious={previousNotes}
-        next={notesNext}
-        onNext={loadMoreNotes}
-      />
+      <SidebarPages {...notePages} />
       {noteState === 'ready' && !invalidSubject && notes.length === 0 && (
         <SidebarUI.Message>
           {t(subjects.length === 0 ? 'SidebarNoSubjects' : 'DashboardNoNotes')}
@@ -253,13 +254,10 @@ function SidebarSubjectPicker(model: SidebarViewModel) {
     setPickerOpen,
     selectSubject,
     reloadSubjects,
-    projectsNext,
-    projectsPrevious,
-    loadMoreProjects,
-    previousProjects
+    projectPages
   } = model;
   const { t, date } = useI18n();
-  const materials = model.section === 'uploads';
+  const materials = model.metadata.section === 'uploads';
 
   return (
     <SidebarUI.Picker
@@ -284,14 +282,17 @@ function SidebarSubjectPicker(model: SidebarViewModel) {
       fallbackIcon={<ProjectIcon aria-hidden="true" />}
       searchLabel={t('FindSubject')}
       empty={projectPickerEmpty(subjectState, subjects.length, t)}
-      status={<SidebarProjectStatus subjectState={subjectState} reloadSubjects={reloadSubjects} />}
+      status={
+        <SidebarListStatus
+          state={subjectState}
+          loading="LoadingSubjects"
+          error="SubjectsLoadError"
+          onRetry={reloadSubjects}
+          navigation
+        />
+      }
     >
-      <SidebarPages
-        previous={projectsPrevious}
-        onPrevious={previousProjects}
-        next={projectsNext}
-        onNext={loadMoreProjects}
-      />
+      <SidebarPages {...projectPages} />
       <SidebarPickerActions {...model} />
     </SidebarUI.Picker>
   );
@@ -300,12 +301,11 @@ function SidebarSubjectPicker(model: SidebarViewModel) {
 /** Closes the picker before opening subject creation, management, or global navigation. */
 function SidebarPickerActions(model: SidebarViewModel) {
   const {
-    section,
+    metadata,
     subject,
     requestedProject,
     setPickerOpen,
-    setNewSubjectOpen,
-    setActionError,
+    openNewSubject,
     clearSearch,
     setSettingsProject
   } = model;
@@ -317,7 +317,7 @@ function SidebarPickerActions(model: SidebarViewModel) {
 
   return (
     <>
-      {section === 'uploads' && requestedProject && (
+      {metadata.section === 'uploads' && requestedProject && (
         <Button
           variant="ghost-muted"
           layout="navigation"
@@ -332,8 +332,7 @@ function SidebarPickerActions(model: SidebarViewModel) {
         layout="navigation"
         onClick={() => {
           setPickerOpen(false);
-          setNewSubjectOpen(true);
-          setActionError(false);
+          openNewSubject();
         }}
       >
         <CreateProjectIcon aria-hidden="true" />
@@ -383,13 +382,7 @@ function SidebarPickerShortcuts({
       <Button
         variant="ghost-muted"
         layout="navigation"
-        render={
-          <Link
-            to="/home"
-            search={requestedProject ? { project: requestedProject } : {}}
-            onClick={leave}
-          />
-        }
+        render={<Link to="/home" search={projectSearch(requestedProject)} onClick={leave} />}
       >
         <HomeIcon aria-hidden="true" />
         {t('Home')}
@@ -411,7 +404,7 @@ function SidebarPickerShortcuts({
 }
 
 function SidebarToolbar(model: SidebarViewModel) {
-  const { setNewSubjectOpen, setActionError } = model;
+  const { openNewSubject } = model;
   const { t } = useI18n();
 
   return (
@@ -421,10 +414,7 @@ function SidebarToolbar(model: SidebarViewModel) {
         size="icon-sm"
         variant="ghost-muted"
         label={t('NewProject')}
-        onClick={() => {
-          setNewSubjectOpen(true);
-          setActionError(false);
-        }}
+        onClick={openNewSubject}
       >
         <CreateProjectIcon aria-hidden="true" />
       </IconButton>
@@ -443,15 +433,11 @@ function SidebarContent(model: SidebarViewModel) {
       {invalidSubject && (
         <SidebarUI.Message role="status">{t('SubjectNotFound')}</SidebarUI.Message>
       )}
-      {subjectState === 'error' && !pickerOpen && (
-        <ErrorState
-          layout="sidebar"
-          title={t('SubjectsLoadError')}
-          action={
-            <Button variant="ghost-muted" onClick={() => reloadSubjects()}>
-              {t('SubjectsLoadError')}
-            </Button>
-          }
+      {!pickerOpen && (
+        <SidebarListStatus
+          state={subjectState}
+          error="SubjectsLoadError"
+          onRetry={reloadSubjects}
         />
       )}
       {actionError && !newSubjectOpen && (
@@ -538,23 +524,37 @@ function SidebarSearchStatus({
   );
 }
 
-function SidebarProjectStatus({
-  subjectState,
-  reloadSubjects
-}: Pick<SidebarModel, 'subjectState' | 'reloadSubjects'>) {
+/** A sidebar list's loading and retryable failure states; a ready list shows nothing. */
+function SidebarListStatus({
+  state,
+  loading,
+  error,
+  onRetry,
+  navigation = false
+}: {
+  state: SidebarModel['noteState'];
+  loading?: StaticMessageKey;
+  error: StaticMessageKey;
+  onRetry: () => void;
+  navigation?: boolean;
+}) {
   const { t } = useI18n();
 
-  if (subjectState === 'loading') return <Loading layout="sidebar" label={t('LoadingSubjects')} />;
+  if (state === 'loading') return loading ? <Loading layout="sidebar" label={t(loading)} /> : null;
 
-  if (subjectState !== 'error') return null;
+  if (state !== 'error') return null;
 
   return (
     <ErrorState
       layout="sidebar"
-      title={t('SubjectsLoadError')}
+      title={t(error)}
       action={
-        <Button variant="ghost-muted" layout="navigation" onClick={() => reloadSubjects()}>
-          {t('SubjectsLoadError')}
+        <Button
+          variant="ghost-muted"
+          layout={navigation ? 'navigation' : undefined}
+          onClick={() => onRetry()}
+        >
+          {t(error)}
         </Button>
       }
     />
@@ -583,7 +583,7 @@ function projectPickerEmpty(
 }
 
 function SidebarContentBody(model: SidebarViewModel) {
-  if (model.section !== 'notes') return model.collection;
+  if (model.metadata.section !== 'notes') return model.collection;
 
   if (model.query.trim()) return <SidebarSearchResults {...model} />;
 
@@ -591,7 +591,7 @@ function SidebarContentBody(model: SidebarViewModel) {
 }
 
 function SidebarSearchControl({
-  section,
+  metadata,
   collapsed,
   openSearch,
   searchRef,
@@ -605,7 +605,7 @@ function SidebarSearchControl({
   openActiveHit
 }: SidebarViewModel) {
   const { t } = useI18n();
-  const materials = section === 'uploads';
+  const materials = metadata.section === 'uploads';
 
   if (collapsed)
     return (
@@ -696,30 +696,6 @@ function SidebarCreationControl({
         >
           {creating ? <Spinner label={t('Saving')} /> : <CreateNoteIcon aria-hidden="true" />}
         </IconButton>
-      )}
-    </>
-  );
-}
-
-function SidebarNotesStatus({
-  noteState,
-  reloadNotes
-}: Pick<SidebarModel, 'noteState' | 'reloadNotes'>) {
-  const { t } = useI18n();
-
-  return (
-    <>
-      {noteState === 'loading' && <Loading layout="sidebar" label={t('LoadingNotes')} />}
-      {noteState === 'error' && (
-        <ErrorState
-          layout="sidebar"
-          title={t('NotesLoadError')}
-          action={
-            <Button variant="ghost-muted" onClick={() => reloadNotes()}>
-              {t('NotesLoadError')}
-            </Button>
-          }
-        />
       )}
     </>
   );

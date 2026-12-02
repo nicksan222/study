@@ -2,9 +2,8 @@ import type { ProjectId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { useNavigate } from '@tanstack/react-router';
 import { Option } from 'effect';
-import { useContext, useState } from 'react';
+import { useState } from 'react';
 
-import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
 import { searchResultLocation } from '#client/lib/navigation/search-results.ts';
@@ -28,12 +27,10 @@ export type SidebarProps = {
 
 /** Composes route context, scoped lists, search, and navigation without feature-specific branches. */
 export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: SidebarProps) {
-  const replay = useContext(ReplayContext);
   const navigate = useNavigate();
   const context = useSidebarContext(metadata);
   const { requestedProject, ready } = context;
   const global = metadata.scope === 'global';
-  const section = metadata.section;
   const requestedId = searchProjectId(requestedProject ?? undefined);
   const subjectList = useSidebarSubjects(requestedId);
   const { subjects } = subjectList;
@@ -59,7 +56,7 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
     global,
     project,
     canSearch,
-    section
+    section: metadata.section
   });
   const visibleNotes = sidebarNotes(
     ready ? noteList.query.data?.items : undefined,
@@ -83,41 +80,22 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
     if (!hit) return;
 
     clearSearch();
-    void navigate(searchResultLocation(hit, global ? undefined : project?.toString()));
+    void navigate(searchResultLocation(hit, global ? undefined : project));
   };
-  const {
-    pickerOpen,
-    setPickerOpen,
-    newSubjectOpen,
-    setNewSubjectOpen,
-    name,
-    setName,
-    actionError,
-    setActionError,
-    creating,
-    selectSubject,
-    createNote,
-    createSubject
-  } = useSidebarActions(project, sidebarSubjectDestination(metadata, context.owned), clearSearch);
+  const actions = useSidebarActions(
+    project,
+    sidebarSubjectDestination(metadata, context.owned),
+    clearSearch
+  );
 
   return {
-    replay,
-    projectsNext: subjectList.hasNext,
-    projectsPrevious: subjectList.hasPrevious,
-    loadMoreProjects: subjectList.next,
-    previousProjects: subjectList.previous,
-    notesNext: noteList.hasNext,
-    notesPrevious: noteList.hasPrevious,
-    loadMoreNotes: noteList.next,
-    previousNotes: noteList.previous,
+    ...actions,
+    projectPages: subjectList.pages,
+    notePages: noteList.pages,
     settingsProject,
     setSettingsProject,
-    metadata,
-    collapsed,
-    onToggle,
     requestedProject,
     global,
-    section,
     subjects,
     subject,
     subjectState,
@@ -125,17 +103,8 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
     invalidSubject,
     notes: visibleNotes,
     noteState,
-    pickerOpen,
-    setPickerOpen,
     query,
     setQuery,
-    newSubjectOpen,
-    setNewSubjectOpen,
-    name,
-    setName,
-    actionError,
-    setActionError,
-    creating,
     searchRef,
     canSearch,
     result,
@@ -145,9 +114,6 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
     openActiveHit,
     openSearch,
     clearSearch,
-    selectSubject,
-    createNote,
-    createSubject,
     reloadSubjects: subjectList.reload,
     reloadNotes: () => {
       void noteList.query.refetch();
@@ -215,12 +181,14 @@ function useSidebarSubjects(requested: ProjectId | undefined) {
   return {
     subjects,
     state: loadState(projects, requested !== undefined && !listed ? selected : undefined),
-    hasNext: !!next,
-    hasPrevious: cursors.length > 0,
-    next: () => {
-      if (next) setCursors((value) => [...value, next]);
+    pages: {
+      next: !!next,
+      previous: cursors.length > 0,
+      onNext: () => {
+        if (next) setCursors((value) => [...value, next]);
+      },
+      onPrevious: () => setCursors((value) => value.slice(0, -1))
     },
-    previous: () => setCursors((value) => value.slice(0, -1)),
     reload: () => {
       projects.refetch();
       selected.refetch();
@@ -246,11 +214,13 @@ function useSidebarNoteList(global: boolean, requested: string | null, id: Proje
 
   return {
     query,
-    hasNext: !!next,
-    hasPrevious: cursors.length > 0,
-    next: () => {
-      if (next) setPages({ scope, cursors: [...cursors, next] });
-    },
-    previous: () => setPages({ scope, cursors: cursors.slice(0, -1) })
+    pages: {
+      next: !!next,
+      previous: cursors.length > 0,
+      onNext: () => {
+        if (next) setPages({ scope, cursors: [...cursors, next] });
+      },
+      onPrevious: () => setPages({ scope, cursors: cursors.slice(0, -1) })
+    }
   };
 }

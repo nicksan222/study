@@ -1,20 +1,15 @@
 import { createRef } from 'react';
 
-import type { SidebarModel } from '../app/shell/use-sidebar';
+import type { SidebarModel, SidebarProps } from '../app/shell/use-sidebar';
 
 const noop = () => {};
 
-export function sidebarModel(): SidebarModel {
+const pages = { next: false, previous: false, onNext: noop, onPrevious: noop };
+
+export function sidebarModel(): SidebarModel & SidebarProps {
   return {
-    replay: null,
-    projectsNext: false,
-    projectsPrevious: false,
-    loadMoreProjects: noop,
-    previousProjects: noop,
-    notesNext: false,
-    notesPrevious: false,
-    loadMoreNotes: noop,
-    previousNotes: noop,
+    projectPages: pages,
+    notePages: pages,
     settingsProject: undefined,
     setSettingsProject: noop,
     metadata: { title: 'Notes', section: 'notes', scope: 'project' },
@@ -22,7 +17,6 @@ export function sidebarModel(): SidebarModel {
     onToggle: noop,
     requestedProject: null,
     global: false,
-    section: 'notes',
     subjects: [],
     subject: undefined,
     subjectState: 'ready',
@@ -39,7 +33,7 @@ export function sidebarModel(): SidebarModel {
     name: '',
     setName: noop,
     actionError: false,
-    setActionError: noop,
+    openNewSubject: noop,
     creating: false,
     searchRef: createRef<HTMLInputElement>(),
     canSearch: true,
