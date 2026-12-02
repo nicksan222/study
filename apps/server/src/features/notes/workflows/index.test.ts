@@ -1,15 +1,12 @@
-import type { messageVersionSchema } from '@study/contracts';
-import { defaultAgentRules } from '@study/contracts';
-import { defaultWorkspacePreferences } from '@study/contracts';
-import { createBlock } from '@study/contracts';
-import { blockIdSchema } from '@study/contracts';
-import type { WorkflowEvent } from '@study/contracts';
+/** @file Checks reply workflow checkpointing and rejects stale note context or citations absent from captured evidence. */
+
+import type { messageVersionSchema, WorkflowEvent } from '@study/contracts';
+import { blockIdSchema, defaultAgentRules, defaultWorkspacePreferences } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
 import { agentsLayer, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/service/index';
@@ -17,20 +14,7 @@ import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks reply workflow checkpointing and rejects stale note context or              │
- * │ citations that were not present in captured evidence.                                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Provides controlled agent and database layers to test checkpoint and citation fences.  │
- * │ - Asserts durable effects against persisted state and replay behavior.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The suite drives the native workflow engine with persisted test state; it does not       │
- * │ replace production activities.                                                           │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+import { document, meta, paragraph } from '#testing/page-document';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
@@ -118,7 +102,19 @@ test.server.stable(
       );
       const { run } = host;
       let notes = await host.use(Notes);
-      const lastEvent = () => decodedEvents(host.context).at(-1)!;
+      const requested = () => {
+        const event = decodedEvents(host.context).at(-1);
+
+        assertEventType({ assert }, event, 'NoteGenerationRequested', 'wrong event');
+
+        return event;
+      };
+      const versionOf = (id: typeof s.message_versions.$inferSelect.id) =>
+        host.context.db.orm
+          .select()
+          .from(s.message_versions)
+          .all()
+          .find((v) => v.id === id);
       const project = host.context.db.orm
         .insert(s.projects)
         .values({ name: 'P', created_at: 1n, updated_at: 1n })
@@ -126,18 +122,10 @@ test.server.stable(
         .get();
       const note = await notes.createNote({ project: project.id, title: 'Chat' });
       const post = () => notes.postMessage({ noteId: note.id, text: 'Question' });
-      const request = async (
-        { assert: assertions }: Pick<test.server.Context, 'assert'>,
-        detail?: 'brief' | 'balanced' | 'detailed'
-      ) => {
-        const assert: test.Assert = assertions;
-
+      const request = async (detail?: 'brief' | 'balanced' | 'detailed') => {
         await notes.requestReply({ noteId: note.id, preferences: { detail } });
-        const event = lastEvent();
 
-        assertEventType({ assert }, event, 'NoteGenerationRequested', 'wrong event');
-
-        return event;
+        return requested();
       };
       const execute = (event: Awaited<ReturnType<typeof request>>, id: string) =>
         run(executeAdmitted(noteReplyWorkflow, id, { event }));
@@ -157,12 +145,12 @@ test.server.stable(
         )
       );
       const first = await post();
-      const stale = await request({ assert });
+      const stale = await request();
 
       await notes.deleteMessage(stale.messageId);
       await expect(execute(stale, 'stale')).rejects.toSatisfy(() => true);
       assert.strictEqual(calls, 0);
-      const resolverRace = await request({ assert });
+      const resolverRace = await request();
 
       duringModelResolution = async () => {
         await notes.deleteMessage(resolverRace.messageId);
@@ -173,7 +161,7 @@ test.server.stable(
         0,
         'stale context must not reach the provider after model resolution'
       );
-      const languageRace = await request({ assert });
+      const languageRace = await request();
 
       duringLanguageResolution = async () => {
         await notes.deleteMessage(languageRace.messageId);
@@ -184,7 +172,7 @@ test.server.stable(
         0,
         'stale context must not reach the provider after language resolution'
       );
-      const current = await request({ assert }, 'brief');
+      const current = await request('brief');
 
       await expect(execute({ ...current, messageId: first.id }, 'wrong-target')).rejects.toSatisfy(
         () => true
@@ -198,17 +186,9 @@ test.server.stable(
       notes = await host.use(Notes);
       await execute(current, 'replay');
       assert.strictEqual(calls, 1);
-      assert.ok(
-        host.context.db.orm
-          .select()
-          .from(s.message_versions)
-          .all()
-          .find((v) => v.id === current.versionId)?.text === 'A plain answer'
-      );
+      assert.ok(versionOf(current.versionId)?.text === 'A plain answer');
       const reanswer = await notes.reanswer({ messageId: current.messageId });
-      const reanswerEvent = lastEvent();
-
-      assertEventType({ assert }, reanswerEvent, 'NoteGenerationRequested', 'wrong event');
+      const reanswerEvent = requested();
 
       output = 'Another answer';
       await execute(reanswerEvent, 'reanswer');
@@ -222,9 +202,7 @@ test.server.stable(
         origin: 'instruction',
         instruction: 'Use bullet points'
       });
-      const rewriteEvent = lastEvent();
-
-      assertEventType({ assert }, rewriteEvent, 'NoteGenerationRequested', 'wrong event');
+      const rewriteEvent = requested();
 
       output = 'Rewritten answer';
       const beforeRewrite = calls;
@@ -245,9 +223,7 @@ test.server.stable(
       expect(bodies.at(-1)!).not.toMatch(/Preferences: \{\}/);
       expect(bodies.at(-1)!).toMatch(/detail.*detailed/);
       const userRewrite = await notes.rewriteMessage({ messageId: first.id, origin: 'summarize' });
-      const userEvent = lastEvent();
-
-      assertEventType({ assert }, userEvent, 'NoteGenerationRequested', 'wrong event');
+      const userEvent = requested();
 
       output = 'Short question';
       await execute(userEvent, 'rewrite-user');
@@ -260,9 +236,7 @@ test.server.stable(
         messageId: current.messageId,
         origin: 'improve'
       });
-      const oldEvent = lastEvent();
-
-      assertEventType({ assert }, oldEvent, 'NoteGenerationRequested', 'wrong event');
+      const oldEvent = requested();
 
       const newer = await notes.rewriteMessage({
         messageId: current.messageId,
@@ -275,37 +249,28 @@ test.server.stable(
 
       await expect(execute(oldEvent, 'superseded')).rejects.toSatisfy(() => true);
       assert.strictEqual(calls, callsBeforeOld);
-      const newerEvent = lastEvent();
-
-      assertEventType({ assert }, newerEvent, 'NoteGenerationRequested', 'wrong event');
+      const newerEvent = requested();
 
       await notes.editMessage({ messageId: current.messageId, text: 'Manual edit' });
       await expect(execute(newerEvent, 'manual-edit')).rejects.toSatisfy(() => true);
       assert.strictEqual(calls, callsBeforeOld);
       output = 'A plain answer';
       await post();
-      const racing = await request({ assert });
+      const racing = await request();
 
       duringCall = async () => {
         await notes.deleteMessage(racing.messageId);
       };
       await expect(execute(racing, 'race')).rejects.toSatisfy(() => true);
       output = 'Fake [1]';
-      const fake = await request({ assert });
+      const fake = await request();
 
       await expect(execute(fake, 'fake')).rejects.toSatisfy(() => true);
       expect(bodies.at(-1)!).toMatch(/Manual edit/);
       expect(bodies.at(-1)!).toMatch(/"role":"assistant"/);
       expect(bodies.at(-1)!).toMatch(/"role":"user"/);
-      assert.strictEqual(
-        host.context.db.orm
-          .select()
-          .from(s.message_versions)
-          .all()
-          .find((v) => v.id === fake.versionId)?.status,
-        undefined
-      );
-      const retryAfterInvalidOutput = await request({ assert });
+      assert.strictEqual(versionOf(fake.versionId)?.status, undefined);
+      const retryAfterInvalidOutput = await request();
 
       assert.notStrictEqual(retryAfterInvalidOutput.requestId, fake.requestId);
       const groundedNote = await notes.createNote({ project: project.id, title: 'Grounded' });
@@ -323,48 +288,42 @@ test.server.stable(
         })
         .returning()
         .get();
-      const meta = JSON.stringify({
-        extractor: null,
-        extractorVersion: 1,
-        provider: null,
-        durationMs: null,
-        pageCount: null,
-        refiners: [],
-        waitingFor: [],
-        corrected: false,
-        omissions: []
-      });
-      const old = host.context.db.orm
-        .insert(s.content_snapshots)
-        .values({ source_id: source.id, extractor_version: 1n, meta, created_at: 1n })
-        .returning()
-        .get();
+      /** Commits one extracted paragraph snapshot and points the source's revision 1 at it. */
+      const evidence = (text: string, page: number) => {
+        const snapshot = host.context.db.orm
+          .insert(s.content_snapshots)
+          .values({
+            source_id: source.id,
+            extractor_version: 1n,
+            meta: JSON.stringify(meta),
+            created_at: BigInt(page)
+          })
+          .returning()
+          .get();
 
-      host.context.db.orm
-        .insert(s.blocks)
-        .values({
-          document_id: old.id,
-          ordinal: 0n,
-          kind: 'paragraph',
-          editing_id: Schema.decodeUnknownSync(blockIdSchema)(crypto.randomUUID()),
-          content: JSON.stringify({
-            type: 'paragraph',
-            inlines: [{ type: 'text', text: 'alpha old evidence', marks: [] }]
-          }),
-          text: 'alpha old evidence',
-          anchor: JSON.stringify({ type: 'page', page: 1 })
-        })
-        .run();
-      host.context.db.orm
-        .insert(s.source_processing)
-        .values({
-          source_id: source.id,
-          revision: 1n,
-          request_id: 'old',
-          published_request_id: 'old',
-          document_id: old.id
-        })
-        .run();
+        host.context.db.orm
+          .insert(s.blocks)
+          .values({
+            document_id: snapshot.id,
+            ordinal: 0n,
+            kind: 'paragraph',
+            editing_id: Schema.decodeUnknownSync(blockIdSchema)(crypto.randomUUID()),
+            content: JSON.stringify({
+              type: 'paragraph',
+              inlines: [{ type: 'text', text, marks: [] }]
+            }),
+            text,
+            anchor: JSON.stringify({ type: 'page', page })
+          })
+          .run();
+        host.context.db.orm
+          .insert(s.source_extraction_revisions)
+          .values({ source_id: source.id, revision: 1n, snapshot_id: snapshot.id })
+          .run();
+
+        return snapshot;
+      };
+
       host.context.db.orm
         .insert(s.source_snapshots)
         .values({
@@ -375,9 +334,17 @@ test.server.stable(
           mime: 'text/plain'
         })
         .run();
+      const old = evidence('alpha old evidence', 1);
+
       host.context.db.orm
-        .insert(s.source_extraction_revisions)
-        .values({ source_id: source.id, revision: 1n, snapshot_id: old.id })
+        .insert(s.source_processing)
+        .values({
+          source_id: source.id,
+          revision: 1n,
+          request_id: 'old',
+          published_request_id: 'old',
+          document_id: old.id
+        })
         .run();
       await notes.postMessage({
         noteId: groundedNote.id,
@@ -385,35 +352,10 @@ test.server.stable(
         sourceIds: [source.id]
       });
       await notes.requestReply({ noteId: groundedNote.id });
-      const grounded = lastEvent();
+      const grounded = requested();
 
-      assertEventType({ assert }, grounded, 'NoteGenerationRequested', 'wrong event');
+      const replacement = evidence('alpha new evidence', 2);
 
-      const replacement = host.context.db.orm
-        .insert(s.content_snapshots)
-        .values({ source_id: source.id, extractor_version: 1n, meta, created_at: 2n })
-        .returning()
-        .get();
-
-      host.context.db.orm
-        .insert(s.blocks)
-        .values({
-          document_id: replacement.id,
-          ordinal: 0n,
-          kind: 'paragraph',
-          editing_id: Schema.decodeUnknownSync(blockIdSchema)(crypto.randomUUID()),
-          content: JSON.stringify({
-            type: 'paragraph',
-            inlines: [{ type: 'text', text: 'alpha new evidence', marks: [] }]
-          }),
-          text: 'alpha new evidence',
-          anchor: JSON.stringify({ type: 'page', page: 2 })
-        })
-        .run();
-      host.context.db.orm
-        .insert(s.source_extraction_revisions)
-        .values({ source_id: source.id, revision: 1n, snapshot_id: replacement.id })
-        .run();
       host.context.db.orm.run(
         sql`UPDATE source_processing SET document_id = ${replacement.id} WHERE source_id = ${source.id}`
       );
@@ -426,9 +368,7 @@ test.server.stable(
       await notes.postMessage({ noteId: groundedNote.id, text: 'One more alpha question' });
 
       await notes.requestReply({ noteId: groundedNote.id });
-      const toolRace = lastEvent();
-
-      assertEventType({ assert }, toolRace, 'NoteGenerationRequested', 'wrong event');
+      const toolRace = requested();
 
       const callsBeforeToolRace = calls;
 
@@ -445,23 +385,14 @@ test.server.stable(
 
       await notes.postMessage({ noteId: groundedNote.id, text: 'Cancel this' });
       await notes.requestReply({ noteId: groundedNote.id });
-      const cancelled = lastEvent();
-
-      assertEventType({ assert }, cancelled, 'NoteGenerationRequested', 'wrong event');
+      const cancelled = requested();
 
       output = 'Cancelled answer';
       duringCall = async () => {
         await cancel('cancelled');
       };
       await expect(execute(cancelled, 'cancelled')).rejects.toSatisfy(() => true);
-      assert.notStrictEqual(
-        host.context.db.orm
-          .select()
-          .from(s.message_versions)
-          .all()
-          .find((v) => v.id === cancelled.versionId)?.status,
-        'complete'
-      );
+      assert.notStrictEqual(versionOf(cancelled.versionId)?.status, 'complete');
       assert.ok(
         host.context.db.orm
           .select()
@@ -482,36 +413,14 @@ test.server.stable(
           const materials = yield* Pages;
           const notes = yield* Notes;
           const note = yield* notes.createNote({ title: 'Selected passages' });
-          const block = createBlock({
-            type: 'paragraph',
-            inlines: [
-              {
-                type: 'text',
-                text: 'secret before alpha selected passage secret after alpha',
-                marks: []
-              }
-            ]
-          });
+          const block = paragraph('secret before alpha selected passage secret after alpha');
           const material = yield* materials.create({
             createKey: crypto.randomUUID(),
             inputs: [],
             citations: [],
             title: 'Exact authored input',
             noteId: note.id,
-            document: {
-              blocks: [block],
-              meta: {
-                extractor: null,
-                extractorVersion: 1,
-                provider: null,
-                durationMs: null,
-                pageCount: null,
-                refiners: [],
-                waitingFor: [],
-                corrected: false,
-                omissions: []
-              }
-            }
+            document: document([block])
           });
 
           assert.ok(material.version);

@@ -1,17 +1,21 @@
 /** @file Reuses exact named notebook notes in an atomic transaction. */
 
+import { StudyError } from '@study/contracts';
 import type { NoteId } from '@study/contracts';
 import type { createNoteInputSchema } from '@study/contracts';
 import { atomic } from '@study/server';
 import { Option } from 'effect';
 
-import { NoteStore, noteTitle } from '#server/features/notes/store/index';
+import { NoteStore } from '#server/features/notes/store/index';
 
 import { requireNotebook } from './availability.ts';
 
 /** Exact names are scoped to their subject; retries retain the earliest matching note. */
 export const ensureNote = atomic((tx, input: typeof createNoteInputSchema.Type) => {
-  const title = noteTitle(input.title);
+  const title = input.title.trim();
+
+  if (!title || [...title].length > 200)
+    throw new StudyError('invalid_input', 'invalid note title');
 
   const store = tx.store(NoteStore);
   const existing = store.findNotebookByTitle({ ...input, title });

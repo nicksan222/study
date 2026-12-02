@@ -30,6 +30,7 @@ import { Activity, Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/service/index';
 import { Projects } from '#server/features/projects/index';
+import { meta } from '#testing/page-document';
 import { executeAdmitted } from '#testing/workflow-admission';
 
 test.server.stable(
@@ -70,17 +71,7 @@ test.server.stable(
         .values({
           source_id: source.id,
           extractor_version: 1n,
-          meta: JSON.stringify({
-            extractor: null,
-            extractorVersion: 1,
-            provider: null,
-            durationMs: null,
-            pageCount: null,
-            refiners: [],
-            waitingFor: [],
-            corrected: false,
-            omissions: []
-          }),
+          meta: JSON.stringify(meta),
           created_at: 1n
         })
         .returning()
