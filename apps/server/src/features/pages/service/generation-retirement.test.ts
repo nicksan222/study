@@ -20,6 +20,7 @@ import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { assertScrubbed, cleanup, validPageTransformOutput } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
+import { seedExecution } from '#testing/workflow-admission';
 
 for (const mode of ['history', 'delete'] as const)
   test.server.stable(
@@ -95,9 +96,12 @@ for (const mode of ['history', 'delete'] as const)
           }
         });
 
-        f.context.db.orm.run(
-          sql`INSERT INTO workflow_executions(execution_id,workflow_tag,version,payload,status,created_at,updated_at) VALUES('independent-native','document-transform/v1',1,${independentPayload},'suspended',1,1)`
-        );
+        seedExecution(f.context.db, 'independent-native', {
+          tag: 'document-transform/v1',
+          payload: independentPayload,
+          status: 'suspended',
+          at: 1n
+        });
         const retained = await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;

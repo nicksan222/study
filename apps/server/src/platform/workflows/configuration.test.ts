@@ -16,7 +16,7 @@ import {
   WorkflowConfiguration
 } from '#server/platform/workflows/configuration';
 import { retryResumableActivity } from '#server/platform/workflows/retry';
-import { admitTestExecution } from '#testing/workflow-admission';
+import { admitTestExecution, seedExecution } from '#testing/workflow-admission';
 import { awaitReply, testWorkflowEngine } from '#testing/workflow-engine';
 
 const configured = (revision: () => string) =>
@@ -227,20 +227,13 @@ test.server.stable(
         .values({ execution_id, deferred_name: 'setup', observed_revision: 'before', reason })
         .run();
 
-    context.db.orm
-      .insert(workflow_executions)
-      .values(
-        [first, second].map((id) => ({
-          execution_id: id,
-          workflow_tag: 'configuration-correlation-test',
-          version: 1,
-          payload: '{}',
-          status: 'suspended' as const,
-          created_at: 1n,
-          updated_at: 1n
-        }))
-      )
-      .run();
+    for (const id of [first, second])
+      seedExecution(context.db, id, {
+        tag: 'configuration-correlation-test',
+        status: 'suspended',
+        at: 1n
+      });
+
     wait(first, 'auth');
 
     await run(

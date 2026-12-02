@@ -12,10 +12,9 @@
  */
 import { StudyRpc } from '@study/contracts';
 import { AgentRule } from '@study/contracts';
-import { defaultAgentRules } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';
 import { workflow_executions } from '@study/db';
-import { generateAgent, agentsLayer as layer } from '@study/server';
+import { generateAgent } from '@study/server';
 import { defineAgent } from '@study/server';
 import { observeAgentProgress } from '@study/server';
 import { test } from '@study/testing';
@@ -25,6 +24,8 @@ import { LanguageModel, Model } from 'effect/ai';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { makeStudyClient } from '#server/client/index';
+import { neutralAgents } from '#testing/agent-environment';
+import { seedExecution } from '#testing/workflow-admission';
 
 function controlledModel() {
   let finish!: () => void;
@@ -85,27 +86,10 @@ test.server.stable(
     });
     const instance = WorkflowEngine.WorkflowInstance.initial(workflow, executionId);
 
-    app.store.db.orm
-      .insert(workflow_executions)
-      .values({
-        execution_id: executionId,
-        workflow_tag: workflow._tag,
-        version: 1,
-        payload: JSON.stringify({ event: { correlationId: 'rpc-request' } }),
-        status: 'running',
-        created_at: 0n,
-        updated_at: 0n
-      })
-      .run();
+    seedExecution(app.store.db, executionId, { tag: workflow._tag, correlationId: 'rpc-request' });
     const observe = observeAgentProgress(app.store);
     const provider = controlledModel();
-    const agents = layer({
-      observe,
-      model: () => Effect.succeed(provider.model),
-      language: 'en',
-      rules: Effect.succeed(defaultAgentRules),
-      searchSources: () => Effect.succeed([])
-    });
+    const agents = neutralAgents({ observe, model: () => Effect.succeed(provider.model) });
 
     await Effect.runPromise(
       Effect.scoped(

@@ -22,20 +22,7 @@ import { WorkflowEngine } from 'effect/workflow';
 
 import { Sources } from '#server/features/sources/index';
 import type { App } from '#server/runtime/service';
-
-const insertExecution = (app: App, executionId: string, workflowTag: string) =>
-  app.store.db.orm
-    .insert(workflow_executions)
-    .values({
-      execution_id: executionId,
-      workflow_tag: workflowTag,
-      version: 1,
-      payload: '{}',
-      status: 'running',
-      created_at: 0n,
-      updated_at: 0n
-    })
-    .run();
+import { seedExecution } from '#testing/workflow-admission';
 
 const insertProgress = (
   app: App,
@@ -259,7 +246,7 @@ test.server.stable(
   async ({ server: { app }, expect }) => {
     const counter = countAcquisitions(app);
 
-    insertExecution(app, 'stopped-cancel', 'source-ingestion/v1');
+    seedExecution(app.store.db, 'stopped-cancel', { tag: 'source-ingestion/v1' });
     await app.workers.cancelExecution({
       id: executionIdSchema.make('stopped-cancel'),
       mode: 'unsafe'
@@ -282,7 +269,7 @@ test.server.stable(
     const resume = Promise.withResolvers<void>();
     const executionId = 'retained-progress';
 
-    insertExecution(app, executionId, 'retained-progress-test');
+    seedExecution(app.store.db, executionId, { tag: 'retained-progress-test' });
     const running = app.workers
       .runWorkflow(
         Effect.promise(() => {
@@ -318,7 +305,7 @@ test.server.stable(
       insertProgress(app, executionId, runId, status);
     const read = () => app.store.db.orm.select().from(workflow_agent_progress).all();
 
-    insertExecution(app, executionId, 'progress-recovery-test');
+    seedExecution(app.store.db, executionId, { tag: 'progress-recovery-test' });
     seed('finished', 'completed');
     seed('interrupted');
     await app.workers.start();

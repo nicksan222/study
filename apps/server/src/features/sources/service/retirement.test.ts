@@ -20,6 +20,7 @@ import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { withTestPublication } from '#testing/publication';
+import { seedExecution } from '#testing/workflow-admission';
 
 import { Sources } from './index.ts';
 
@@ -67,9 +68,11 @@ test.server.stable(
           )
         );
 
-        context.db.orm
-          .run(sql`INSERT INTO workflow_executions(execution_id,workflow_tag,version,payload,status,created_at,updated_at)
-        VALUES('source-run','SourceIngestionWorkflow',1,${JSON.stringify({ event })},'running',1,1)`);
+        seedExecution(context.db, 'source-run', {
+          tag: 'SourceIngestionWorkflow',
+          payload: JSON.stringify({ event }),
+          at: 1n
+        });
         assert.strictEqual(yield* sources.deleteSource({ id: source.id }), true);
         expect(cancelled).toStrictEqual(['source-run']);
         assert.strictEqual(context.db.orm.get(sql`SELECT 1 FROM source_snapshots`), undefined);

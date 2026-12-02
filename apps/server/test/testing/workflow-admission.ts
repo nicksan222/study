@@ -32,12 +32,14 @@ export function seedExecution(
   executionId: string,
   {
     tag = 'test',
+    version = 1,
     status = 'running',
     at = 0n,
     correlationId,
     payload = correlationId === undefined ? '{}' : JSON.stringify({ event: { correlationId } })
   }: {
     tag?: string;
+    version?: number;
     status?: ExecutionRow['status'];
     at?: bigint;
     correlationId?: string | null;
@@ -49,7 +51,7 @@ export function seedExecution(
     .values({
       execution_id: executionId,
       workflow_tag: tag,
-      version: 1,
+      version,
       payload,
       status,
       created_at: at,

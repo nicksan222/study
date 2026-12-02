@@ -15,11 +15,12 @@ import type { ProjectId, NoteId } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { sql } from '@study/db';
-import { workflow_executions } from '@study/db';
 import { workflowEngineLayer, withPublicationGuard, workflowStore } from '@study/server';
 import { test } from '@study/testing';
 import { Cause, Effect, Exit, Schema } from 'effect';
 import { Activity, Workflow, WorkflowEngine } from 'effect/workflow';
+
+import { seedExecution } from '#testing/workflow-admission';
 
 import { Sources } from './index.ts';
 
@@ -165,18 +166,7 @@ test.server.stable(
         });
       }
 
-      context.db.orm
-        .insert(workflow_executions)
-        .values({
-          execution_id: 'recording-import-test',
-          workflow_tag: workflow._tag,
-          version: 1,
-          payload: '{}',
-          status: 'running',
-          created_at: 1n,
-          updated_at: 1n
-        })
-        .run();
+      seedExecution(context.db, 'recording-import-test', { tag: workflow._tag, at: 1n });
       yield* engine.register(workflow, () => runWorkflow({ expect, assert }));
       const result = yield* Effect.exit(
         engine.execute(workflow, {

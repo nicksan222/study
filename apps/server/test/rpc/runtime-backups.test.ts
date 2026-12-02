@@ -39,6 +39,7 @@ import {
 } from '#testing/managed-backups';
 import { seedAnnotation } from '#testing/page-evidence';
 import { inTestPhase } from '#testing/progress';
+import { seedExecution } from '#testing/workflow-admission';
 
 const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
 
@@ -534,9 +535,12 @@ test.server.stable(
 
     const event = db.select().from(s.workflowEvents).get()!;
 
-    db.run(
-      sql`INSERT INTO workflow_executions(execution_id,workflow_tag,version,payload,status,created_at,updated_at) VALUES('captured','study/test',1,${JSON.stringify({ event: JSON.parse(event.payload) })},'suspended',1,1)`
-    );
+    seedExecution(f.app.store.db, 'captured', {
+      tag: 'study/test',
+      payload: JSON.stringify({ event: JSON.parse(event.payload) }),
+      status: 'suspended',
+      at: 1n
+    });
     db.run(
       sql`INSERT INTO workflow_configuration_waits(execution_id,deferred_name,observed_revision) VALUES('captured','config','old-revision')`
     );

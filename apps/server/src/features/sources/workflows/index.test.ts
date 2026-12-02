@@ -3,7 +3,7 @@ import { NotesRpc } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
 import * as tables from '@study/db';
-import { workflowEngineLayer } from '@study/server';
+import { Database, workflowEngineLayer } from '@study/server';
 import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
@@ -16,6 +16,8 @@ import { Projects } from '#server/features/projects/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/service/index';
 import {
+  sourceCorrectionHandler,
+  sourceCorrectionWorkflow,
   sourceIngestionWorkflow,
   sourceIngestionHandler
 } from '#server/features/sources/workflows/index';
@@ -36,7 +38,7 @@ import { testLiveQueries } from '#testing/live-queries';
  */
 import { chatGptPeer, eventsResponse, textResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents, mockModel, testAgents } from '#testing/workflow-engine';
+import { decodedEvents, findEvent, mockModel, testAgents } from '#testing/workflow-engine';
 
 /** The processing event Sources commits for `requestId`, as dispatch delivers it. */
 const processing = (sourceId: SourceId, requestId: string, eventId: string, inputVersion = 1) => ({
@@ -49,6 +51,25 @@ const processing = (sourceId: SourceId, requestId: string, eventId: string, inpu
   correlationId: requestId,
   depth: 0
 });
+
+/** The processing event Sources committed for `sourceId`. */
+const requested = (assert: test.Assert, sourceId: SourceId) =>
+  Database.use(({ store }) =>
+    Effect.sync(() =>
+      findEvent(assert, store, 'SourceProcessingRequested', (event) => event.sourceId === sourceId)
+    )
+  );
+
+/** Runs `effect` scoped on an engine over the database with the real source handlers registered. */
+const onEngine = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Database.use(({ store }) =>
+    WorkflowEngine.WorkflowEngine.use((engine) =>
+      Effect.andThen(
+        engine.register(sourceIngestionWorkflow, sourceIngestionHandler),
+        engine.register(sourceCorrectionWorkflow, sourceCorrectionHandler)
+      )
+    ).pipe(Effect.andThen(effect), Effect.scoped, Effect.provide(workflowEngineLayer(store)))
+  );
 
 /** Sources with workflow configuration and agents answering through `model`. */
 const ingestion = (model: AgentsConfig['model']) =>
@@ -73,7 +94,7 @@ test.server.stable(
       )
     );
     const captured = await host.run(
-      Effect.scoped(
+      onEngine(
         Effect.gen(function* () {
           const sources = yield* Sources;
           const settings = yield* Settings;
@@ -90,9 +111,6 @@ test.server.stable(
             bytes: new TextEncoder().encode('Hello historic extraction'),
             projectId: collection.id
           });
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
 
           function* ingest(
             { assert: assertions }: Pick<test.server.Context, 'assert'>,
@@ -213,7 +231,7 @@ test.server.stable(
 
           return snapshot;
         })
-      ).pipe(Effect.provide(workflowEngineLayer(host.context)))
+      )
     );
 
     await host.reopen();
@@ -371,19 +389,13 @@ for (const input of ['attachment', 'link'] as const)
 
       // Reopening joins the durable successful execution without repeating provider work.
       const payload = await host.run(
-        Effect.scoped(
+        onEngine(
           Effect.gen(function* () {
             const sources = yield* Sources;
             const source = yield* input === 'attachment'
               ? sources.createSource({ name: 'two.pdf', bytes: fixture, projectId: null })
               : sources.addLink({ url: `${base}/two.pdf`, projectId: null });
-            const state = yield* sources.sourceProcessing(source.id);
-
-            assert.ok(state.requestId);
-            const event = processing(source.id, state.requestId, 'pdf-event');
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-
-            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
+            const event = yield* requested(assert, source.id);
             const stale = yield* Effect.flip(
               executeAdmitted(sourceIngestionWorkflow, 'superseded-pdf', {
                 event: { ...event, requestId: 'superseded-request', eventId: 'superseded-pdf' }
@@ -400,23 +412,14 @@ for (const input of ['attachment', 'link'] as const)
 
             return { event };
           })
-        ).pipe(Effect.provide(workflowEngineLayer(host.context)))
+        )
       );
 
       assert.strictEqual(calls, 1);
       assert.strictEqual(fetches, input === 'link' ? 1 : 0);
       expect(String(requestBody.instructions)).toMatch(/Transcribe all pages in order/);
       await host.reopen();
-      await host.run(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-
-            yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-            yield* executeAdmitted(sourceIngestionWorkflow, 'pdf', payload);
-          })
-        ).pipe(Effect.provide(workflowEngineLayer(host.context)))
-      );
+      await host.run(onEngine(executeAdmitted(sourceIngestionWorkflow, 'pdf', payload)));
       assert.strictEqual(calls, 1);
       assert.strictEqual(fetches, input === 'link' ? 1 : 0);
       expect(
@@ -473,12 +476,9 @@ test.server.stable(
     ];
 
     await run(
-      Effect.scoped(
+      onEngine(
         Effect.gen(function* () {
           const sources = yield* Sources;
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
 
           for (const [index, sample] of samples.entries()) {
             const source = yield* sources.createSource({
@@ -486,12 +486,8 @@ test.server.stable(
               bytes: sample.bytes,
               projectId: null
             });
-            const state = yield* sources.sourceProcessing(source.id);
-
-            assert.ok(state.requestId);
-            const event = processing(source.id, state.requestId, `format-${index}`);
             const id = yield* executeAdmitted(sourceIngestionWorkflow, `format-${index}`, {
-              event
+              event: yield* requested(assert, source.id)
             });
 
             assert.strictEqual((yield* sources.sourceProcessing(source.id)).documentId, id);
@@ -554,18 +550,16 @@ test.server.stable(
               ? new Uint8Array([0x42, 0x4d, 0, 0])
               : new TextEncoder().encode('data');
             const source = yield* sources.createSource({ name, bytes, projectId: null });
-            const state = yield* sources.sourceProcessing(source.id);
-
-            assert.ok(state.requestId);
-            const event = processing(source.id, state.requestId, `unsupported-${index}`);
             const failure = yield* Effect.flip(
-              executeAdmitted(sourceIngestionWorkflow, `unsupported-${index}`, { event })
+              executeAdmitted(sourceIngestionWorkflow, `unsupported-${index}`, {
+                event: yield* requested(assert, source.id)
+              })
             );
 
             assert.ok(failure.kind === 'unsupported', name);
           }
         })
-      ).pipe(Effect.provide(workflowEngineLayer(context)))
+      )
     );
   }
 );
@@ -596,18 +590,14 @@ test.server.stable(
     const { context, run } = await feature(ingestion(mockModel(mock)));
 
     await run(
-      Effect.scoped(
+      onEngine(
         Effect.gen(function* () {
           const sources = yield* Sources;
           const source = yield* sources.addLink({ url: `${base}/start`, projectId: null });
-          const state = yield* sources.sourceProcessing(source.id);
 
-          assert.ok(state.requestId);
-          const event = processing(source.id, state.requestId, 'link');
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-          yield* executeAdmitted(sourceIngestionWorkflow, 'link', { event });
+          yield* executeAdmitted(sourceIngestionWorkflow, 'link', {
+            event: yield* requested(assert, source.id)
+          });
           const rows = context.db.orm.all<{ text: string; anchor: string }>(
             'SELECT text, anchor FROM blocks'
           );
@@ -617,7 +607,7 @@ test.server.stable(
           assert.strictEqual((yield* sources.source(source.id)).uri, `${base}/start`);
           assert.strictEqual(calls, 2);
         })
-      ).pipe(Effect.provide(workflowEngineLayer(context)))
+      )
     );
   }
 );
@@ -643,17 +633,11 @@ test.server.stable(
     const host = await feature(ingestion(mockModel(mock)));
 
     const payload = await host.run(
-      Effect.scoped(
+      onEngine(
         Effect.gen(function* () {
           const sources = yield* Sources;
           const source = yield* sources.addLink({ url: base, projectId: null });
-          const state = yield* sources.sourceProcessing(source.id);
-
-          assert.ok(state.requestId);
-          const event = processing(source.id, state.requestId, 'replay-link');
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
+          const event = yield* requested(assert, source.id);
           const stale = yield* Effect.flip(
             executeAdmitted(sourceIngestionWorkflow, 'stale-link', {
               event: { ...event, requestId: 'stale' }
@@ -669,21 +653,12 @@ test.server.stable(
 
           return { event };
         })
-      ).pipe(Effect.provide(workflowEngineLayer(host.context)))
+      )
     );
 
     assert.strictEqual(calls, 1);
     await host.reopen();
-    await host.run(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-          yield* executeAdmitted(sourceIngestionWorkflow, 'replay-link', payload);
-        })
-      ).pipe(Effect.provide(workflowEngineLayer(host.context)))
-    );
+    await host.run(onEngine(executeAdmitted(sourceIngestionWorkflow, 'replay-link', payload)));
     assert.strictEqual(calls, 1);
     assert.ok(
       host.context.db.orm.all<{ text: string }>(sql`SELECT text FROM blocks`)[0].text === 'captured'
@@ -721,52 +696,48 @@ test.server.stable(
 
     const base = peer.url.origin;
     using mock = createAiMock();
-    const { context, run } = await feature(ingestion(mockModel(mock)));
+    const { run } = await feature(ingestion(mockModel(mock)));
 
     await run(
-      Effect.scoped(
+      onEngine(
         Effect.gen(function* () {
           const sources = yield* Sources;
           const source = yield* sources.addLink({ url: base, projectId: null });
-          const state = yield* sources.sourceProcessing(source.id);
 
-          assert.ok(state.requestId);
-          const event = processing(source.id, state.requestId, 'interrupt-link');
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
           yield* executeAdmitted(
             sourceIngestionWorkflow,
             'interrupt-link',
-            { event },
+            { event: yield* requested(assert, source.id) },
             { discard: true }
           );
           yield* Effect.promise(() => startedPromise);
-          yield* engine.interruptUnsafe(sourceIngestionWorkflow, 'interrupt-link');
+          yield* (yield* WorkflowEngine.WorkflowEngine).interruptUnsafe(
+            sourceIngestionWorkflow,
+            'interrupt-link'
+          );
           yield* Effect.promise(() => closedPromise);
           assert.ok((yield* sources.sourceProcessing(source.id)).documentId === null);
         })
-      ).pipe(Effect.provide(workflowEngineLayer(context)))
+      )
     );
   }
 );
 
 test.server.stable(
   'correction workflow publishes a new anchored document without changing history',
-  async ({ feature, assert: assertions, expect }) => {
+  async ({ feature, createAiMock, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const { sourceCorrectionWorkflow, sourceCorrectionHandler } = await import('./index.ts');
-    const { sql } = await import('@study/db');
     const { SourceStore } = await import('#server/features/sources/store/index');
     const { transaction } = await import('@study/server');
-    const host = await feature(Sources.layer);
+    using mock = createAiMock();
+    const host = await feature(ingestion(mockModel(mock)));
 
     host.context.db.orm.run(
       sql`INSERT INTO projects (id, name, created_at, updated_at) VALUES (1, 'One', 1, 1)`
     );
     const captured = await host.run(
-      Effect.scoped(
+      onEngine(
         Effect.gen(function* () {
           const sources = yield* Sources;
           const source = yield* sources.createSource({
@@ -820,9 +791,6 @@ test.server.stable(
             before: 'before',
             after: 'after'
           };
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(sourceCorrectionWorkflow, sourceCorrectionHandler);
           const id = yield* executeAdmitted(sourceCorrectionWorkflow, 'correct', { event });
 
           assert.notStrictEqual(id, old.documentId);
@@ -867,18 +835,16 @@ test.server.stable(
 
           return { event, id, sourceId: source.id };
         })
-      ).pipe(Effect.provide(workflowEngineLayer(host.context)))
+      )
     );
 
     // Reopen after committed publication and join the same official execution.
     await host.reopen();
     await host.run(
-      Effect.scoped(
+      onEngine(
         Effect.gen(function* () {
-          const engine = yield* WorkflowEngine.WorkflowEngine;
           const sources = yield* Sources;
 
-          yield* engine.register(sourceCorrectionWorkflow, sourceCorrectionHandler);
           assert.strictEqual(
             yield* executeAdmitted(sourceCorrectionWorkflow, 'correct', { event: captured.event }),
             captured.id
@@ -896,7 +862,7 @@ test.server.stable(
             1
           );
         })
-      ).pipe(Effect.provide(workflowEngineLayer(host.context)))
+      )
     );
   }
 );
