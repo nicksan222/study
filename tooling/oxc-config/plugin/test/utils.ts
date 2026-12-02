@@ -35,7 +35,6 @@ async function writeManifests(
     'theme',
     'localization',
     'db',
-    'ai',
     'server',
     'client'
   ]) {
