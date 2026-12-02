@@ -2,26 +2,57 @@ import { test } from '@study/testing';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable(
-  'rejects upward dependencies, cross-page imports and private feature imports',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test.unit.stable.for([
+  [
+    'rejects upward dependencies, cross-page imports and private feature imports',
+    {
+      'apps/client/src/lib/leak.ts': `import '../pages/home/page'; export * from '../app/app';`,
+      'apps/client/src/features/search/private.ts': `import '../../app/app'; import '../library/library.logic';`,
+      'apps/client/src/pages/home/page.tsx': `import '../settings/page'; import '../../features/library/library.logic';`,
+      'apps/client/src/lib/dynamic.ts': `export const load = () => import('../features/search/private');`
+    },
+    7
+  ],
+  [
+    'restricts the raw transport and root-level application files',
+    {
+      'apps/client/src/extra.ts': `export const x = 1;`,
+      'apps/client/src/pages/home/leak.ts': `import { studyClient } from '../../lib/study-client/client'; studyClient.projects.projects.query({}); fetch('/trpc');`
+    },
+    4
+  ],
+  [
+    'canonical folders, type imports and alternate loaders cannot bypass ownership',
+    {
+      'apps/client/src/misc/example.ts': 'export const value = 1;',
+      'apps/client/src/lib/leak.ts': `
+      export type Page = import('../pages/home/page').Page;
+      export const dynamic = (path) => import(path);
+      const load = require;
+      export const privateFeature = load('../features/library/library.logic');
+    `,
+      'apps/client/src/pages/home/page.tsx': "import '../../test/render-page';"
+    },
+    5
+  ],
+  [
+    'private web aliases preserve downward ownership and transport restrictions',
+    {
+      'apps/client/src/lib/alias.ts':
+        "import '#client/pages/home/page.tsx'; import '#client/routeTree.gen.ts';",
+      'apps/client/src/pages/home/alias.ts': "import '#client/lib/study-client/client.ts';",
+      'apps/client/src/features/search/alias.ts': "import '#client/features/library/private.ts';",
+      'apps/client/src/app/alias.ts': "import '#client/features/library/index.ts';"
+    },
+    4
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    const diagnostics = await lintRule(
-      { assert },
-      'web-boundaries',
-      {
-        'apps/client/src/lib/leak.ts': `import '../pages/home/page'; export * from '../app/app';`,
-        'apps/client/src/features/search/private.ts': `import '../../app/app'; import '../library/library.logic';`,
-        'apps/client/src/pages/home/page.tsx': `import '../settings/page'; import '../../features/library/library.logic';`,
-        'apps/client/src/lib/dynamic.ts': `export const load = () => import('../features/search/private');`
-      },
-      true
-    );
+  const diagnostics = await lintRule({ assert }, 'web-boundaries', files, true);
 
-    assert.strictEqual(diagnostics.length, 7, JSON.stringify(diagnostics));
-  }
-);
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'allows composition, same-domain internals and explicit feature entry points',
@@ -42,50 +73,6 @@ test.unit.stable(
         true
       )
     ).toStrictEqual([]);
-  }
-);
-
-test.unit.stable(
-  'restricts the raw transport and root-level application files',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-boundaries',
-      {
-        'apps/client/src/extra.ts': `export const x = 1;`,
-        'apps/client/src/pages/home/leak.ts': `import { studyClient } from '../../lib/study-client/client'; studyClient.projects.projects.query({}); fetch('/trpc');`
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'canonical folders, type imports and alternate loaders cannot bypass ownership',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-boundaries',
-      {
-        'apps/client/src/misc/example.ts': 'export const value = 1;',
-        'apps/client/src/lib/leak.ts': `
-      export type Page = import('../pages/home/page').Page;
-      export const dynamic = (path) => import(path);
-      const load = require;
-      export const privateFeature = load('../features/library/library.logic');
-    `,
-        'apps/client/src/pages/home/page.tsx': "import '../../test/render-page';"
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
   }
 );
 
@@ -141,28 +128,6 @@ test.unit.stable(
         true
       )
     ).toStrictEqual([]);
-  }
-);
-
-test.unit.stable(
-  'private web aliases preserve downward ownership and transport restrictions',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-boundaries',
-      {
-        'apps/client/src/lib/alias.ts':
-          "import '#client/pages/home/page.tsx'; import '#client/routeTree.gen.ts';",
-        'apps/client/src/pages/home/alias.ts': "import '#client/lib/study-client/client.ts';",
-        'apps/client/src/features/search/alias.ts': "import '#client/features/library/private.ts';",
-        'apps/client/src/app/alias.ts': "import '#client/features/library/index.ts';"
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
   }
 );
 

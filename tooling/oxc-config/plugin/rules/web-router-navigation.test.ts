@@ -2,16 +2,11 @@ import { test } from '@study/testing';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable(
-  'rejects manual browser navigation and raw search decoding',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-router-navigation',
-      {
-        'apps/client/src/pages/home/use-page.ts': `
+test.unit.stable.for([
+  [
+    'rejects manual browser navigation and raw search decoding',
+    {
+      'apps/client/src/pages/home/use-page.ts': `
         window.history.pushState({}, '', '/home');
         history.replaceState({}, '', '/');
         window.location.hash = '/home';
@@ -19,14 +14,48 @@ test.unit.stable(
         const search = new URLSearchParams(location.search);
         const path = location.pathname;
       `,
-        'apps/client/src/pages/home/page.view.tsx': `export const view = <><a href="/home">Home</a><a href="#/settings">Settings</a><a href="https://example.com">External</a></>;`
-      },
-      true
-    );
+      'apps/client/src/pages/home/page.view.tsx': `export const view = <><a href="/home">Home</a><a href="#/settings">Settings</a><a href="https://example.com">External</a></>;`
+    },
+    8
+  ],
+  [
+    'host environment reads do not permit navigation or leak into feature modules',
+    {
+      'apps/client/src/lib/host.ts': `window.location.assign('/home'); const path = window.location.pathname;`,
+      'apps/client/src/lib/study-client/client.ts': `const origin = window.location.origin;`,
+      'apps/client/src/pages/home/use-page.ts': `const protocol = window.location.protocol;`
+    },
+    4
+  ],
+  [
+    'destructured browser aliases cannot bypass TanStack navigation',
+    {
+      'apps/client/src/pages/home/use-page.ts': `
+      const { history: navigation, location: url } = window;
+      navigation.pushState({}, '', '/home');
+      url.assign('/settings');
+      const Search = URLSearchParams;
+      export const state = new Search('?id=1');
+    `
+    },
+    3
+  ],
+  [
+    'rejects hash history and nonstandard internal paths including route declarations',
+    {
+      'apps/client/src/app/router.ts': `import { createHashHistory as history } from '@tanstack/react-router';`,
+      'apps/client/src/routes/MediaList.tsx': `import { createFileRoute } from '@tanstack/react-router'; export const Route = createFileRoute('/MediaList')({ component: Page });`,
+      'apps/client/src/app/shell/links.ts': `export const links = ['/Home', '/media_list', '/#/notes', '/notes/'];`
+    },
+    6
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    assert.strictEqual(diagnostics.length, 8, JSON.stringify(diagnostics));
-  }
-);
+  const diagnostics = await lintRule({ assert }, 'web-router-navigation', files, true);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'allows the router adapter, transport discovery and external links',
@@ -45,70 +74,6 @@ test.unit.stable(
         true
       )
     ).toStrictEqual([]);
-  }
-);
-
-test.unit.stable(
-  'host environment reads do not permit navigation or leak into feature modules',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-router-navigation',
-      {
-        'apps/client/src/lib/host.ts': `window.location.assign('/home'); const path = window.location.pathname;`,
-        'apps/client/src/lib/study-client/client.ts': `const origin = window.location.origin;`,
-        'apps/client/src/pages/home/use-page.ts': `const protocol = window.location.protocol;`
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'destructured browser aliases cannot bypass TanStack navigation',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-router-navigation',
-      {
-        'apps/client/src/pages/home/use-page.ts': `
-      const { history: navigation, location: url } = window;
-      navigation.pushState({}, '', '/home');
-      url.assign('/settings');
-      const Search = URLSearchParams;
-      export const state = new Search('?id=1');
-    `
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'rejects hash history and nonstandard internal paths including route declarations',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-router-navigation',
-      {
-        'apps/client/src/app/router.ts': `import { createHashHistory as history } from '@tanstack/react-router';`,
-        'apps/client/src/routes/MediaList.tsx': `import { createFileRoute } from '@tanstack/react-router'; export const Route = createFileRoute('/MediaList')({ component: Page });`,
-        'apps/client/src/app/shell/links.ts': `export const links = ['/Home', '/media_list', '/#/notes', '/notes/'];`
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 6, JSON.stringify(diagnostics));
   }
 );
 

@@ -2,30 +2,46 @@ import { test } from '@study/testing';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable(
-  'browser entrypoints and contracts reject private value edges and contract type edges',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test.unit.stable.for([
+  [
+    'browser entrypoints and contracts reject private value edges and contract type edges',
+    {
+      'packages/contracts/src/bad.ts':
+        "import type { X } from '@study/db'; export type { Y } from '@study/server';",
+      'packages/contracts/src/good.ts': "import type { Schema } from 'effect';",
+      'apps/server/src/client/bad.ts':
+        "import { db } from '@study/db'; export * from '../domains/jobs/store'; import('../ai/runtime');",
+      'apps/server/src/client/good.ts':
+        "import type { AppRouter } from '../runtime/router'; export type { AppRouter };",
+      'apps/server/src/runtime/good.ts': "import { db } from '@study/db';"
+    },
+    6
+  ],
+  [
+    'contracts admit Effect RPC but reject workflow engine and browser clients reject router types',
+    {
+      'packages/contracts/src/rpc.ts':
+        "import { RpcGroup } from 'effect/unstable/rpc'; import { Workflow } from 'effect/unstable/workflow';",
+      'apps/server/src/client/types.ts':
+        "import type { AppRouter } from '../runtime/router'; import '../features/source/source.service';"
+    },
+    3
+  ],
+  [
+    'browser consumers use only the explicit native client entrypoint',
+    {
+      'apps/client/src/client.ts':
+        "import { makeStudyClient } from '@study/server/client'; import '@study/server/client/node'; import '@study/server';"
+    },
+    2
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    const diagnostics = await lintRule(
-      { assert },
-      'browser-boundary',
-      {
-        'packages/contracts/src/bad.ts':
-          "import type { X } from '@study/db'; export type { Y } from '@study/server';",
-        'packages/contracts/src/good.ts': "import type { Schema } from 'effect';",
-        'apps/server/src/client/bad.ts':
-          "import { db } from '@study/db'; export * from '../domains/jobs/store'; import('../ai/runtime');",
-        'apps/server/src/client/good.ts':
-          "import type { AppRouter } from '../runtime/router'; export type { AppRouter };",
-        'apps/server/src/runtime/good.ts': "import { db } from '@study/db';"
-      },
-      true
-    );
+  const diagnostics = await lintRule({ assert }, 'browser-boundary', files, true);
 
-    assert.strictEqual(diagnostics.length, 6, JSON.stringify(diagnostics));
-  }
-);
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'browser entrypoints reject private server types',
@@ -51,46 +67,6 @@ test.unit.stable('public root rejects private server types', async ({ assert: as
 
   assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
 });
-
-test.unit.stable(
-  'contracts admit Effect RPC but reject workflow engine and browser clients reject router types',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'browser-boundary',
-      {
-        'packages/contracts/src/rpc.ts':
-          "import { RpcGroup } from 'effect/unstable/rpc'; import { Workflow } from 'effect/unstable/workflow';",
-        'apps/server/src/client/types.ts':
-          "import type { AppRouter } from '../runtime/router'; import '../features/source/source.service';"
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'browser consumers use only the explicit native client entrypoint',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'browser-boundary',
-      {
-        'apps/client/src/client.ts':
-          "import { makeStudyClient } from '@study/server/client'; import '@study/server/client/node'; import '@study/server';"
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
 
 test.unit.stable(
   'only the shared client host boundary can import native APIs',

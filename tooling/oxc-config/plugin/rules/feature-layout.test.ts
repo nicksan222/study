@@ -2,12 +2,10 @@ import { test } from '@study/testing';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable(
-  'requires canonical feature role folders and bound resource APIs',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'feature-layout', {
+test.unit.stable.for([
+  [
+    'requires canonical feature role folders and bound resource APIs',
+    {
       'src/features/a/old.store.ts': 'export const x = 1;',
       'src/features/a/service/nested/other.workflow.ts': 'export const x = 1;',
       'src/features/a/store/index.ts': `
@@ -27,11 +25,99 @@ test.unit.stable(
         }
       `,
       'src/features/b/service/index.ts': 'export const x = 1;'
-    });
+    },
+    5
+  ],
+  [
+    'rejects public aliases and nested entrypoint loopholes',
+    {
+      'src/features/a/index.ts': `import type { Hidden } from './service/index.ts'; export type Alias = Hidden;`,
+      'src/features/b/store/nested/index.ts': `export const Store = 1;`,
+      'src/features/c/store/index.ts': `
+        import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
+        defineStore({
+          make: () => ({ queries: {}, mutations: { save: storeMutation({ run(db, input) {} }) } })
+        });
+      `
+    },
+    3
+  ],
+  [
+    'detects aliased resource types without confusing domain fields',
+    {
+      'src/features/a/store/read.ts': `
+        import type { Db as Database } from '@study/db';
+        import type { Clock as Time } from 'effect';
 
-    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
-  }
-);
+        import type { StoreResources as Resources } from '#server/platform/definitions/define-store';
+        function read(db: Database) {}
+        function now(clock: Time.Clock) {}
+        function makeReads(resources: Resources) {}
+        function domain(db: string, clock: number) {}
+      `
+    },
+    2
+  ],
+  [
+    'requires make to return bound descriptor groups',
+    {
+      'src/features/a/store/index.ts': `import { defineStore } from '#server/platform/definitions/define-store'; defineStore({make: () => ({})});`,
+      'src/features/b/store/index.ts': `import { defineStore } from '#server/platform/definitions/define-store'; defineStore({make: () => ({queries: {}, mutations: {}})});`
+    },
+    1
+  ],
+  [
+    'resolves resource aliases and namespace types while restricting construction to stores',
+    {
+      'src/features/a/store/read.ts': `
+        import type * as Storage from '@study/db';
+        import type * as E from 'effect';
+
+        import type { StoreResources as R } from '../../../platform/definitions/define-store';
+        type Connection = Storage.Db;
+        type Alias = Connection;
+        type Resources = R;
+        type Loop = Loop;
+        function read(db: Alias) {}
+        function now(clock: E.Clock.Clock) {}
+        function makeReads({ db }: Resources) {}
+        function domain(db: string, clock: number, value: Loop) {}
+      `,
+      'src/features/a/rpc/index.ts': `import type { StoreResources } from '../../../platform/definitions/define-store'; function makeRpc(resources: StoreResources) {}`,
+      'src/features/a/agents/index.ts': `import type * as Context from '../../../runtime/context'; function agent(context: Context.ServerContext) {}`
+    },
+    4
+  ],
+  [
+    'respects shadowed namespace type bindings and cyclic aliases',
+    {
+      'src/features/a/store/read.ts': `import type * as Storage from '@study/db'; type A = B; type B = A; function read<Storage>(db: Storage, other: A) {} function real(db: Storage.Db) {}`
+    },
+    1
+  ],
+  [
+    'rejects required dependencies, untyped optional arguments and extra resource parameters',
+    {
+      'src/features/materials/store/citations.ts': `
+      import type { StoreResources } from '#server/platform/definitions/define-store';
+      import type { Db } from '@study/db';
+      import { makeReads } from './reads';
+      function makeRequired(resources: StoreResources, reader: ReturnType<typeof makeReads>['readCanonicalDocument']) {}
+      function makeUntyped(resources: StoreResources, reader?) {}
+      function makeResources(resources: StoreResources, second?: StoreResources) {}
+      function makeDatabase(resources: StoreResources, database?: Db) {}
+      function makeOpaque(resources: StoreResources, reader?: string) {}
+    `
+    },
+    7
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
+
+  const diagnostics = await lintRule({ assert }, 'feature-layout', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'keeps feature entry exports on the public service boundary',
@@ -45,62 +131,6 @@ test.unit.stable(
     });
 
     assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'rejects public aliases and nested entrypoint loopholes',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'feature-layout', {
-      'src/features/a/index.ts': `import type { Hidden } from './service/index.ts'; export type Alias = Hidden;`,
-      'src/features/b/store/nested/index.ts': `export const Store = 1;`,
-      'src/features/c/store/index.ts': `
-        import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
-        defineStore({
-          make: () => ({ queries: {}, mutations: { save: storeMutation({ run(db, input) {} }) } })
-        });
-      `
-    });
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'detects aliased resource types without confusing domain fields',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'feature-layout', {
-      'src/features/a/store/read.ts': `
-        import type { Db as Database } from '@study/db';
-        import type { Clock as Time } from 'effect';
-
-        import type { StoreResources as Resources } from '#server/platform/definitions/define-store';
-        function read(db: Database) {}
-        function now(clock: Time.Clock) {}
-        function makeReads(resources: Resources) {}
-        function domain(db: string, clock: number) {}
-      `
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'requires make to return bound descriptor groups',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'feature-layout', {
-      'src/features/a/store/index.ts': `import { defineStore } from '#server/platform/definitions/define-store'; defineStore({make: () => ({})});`,
-      'src/features/b/store/index.ts': `import { defineStore } from '#server/platform/definitions/define-store'; defineStore({make: () => ({queries: {}, mutations: {}})});`
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
   }
 );
 
@@ -130,47 +160,6 @@ test.unit.stable(
       assert.strictEqual(diagnostics.length, 1, `${rule}: ${JSON.stringify(diagnostics)}`);
       assert.strictEqual(diagnostics[0]?.code, `study(${rule})`);
     }
-  }
-);
-
-test.unit.stable(
-  'resolves resource aliases and namespace types while restricting construction to stores',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'feature-layout', {
-      'src/features/a/store/read.ts': `
-        import type * as Storage from '@study/db';
-        import type * as E from 'effect';
-
-        import type { StoreResources as R } from '../../../platform/definitions/define-store';
-        type Connection = Storage.Db;
-        type Alias = Connection;
-        type Resources = R;
-        type Loop = Loop;
-        function read(db: Alias) {}
-        function now(clock: E.Clock.Clock) {}
-        function makeReads({ db }: Resources) {}
-        function domain(db: string, clock: number, value: Loop) {}
-      `,
-      'src/features/a/rpc/index.ts': `import type { StoreResources } from '../../../platform/definitions/define-store'; function makeRpc(resources: StoreResources) {}`,
-      'src/features/a/agents/index.ts': `import type * as Context from '../../../runtime/context'; function agent(context: Context.ServerContext) {}`
-    });
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'respects shadowed namespace type bindings and cyclic aliases',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'feature-layout', {
-      'src/features/a/store/read.ts': `import type * as Storage from '@study/db'; type A = B; type B = A; function read<Storage>(db: Storage, other: A) {} function real(db: Storage.Db) {}`
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
   }
 );
 
@@ -212,27 +201,5 @@ test.unit.stable(
     });
 
     expect(diagnostics).toStrictEqual([]);
-  }
-);
-
-test.unit.stable(
-  'rejects required dependencies, untyped optional arguments and extra resource parameters',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'feature-layout', {
-      'src/features/materials/store/citations.ts': `
-      import type { StoreResources } from '#server/platform/definitions/define-store';
-      import type { Db } from '@study/db';
-      import { makeReads } from './reads';
-      function makeRequired(resources: StoreResources, reader: ReturnType<typeof makeReads>['readCanonicalDocument']) {}
-      function makeUntyped(resources: StoreResources, reader?) {}
-      function makeResources(resources: StoreResources, second?: StoreResources) {}
-      function makeDatabase(resources: StoreResources, database?: Db) {}
-      function makeOpaque(resources: StoreResources, reader?: string) {}
-    `
-    });
-
-    assert.strictEqual(diagnostics.length, 7, JSON.stringify(diagnostics));
   }
 );

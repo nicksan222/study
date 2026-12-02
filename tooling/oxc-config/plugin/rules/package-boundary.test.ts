@@ -278,61 +278,34 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'contracts are recognized and unknown workspace packages fail closed',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'package-boundary',
-      {
-        'packages/contracts/src/a.ts': "import type { A } from '@study/server';",
-        'apps/server/src/a.ts':
-          "import type { A } from '@study/contracts'; import '@study/ui'; import '@study/missing';",
-        'apps/client/src/a.ts': "import '@study/server/shared/ids';"
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'checks typed and aliased loader edges while honoring shadowing',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'package-boundary',
-      {
-        'apps/client/src/loader.ts': `import { createRequire as cr } from 'node:module';
+test.unit.stable.for([
+  [
+    'contracts are recognized and unknown workspace packages fail closed',
+    {
+      'packages/contracts/src/a.ts': "import type { A } from '@study/server';",
+      'apps/server/src/a.ts':
+        "import type { A } from '@study/contracts'; import '@study/ui'; import '@study/missing';",
+      'apps/client/src/a.ts': "import '@study/server/shared/ids';"
+    },
+    4
+  ],
+  [
+    'checks typed and aliased loader edges while honoring shadowing',
+    {
+      'apps/client/src/loader.ts': `import { createRequire as cr } from 'node:module';
 const load = cr(import.meta.url);
 load(\`@study/missing\`);
 type T = import('@study/missing').T;
 import x = require('@study/missing');
 function f(require: (s: string) => void) { require('@study/missing');
 }`
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'loader edges follow lexical bindings and direct createRequire calls',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'package-boundary',
-      {
-        'apps/server/src/loader.ts': `import * as mod from 'node:module';
+    },
+    4
+  ],
+  [
+    'loader edges follow lexical bindings and direct createRequire calls',
+    {
+      'apps/server/src/loader.ts': `import * as mod from 'node:module';
 const cr = mod.createRequire;
 const req = cr(import.meta.url);
 const alias = req;
@@ -345,13 +318,16 @@ r('@study/missing');
 function f(globalThis: any, req: any) { globalThis.require('@study/missing');
 req('@study/missing');
 }`
-      },
-      true
-    );
+    },
+    5
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
-  }
-);
+  const diagnostics = await lintRule({ assert }, 'package-boundary', files, true);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'database storage may reuse canonical contract ID types without depending on server implementation',
