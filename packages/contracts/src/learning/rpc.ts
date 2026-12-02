@@ -41,13 +41,6 @@ export const answerQuestionInputSchema = Schema.Struct({
   answer: quizAnswerSchema
 });
 
-export const gradeResponseInputSchema = Schema.Struct({
-  ...attemptInputSchema.fields,
-  questionId: quizQuestionIdSchema,
-  score: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
-  feedback: Schema.NullOr(Schema.String.check(Schema.isMaxLength(100000)))
-});
-
 export const startQuizInputSchema = Schema.Struct({
   versionId: materialVersionIdSchema,
   configuration: Schema.optional(quizSettingsSchema)
@@ -87,18 +80,17 @@ export const reviewHistoryInputSchema = Schema.Struct({
   limit
 });
 
-export const cardSchema = Schema.Struct({
-  snapshot: flashcardSnapshotSchema,
-  schedule: Schema.NullOr(cardScheduleSchema)
-});
-
 export const reviewedCardSchema = Schema.Struct({
   snapshot: flashcardSnapshotSchema,
   schedule: cardScheduleSchema,
   review: cardReviewSchema
 });
 
-export const dueCardSchema = Schema.Struct({ ...cardSchema.fields, due: Schema.BigInt });
+export const dueCardSchema = Schema.Struct({
+  snapshot: flashcardSnapshotSchema,
+  schedule: Schema.NullOr(cardScheduleSchema),
+  due: Schema.BigInt
+});
 
 const dueCardsPageSchema = Schema.Struct({
   items: Schema.Array(dueCardSchema),
@@ -148,7 +140,10 @@ export const gradingSnapshotSchema = Schema.Struct({
 });
 
 export const publishGradeInputSchema = Schema.Struct({
-  ...gradeResponseInputSchema.fields,
+  ...attemptInputSchema.fields,
+  questionId: quizQuestionIdSchema,
+  score: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  feedback: Schema.NullOr(Schema.String.check(Schema.isMaxLength(100000))),
   expectedAnswerHash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
 });
 
@@ -249,11 +244,6 @@ export const learningEndpoints = {
     },
     { dependencies: allDependencies, refresh: 'database' }
   ),
-  card: liveQuery(
-    'learning.card',
-    { payload: cardInputSchema, success: cardSchema, error: failureSchema },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   answerQuestion: mutation(
     'learning.answerQuestion',
     {
@@ -268,15 +258,6 @@ export const learningEndpoints = {
     {
       payload: attemptInputSchema,
       success: quizAttemptCompletedSchema,
-      error: failureSchema
-    },
-    { changes: ['learning'] }
-  ),
-  gradeResponse: mutation(
-    'learning.gradeResponse',
-    {
-      payload: gradeResponseInputSchema,
-      success: quizAttemptInProgressSchema,
       error: failureSchema
     },
     { changes: ['learning'] }

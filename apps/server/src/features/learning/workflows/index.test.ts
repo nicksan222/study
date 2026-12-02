@@ -58,7 +58,7 @@ const learningLayer = Learning.layer.pipe(
 );
 
 test.server.stable(
-  'grading checkpoints provider output and fences stale and manual submissions',
+  'grading checkpoints provider output and fences stale submissions',
   async ({ feature, createAiMock, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -132,21 +132,6 @@ test.server.stable(
       })()
     ]);
     expect(response()?.score).toBeNull();
-    const manualRace = await submit('manual race');
-    const manualGrade = grade('manual race', true);
-    const manualExecution = execute(manualRace, 'manual-race');
-
-    await manualGrade.called;
-    await learning.gradeResponse({ ...ids, score: 1, feedback: 'Manual race' });
-    manualGrade.release();
-    await manualExecution;
-    expect(response()).toMatchObject({ score: 1, feedback: 'Manual race' });
-    const manual = await submit('manual');
-
-    await learning.gradeResponse({ ...ids, score: 1, feedback: 'Manual' });
-    await expect(execute(manual, 'manual')).rejects.toBeDefined();
-    mock.verify();
-    expect(response()?.score).toBe(1);
     const finished = await submit('finished');
 
     await learning.finishQuiz({ attemptId: attempt.id });
@@ -176,9 +161,6 @@ test.server.stable(
         ...ids,
         answer: { type: 'open', answer: 'edited after completion' }
       })
-    ).rejects.toBeDefined();
-    await expect(
-      learning.gradeResponse({ ...ids, score: 1, feedback: 'manual edit' })
     ).rejects.toBeDefined();
   }
 );

@@ -40,9 +40,6 @@ export function materialLibraryOperations() {
     }),
     archive: storeOperation(MaterialsStore, 'archive'),
     unarchive: storeOperation(MaterialsStore, 'unarchive'),
-    updateDescription: storeOperation(MaterialsStore, 'updateDescription'),
-    rename: storeOperation(MaterialsStore, 'rename'),
-    deleteDraft: storeOperation(MaterialsStore, 'deleteDraft'),
     publishVersion: atomic((tx, value: typeof input.publishVersionInputSchema.Type) => {
       const pending = tx.store(MaterialVersionsStore).materialVersion({ id: value.id });
 
@@ -53,18 +50,10 @@ export function materialLibraryOperations() {
 
       return result;
     }),
-    replaceDraft: atomic((tx, value: typeof input.replaceDraftInputSchema.Type) => {
-      assertContentInputs(tx, value.inputs ?? []);
-
-      return tx.store(MaterialsStore).replaceDraft(value);
-    }),
     setCitations: atomic((tx, value: typeof input.setCitationsInputSchema.Type) => {
       for (const citation of value.citations) assertContentCitation(tx, citation);
 
       return tx.store(MaterialsStore).setCitations(value);
-    }),
-    attach: storeOperation(MaterialsStore, 'attach'),
-    detach: storeOperation(MaterialsStore, 'detach'),
-    reorder: storeOperation(MaterialsStore, 'reorder')
+    })
   };
 }

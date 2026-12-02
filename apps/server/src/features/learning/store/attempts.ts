@@ -5,7 +5,6 @@ import {
   attemptInputSchema,
   attemptSummarySchema,
   attemptsInputSchema,
-  gradeResponseInputSchema,
   gradingSnapshotSchema,
   materialProgressInputSchema,
   materialProgressSchema,
@@ -40,7 +39,7 @@ export const AttemptStore = defineStore({
     const { attemptView } = makeQuiz(resources);
     const { answerQuestion } = makeAnswerQuestion(resources);
     const { finishQuiz } = makeFinishQuiz(resources);
-    const { gradeResponse, settleGrade } = makeGradeResponse(resources);
+    const { settleGrade } = makeGradeResponse(resources);
     const { startQuiz } = makeStartQuiz(resources);
     const { gradingSnapshot, latestSubmission } = makeGradingSnapshot(resources);
     const { materialProgress } = makeMaterialProgress(resources);
@@ -115,12 +114,6 @@ export const AttemptStore = defineStore({
           input: attemptInputSchema,
           output: quizAttemptCompletedSchema,
           run: finishQuiz
-        }),
-        gradeResponse: storeMutation({
-          changes: ['learning'],
-          input: gradeResponseInputSchema,
-          output: quizAttemptInProgressSchema,
-          run: gradeResponse
         }),
         startQuiz: storeMutation({
           changes: ['learning'],

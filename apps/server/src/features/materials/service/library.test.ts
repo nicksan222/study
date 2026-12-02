@@ -19,6 +19,7 @@ import { plainBlock } from '@study/contracts';
 import { project_materials, sql } from '@study/db';
 import { workflowEvents } from '@study/db';
 import type { Promisified } from '@study/server';
+import { transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -95,10 +96,9 @@ test.server.stable(
           const first = yield* notes('notes.createNote', { title: 'First' });
           const second = yield* notes('notes.createNote', { title: 'Second' });
 
-          for (const note of [first, second])
-            yield* materials('materials.attach', { noteId: note.id, materialId: material.id });
-
-          yield* materials('materials.detach', { noteId: first.id, materialId: material.id });
+          yield* transaction((tx) =>
+            Materials.attachInTransaction(tx, { noteId: second.id, materialId: material.id })
+          );
           expect(
             (yield* materials('materials.materials', { noteId: second.id, ...listAll })).items[0]
               ?.id

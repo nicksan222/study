@@ -53,7 +53,6 @@ export function learningQuizOperations() {
       return result;
     }),
     finishQuiz: storeOperation(AttemptStore, 'finishQuiz'),
-    gradeResponse: storeOperation(AttemptStore, 'gradeResponse'),
     publishGrade: publicationAtomic((tx, input: typeof publishGradeInputSchema.Type) =>
       tx.store(AttemptStore).publishGrade(input)
     ),

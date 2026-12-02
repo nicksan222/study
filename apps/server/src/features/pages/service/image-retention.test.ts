@@ -5,8 +5,8 @@ import { createBlock } from '@study/contracts';
  * │ boundaries.                                                                              │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Verifies authored images retain exact source bytes through replacement, unrelated      │
- * │   draft cleanup and project deletion.                                                    │
+ * │ - Verifies authored images retain exact source bytes through replacement and project     │
+ * │   deletion.                                                                              │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses isolated SQLite fixtures and real service dependencies; never opens live user data. │
@@ -22,7 +22,7 @@ import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
 
 test.server.stable(
-  'authored images retain exact source bytes through replacement, unrelated draft cleanup and project deletion',
+  'authored images retain exact source bytes through replacement and project deletion',
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
@@ -34,7 +34,6 @@ test.server.stable(
       Effect.gen(function* () {
         const docs = yield* Pages;
         const sources = yield* Sources;
-        const materials = yield* Materials;
         const projects = yield* Projects;
         const project = yield* projects.createProject({ name: 'Images' });
         const other = yield* projects.createProject({ name: 'Other' });
@@ -70,22 +69,6 @@ test.server.stable(
         });
 
         assert.ok(image.version);
-        const content = {
-          kind: 'flashcards' as const,
-          cards: [{ front: 'A', back: 'B' }]
-        };
-        const learning = yield* materials.create({
-          projectId: project.id,
-          title: 'Independent',
-          content
-        });
-        const draft = yield* materials.createVersion({
-          materialId: learning.id,
-          content,
-          publish: false
-        });
-
-        yield* materials.deleteDraft({ id: draft.id });
         assert.strictEqual(
           context.db.orm.get(
             sql`SELECT count(*) n FROM document_assets WHERE source_id=${source.id}`

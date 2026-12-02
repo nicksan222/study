@@ -1,7 +1,7 @@
 import { MaterialsRpc, materialVersionIdSchema, plainBlock } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Covers SQLite invariants for material versions, links, citations, and membership;  │
+ * │ @file Covers SQLite invariants for material versions, links and citations;               │
  * │ RPC failure mapping; source-revision retention; and generation snapshots, idempotency,   │
  * │ rollback, scope fencing, and retries.                                                    │
  * │                                                                                          │
@@ -14,7 +14,7 @@ import { MaterialsRpc, materialVersionIdSchema, plainBlock } from '@study/contra
  * │ by the feature implementation.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { notes, workflowEvents } from '@study/db';
+import { workflowEvents } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Layer, Option, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -32,10 +32,8 @@ const content = {
 
 const services = Layer.mergeAll(Projects.layer, Sources.layer, Materials.layer, Pages.layer);
 
-const invalid = { kind: 'invalid_input' };
-
 test.server.stable(
-  'materials versions, links, citations and note membership preserve SQLite invariants',
+  'materials versions, links and citations preserve SQLite invariants',
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
     const host = await feature(services);
@@ -87,13 +85,9 @@ test.server.stable(
     });
 
     expect(first.version.status).toBe('draft');
-    await expect(materials.deleteDraft({ id: first.version.id })).rejects.toMatchObject(invalid);
     const published = await materials.publishVersion({ id: first.version.id });
 
     expect(published.status).toBe('published');
-    await expect(materials.replaceDraft({ id: published.id, content })).rejects.toMatchObject(
-      invalid
-    );
     const next = await materials.createVersion({
       materialId: first.id,
       content,
@@ -134,26 +128,8 @@ test.server.stable(
       (await materials.createVersion({ materialId: first.id, content, inputs: [foreignInput] }))
         .inputs
     ).toStrictEqual([foreignInput]);
-    const note = orm
-      .insert(notes)
-      .values({ title: 'Note', title_source: 'user', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
-
-    await materials.attach({ noteId: note.id, materialId: first.id });
-    expect(
-      (await materials.reorder({ noteId: note.id, materialIds: [first.id] })).materialIds
-    ).toStrictEqual([first.id]);
-    await expect(materials.reorder({ noteId: note.id, materialIds: [] })).rejects.toMatchObject(
-      invalid
-    );
-    await materials.detach({ noteId: note.id, materialId: first.id });
     await materials.archive({ id: first.id });
-    await expect(materials.rename({ id: first.id, title: 'Rejected' })).rejects.toMatchObject(
-      invalid
-    );
     await materials.unarchive({ id: first.id });
-    expect((await materials.rename({ id: first.id, title: '  Renamed  ' })).title).toBe('Renamed');
     expect(
       (await materials.materials({ projectId: project.id, archived: false, limit: 1 })).items
     ).toHaveLength(1);
@@ -185,11 +161,6 @@ test.server.stable(
           });
 
           expect((yield* client('materials.material', { id: material.id })).title).toBe('Native');
-          expect(
-            yield* Effect.flip(
-              client('materials.replaceDraft', { id: material.version.id, content })
-            )
-          ).toMatchObject(invalid);
           expect(
             yield* Effect.flip(
               client('materials.exportMaterialVersion', {

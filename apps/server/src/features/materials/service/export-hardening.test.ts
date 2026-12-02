@@ -151,6 +151,7 @@ test.server.stable(
       Effect.scoped(
         Effect.gen(function* () {
           const rpc = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
+          const library = yield* Materials;
 
           const docs = yield* RpcTest.makeClient(PagesRpc, { flatten: true });
           const document = deletionDocument('Evidence é😀\nQuoted "text", next');
@@ -193,7 +194,7 @@ test.server.stable(
               content
             });
 
-            yield* rpc('materials.setCitations', {
+            yield* library.setCitations({
               id: aid.version.id,
               citations: [
                 {
@@ -215,9 +216,9 @@ test.server.stable(
                 }
               ]
             });
-            yield* rpc('materials.publishVersion', { id: aid.version.id });
+            yield* library.publishVersion({ id: aid.version.id });
             const version = yield* rpc('materials.materialVersion', { id: aid.version.id });
-            const citations = (yield* rpc('materials.citations', {
+            const citations = (yield* library.citations({
               id: aid.version.id,
               limit: 10
             })).items;
@@ -292,6 +293,7 @@ test.server.stable(
       Effect.scoped(
         Effect.gen(function* () {
           const rpc = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
+          const library = yield* Materials;
 
           const cells = [
             '=1+1',
@@ -327,7 +329,7 @@ test.server.stable(
               )
               .run();
 
-          yield* rpc('materials.publishVersion', { id: aid.version.id });
+          yield* library.publishVersion({ id: aid.version.id });
           const file = yield* rpc('materials.exportMaterialVersion', {
             id: aid.version.id,
             format: 'csv'
@@ -360,6 +362,7 @@ test.server.stable(
       Effect.scoped(
         Effect.gen(function* () {
           const rpc = yield* RpcTest.makeClient(MaterialsRpc, { flatten: true });
+          const library = yield* Materials;
 
           const docs = yield* RpcTest.makeClient(PagesRpc, { flatten: true });
           const body = deletionDocument('é😀'.repeat(32 * 1024));
@@ -402,7 +405,7 @@ test.server.stable(
             }
           };
 
-          yield* rpc('materials.setCitations', { id: claim.version.id, citations: [first] });
+          yield* library.setCitations({ id: claim.version.id, citations: [first] });
           const snapshot = (budget: number) =>
             transaction((tx) =>
               tx
@@ -418,7 +421,7 @@ test.server.stable(
 
           expect(yield* snapshot(exact)).toStrictEqual(single);
           assert.ok((yield* Effect.flip(snapshot(exact - 1))).kind === 'invalid_input');
-          yield* rpc('materials.setCitations', {
+          yield* library.setCitations({
             id: claim.version.id,
             citations: [
               first,
@@ -431,8 +434,8 @@ test.server.stable(
               }
             ]
           });
-          yield* rpc('materials.publishVersion', { id: claim.version.id });
-          const expected = (yield* rpc('materials.citations', {
+          yield* library.publishVersion({ id: claim.version.id });
+          const expected = (yield* library.citations({
             id: claim.version.id,
             limit: 10
           })).items;

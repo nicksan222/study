@@ -148,10 +148,8 @@ export {
   materialProgressInputSchema,
   materialProgressSchema,
   cardInputSchema,
-  cardSchema,
   dueCardSchema,
   dueCardsInputSchema,
-  gradeResponseInputSchema,
   gradingSnapshotSchema,
   LearningRpc,
   practiceInputSchema,
@@ -205,8 +203,6 @@ export {
   citationsInputSchema,
   createInputSchema,
   createVersionInputSchema,
-  deleteDraftInputSchema,
-  detachInputSchema,
   countInputSchema as materialCountInputSchema,
   materialInputSchema,
   materialPageSchema as materialListPageSchema,
@@ -216,13 +212,9 @@ export {
   versionPageSchema as materialVersionPageSchema,
   materialVersionsInputSchema,
   publishVersionInputSchema,
-  renameInputSchema,
-  reorderInputSchema,
-  replaceDraftInputSchema,
   requestMaterialGenerationInputSchema,
   setCitationsInputSchema,
-  unarchiveInputSchema,
-  updateDescriptionInputSchema
+  unarchiveInputSchema
 } from './materials/rpc.ts';
 export {
   writtenExamAnswerLimit,

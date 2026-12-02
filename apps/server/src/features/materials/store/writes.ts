@@ -238,7 +238,6 @@ export function makeWrites(resources: StoreResources) {
     assertMembership,
     attachMaterial,
     createMaterial,
-    insertLinks,
     insertVersion,
     publish
   };

@@ -12,7 +12,6 @@ import { Settings } from '#server/features/settings/index';
 
 export function learningReviewOperations() {
   return {
-    card: storeOperation(CardStore, 'card'),
     reviewCard: storeOperation(CardStore, 'reviewCard'),
     dueCards: atomic((tx, input: typeof dueCardsInputSchema.Type) =>
       tx.store(CardStore).cards({ ...input, ...Settings.reviewSettingsInTransaction(tx) })

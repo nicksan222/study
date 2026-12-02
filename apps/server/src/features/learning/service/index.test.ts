@@ -171,12 +171,11 @@ test.server.stable(
     ).rejects.toBeDefined();
     expect(db.select().from(s.material_quiz_responses).get()?.answer).toBe('new answer');
     db.run(sql`DROP TRIGGER reject_quiz_event`);
-    await learning.gradeResponse({
-      attemptId: a.id,
-      questionId: q.id,
-      score: 0.5,
-      feedback: 'Good'
-    });
+    const resubmitted = decodedEvents(host.context, 'QuizAnswerSubmitted').findLast(
+      (submitted) => submitted.questionId === q.id
+    );
+
+    await publishGrade({ ...grade, expectedAnswerHash: resubmitted!.answerHash });
     const done = await learning.finishQuiz({ attemptId: a.id });
 
     expect(done.questions.map((question) => question.score)).toStrictEqual([0.5, 1]);
@@ -334,8 +333,9 @@ test.server.stable(
     ]);
     const cardId = page.items[0]!.snapshot.card_id;
 
-    await learning.reviewCard({ versionId: version.id, cardId, rating: 'good' });
-    expect((await learning.card({ versionId: version.id, cardId })).schedule?.reps).toBe(1n);
+    expect(
+      (await learning.reviewCard({ versionId: version.id, cardId, rating: 'good' })).schedule.reps
+    ).toBe(1n);
     expect(
       (await learning.reviewHistory({ versionId: version.id, cardId, limit: 10 })).items
     ).toHaveLength(1);

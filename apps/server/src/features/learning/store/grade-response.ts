@@ -1,6 +1,6 @@
 /** @file Persists grading results for a learner response. */
 
-import type { gradeResponseInputSchema } from '@study/contracts';
+import type { publishGradeInputSchema } from '@study/contracts';
 import { isTextQuestionKind } from '@study/contracts';
 import { and, eq } from '@study/db';
 import * as s from '@study/db';
@@ -9,7 +9,7 @@ import type { StoreResources } from '@study/server';
 
 import { makeQuiz } from './quiz.ts';
 
-type Input = typeof gradeResponseInputSchema.Type;
+type Input = Omit<typeof publishGradeInputSchema.Type, 'expectedAnswerHash'>;
 
 export function makeGradeResponse(resources: StoreResources) {
   const { db } = resources;
@@ -44,17 +44,6 @@ export function makeGradeResponse(resources: StoreResources) {
 
     return attemptView(a.id);
   };
-  const gradeResponse = (input: Input) => {
-    attemptRow(input.attemptId, true);
-    const result = settleGrade(input);
 
-    if (result.status !== 'in_progress') invalid('quiz attempt completed');
-
-    return result;
-  };
-
-  return {
-    gradeResponse,
-    settleGrade
-  };
+  return { settleGrade };
 }

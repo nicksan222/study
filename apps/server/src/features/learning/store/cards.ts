@@ -2,7 +2,6 @@
 
 import {
   cardInputSchema,
-  cardSchema,
   dueCardSchema,
   dueCardsInputSchema,
   reviewCardInputSchema,
@@ -32,24 +31,9 @@ export const CardStore = defineStore({
     const { dueCards } = makeDueCards(resources);
     const { reviewMaterialCard } = makeReviewMaterialCard(resources);
     const { studySummary } = makeStudySummary(resources);
-    const card = (input: typeof cardInputSchema.Type) => ({
-      snapshot: cardSnapshot(input.versionId, input.cardId),
-      schedule:
-        db.orm
-          .select()
-          .from(s.material_card_schedules)
-          .where(eq(s.material_card_schedules.card_id, input.cardId))
-          .get() ?? null
-    });
 
     return {
       queries: {
-        card: storeQuery({
-          role: 'required',
-          input: cardInputSchema,
-          output: cardSchema,
-          run: card
-        }),
         cards: storeQuery({
           role: 'collection',
           input: Schema.Struct({
