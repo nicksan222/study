@@ -31,105 +31,78 @@ test.unit.stable(
   }
 );
 
+/** One non-streaming "Hello" completion in each provider's native response shape. */
+function nativeReply(provider: string) {
+  if (provider === 'anthropic')
+    return {
+      id: 'test',
+      type: 'message',
+      role: 'assistant',
+      model: 'test-model',
+      content: [{ type: 'text', text: 'Hello' }],
+      stop_reason: 'end_turn',
+      stop_sequence: null,
+      usage: { input_tokens: 1, output_tokens: 1 }
+    };
+
+  if (provider === 'google')
+    return {
+      candidates: [
+        { content: { role: 'model', parts: [{ text: 'Hello' }] }, finishReason: 'STOP' }
+      ],
+      usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 }
+    };
+
+  return {
+    id: 'test',
+    object: 'chat.completion',
+    created: 1,
+    model: 'test-model',
+    choices: [
+      { index: 0, message: { role: 'assistant', content: 'Hello' }, finish_reason: 'stop' }
+    ],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+  };
+}
+
 test.unit.stable(
   'all providers serialize credentials and parse their native protocol over HTTP',
   async ({ expect }) => {
-    let selected = '';
-    let authorization: string | undefined;
-    let requestedModel: string | undefined;
-    const server = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch: async (req) => {
-        const requestBody = await req.text();
+    for (const provider of apiKeyProviders) {
+      let request: Request | undefined;
+      const model = provider.createModel({
+        apiKey: 'test-secret',
+        modelId: 'test-model',
+        fetch: async (input, init) => {
+          request = new Request(input, init);
 
-        const body = JSON.parse(requestBody);
+          return Response.json(nativeReply(provider.id));
+        }
+      });
 
-        requestedModel = body.model;
-        authorization = String(
-          req.headers.get('x-api-key') ??
-            req.headers.get('x-goog-api-key') ??
-            req.headers.get('authorization')
-        );
-        const response =
-          selected === 'anthropic'
-            ? {
-                id: 'test',
-                type: 'message',
-                role: 'assistant',
-                model: 'test-model',
-                content: [{ type: 'text', text: 'Hello' }],
-                stop_reason: 'end_turn',
-                stop_sequence: null,
-                usage: { input_tokens: 1, output_tokens: 1 }
-              }
-            : selected === 'google'
-              ? {
-                  candidates: [
-                    { content: { role: 'model', parts: [{ text: 'Hello' }] }, finishReason: 'STOP' }
-                  ],
-                  usageMetadata: {
-                    promptTokenCount: 1,
-                    candidatesTokenCount: 1,
-                    totalTokenCount: 2
-                  }
-                }
-              : {
-                  id: 'test',
-                  object: 'chat.completion',
-                  created: 1,
-                  model: 'test-model',
-                  choices: [
-                    {
-                      index: 0,
-                      message: { role: 'assistant', content: 'Hello' },
-                      finish_reason: 'stop'
-                    }
-                  ],
-                  usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
-                };
+      expect(await Effect.runPromise(Model.ModelName.pipe(Effect.provide(model)))).toBe(
+        'test-model'
+      );
 
-        return Response.json(response);
-      }
-    });
-    const base = `http://127.0.0.1:${server.port}`;
+      const result = await Effect.runPromise(
+        LanguageModel.generateText({ prompt: 'Hello' }).pipe(Effect.provide(model))
+      );
 
-    try {
-      for (const provider of apiKeyProviders) {
-        selected = provider.id;
-        let target: URL | undefined;
-        const model = provider.createModel({
-          apiKey: 'test-secret',
-          modelId: 'test-model',
-          fetch: (input, init) => {
-            target = new URL(input instanceof Request ? input.url : String(input));
+      expect(result.text).toBe('Hello');
+      expect(new URL(request!.url).origin).toBe(expectedOrigins[provider.id]);
+      expect(
+        request!.headers.get('x-api-key') ??
+          request!.headers.get('x-goog-api-key') ??
+          request!.headers.get('authorization')
+      ).toBe(
+        provider.id === 'anthropic' || provider.id === 'google'
+          ? 'test-secret'
+          : 'Bearer test-secret'
+      );
 
-            return fetch(new URL(target.pathname + target.search, base), init);
-          }
-        });
+      if (provider.id !== 'google') expect((await request!.json()).model).toBe('test-model');
 
-        expect(await Effect.runPromise(Model.ModelName.pipe(Effect.provide(model)))).toBe(
-          'test-model'
-        );
-
-        const result = await Effect.runPromise(
-          LanguageModel.generateText({ prompt: 'Hello' }).pipe(Effect.provide(model))
-        );
-
-        expect(result.text).toBe('Hello');
-        expect(target?.origin).toBe(expectedOrigins[provider.id]);
-        expect(authorization).toBe(
-          provider.id === 'anthropic' || provider.id === 'google'
-            ? 'test-secret'
-            : 'Bearer test-secret'
-        );
-
-        if (provider.id !== 'google') expect(requestedModel).toBe('test-model');
-
-        expect(result.finishReason).toBe('stop');
-      }
-    } finally {
-      await server.stop(true);
+      expect(result.finishReason).toBe('stop');
     }
   }
 );

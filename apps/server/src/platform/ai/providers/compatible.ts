@@ -1,11 +1,9 @@
 /** @file Constructs native Effect adapters for Chat Completions providers. */
 import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai-compat';
 import { Effect, Layer } from 'effect';
-import type { Schema } from 'effect';
-import { Model, OpenAiStructuredOutput } from 'effect/ai';
+import { OpenAiStructuredOutput } from 'effect/ai';
 
-import type { AiModel } from '#server/platform/ai/model';
-
+import { adapterModel } from './definition.ts';
 import type { ApiKeyModelOptions, ApiKeyProvider } from './definition.ts';
 import { providerHttpLayer } from './transport.ts';
 
@@ -15,7 +13,7 @@ export function compatibleProvider(
   baseURL: string,
   catalogId?: string
 ): ApiKeyProvider {
-  const createModel = (options: ApiKeyModelOptions): AiModel => {
+  const layer = (options: ApiKeyModelOptions) => {
     const clientLayer = Layer.effect(
       OpenAiClient.OpenAiClient,
       Effect.gen(function* () {
@@ -43,20 +41,18 @@ export function compatibleProvider(
       })
     ).pipe(Layer.provide(providerHttpLayer(options)));
 
-    return Object.assign(
-      Model.make(
-        id,
-        options.modelId,
-        OpenAiLanguageModel.layer({ model: options.modelId }).pipe(Layer.provide(clientLayer))
-      ),
-      {
-        withOutputSchema: (schema: Schema.Top & Schema.ConstraintDecoder<unknown>) => ({
-          model: createModel({ ...options, outputSchema: schema }),
-          codec: OpenAiStructuredOutput.toCodecOpenAI(schema).codec
-        })
-      }
-    );
+    return OpenAiLanguageModel.layer({ model: options.modelId }).pipe(Layer.provide(clientLayer));
   };
 
-  return { id, name, catalogId, createModel };
+  return {
+    id,
+    name,
+    catalogId,
+    createModel: (options) =>
+      adapterModel(options, {
+        provider: id,
+        layer,
+        codec: (schema) => OpenAiStructuredOutput.toCodecOpenAI(schema).codec
+      })
+  };
 }

@@ -1,12 +1,13 @@
 /** @file Implements Gemini generateContent requests, native tools and validated streaming through Effect AI. */
 import { Effect, Layer, Schema, Stream } from 'effect';
-import { AiError, LanguageModel, Model, Tool } from 'effect/ai';
+import { AiError, LanguageModel, Tool } from 'effect/ai';
 import type { Prompt, Response as AiResponse } from 'effect/ai';
 import { Base64, Sse } from 'effect/encoding';
 import { HttpClient, HttpClientError, HttpClientRequest } from 'effect/http';
 
 import type { AiModel } from '#server/platform/ai/model';
 
+import { adapterModel } from './definition.ts';
 import type { ApiKeyModelOptions } from './definition.ts';
 import { providerHttpLayer } from './transport.ts';
 
@@ -285,7 +286,17 @@ function streamParts(chunks: Stream.Stream<Chunk, unknown>) {
 }
 
 export function createGoogleModel(options: ApiKeyModelOptions): AiModel {
-  const layer = Layer.effect(
+  return adapterModel(options, {
+    provider: 'google',
+    layer: googleLayer,
+    codec: (schema) => LanguageModel.defaultCodecTransformer(schema).codec,
+    providerTools: { web_search: googleSearch },
+    supportsMixedTools: options.modelId.startsWith('gemini-3')
+  });
+}
+
+function googleLayer(options: ApiKeyModelOptions) {
+  return Layer.effect(
     LanguageModel.LanguageModel,
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
@@ -343,13 +354,4 @@ export function createGoogleModel(options: ApiKeyModelOptions): AiModel {
       });
     })
   ).pipe(Layer.provide(providerHttpLayer(options, 'x-goog-api-key')));
-
-  return Object.assign(Model.make('google', options.modelId, layer), {
-    providerTools: { web_search: googleSearch },
-    supportsMixedTools: options.modelId.startsWith('gemini-3'),
-    withOutputSchema: (schema: Schema.Top & Schema.ConstraintDecoder<unknown>) => ({
-      model: createGoogleModel({ ...options, outputSchema: schema }),
-      codec: LanguageModel.defaultCodecTransformer(schema).codec
-    })
-  });
 }
