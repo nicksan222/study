@@ -21,13 +21,7 @@ export const sourceKindSchema = Schema.Literals(sourceKinds);
 
 export type SourceKind = typeof sourceKindSchema.Type;
 
-const sourceOriginSchema = Schema.Literals([
-  'attachment',
-  'import',
-  'note',
-  'recording',
-  'web'
-]);
+const sourceOriginSchema = Schema.Literals(['attachment', 'import', 'note', 'recording', 'web']);
 
 export type SourceOrigin = typeof sourceOriginSchema.Type;
 

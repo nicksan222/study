@@ -1,4 +1,4 @@
-import { constantDeclarator, namedProperty, lexicalResolver } from './lexical-bindings.ts';
+import { binding, constantDeclarator, namedProperty, lexicalResolver } from './lexical-bindings.ts';
 import { webFile } from './web-files.ts';
 
 export function serverProduction(filename: string): boolean {
@@ -55,19 +55,7 @@ export function effectBindings(context: any) {
     }
   }
 
-  function definition(node: any): any {
-    let scope = context.sourceCode.getScope(node);
-
-    while (scope) {
-      const variable = scope.set.get(node.name);
-
-      if (variable) return variable.defs[0]?.node;
-
-      scope = scope.upper;
-    }
-
-    return null;
-  }
+  const definition = (node: any): any => binding(context, node)?.defs[0]?.node ?? null;
 
   function destructured(pattern: any, local: string, base: string): string | null {
     if (pattern.type === 'Identifier') return pattern.name === local ? base : null;

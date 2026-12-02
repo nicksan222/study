@@ -46,7 +46,8 @@ export default defineRule({
 
       if (source === '@study/server/runtime' || source === '#server/runtime/index') return ['App'];
 
-      if (source === '#server/runtime/context') return ['ServerContext'];
+      if (source === '@study/server' || source === '#server/platform/database/context')
+        return ['ServerContext'];
 
       if (source === '#server/runtime/service') return ['App'];
 
@@ -60,7 +61,7 @@ export default defineRule({
     }
 
     function relativeOwnedTypes(target: string): readonly string[] {
-      if (target.endsWith('/apps/server/src/runtime/context')) return ['ServerContext'];
+      if (target.endsWith('/apps/server/src/platform/database/context')) return ['ServerContext'];
 
       if (
         target.endsWith('/apps/server/src/runtime/service') ||

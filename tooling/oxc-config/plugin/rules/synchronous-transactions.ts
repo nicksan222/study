@@ -71,7 +71,6 @@ function importedResource(context: any, def: any, members: string[]): string | u
   const resources: Record<string, string> = {
     '@study/db': 'Db',
     effect: 'Clock',
-    'runtime/context': 'ServerContext',
     'platform/database/context': 'ServerContext',
     'platform/definitions/define-store': 'StoreResources'
   };

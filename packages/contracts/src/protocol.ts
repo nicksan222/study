@@ -81,10 +81,15 @@ export function liveQuery<
   return {
     [endpointBrand]: true as const,
     kind: 'query' as const,
-    rpc: Rpc.make(tag, schemas).annotate(EndpointPolicy, annotation),
+    rpc: Rpc.make(tag, {
+      payload: schemas.payload,
+      success: schemas.success,
+      error: schemas.error
+    }).annotate(EndpointPolicy, annotation),
     liveRpc: Rpc.make(`${tag}.live`, {
-      ...schemas,
+      payload: schemas.payload,
       success: liveFrameSchema(schemas.success, schemas.error),
+      error: schemas.error,
       stream: true
     }).annotate(EndpointPolicy, annotation)
   };
@@ -99,7 +104,14 @@ export function mutation<
   return {
     [endpointBrand]: true as const,
     kind: 'mutation' as const,
-    rpc: Rpc.make(tag, schemas).annotate(EndpointPolicy, { kind: 'mutation', ...policy })
+    rpc: Rpc.make(tag, {
+      payload: schemas.payload,
+      success: schemas.success,
+      error: schemas.error
+    }).annotate(EndpointPolicy, {
+      kind: 'mutation',
+      ...policy
+    })
   };
 }
 
@@ -112,7 +124,12 @@ export function eventStream<
   return {
     [endpointBrand]: true as const,
     kind: 'event' as const,
-    rpc: Rpc.make(tag, { ...schemas, stream: true }).annotate(EndpointPolicy, { kind: 'event' })
+    rpc: Rpc.make(tag, {
+      payload: schemas.payload,
+      success: schemas.success,
+      error: schemas.error,
+      stream: true
+    }).annotate(EndpointPolicy, { kind: 'event' })
   };
 }
 

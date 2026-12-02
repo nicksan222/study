@@ -83,7 +83,7 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
-      'src/bad.ts': `import type { ServerContext } from '#server/runtime/context';
+      'src/bad.ts': `import type { ServerContext } from '#server/platform/database/context';
 function operation(ctx: ServerContext) { const db = ctx.db;
 const work = () => { return Promise.resolve(1);
 };

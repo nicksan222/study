@@ -13,7 +13,7 @@ test.unit.stable(
     const diagnostics = await lintRule({ assert }, 'server-no-mocks', {
       'test/node-dynamic.ts': "const runner = import('node:test');\n",
       'test/dynamic.ts': "const mock = import('jest-mock');\n",
-      'test/cast.ts': `import type { ServerContext as Context } from '#server/runtime/context';
+      'test/cast.ts': `import type { ServerContext as Context } from '#server/platform/database/context';
 
 const fake = {} as unknown as Context;
 

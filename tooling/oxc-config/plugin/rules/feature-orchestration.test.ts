@@ -22,14 +22,14 @@ function local(fetch: any, Promise: any) {
   fetch(url);
   new Promise();
 }`,
-        'src/features/sources/fetch.ts': 'globalThis.fetch(url);',
+        'src/features/sources/service/fetch.ts': 'globalThis.fetch(url);',
         'src/features/sources/adapter.ts': 'async function io() { return fetch(url); }',
         'src/features/sources/service.test.ts': 'async function io() { return fetch(url); }'
       }),
       [
         ['src/features/sources/service.ts', message],
         ['src/features/sources/service.ts', message],
-        ['src/features/sources/fetch.ts', message]
+        ['src/features/sources/service/fetch.ts', message]
       ]
     );
   }
