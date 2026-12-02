@@ -36,11 +36,11 @@ export function ColorSchemeControls({
   );
 }
 
-export type InterfaceControlKey = 'contrast' | 'glassOpacity' | 'animationDurationMs' | 'zoom';
+type InterfaceControlKey = 'contrast' | 'glassOpacity' | 'animationDurationMs' | 'zoom';
 
-export type InterfaceControlValues = Record<InterfaceControlKey, number>;
+type InterfaceControlValues = Record<InterfaceControlKey, number>;
 
-export type InterfaceControlLabels = Record<
+type InterfaceControlLabels = Record<
   InterfaceControlKey,
   { title: string; description: string; resetLabel: string }
 >;

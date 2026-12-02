@@ -1,4 +1,3 @@
-export type { AiActivityState } from './components/ai-button.tsx';
 export { useNowMinute } from './clock.ts';
 export { LoadMoreButton, RetryButton } from './components/action-button.tsx';
 export { ActionGroup } from './components/action-group.tsx';
@@ -6,7 +5,6 @@ export { ActionTooltip } from './components/action-tooltip.tsx';
 export { AiActivity, AiButton, AiIcon } from './components/ai-button.tsx';
 export {
   AttachmentPreview,
-  attachmentMediaKind,
   attachmentReaderKind,
   useAttachmentPreviewUrl
 } from './components/attachment-preview.tsx';
@@ -22,24 +20,8 @@ export {
   ChatQuestionAnswer
 } from './components/chat.tsx';
 export { CitationSources, EvidenceReference } from './components/citation.tsx';
-export {
-  CodeBlock,
-  CodeBlockContent,
-  CodeBlockCopyButton,
-  CodeBlockFooter,
-  CodeBlockHeader,
-  CodeBlockTitle
-} from './components/code-block.tsx';
+export { CodeBlockCopyButton } from './components/code-block.tsx';
 export { CollectionPanel } from './components/collection-panel.tsx';
-export {
-  Combobox,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxPopup,
-  ComboboxSearchInput,
-  ComboboxTrigger
-} from './components/combobox.tsx';
 export { ComposerSurface } from './components/composer.tsx';
 export type { ItemDeletionActions } from './components/context-menu.tsx';
 export {
@@ -50,7 +32,6 @@ export {
   ContextMenuTrigger
 } from './components/context-menu.tsx';
 export { ContextUsage } from './components/context-usage.tsx';
-export type { DangerDialogProps } from './components/danger-dialog.tsx';
 export {
   DangerDialog,
   DangerDialogContext,
@@ -60,13 +41,6 @@ export { DataManagement } from './components/data-management.tsx';
 export { DiagnosticText } from './components/diagnostic-text.tsx';
 export { DialogDismissButton, DialogFormActions } from './components/dialog-form-actions.tsx';
 export { DialogHeading } from './components/dialog-heading.tsx';
-export {
-  DIALOG_BACKDROP_CLASS,
-  DIALOG_MEDIA_BACKDROP_CLASS,
-  DIALOG_MEDIA_POPUP_CLASS,
-  DIALOG_MOBILE_SHEET_CLASS,
-  DIALOG_POPUP_CLASS
-} from './components/dialog-styles.ts';
 export {
   Dialog,
   DialogBody,
@@ -88,7 +62,6 @@ export { IconButton } from './components/icon-button.tsx';
 export { IconChoices } from './components/icon-choices.tsx';
 export { IdentityEditor } from './components/identity-editor.tsx';
 export { Identity } from './components/identity.tsx';
-export type { InputProps } from './components/input.tsx';
 export { Input } from './components/input.tsx';
 export { JsonEditor } from './components/json-editor.tsx';
 export { Label } from './components/label.tsx';
@@ -231,25 +204,12 @@ export {
 } from './theme.ts';
 export { cn } from './utils.ts';
 export { Badge } from './components/badge.tsx';
-export {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionTitle,
-  AccordionContent
-} from './components/accordion.tsx';
 export { RunSteps } from './components/run-steps.tsx';
 export type { RunStepStatus } from './components/run-steps.tsx';
 export { observeVisibleAnimation } from './visible-animation.ts';
 
 export { ColorSchemeControls, InterfaceControls } from './components/appearance-controls.tsx';
-export type {
-  InterfaceControlKey,
-  InterfaceControlValues,
-  InterfaceControlLabels
-} from './components/appearance-controls.tsx';
 export { ExecutionLog } from './components/execution-log.tsx';
-export type { ExecutionLogItem } from './components/execution-log.tsx';
 export { FlashcardReviewView } from './components/flashcard-review-view.tsx';
 export type { FlashcardRating } from './components/flashcard-review-view.tsx';
 export { PracticePresentationProvider } from './components/practice-presentation.tsx';

@@ -474,7 +474,7 @@ function ExamComposer({ model, openSettings }: { model: Conversation; openSettin
         void model.advance('answer');
       }}
     >
-      <ComposerSurface.Root variant="notebook">
+      <ComposerSurface.Root>
         <ComposerSurface.Input
           ref={model.composer}
           aria-label={t('StudyChatMessage')}

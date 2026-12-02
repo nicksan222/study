@@ -50,7 +50,6 @@
   min-height: 0;
   flex-direction: column;
 }
-.study-assistant-thread .study-message-scroller-viewport,
 .study-assistant-thread [data-slot='message-scroller-viewport'] {
   flex: 1;
 }
@@ -96,8 +95,7 @@
   font-size: 0.875rem;
   line-height: 1.25rem;
 }
-.study-assistant-reply .rich-note-content > * + *,
-.study-assistant-text > * + * {
+.study-assistant-reply .rich-note-content > * + * {
   margin-top: 0.5rem;
 }
 .study-assistant-reply .rich-note-content > :last-child {
@@ -118,9 +116,6 @@
   .study-assistant-message-actions {
     opacity: 1;
   }
-}
-.study-assistant-text p {
-  margin: 0;
 }
 
 .study-assistant-activity {

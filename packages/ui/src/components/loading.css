@@ -94,33 +94,10 @@
   color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
-.study-thinking-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.625rem;
-}
-.study-thinking-dot {
-  width: 0.375rem;
-  height: 0.375rem;
-  flex: none;
-  border-radius: 50%;
-  background: currentColor;
-  animation: study-thinking-pulse 1.8s ease-in-out infinite;
-}
 .study-thinking > [data-slot='button'] {
   margin-inline-start: auto;
 }
-@keyframes study-thinking-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 1;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .study-thinking-dot,
   .study-loading-placeholder > span {
     animation: none;
   }
