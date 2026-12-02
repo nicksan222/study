@@ -5,6 +5,7 @@ import { Button, Notebook, RetryButton, StateMessage, useNowMinute } from '@stud
 import { Link } from '@tanstack/react-router';
 
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 /** The listed copy of a note, readable from the sidebar list while the note itself is not. */
 export function useListedNote(id: NoteId, project: ProjectId | undefined) {
@@ -60,10 +61,7 @@ export function NoteOpenError({
             onClick={onRetry}
             label={t('SubjectTryAgain')}
           />
-          <Button
-            variant="outline"
-            render={<Link to="/notes" search={project ? { project: String(project) } : {}} />}
-          >
+          <Button variant="outline" render={<Link to="/notes" search={projectSearch(project)} />}>
             {t('AllNotes')}
           </Button>
         </>

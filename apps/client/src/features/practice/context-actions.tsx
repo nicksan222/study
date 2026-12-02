@@ -6,6 +6,7 @@ import { ErrorState, WorkspaceCard } from '@study/ui';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 
 import { useI18n } from '#client/lib/i18n.tsx';
+import { preferredProject, projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { AttemptsAction } from './history-dialog';
 import { MaterialSources } from './material-sources';
@@ -14,9 +15,8 @@ import { useMaterialArchive } from './practice.queries';
 export function MaterialActions({ material }: { material: MaterialDetailDto }) {
   const { t } = useI18n();
   const search = useSearch({ from: '__root__' });
-  const project =
-    material.projectIds.find((value) => String(value) === search.project) ?? material.projectIds[0];
-  const scope = project ? { project: String(project) } : {};
+  const project = preferredProject(material.projectIds, search.project);
+  const scope = projectSearch(project);
   const version = useShownVersion(material, search);
 
   return (
@@ -109,7 +109,7 @@ function ArchiveAction({
               if (!archived)
                 void navigate({
                   to: '/practice',
-                  search: project ? { project: String(project) } : {}
+                  search: projectSearch(project)
                 });
             })
             .catch(() => {})

@@ -1,4 +1,3 @@
-import { projectIdSchema } from '@study/contracts';
 import type { ProjectId, Source, SourceId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { AddIcon, SourcesIcon } from '@study/icons';
@@ -16,7 +15,7 @@ import {
   SubjectWorkspace,
   useNowMinute
 } from '@study/ui';
-import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -26,21 +25,16 @@ import {
   useCursorWindow
 } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { useSearchProject } from '#client/lib/navigation/search-project.ts';
 import { sourceLocation } from '#client/lib/navigation/source-location.ts';
 import { sourceIcons } from '#client/lib/source-icons.ts';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { useExtractionJob } from './source-panel.queries';
 
-function useRequestedProject() {
-  const requested = useSearch({ from: '__root__', select: (search) => search.project });
-
-  return requested === undefined ? undefined : projectIdSchema.make(BigInt(requested));
-}
-
 /** Whether the requested subject's materials have loaded and there are none yet. */
 export function useNoMaterials(enabled = true) {
-  const project = useRequestedProject();
+  const project = useSearchProject();
   const state = rpc.sources.list.useQuery(
     { uploadedFor: project ?? null, limit: 1 },
     { enabled: enabled && project !== undefined }
@@ -51,7 +45,7 @@ export function useNoMaterials(enabled = true) {
 
 export function UploadedMaterialsPage() {
   const { t } = useI18n();
-  const project = useRequestedProject();
+  const project = useSearchProject();
   const empty = useNoMaterials();
 
   if (project !== undefined && empty) return <MaterialsEmpty />;
@@ -114,7 +108,7 @@ export function MaterialUploadProvider({
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const project = useRequestedProject();
+  const project = useSearchProject();
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState<ProjectId>();
 

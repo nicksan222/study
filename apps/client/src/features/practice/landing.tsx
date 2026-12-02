@@ -1,10 +1,9 @@
 import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { QuizIcon } from '@study/icons';
 import { Sidebar, StateMessage, WorkspaceSurface } from '@study/ui';
 import type { ReactNode } from 'react';
 
-import { SubjectIdentity } from '#client/features/subjects/index.ts';
+import { SubjectIdentity, useListedSubject } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { PracticeLandingGenerationAction } from './quiz-generation';
@@ -24,8 +23,7 @@ export function PracticeSurface({
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const subjects = rpc.projects.list.useQuery({ limit: 100 });
-  const owner = subjects.data?.items.find((subject) => subject.id === project);
+  const owner = useListedSubject(project);
 
   return (
     <WorkspaceSurface.Root variant="practice">

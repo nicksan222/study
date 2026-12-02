@@ -51,7 +51,7 @@ import { sourceIcons } from '#client/lib/source-icons.ts';
 import { InTopbarActions } from '#client/lib/topbar.tsx';
 
 import { usePageBrowse } from '../pages';
-import { SubjectIconDialog, SubjectIdentity } from '../subjects';
+import { SubjectIconDialog, SubjectIdentity, useListedSubject } from '../subjects';
 import { SubjectManagement, SubjectRemovalDialog } from './project-settings';
 
 /** Reads only the explicitly selected subject; a failed identity never exposes global content. */
@@ -66,16 +66,9 @@ export function SubjectPage({ project }: { project: ProjectId }) {
   return <SubjectContents project={state.data} />;
 }
 
-/** The subject list already names the subject while its own identity is still being read. */
-function useListedName(project: ProjectId) {
-  const subjects = rpc.projects.list.useQuery({ limit: 100 });
-
-  return subjects.data?.items.find((subject) => subject.id === project)?.name;
-}
-
 function SubjectOpening({ project }: { project: ProjectId }) {
   const { t } = useI18n();
-  const name = useListedName(project);
+  const name = useListedSubject(project)?.name;
 
   return (
     <SubjectWorkspace.Root>
@@ -84,14 +77,14 @@ function SubjectOpening({ project }: { project: ProjectId }) {
           label={name ? t('SubjectOpening', { name }) : t('LoadingSubjects')}
         />
       </SubjectWorkspace.Main>
-      <SubjectActions disabled />
+      <SubjectActions />
     </SubjectWorkspace.Root>
   );
 }
 
 function SubjectOpenError({ project, onRetry }: { project: ProjectId; onRetry: () => void }) {
   const { t } = useI18n();
-  const name = useListedName(project);
+  const name = useListedSubject(project)?.name;
 
   return (
     <StateMessage
@@ -119,6 +112,8 @@ function SubjectOpenError({ project, onRetry }: { project: ProjectId; onRetry: (
   );
 }
 
+type SubjectDialog = 'details' | 'icon' | 'remove';
+
 type SubjectActionProps = {
   disabled?: boolean;
   managing?: boolean;
@@ -128,46 +123,74 @@ type SubjectActionProps = {
   upNext?: ReactNode;
 };
 
-/** The side card on wide layouts; narrow layouts open the same commands from the top bar. */
-function SubjectActions(props: SubjectActionProps) {
+/**
+ * The side card on wide layouts; narrow layouts open the same commands from the top bar.
+ * One open dialog at a time, so a command chosen from the details dialog replaces it.
+ */
+function SubjectActions({
+  project,
+  managing,
+  onManage,
+  onDeleted,
+  upNext
+}: {
+  project?: Project;
+  managing?: boolean;
+  onManage?: () => void;
+  onDeleted?: () => void;
+  upNext?: ReactNode;
+}) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const closing = (run?: () => void) =>
-    run &&
-    (() => {
-      setOpen(false);
-      run();
-    });
+  const [dialog, setDialog] = useState<SubjectDialog>();
+  const openChange = (name: SubjectDialog) => (open: boolean) =>
+    setDialog((current) => (open ? name : current === name ? undefined : current));
+  const items = (
+    <SubjectActionItems
+      disabled={!project}
+      managing={managing}
+      upNext={upNext}
+      onManage={() => {
+        setDialog(undefined);
+        onManage?.();
+      }}
+      onChooseIcon={() => setDialog('icon')}
+      onRemove={() => setDialog('remove')}
+    />
+  );
 
   return (
     <>
       <SubjectWorkspace.Aside aria-label={t('SubjectWorkspaceActions')}>
-        <SubjectActionItems {...props} />
+        {items}
       </SubjectWorkspace.Aside>
       <InTopbarActions>
         <SubjectWorkspace.DetailsTrigger
           label={t('SubjectDetails')}
-          disabled={props.disabled}
-          onClick={() => setOpen(true)}
+          disabled={!project}
+          onClick={() => setDialog('details')}
         >
           <SubjectDetailsIcon aria-hidden="true" />
         </SubjectWorkspace.DetailsTrigger>
       </InTopbarActions>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={dialog === 'details'} onOpenChange={openChange('details')}>
         <DialogPopup closeLabel={t('Close')}>
           <DialogHeading title={t('SubjectDetails')} density="details" />
           <DialogBody>
-            <SubjectWorkspace.DetailsCard>
-              <SubjectActionItems
-                {...props}
-                onManage={closing(props.onManage)}
-                onChooseIcon={closing(props.onChooseIcon)}
-                onRemove={closing(props.onRemove)}
-              />
-            </SubjectWorkspace.DetailsCard>
+            <SubjectWorkspace.DetailsCard>{items}</SubjectWorkspace.DetailsCard>
           </DialogBody>
         </DialogPopup>
       </Dialog>
+      {project && dialog === 'icon' && (
+        <SubjectIconDialog project={project} open onOpenChange={openChange('icon')} />
+      )}
+      {project && onDeleted && (
+        <SubjectRemovalDialog
+          project={project}
+          open={dialog === 'remove'}
+          onOpenChange={openChange('remove')}
+          onDeleted={onDeleted}
+        />
+      )}
     </>
   );
 }
@@ -211,8 +234,6 @@ function SubjectContents({ project }: { project: Project }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [managing, setManaging] = useState(false);
-  const [choosingIcon, setChoosingIcon] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const search = { project: String(project.id) };
   const leave = () => void navigate({ to: '/projects', search: {} });
 
@@ -244,18 +265,11 @@ function SubjectContents({ project }: { project: Project }) {
         )}
       </SubjectWorkspace.Main>
       <SubjectActions
+        project={project}
         managing={managing}
         onManage={() => setManaging(!managing)}
-        onChooseIcon={() => setChoosingIcon(true)}
-        onRemove={() => setRemoving(true)}
-        upNext={<SubjectUpNext project={project.id} />}
-      />
-      {choosingIcon && <SubjectIconDialog project={project} open onOpenChange={setChoosingIcon} />}
-      <SubjectRemovalDialog
-        project={project}
-        open={removing}
-        onOpenChange={setRemoving}
         onDeleted={leave}
+        upNext={<SubjectUpNext project={project.id} />}
       />
     </SubjectWorkspace.Root>
   );

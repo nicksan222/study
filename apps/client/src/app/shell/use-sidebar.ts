@@ -2,10 +2,11 @@ import { projectIdSchema } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { useNavigate } from '@tanstack/react-router';
-import { Option, Schema } from 'effect';
+import { Option } from 'effect';
 import { useContext, useState } from 'react';
 
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
+import { decimalId } from '#client/lib/navigation/route-contract.ts';
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 import { searchResultLocation } from '#client/lib/navigation/search-results.ts';
 import { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
@@ -191,9 +192,9 @@ function sidebarNotes(
 }
 
 function decodeProject(requested: string | null) {
-  return Schema.decodeUnknownOption(projectIdSchema)(
-    requested && /^[1-9][0-9]*$/.test(requested) ? BigInt(requested) : undefined
-  );
+  return decimalId(requested)
+    ? Option.some(projectIdSchema.make(BigInt(requested)))
+    : Option.none<ProjectId>();
 }
 
 function listStatus(list: { isError: boolean; isPending: boolean }) {

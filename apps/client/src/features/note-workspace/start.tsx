@@ -1,5 +1,4 @@
 import { RegistryContext, useAtomValue } from '@effect/atom-react';
-import { projectIdSchema } from '@study/contracts';
 import type { NoteId, ProjectId } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import {
@@ -12,12 +11,13 @@ import {
   WorkspaceDeskSurface as Desk
 } from '@study/ui';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
-import { Schema } from 'effect';
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import { useListedSubject } from '#client/features/subjects/index.ts';
 import { DictationSubmissionScope, useDictationSubmission } from '#client/features/voice/index.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { searchProjectId } from '#client/lib/navigation/search-project.ts';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
 import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
@@ -125,9 +125,7 @@ function hasWritingFocus(editor: HTMLDivElement | null) {
 function useNoteStart() {
   const cache = useContext(RegistryContext);
   const search = useSearch({ from: '__root__' });
-  const project = search.project
-    ? Schema.decodeUnknownSync(projectIdSchema)(BigInt(search.project))
-    : undefined;
+  const project = searchProjectId(search.project);
   const state = useNoteList(project);
   const { draftKey, draft } = useStartDraft(search.project);
   const flow = { data: useAtomValue(creationFlow) };
@@ -191,6 +189,7 @@ function useNoteStart() {
   return {
     cache,
     search,
+    project,
     state,
     draftKey,
     draft,
@@ -213,8 +212,7 @@ export function NoteStart() {
   const { t } = useI18n();
   const view = useNoteStart();
   const { state, flow } = view;
-  const subjects = rpc.projects.list.useQuery({ limit: 100 });
-  const owner = subjects.data?.items.find((subject) => String(subject.id) === view.search.project);
+  const owner = useListedSubject(view.project);
 
   if (state.isError && !flow.data.uncertain && !flow.data.id) {
     return <NoteReadError error={state.error} retry={() => void state.refetch()} layout="page" />;
@@ -320,9 +318,7 @@ function CreationRecovery({ view }: { view: StartView }) {
               onClick={async () => {
                 try {
                   await rpc.notes.list.read({
-                    project: view.search.project
-                      ? Schema.decodeUnknownSync(projectIdSchema)(BigInt(view.search.project))
-                      : undefined,
+                    project: view.project,
                     limit: 30
                   });
                   state.refetch();

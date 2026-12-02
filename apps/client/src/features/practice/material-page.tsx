@@ -12,8 +12,9 @@ import { Link, useLoaderData, useParams, useSearch } from '@tanstack/react-route
 import { Schema } from 'effect';
 
 import { materialId } from '#client/features/material-library/index.ts';
-import { SubjectIdentity } from '#client/features/subjects/index.ts';
+import { SubjectIdentity, useListedSubject } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { preferredProject, projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { MaterialActions } from './context-actions';
 import { FlashcardReview } from './flashcard-review';
@@ -48,8 +49,9 @@ function useMaterial(kind: Kind) {
 function MaterialPage({ kind }: { kind: Kind }) {
   const { id, state, material } = useMaterial(kind);
   const { t } = useI18n();
-  const subjects = rpc.projects.list.useQuery({ limit: 100 });
   const search = useSearch({ from: '__root__' });
+  const project = material && preferredProject(material.projectIds, search.project);
+  const owner = useListedSubject(project);
 
   if (!material)
     return state.isError ? (
@@ -58,11 +60,6 @@ function MaterialPage({ kind }: { kind: Kind }) {
       <Loading label={t('LoadingPractice')} />
     );
 
-  const project =
-    material.projectIds.find((value) => String(value) === search.project) ?? material.projectIds[0];
-
-  const owner = subjects.data?.items.find((subject) => subject.id === project);
-
   return (
     <PracticeWorkspace
       title={material.title}
@@ -70,7 +67,7 @@ function MaterialPage({ kind }: { kind: Kind }) {
       icon={kinds[kind].icon}
       kind={t(kinds[kind].label)}
       parent={
-        <Link to="/practice" search={project ? { project: String(project) } : {}}>
+        <Link to="/practice" search={projectSearch(project)}>
           {owner ? owner.name : t('Practice')}
         </Link>
       }

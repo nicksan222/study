@@ -5,6 +5,7 @@ import { AiActivity, Button, PageOverview, RetryButton, StatusMessage } from '@s
 import { Link } from '@tanstack/react-router';
 
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { ContentReadError } from '../document-presentation';
@@ -90,7 +91,7 @@ function MergeProgressOutcome({
         <Link
           to="/practice/study-notes/$pageId"
           params={{ pageId: String(result.data.pageId) }}
-          search={project ? { project: String(project) } : {}}
+          search={projectSearch(project)}
         >
           {t('PracticeOpenStudyNotes')}
         </Link>

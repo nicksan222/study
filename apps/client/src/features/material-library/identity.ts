@@ -1,13 +1,14 @@
 import { materialIdSchema, materialVersionIdSchema } from '@study/contracts';
-import { Schema } from 'effect';
+
+import { decimalId } from '#client/lib/navigation/route-contract.ts';
 
 function routeId<S extends typeof materialIdSchema | typeof materialVersionIdSchema>(
   schema: S,
   value: string
 ): S['Type'] {
-  if (!/^[1-9][0-9]{0,18}$/.test(value)) throw new Error('Invalid route identity');
+  if (!decimalId(value)) throw new Error('Invalid route identity');
 
-  return Schema.decodeUnknownSync(schema)(BigInt(value));
+  return schema.make(BigInt(value));
 }
 
 export const materialId = (value: string) => routeId(materialIdSchema, value);
