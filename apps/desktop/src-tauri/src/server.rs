@@ -7,6 +7,12 @@ use tokio::{
     sync::Mutex,
 };
 
+/// The line the server prints on stdout once it accepts connections.
+#[derive(serde::Deserialize)]
+struct Readiness {
+    url: url::Url,
+}
+
 pub struct Server {
     child: Mutex<Option<Child>>,
     pub connection: Connection,
@@ -31,24 +37,18 @@ impl Server {
             .await
             .map_err(|_| NativeError::internal("server readiness timed out"))??
             .ok_or_else(|| NativeError::internal("server exited before readiness"))?;
-        let value: serde_json::Value = serde_json::from_str(&ready)
-            .map_err(|_| NativeError::internal("invalid server readiness"))?;
-        let url = value
-            .get("url")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| NativeError::internal("missing server URL"))?;
-        let parsed =
-            url::Url::parse(url).map_err(|_| NativeError::internal("invalid server URL"))?;
-        if parsed.scheme() != "http"
-            || parsed.host_str() != Some("127.0.0.1")
-            || parsed.port().is_none()
-            || parsed.path() != "/"
-            || parsed.query().is_some()
-            || parsed.fragment().is_some()
+        let Readiness { url } = serde_json::from_str(&ready)
+            .map_err(|e| NativeError::internal(format!("invalid server readiness: {e}")))?;
+        if url.scheme() != "http"
+            || url.host_str() != Some("127.0.0.1")
+            || url.port().is_none()
+            || url.path() != "/"
+            || url.query().is_some()
+            || url.fragment().is_some()
         {
             return Err(NativeError::internal("server URL must be loopback HTTP"));
         }
-        let base_url = url.trim_end_matches('/').to_owned();
+        let base_url = url.as_str().trim_end_matches('/').to_owned();
         tokio::spawn(async move {
             while let Ok(Some(line)) = lines.next_line().await {
                 tracing::warn!(%line, "unexpected server stdout");

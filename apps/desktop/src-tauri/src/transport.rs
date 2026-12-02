@@ -3,13 +3,11 @@ use serde::Serialize;
 
 #[derive(Debug, Serialize)]
 pub struct NativeError {
-    pub code: String,
     pub message: String,
 }
 impl NativeError {
     pub fn internal(message: impl Into<String>) -> Self {
         Self {
-            code: "internal".into(),
             message: message.into(),
         }
     }

@@ -29,17 +29,13 @@ pub fn recent(path: &Path) -> io::Result<String> {
     file.seek(SeekFrom::Start(start))?;
     let mut bytes = Vec::new();
     file.take(MAX_BYTES).read_to_end(&mut bytes)?;
-    let bytes = if start > 0 {
-        match bytes.iter().position(|&byte| byte == b'\n') {
-            Some(index) => &bytes[index + 1..],
-            None => &[],
-        }
-    } else {
-        &bytes[..]
+    // Past the start of the file, the first line is a fragment.
+    let bytes = match bytes.iter().position(|&byte| byte == b'\n') {
+        Some(index) if start > 0 => &bytes[index + 1..],
+        None if start > 0 => &[],
+        _ => &bytes[..],
     };
-    let skip = lines(bytes).count().saturating_sub(KEPT_LINES);
-    let kept: Vec<u8> = lines(bytes).skip(skip).flatten().copied().collect();
-    Ok(String::from_utf8_lossy(&kept).into_owned())
+    Ok(String::from_utf8_lossy(tail(bytes, KEPT_LINES)).into_owned())
 }
 
 /// The diagnostic log file. It implements [`Write`]; each write is appended at once, never
@@ -56,17 +52,12 @@ pub struct DiagnosticLog {
 
 impl DiagnosticLog {
     /// Opens the log at `path` for appending, creating it if needed and dropping all but
-    /// its last `KEPT_LINES` lines.
-    pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
-        Self::keeping(path, KEPT_LINES)
-    }
-
-    fn keeping(path: impl AsRef<Path>, keep: usize) -> io::Result<Self> {
-        let path = path.as_ref().to_owned();
-        let file = append(&path)?;
-        let lines = lines(&fs::read(&path)?).count();
+    /// its last `keep` lines.
+    pub fn open(path: &Path, keep: usize) -> io::Result<Self> {
+        let file = append(path)?;
+        let lines = lines(&fs::read(path)?).count();
         let mut log = Self {
-            path,
+            path: path.to_owned(),
             file,
             lines,
             keep,
@@ -90,12 +81,7 @@ impl DiagnosticLog {
         // not on every line.
         self.lines = self.keep;
         let contents = fs::read(&self.path)?;
-        let kept: usize = lines(&contents)
-            .rev()
-            .take(self.keep)
-            .map(<[u8]>::len)
-            .sum();
-        fs::write(&self.path, &contents[contents.len() - kept..])
+        fs::write(&self.path, tail(&contents, self.keep))
     }
 }
 
@@ -131,6 +117,12 @@ fn append(path: &Path) -> io::Result<File> {
 /// The lines of `contents`, each with its newline; an unfinished last line counts too.
 fn lines(contents: &[u8]) -> impl DoubleEndedIterator<Item = &[u8]> {
     contents.split_inclusive(|&byte| byte == b'\n')
+}
+
+/// The last `keep` lines of `contents`.
+fn tail(contents: &[u8], keep: usize) -> &[u8] {
+    let kept: usize = lines(contents).rev().take(keep).map(<[u8]>::len).sum();
+    &contents[contents.len() - kept..]
 }
 
 #[cfg(test)]
@@ -170,7 +162,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join(FILE);
         fs::write(&path, "earlier\n")?;
-        let mut log = DiagnosticLog::open(&path)?;
+        let mut log = DiagnosticLog::open(&path, KEPT_LINES)?;
         log.write_all(b"now\n")?;
         assert_eq!(read_lines(&path), ["earlier", "now"]);
         Ok(())
@@ -180,7 +172,7 @@ mod tests {
     fn keeps_only_the_last_lines_once_past_the_limit() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join(FILE);
-        let mut log = DiagnosticLog::keeping(&path, 10)?;
+        let mut log = DiagnosticLog::open(&path, 10)?;
         for line in 0..11 {
             writeln!(log, "{line}")?;
         }
@@ -201,8 +193,8 @@ mod tests {
     fn another_instance_keeps_appending_after_a_trim() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join(FILE);
-        let mut first = DiagnosticLog::keeping(&path, 10)?;
-        let mut second = DiagnosticLog::keeping(&path, 10)?;
+        let mut first = DiagnosticLog::open(&path, 10)?;
+        let mut second = DiagnosticLog::open(&path, 10)?;
         for line in 0..12 {
             writeln!(first, "{line}")?;
         }
@@ -219,7 +211,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir()?;
         let path = dir.path().join(FILE);
-        let mut log = DiagnosticLog::keeping(&path, 2)?;
+        let mut log = DiagnosticLog::open(&path, 2)?;
         // Write-only: the log still appends, but the trim cannot read the file.
         fs::set_permissions(&path, fs::Permissions::from_mode(0o200))?;
         if fs::read(&path).is_ok() {
@@ -245,7 +237,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir()?;
         let path = dir.path().join(FILE);
-        DiagnosticLog::open(&path)?;
+        DiagnosticLog::open(&path, KEPT_LINES)?;
         assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, 0o600);
         Ok(())
     }
@@ -256,7 +248,7 @@ mod tests {
         let path = dir.path().join(FILE);
         let old: String = (0..30).map(|line| format!("{line}\n")).collect();
         fs::write(&path, old)?;
-        let log = DiagnosticLog::keeping(&path, 10)?;
+        let log = DiagnosticLog::open(&path, 10)?;
         assert_eq!(log.lines, 10);
         let expected: Vec<String> = (20..30).map(|line| line.to_string()).collect();
         assert_eq!(read_lines(&path), expected);

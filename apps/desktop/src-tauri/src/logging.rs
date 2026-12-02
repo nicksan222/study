@@ -1,10 +1,10 @@
 //! Logs and panic backtraces remain available after a desktop process exits.
-use crate::diagnostics::{DiagnosticLog, FILE};
+use crate::diagnostics::{DiagnosticLog, FILE, KEPT_LINES};
 use std::{backtrace::Backtrace, sync::Mutex};
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 pub fn install(data: &std::path::Path) {
     let path = data.join(FILE);
-    let (log, error) = match DiagnosticLog::open(&path) {
+    let (log, error) = match DiagnosticLog::open(&path, KEPT_LINES) {
         Ok(log) => (Some(log), None),
         Err(error) => (None, Some(error)),
     };
