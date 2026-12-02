@@ -18,19 +18,20 @@ import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
 import { makeGenerationHistory } from './generation-history.ts';
-import { makeGeneration } from './generation-operations.ts';
+import { makeGenerationPublication } from './generation-publication.ts';
+import { makeGenerationQueries } from './generation-queries.ts';
+import { makeGenerationRequests } from './generation-requests.ts';
 
 export function makeMaterialGenerationStore(resources: StoreResources) {
+  const { cancelGeneration, setGenerationScope } = makeGenerationQueries(resources);
   const {
-    cancelGeneration,
     generationContext,
     prepareGenerationRetry,
     prepareGenerationFailure,
-    publishGeneration,
     requestGeneration,
-    requestGenerationOnce,
-    setGenerationScope
-  } = makeGeneration(resources);
+    requestGenerationOnce
+  } = makeGenerationRequests(resources);
+  const { publishGeneration } = makeGenerationPublication(resources);
 
   return {
     queries: {
@@ -148,7 +149,7 @@ export function makeMaterialActiveGenerationsStore(resources: StoreResources) {
         role: 'required',
         input: Schema.Struct({ projectId: Schema.optional(projectIdSchema) }),
         output: Schema.Array(materialGenerationSnapshotSchema),
-        run: makeGeneration(resources).activeGenerations
+        run: makeGenerationQueries(resources).activeGenerations
       })
     },
     mutations: {}

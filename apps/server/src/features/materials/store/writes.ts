@@ -1,24 +1,30 @@
 /** @file Groups write-side material store mutations and their typed definitions. */
 
-import { StudyError } from '@study/contracts';
-import type { MaterialId, MaterialVersionId, ProjectId, NoteId } from '@study/contracts';
-import type { ContentInput } from '@study/contracts';
-import type { createMaterialVersionInputSchema } from '@study/contracts';
+import { StudyError, createMaterialInputSchema } from '@study/contracts';
+import type {
+  ContentInput,
+  MaterialDetailDto,
+  MaterialId,
+  MaterialVersionId,
+  NoteId,
+  ProjectId,
+  createMaterialVersionInputSchema
+} from '@study/contracts';
 import { and, eq, desc } from '@study/db';
 import * as s from '@study/db';
 import { unixSeconds as now } from '@study/server';
 import type { StoreResources } from '@study/server';
+import { Schema } from 'effect';
 
 import { makeContent } from './content.ts';
 import { makeExactInputs } from './exact-inputs.ts';
 import { makeReads, required } from './reads.ts';
-
-export { unixSeconds as now } from '@study/server';
+import { materialIntegrity } from './transactions.ts';
 
 export function makeWrites(resources: StoreResources) {
   const { db: store, timestampClock } = resources;
   const { insertContent } = makeContent(resources);
-  const { materialRow, versionRow, readVersion } = makeReads(resources);
+  const { materialRow, versionRow, readVersion, readMaterial } = makeReads(resources);
   const exact = makeExactInputs(resources);
 
   function assertProject(id: ProjectId) {
@@ -157,5 +163,83 @@ export function makeWrites(resources: StoreResources) {
       .run();
   }
 
-  return { assertProject, assertNote, assertMembership, insertLinks, insertVersion, publish };
+  function attachMaterial(noteId: NoteId, materialId: MaterialId) {
+    materialRow(materialId, true);
+
+    assertNote(noteId);
+
+    if (
+      store.orm
+        .select()
+        .from(s.note_materials)
+        .where(
+          and(eq(s.note_materials.note_id, noteId), eq(s.note_materials.material_id, materialId))
+        )
+        .get()
+    )
+      return;
+
+    const last = store.orm
+      .select()
+      .from(s.note_materials)
+      .where(eq(s.note_materials.note_id, noteId))
+      .orderBy(desc(s.note_materials.position))
+      .get();
+
+    store.orm
+      .insert(s.note_materials)
+      .values({
+        note_id: noteId,
+        material_id: materialId,
+        position: (last?.position ?? -1n) + 1n
+      })
+      .run();
+  }
+
+  function insertMaterial(input: typeof createMaterialInputSchema.Type): MaterialDetailDto {
+    if (input.projectId !== undefined) assertProject(input.projectId);
+
+    if (input.noteId !== undefined) assertNote(input.noteId);
+
+    const timestamp = now(timestampClock);
+    const row = store.orm
+      .insert(s.materials)
+      .values({
+        kind: input.content.kind,
+        title: input.title,
+        created_at: timestamp,
+        updated_at: timestamp
+      })
+      .returning()
+      .get();
+
+    if (input.projectId !== undefined)
+      store.orm
+        .insert(s.project_materials)
+        .values({ project_id: input.projectId, material_id: row.id })
+        .run();
+
+    insertVersion(row.id, input);
+
+    if (input.noteId !== undefined) attachMaterial(input.noteId, row.id);
+
+    return required(readMaterial(row.id));
+  }
+
+  function createMaterial(input: typeof createMaterialInputSchema.Type) {
+    return materialIntegrity(() =>
+      insertMaterial(Schema.decodeUnknownSync(createMaterialInputSchema)(input))
+    );
+  }
+
+  return {
+    assertProject,
+    assertNote,
+    assertMembership,
+    attachMaterial,
+    createMaterial,
+    insertLinks,
+    insertVersion,
+    publish
+  };
 }

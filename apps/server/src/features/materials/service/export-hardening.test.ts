@@ -29,7 +29,7 @@ import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Materials } from '#server/features/materials/index';
-import { makeCitations } from '#server/features/materials/store/citation-operations';
+import { makeExactInputs } from '#server/features/materials/store/exact-inputs';
 import { MaterialExportCitationsStore } from '#server/features/materials/store/export';
 import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
@@ -438,7 +438,7 @@ test.server.stable(
             limit: 10
           })).items;
           const actual = host.context.transaction(['materials'], (tx) =>
-            makeCitations(tx).readCitations(claim.version.id)
+            makeExactInputs(tx).citations(claim.version.id)
           );
 
           expect(actual).toStrictEqual(expected);
