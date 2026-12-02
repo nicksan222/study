@@ -3,10 +3,7 @@
 import type * as evidence from '@study/contracts';
 import { atomic } from '@study/server';
 
-import {
-  PageAnnotationHistoryStore,
-  PageAnnotationsStore
-} from '#server/features/pages/store/annotations';
+import { PageAnnotationsStore } from '#server/features/pages/store/annotations';
 
 import { assessCitation, citationAssessments } from './assessments.ts';
 import { annotationChanged } from './publication.ts';
@@ -26,7 +23,7 @@ export function pageEvidenceOperations() {
       tx.store(PageAnnotationsStore).annotation(v)
     ),
     annotationHistory: atomic((tx, v: typeof evidence.annotationHistorySchema.Type) =>
-      tx.store(PageAnnotationHistoryStore).annotationHistory(v)
+      tx.store(PageAnnotationsStore).annotationHistory(v)
     ),
     createAnnotation: atomic((tx, v: typeof evidence.createAnnotationSchema.Type) =>
       annotationChanged(tx, tx.store(PageAnnotationsStore).createAnnotation(v))

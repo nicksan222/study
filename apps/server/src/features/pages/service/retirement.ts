@@ -8,11 +8,7 @@ import type { AsyncContext, Transaction, Waiting } from '@study/server';
 import { Schema } from 'effect';
 
 import { PageBodyRetirementStore } from '#server/features/pages/store/body-retirement';
-import {
-  PageDeletionStore,
-  PageHistoryStore,
-  PagesStore
-} from '#server/features/pages/store/index';
+import { PagesStore } from '#server/features/pages/store/index';
 import { Workflows } from '#server/features/workflows/index';
 
 /** Canonical retirement and private native retirement share one rollback boundary. */
@@ -50,7 +46,7 @@ export function pageRetirementOperations(waiting: Waiting<typeof bodyRetirement>
   return {
     retireHistory: waiting(async ({ atomic, control }, v: typeof r.retireSchema.Type) => {
       const { executions, result } = atomic((tx) => {
-        const preview = tx.store(PageHistoryStore).previewHistory(v);
+        const preview = tx.store(PagesStore).previewHistory(v);
 
         return {
           executions: retireBodyWorkflows(tx, preview.versionIds),
@@ -64,7 +60,7 @@ export function pageRetirementOperations(waiting: Waiting<typeof bodyRetirement>
     }),
     delete: waiting(async ({ atomic, control }, v: typeof r.deleteSchema.Type) => {
       const { executions, result } = atomic((tx) => {
-        const preview = tx.store(PageDeletionStore).previewDeletion({ id: v.pageId });
+        const preview = tx.store(PagesStore).previewDeletion({ id: v.pageId });
 
         return {
           executions: retireBodyWorkflows(tx, preview.versionIds),

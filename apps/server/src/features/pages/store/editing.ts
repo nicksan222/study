@@ -7,6 +7,7 @@ import * as c from '@study/contracts';
 import type { Page, PageVersion } from '@study/contracts';
 import { documentDifferences } from '@study/contracts';
 import { blockIdSchema } from '@study/contracts';
+import type { documentSchema } from '@study/contracts';
 import { and, desc, eq } from '@study/db';
 import * as s from '@study/db';
 import { invalid, unixSeconds } from '@study/server';
@@ -32,6 +33,19 @@ function creationMetadata(
   if (generated) return { ...generated, creator: 'agent' };
 
   return { operation: 'original', creator: 'user', instruction: null, language: null };
+}
+
+/** Derive stable block identities from a key so idempotent copies stay deterministic. */
+export function rekeyBlocks(document: typeof documentSchema.Type, key: string) {
+  return {
+    ...document,
+    blocks: document.blocks.map((b) => ({
+      ...b,
+      id: Schema.decodeUnknownSync(blockIdSchema)(
+        new CryptoHasher('sha256').update(key + ':' + b.id).digest('hex')
+      )
+    }))
+  };
 }
 
 export function makePageEditing(resources: StoreResources) {
@@ -272,22 +286,11 @@ export function makePageEditing(resources: StoreResources) {
         )
         .get()
     );
-    // Stable copied block identities make idempotent retries deterministic without a second body copy.
-    const body = content(v.snapshotId);
-    const copied = {
-      ...body,
-      blocks: body.blocks.map((b) => ({
-        ...b,
-        id: Schema.decodeUnknownSync(blockIdSchema)(
-          new CryptoHasher('sha256').update(v.createKey + ':' + b.id).digest('hex')
-        )
-      }))
-    };
 
     return createResult({
       createKey: v.createKey,
       title: v.title,
-      document: copied,
+      document: rekeyBlocks(content(v.snapshotId), v.createKey),
       inputs: [
         { kind: 'source', sourceId: v.sourceId, revision: v.revision, snapshotId: v.snapshotId }
       ],

@@ -22,7 +22,7 @@ import { RpcTest } from 'effect/rpc';
 
 import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
-import { PageProposalsStore, PagesStore } from '#server/features/pages/store/index';
+import { PagesStore } from '#server/features/pages/store/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { testLiveQueries } from '#testing/live-queries';
 
@@ -777,14 +777,14 @@ test.server.stable(
           language: null
         };
         const proposed = yield* transaction((tx) =>
-          tx.store(PageProposalsStore).proposeGenerated(proposalInput)
+          tx.store(PagesStore).proposeGenerated(proposalInput)
         );
 
         assert.strictEqual(proposed.baseVersionId, base.id);
         assert.strictEqual((yield* docs.page({ id: created.id })).headVersionId, base.id);
         assert.ok((yield* docs.version({ id: proposed.proposedVersionId })).status === 'draft');
         expect(
-          yield* transaction((tx) => tx.store(PageProposalsStore).proposeGenerated(proposalInput))
+          yield* transaction((tx) => tx.store(PagesStore).proposeGenerated(proposalInput))
         ).toStrictEqual(proposed);
         const changed = yield* docs.save({
           pageId: created.id,
@@ -829,7 +829,7 @@ test.server.stable(
         );
         const target = yield* docs.create(creation('fresh-proposal-target'));
         const fresh = yield* transaction((tx) =>
-          tx.store(PageProposalsStore).proposeGenerated({
+          tx.store(PagesStore).proposeGenerated({
             ...proposalInput,
             pageId: target.id,
             expectedVersionId: target.version!.id,

@@ -9,12 +9,7 @@ import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
 import { PageBackupStore } from '#server/features/pages/store/backup';
-import {
-  PageProposalReceiptsStore,
-  PageProposalsStore,
-  PageVersionsStore,
-  PagesStore
-} from '#server/features/pages/store/index';
+import { PagesStore } from '#server/features/pages/store/index';
 import { PageTransformsStore } from '#server/features/pages/store/transforms';
 
 import { pageEditingOperations } from './editing.ts';
@@ -56,14 +51,14 @@ export const Pages = defineService(
       v:
         | (typeof e.applyProposalSchema.Type & { operation: 'apply' })
         | (typeof e.keepProposalSchema.Type & { operation: 'keep' })
-    ) => Option.getOrNull(tx.store(PageProposalReceiptsStore).findProposalReceipt(v)),
+    ) => Option.getOrNull(tx.store(PagesStore).findProposalReceipt(v)),
     applyProposalInTransaction: (
       tx: Transaction,
       v: typeof e.applyProposalSchema.Type,
       relevantValid: boolean
-    ) => proposalCommitted(tx, tx.store(PageProposalsStore).applyProposal({ ...v, relevantValid })),
+    ) => proposalCommitted(tx, tx.store(PagesStore).applyProposal({ ...v, relevantValid })),
     keepProposalInTransaction: (tx: Transaction, v: typeof e.keepProposalSchema.Type) =>
-      proposalCommitted(tx, tx.store(PageProposalsStore).keepProposal(v)),
+      proposalCommitted(tx, tx.store(PagesStore).keepProposal(v)),
     findTransformInTransaction: (tx: Transaction, v: typeof t.transformKeySchema.Type) =>
       Option.getOrNull(tx.store(PageTransformsStore).findTransform(v)),
     wholeDocumentExcerpts,
@@ -82,7 +77,7 @@ export const Pages = defineService(
     pageInTransaction: (tx: Transaction, v: typeof r.pageKeySchema.Type) =>
       tx.store(PagesStore).page(v),
     versionInTransaction: (tx: Transaction, id: (typeof r.versionKeySchema.Type)['id']) =>
-      tx.store(PageVersionsStore).version({ id }),
+      tx.store(PagesStore).version({ id }),
     archiveNoteInTransaction: (
       tx: Transaction,
       v: typeof r.linkSchema.Type & { archivedAt: bigint | null }

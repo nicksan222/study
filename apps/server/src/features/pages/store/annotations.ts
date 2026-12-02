@@ -11,7 +11,7 @@ import { Schema } from 'effect';
 
 import { validRange } from '#server/features/pages/decoders/range';
 
-import { makePageDomain } from './domain.ts';
+import { makePageReads } from './reads.ts';
 
 const codec = Schema.fromJsonString(Schema.toCodecJson(c.annotationSchema));
 
@@ -28,7 +28,7 @@ function annotationPage<Row extends { payload: string }, Cursor>(
 
 function makeAnnotations(resources: StoreResources) {
   const orm = resources.db.orm;
-  const pages = makePageDomain(resources);
+  const pages = makePageReads(resources);
 
   function annotation(id: PageAnnotationId) {
     const a = orm.select().from(s.page_annotations).where(eq(s.page_annotations.id, id)).get();
@@ -201,6 +201,12 @@ export const PageAnnotationsStore = defineStore({
           input: c.annotationKeySchema,
           output: c.annotationSchema,
           run: (v) => a.annotation(v.id)
+        }),
+        annotationHistory: storeQuery({
+          role: 'collection',
+          input: c.annotationHistorySchema,
+          output: c.annotationPageSchema,
+          run: a.revisions
         })
       },
       mutations: {
@@ -219,20 +225,4 @@ export const PageAnnotationsStore = defineStore({
       }
     };
   }
-});
-
-export const PageAnnotationHistoryStore = defineStore({
-  name: 'study/PageAnnotationHistoryStore',
-  entity: { singular: 'annotationRevision', plural: 'annotationHistory' },
-  make: (resources) => ({
-    queries: {
-      annotationHistory: storeQuery({
-        role: 'collection',
-        input: c.annotationHistorySchema,
-        output: c.annotationPageSchema,
-        run: makeAnnotations(resources).revisions
-      })
-    },
-    mutations: {}
-  })
 });

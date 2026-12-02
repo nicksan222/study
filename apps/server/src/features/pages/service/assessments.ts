@@ -9,12 +9,12 @@ import { Schema } from 'effect';
 
 import { validRange } from '#server/features/pages/decoders/range';
 import { PageCitationAssessmentsStore } from '#server/features/pages/store/assessments';
-import { PagesStore, PageVersionsStore } from '#server/features/pages/store/index';
+import { PagesStore } from '#server/features/pages/store/index';
 import { Sources } from '#server/features/sources/index';
 
 function evidenceBody(tx: Transaction, input: ExactPageInput) {
   if (input.kind === 'page') {
-    const version = tx.store(PageVersionsStore).version({ id: input.versionId });
+    const version = tx.store(PagesStore).version({ id: input.versionId });
 
     if (version.status === 'published') return version.document;
   }
@@ -26,7 +26,7 @@ function evidenceBody(tx: Transaction, input: ExactPageInput) {
 }
 
 function claimVersion(tx: Transaction, target: typeof c.annotationTargetSchema.Type) {
-  const v = tx.store(PageVersionsStore).version({ id: target.range.versionId });
+  const v = tx.store(PagesStore).version({ id: target.range.versionId });
 
   if (
     v.status !== 'published' ||
@@ -62,7 +62,7 @@ export function assessCitation(tx: Transaction, value: typeof c.assessCitationSc
 
 function evidenceIsCurrent(tx: Transaction, input: ExactPageInput) {
   if (input.kind === 'page') {
-    const version = tx.store(PageVersionsStore).version({ id: input.versionId });
+    const version = tx.store(PagesStore).version({ id: input.versionId });
 
     return tx.store(PagesStore).page({ id: version.pageId }).headVersionId === version.id;
   }
@@ -114,7 +114,7 @@ function assessmentState(tx: Transaction, assessment: typeof c.assessmentSchema.
 }
 
 export function citationAssessments(tx: Transaction, value: typeof c.assessmentsInputSchema.Type) {
-  tx.store(PageVersionsStore).version({ id: value.versionId });
+  tx.store(PagesStore).version({ id: value.versionId });
   const page = tx.store(PageCitationAssessmentsStore).citationAssessments(value);
 
   return {
