@@ -84,7 +84,7 @@ export function assertContentCitation(
       block.text.includes(citation.quote)
   );
 
-  if (!block || !block.text.includes(citation.quote))
+  if (!block)
     throw new StudyError('invalid_input', 'Citation does not match its exact source block');
 
   const range = citation.target;

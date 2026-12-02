@@ -1,15 +1,18 @@
-/** @file Owns generation requests within this feature. */
+/** @file Requests, resumes, cancels and publishes material generations. */
 
 import type * as input from '@study/contracts';
+import { StudyError } from '@study/contracts';
 import type {
+  ContentInput,
   ErrorKind,
   ProjectId,
   materialGenerationInputSchema,
   materialGenerationHistoryReferencesSchema,
-  materialGenerationPublicationSchema
+  materialGenerationPublicationSchema,
+  materialGenerationRequestedSchema
 } from '@study/contracts';
 import { atomic, publicationAtomic } from '@study/server';
-import type { Waiting } from '@study/server';
+import type { Transaction, Waiting } from '@study/server';
 
 import {
   MaterialActiveGenerationsStore,
@@ -19,11 +22,56 @@ import { materialIntegrity } from '#server/features/materials/store/transactions
 import { Workflows } from '#server/features/workflows/index';
 
 import { assertContentInputs } from './content-inputs.ts';
-import {
-  assertGenerationActive,
-  emitGenerationPublication,
-  emitGenerationRequested
-} from './generation.ts';
+
+function generationCancelled(tx: Transaction, requestId: string) {
+  return Workflows.correlatedExecutions(tx, requestId).some(
+    (run) =>
+      run.workflow === 'material-generation/v1' &&
+      (run.status === 'cancelled' || run.status === 'cancelling')
+  );
+}
+
+function assertGenerationActive(tx: Transaction, requestId: string) {
+  if (generationCancelled(tx, requestId))
+    throw new StudyError('cancelled', 'Cancelled generation cannot resume');
+}
+
+/** An unpublished request may resume only while active and backed by textual exact inputs. */
+function assertGenerationResumable(
+  tx: Transaction,
+  request: {
+    id: string;
+    resultVersionId: unknown;
+    inputs: readonly ContentInput[];
+    projectId?: ProjectId | undefined;
+  }
+) {
+  if (request.resultVersionId !== null) return [];
+
+  assertGenerationActive(tx, request.id);
+
+  return assertContentInputs(tx, request.inputs, request.projectId, true);
+}
+
+function emitGenerationRequested(
+  tx: Transaction,
+  value: Pick<
+    typeof materialGenerationRequestedSchema.Type,
+    'eventId' | 'requestId' | 'projectId' | 'kind'
+  >
+) {
+  tx.emit({
+    type: 'MaterialGenerationRequested',
+    eventId: value.eventId,
+    causationId: null,
+    correlationId: value.requestId,
+    inputVersion: 1,
+    depth: 0,
+    requestId: value.requestId,
+    projectId: value.projectId,
+    kind: value.kind
+  });
+}
 
 export const generationDependencies = {
   cancelCorrelatedExecutions: Workflows.cancelCorrelatedExecutions
@@ -58,14 +106,7 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
       tx
         .store(MaterialActiveGenerationsStore)
         .activeGenerations(value)
-        .filter(
-          (request) =>
-            !Workflows.correlatedExecutions(tx, request.id).some(
-              (run) =>
-                run.workflow === 'material-generation/v1' &&
-                (run.status === 'cancelled' || run.status === 'cancelling')
-            )
-        )
+        .filter((request) => !generationCancelled(tx, request.id))
     ),
     materialGeneration: atomic(
       (tx, value: { requestId: string; eventId?: string; verifyOnly?: boolean }) => {
@@ -73,17 +114,9 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
 
         const cancelled =
           request.resultVersionId === null &&
-          (request.cancelled ||
-            Workflows.correlatedExecutions(tx, request.id).some(
-              (run) =>
-                run.workflow === 'material-generation/v1' &&
-                (run.status === 'cancelled' || run.status === 'cancelling')
-            ));
+          (request.cancelled || generationCancelled(tx, request.id));
 
-        if (!value.verifyOnly && request.resultVersionId === null) {
-          assertGenerationActive(tx, request.id);
-          assertContentInputs(tx, request.inputs, request.projectId, true);
-        }
+        if (!value.verifyOnly) assertGenerationResumable(tx, request);
 
         return { ...request, cancelled };
       }
@@ -104,22 +137,23 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
           .store(MaterialGenerationStore)
           .materialGeneration({ requestId: value.requestId, verifyOnly: true });
 
-        if (request.resultVersionId === null) {
-          assertGenerationActive(tx, request.id);
-          assertContentInputs(tx, request.inputs, request.projectId, true);
-        }
-
+        const inputSnapshots = assertGenerationResumable(tx, request);
         const result = materialIntegrity(() =>
-          tx.store(MaterialGenerationStore).publishGeneration({
-            ...value,
-            inputSnapshots:
-              request.resultVersionId === null
-                ? assertContentInputs(tx, request.inputs, request.projectId, true)
-                : []
-          })
+          tx.store(MaterialGenerationStore).publishGeneration({ ...value, inputSnapshots })
         );
 
-        emitGenerationPublication(tx, value.requestId, result);
+        if (result.event && result.materialId !== undefined)
+          tx.emit({
+            type: 'MaterialPublished',
+            eventId: crypto.randomUUID(),
+            causationId: result.event.eventId,
+            correlationId: result.event.correlationId,
+            inputVersion: 1,
+            depth: result.event.depth + 1,
+            materialId: result.materialId,
+            materialVersionId: result.versionId,
+            generationRequestId: value.requestId
+          });
 
         return result.versionId;
       }
@@ -127,10 +161,7 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
     retryMaterialGenerationOnce: atomic((tx, value: { requestId: string; retryId: string }) => {
       const { request, created } = tx.store(MaterialGenerationStore).prepareRetry(value);
 
-      if (request.resultVersionId === null) {
-        assertGenerationActive(tx, request.id);
-        assertContentInputs(tx, request.inputs, request.projectId, true);
-      }
+      assertGenerationResumable(tx, request);
 
       if (created)
         emitGenerationRequested(tx, {
