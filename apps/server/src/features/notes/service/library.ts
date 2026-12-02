@@ -91,7 +91,6 @@ export const noteLibraryOperations = {
   noteSummaries: storeOperation(NoteSummaryStore, 'noteSummary'),
   count: storeOperation(NoteStore, 'count'),
   note: storeOperation(NoteStore, 'note'),
-  findNote: storeOperation(NoteStore, 'findNote'),
   notes: atomic((tx, input: typeof notePageInputSchema.Type) => {
     const store = tx.store(NoteStore);
     const items = store.notes(input);

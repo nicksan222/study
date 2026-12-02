@@ -66,10 +66,6 @@ export const Pages = defineService(
     retryTransformInTransaction: retryTransform,
     transformInTransaction: (tx: Transaction, v: typeof t.transformKeySchema.Type) =>
       tx.store(PageTransformsStore).transform(v),
-    transformsInTransaction: (
-      tx: Transaction,
-      v: { noteId: NoteId; limit: number; before?: string }
-    ) => tx.store(PageTransformsStore).transforms(v),
     createInTransaction: (tx: Transaction, v: typeof e.createSchema.Type) =>
       created(tx, tx.store(PagesStore).create(v)),
     pageInTransaction: (tx: Transaction, v: typeof r.pageKeySchema.Type) =>

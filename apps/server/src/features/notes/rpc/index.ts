@@ -12,7 +12,6 @@ export const NotesRpcLive = defineRpc(NotesRpc, { notes: Notes }, ({ notes }) =>
   'notes.message': ({ id }) => notes.message(id),
   'notes.deleteMessage': ({ id }) => notes.deleteMessage(id),
   'notes.note': ({ id }) => notes.note(id),
-  'notes.findNote': ({ id }) => notes.findNote(id),
   'notes.noteDeletion': ({ id }) => notes.noteDeletion(id),
   'notes.retryNoteDeletion': ({ id }) => notes.retryNoteDeletion(id),
   'notes.deleteNote': ({ id }) => notes.deleteNote(id)

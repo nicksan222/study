@@ -117,12 +117,6 @@ export const NoteStore = defineStore({
           output: noteSchema,
           run: find
         }),
-        findNote: storeQuery({
-          role: 'optional',
-          input: noteIdSchema,
-          output: Schema.Option(noteSchema),
-          run: (id) => Option.fromNullishOr(find(id))
-        }),
         findNotebookByTitle: storeQuery({
           role: 'optional',
           input: createNoteInputSchema,

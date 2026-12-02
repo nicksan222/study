@@ -12,7 +12,7 @@ import { useStore, transaction } from '@study/server';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { NoteDeletionStore } from '#server/features/notes/store/deletion';
@@ -202,8 +202,8 @@ test.server.stable(
     expect((await run(correlations.deletionCorrelation(parent.id))).correlations).toContain(
       reply.requestId
     );
-    expect(Option.isNone(await notes.findNote(chat.id))).toBe(true);
-    expect(Option.isSome(await notes.findNote(otherChat.id))).toBe(true);
+    await expect(notes.note(chat.id)).rejects.toMatchObject({ kind: 'not_found' });
+    expect((await notes.note(otherChat.id)).id).toBe(otherChat.id);
     await expect(notes.replySnapshot({ requestId: reply.requestId })).rejects.toMatchObject({
       kind: 'not_found'
     });

@@ -9,7 +9,7 @@ import {
 import { eq, gt, sql, themes } from '@study/db';
 import { storeMutation, storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
 function makeHelpers({ db }: StoreResources) {
   const find = (id: string) => db.orm.select().from(themes).where(eq(themes.id, id)).get();
@@ -33,12 +33,6 @@ export function makeThemeStore({ db, clock, timestampClock }: StoreResources) {
 
           return row.definition;
         }
-      }),
-      findTheme: storeQuery({
-        role: 'optional',
-        input: Schema.String,
-        output: Schema.Option(themeFileSchema),
-        run: (id) => Option.fromNullishOr(find(id)?.definition)
       }),
       themes: storeQuery({
         role: 'collection',

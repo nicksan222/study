@@ -3,9 +3,7 @@
 import type { PageId } from '@study/contracts';
 import * as e from '@study/contracts';
 import type * as r from '@study/contracts';
-import * as c from '@study/contracts';
 import type { Page, PageVersion } from '@study/contracts';
-import { documentDifferences } from '@study/contracts';
 import { blockIdSchema } from '@study/contracts';
 import type { documentSchema } from '@study/contracts';
 import { and, desc, eq } from '@study/db';
@@ -253,25 +251,6 @@ export function makePageEditing(resources: StoreResources) {
     );
   }
 
-  function compare(v: typeof e.compareSchema.Type) {
-    const before = version(v.beforeVersionId),
-      proposed = version(v.proposedVersionId),
-      current = version(v.currentVersionId);
-
-    if (new Set([before.pageId, proposed.pageId, current.pageId]).size !== 1)
-      invalid('Comparison requires one page');
-
-    return {
-      ...v,
-      before,
-      proposed,
-      current,
-      proposedChanges: documentDifferences(before.document, proposed.document),
-      currentChanges: documentDifferences(before.document, current.document),
-      evidence: 'structural_only' as const
-    };
-  }
-
   function copySource(v: typeof r.sourceCopySchema.Type) {
     required(
       orm
@@ -318,16 +297,6 @@ export function makePageEditing(resources: StoreResources) {
     return { project_id: v.projectId, page_id: v.pageId };
   }
 
-  function exportVersion(v: typeof r.versionKeySchema.Type) {
-    const result = version(v.id);
-
-    return {
-      version: result,
-      format: 'canonical_json' as const,
-      content: Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(c.versionSchema)))(result)
-    };
-  }
-
   return {
     attach,
     attachProject: (v: typeof r.projectLinkSchema.Type) => {
@@ -353,7 +322,6 @@ export function makePageEditing(resources: StoreResources) {
     replayEdit,
     save,
     restore,
-    compare,
     copySource,
     archive,
     updateMetadata: (v: typeof r.metadataSchema.Type) => {
@@ -374,7 +342,6 @@ export function makePageEditing(resources: StoreResources) {
 
       return page(v.id);
     },
-    exportVersion,
     detach: (v: typeof r.linkSchema.Type) => {
       aggregate(v.pageId);
       orm

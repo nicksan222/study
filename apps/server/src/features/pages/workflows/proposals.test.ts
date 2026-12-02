@@ -291,11 +291,10 @@ for (const scenario of [
                 })
               )).kind === 'invalid_input'
             );
-            const compare = yield* docs.compareProposal({ requestId: setup.request.id });
+            const pending = yield* docs.proposal({ requestId: setup.request.id });
 
-            assert.strictEqual(compare.beforeVersionId, setup.target.version.id);
-            assert.strictEqual(compare.proposedVersionId, proposalId);
-            assert.ok(compare.evidence === 'structural_only');
+            assert.strictEqual(pending.baseVersionId, setup.target.version.id);
+            assert.strictEqual(pending.proposedVersionId, proposalId);
 
             if (scenario === 'apply') {
               const beforeKeep = output();

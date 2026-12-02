@@ -14,7 +14,7 @@ import { eq, sql } from '@study/db';
 import * as s from '@study/db';
 import { workflowStore, admitPending } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Exit, Layer, Option, Schema } from 'effect';
+import { Effect, Exit, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
 import { Activity, DurableDeferred, Workflow, WorkflowEngine } from 'effect/workflow';
 
@@ -87,7 +87,9 @@ test.server.stable(
             assert.ok((yield* Effect.flip(action)).kind === 'not_found');
 
           expect(yield* client('notes.deleteNote', { id: saved.note.id })).toStrictEqual(status);
-          assert.ok(Option.isNone(yield* client('notes.findNote', { id: saved.note.id })));
+          assert.ok(
+            (yield* Effect.flip(client('notes.note', { id: saved.note.id }))).kind === 'not_found'
+          );
           assert.strictEqual((yield* client('notes.notes', { limit: 10 })).items.length, 1);
           assert.ok(
             (yield* Effect.flip(

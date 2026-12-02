@@ -11,9 +11,7 @@ export function pageLibraryOperations() {
     pages: storeOperation(PagesStore, 'pages'),
     version: storeOperation(PagesStore, 'version'),
     versions: storeOperation(PagesStore, 'versions'),
-    exportVersion: storeOperation(PagesStore, 'exportVersion'),
     previewHistory: storeOperation(PagesStore, 'previewHistory'),
-    previewDeletion: storeOperation(PagesStore, 'previewDeletion'),
-    compare: storeOperation(PagesStore, 'comparison')
+    previewDeletion: storeOperation(PagesStore, 'previewDeletion')
   };
 }

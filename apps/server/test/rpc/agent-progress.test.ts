@@ -3,7 +3,7 @@
  * │ @file Verifies live generation snapshots cross the real streaming HTTP RPC transport.    │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Tests partial output, reconnect snapshots and subscription resource cleanup.           │
+ * │ - Tests partial output and reconnect snapshots over the live agent progress query.       │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses the production application runtime and isolated SQLite; viewers never own           │
@@ -76,8 +76,8 @@ const definition = defineAgent({
 });
 
 test.server.stable(
-  'HTTP streams intermediate agent snapshots, reseeds reconnects, and releases viewers without cancelling work',
-  async ({ rpc: { app, url }, expect }) => {
+  'HTTP streams intermediate agent snapshots and reseeds reconnects without cancelling work',
+  async ({ rpc: { app, url }, expect, snapshotValues }) => {
     const executionId = executionIdSchema.make('rpc-agent');
     const workflow = Workflow.make('rpc-progress', {
       payload: { id: Schema.String },
@@ -106,18 +106,6 @@ test.server.stable(
       rules: Effect.succeed(defaultAgentRules),
       searchSources: () => Effect.succeed([])
     });
-    let listeners = 0;
-    const subscribe = app.store.subscribe.bind(app.store);
-
-    app.store.subscribe = (listener) => {
-      listeners++;
-      const stop = subscribe(listener);
-
-      return () => {
-        listeners--;
-        stop();
-      };
-    };
 
     await Effect.runPromise(
       Effect.scoped(
@@ -125,7 +113,9 @@ test.server.stable(
           const client = yield* makeStudyClient(StudyRpc, { baseUrl: url });
           const started = yield* Deferred.make<void>();
           const partial = yield* Deferred.make<void>();
-          const fiber = yield* client['workflows.subscribeAgentProgress']({ executionId }).pipe(
+          const fiber = yield* snapshotValues(
+            client['workflows.agentProgress.live']({ executionId })
+          ).pipe(
             Stream.tap((runs) =>
               runs[0]?.text === 'first'
                 ? Deferred.succeed(partial, undefined)
@@ -144,9 +134,9 @@ test.server.stable(
           );
 
           yield* Deferred.await(partial).pipe(Effect.timeout('3 seconds'));
-          const reseeded = yield* client['workflows.subscribeAgentProgress']({
-            correlationId: 'rpc-request'
-          }).pipe(Stream.take(1), Stream.runCollect);
+          const reseeded = yield* snapshotValues(
+            client['workflows.agentProgress.live']({ correlationId: 'rpc-request' })
+          ).pipe(Stream.take(1), Stream.runCollect);
 
           expect(reseeded[0]?.[0]).toMatchObject({ text: 'first', status: 'running' });
           provider.finish();
@@ -162,7 +152,5 @@ test.server.stable(
         })
       )
     );
-
-    await expect.poll(() => listeners, { interval: 10, timeout: 1000 }).toBe(0);
   }
 );

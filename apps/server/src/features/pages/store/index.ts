@@ -77,18 +77,6 @@ export const PagesStore = defineStore({
           output: c.pageVersionPageSchema,
           run: d.versions
         }),
-        exportVersion: storeQuery({
-          role: 'required',
-          input: r.versionKeySchema,
-          output: r.exportSchema,
-          run: d.exportVersion
-        }),
-        comparison: storeQuery({
-          role: 'required',
-          input: e.compareSchema,
-          output: e.comparisonSchema,
-          run: d.compare
-        }),
         previewHistory: storeQuery({
           role: 'required',
           input: r.historySchema,

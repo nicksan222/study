@@ -179,13 +179,21 @@ function assertGeneratedIdentity(
 
       if (value.remintCode) assert.notStrictEqual(ids.at(-1), value.codeId);
 
-      const comparison = yield* (yield* Pages).compareProposal({
-        requestId: value.requestId
-      });
+      const proposal = yield* materials.proposal({ requestId: value.requestId });
 
-      const retainedIds = new Set(value.retained.slice(1).map((block) => block.id));
+      const base = (yield* materials.version({ id: proposal.baseVersionId })).document.blocks;
 
-      assert.ok(comparison.proposedChanges.every((change) => !retainedIds.has(change.blockId)));
+      const proposed = (yield* materials.version({ id: proposal.proposedVersionId })).document
+        .blocks;
+
+      const placed = (blocks: readonly Block[]) =>
+        value.retained.slice(1).map((retained) => {
+          const ordinal = blocks.findIndex((block) => block.id === retained.id);
+
+          return { ordinal, block: blocks[ordinal] };
+        });
+
+      expect(placed(proposed)).toStrictEqual(placed(base));
     } else assert.ok(ids.every((id) => !allInputIds.includes(id)));
 
     const generation = yield* materials.transform({

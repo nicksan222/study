@@ -81,9 +81,7 @@ test.server.stable(
           (yield* rpc['pages.pages']({ limit: 10, archived: true })).items[0]?.id,
           document.id
         );
-        assert.ok(
-          (yield* rpc['pages.exportVersion']({ id: latest.id })).format === 'canonical_json'
-        );
+        assert.strictEqual((yield* rpc['pages.version']({ id: latest.id })).id, latest.id);
       })
     );
     assert.strictEqual(

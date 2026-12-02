@@ -1,6 +1,6 @@
 /** @file Owns system within this feature. */
 
-import type { StudyError, materialSearchInputSchema, searchInputSchema } from '@study/contracts';
+import type { StudyError, searchInputSchema } from '@study/contracts';
 import { atomic } from '@study/server';
 import type { Waiting } from '@study/server';
 import type { Effect } from 'effect';
@@ -21,16 +21,6 @@ export function systemOperations(waiting: Waiting<{ workers: Effect.Effect<Worke
 
       return { protocolVersion: 1, workersRunning: await workers.started(), testMode: false };
     }),
-    materialSearch: atomic((tx, input: typeof materialSearchInputSchema.Type) => ({
-      hits: tx
-        .store(SystemStore)
-        .searches({ ...input, kinds: ['material'] })
-        .flatMap((hit) =>
-          hit.target.type === 'material'
-            ? [{ ...hit, kind: 'material' as const, target: hit.target }]
-            : []
-        )
-    })),
     search: atomic((tx, input: typeof searchInputSchema.Type) => ({
       hits: tx.store(SystemStore).searches(input)
     })),

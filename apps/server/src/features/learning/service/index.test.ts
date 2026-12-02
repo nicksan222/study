@@ -1,7 +1,7 @@
 import type { QuizAnswerSubmitted } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Covers optional versus typed missing-attempt results, quiz ownership and durable   │
+ * │ @file Covers typed missing-attempt results, quiz ownership and durable                   │
  * │ submission events, daily new-card limits and review scheduling, and idempotent practice  │
  * │ slots.                                                                                   │
  * │                                                                                          │
@@ -29,7 +29,7 @@ import { eq, sql } from '@study/db';
 import { emitEvent, transaction } from '@study/server';
 import type { ServerContext } from '@study/server';
 import { test } from '@study/testing';
-import { Layer, Option, Schema } from 'effect';
+import { Layer, Schema } from 'effect';
 
 import { AttemptStore } from '#server/features/learning/store/attempts';
 import { Materials } from '#server/features/materials/index';
@@ -113,25 +113,20 @@ function openQuiz(db: Orm, materialId: MaterialId, number: bigint, prompt: strin
   return { version, question };
 }
 
-test.server.stable(
-  'missing attempts are optional or typed failures',
-  async ({ feature, expect }) => {
-    const { learning } = await openLearning(feature);
-    const id = 999n as QuizAttemptId;
-    const projectId = Schema.decodeUnknownSync(projectIdSchema)(999n);
+test.server.stable('missing attempts are typed failures', async ({ feature, expect }) => {
+  const { learning } = await openLearning(feature);
+  const id = 999n as QuizAttemptId;
+  const projectId = Schema.decodeUnknownSync(projectIdSchema)(999n);
 
-    expect(Option.isNone(await learning.findAttempt(id))).toBe(true);
-
-    for (const missing of [
-      () => learning.attempt(id),
-      () => learning.dueCards({ projectId, limit: 10 }),
-      () => learning.attempts({ projectId, limit: 10 }),
-      () => learning.studySummary({ projectId })
-    ]) {
-      await expect(missing()).rejects.toMatchObject({ kind: 'not_found' });
-    }
+  for (const missing of [
+    () => learning.attempt(id),
+    () => learning.dueCards({ projectId, limit: 10 }),
+    () => learning.attempts({ projectId, limit: 10 }),
+    () => learning.studySummary({ projectId })
+  ]) {
+    await expect(missing()).rejects.toMatchObject({ kind: 'not_found' });
   }
-);
+});
 
 test.server.stable(
   'quiz submissions preserve snapshots, validate ownership and emit a durable event',

@@ -1,7 +1,6 @@
 /** @file Owns quiz attempt persistence: starting, answering, grading and finishing attempts. */
 
 import {
-  StudyError,
   answerQuestionInputSchema,
   attemptInputSchema,
   attemptSummarySchema,
@@ -22,7 +21,7 @@ import {
 import * as s from '@study/db';
 import { and, desc, eq, lt } from '@study/db';
 import { cursorPage, defineStore, storeMutation, storeQuery } from '@study/server';
-import { Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { makeAnswerQuestion } from './answer-question.ts';
 import { makeFinishQuiz } from './finish-quiz.ts';
@@ -32,16 +31,6 @@ import { makeMaterialProgress } from './material-progress.ts';
 import { projectMaterialScope } from './project-scope.ts';
 import { makeQuiz } from './quiz.ts';
 import { makeStartQuiz } from './start-quiz.ts';
-
-const optional = <T>(f: () => T) => {
-  try {
-    return Option.some(f());
-  } catch (e) {
-    if (e instanceof StudyError && e.kind === 'not_found') return Option.none<T>();
-
-    throw e;
-  }
-};
 
 export const AttemptStore = defineStore({
   name: 'study/LearningAttemptStore',
@@ -63,12 +52,6 @@ export const AttemptStore = defineStore({
           input: quizAttemptIdSchema,
           output: quizAttemptSchema,
           run: attemptView
-        }),
-        findAttempt: storeQuery({
-          role: 'optional',
-          input: quizAttemptIdSchema,
-          output: Schema.Option(quizAttemptSchema),
-          run: (id) => optional(() => attemptView(id))
         }),
         attempts: storeQuery({
           role: 'collection',

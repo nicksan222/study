@@ -3,7 +3,7 @@
 import { StudyError } from '@study/contracts';
 import { noteIdSchema } from '@study/contracts';
 import * as t from '@study/contracts';
-import { and, eq, lt, desc, inArray, or } from '@study/db';
+import { eq, inArray, or } from '@study/db';
 import { page_transform_requests as requests } from '@study/db';
 import { defineStore, storeMutation, storeQuery, unixSeconds } from '@study/server';
 import { Schema, Option } from 'effect';
@@ -65,29 +65,6 @@ export const PageTransformsStore = defineStore({
           input: t.transformKeySchema,
           output: t.transformSnapshotSchema,
           run: read
-        }),
-        transforms: storeQuery({
-          role: 'collection',
-          input: Schema.Struct({
-            noteId: noteIdSchema,
-            limit: Schema.Int,
-            before: Schema.optional(Schema.String)
-          }),
-          output: Schema.Array(t.transformSnapshotSchema),
-          run: ({ noteId, limit, before }) =>
-            db.orm
-              .select({ requestId: requests.id })
-              .from(requests)
-              .where(
-                and(
-                  eq(requests.note_id, noteId),
-                  before === undefined ? undefined : lt(requests.id, before)
-                )
-              )
-              .orderBy(desc(requests.id))
-              .limit(limit)
-              .all()
-              .map(read)
         })
       },
       mutations: {

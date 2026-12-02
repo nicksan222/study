@@ -45,8 +45,6 @@ const projectPage = atomic((tx, input: typeof projectPageInputSchema.Type) =>
 
 export function projectOperations() {
   return {
-    addMaterial: storeOperation(ProjectsStore, 'addMaterial'),
-    removeMaterial: storeOperation(ProjectsStore, 'removeMaterial'),
     addNote: storeOperation(ProjectsStore, 'addNote'),
     removeNote: storeOperation(ProjectsStore, 'removeNote'),
     project: storeOperation(ProjectsStore, 'project'),

@@ -255,12 +255,3 @@ export const documentSchema = Schema.Struct({
   blocks: blocksSchema,
   meta: documentMetaSchema
 });
-
-export const documentBlockDifferenceSchema = Schema.Struct({
-  kind: Schema.Literals(['inserted', 'removed', 'changed', 'moved']),
-  blockId: blockSchema.fields.id,
-  beforeOrdinal: Schema.NullOr(Schema.Int),
-  afterOrdinal: Schema.NullOr(Schema.Int),
-  before: Schema.NullOr(blockSchema),
-  after: Schema.NullOr(blockSchema)
-});

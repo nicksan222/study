@@ -71,7 +71,6 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
       lastCompactedAtMs: null
     }),
     'notes.postMessage': rpc.post,
-    'notes.noteGenerations': async () => ({ items: [], next: null }),
     'notes.noteSelection': async () => ({ revision: 0n, targets: [] }),
     'notes.note': async () => ({
       id: noteIdSchema.make(12n),

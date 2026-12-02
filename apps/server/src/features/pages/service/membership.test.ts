@@ -18,6 +18,7 @@ import { Effect, Layer, Schema } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Notes } from '#server/features/notes/index';
+import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { Projects } from '#server/features/projects/index';
 import { testLiveQueries } from '#testing/live-queries';
@@ -36,6 +37,7 @@ test.server.stable(
       const saved = await f.run(
         Effect.gen(function* () {
           const rpc = yield* RpcTest.makeClient(PagesRpc);
+          const pages = yield* Pages;
           const projects = yield* Projects;
           const chats = yield* Notes;
           const a = yield* projects.createProject({ name: 'A' });
@@ -54,8 +56,8 @@ test.server.stable(
           assert.ok(document.version);
           const link = { pageId: document.id, projectId: b.id };
 
-          yield* rpc['pages.attachProject'](link);
-          yield* rpc['pages.attachProject'](link);
+          yield* pages.attachProject(link);
+          yield* pages.attachProject(link);
           expect((yield* rpc['pages.page']({ id: document.id })).projectIds).toStrictEqual([
             a.id,
             b.id
@@ -65,10 +67,10 @@ test.server.stable(
             projectId: Schema.decodeUnknownSync(projectIdSchema)(b.id + 999n)
           };
 
-          assert.ok((yield* Effect.flip(rpc['pages.attachProject'](missing))).kind === 'not_found');
-          assert.ok((yield* Effect.flip(rpc['pages.detachProject'](missing))).kind === 'not_found');
-          yield* rpc['pages.detachProject']({ pageId: document.id, projectId: a.id });
-          yield* rpc['pages.detachProject']({ pageId: document.id, projectId: a.id });
+          assert.ok((yield* Effect.flip(pages.attachProject(missing))).kind === 'not_found');
+          assert.ok((yield* Effect.flip(pages.detachProject(missing))).kind === 'not_found');
+          yield* pages.detachProject({ pageId: document.id, projectId: a.id });
+          yield* pages.detachProject({ pageId: document.id, projectId: a.id });
           yield* projects.deleteProject({ id: a.id });
           yield* projects.deleteProject({ id: b.id });
           expect((yield* rpc['pages.page']({ id: document.id })).projectIds).toStrictEqual([]);

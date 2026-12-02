@@ -136,4 +136,3 @@ export type { SpeechAsset } from './speech/models.ts';
 export { VoiceRuntime, transcribeInProcess } from './speech/runtime.ts';
 export type { VoiceRuntimeAdapters, VoiceRecognitionInput } from './speech/runtime.ts';
 export { optional } from './definitions/define-rpc.ts';
-export { snapshotFeed } from './definitions/snapshot-feed.ts';

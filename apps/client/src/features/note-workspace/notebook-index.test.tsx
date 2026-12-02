@@ -75,8 +75,7 @@ function Provider({
     'notes.thread': ({ noteId, before, limit }) => rpc.thread(noteId, before, limit),
     'notes.messageVersionCitations': async (input) => ({ ...input, citations: [] }),
     'notes.noteWork': async () => ({ items: [], next: null }),
-    'notes.body': async () => ({ text: '', versionId: null }),
-    'notes.noteGenerations': rpc.generations
+    'notes.body': async () => ({ text: '', versionId: null })
   });
 
   return <fixture.wrapper>{children}</fixture.wrapper>;
@@ -122,8 +121,7 @@ function createMockState(mock: test.Mock) {
   return {
     rpc: (() => ({
       thread: mock.fn(),
-      materials: mock.fn(),
-      generations: mock.fn()
+      materials: mock.fn()
     }))()
   };
 }
@@ -154,7 +152,6 @@ test.unit.beforeEach(({ vi }) => {
   vi.clearAllMocks();
   rpc.thread.mockResolvedValue({ items: [], next: null });
   rpc.materials.mockResolvedValue({ items: [], nextCursor: null });
-  rpc.generations.mockResolvedValue({ items: [], next: null });
   Element.prototype.scrollIntoView = vi.fn();
 });
 test.unit.afterEach(({ cleanup, vi }) => {
@@ -215,7 +212,6 @@ test.unit.stable(
     expect(screen.queryByText('Lecture notes.pdf')).toBeNull();
     expect(screen.queryByText('Only a file.pdf')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(rpc.generations).not.toHaveBeenCalled();
   }
 );
 test.unit.stable(

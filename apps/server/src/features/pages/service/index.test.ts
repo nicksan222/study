@@ -108,14 +108,6 @@ test.server.stable(
           (yield* rpc['pages.page']({ id: a.id })).headVersionId,
           saved.submittedVersionId
         );
-        const comparison = yield* rpc['pages.compare']({
-          beforeVersionId: base.id,
-          proposedVersionId: conflict.submittedVersionId,
-          currentVersionId: saved.submittedVersionId
-        });
-
-        assert.ok(comparison.proposedChanges[0]?.kind === 'changed');
-        assert.ok(comparison.currentChanges[0]?.kind === 'changed');
         assert.ok(
           (yield* Effect.flip(
             rpc['pages.save']({
@@ -137,9 +129,6 @@ test.server.stable(
         assert.ok(latest.operation === 'restore');
         expect(latest.document).toStrictEqual(base.document);
         expect(new Set(latest.parents)).toStrictEqual(new Set([base.id, saved.submittedVersionId]));
-        const exported = yield* rpc['pages.exportVersion']({ id: latest.id });
-
-        assert.strictEqual(JSON.parse(exported.content).id, String(latest.id));
         assert.strictEqual(
           (yield* rpc['pages.versions']({ pageId: a.id, limit: 2 })).items.length,
           2

@@ -85,19 +85,9 @@ test.server.stable(
 
     const loser = results.find((r) => r.outcome === 'conflict')!;
 
-    const comparison = await pages.compare({
-      beforeVersionId: original.version!.id,
-      proposedVersionId: loser.submittedVersionId,
-      currentVersionId: winner.submittedVersionId
-    });
+    const retained = await pages.version({ id: loser.submittedVersionId });
 
-    assert.ok(comparison.evidence === 'structural_only');
-
-    assert.ok(comparison.proposed.document.blocks.length > 0);
-
-    assert.ok(comparison.proposedChanges.some((change) => change.kind === 'inserted'));
-
-    assert.ok(!comparison.proposedChanges.some((change) => change.blockId === stable.id));
+    assert.ok(retained.document.blocks.some((block) => block.id === stable.id));
 
     assert.strictEqual(host.context.db.orm.select().from(s.pages).all().length, 1);
 

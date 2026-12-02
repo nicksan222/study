@@ -17,7 +17,7 @@ import { NotesRpc } from '@study/contracts';
 import { eq } from '@study/db';
 import { messages, note_deletions, projects } from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Notes } from '#server/features/notes/service/index';
@@ -37,7 +37,7 @@ const rpcHost = (feature: test.server.Context['feature']) =>
 const makeClient = RpcTest.makeClient(NotesRpc, { flatten: true });
 
 test.server.stable(
-  'native note RPC returns typed missing failures and optional reads',
+  'native note RPC returns typed missing failures',
   async ({ feature, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -50,7 +50,6 @@ test.server.stable(
           const id = 999n as NoteId;
 
           assert.ok((yield* Effect.flip(client('notes.note', { id }))).kind === 'not_found');
-          assert.ok(Option.isNone(yield* client('notes.findNote', { id })));
         })
       )
     );

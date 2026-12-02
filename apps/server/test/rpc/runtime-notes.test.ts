@@ -1,4 +1,3 @@
-import { materialSearchInputSchema } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Requests reply and title generation over native RPC while signed out and verifies  │
@@ -15,7 +14,7 @@ import { materialSearchInputSchema } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 
 import { hasOneConfigurationWait } from '#testing/workflow-engine';
 
@@ -126,7 +125,7 @@ test.server.stable(
 );
 
 test.server.stable(
-  'native Material search binds bounded canonical targets without mixing catalog kinds',
+  'native Material-kind search binds bounded canonical targets within project scope',
   async ({ rpc, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
@@ -139,12 +138,11 @@ test.server.stable(
           content: { kind: 'flashcards', cards: [{ front: 'Question', back: 'Answer' }] },
           publish: true
         });
-        const found = yield* client['system.materialSearch'](
-          Schema.decodeUnknownSync(materialSearchInputSchema)({
-            query: '  NativeSearchToken  ',
-            limit: 1
-          })
-        );
+        const found = yield* client['system.search']({
+          query: 'NativeSearchToken',
+          kinds: ['material'],
+          limit: 1
+        });
 
         assert.strictEqual(found.hits.length, 1);
         assert.ok(found.hits[0]?.kind === 'material');
@@ -155,8 +153,9 @@ test.server.stable(
           materialKind: 'flashcards'
         });
         expect(
-          yield* client['system.materialSearch']({
+          yield* client['system.search']({
             query: 'NativeSearchToken',
+            kinds: ['material'],
             limit: 1,
             project: project.id
           })

@@ -86,7 +86,7 @@ for (const kind of ['file', 'image'] as const)
 
             assert.ok(original.version);
             assert.ok(copy.version);
-            const expected = yield* docs.exportVersion({ id: copy.version.id });
+            const expected = yield* docs.version({ id: copy.version.id });
             const preview = yield* docs.previewDeletion({ id: original.id });
 
             expect(preview.blockedVersionIds).toStrictEqual([]);
@@ -108,10 +108,10 @@ for (const kind of ['file', 'image'] as const)
         const docs = await target.run(Pages);
 
         assert.ok(
-          (await target.run(Effect.flip(docs.exportVersion({ id: saved.originalVersionId }))))
-            .kind === 'not_found'
+          (await target.run(Effect.flip(docs.version({ id: saved.originalVersionId })))).kind ===
+            'not_found'
         );
-        expect(await target.run(docs.exportVersion({ id: saved.copyVersionId }))).toStrictEqual(
+        expect(await target.run(docs.version({ id: saved.copyVersionId }))).toStrictEqual(
           saved.expected
         );
         expect(
@@ -218,9 +218,6 @@ test.server.stable(
 
       assert.ok(
         (await target.run(Effect.flip(docs.version({ id: saved.old })))).kind === 'not_found'
-      );
-      assert.ok(
-        (await target.run(Effect.flip(docs.exportVersion({ id: saved.old })))).kind === 'not_found'
       );
       assert.ok(
         (await target.run(docs.version({ id: saved.current }))).document.blocks[0]?.text ===

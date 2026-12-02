@@ -27,15 +27,6 @@ function assertStandalone(
 export function pageProposalOperations() {
   return {
     proposal: storeOperation(PagesStore, 'proposal'),
-    compareProposal: atomic((tx, v: typeof e.proposalKeySchema.Type) => {
-      const p = tx.store(PagesStore).proposal(v);
-
-      return tx.store(PagesStore).comparison({
-        beforeVersionId: p.baseVersionId,
-        proposedVersionId: p.proposedVersionId,
-        currentVersionId: p.currentVersionId
-      });
-    }),
     applyProposal: atomic((tx, v: typeof e.applyProposalSchema.Type) => {
       assertStandalone(tx, v, 'application');
 

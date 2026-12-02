@@ -14,7 +14,7 @@ import { ThemesRpc } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Themes } from '#server/features/themes/index';
@@ -37,7 +37,6 @@ test.server.stable(
           expect((yield* Effect.flip(client('themes.theme', { id: 'missing' }))).kind).toBe(
             'not_found'
           );
-          expect(Option.isNone(yield* client('themes.findTheme', { id: 'missing' }))).toBe(true);
           expect((yield* Effect.flip(client('themes.importTheme', { json: '{}' }))).kind).toBe(
             'invalid_input'
           );

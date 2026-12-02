@@ -69,12 +69,6 @@ export const sourceCopySchema = Schema.Struct({
   noteId: Schema.optional(noteIdSchema)
 });
 
-export const exportSchema = Schema.Struct({
-  version: s.versionSchema,
-  format: Schema.Literal('canonical_json'),
-  content: Schema.String
-});
-
 export const historySchema = Schema.Struct({
   pageId: pageIdSchema,
   versionId: Schema.optional(pageVersionIdSchema),
@@ -183,15 +177,6 @@ export const pagesEndpoints = {
     },
     { changes: ['pages'] }
   ),
-  compareProposal: liveQuery(
-    'pages.compareProposal',
-    {
-      payload: e.proposalKeySchema,
-      success: e.comparisonSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   proposal: liveQuery(
     'pages.proposal',
     {
@@ -274,15 +259,6 @@ export const pagesEndpoints = {
     },
     { changes: ['pages'] }
   ),
-  compare: liveQuery(
-    'pages.compare',
-    {
-      payload: e.compareSchema,
-      success: e.comparisonSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   copySource: mutation(
     'pages.copySource',
     {
@@ -297,42 +273,10 @@ export const pagesEndpoints = {
     { payload: archiveSchema, success: s.detailSchema, error: failureSchema },
     { changes: ['pages'] }
   ),
-  attachProject: mutation(
-    'pages.attachProject',
-    {
-      payload: projectLinkSchema,
-      success: Schema.Void,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
-  detachProject: mutation(
-    'pages.detachProject',
-    {
-      payload: projectLinkSchema,
-      success: Schema.Void,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
   attach: mutation(
     'pages.attach',
     { payload: linkSchema, success: Schema.Void, error: failureSchema },
     { changes: ['pages'] }
-  ),
-  detach: mutation(
-    'pages.detach',
-    { payload: linkSchema, success: Schema.Void, error: failureSchema },
-    { changes: ['pages'] }
-  ),
-  exportVersion: liveQuery(
-    'pages.exportVersion',
-    {
-      payload: versionKeySchema,
-      success: exportSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
   ),
   previewHistory: liveQuery(
     'pages.previewHistory',

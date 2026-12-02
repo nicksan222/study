@@ -1,4 +1,5 @@
-import { projectIdSchema, materialIdSchema, noteIdSchema } from '@study/contracts';
+import { noteIdSchema } from '@study/contracts';
+import type { projectIdSchema } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies library identities survive collection and note organization changes.      │
@@ -15,7 +16,7 @@ import { MaterialsRpc } from '@study/contracts';
 import type { MaterialContentInput } from '@study/contracts';
 import { NotesRpc } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import { sql } from '@study/db';
+import { project_materials, sql } from '@study/db';
 import { workflowEvents } from '@study/db';
 import type { Promisified } from '@study/server';
 import { test } from '@study/testing';
@@ -167,25 +168,17 @@ test.server.stable(
     const ids = async (projectId: typeof projectIdSchema.Type) =>
       (await materials.materials({ projectId, ...listAll })).items.map((m) => m.id);
 
-    for (const project of [a, b]) {
-      await projects.addMaterial({ projectId: project.id, materialId: material.id });
-      await projects.addNote({ projectId: project.id, noteId: note.id });
-    }
+    orm.insert(project_materials).values({ project_id: b.id, material_id: material.id }).run();
 
-    await projects.addMaterial({ projectId: a.id, materialId: original.id });
-    await projects.addMaterial({ projectId: a.id, materialId: material.id });
-    expect(await ids(a.id)).toHaveLength(2);
-    await projects.removeMaterial({ projectId: a.id, materialId: material.id });
+    for (const project of [a, b])
+      await projects.addNote({ projectId: project.id, noteId: note.id });
+
     expect(await ids(a.id)).toStrictEqual([original.id]);
     expect(await ids(b.id)).toStrictEqual([material.id]);
     const outboxBefore = orm.select().from(workflowEvents).all().length;
-    const missingProject = Schema.decodeUnknownSync(projectIdSchema)(999n);
-    const missingMaterial = Schema.decodeUnknownSync(materialIdSchema)(999n);
     const missingNote = Schema.decodeUnknownSync(noteIdSchema)(999n);
 
     for (const mutation of [
-      () => projects.addMaterial({ projectId: missingProject, materialId: material.id }),
-      () => projects.addMaterial({ projectId: a.id, materialId: missingMaterial }),
       () => projects.addNote({ projectId: a.id, noteId: missingNote }),
       () =>
         materials.create({ title: 'Rolled back', projectId: a.id, noteId: missingNote, content })

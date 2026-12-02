@@ -17,7 +17,7 @@ import { LearningRpc } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import * as s from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Learning } from '#server/features/learning/service/index';
@@ -59,7 +59,6 @@ test.server.stable(
           expect(yield* Effect.flip(client('learning.attempt', { attemptId }))).toMatchObject({
             kind: 'not_found'
           });
-          expect(Option.isNone(yield* client('learning.findAttempt', { attemptId }))).toBe(true);
         })
       )
     );

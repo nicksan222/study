@@ -322,7 +322,6 @@ export {
   editMessageInputSchema,
   mergeNotesInputSchema,
   messageVersionCitationsSchema,
-  noteGenerationPageInputSchema,
   noteIdInputSchema,
   notePageInputSchema,
   notePageSchema,
@@ -379,8 +378,6 @@ export {
 export {
   applyProposalSchema,
   authoredPageInputLimit,
-  compareSchema,
-  comparisonSchema,
   createGeneratedOutcomeSchema,
   createGeneratedSchema,
   createSchema,
@@ -398,7 +395,6 @@ export { annotationSchema, assessmentSchema } from './pages/evidence.ts';
 export {
   archiveSchema,
   deleteSchema,
-  exportSchema,
   historySchema,
   linkSchema,
   listSchema,
@@ -445,7 +441,6 @@ export type {
 export {
   createProjectInputSchema,
   projectIdInputSchema,
-  projectMaterialInputSchema,
   projectNoteInputSchema,
   projectPageInputSchema,
   projectPageSchema,
@@ -540,7 +535,6 @@ export {
   correctBlockText,
   createBlock,
   decodeBlockContent,
-  documentDifferences,
   encodeBlockContent,
   plainBlock,
   validBlockTextRange
@@ -605,12 +599,7 @@ export {
   restoreStatusSchema,
   restoreTokenSchema
 } from './system/backups.ts';
-export {
-  healthSchema,
-  materialSearchInputSchema,
-  searchInputSchema,
-  SystemRpc
-} from './system/rpc.ts';
+export { healthSchema, searchInputSchema, SystemRpc } from './system/rpc.ts';
 export { searchHitSchema, searchResultSchema } from './system/schemas.ts';
 export type { ThemeColorKey } from './themes/keys.ts';
 export { themeColorKeys } from './themes/keys.ts';

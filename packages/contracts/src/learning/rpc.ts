@@ -249,15 +249,6 @@ export const learningEndpoints = {
     },
     { dependencies: allDependencies, refresh: 'database' }
   ),
-  findAttempt: liveQuery(
-    'learning.findAttempt',
-    {
-      payload: attemptInputSchema,
-      success: Schema.Option(quizAttemptSchema),
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   card: liveQuery(
     'learning.card',
     { payload: cardInputSchema, success: cardSchema, error: failureSchema },

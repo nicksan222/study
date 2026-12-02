@@ -29,7 +29,7 @@ import {
 import { decodeEvent } from '@study/server';
 import type { ServerContext } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
@@ -139,7 +139,6 @@ test.server.stable(
     expect((await notes.notes({ limit: 1 })).items[0]?.id).toBe(global.id);
     const absent = 999n as NoteId;
 
-    expect(Option.isNone(await notes.findNote(absent))).toBe(true);
     await expect(notes.note(absent)).rejects.toMatchObject({ kind: 'not_found' });
     await expect(notes.createNote({ project: project.id, title: ' ' })).rejects.toMatchObject(
       invalid

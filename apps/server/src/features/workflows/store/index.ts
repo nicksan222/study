@@ -20,7 +20,7 @@ import {
   workflow_executions
 } from '@study/db';
 import { defineStore, storeQuery } from '@study/server';
-import { Cause, Exit, Option, Schema } from 'effect';
+import { Cause, Exit, Schema } from 'effect';
 import { Workflow } from 'effect/workflow';
 
 const resultCodec = Schema.fromJsonString(
@@ -144,12 +144,6 @@ export const ExecutionStore = defineStore({
 
             return row;
           }
-        }),
-        findExecution: storeQuery({
-          role: 'optional',
-          input: executionIdSchema,
-          output: Schema.Option(executionSchema),
-          run: (id) => Option.fromNullishOr(find(id))
         }),
         executions: storeQuery({
           role: 'collection',

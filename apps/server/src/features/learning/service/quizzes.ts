@@ -39,7 +39,6 @@ export function learningQuizOperations() {
   return {
     gradingSnapshot: storeOperation(AttemptStore, 'gradingSnapshot'),
     attempt: storeOperation(AttemptStore, 'attempt'),
-    findAttempt: storeOperation(AttemptStore, 'findAttempt'),
     materialProgress: atomic((tx, input: typeof materialProgressInputSchema.Type) =>
       tx
         .store(AttemptStore)

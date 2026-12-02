@@ -4,7 +4,7 @@ import type { themePageInputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
-import { parseTheme, serializeTheme } from '@study/theme';
+import { parseTheme } from '@study/theme';
 
 import { ThemeSelectionStore, ThemeStore } from '#server/features/themes/store/index';
 
@@ -22,7 +22,6 @@ const save = (tx: Transaction, json: string, replace: boolean) =>
 export function themeOperations() {
   return {
     theme: storeOperation(ThemeStore, 'theme'),
-    findTheme: storeOperation(ThemeStore, 'findTheme'),
     themes: atomic((tx, input: typeof themePageInputSchema.Type) => {
       const themes = tx.store(ThemeStore);
       const items = themes.themes(input);
@@ -35,9 +34,6 @@ export function themeOperations() {
       return { items, next: more.length && last ? last.id : null };
     }),
     selectedTheme: atomic((tx) => tx.store(ThemeSelectionStore).selection(undefined).selected),
-    exportTheme: atomic((tx, { id }: { id: string }) =>
-      serializeTheme(tx.store(ThemeStore).theme(id))
-    ),
     importTheme: atomic((tx, { json }: { json: string }) => save(tx, json, false)),
     saveTheme: atomic((tx, { json }: { json: string }) => save(tx, json, true)),
     deleteTheme: atomic((tx, { id }: { id: string }) => {

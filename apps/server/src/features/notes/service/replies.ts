@@ -1,7 +1,6 @@
 /** @file Owns replies within this feature. */
 
 import type {
-  noteGenerationPageInputSchema,
   publishReplyInputSchema,
   replyRequestSchema,
   replyVersionInputSchema
@@ -18,10 +17,8 @@ import { QuestionStore } from '#server/features/notes/store/questions';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
 import { ReplyReadinessStore } from '#server/features/notes/store/reply-readiness';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
-import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 
-import { requireAvailableNote } from './availability.ts';
 import { resolveVersionCitations } from './citations.ts';
 import { assertCapturedTarget, readCapturedContext } from './context.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
@@ -78,33 +75,6 @@ export const noteReplyOperations = {
     const value = tx.store(MessageVersionCitationsStore).messageVersionCitations(input);
 
     return { ...value, citations: resolveVersionCitations(tx, value.citations) };
-  }),
-  noteGenerations: atomic((tx, input: typeof noteGenerationPageInputSchema.Type) => {
-    requireAvailableNote(tx, input.noteId);
-
-    const items = Pages.transformsInTransaction(tx, input).map((request) => ({
-      requestId: request.id,
-      contextRequestId: request.contextRequestId,
-      state:
-        request.contextRequestId === null || capturedContextAvailable(tx, request.contextRequestId)
-          ? ('available' as 'available' | 'unavailable' | 'retired')
-          : ('unavailable' as const),
-      cancelled: request.cancelled,
-      resultVersionId: request.editTargetVersionId === undefined ? request.resultVersionId : null,
-      proposedVersionId: request.editTargetVersionId === undefined ? null : request.resultVersionId,
-      baseVersionId: request.editTargetVersionId ?? null
-    }));
-    const last = items.at(-1);
-    const more =
-      last && items.length === input.limit
-        ? Pages.transformsInTransaction(tx, {
-            ...input,
-            limit: 1,
-            before: last.requestId
-          })
-        : [];
-
-    return { items, next: more.length && last ? last.requestId : null };
   }),
   replyVersion: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
     const provenance = tx.store(ReplyVersionStore).replyVersion(input);
