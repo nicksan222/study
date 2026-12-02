@@ -3,6 +3,7 @@ import { MaterialLibrary } from '@study/ui';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 
 import { routeId } from '#client/lib/navigation/route-contract.ts';
+import { projectSearch, useSearchProject } from '#client/lib/navigation/search-project.ts';
 
 import { EditableMaterial } from './inline-source-editor';
 import { SourcePanel } from './source-panel';
@@ -11,6 +12,7 @@ export function SourcePage() {
   const { sourceId } = useParams({ from: '/sources/$sourceId' });
   const search = useSearch({ from: '__root__' });
   const navigate = useNavigate();
+  const scope = projectSearch(useSearchProject());
   const uploads = search.fromUploads === '1';
   const id = routeId(sourceIdSchema, sourceId);
 
@@ -30,14 +32,14 @@ export function SourcePage() {
       onDeleted={() => {
         void navigate({
           to: uploads ? '/uploads' : '/notes',
-          search: search.project ? { project: search.project } : {}
+          search: scope
         });
       }}
       onOpenPage={(page) => {
         void navigate({
           to: '/practice/study-notes/$pageId',
           params: { pageId: String(page.id) },
-          search: { project: search.project }
+          search: scope
         });
       }}
     />

@@ -36,19 +36,17 @@ import { useExtractionJob } from './source-panel.queries';
 export function useNoMaterials(enabled = true) {
   const project = useSearchProject();
   const state = rpc.sources.list.useQuery(
-    { uploadedFor: project ?? null, limit: 1 },
-    { enabled: enabled && project !== undefined }
+    enabled && project !== undefined ? { uploadedFor: project, limit: 1 } : undefined
   );
 
-  return enabled && project !== undefined && state.data?.items.length === 0;
+  return state.data?.items.length === 0;
 }
 
 export function UploadedMaterialsPage() {
   const { t } = useI18n();
-  const project = useSearchProject();
   const empty = useNoMaterials();
 
-  if (project !== undefined && empty) return <MaterialsEmpty />;
+  if (empty) return <MaterialsEmpty />;
 
   return (
     <SubjectWorkspace.Empty>

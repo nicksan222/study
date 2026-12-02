@@ -36,22 +36,26 @@ function ownerProject(ids: readonly ProjectId[] | undefined, preferred?: string)
   return String(ids.find((id) => String(id) === preferred) ?? ids[0]);
 }
 
-function useOwner(identity: { kind: 'note' | 'page' | 'material'; id: bigint } | undefined) {
-  const id = identity?.id ?? 1n;
-  const kind = identity?.kind;
-  const note = rpc.notes.get.useQuery({ id: noteIdSchema.make(id) }, { enabled: kind === 'note' });
-  const page = rpc.pages.get.useQuery({ id: pageIdSchema.make(id) }, { enabled: kind === 'page' });
-  const material = rpc.materials.get.useQuery(
-    { id: materialIdSchema.make(id) },
-    { enabled: kind === 'material' }
-  );
+type OwnerIdentity = { kind: 'note' | 'page' | 'material'; id: bigint };
 
-  switch (kind) {
-    case 'note':
-      return note;
-    case 'page':
-      return page;
-    default:
-      return material;
-  }
+/** The read input for one owner kind, or no input so that read stays disabled. */
+function ownerInput<Id>(
+  identity: OwnerIdentity | undefined,
+  kind: OwnerIdentity['kind'],
+  make: (id: bigint) => Id
+) {
+  return identity?.kind === kind ? { id: make(identity.id) } : undefined;
+}
+
+/** Only the read for the owner's kind runs; without an identity nothing is read. */
+function useOwner(identity: OwnerIdentity | undefined) {
+  const reads = {
+    note: rpc.notes.get.useQuery(ownerInput(identity, 'note', (id) => noteIdSchema.make(id))),
+    page: rpc.pages.get.useQuery(ownerInput(identity, 'page', (id) => pageIdSchema.make(id))),
+    material: rpc.materials.get.useQuery(
+      ownerInput(identity, 'material', (id) => materialIdSchema.make(id))
+    )
+  };
+
+  return reads[identity?.kind ?? 'material'];
 }
