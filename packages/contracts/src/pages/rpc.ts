@@ -11,7 +11,6 @@ import {
 } from '../ids.ts';
 import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import * as e from './editing.ts';
-import * as evidence from './evidence.ts';
 import { exportPageInputSchema, pageFileSchema } from './export.ts';
 import * as s from './schemas.ts';
 import * as t from './transform.ts';
@@ -217,69 +216,6 @@ export const pagesEndpoints = {
     {
       payload: e.keepProposalSchema,
       success: e.proposalOutcomeSchema,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
-  assessCitation: mutation(
-    'pages.assessCitation',
-    {
-      payload: evidence.assessCitationSchema,
-      success: evidence.assessmentRecordSchema,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
-  assessments: liveQuery(
-    'pages.assessments',
-    {
-      payload: evidence.assessmentsInputSchema,
-      success: evidence.assessmentsPageSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  annotations: liveQuery(
-    'pages.annotations',
-    {
-      payload: evidence.annotationsSchema,
-      success: evidence.annotationsPageSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  annotation: liveQuery(
-    'pages.annotation',
-    {
-      payload: evidence.annotationKeySchema,
-      success: evidence.annotationSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  annotationHistory: liveQuery(
-    'pages.annotationHistory',
-    {
-      payload: evidence.annotationHistorySchema,
-      success: evidence.annotationPageSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  createAnnotation: mutation(
-    'pages.createAnnotation',
-    {
-      payload: evidence.createAnnotationSchema,
-      success: evidence.annotationOutcomeSchema,
-      error: failureSchema
-    },
-    { changes: ['pages'] }
-  ),
-  reviseAnnotation: mutation(
-    'pages.reviseAnnotation',
-    {
-      payload: evidence.reviseAnnotationSchema,
-      success: evidence.annotationOutcomeSchema,
       error: failureSchema
     },
     { changes: ['pages'] }

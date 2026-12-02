@@ -4,8 +4,8 @@
  * │ boundaries.                                                                              │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Verifies native HTTP runtime exposes independent Pages and persists exact saves,       │
- * │   annotations and archive.                                                               │
+ * │ - Verifies native HTTP runtime exposes independent Pages and persists exact saves and    │
+ * │   archive.                                                                               │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses isolated SQLite fixtures and real service dependencies; never opens live user data. │
@@ -19,7 +19,7 @@ import { Effect } from 'effect';
 import { meta } from '#testing/page-document';
 
 test.server.stable(
-  'native HTTP runtime exposes independent Pages and persists exact saves, annotations and archive',
+  'native HTTP runtime exposes independent Pages and persists exact saves and archive',
   async ({ rpc: fixture, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
     const rpc = fixture.client;
@@ -71,33 +71,7 @@ test.server.stable(
 
         assert.ok(saved.outcome === 'saved');
         const latest = yield* rpc['pages.version']({ id: saved.submittedVersionId });
-        const annotation = yield* rpc['pages.createAnnotation']({
-          target: {
-            pageId: document.id,
-            range: {
-              versionId: latest.id,
-              snapshotId: latest.snapshotId,
-              blockId: block.id,
-              start: 0,
-              end: 4
-            }
-          },
-          kind: 'note',
-          note: 'HTTP exact note'
-        });
 
-        assert.ok(
-          (yield* rpc['pages.annotation']({ id: annotation.annotation.id })).note ===
-            'HTTP exact note'
-        );
-        assert.ok(
-          (yield* rpc['pages.annotations']({
-            pageId: document.id,
-            versionId: latest.id,
-            limit: 10,
-            includeDeleted: false
-          })).items[0].note === 'HTTP exact note'
-        );
         yield* rpc['pages.archive']({ id: document.id, archived: true });
         assert.strictEqual(
           (yield* rpc['pages.pages']({ limit: 10, archived: false })).items.length,

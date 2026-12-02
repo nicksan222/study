@@ -1,12 +1,10 @@
-import type { PageVersion } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Body retirement preserves honest annotation metadata and protects exact retained   │
  * │ evidence.                                                                                │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Verifies history retirement hides annotations on removed bodies before pagination      │
- * │   while retaining explicit note revision metadata.                                       │
+ * │ - Verifies deletion and retirement scrub retained annotation and judgment rows atomically│
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses isolated SQLite fixtures and real service dependencies; never opens live user data. │
@@ -19,7 +17,7 @@ import { Effect } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
-import { createPage } from '#testing/page-document';
+import { createPage, seedAnnotation, seedAssessment } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 test.server.stable(
@@ -47,11 +45,7 @@ test.server.stable(
             description: 'PRIVATE_DESCRIPTION',
             expectedDescription: null
           });
-          const annotation = yield* docs.createAnnotation({
-            target: target(page.version),
-            kind: 'note',
-            note: 'PRIVATE_ANNOTATION'
-          });
+          const annotationId = seedAnnotation(f.context.db, page.version, 'PRIVATE_ANNOTATION');
 
           yield* docs.save({
             pageId: page.id,
@@ -84,7 +78,7 @@ test.server.stable(
           return {
             pageId: page.id,
             versionId: page.version.id,
-            annotationId: annotation.annotation.id
+            annotationId
           };
         })
       );
@@ -105,167 +99,6 @@ test.server.stable(
       );
       assert.ok(
         f.context.db.orm.get(sql`SELECT id FROM page_versions WHERE id=${saved.versionId}`)
-      );
-      expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-    } finally {
-      await f.close();
-    }
-  }
-);
-
-function target(version: PageVersion) {
-  return {
-    pageId: version.pageId,
-    range: {
-      versionId: version.id,
-      snapshotId: version.snapshotId,
-      blockId: version.document.blocks[0]!.id,
-      start: 0,
-      end: 8
-    }
-  };
-}
-
-test.server.stable(
-  'history retirement hides annotations on removed bodies before pagination while retaining explicit note revision metadata',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const f = await pageTransformFixture(databases);
-
-    try {
-      const saved = await f.run(
-        Effect.gen(function* () {
-          const docs = yield* Pages;
-          const document = yield* createPage(
-            { assert },
-            'Annotations',
-            deletionDocument('Retained annotated content')
-          );
-          const oldTarget = target(document.version);
-          const hidden = yield* docs.createAnnotation({
-            target: oldTarget,
-            kind: 'note',
-            note: 'Retained note on retired body'
-          });
-          const moved = yield* docs.createAnnotation({
-            target: oldTarget,
-            kind: 'note',
-            note: 'Retained original note'
-          });
-
-          yield* docs.reviseAnnotation({
-            id: moved.annotation.id,
-            expectedRevision: 1n,
-            target: oldTarget,
-            kind: 'note',
-            note: 'Revised note',
-            deleted: false
-          });
-          const edit = yield* docs.save({
-            pageId: document.id,
-            expectedVersionId: document.version.id,
-            key: 'new-head',
-            document: document.version.document
-          });
-          const current = yield* docs.version({ id: edit.submittedVersionId });
-          const currentTarget = target(current);
-
-          yield* docs.reviseAnnotation({
-            id: moved.annotation.id,
-            expectedRevision: 2n,
-            target: currentTarget,
-            kind: 'note',
-            note: 'Revised note',
-            deleted: false
-          });
-          const sibling = yield* docs.createAnnotation({
-            target: currentTarget,
-            kind: 'note',
-            note: 'Sibling note'
-          });
-          const scope = { pageId: document.id, keepLatest: 1 };
-          const preview = yield* docs.previewHistory(scope);
-
-          f.context.db.exec(
-            "CREATE TRIGGER reject_retirement BEFORE DELETE ON blocks BEGIN SELECT RAISE(ABORT,'injected'); END"
-          );
-          yield* Effect.flip(docs.retireHistory({ ...scope, token: preview.token }));
-          assert.ok(
-            (yield* docs.annotation({ id: hidden.annotation.id })).note ===
-              'Retained note on retired body'
-          );
-          assert.strictEqual(
-            (yield* docs.annotations({ pageId: document.id, includeDeleted: false, limit: 10 }))
-              .items.length,
-            3
-          );
-          f.context.db.exec('DROP TRIGGER reject_retirement');
-          yield* docs.retireHistory({ ...scope, token: preview.token });
-
-          return {
-            pageId: document.id,
-            hidden: hidden.annotation.id,
-            moved: moved.annotation.id,
-            sibling: sibling.annotation.id
-          };
-        })
-      );
-      const visible = ({
-        assert: assertions,
-        expect
-      }: Pick<test.server.Context, 'assert' | 'expect'>) => {
-        const assert: test.Assert = assertions;
-
-        return f.run(
-          Effect.gen(function* () {
-            const docs = yield* Pages;
-
-            assert.ok(
-              (yield* Effect.flip(docs.annotation({ id: saved.hidden }))).kind === 'not_found'
-            );
-            const first = yield* docs.annotations({
-              pageId: saved.pageId,
-              includeDeleted: false,
-              limit: 1
-            });
-
-            expect(first.items.map((item) => item.id)).toStrictEqual([saved.sibling]);
-            assert.strictEqual(first.nextCursor, saved.sibling);
-            const second = yield* docs.annotations({
-              pageId: saved.pageId,
-              includeDeleted: false,
-              limit: 1,
-              cursor: first.nextCursor!
-            });
-
-            expect(second.items.map((item) => item.id)).toStrictEqual([saved.moved]);
-            assert.ok(second.nextCursor === null);
-            const history = yield* docs.annotationHistory({ id: saved.moved, limit: 1 });
-
-            assert.strictEqual(history.items[0]?.revision, 3n);
-            assert.strictEqual(history.nextCursor, 3n);
-            const prior = yield* docs.annotationHistory({
-              id: saved.moved,
-              limit: 10,
-              cursor: history.nextCursor!
-            });
-
-            expect(prior.items.map((item) => [item.revision, item.note])).toStrictEqual([
-              [2n, 'Revised note'],
-              [1n, 'Retained original note']
-            ]);
-            assert.ok(prior.nextCursor === null);
-          })
-        );
-      };
-
-      await visible({ assert, expect });
-      await f.reopen();
-      await visible({ assert, expect });
-      assert.strictEqual(
-        f.context.db.orm.select().from(s.page_annotation_revisions).all().length,
-        5
       );
       expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
     } finally {
@@ -317,14 +150,7 @@ for (const mode of ['delete', 'prune'] as const)
               });
 
               assert.ok(claim.version);
-              yield* docs.assessCitation({
-                claim: target(claim.version),
-                marker: 1,
-                evidence: input,
-                evidenceRange,
-                judgment: 'supports',
-                note
-              });
+              seedAssessment(f.context.db, claim.version, note);
               claims.push({ ...claim, version: claim.version });
             }
 
@@ -371,29 +197,16 @@ for (const mode of ['delete', 'prune'] as const)
         f.context.db.exec('DROP TRIGGER reject_retirement');
         await retire();
         await f.reopen();
-        await f.run(
-          Effect.gen(function* () {
-            const docs = yield* Pages;
-
-            assert.ok(
-              (yield* Effect.flip(
-                docs.assessments({ versionId: saved.removed.version.id, marker: 1, limit: 10 })
-              )).kind === 'not_found'
-            );
-            const kept = yield* docs.assessments({
-              versionId: saved.kept.version.id,
-              marker: 1,
-              limit: 10
-            });
-
-            assert.ok(kept.items[0]?.state === 'assessed');
-            assert.ok(kept.items[0]?.assessment.note === 'Retained judgment');
-          })
-        );
-        assert.strictEqual(
-          f.context.db.orm.select().from(s.page_citation_assessments).all().length,
-          1
-        );
+        expect(
+          f.context.db.orm.all(
+            sql`SELECT version_id, json_extract(payload, '$.note') AS note FROM page_citation_assessments`
+          )
+        ).toStrictEqual([
+          {
+            version_id: saved.kept.version.id,
+            note: 'Retained judgment'
+          }
+        ]);
       } finally {
         await f.close();
       }

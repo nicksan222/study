@@ -13,7 +13,6 @@ import { PagesStore } from '#server/features/pages/store/index';
 import { PageTransformsStore } from '#server/features/pages/store/transforms';
 
 import { pageEditingOperations } from './editing.ts';
-import { pageEvidenceOperations } from './evidence.ts';
 import { pageGenerationOperations } from './generation.ts';
 import { pageLibraryOperations } from './library.ts';
 import { wholeDocumentExcerpts } from './merge.ts';
@@ -33,7 +32,6 @@ export const Pages = defineService(
   { ...bodyRetirement, ...workflowCancellation },
   (waiting) => ({
     ...pageLibraryOperations(),
-    ...pageEvidenceOperations(),
     ...pageEditingOperations(),
     ...pageProposalOperations(),
     ...pageTransformOperations(waiting),

@@ -379,7 +379,7 @@ test.server.stable(
 
       const retainedIds = [saved.library.version.id, receipt.result_version_id];
 
-      await annotateLibrary(fixture, retainedIds, assert);
+      await annotateLibrary(fixture, retainedIds);
 
       const beforeDeletion = await libraryState(fixture, retainedIds);
       const afterDeletion = beforeDeletion.map((state) => ({

@@ -37,6 +37,7 @@ import {
   packet,
   repack
 } from '#testing/managed-backups';
+import { seedAnnotation } from '#testing/page-document';
 import { inTestPhase } from '#testing/progress';
 
 const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
@@ -242,28 +243,7 @@ test.server.stable(
       })
     );
 
-    const documentId = saved.version.snapshotId;
-
-    const block = db.select().from(s.blocks).where(eq(s.blocks.document_id, documentId)).get()!;
-
-    await f.run(
-      Effect.flatMap(Pages, (documents) =>
-        documents.createAnnotation({
-          kind: 'note',
-          note: 'Retained note',
-          target: {
-            pageId: saved.id,
-            range: {
-              versionId: saved.version.id,
-              snapshotId: documentId,
-              blockId: block.editing_id,
-              start: 0,
-              end: 3
-            }
-          }
-        })
-      )
-    );
+    seedAnnotation(f.app.store.db, saved.version, 'Retained note');
 
     const expected = {
       questions: db.select().from(s.material_quiz_questions).all(),

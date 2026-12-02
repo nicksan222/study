@@ -6,7 +6,7 @@ import { NotesRpc } from '@study/contracts';
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
  * │ - Verifies source correction and replacement retain exact citations, independent         │
- * │   authored copies and user judgments.                                                    │
+ * │   authored copies.                                                                       │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses isolated SQLite fixtures and real service dependencies; never opens live user data. │
@@ -43,7 +43,7 @@ function requireRow<T>(
 }
 
 test.server.stable(
-  'source correction and replacement retain exact citations, independent authored copies and user judgments',
+  'source correction and replacement retain exact citations and independent authored copies',
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
@@ -174,21 +174,6 @@ test.server.stable(
           });
 
           assert.ok(copy.version);
-          const copyBlock = copy.version.document.blocks[0]!;
-          const annotation = yield* rpc['pages.createAnnotation']({
-            target: {
-              pageId: copy.id,
-              range: {
-                versionId: copy.version.id,
-                snapshotId: copy.version.snapshotId,
-                blockId: copyBlock.id,
-                start: 1,
-                end: 3
-              }
-            },
-            kind: 'highlight',
-            note: 'historic'
-          });
           const claimBlock = createBlock({
             type: 'paragraph',
             inlines: [{ type: 'text', text: 'Independent [1]', marks: [] }]
@@ -202,27 +187,6 @@ test.server.stable(
           });
 
           assert.ok(claim.version);
-          yield* rpc['pages.assessCitation']({
-            claim: {
-              pageId: claim.id,
-              range: {
-                versionId: claim.version.id,
-                snapshotId: claim.version.snapshotId,
-                blockId: claimBlock.id,
-                start: 0,
-                end: claimBlock.text.length
-              }
-            },
-            evidence: input,
-            evidenceRange: range,
-            marker: 1,
-            judgment: 'supports',
-            note: 'My assessment of the original extraction'
-          });
-          const support = () =>
-            rpc['pages.assessments']({ versionId: claim.version!.id, marker: 1, limit: 10 });
-
-          assert.ok((yield* support()).items[0]?.state === 'assessed');
           yield* sources.correctBlock({
             id: source.id,
             documentId: first,
@@ -235,7 +199,6 @@ test.server.stable(
             (yield* sources.extraction(input)).document.blocks[0]?.text,
             block.text
           );
-          assert.ok((yield* support()).items[0]?.state === 'stale');
           const corrected = yield* publish(
             { assert },
             {
@@ -299,9 +262,6 @@ test.server.stable(
             (yield* rpc['pages.version']({ id: copy.version.id })).document.blocks[0]?.text,
             block.text
           );
-          expect(
-            (yield* rpc['pages.annotation']({ id: annotation.annotation.id })).target
-          ).toStrictEqual(annotation.annotation.target);
           assert.ok(
             (yield* sources.previewDeletion({ id: source.id })).blockedBy.includes('exact_inputs')
           );

@@ -18,7 +18,6 @@ import { sql } from '@study/db';
 import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
-import type { Context } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
@@ -61,56 +60,6 @@ function assertIndependentImage(
     proposal.document.blocks[1]!.content
   );
   assert.notStrictEqual(independent.document.blocks[1]!.id, proposal.document.blocks[1]!.id);
-}
-
-function assessApplied(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  version: PageVersion
-) {
-  const assert: test.Assert = assertions;
-
-  return Effect.gen(function* () {
-    const docs = yield* Pages;
-    const cited = version.citations[0];
-
-    assert.ok(cited?.target);
-    const claimBlock = version.document.blocks[0]!;
-    const assessment = yield* docs.assessCitation({
-      claim: {
-        pageId: version.pageId,
-        range: {
-          versionId: version.id,
-          snapshotId: version.snapshotId,
-          blockId: claimBlock.id,
-          start: 0,
-          end: claimBlock.text.length
-        }
-      },
-      evidence: cited.input,
-      evidenceRange: cited.target,
-      marker: cited.marker,
-      judgment: 'uncertain',
-      note: 'Manual judgment'
-    });
-
-    assert.ok(assessment.assessment.suppliedBy === 'user');
-    assert.ok(assessment.assessment.independentVerification === false);
-
-    return assessment;
-  });
-}
-
-function assertSupport(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  docs: Context.Service.Shape<typeof Pages>,
-  versionId: PageVersion['id'],
-  state: 'assessed' | 'stale' | undefined
-) {
-  const assert: test.Assert = assertions;
-
-  return docs
-    .assessments({ versionId, marker: 1, limit: 10 })
-    .pipe(Effect.map((page) => assert.strictEqual(page.items[0]?.state, state)));
 }
 
 type Scenario =
@@ -389,7 +338,6 @@ for (const scenario of [
                 title: 'Independent'
               })).replayed === true
             );
-            yield* assertSupport({ assert }, docs, independent.id, undefined);
             assert.ok(
               (yield* Effect.flip(
                 chats.keepPageProposal({
@@ -417,8 +365,6 @@ for (const scenario of [
               assert.strictEqual(applied.document.blocks[1]!.id, setup.imageBlock.id);
               expect(applied.citations).toStrictEqual(proposal.citations);
               expect(applied.parents).toStrictEqual([setup.target.version.id]);
-              yield* assessApplied({ assert }, applied);
-              yield* assertSupport({ assert }, docs, applied.id, 'stale');
               const restore = {
                 pageId: setup.target.id,
                 expectedVersionId: applied.id,
@@ -428,8 +374,6 @@ for (const scenario of [
               const restored = yield* docs.restore(restore);
 
               assert.ok(restored.outcome === 'saved');
-              yield* assertSupport({ assert }, docs, restored.submittedVersionId, undefined);
-              yield* assertSupport({ assert }, docs, applied.id, 'stale');
               assert.ok((yield* docs.restore(restore)).replayed === true);
             }
 
@@ -451,9 +395,6 @@ for (const scenario of [
                 title: 'Independent'
               })).replayed === true
             );
-
-            if (outcomes.resultVersionId)
-              yield* assertSupport({ assert }, docs, outcomes.resultVersionId, 'stale');
           })
         );
         await (await f.use(Notes)).deleteNote(setup.note.id);

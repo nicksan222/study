@@ -394,24 +394,7 @@ export {
   restoreSchema,
   saveSchema
 } from './pages/editing.ts';
-export {
-  annotationHistorySchema,
-  annotationKeySchema,
-  annotationOutcomeSchema,
-  annotationPageSchema,
-  annotationSchema,
-  annotationsPageSchema,
-  annotationsSchema,
-  annotationTargetSchema,
-  assessCitationSchema,
-  assessmentRecordSchema,
-  assessmentSchema,
-  assessmentsInputSchema,
-  assessmentViewSchema,
-  createAnnotationSchema,
-  rangeSchema,
-  reviseAnnotationSchema
-} from './pages/evidence.ts';
+export { annotationSchema, assessmentSchema } from './pages/evidence.ts';
 export { exportPageInputSchema } from './pages/export.ts';
 export {
   archiveSchema,

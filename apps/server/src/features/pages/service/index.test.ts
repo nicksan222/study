@@ -481,7 +481,7 @@ test.server.stable(
 );
 
 test.server.stable(
-  'exact citations, Unicode annotation history, image pins and inherited retired message identities are validated',
+  'exact citations, image pins and inherited retired message identities are validated',
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
@@ -517,97 +517,7 @@ test.server.stable(
           )?.n,
           1n
         );
-        const target = {
-          pageId: a.id,
-          range: {
-            versionId: a.version.id,
-            snapshotId: a.version.snapshotId,
-            blockId: a.version.document.blocks[0].id,
-            start: 1,
-            end: 3
-          }
-        };
-        const annotation = yield* docs.createAnnotation({
-          target,
-          kind: 'highlight',
-          note: 'Exact 😀'
-        });
-
-        assert.ok(annotation.outcome === 'saved');
-        const invalid = yield* Effect.flip(
-          docs.createAnnotation({
-            target: { ...target, range: { ...target.range, start: 2 } },
-            kind: 'note',
-            note: 'Split surrogate'
-          })
-        );
-
-        assert.ok(invalid.kind === 'invalid_input');
-        const updated = yield* docs.reviseAnnotation({
-          id: annotation.annotation.id,
-          expectedRevision: 1n,
-          target,
-          kind: 'note',
-          note: 'Revised',
-          deleted: false
-        });
-
-        assert.strictEqual(updated.annotation.revision, 2n);
-        const stale = yield* docs.reviseAnnotation({
-          id: annotation.annotation.id,
-          expectedRevision: 1n,
-          target,
-          kind: 'note',
-          note: 'Stale',
-          deleted: false
-        });
-
-        assert.ok(stale.outcome === 'conflict');
-        assert.strictEqual(
-          (yield* docs.annotationHistory({ id: annotation.annotation.id, limit: 10 })).items.length,
-          2
-        );
-        const extra = yield* docs.createAnnotation({
-          target,
-          kind: 'note',
-          note: 'Second annotation'
-        });
-        const firstAnnotations = yield* docs.annotations({
-          pageId: a.id,
-          versionId: a.version.id,
-          limit: 1,
-          includeDeleted: false
-        });
-
-        assert.strictEqual(firstAnnotations.items[0].id, extra.annotation.id);
-        assert.strictEqual(firstAnnotations.nextCursor, extra.annotation.id);
-        const nextAnnotations = yield* docs.annotations({
-          pageId: a.id,
-          limit: 1,
-          cursor: firstAnnotations.nextCursor!,
-          includeDeleted: false
-        });
-
-        assert.ok(nextAnnotations.items[0].note === 'Revised');
-        assert.strictEqual(nextAnnotations.items[0].revision, 2n);
-        assert.ok(nextAnnotations.nextCursor === null);
-        yield* docs.reviseAnnotation({
-          id: extra.annotation.id,
-          expectedRevision: 1n,
-          target,
-          kind: 'note',
-          note: 'Retained tombstone',
-          deleted: true
-        });
-        assert.strictEqual(
-          (yield* docs.annotations({ pageId: a.id, limit: 10, includeDeleted: false })).items
-            .length,
-          1
-        );
-        assert.strictEqual(
-          (yield* docs.annotations({ pageId: a.id, limit: 10, includeDeleted: true })).items.length,
-          2
-        );
+        const blockId = a.version.document.blocks[0].id;
         const input = { kind: 'page' as const, versionId: a.version.id };
         const cited = yield* docs.create({
           ...creation('cited'),
@@ -617,7 +527,7 @@ test.server.stable(
               marker: 1,
               input,
               anchor: { type: 'authored' },
-              target: { blockId: target.range.blockId, start: 1, end: 3 },
+              target: { blockId, start: 1, end: 3 },
               quote: '😀'
             }
           ]
@@ -634,7 +544,7 @@ test.server.stable(
                   marker: 1,
                   input,
                   anchor: { type: 'authored' },
-                  target: { blockId: target.range.blockId, start: 1, end: 3 },
+                  target: { blockId, start: 1, end: 3 },
                   quote: 'False'
                 }
               ]
