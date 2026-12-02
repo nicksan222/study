@@ -26,7 +26,7 @@ export default defineRule({
   create(context) {
     const path = context.filename.replaceAll('\\', '/');
 
-    if (!serverProduction(path) || /\/src\/runtime\/main\.ts$/.test(path)) return {};
+    if (!serverProduction(path) || path.endsWith('/src/runtime/main.ts')) return {};
 
     const resolve = lexicalResolver(resolveIdentifier, resolveMember);
 

@@ -84,7 +84,7 @@ test.unit.stable.for([
         function domain(db: string, clock: number, value: Loop) {}
       `,
       'src/features/a/rpc/index.ts': `import type { StoreResources } from '../../../platform/definitions/define-store'; function makeRpc(resources: StoreResources) {}`,
-      'src/features/a/agents/index.ts': `import type * as Context from '../../../runtime/context'; function agent(context: Context.ServerContext) {}`
+      'src/features/a/agents/index.ts': `import type * as Context from '../../../platform/database/context'; function agent(context: Context.ServerContext) {}`
     },
     4
   ],
