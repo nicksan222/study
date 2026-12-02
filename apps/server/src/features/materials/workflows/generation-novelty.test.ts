@@ -5,6 +5,7 @@ import { test } from '@study/testing';
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
+import { projectPage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 const cases = [
@@ -68,13 +69,8 @@ for (const kind of ['quiz', 'flashcards'] as const) {
         const project = await (await f.use(Projects)).createProject({ name: 'Cells' });
         const page = await (
           await f.use(Pages)
-        ).create({
-          createKey: crypto.randomUUID(),
-          projectId: project.id,
-          title: 'Energy',
-          inputs: [],
-          citations: [],
-          document: {
+        ).create(
+          projectPage(project.id, 'Energy', {
             blocks: [
               plainBlock('paragraph', 'ATP carries energy. ADP has two phosphate groups.', {
                 type: 'authored'
@@ -91,8 +87,8 @@ for (const kind of ['quiz', 'flashcards'] as const) {
               corrected: false,
               omissions: []
             }
-          }
-        });
+          })
+        );
         const inputs = [{ kind: 'page' as const, versionId: page.version!.id }];
 
         await materials.create({

@@ -29,7 +29,7 @@ import { Materials } from '#server/features/materials/index';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
-import { document } from '#testing/page-document';
+import { document, projectPage } from '#testing/page-document';
 import { seedProject } from '#testing/projects';
 import { publishVersion, seedMaterial, seedOpenQuiz, seedVersion } from '#testing/quizzes';
 import { decodedEvents } from '#testing/workflow-engine';
@@ -357,14 +357,13 @@ test.server.stable(
     const project = seedProject(db, 'Practice');
     const doc = await (
       await host.use(Pages)
-    ).create({
-      createKey: crypto.randomUUID(),
-      inputs: [],
-      citations: [],
-      projectId: project.id,
-      title: 'Document',
-      document: document([plainBlock('paragraph', 'Study', { type: 'authored' })])
-    });
+    ).create(
+      projectPage(
+        project.id,
+        'Document',
+        document([plainBlock('paragraph', 'Study', { type: 'authored' })])
+      )
+    );
     const inputs = [{ kind: 'page' as const, versionId: doc.version!.id }];
     const first = await learning.startPractice({ projectId: project.id, inputs });
     const second = await learning.startPractice({ projectId: project.id, inputs });

@@ -3,7 +3,7 @@ import { NotesRpc } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
 import * as tables from '@study/db';
-import { createChatGptModel, AuthManager, workflowEngineLayer } from '@study/server';
+import { workflowEngineLayer } from '@study/server';
 import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
@@ -34,7 +34,7 @@ import { testLiveQueries } from '#testing/live-queries';
  * │ fixtures stay local to these tests.                                                      │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { textResponseEvents } from '#testing/responses';
+import { chatGptPeer, eventsResponse, textResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents, mockModel, testAgents } from '#testing/workflow-engine';
 
@@ -336,7 +336,7 @@ test.server.stable(
 for (const input of ['attachment', 'link'] as const)
   test.server.stable(
     `${input} PDF transcription is checkpointed and replayed after reopening SQLite`,
-    async ({ feature, onTestFinished, assert: assertions, expect }) => {
+    async ({ feature, assert: assertions, expect }) => {
       const assert: test.Assert = assertions;
 
       let calls = 0;
@@ -345,50 +345,28 @@ for (const input of ['attachment', 'link'] as const)
         new URL('../decoders/fixtures/two-pages.pdf', import.meta.url)
       ).bytes();
       let requestBody: Record<string, unknown> = {};
-      const peer = Bun.serve({
-        hostname: '127.0.0.1',
-        port: 0,
-        fetch: async (request) => {
-          if (request.method === 'GET' && new URL(request.url).pathname === '/two.pdf') {
-            fetches++;
+      await using peer = await chatGptPeer((request, body) => {
+        if (request.method === 'GET' && new URL(request.url).pathname === '/two.pdf') {
+          fetches++;
 
-            return new Response(fixture, { headers: { 'content-type': 'application/pdf' } });
-          }
+          return new Response(fixture, { headers: { 'content-type': 'application/pdf' } });
+        }
 
-          const body = await request.text();
+        calls++;
+        requestBody = JSON.parse(body);
 
-          calls++;
-          requestBody = JSON.parse(body);
-          let events = '';
-
-          for (const event of textResponseEvents(
+        return eventsResponse(
+          textResponseEvents(
             JSON.stringify({
               pages: [
                 { page: 1, blocks: [{ kind: 'heading', text: 'One' }] },
                 { page: 2, blocks: [{ kind: 'paragraph', text: 'Two' }] }
               ]
             })
-          ))
-            events += `data: ${JSON.stringify(event)}\n\n`;
-
-          return new Response(events + 'data: [DONE]\n\n', {
-            headers: { 'content-type': 'text/event-stream' }
-          });
-        }
+          )
+        );
       });
-
-      assert.ok(peer.port, 'missing peer address');
-      onTestFinished(() => peer.stop(true));
-      const base = peer.url.origin;
-      const auth = new AuthManager({ issuer: base, saveRefresh: async () => {} });
-
-      onTestFinished(() => auth.dispose());
-
-      await auth.replace(
-        { subject: 'u', clientId: 'c', sharing: true, refreshToken: 'r' },
-        { accessToken: 'token', expiresIn: 3600 }
-      );
-      const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
+      const { model, origin: base } = peer;
       const host = await feature(ingestion(() => Effect.succeed(model)));
 
       // Reopening joins the durable successful execution without repeating provider work.
@@ -594,11 +572,11 @@ test.server.stable(
 
 test.server.stable(
   'link ingestion follows redirects and anchors HTML to the final URI',
-  async ({ feature, onTestFinished, assert: assertions, createAiMock }) => {
+  async ({ feature, assert: assertions, createAiMock }) => {
     const assert: test.Assert = assertions;
 
     let calls = 0;
-    const peer = Bun.serve({
+    using peer = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
       fetch(request) {
@@ -613,8 +591,6 @@ test.server.stable(
       }
     });
 
-    assert.ok(peer.port, 'missing address');
-    onTestFinished(() => peer.stop(true));
     const base = peer.url.origin;
     using mock = createAiMock();
     const { context, run } = await feature(ingestion(mockModel(mock)));
@@ -648,11 +624,11 @@ test.server.stable(
 
 test.server.stable(
   'link fetch checkpoint survives SQLite reopen without another request',
-  async ({ feature, onTestFinished, assert: assertions, createAiMock }) => {
+  async ({ feature, assert: assertions, createAiMock }) => {
     const assert: test.Assert = assertions;
 
     let calls = 0;
-    const peer = Bun.serve({
+    using peer = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
       fetch() {
@@ -662,8 +638,6 @@ test.server.stable(
       }
     });
 
-    assert.ok(peer.port, 'missing address');
-    onTestFinished(() => peer.stop(true));
     const base = peer.url.origin;
     using mock = createAiMock();
     const host = await feature(ingestion(mockModel(mock)));
@@ -719,7 +693,7 @@ test.server.stable(
 
 test.server.stable(
   'interrupting link ingestion closes the active HTTP request',
-  async ({ feature, onTestFinished, assert: assertions, createAiMock }) => {
+  async ({ feature, assert: assertions, createAiMock }) => {
     const assert: test.Assert = assertions;
 
     let started!: () => void;
@@ -730,7 +704,7 @@ test.server.stable(
     const closedPromise = new Promise<void>((resolve) => {
       closed = resolve;
     });
-    const peer = Bun.serve({
+    using peer = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
       fetch(request) {
@@ -745,8 +719,6 @@ test.server.stable(
       }
     });
 
-    assert.ok(peer.port, 'missing address');
-    onTestFinished(() => peer.stop(true));
     const base = peer.url.origin;
     using mock = createAiMock();
     const { context, run } = await feature(ingestion(mockModel(mock)));

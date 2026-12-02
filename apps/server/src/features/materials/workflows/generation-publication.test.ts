@@ -22,7 +22,7 @@ import { Effect, Layer } from 'effect';
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
-import { document } from '#testing/page-document';
+import { document, projectPage } from '#testing/page-document';
 import { withTestPublication } from '#testing/publication';
 
 const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer);
@@ -84,14 +84,9 @@ test.server.stable(
           context,
           Effect.gen(function* () {
             const project = yield* projects.createProject({ name: 'Generation' });
-            const doc = yield* documents.create({
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              projectId: project.id,
-              title: 'Doc',
-              document: evidence('Source evidence')
-            });
+            const doc = yield* documents.create(
+              projectPage(project.id, 'Doc', evidence('Source evidence'))
+            );
             const inputs = [{ kind: 'page' as const, versionId: doc.version!.id }];
             const scope = { scopeId: 'publication-epoch', projectId: project.id };
 
@@ -117,14 +112,9 @@ test.server.stable(
               citations: [citation]
             };
             const other = yield* projects.createProject({ name: 'Other' });
-            const foreign = yield* documents.create({
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              projectId: other.id,
-              title: 'Foreign',
-              document: evidence('Foreign evidence')
-            });
+            const foreign = yield* documents.create(
+              projectPage(other.id, 'Foreign', evidence('Foreign evidence'))
+            );
 
             for (const input of [
               { ...value, citations: [] },
@@ -363,14 +353,7 @@ test.server.stable(
     const project = await (await host.use(Projects)).createProject({ name: 'Reopen' });
     const doc = await (
       await host.use(Pages)
-    ).create({
-      createKey: crypto.randomUUID(),
-      inputs: [],
-      citations: [],
-      projectId: project.id,
-      title: 'Doc',
-      document: evidence('Evidence')
-    });
+    ).create(projectPage(project.id, 'Doc', evidence('Evidence')));
     const input = { kind: 'page' as const, versionId: doc.version!.id };
     const { id: requestId } = await (
       await host.use(Materials)

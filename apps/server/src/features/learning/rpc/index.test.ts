@@ -24,7 +24,7 @@ import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { testLiveQueries } from '#testing/live-queries';
-import { document } from '#testing/page-document';
+import { document, projectPage } from '#testing/page-document';
 import { seedProject } from '#testing/projects';
 
 import { LearningRpcLive } from './index.ts';
@@ -73,14 +73,13 @@ test.server.stable(
     const project = seedProject(host.context.db.orm, 'Practice RPC');
     const doc = await (
       await host.use(Pages)
-    ).create({
-      createKey: crypto.randomUUID(),
-      inputs: [],
-      citations: [],
-      projectId: project.id,
-      title: 'Document',
-      document: document([plainBlock('paragraph', 'Source', { type: 'authored' })])
-    });
+    ).create(
+      projectPage(
+        project.id,
+        'Document',
+        document([plainBlock('paragraph', 'Source', { type: 'authored' })])
+      )
+    );
 
     await host.run(
       Effect.scoped(

@@ -19,6 +19,7 @@ import {
 } from '#server/platform/definitions/define-procedure';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
+import { toolEnvironment } from '#testing/agent-environment';
 import { admitTestExecution } from '#testing/workflow-admission';
 
 type Databases = () => Promise<{ open(): Promise<Db>; cleanup(): Promise<void> }>;
@@ -101,11 +102,7 @@ test.server.stable(
       purpose: 'procedure',
       input: Schema.Number,
       output: Schema.Number,
-      execute: (input) =>
-        capability.execute(
-          { value: input },
-          { language: 'english', searchSources: () => Effect.succeed([]) }
-        )
+      execute: (input) => capability.execute({ value: input }, toolEnvironment)
     });
 
     const { outcomes, records } = await executeProcedures(
@@ -183,10 +180,7 @@ test.server.stable(
       output: Schema.Number,
       execute: () =>
         Effect.gen(function* () {
-          const value = yield* capability.execute(
-            { value: 7 },
-            { language: 'english', searchSources: () => Effect.succeed([]) }
-          );
+          const value = yield* capability.execute({ value: 7 }, toolEnvironment);
 
           if (attempts++ === 0)
             return yield* Effect.fail(new StudyError('transient', 'Controlled retry'));

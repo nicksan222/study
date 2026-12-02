@@ -18,8 +18,13 @@ import { seedAccount } from '#testing/accounts';
  * │ application resources; fixture cleanup closes owned resources.                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { document } from '#testing/page-document';
-import { textResponseEvents, toolResponseEvents } from '#testing/responses';
+import { document, projectPage } from '#testing/page-document';
+import {
+  eventsResponse,
+  functionCall,
+  textResponseEvents,
+  toolResponseEvents
+} from '#testing/responses';
 
 const isReady = (slot: { status: string }) => slot.status === 'ready';
 
@@ -136,43 +141,28 @@ for (const [mode, expected] of Object.entries(modes) as [
           }
 
           const content = practiceContent(open, toolResult ? ++outputs : outputs);
-          const events = providerEvents();
+
+          return eventsResponse(providerEvents());
 
           function providerEvents() {
-            const call = {
-              type: 'function_call',
-              id: 'tool-item',
-              call_id: 'source-call',
-              name: 'sources',
-              arguments: '{"query":"alpha"}'
-            };
+            if (!toolResult && !auxiliary)
+              return toolResponseEvents(
+                functionCall('sources', { query: 'alpha' }, 'source-call', 'tool-item')
+              );
+
             const invalid = toolResult && invalidResponse;
 
             if (invalid) invalidResponse = false;
 
-            const events =
-              toolResult || auxiliary
-                ? textResponseEvents(
-                    JSON.stringify(
-                      auxiliary ??
-                        (invalid
-                          ? {
-                              ...content,
-                              questions: [content.questions[0], content.questions[0]]
-                            }
-                          : content)
-                    )
-                  )
-                : toolResponseEvents(call);
-
-            return events;
+            return textResponseEvents(
+              JSON.stringify(
+                auxiliary ??
+                  (invalid
+                    ? { ...content, questions: [content.questions[0], content.questions[0]] }
+                    : content)
+              )
+            );
           }
-
-          return new Response(
-            events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') +
-              'data: [DONE]\n\n',
-            { headers: { 'content-type': 'text/event-stream' } }
-          );
         }
       });
 
@@ -204,14 +194,13 @@ for (const [mode, expected] of Object.entries(modes) as [
       await rpc.runPromise(
         Effect.gen(function* () {
           const project = yield* client['projects.createProject']({ name: 'Practice' });
-          const page = yield* client['pages.create']({
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            projectId: project.id,
-            title: 'Evidence',
-            document: document([plainBlock('paragraph', 'alpha evidence', { type: 'authored' })])
-          });
+          const page = yield* client['pages.create'](
+            projectPage(
+              project.id,
+              'Evidence',
+              document([plainBlock('paragraph', 'alpha evidence', { type: 'authored' })])
+            )
+          );
 
           yield* client['settings.saveLlmSettings']({
             tiny: { provider: 1, model: 1 },

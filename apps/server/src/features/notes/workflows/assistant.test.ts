@@ -10,7 +10,6 @@ import { settingsTools } from '#server/features/notes/tools/settings';
 import { subjectTools } from '#server/features/notes/tools/subjects';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
-import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises persisted Assistant notes through the native workflow and                │
@@ -24,8 +23,13 @@ import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { toolEnvironment } from '#testing/agent-environment';
-import { textResponseEvents, toolResponseEvents } from '#testing/responses';
-import { executeAdmitted } from '#testing/workflow-admission';
+import {
+  chatGptPeer,
+  eventsResponse,
+  textResponseEvents,
+  toolResponseEvents
+} from '#testing/responses';
+import { executeAdmitted, seedExecution } from '#testing/workflow-admission';
 import { decodedEvents, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
@@ -92,238 +96,233 @@ test.server.stable(
       );
     };
 
-    await chatGptPeer(respond, async (model) => {
-      const host = await feature(
-        noteReplyWorkflow.toLayer(noteReplyHandler).pipe(
-          Layer.provideMerge(
-            Layer.mergeAll(
-              assistantDomain,
-              testAgents({
-                model: () => Effect.succeed(model),
-                rules: Effect.succeed({ ...defaultAgentRules, replies: 'Use concrete examples.' }),
-                searchSources: () => Effect.die('Assistant must not call tools'),
-                observe: (event) =>
-                  Effect.sync(() => {
-                    agents.push(event.agentId);
-                  })
-              })
-            )
-          ),
-          Layer.provideMerge(testWorkflowEngine)
-        )
+    await using chatGpt = await chatGptPeer(respond);
+    const { model } = chatGpt;
+
+    const host = await feature(
+      noteReplyWorkflow.toLayer(noteReplyHandler).pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            assistantDomain,
+            testAgents({
+              model: () => Effect.succeed(model),
+              rules: Effect.succeed({ ...defaultAgentRules, replies: 'Use concrete examples.' }),
+              searchSources: () => Effect.die('Assistant must not call tools'),
+              observe: (event) =>
+                Effect.sync(() => {
+                  agents.push(event.agentId);
+                })
+            })
+          )
+        ),
+        Layer.provideMerge(testWorkflowEngine)
+      )
+    );
+    const execute = async (
+      text: string,
+      key: string,
+      retryMessageId?: MessageId,
+      chatId?: NoteId
+    ) => {
+      const asked = await host.run(
+        Effect.gen(function* () {
+          const c = yield* Notes;
+          const input = { text, intentKey: key, noteId: chatId };
+          const asked = yield* retryMessageId === undefined
+            ? c.assistantAsk(input)
+            : c.reanswer({ messageId: retryMessageId });
+
+          if (retryMessageId === undefined)
+            expect(yield* c.assistantAsk(input)).toStrictEqual(asked);
+
+          return asked;
+        })
       );
-      const execute = async (
-        text: string,
-        key: string,
-        retryMessageId?: MessageId,
-        chatId?: NoteId
-      ) => {
-        const asked = await host.run(
-          Effect.gen(function* () {
-            const c = yield* Notes;
-            const input = { text, intentKey: key, noteId: chatId };
-            const asked = yield* retryMessageId === undefined
-              ? c.assistantAsk(input)
-              : c.reanswer({ messageId: retryMessageId });
+      const event = decodedEvents(host.context, 'NoteGenerationRequested').at(-1)!;
 
-            if (retryMessageId === undefined)
-              expect(yield* c.assistantAsk(input)).toStrictEqual(asked);
+      assert.ok(event.type === 'NoteGenerationRequested');
+      await host.run(executeAdmitted(noteReplyWorkflow, key, { event }));
 
-            return asked;
-          })
+      return asked;
+    };
+
+    const note = await host.run(
+      Effect.gen(function* () {
+        const c = yield* Notes;
+        const assistant = yield* c.assistantNote();
+
+        expect(yield* c.assistantNote()).toStrictEqual(assistant);
+        expect(yield* c.noteMode(assistant.id)).toBe(NoteMode.Assistant);
+        expect((yield* c.notes({ limit: 10 })).items).toHaveLength(0);
+
+        return assistant;
+      })
+    );
+
+    const firstReply = await execute('Explain gravity.', 'assistant-first');
+
+    await execute('What did I ask?', 'assistant-second');
+    expect(new Set(agents)).toStrictEqual(new Set(['assistant']));
+
+    for (const body of bodies) {
+      const { tools } = JSON.parse(body);
+
+      expect(tools).toHaveLength(42);
+
+      for (const tool of tools) expect(tool.parameters.type).toBe('object');
+
+      expect(body).not.toContain('update_sidebar_settings');
+      expect(body).toContain('Use concrete examples.');
+      expect(body).toContain('Available capabilities');
+      expect(body).toContain('create_subject');
+    }
+
+    const subjects = await host.run(
+      subjectTools.list_subjects.execute({ limit: 100 }, toolEnvironment)
+    );
+
+    expect(subjects.items.map((subject) => subject.name)).toStrictEqual(['Biology']);
+    expect(
+      (await host.run(settingsTools.read_settings.execute({}, toolEnvironment))).review
+        .newCardsPerDay
+    ).toBe(12);
+    expect(bodies[2]).toContain('function_call_output');
+    expect(bodies.at(-1)).toContain('Explain gravity.');
+    expect(bodies.at(-1)).toContain('Hello learner. Index array[0], then consider [1].');
+    expect(bodies.at(-1)).toContain('What did I ask?');
+    expect(decodedEvents(host.context, 'NoteQuestionRequested').length > 0).toBe(false);
+    await host.run(
+      settingsTools.update_review_settings.execute({ newCardsPerDay: 20 }, toolEnvironment)
+    );
+    await host.run(
+      Effect.gen(function* () {
+        const subjects = yield* subjectTools.list_subjects.execute({ limit: 100 }, toolEnvironment);
+
+        yield* subjectTools.rename_subject.execute(
+          { id: subjects.items[0]!.id, name: 'Updated biology' },
+          toolEnvironment
         );
-        const event = decodedEvents(host.context, 'NoteGenerationRequested').at(-1)!;
+      })
+    );
+    await execute('unused', 'assistant-retried', firstReply.messageId);
+    expect(host.context.db.orm.select().from(s.assistant_tool_receipts).all()).toHaveLength(4);
+    expect(bodies.at(-1)).toContain('Updated biology');
+    await host.run(
+      Effect.gen(function* () {
+        expect(
+          (yield* settingsTools.read_settings.execute({}, toolEnvironment)).review.newCardsPerDay
+        ).toBe(20);
+      })
+    );
+    await host.run(
+      Effect.gen(function* () {
+        const c = yield* Notes;
 
-        assert.ok(event.type === 'NoteGenerationRequested');
-        await host.run(executeAdmitted(noteReplyWorkflow, key, { event }));
+        for (const text of ['a'.repeat(90000), 'b'.repeat(70000), 'c'.repeat(60000)])
+          yield* c.postMessage({ noteId: note.id, text, requestReply: false });
+      })
+    );
+    const compactedReply = await execute('Continue after compaction.', 'assistant-compacted');
 
-        return asked;
-      };
+    expect(agents).toContain('assistant-compaction');
+    expect(bodies.some((body) => body.includes('a'.repeat(90000)))).toBe(true);
+    expect(bodies.at(-1)).toContain('Summary of earlier note');
+    expect(bodies.at(-1)).not.toContain('a'.repeat(90000));
+    await host.run(
+      Effect.gen(function* () {
+        const c = yield* Notes;
 
-      const note = await host.run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const assistant = yield* c.assistantNote();
+        expect((yield* c.assistantContext({ noteId: note.id })).estimatedTokens).toBeLessThan(
+          21000
+        );
+        expect(yield* c.assistantMemory(note.id)).not.toBeNull();
+      })
+    );
+    await host.run(
+      Effect.gen(function* () {
+        const c = yield* Notes;
 
-          expect(yield* c.assistantNote()).toStrictEqual(assistant);
-          expect(yield* c.noteMode(assistant.id)).toBe(NoteMode.Assistant);
-          expect((yield* c.notes({ limit: 10 })).items).toHaveLength(0);
+        for (const text of ['d'.repeat(90000), 'e'.repeat(70000)])
+          yield* c.postMessage({ noteId: note.id, text, requestReply: false });
+      })
+    );
+    await execute('A later question.', 'assistant-later-compaction');
+    const compactedRuns = agents.filter((id) => id === 'assistant-compaction').length;
 
-          return assistant;
-        })
-      );
+    await execute('unused', 'assistant-retrospective', compactedReply.messageId);
+    expect(agents.filter((id) => id === 'assistant-compaction')).toHaveLength(compactedRuns);
+    await host.reopen();
+    await host.run(
+      Effect.gen(function* () {
+        const c = yield* Notes;
 
-      const firstReply = await execute('Explain gravity.', 'assistant-first');
+        expect((yield* c.assistantNote()).id).toBe(note.id);
+        expect((yield* c.thread({ noteId: note.id, limit: 30 })).items).toHaveLength(13);
+        expect((yield* c.assistantChats({ limit: 1 })).items[0]?.preview).toBe(
+          'Hello learner. Index array[0], then consider [1].'
+        );
+      })
+    );
+    failTool = true;
+    await expect(
+      execute('Read the missing subject.', 'assistant-missing-subject')
+    ).rejects.toBeDefined();
+    const failed = (await (await host.use(Notes)).thread({ noteId: note.id, limit: 30 })).items.at(
+      -1
+    )!;
 
-      await execute('What did I ask?', 'assistant-second');
-      expect(new Set(agents)).toStrictEqual(new Set(['assistant']));
+    expect(failed.role).toBe('assistant');
+    expect(failed.versions.find((version) => version.id === failed.activeVersionId)?.status).toBe(
+      'pending'
+    );
+    const scoped = await host.run(
+      Effect.gen(function* () {
+        const c = yield* Notes;
+        const notebook = yield* c.createNote({ title: 'Scoped workflow notebook' });
+        const unrelated = yield* c.createNote({ title: 'PRIVATE_OTHER_NOTEBOOK' });
 
-      for (const body of bodies) {
-        const { tools } = JSON.parse(body);
+        yield* c.postMessage({ noteId: unrelated.id, text: 'PRIVATE_OTHER_NOTE' });
+        const note = yield* c.postMessage({
+          noteId: notebook.id,
+          text: 'SESSION_SCOPE_ORIGINAL_NOTE'
+        });
+        const chat = yield* c.noteAssistant({ noteId: notebook.id });
 
-        expect(tools).toHaveLength(42);
+        return { notebook, note, chat };
+      })
+    );
 
-        for (const tool of tools) expect(tool.parameters.type).toBe('object');
+    scopedEdit = { messageId: scoped.note.id, versionId: scoped.note.activeVersionId! };
+    await execute(
+      'Read my note and improve the note.',
+      'note-assistant-edit',
+      undefined,
+      scoped.chat.id
+    );
+    expect(agents).toContain('note-assistant');
+    const scopedRequest = bodies.at(-1)!;
 
-        expect(body).not.toContain('update_sidebar_settings');
-        expect(body).toContain('Use concrete examples.');
-        expect(body).toContain('Available capabilities');
-        expect(body).toContain('create_subject');
-      }
+    for (const tool of JSON.parse(scopedRequest).tools) expect(tool.parameters.type).toBe('object');
 
-      const subjects = await host.run(
-        subjectTools.list_subjects.execute({ limit: 100 }, toolEnvironment)
-      );
+    const capabilities = JSON.parse(scopedRequest).tools.map((tool: { name: string }) => tool.name);
 
-      expect(subjects.items.map((subject) => subject.name)).toStrictEqual(['Biology']);
-      expect(
-        (await host.run(settingsTools.read_settings.execute({}, toolEnvironment))).review
-          .newCardsPerDay
-      ).toBe(12);
-      expect(bodies[2]).toContain('function_call_output');
-      expect(bodies.at(-1)).toContain('Explain gravity.');
-      expect(bodies.at(-1)).toContain('Hello learner. Index array[0], then consider [1].');
-      expect(bodies.at(-1)).toContain('What did I ask?');
-      expect(decodedEvents(host.context, 'NoteQuestionRequested').length > 0).toBe(false);
-      await host.run(
-        settingsTools.update_review_settings.execute({ newCardsPerDay: 20 }, toolEnvironment)
-      );
-      await host.run(
-        Effect.gen(function* () {
-          const subjects = yield* subjectTools.list_subjects.execute(
-            { limit: 100 },
-            toolEnvironment
-          );
+    expect(capabilities).toHaveLength(8);
+    expect(capabilities).toContain('edit_note_message');
+    expect(capabilities).not.toContain('read_settings');
+    expect(capabilities).not.toContain('list_notes');
+    expect(scopedRequest).toContain('SESSION_SCOPE_ORIGINAL_NOTE');
+    expect(scopedRequest).not.toContain('PRIVATE_OTHER_NOTE');
+    await host.reopen();
+    const notes = await host.use(Notes);
+    const edited = await notes.message(scoped.note.id);
 
-          yield* subjectTools.rename_subject.execute(
-            { id: subjects.items[0]!.id, name: 'Updated biology' },
-            toolEnvironment
-          );
-        })
-      );
-      await execute('unused', 'assistant-retried', firstReply.messageId);
-      expect(host.context.db.orm.select().from(s.assistant_tool_receipts).all()).toHaveLength(4);
-      expect(bodies.at(-1)).toContain('Updated biology');
-      await host.run(
-        Effect.gen(function* () {
-          expect(
-            (yield* settingsTools.read_settings.execute({}, toolEnvironment)).review.newCardsPerDay
-          ).toBe(20);
-        })
-      );
-      await host.run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-
-          for (const text of ['a'.repeat(90000), 'b'.repeat(70000), 'c'.repeat(60000)])
-            yield* c.postMessage({ noteId: note.id, text, requestReply: false });
-        })
-      );
-      const compactedReply = await execute('Continue after compaction.', 'assistant-compacted');
-
-      expect(agents).toContain('assistant-compaction');
-      expect(bodies.some((body) => body.includes('a'.repeat(90000)))).toBe(true);
-      expect(bodies.at(-1)).toContain('Summary of earlier note');
-      expect(bodies.at(-1)).not.toContain('a'.repeat(90000));
-      await host.run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-
-          expect((yield* c.assistantContext({ noteId: note.id })).estimatedTokens).toBeLessThan(
-            21000
-          );
-          expect(yield* c.assistantMemory(note.id)).not.toBeNull();
-        })
-      );
-      await host.run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-
-          for (const text of ['d'.repeat(90000), 'e'.repeat(70000)])
-            yield* c.postMessage({ noteId: note.id, text, requestReply: false });
-        })
-      );
-      await execute('A later question.', 'assistant-later-compaction');
-      const compactedRuns = agents.filter((id) => id === 'assistant-compaction').length;
-
-      await execute('unused', 'assistant-retrospective', compactedReply.messageId);
-      expect(agents.filter((id) => id === 'assistant-compaction')).toHaveLength(compactedRuns);
-      await host.reopen();
-      await host.run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-
-          expect((yield* c.assistantNote()).id).toBe(note.id);
-          expect((yield* c.thread({ noteId: note.id, limit: 30 })).items).toHaveLength(13);
-          expect((yield* c.assistantChats({ limit: 1 })).items[0]?.preview).toBe(
-            'Hello learner. Index array[0], then consider [1].'
-          );
-        })
-      );
-      failTool = true;
-      await expect(
-        execute('Read the missing subject.', 'assistant-missing-subject')
-      ).rejects.toBeDefined();
-      const failed = (
-        await (await host.use(Notes)).thread({ noteId: note.id, limit: 30 })
-      ).items.at(-1)!;
-
-      expect(failed.role).toBe('assistant');
-      expect(failed.versions.find((version) => version.id === failed.activeVersionId)?.status).toBe(
-        'pending'
-      );
-      const scoped = await host.run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const notebook = yield* c.createNote({ title: 'Scoped workflow notebook' });
-          const unrelated = yield* c.createNote({ title: 'PRIVATE_OTHER_NOTEBOOK' });
-
-          yield* c.postMessage({ noteId: unrelated.id, text: 'PRIVATE_OTHER_NOTE' });
-          const note = yield* c.postMessage({
-            noteId: notebook.id,
-            text: 'SESSION_SCOPE_ORIGINAL_NOTE'
-          });
-          const chat = yield* c.noteAssistant({ noteId: notebook.id });
-
-          return { notebook, note, chat };
-        })
-      );
-
-      scopedEdit = { messageId: scoped.note.id, versionId: scoped.note.activeVersionId! };
-      await execute(
-        'Read my note and improve the note.',
-        'note-assistant-edit',
-        undefined,
-        scoped.chat.id
-      );
-      expect(agents).toContain('note-assistant');
-      const scopedRequest = bodies.at(-1)!;
-
-      for (const tool of JSON.parse(scopedRequest).tools)
-        expect(tool.parameters.type).toBe('object');
-
-      const capabilities = JSON.parse(scopedRequest).tools.map(
-        (tool: { name: string }) => tool.name
-      );
-
-      expect(capabilities).toHaveLength(8);
-      expect(capabilities).toContain('edit_note_message');
-      expect(capabilities).not.toContain('read_settings');
-      expect(capabilities).not.toContain('list_notes');
-      expect(scopedRequest).toContain('SESSION_SCOPE_ORIGINAL_NOTE');
-      expect(scopedRequest).not.toContain('PRIVATE_OTHER_NOTE');
-      await host.reopen();
-      const notes = await host.use(Notes);
-      const edited = await notes.message(scoped.note.id);
-
-      expect(edited.versions.find((version) => version.id === edited.activeVersionId)?.text).toBe(
-        'Improved by the note assistant'
-      );
-      expect(
-        edited.versions.some((version) => version.text === 'SESSION_SCOPE_ORIGINAL_NOTE')
-      ).toBe(true);
-      expect((await notes.noteAssistant({ noteId: scoped.notebook.id })).id).toBe(scoped.chat.id);
-    });
+    expect(edited.versions.find((version) => version.id === edited.activeVersionId)?.text).toBe(
+      'Improved by the note assistant'
+    );
+    expect(edited.versions.some((version) => version.text === 'SESSION_SCOPE_ORIGINAL_NOTE')).toBe(
+      true
+    );
+    expect((await notes.noteAssistant({ noteId: scoped.notebook.id })).id).toBe(scoped.chat.id);
   }
 );
 
@@ -348,18 +347,12 @@ test.server.stable(
           .findLast((row) => decodeEvent(row.payload).type === 'NoteGenerationRequested');
 
         assert.ok(event);
-        context.db.orm
-          .insert(s.workflow_executions)
-          .values({
-            execution_id: 'cancelled-assistant',
-            workflow_tag: 'conversation-reply/v1',
-            version: 1,
-            payload: JSON.stringify({ event: JSON.parse(event.payload) }),
-            status: 'cancelled',
-            created_at: 1n,
-            updated_at: 1n
-          })
-          .run();
+        seedExecution(context.db, 'cancelled-assistant', {
+          tag: 'conversation-reply/v1',
+          status: 'cancelled',
+          at: 1n,
+          payload: JSON.stringify({ event: JSON.parse(event.payload) })
+        });
         const second = yield* c.assistantAsk({
           text: 'Continue with another question.',
           intentKey: 'cancel-second'

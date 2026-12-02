@@ -33,7 +33,7 @@ import { Materials } from '#server/features/materials/service/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
-import { document } from '#testing/page-document';
+import { document, projectPage } from '#testing/page-document';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { awaitReply, decodedEvents, testAgents } from '#testing/workflow-engine';
 
@@ -146,14 +146,13 @@ async function generationFixture(
   const project = await (await host.use(Projects)).createProject({ name: 'Pieces' });
   const page = await (
     await host.use(Pages)
-  ).create({
-    createKey: crypto.randomUUID(),
-    projectId: project.id,
-    title: 'Exact evidence',
-    inputs: [],
-    citations: [],
-    document: document(texts.map((text) => plainBlock('paragraph', text, { type: 'authored' })))
-  });
+  ).create(
+    projectPage(
+      project.id,
+      'Exact evidence',
+      document(texts.map((text) => plainBlock('paragraph', text, { type: 'authored' })))
+    )
+  );
 
   await (
     await host.use(Materials)

@@ -1,7 +1,7 @@
 /** @file Builds minimal authored Page documents for feature tests. */
 
 import { createBlock } from '@study/contracts';
-import type { Block } from '@study/contracts';
+import type { Block, createSchema } from '@study/contracts';
 import type { test } from '@study/testing';
 import { Effect } from 'effect';
 
@@ -24,6 +24,22 @@ export const paragraph = (text: string) =>
   createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
 
 export const document = (blocks: Block[]) => ({ blocks, meta });
+
+type PageCreation = typeof createSchema.Type;
+
+/** Creation input for a fresh authored Page in `projectId` with no exact inputs or citations. */
+export const projectPage = (
+  projectId: NonNullable<PageCreation['projectId']>,
+  title: string,
+  content: PageCreation['document']
+): PageCreation => ({
+  createKey: crypto.randomUUID(),
+  inputs: [],
+  citations: [],
+  projectId,
+  title,
+  document: content
+});
 
 /** Create a standalone authored Page and narrow its first version to present. */
 export function createPage(

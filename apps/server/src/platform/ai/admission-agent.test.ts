@@ -5,10 +5,9 @@ import { test } from '@study/testing';
 import { Deferred, Effect, Fiber, Schema } from 'effect';
 
 import { generateAgent } from '#server/platform/ai/agents';
-import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
 import { defineAgent } from '#server/platform/definitions/define-agent';
 import { neutralAgents } from '#testing/agent-environment';
-import { textResponseEvents } from '#testing/responses';
+import { chatGptPeer, eventsResponse, textResponseEvents } from '#testing/responses';
 
 test.unit.stable(
   'queued agents cannot preflight or dispatch until admitted and cancelled waiters never dispatch',
@@ -31,49 +30,50 @@ test.unit.stable(
       queuedChecks++;
     });
 
-    await chatGptPeer(
+    await using chatGpt = await chatGptPeer(
       () =>
         new Promise<Response>((resolve) => {
           responses.push(resolve);
 
           if (responses.length === 2) Effect.runSync(Deferred.succeed(entered, undefined));
-        }),
-      (model) =>
-        Effect.runPromise(
-          Effect.gen(function* () {
-            const agents = neutralAgents({ model: () => Effect.succeed(model) });
-            const run = (preflight: Effect.Effect<void, StudyError>) =>
-              generateAgent(definition, 'hello', { preflight }).pipe(Effect.provide(agents));
-            const first = yield* Effect.forkChild(run(Effect.void));
-            const second = yield* Effect.forkChild(run(Effect.void));
+        })
+    );
+    const { model } = chatGpt;
 
-            yield* Deferred.await(entered);
-            const queued = yield* Effect.forkChild(run(queuedCheck));
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const agents = neutralAgents({ model: () => Effect.succeed(model) });
+        const run = (preflight: Effect.Effect<void, StudyError>) =>
+          generateAgent(definition, 'hello', { preflight }).pipe(Effect.provide(agents));
+        const first = yield* Effect.forkChild(run(Effect.void));
+        const second = yield* Effect.forkChild(run(Effect.void));
 
-            yield* Effect.yieldNow;
-            yield* Fiber.interrupt(queued);
-            assert.strictEqual(queuedChecks, 0);
-            assert.strictEqual(responses.length, 2);
-            const rejected = yield* Effect.forkChild(
-              run(
-                queuedCheck.pipe(
-                  Effect.andThen(Effect.fail(new StudyError('cancelled', 'Stale request')))
-                )
-              )
-            );
+        yield* Deferred.await(entered);
+        const queued = yield* Effect.forkChild(run(queuedCheck));
 
-            yield* Effect.yieldNow;
-            assert.strictEqual(queuedChecks, 0);
+        yield* Effect.yieldNow;
+        yield* Fiber.interrupt(queued);
+        assert.strictEqual(queuedChecks, 0);
+        assert.strictEqual(responses.length, 2);
+        const rejected = yield* Effect.forkChild(
+          run(
+            queuedCheck.pipe(
+              Effect.andThen(Effect.fail(new StudyError('cancelled', 'Stale request')))
+            )
+          )
+        );
 
-            for (const resolve of responses) resolve(eventsResponse(textResponseEvents('ok')));
+        yield* Effect.yieldNow;
+        assert.strictEqual(queuedChecks, 0);
 
-            assert.strictEqual(yield* Fiber.join(first), 'ok');
-            assert.strictEqual(yield* Fiber.join(second), 'ok');
-            assert.ok((yield* Effect.flip(Fiber.join(rejected))).kind === 'cancelled');
-            assert.strictEqual(queuedChecks, 1);
-            assert.strictEqual(responses.length, 2);
-          })
-        )
+        for (const resolve of responses) resolve(eventsResponse(textResponseEvents('ok')));
+
+        assert.strictEqual(yield* Fiber.join(first), 'ok');
+        assert.strictEqual(yield* Fiber.join(second), 'ok');
+        assert.ok((yield* Effect.flip(Fiber.join(rejected))).kind === 'cancelled');
+        assert.strictEqual(queuedChecks, 1);
+        assert.strictEqual(responses.length, 2);
+      })
     );
   }
 );

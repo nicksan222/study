@@ -31,8 +31,13 @@ import {
   sourceIngestionWorkflow,
   sourceIngestionHandler
 } from '#server/features/sources/workflows/index';
-import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
-import { textResponseEvents, toolResponseEvents } from '#testing/responses';
+import {
+  chatGptPeer,
+  eventsResponse,
+  functionCall,
+  textResponseEvents,
+  toolResponseEvents
+} from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents, findEvent, testAgents } from '#testing/workflow-engine';
 
@@ -93,13 +98,7 @@ test.server.stable(
           : undefined;
       const events =
         tool && !auxiliary
-          ? toolResponseEvents({
-              type: 'function_call',
-              id: 'item1',
-              call_id: 'call1',
-              name: 'sources',
-              arguments: '{"query":"alpha"}'
-            })
+          ? toolResponseEvents(functionCall('sources', { query: 'alpha' }, 'call1', 'item1'))
           : textResponseEvents(auxiliary ? JSON.stringify(auxiliary) : output);
 
       if (!auxiliary) tool = false;
@@ -107,377 +106,376 @@ test.server.stable(
       return eventsResponse(events);
     };
 
-    await chatGptPeer(respond, async (model) => {
-      const services = () =>
-        Layer.merge(
-          workflowEngineLayer(host.context),
-          testAgents({
-            model: () =>
-              Effect.promise(async () => {
-                const action = duringModel;
+    await using chatGpt = await chatGptPeer(respond);
+    const { model } = chatGpt;
 
-                duringModel = undefined;
-                await action?.();
+    const services = () =>
+      Layer.merge(
+        workflowEngineLayer(host.context),
+        testAgents({
+          model: () =>
+            Effect.promise(async () => {
+              const action = duringModel;
 
-                return model;
-              }),
-            searchSources: () => Effect.die('global search')
-          })
-        );
-      let materials = await host.use(Materials);
-      let sources = await host.use(Sources);
-      const reopen = async () => {
-        await host.reopen();
-        materials = await host.use(Materials);
-        sources = await host.use(Sources);
-      };
-      /** Runs one generation execution on a fresh engine over the current database. */
-      const execute = (event: Requested, executionId: string = event.requestId) =>
-        host.run(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const engine = yield* WorkflowEngine.WorkflowEngine;
-              const cancellationServices = yield* Effect.context<
-                WorkflowEngine.WorkflowEngine | Sharding.Sharding | MessageStorage.MessageStorage
-              >();
+              duringModel = undefined;
+              await action?.();
 
-              cancel = () =>
-                Effect.runPromise(
-                  cancelExecution(host.context, [materialGenerationWorkflow], {
-                    id: executionIdSchema.make(executionId),
-                    mode: 'unsafe'
-                  }).pipe(Effect.provide(cancellationServices))
-                );
-              yield* engine.register(materialGenerationWorkflow, materialGenerationHandler);
-
-              return yield* executeAdmitted(materialGenerationWorkflow, executionId, { event });
-            }).pipe(Effect.provide(services()))
-          )
-        );
-      const executeEvent = (event: Requested) => execute(event, event.eventId);
-      const rejects = (event: Requested) =>
-        expect(executeEvent(event)).rejects.toSatisfy(() => true);
-      const project = await (await host.use(Projects)).createProject({ name: 'test' });
-      const source = await sources.createSource({
-        projectId: project.id,
-        name: 'evidence.txt',
-        bytes: new TextEncoder().encode('alpha evidence')
-      });
-      const ingestion = findEvent(
-        assert,
-        host.context,
-        'SourceProcessingRequested',
-        (event) => event.sourceId === source.id
+              return model;
+            }),
+          searchSources: () => Effect.die('global search')
+        })
       );
+    let materials = await host.use(Materials);
+    let sources = await host.use(Sources);
+    const reopen = async () => {
+      await host.reopen();
+      materials = await host.use(Materials);
+      sources = await host.use(Sources);
+    };
+    /** Runs one generation execution on a fresh engine over the current database. */
+    const execute = (event: Requested, executionId: string = event.requestId) =>
+      host.run(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const engine = yield* WorkflowEngine.WorkflowEngine;
+            const cancellationServices = yield* Effect.context<
+              WorkflowEngine.WorkflowEngine | Sharding.Sharding | MessageStorage.MessageStorage
+            >();
 
-      await host.run(
-        WorkflowEngine.WorkflowEngine.use((engine) =>
-          engine.register(sourceIngestionWorkflow, sourceIngestionHandler)
-        ).pipe(
-          Effect.andThen(
-            executeAdmitted(sourceIngestionWorkflow, 'import-evidence', { event: ingestion })
-          ),
-          Effect.provide(services()),
-          Effect.scoped
+            cancel = () =>
+              Effect.runPromise(
+                cancelExecution(host.context, [materialGenerationWorkflow], {
+                  id: executionIdSchema.make(executionId),
+                  mode: 'unsafe'
+                }).pipe(Effect.provide(cancellationServices))
+              );
+            yield* engine.register(materialGenerationWorkflow, materialGenerationHandler);
+
+            return yield* executeAdmitted(materialGenerationWorkflow, executionId, { event });
+          }).pipe(Effect.provide(services()))
         )
       );
-      const exact = await sources.currentExtraction({ id: source.id });
+    const executeEvent = (event: Requested) => execute(event, event.eventId);
+    const rejects = (event: Requested) => expect(executeEvent(event)).rejects.toSatisfy(() => true);
+    const project = await (await host.use(Projects)).createProject({ name: 'test' });
+    const source = await sources.createSource({
+      projectId: project.id,
+      name: 'evidence.txt',
+      bytes: new TextEncoder().encode('alpha evidence')
+    });
+    const ingestion = findEvent(
+      assert,
+      host.context,
+      'SourceProcessingRequested',
+      (event) => event.sourceId === source.id
+    );
 
-      assert.ok(exact);
-      assert.strictEqual(host.context.db.orm.select().from(s.materials).all().length, 0);
-      const input = {
-        kind: 'source' as const,
-        sourceId: source.id,
-        revision: exact.revision,
-        snapshotId: exact.snapshotId
-      };
-      /** Requests generation from the captured source and returns its outbox event. */
-      const request = async (
-        title: string,
-        kind: 'flashcards' | 'quiz' = 'flashcards',
-        quizConfig?: QuizConfig
-      ) => {
-        await materials.requestMaterialGeneration({
-          projectId: project.id,
-          title,
-          kind,
-          inputs: [input],
-          quizConfig
-        });
+    await host.run(
+      WorkflowEngine.WorkflowEngine.use((engine) =>
+        engine.register(sourceIngestionWorkflow, sourceIngestionHandler)
+      ).pipe(
+        Effect.andThen(
+          executeAdmitted(sourceIngestionWorkflow, 'import-evidence', { event: ingestion })
+        ),
+        Effect.provide(services()),
+        Effect.scoped
+      )
+    );
+    const exact = await sources.currentExtraction({ id: source.id });
 
-        return requested();
-      };
-
-      await expect(
-        execute({ ...(await request('mismatch')), kind: 'quiz' }, 'mismatch')
-      ).rejects.toSatisfy(() => true);
-      assert.strictEqual(calls, 0, 'a mismatched event must not reach a provider');
-      /** Committed generation failures whose `key` names `id`. */
-      const failures = (key: 'requestId' | 'generationEventId', id: string) =>
-        decodedEvents(host.context, 'MaterialGenerationFailed').filter((item) => item[key] === id);
-      /** Generates `content`, then checks reopening replays the receipt without provider calls. */
-      const generate = async (
-        kind: 'flashcards' | 'quiz',
-        content: unknown,
-        quizConfig?: QuizConfig
-      ) => {
-        const event = await request(kind, kind, quizConfig);
-
-        answer(content, true);
-        const id = await execute(event);
-
-        expect(lastPrompt()).toMatch(/alpha evidence/);
-        const before = calls;
-
-        await reopen();
-        assert.strictEqual(await execute(event), id);
-        assert.strictEqual(calls, before);
-        const version = await materials.materialVersion({ id });
-
-        assert.strictEqual(version.kind, kind);
-
-        return version;
-      };
-
-      await generate('flashcards', {
-        kind: 'flashcards',
-        cards: [{ front: 'What? [1]', back: 'alpha' }]
+    assert.ok(exact);
+    assert.strictEqual(host.context.db.orm.select().from(s.materials).all().length, 0);
+    const input = {
+      kind: 'source' as const,
+      sourceId: source.id,
+      revision: exact.revision,
+      snapshotId: exact.snapshotId
+    };
+    /** Requests generation from the captured source and returns its outbox event. */
+    const request = async (
+      title: string,
+      kind: 'flashcards' | 'quiz' = 'flashcards',
+      quizConfig?: QuizConfig
+    ) => {
+      await materials.requestMaterialGeneration({
+        projectId: project.id,
+        title,
+        kind,
+        inputs: [input],
+        quizConfig
       });
-      const failing = await request('flashcards');
-      const beforeCorrection = calls;
 
-      answer({ kind: 'flashcards', cards: [{ front: 'What else? [1]', back: 'alpha' }] }, true);
-      host.context.db.orm.run(
-        sql`CREATE TRIGGER fail_generation BEFORE UPDATE OF creator ON material_versions WHEN NEW.creator = 'agent' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`
-      );
-      await expect(execute(failing)).rejects.toMatchObject({ kind: 'internal' });
-      expect(failures('requestId', failing.requestId)).toMatchObject([
-        { causationId: failing.eventId }
-      ]);
-      const completedCalls = calls;
+      return requested();
+    };
 
-      assert.strictEqual(completedCalls - beforeCorrection, 4);
-      host.context.db.orm.run(sql`DROP TRIGGER fail_generation`);
+    await expect(
+      execute({ ...(await request('mismatch')), kind: 'quiz' }, 'mismatch')
+    ).rejects.toSatisfy(() => true);
+    assert.strictEqual(calls, 0, 'a mismatched event must not reach a provider');
+    /** Committed generation failures whose `key` names `id`. */
+    const failures = (key: 'requestId' | 'generationEventId', id: string) =>
+      decodedEvents(host.context, 'MaterialGenerationFailed').filter((item) => item[key] === id);
+    /** Generates `content`, then checks reopening replays the receipt without provider calls. */
+    const generate = async (
+      kind: 'flashcards' | 'quiz',
+      content: unknown,
+      quizConfig?: QuizConfig
+    ) => {
+      const event = await request(kind, kind, quizConfig);
+
+      answer(content, true);
+      const id = await execute(event);
+
+      expect(lastPrompt()).toMatch(/alpha evidence/);
+      const before = calls;
+
       await reopen();
-      await expect(execute(failing)).rejects.toMatchObject({
-        kind: 'internal',
-        message: 'Operation failed'
-      });
-      assert.strictEqual(calls, completedCalls, 'reopening must reuse the terminal failure');
-      assert.strictEqual(failures('requestId', failing.requestId).length, 1);
-      const quiz = await generate('quiz', {
+      assert.strictEqual(await execute(event), id);
+      assert.strictEqual(calls, before);
+      const version = await materials.materialVersion({ id });
+
+      assert.strictEqual(version.kind, kind);
+
+      return version;
+    };
+
+    await generate('flashcards', {
+      kind: 'flashcards',
+      cards: [{ front: 'What? [1]', back: 'alpha' }]
+    });
+    const failing = await request('flashcards');
+    const beforeCorrection = calls;
+
+    answer({ kind: 'flashcards', cards: [{ front: 'What else? [1]', back: 'alpha' }] }, true);
+    host.context.db.orm.run(
+      sql`CREATE TRIGGER fail_generation BEFORE UPDATE OF creator ON material_versions WHEN NEW.creator = 'agent' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`
+    );
+    await expect(execute(failing)).rejects.toMatchObject({ kind: 'internal' });
+    expect(failures('requestId', failing.requestId)).toMatchObject([
+      { causationId: failing.eventId }
+    ]);
+    const completedCalls = calls;
+
+    assert.strictEqual(completedCalls - beforeCorrection, 4);
+    host.context.db.orm.run(sql`DROP TRIGGER fail_generation`);
+    await reopen();
+    await expect(execute(failing)).rejects.toMatchObject({
+      kind: 'internal',
+      message: 'Operation failed'
+    });
+    assert.strictEqual(calls, completedCalls, 'reopening must reuse the terminal failure');
+    assert.strictEqual(failures('requestId', failing.requestId).length, 1);
+    const quiz = await generate('quiz', {
+      kind: 'quiz',
+      questions: [
+        {
+          kind: 'single_choice',
+          prompt: 'Which? [1]',
+          explanation: 'alpha',
+          choices: [
+            { text: 'yes', isCorrect: true },
+            { text: 'no', isCorrect: false }
+          ]
+        },
+        {
+          kind: 'multiple_choice',
+          prompt: 'Choose [1]',
+          explanation: 'alpha',
+          choices: [
+            { text: 'a', isCorrect: true },
+            { text: 'b', isCorrect: true },
+            { text: 'c', isCorrect: false }
+          ]
+        },
+        { kind: 'open', prompt: 'Explain [1]', explanation: 'alpha', referenceAnswer: 'alpha' },
+        {
+          kind: 'fill_blank',
+          prompt: 'The captured my_value is ____.',
+          explanation: 'alpha [1]',
+          referenceAnswer: 'alpha'
+        },
+        {
+          kind: 'ordering',
+          prompt: 'Order the captured process.',
+          explanation: 'alpha evidence [1]',
+          items: [{ text: 'Initial stage' }, { text: 'Final stage' }]
+        },
+        {
+          kind: 'matching',
+          prompt: 'Match the captured terms.',
+          explanation: 'alpha [1]',
+          pairs: [
+            { term: 'Alpha', definition: 'First' },
+            { term: 'Beta', definition: 'Second' }
+          ]
+        },
+        {
+          kind: 'true_false',
+          prompt: 'The captured value is alpha.',
+          isTrue: true,
+          explanation: 'alpha [1]'
+        }
+      ]
+    });
+
+    expect(quiz.content).toMatchObject({
+      kind: 'quiz',
+      questions: [
+        { kind: 'single_choice', choices: [{ isCorrect: true }, { isCorrect: false }] },
+        {
+          kind: 'multiple_choice',
+          choices: [{ isCorrect: true }, { isCorrect: true }, { isCorrect: false }]
+        },
+        { kind: 'open', referenceAnswer: 'alpha' },
+        { kind: 'fill_blank', referenceAnswer: 'alpha' },
+        { kind: 'ordering', items: [{ text: 'Initial stage' }, { text: 'Final stage' }] },
+        {
+          kind: 'matching',
+          pairs: [
+            { term: 'Alpha', definition: 'First' },
+            { term: 'Beta', definition: 'Second' }
+          ]
+        },
+        {
+          kind: 'true_false',
+          choices: [
+            { text: 'true', isCorrect: true },
+            { text: 'false', isCorrect: false }
+          ]
+        }
+      ]
+    });
+    await generate(
+      'quiz',
+      {
         kind: 'quiz',
         questions: [
           {
-            kind: 'single_choice',
-            prompt: 'Which? [1]',
+            kind: 'open',
+            prompt: 'Describe the captured evidence [1]',
             explanation: 'alpha',
-            choices: [
-              { text: 'yes', isCorrect: true },
-              { text: 'no', isCorrect: false }
-            ]
-          },
-          {
-            kind: 'multiple_choice',
-            prompt: 'Choose [1]',
-            explanation: 'alpha',
-            choices: [
-              { text: 'a', isCorrect: true },
-              { text: 'b', isCorrect: true },
-              { text: 'c', isCorrect: false }
-            ]
-          },
-          { kind: 'open', prompt: 'Explain [1]', explanation: 'alpha', referenceAnswer: 'alpha' },
-          {
-            kind: 'fill_blank',
-            prompt: 'The captured my_value is ____.',
-            explanation: 'alpha [1]',
             referenceAnswer: 'alpha'
           },
           {
             kind: 'ordering',
-            prompt: 'Order the captured process.',
+            prompt: 'Order the process.',
             explanation: 'alpha evidence [1]',
             items: [{ text: 'Initial stage' }, { text: 'Final stage' }]
-          },
-          {
-            kind: 'matching',
-            prompt: 'Match the captured terms.',
-            explanation: 'alpha [1]',
-            pairs: [
-              { term: 'Alpha', definition: 'First' },
-              { term: 'Beta', definition: 'Second' }
-            ]
-          },
-          {
-            kind: 'true_false',
-            prompt: 'The captured value is alpha.',
-            isTrue: true,
-            explanation: 'alpha [1]'
           }
         ]
-      });
+      },
+      { questionCount: 2, choiceCount: 2, questionKind: 'mixed', difficulty: 'balanced' }
+    );
+    expect(lastPrompt()).toMatch(/Question kind: [^.]*\bordering\b[^.]*questions\./);
 
-      expect(quiz.content).toMatchObject({
-        kind: 'quiz',
-        questions: [
-          { kind: 'single_choice', choices: [{ isCorrect: true }, { isCorrect: false }] },
-          {
-            kind: 'multiple_choice',
-            choices: [{ isCorrect: true }, { isCorrect: true }, { isCorrect: false }]
-          },
-          { kind: 'open', referenceAnswer: 'alpha' },
-          { kind: 'fill_blank', referenceAnswer: 'alpha' },
-          { kind: 'ordering', items: [{ text: 'Initial stage' }, { text: 'Final stage' }] },
-          {
-            kind: 'matching',
-            pairs: [
-              { term: 'Alpha', definition: 'First' },
-              { term: 'Beta', definition: 'Second' }
-            ]
-          },
-          {
-            kind: 'true_false',
-            choices: [
-              { text: 'true', isCorrect: true },
-              { text: 'false', isCorrect: false }
-            ]
-          }
-        ]
-      });
-      await generate(
+    const completedBefore = published();
+
+    for (const [kind, content] of [
+      ['flashcards', { kind: 'flashcards', cards: [{ front: 'What?', back: 'alpha' }] }],
+      [
         'quiz',
         {
           kind: 'quiz',
           questions: [
-            {
-              kind: 'open',
-              prompt: 'Describe the captured evidence [1]',
-              explanation: 'alpha',
-              referenceAnswer: 'alpha'
-            },
-            {
-              kind: 'ordering',
-              prompt: 'Order the process.',
-              explanation: 'alpha evidence [1]',
-              items: [{ text: 'Initial stage' }, { text: 'Final stage' }]
-            }
+            { kind: 'open', prompt: 'Explain', explanation: 'alpha', referenceAnswer: 'alpha' }
           ]
-        },
-        { questionCount: 2, choiceCount: 2, questionKind: 'mixed', difficulty: 'balanced' }
-      );
-      expect(lastPrompt()).toMatch(/Question kind: [^.]*\bordering\b[^.]*questions\./);
-
-      const completedBefore = published();
-
-      for (const [kind, content] of [
-        ['flashcards', { kind: 'flashcards', cards: [{ front: 'What?', back: 'alpha' }] }],
-        [
-          'quiz',
-          {
-            kind: 'quiz',
-            questions: [
-              { kind: 'open', prompt: 'Explain', explanation: 'alpha', referenceAnswer: 'alpha' }
-            ]
-          }
-        ]
-      ] as const) {
-        await expect(generate(kind, content)).rejects.toSatisfy(() => true);
-        assert.strictEqual(published(), completedBefore, 'uncited output must not publish');
-      }
-
-      const archive = (projectId: typeof project.id | null) =>
-        sources.setSourceProject({ id: source.id, projectId });
-      const beforeStale = calls;
-
-      for (const resolving of [false, true]) {
-        const stale = await request('race');
-
-        if (resolving) duringModel = () => archive(null);
-        else await archive(null);
-
-        await rejects(stale);
-        assert.strictEqual(calls, beforeStale);
-        await archive(project.id);
-      }
-
-      const racing = await request('race');
-
-      answer({ kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] });
-      duringCall = () => archive(null);
-      await rejects(racing);
-      await expect(
-        materials.materialGeneration({ requestId: racing.requestId })
-      ).rejects.toBeDefined();
-      await archive(project.id);
-      const forged = await request('race');
-
-      answer({ kind: 'flashcards', cards: [{ front: 'Q [99]', back: 'A' }] });
-      await rejects(forged);
-      assert.ok(
-        (await materials.materialGeneration({ requestId: forged.requestId })).resultVersionId ===
-          null
-      );
-      expect(failures('generationEventId', forged.eventId)).toMatchObject([
-        { causationId: forged.eventId, correlationId: forged.requestId }
-      ]);
-      await rejects(forged);
-      assert.strictEqual(failures('generationEventId', forged.eventId).length, 1);
-      await materials.retryMaterialGenerationOnce({
-        requestId: forged.requestId,
-        retryId: 'explicit-retry'
-      });
-      const retry = requested();
-
-      await rejects({ ...retry, eventId: 'forged-retry' });
-      answer({ kind: 'flashcards', cards: [{ front: 'Q [1]', back: 'A' }] }, true);
-      const retryVersion = await executeEvent(retry);
-      const callsAfterRetry = calls;
-
-      assert.strictEqual(await executeEvent(retry), retryVersion);
-      assert.strictEqual(calls, callsAfterRetry);
-      await materials.retryMaterialGenerationOnce({
-        requestId: forged.requestId,
-        retryId: 'after-receipt'
-      });
-      assert.notOk(
-        host.context.db.orm
-          .select()
-          .from(s.workflowEvents)
-          .all()
-          .some((row) => row.eventId === 'after-receipt')
-      );
-      const closedScope = { scopeId: 'closed-scope', projectId: project.id };
-
-      await materials.openGenerationScope(closedScope);
-      await materials.requestMaterialGenerationOnce({
-        requestId: 'closed-request',
-        request: {
-          projectId: project.id,
-          title: 'closed',
-          kind: 'flashcards',
-          inputs: [input],
-          scopeId: 'closed-scope'
         }
-      });
-      await materials.closeGenerationScope(closedScope);
-      const closedEvent = requested();
-      const beforeClosed = calls;
+      ]
+    ] as const) {
+      await expect(generate(kind, content)).rejects.toSatisfy(() => true);
+      assert.strictEqual(published(), completedBefore, 'uncited output must not publish');
+    }
 
-      await rejects(closedEvent);
-      assert.strictEqual(calls, beforeClosed);
-      assert.strictEqual(failures('generationEventId', closedEvent.eventId).length, 1);
-      const cancelled = await request('race');
+    const archive = (projectId: typeof project.id | null) =>
+      sources.setSourceProject({ id: source.id, projectId });
+    const beforeStale = calls;
 
-      answer({ kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] });
-      duringCall = () => cancel!();
-      await rejects(cancelled);
-      expect(
-        await materials.materialGeneration({ requestId: cancelled.requestId, verifyOnly: true })
-      ).toMatchObject({ resultVersionId: null, cancelled: true });
-      await expect(
-        materials.materialGeneration({ requestId: cancelled.requestId })
-      ).rejects.toMatchObject({ kind: 'cancelled' });
+    for (const resolving of [false, true]) {
+      const stale = await request('race');
+
+      if (resolving) duringModel = () => archive(null);
+      else await archive(null);
+
+      await rejects(stale);
+      assert.strictEqual(calls, beforeStale);
+      await archive(project.id);
+    }
+
+    const racing = await request('race');
+
+    answer({ kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] });
+    duringCall = () => archive(null);
+    await rejects(racing);
+    await expect(
+      materials.materialGeneration({ requestId: racing.requestId })
+    ).rejects.toBeDefined();
+    await archive(project.id);
+    const forged = await request('race');
+
+    answer({ kind: 'flashcards', cards: [{ front: 'Q [99]', back: 'A' }] });
+    await rejects(forged);
+    assert.ok(
+      (await materials.materialGeneration({ requestId: forged.requestId })).resultVersionId === null
+    );
+    expect(failures('generationEventId', forged.eventId)).toMatchObject([
+      { causationId: forged.eventId, correlationId: forged.requestId }
+    ]);
+    await rejects(forged);
+    assert.strictEqual(failures('generationEventId', forged.eventId).length, 1);
+    await materials.retryMaterialGenerationOnce({
+      requestId: forged.requestId,
+      retryId: 'explicit-retry'
     });
+    const retry = requested();
+
+    await rejects({ ...retry, eventId: 'forged-retry' });
+    answer({ kind: 'flashcards', cards: [{ front: 'Q [1]', back: 'A' }] }, true);
+    const retryVersion = await executeEvent(retry);
+    const callsAfterRetry = calls;
+
+    assert.strictEqual(await executeEvent(retry), retryVersion);
+    assert.strictEqual(calls, callsAfterRetry);
+    await materials.retryMaterialGenerationOnce({
+      requestId: forged.requestId,
+      retryId: 'after-receipt'
+    });
+    assert.notOk(
+      host.context.db.orm
+        .select()
+        .from(s.workflowEvents)
+        .all()
+        .some((row) => row.eventId === 'after-receipt')
+    );
+    const closedScope = { scopeId: 'closed-scope', projectId: project.id };
+
+    await materials.openGenerationScope(closedScope);
+    await materials.requestMaterialGenerationOnce({
+      requestId: 'closed-request',
+      request: {
+        projectId: project.id,
+        title: 'closed',
+        kind: 'flashcards',
+        inputs: [input],
+        scopeId: 'closed-scope'
+      }
+    });
+    await materials.closeGenerationScope(closedScope);
+    const closedEvent = requested();
+    const beforeClosed = calls;
+
+    await rejects(closedEvent);
+    assert.strictEqual(calls, beforeClosed);
+    assert.strictEqual(failures('generationEventId', closedEvent.eventId).length, 1);
+    const cancelled = await request('race');
+
+    answer({ kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] });
+    duringCall = () => cancel!();
+    await rejects(cancelled);
+    expect(
+      await materials.materialGeneration({ requestId: cancelled.requestId, verifyOnly: true })
+    ).toMatchObject({ resultVersionId: null, cancelled: true });
+    await expect(
+      materials.materialGeneration({ requestId: cancelled.requestId })
+    ).rejects.toMatchObject({ kind: 'cancelled' });
   }
 );

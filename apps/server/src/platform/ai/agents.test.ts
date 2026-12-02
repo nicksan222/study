@@ -19,19 +19,6 @@ import { Agents, generateAgent, streamAgent } from '#server/platform/ai/agents';
 import type { AgentProgress, AgentsConfig } from '#server/platform/ai/agents';
 import type { AiModel } from '#server/platform/ai/model';
 import { getApiKeyProvider } from '#server/platform/ai/providers/registry';
-import {
-  chatGptPeer,
-  completed,
-  eventsResponse,
-  functionCall,
-  messageAdded,
-  openResponse,
-  outputItem,
-  send,
-  sse,
-  sseHeaders,
-  textDelta
-} from '#server/platform/ai/test-support';
 import { ProcedureTraceScope } from '#server/platform/ai/trace';
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
@@ -48,6 +35,19 @@ import { observeAgentProgress } from '#server/platform/workflows/agent-progress'
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
 import { neutralAgents } from '#testing/agent-environment';
+import {
+  chatGptPeer,
+  completed,
+  eventsResponse,
+  functionCall,
+  messageAdded,
+  openResponse,
+  outputItem,
+  send,
+  sse,
+  sseHeaders,
+  textDelta
+} from '#testing/responses';
 import { admitTestExecution } from '#testing/workflow-admission';
 import { mockModel } from '#testing/workflow-engine';
 
@@ -104,7 +104,7 @@ function eventLog() {
  * Serves `handler` as the ChatGPT Responses peer of a signed-in model for one case. The handler
  * gets the 1-based request number; `run` sees every request body received so far.
  */
-const peer = (
+const peer = async (
   handler: (req: Request, body: string, request: number) => Response | Promise<Response>,
   run: (
     serve: (config?: Partial<AgentsConfig>) => AgentsLayer,
@@ -112,15 +112,13 @@ const peer = (
   ) => Promise<unknown>
 ) => {
   const bodies: string[] = [];
+  await using chatGpt = await chatGptPeer((req, body) => {
+    bodies.push(body);
 
-  return chatGptPeer(
-    (req, body) => {
-      bodies.push(body);
+    return handler(req, body, bodies.length);
+  });
 
-      return handler(req, body, bodies.length);
-    },
-    (model) => run((config) => fixedModel(model, config), bodies)
-  );
+  await run((config) => fixedModel(chatGpt.model, config), bodies);
 };
 
 /**

@@ -28,7 +28,7 @@ import { Learning } from '#server/features/learning/service/index';
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
-import { document } from '#testing/page-document';
+import { document, projectPage } from '#testing/page-document';
 import { seedProject } from '#testing/projects';
 import { publishVersion, seedMaterial, seedOpenQuiz } from '#testing/quizzes';
 import { executeAdmitted } from '#testing/workflow-admission';
@@ -182,14 +182,13 @@ test.server.stable(
           const materials = yield* Materials;
           const learning = yield* Learning;
           const engine = yield* WorkflowEngine.WorkflowEngine;
-          const doc = yield* (yield* Pages).create({
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            projectId: project.id,
-            title: 'Document',
-            document: document([plainBlock('paragraph', 'Practice source', { type: 'authored' })])
-          });
+          const doc = yield* (yield* Pages).create(
+            projectPage(
+              project.id,
+              'Document',
+              document([plainBlock('paragraph', 'Practice source', { type: 'authored' })])
+            )
+          );
           const inputs = [{ kind: 'page' as const, versionId: doc.version!.id }];
           /** Counts persisted workflow events of `type`. */
           const eventCount = (type: string) =>

@@ -22,6 +22,7 @@ import { Effect, Layer } from 'effect';
 import { Notes } from '#server/features/notes/service/index';
 import { Pages } from '#server/features/pages/index';
 import { withTestPublication } from '#testing/publication';
+import { seedExecution } from '#testing/workflow-admission';
 
 const meta = {
   language: null,
@@ -110,18 +111,10 @@ test.server.stable(
     assert.strictEqual((await summary())?.excerpt, 'Glycolysis splits glucose.');
     const request = await notes.requestReply({ noteId: note.id });
 
-    orm
-      .insert(workflow_executions)
-      .values({
-        execution_id: 'sidebar-test',
-        workflow_tag: 'test',
-        version: 1,
-        payload: JSON.stringify({ event: { correlationId: request.requestId } }),
-        status: 'running',
-        created_at: noteMessage.createdAt,
-        updated_at: noteMessage.createdAt
-      })
-      .run();
+    seedExecution(host.context.db, 'sidebar-test', {
+      at: noteMessage.createdAt,
+      correlationId: request.requestId
+    });
     assert.ok((await summary())?.activity === 'answering');
     orm
       .update(workflow_executions)
