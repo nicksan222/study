@@ -4,9 +4,17 @@ import { DownloadIcon } from '@study/icons';
 import { Button, downloadFile, ErrorState, MaterialLibrary, SelectControl } from '@study/ui';
 import { useState } from 'react';
 
-import { exportOmissionLabels } from '#client/lib/export-labels.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+
+const exportOmissionLabels = {
+  image_not_embedded: 'ExportOmitImage',
+  unsafe_link: 'ExportOmitLink',
+  math_not_rendered: 'ExportOmitMath',
+  metadata_sidecar: 'ExportOmitMetadata',
+  csv_structure: 'ExportOmitCsv',
+  source_fidelity: 'ExportOmitSource'
+} as const;
 
 type Omission = typeof exportOmissionSchema.Type;
 

@@ -18,11 +18,16 @@ import {
 } from '@tanstack/react-router';
 import { Schema } from 'effect';
 
-import type * as __MockType0 from './pages-sidebar';
+import type * as Subject from './pages-sidebar';
 
-let PagesSidebar: typeof __MockType0.PagesSidebar;
+let PagesSidebar: typeof Subject.PagesSidebar;
 
-let api: ReturnType<typeof createMockState>['api'];
+const mockApi = (mock: test.Mock) => ({
+  pages: mock.fn().mockResolvedValue({ items: [], nextCursor: null }),
+  remove: mock.fn()
+});
+
+let api: ReturnType<typeof mockApi>;
 
 const en = catalogs.english;
 
@@ -44,25 +49,10 @@ const document = (id: bigint, overrides: Record<string, unknown> = {}) =>
     ...overrides
   });
 
-function createMockState(mock: test.Mock) {
-  return {
-    api: (() => ({ pages: mock.fn(), remove: mock.fn() }))()
-  };
-}
-
 test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
-
-  api = __mockState.api;
-
-  const __mockModule0 = await import('./pages-sidebar');
-
-  PagesSidebar = __mockModule0.PagesSidebar;
-});
-
-test.unit.beforeEach(() => {
+  api = mockApi(mock);
   preferences = defaultWorkspacePreferences;
-  api.pages.mockReset().mockResolvedValue({ items: [], nextCursor: null });
+  ({ PagesSidebar } = await import('./pages-sidebar'));
 });
 test.unit.afterEach(({ cleanup }) => {
   cleanup();

@@ -40,7 +40,8 @@ export type AppSearch = {
   fromUploads?: string;
 };
 
-function decimalId(value: unknown): value is string {
+/** A positive decimal identity that fits the shared bigint ID range. */
+export function decimalId(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     /^[1-9][0-9]{0,18}$/.test(value) &&
