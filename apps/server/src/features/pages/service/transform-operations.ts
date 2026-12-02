@@ -3,7 +3,7 @@
 import type * as t from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { atomic, publicationAtomic } from '@study/server';
+import { atomic, publicationAtomic, storeOperation } from '@study/server';
 import type { Waiting } from '@study/server';
 
 import { PageMergesStore } from '#server/features/pages/store/merges';
@@ -55,9 +55,7 @@ export function pageTransformOperations(waiting: Waiting<typeof workflowCancella
 
       return retryTransform(tx, v);
     }),
-    transform: atomic((tx, v: typeof t.transformKeySchema.Type) =>
-      tx.store(PageTransformsStore).transform(v)
-    ),
+    transform: storeOperation(PageTransformsStore, 'transform'),
     cancelTransform: waiting(
       async ({ atomic, cancelCorrelatedExecutions }, v: typeof t.transformKeySchema.Type) => {
         const request = atomic((tx) =>

@@ -6,17 +6,15 @@ import type {
   ProjectId,
   SourceId,
   SourcePreview,
-  countSourcesInputSchema,
   currentExtractionInputSchema,
   exactExtractionInputSchema,
   extractionHistoryInputSchema,
-  noteSourcesInputSchema,
   revisionExportInputSchema,
   setSourceProjectInputSchema,
   sourceLinkSchema,
   sourcePageInputSchema
 } from '@study/contracts';
-import { atomic, pageById } from '@study/server';
+import { atomic, pageById, storeOperation } from '@study/server';
 import { Option } from 'effect';
 
 import { delimitedPreview } from '#server/features/sources/decoders/attachment-preview';
@@ -34,7 +32,6 @@ import {
   SourceSnapshotStore,
   SourceStore
 } from '#server/features/sources/store/index';
-import type { snapshotKey } from '#server/features/sources/store/schemas';
 
 type SourcePageInput = typeof sourcePageInputSchema.Type;
 
@@ -57,20 +54,14 @@ const sourcePage = atomic((tx, input: SourcePageInput) => tx.store(SourceStore).
 
 export function sourceLibraryOperations() {
   return {
-    source: atomic((tx, id: SourceId) => tx.store(SourceStore).source(id)),
-    sourceExport: atomic((tx, id: SourceId) => tx.store(SourceExportStore).sourceExport(id)),
+    source: storeOperation(SourceStore, 'source'),
+    sourceExport: storeOperation(SourceExportStore, 'sourceExport'),
     previewSource,
-    findSource: atomic((tx, id: SourceId) => tx.store(SourceStore).findSource(id)),
+    findSource: storeOperation(SourceStore, 'findSource'),
     sources: (input: SourcePageInput) => pageById(sourcePage, input),
-    count: atomic((tx, input: typeof countSourcesInputSchema.Type) =>
-      tx.store(SourceStore).count(input)
-    ),
-    sourceProcessing: atomic((tx, id: SourceId) =>
-      tx.store(SourceProcessingStore).sourceProcessing(id)
-    ),
-    sourceProcessingJob: atomic((tx, id: SourceId) =>
-      tx.store(SourceProcessingStore).sourceProcessingJob(id)
-    ),
+    count: storeOperation(SourceStore, 'count'),
+    sourceProcessing: storeOperation(SourceProcessingStore, 'sourceProcessing'),
+    sourceProcessingJob: storeOperation(SourceProcessingStore, 'sourceProcessingJob'),
     extraction: atomic((tx, v: typeof exactExtractionInputSchema.Type) => {
       tx.store(SourceStore).source(v.sourceId);
 
@@ -91,9 +82,7 @@ export function sourceLibraryOperations() {
 
       return tx.store(SourceRevisionExportsStore).revisionExport(v);
     }),
-    noteSources: atomic((tx, input: typeof noteSourcesInputSchema.Type) =>
-      tx.store(NoteSourcesStore).noteSources(input)
-    ),
+    noteSources: storeOperation(NoteSourcesStore, 'noteSources'),
     noteSourceExtraction: atomic((tx, v: typeof sourceLinkSchema.Type) => {
       tx.store(NoteSourcesStore).noteSource(v);
 
@@ -101,10 +90,8 @@ export function sourceLibraryOperations() {
         tx.store(CurrentExtractionStore).findCurrentExtraction({ id: v.sourceId })
       );
     }),
-    sourceSnapshot: atomic((tx, key: typeof snapshotKey.Type) =>
-      tx.store(SourceSnapshotStore).sourceSnapshot(key)
-    ),
-    sourceDocument: atomic((tx, id: SourceId) => tx.store(SourceDocumentStore).sourceDocument(id)),
+    sourceSnapshot: storeOperation(SourceSnapshotStore, 'sourceSnapshot'),
+    sourceDocument: storeOperation(SourceDocumentStore, 'sourceDocument'),
     document: atomic(
       (tx, input: { id: ContentSnapshotId; sourceId: SourceId; projectId: ProjectId | null }) =>
         tx.store(HistoricalDocumentStore).document(input)

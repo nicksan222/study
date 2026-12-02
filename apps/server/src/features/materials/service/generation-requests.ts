@@ -11,7 +11,7 @@ import type {
   materialGenerationPublicationSchema,
   materialGenerationRequestedSchema
 } from '@study/contracts';
-import { atomic, publicationAtomic } from '@study/server';
+import { atomic, publicationAtomic, storeOperation } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 
 import {
@@ -96,12 +96,8 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
         return store.generationHistory({ request, snapshot: value.snapshot });
       }
     ),
-    openGenerationScope: atomic((tx, value: { scopeId: string; projectId: ProjectId }) =>
-      tx.store(MaterialGenerationStore).openScope(value)
-    ),
-    closeGenerationScope: atomic((tx, value: { scopeId: string; projectId: ProjectId }) =>
-      tx.store(MaterialGenerationStore).closeScope(value)
-    ),
+    openGenerationScope: storeOperation(MaterialGenerationStore, 'openScope'),
+    closeGenerationScope: storeOperation(MaterialGenerationStore, 'closeScope'),
     activeMaterialGenerations: atomic((tx, value: { projectId?: ProjectId }) =>
       tx
         .store(MaterialActiveGenerationsStore)

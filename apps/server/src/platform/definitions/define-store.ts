@@ -403,6 +403,20 @@ export function atomic<A extends unknown[], T>(
   return (...args) => transaction<T>((tx) => work(tx, ...args));
 }
 
+type StoreMethods<S extends StoreDefinition> = ReturnType<S[typeof bindStore]>;
+
+/** Expose one store operation unchanged as a service operation over its own transaction. */
+export function storeOperation<S extends StoreDefinition, K extends keyof StoreMethods<S>>(
+  store: S,
+  operation: K
+): StoreMethods<S>[K] extends (input: infer I) => infer O
+  ? (input: I) => Effect.Effect<O, StudyError, Database>
+  : never {
+  return atomic((tx, input: unknown) =>
+    (tx.store(store)[operation] as (input: unknown) => unknown)(input)
+  ) as never;
+}
+
 /**
  * Declare a publishing operation as plain synchronous code over one transaction that first
  * asserts the current activity owner, so only the execution holding publication commits.

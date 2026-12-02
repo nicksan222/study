@@ -8,7 +8,7 @@ import type {
   setMessageKindInputSchema
 } from '@study/contracts';
 import { NoteMode, StudyError } from '@study/contracts';
-import { atomic } from '@study/server';
+import { atomic, storeOperation } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 import { Option } from 'effect';
 
@@ -168,9 +168,7 @@ export function noteQuestionOperations(waiting: Waiting<Record<never, never>>) {
       return tx.store(MessageStore).message(input.messageId);
     }),
     answerQuestion: atomic(answerQuestion),
-    questionSnapshot: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
-      tx.store(QuestionStore).questionSnapshot(input)
-    ),
+    questionSnapshot: storeOperation(QuestionStore, 'questionSnapshot'),
     /** Commits detection independently so rejected automatic answers cannot erase the saved kind. */
     publishQuestion: waiting(
       async (

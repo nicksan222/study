@@ -2,7 +2,7 @@
 
 import type { themePageInputSchema } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { atomic } from '@study/server';
+import { atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { parseTheme, serializeTheme } from '@study/theme';
 
@@ -21,8 +21,8 @@ const save = (tx: Transaction, json: string, replace: boolean) =>
 
 export function themeOperations() {
   return {
-    theme: atomic((tx, id: string) => tx.store(ThemeStore).theme(id)),
-    findTheme: atomic((tx, id: string) => tx.store(ThemeStore).findTheme(id)),
+    theme: storeOperation(ThemeStore, 'theme'),
+    findTheme: storeOperation(ThemeStore, 'findTheme'),
     themes: atomic((tx, input: typeof themePageInputSchema.Type) => {
       const themes = tx.store(ThemeStore);
       const items = themes.themes(input);

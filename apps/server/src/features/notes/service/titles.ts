@@ -1,16 +1,14 @@
 /** @file Owns titles within this feature. */
 
-import type { NoteId, publishTitleInputSchema, titleSnapshotInputSchema } from '@study/contracts';
-import { publicationAtomic, atomic } from '@study/server';
+import type { NoteId, publishTitleInputSchema } from '@study/contracts';
+import { publicationAtomic, atomic, storeOperation } from '@study/server';
 
 import { TitleStore } from '#server/features/notes/store/title';
 
 import { requestTitleInTransaction } from './generation-events.ts';
 
 export const noteTitleOperations = {
-  titleSnapshot: atomic((tx, input: typeof titleSnapshotInputSchema.Type) =>
-    tx.store(TitleStore).titleSnapshot(input)
-  ),
+  titleSnapshot: storeOperation(TitleStore, 'titleSnapshot'),
   requestTitle: atomic((tx, { noteId }: { noteId: NoteId }) => ({
     requestId: requestTitleInTransaction(tx, noteId),
     noteId

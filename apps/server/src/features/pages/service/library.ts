@@ -1,7 +1,7 @@
 /** @file Owns library within this feature. */
 
 import type * as c from '@study/contracts';
-import { atomic } from '@study/server';
+import { atomic, storeOperation } from '@study/server';
 
 import { PagesStore } from '#server/features/pages/store/index';
 
@@ -9,23 +9,17 @@ import { serializePageVersion } from './export-serializer.ts';
 
 export function pageLibraryOperations() {
   return {
-    count: atomic((tx, v: typeof c.pageCountInputSchema.Type) => tx.store(PagesStore).count(v)),
-    page: atomic((tx, v: typeof c.pageKeySchema.Type) => tx.store(PagesStore).page(v)),
-    pages: atomic((tx, v: typeof c.listSchema.Type) => tx.store(PagesStore).pages(v)),
-    version: atomic((tx, v: typeof c.versionKeySchema.Type) => tx.store(PagesStore).version(v)),
-    versions: atomic((tx, v: typeof c.versionsSchema.Type) => tx.store(PagesStore).versions(v)),
-    exportVersion: atomic((tx, v: typeof c.versionKeySchema.Type) =>
-      tx.store(PagesStore).exportVersion(v)
-    ),
+    count: storeOperation(PagesStore, 'count'),
+    page: storeOperation(PagesStore, 'page'),
+    pages: storeOperation(PagesStore, 'pages'),
+    version: storeOperation(PagesStore, 'version'),
+    versions: storeOperation(PagesStore, 'versions'),
+    exportVersion: storeOperation(PagesStore, 'exportVersion'),
     exportFile: atomic((tx, v: typeof c.exportPageInputSchema.Type) =>
       serializePageVersion(tx.store(PagesStore).version({ id: v.id }), v.format)
     ),
-    previewHistory: atomic((tx, v: typeof c.historySchema.Type) =>
-      tx.store(PagesStore).previewHistory(v)
-    ),
-    previewDeletion: atomic((tx, v: typeof c.pageKeySchema.Type) =>
-      tx.store(PagesStore).previewDeletion(v)
-    ),
-    compare: atomic((tx, v: typeof c.compareSchema.Type) => tx.store(PagesStore).comparison(v))
+    previewHistory: storeOperation(PagesStore, 'previewHistory'),
+    previewDeletion: storeOperation(PagesStore, 'previewDeletion'),
+    compare: storeOperation(PagesStore, 'comparison')
   };
 }

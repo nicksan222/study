@@ -1,7 +1,7 @@
 /** @file Owns evidence within this feature. */
 
 import type * as evidence from '@study/contracts';
-import { atomic } from '@study/server';
+import { atomic, storeOperation } from '@study/server';
 
 import { PageAnnotationsStore } from '#server/features/pages/store/annotations';
 
@@ -16,15 +16,9 @@ export function pageEvidenceOperations() {
     assessments: atomic((tx, v: typeof evidence.assessmentsInputSchema.Type) =>
       citationAssessments(tx, v)
     ),
-    annotations: atomic((tx, v: typeof evidence.annotationsSchema.Type) =>
-      tx.store(PageAnnotationsStore).annotations(v)
-    ),
-    annotation: atomic((tx, v: typeof evidence.annotationKeySchema.Type) =>
-      tx.store(PageAnnotationsStore).annotation(v)
-    ),
-    annotationHistory: atomic((tx, v: typeof evidence.annotationHistorySchema.Type) =>
-      tx.store(PageAnnotationsStore).annotationHistory(v)
-    ),
+    annotations: storeOperation(PageAnnotationsStore, 'annotations'),
+    annotation: storeOperation(PageAnnotationsStore, 'annotation'),
+    annotationHistory: storeOperation(PageAnnotationsStore, 'annotationHistory'),
     createAnnotation: atomic((tx, v: typeof evidence.createAnnotationSchema.Type) =>
       annotationChanged(tx, tx.store(PageAnnotationsStore).createAnnotation(v))
     ),

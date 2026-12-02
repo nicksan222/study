@@ -1,26 +1,20 @@
 /** @file Owns reviews within this feature. */
 
 import type {
-  cardInputSchema,
   dueCardsInputSchema,
-  reviewCardInputSchema,
   reviewHistoryInputSchema,
   studySummaryInputSchema
 } from '@study/contracts';
-import { atomic } from '@study/server';
+import { atomic, storeOperation } from '@study/server';
 
 import { CardStore } from '#server/features/learning/store/cards';
 import { Settings } from '#server/features/settings/index';
 
 export function learningReviewOperations() {
   return {
-    card: atomic((tx, input: typeof cardInputSchema.Type) => tx.store(CardStore).card(input)),
-    findCard: atomic((tx, input: typeof cardInputSchema.Type) =>
-      tx.store(CardStore).findCard(input)
-    ),
-    reviewCard: atomic((tx, input: typeof reviewCardInputSchema.Type) =>
-      tx.store(CardStore).reviewCard(input)
-    ),
+    card: storeOperation(CardStore, 'card'),
+    findCard: storeOperation(CardStore, 'findCard'),
+    reviewCard: storeOperation(CardStore, 'reviewCard'),
     dueCards: atomic((tx, input: typeof dueCardsInputSchema.Type) =>
       tx.store(CardStore).cards({ ...input, ...Settings.reviewSettingsInTransaction(tx) })
     ),

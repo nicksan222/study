@@ -1,18 +1,13 @@
 /** @file Owns quizzes within this feature. */
 
 import type {
-  QuizAnswerSubmitted,
   QuizAttemptId,
   QuizQuestionId,
   answerQuestionInputSchema,
-  attemptInputSchema,
-  attemptsInputSchema,
-  gradeResponseInputSchema,
   materialProgressInputSchema,
-  publishGradeInputSchema,
-  startQuizInputSchema
+  publishGradeInputSchema
 } from '@study/contracts';
-import { atomic, impactToken, publicationAtomic } from '@study/server';
+import { atomic, impactToken, publicationAtomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { AttemptStore } from '#server/features/learning/store/attempts';
@@ -42,11 +37,9 @@ export function emitAnswerSubmitted(
 
 export function learningQuizOperations() {
   return {
-    gradingSnapshot: atomic((tx, input: QuizAnswerSubmitted) =>
-      tx.store(AttemptStore).gradingSnapshot(input)
-    ),
-    attempt: atomic((tx, id: QuizAttemptId) => tx.store(AttemptStore).attempt(id)),
-    findAttempt: atomic((tx, id: QuizAttemptId) => tx.store(AttemptStore).findAttempt(id)),
+    gradingSnapshot: storeOperation(AttemptStore, 'gradingSnapshot'),
+    attempt: storeOperation(AttemptStore, 'attempt'),
+    findAttempt: storeOperation(AttemptStore, 'findAttempt'),
     materialProgress: atomic((tx, input: typeof materialProgressInputSchema.Type) =>
       tx
         .store(AttemptStore)
@@ -60,20 +53,12 @@ export function learningQuizOperations() {
 
       return result;
     }),
-    finishQuiz: atomic((tx, input: typeof attemptInputSchema.Type) =>
-      tx.store(AttemptStore).finishQuiz(input)
-    ),
-    gradeResponse: atomic((tx, input: typeof gradeResponseInputSchema.Type) =>
-      tx.store(AttemptStore).gradeResponse(input)
-    ),
+    finishQuiz: storeOperation(AttemptStore, 'finishQuiz'),
+    gradeResponse: storeOperation(AttemptStore, 'gradeResponse'),
     publishGrade: publicationAtomic((tx, input: typeof publishGradeInputSchema.Type) =>
       tx.store(AttemptStore).publishGrade(input)
     ),
-    startQuiz: atomic((tx, input: typeof startQuizInputSchema.Type) =>
-      tx.store(AttemptStore).startQuiz(input)
-    ),
-    attempts: atomic((tx, input: typeof attemptsInputSchema.Type) =>
-      tx.store(AttemptStore).attempts(input)
-    )
+    startQuiz: storeOperation(AttemptStore, 'startQuiz'),
+    attempts: storeOperation(AttemptStore, 'attempts')
   };
 }

@@ -9,12 +9,11 @@ import type {
   assistantMemorySchema,
   assistantToolIntentSchema,
   assistantToolResultSchema,
-  assistantNoteInputSchema,
-  assistantCompactionInputSchema
+  assistantNoteInputSchema
 } from '@study/contracts';
 import { NoteMode } from '@study/contracts';
 import { text } from '@study/localization';
-import { atomic, publicationAtomic } from '@study/server';
+import { atomic, publicationAtomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -63,9 +62,7 @@ export function assistantNoteInTransaction(
 
 export const assistantNoteOperations = {
   assistantNote: atomic(assistantNoteInTransaction),
-  noteAssistantScope: atomic((tx, noteId: NoteId) =>
-    tx.store(AssistantScopeStore).findAssistantScope(noteId)
-  ),
+  noteAssistantScope: storeOperation(AssistantScopeStore, 'findAssistantScope'),
   noteAssistant: atomic((tx, { noteId }: { noteId: NoteId }) => {
     if (tx.store(NoteModeStore).noteMode(noteId) !== NoteMode.Notebook)
       throw new StudyError('invalid_input', 'Notebook note required');
@@ -86,9 +83,7 @@ export const assistantNoteOperations = {
   completeAssistantTool: publicationAtomic((tx, input: typeof assistantToolResultSchema.Type) =>
     tx.store(AssistantToolStore).complete(input)
   ),
-  assistantCompactionPlan: atomic((tx, input: typeof assistantCompactionInputSchema.Type) =>
-    tx.store(AssistantCompactionStore).assistantCompaction(input)
-  ),
+  assistantCompactionPlan: storeOperation(AssistantCompactionStore, 'assistantCompaction'),
   newAssistantNote: atomic((tx, input: typeof assistantChatStartSchema.Type) => {
     const prior = tx.store(AssistantChatStartStore).findAssistantChatStart(input);
 

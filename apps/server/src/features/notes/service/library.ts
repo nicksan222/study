@@ -2,22 +2,18 @@
 
 import { StudyError } from '@study/contracts';
 import type {
-  NoteId,
-  countNotesInputSchema,
   createNoteInputSchema,
   createUntitledNoteInputSchema,
   notePageInputSchema,
-  noteWorkInputSchema,
-  renameNoteInputSchema
+  noteWorkInputSchema
 } from '@study/contracts';
 import { text } from '@study/localization';
-import { atomic } from '@study/server';
+import { atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
 import { NoteStore } from '#server/features/notes/store/index';
 import { NoteSummaryStore } from '#server/features/notes/store/sidebar-summary';
-import type { noteSummaryInputSchema } from '#server/features/notes/store/sidebar-summary';
 import { NoteWorkStore } from '#server/features/notes/store/work';
 import { Settings } from '#server/features/settings/index';
 import { Workflows } from '#server/features/workflows/index';
@@ -36,7 +32,7 @@ export const createNoteInTransaction = (
 ) => tx.store(NoteStore).createNote({ ...input, titleSource: 'user' });
 
 export const noteLibraryOperations = {
-  noteMode: atomic((tx, id: NoteId) => tx.store(NoteModeStore).noteMode(id)),
+  noteMode: storeOperation(NoteModeStore, 'noteMode'),
   createUntitledNote: atomic((tx, input: typeof createUntitledNoteInputSchema.Type) => {
     const language = Settings.appLanguage(tx);
     const preferences = Settings.workspacePreferencesInTransaction(tx);
@@ -74,9 +70,7 @@ export const noteLibraryOperations = {
   }),
   ensureNote,
   notebookNote,
-  renameNote: atomic((tx, input: typeof renameNoteInputSchema.Type) =>
-    tx.store(NoteStore).renameNote(input)
-  ),
+  renameNote: storeOperation(NoteStore, 'renameNote'),
   noteWork: atomic((tx, input: typeof noteWorkInputSchema.Type) => {
     requireAvailableNote(tx, input.noteId);
 
@@ -94,12 +88,10 @@ export const noteLibraryOperations = {
 
     return { items, next: more.length ? cursor : null };
   }),
-  noteSummaries: atomic((tx, input: typeof noteSummaryInputSchema.Type) =>
-    tx.store(NoteSummaryStore).noteSummary(input)
-  ),
-  count: atomic((tx, input: typeof countNotesInputSchema.Type) => tx.store(NoteStore).count(input)),
-  note: atomic((tx, id: NoteId) => tx.store(NoteStore).note(id)),
-  findNote: atomic((tx, id: NoteId) => tx.store(NoteStore).findNote(id)),
+  noteSummaries: storeOperation(NoteSummaryStore, 'noteSummary'),
+  count: storeOperation(NoteStore, 'count'),
+  note: storeOperation(NoteStore, 'note'),
+  findNote: storeOperation(NoteStore, 'findNote'),
   notes: atomic((tx, input: typeof notePageInputSchema.Type) => {
     const store = tx.store(NoteStore);
     const items = store.notes(input);

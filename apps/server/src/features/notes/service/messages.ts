@@ -13,7 +13,7 @@ import type {
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { mentionLabel } from '@study/localization';
-import { atomic, publicationAtomic } from '@study/server';
+import { atomic, publicationAtomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { MessageStore } from '#server/features/notes/store/message';
@@ -175,7 +175,7 @@ export const noteMessageOperations = {
   deleteMessageVersion: atomic((tx, input: typeof setActiveVersionInputSchema.Type) =>
     changeActiveVersion(tx, input, 'deleteMessageVersion')
   ),
-  deleteMessage: atomic((tx, id: MessageId) => tx.store(MessageStore).deleteMessage(id))
+  deleteMessage: storeOperation(MessageStore, 'deleteMessage')
 };
 
 function editMessage(tx: Transaction, input: typeof editMessageInputSchema.Type) {

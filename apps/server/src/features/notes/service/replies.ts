@@ -2,13 +2,12 @@
 
 import type {
   noteGenerationPageInputSchema,
-  replySnapshotInputSchema,
   publishReplyInputSchema,
   replyRequestSchema,
   replyVersionInputSchema
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { publicationAtomic, atomic } from '@study/server';
+import { publicationAtomic, atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -18,7 +17,6 @@ import { MessageVersionCitationsStore } from '#server/features/notes/store/messa
 import { QuestionStore } from '#server/features/notes/store/questions';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
 import { ReplyReadinessStore, ReplyWakeStore } from '#server/features/notes/store/reply-readiness';
-import type { replyWakesInputSchema } from '#server/features/notes/store/reply-readiness';
 import { ReplyRequestStore } from '#server/features/notes/store/reply-requests';
 import { RetainedReplySnapshotStore } from '#server/features/notes/store/reply-retention';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
@@ -43,15 +41,9 @@ export const noteReplyOperations = {
 
     return snapshot;
   }),
-  inspectReplySnapshot: atomic((tx, input: { requestId: string }) =>
-    tx.store(RetainedReplySnapshotStore).retainedReplySnapshot(input)
-  ),
-  replyReadiness: atomic((tx, input: typeof replySnapshotInputSchema.Type) =>
-    tx.store(ReplyReadinessStore).replyReadiness(input)
-  ),
-  replyWakes: atomic((tx, input: typeof replyWakesInputSchema.Type) =>
-    tx.store(ReplyWakeStore).replyWakes(input)
-  ),
+  inspectReplySnapshot: storeOperation(RetainedReplySnapshotStore, 'retainedReplySnapshot'),
+  replyReadiness: storeOperation(ReplyReadinessStore, 'replyReadiness'),
+  replyWakes: storeOperation(ReplyWakeStore, 'replyWakes'),
   sealReplyAttachments: publicationAtomic((tx, input: { requestId: string }) => {
     return tx.store(ReplyStore).sealReplyAttachments(input);
   }),

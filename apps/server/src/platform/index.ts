@@ -66,6 +66,7 @@ export {
   atomic,
   publicationAtomic,
   storeMutation,
+  storeOperation,
   storeQuery,
   transaction,
   transactionDatabase,

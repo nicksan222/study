@@ -2,17 +2,12 @@
 
 import type {
   createProjectInputSchema,
-  projectIdInputSchema,
-  projectIdSchema,
-  projectMaterialInputSchema,
-  projectNoteInputSchema,
   projectPageInputSchema,
   renameProjectInputSchema,
-  setExamInputSchema,
-  setProjectIconInputSchema
+  setExamInputSchema
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { atomic, pageById } from '@study/server';
+import { atomic, pageById, storeOperation } from '@study/server';
 
 import { ProjectsStore } from '#server/features/projects/store/index';
 
@@ -50,22 +45,12 @@ const projectPage = atomic((tx, input: typeof projectPageInputSchema.Type) =>
 
 export function projectOperations() {
   return {
-    addMaterial: atomic((tx, input: typeof projectMaterialInputSchema.Type) =>
-      tx.store(ProjectsStore).addMaterial(input)
-    ),
-    removeMaterial: atomic((tx, input: typeof projectMaterialInputSchema.Type) =>
-      tx.store(ProjectsStore).removeMaterial(input)
-    ),
-    addNote: atomic((tx, input: typeof projectNoteInputSchema.Type) =>
-      tx.store(ProjectsStore).addNote(input)
-    ),
-    removeNote: atomic((tx, input: typeof projectNoteInputSchema.Type) =>
-      tx.store(ProjectsStore).removeNote(input)
-    ),
-    project: atomic((tx, id: typeof projectIdSchema.Type) => tx.store(ProjectsStore).project(id)),
-    findProject: atomic((tx, id: typeof projectIdSchema.Type) =>
-      tx.store(ProjectsStore).findProject(id)
-    ),
+    addMaterial: storeOperation(ProjectsStore, 'addMaterial'),
+    removeMaterial: storeOperation(ProjectsStore, 'removeMaterial'),
+    addNote: storeOperation(ProjectsStore, 'addNote'),
+    removeNote: storeOperation(ProjectsStore, 'removeNote'),
+    project: storeOperation(ProjectsStore, 'project'),
+    findProject: storeOperation(ProjectsStore, 'findProject'),
     projects: (input: typeof projectPageInputSchema.Type) => pageById(projectPage, input),
     ensureProject: atomic((tx, input: typeof createProjectInputSchema.Type) =>
       tx.store(ProjectsStore).ensureProject({ name: nameOf(input.name) })
@@ -76,12 +61,8 @@ export function projectOperations() {
     renameProject: atomic((tx, input: typeof renameProjectInputSchema.Type) =>
       tx.store(ProjectsStore).renameProject({ ...input, name: nameOf(input.name) })
     ),
-    deleteProject: atomic((tx, input: typeof projectIdInputSchema.Type) =>
-      tx.store(ProjectsStore).deleteProject(input)
-    ),
-    setIcon: atomic((tx, input: typeof setProjectIconInputSchema.Type) =>
-      tx.store(ProjectsStore).setIcon(input)
-    ),
+    deleteProject: storeOperation(ProjectsStore, 'deleteProject'),
+    setIcon: storeOperation(ProjectsStore, 'setIcon'),
     setExam: atomic((tx, input: typeof setExamInputSchema.Type) =>
       tx.store(ProjectsStore).setExam({ ...input, examOn: examOf(input.examOn) })
     )

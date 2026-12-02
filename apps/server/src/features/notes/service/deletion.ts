@@ -1,7 +1,7 @@
 /** @file Owns deletion within this feature. */
 
-import type { ErrorKind, NoteId, noteDeletionSchema } from '@study/contracts';
-import { publicationAtomic, atomic } from '@study/server';
+import type { NoteId, noteDeletionSchema } from '@study/contracts';
+import { publicationAtomic, atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -51,7 +51,7 @@ export const noteDeletionOperations = {
   noteDeletionExecutions: atomic((tx, id: NoteId) =>
     Workflows.retireCorrelations(tx, deletionCorrelations(tx, id), deletionEventTypes)
   ),
-  noteDeletion: atomic((tx, id: NoteId) => tx.store(NoteDeletionStore).noteDeletion(id)),
+  noteDeletion: storeOperation(NoteDeletionStore, 'noteDeletion'),
   retryNoteDeletion: atomic((tx, id: NoteId) => {
     const previous = tx.store(NoteDeletionStore).noteDeletion(id);
 
@@ -73,9 +73,7 @@ export const noteDeletionOperations = {
 
     return tx.store(NoteDeletionStore).settle({ ...value, errorKind: null });
   }),
-  failNoteDeletion: atomic((tx, value: { noteId: NoteId; errorKind: ErrorKind; attempt: number }) =>
-    tx.store(NoteDeletionStore).settle(value)
-  ),
+  failNoteDeletion: storeOperation(NoteDeletionStore, 'settle'),
   deleteNote: atomic((tx, id: NoteId) => {
     const existing = tx.store(NoteDeletionStore).findNoteDeletion(id);
 

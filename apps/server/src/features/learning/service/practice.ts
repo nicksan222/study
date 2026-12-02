@@ -8,7 +8,7 @@ import type {
   retryPracticeQuestionInputSchema,
   startPracticeInputSchema
 } from '@study/contracts';
-import { atomic, publicationAtomic } from '@study/server';
+import { atomic, publicationAtomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -40,9 +40,7 @@ export function learningPracticeOperations() {
   };
 
   return {
-    practice: atomic((tx, input: typeof practiceInputSchema.Type) =>
-      tx.store(PracticeStore).practice(input)
-    ),
+    practice: storeOperation(PracticeStore, 'practice'),
     practiceSlot: atomic((tx, slotId: string) =>
       Option.getOrNull(tx.store(PracticeStore).findPracticeSlot({ slotId }))
     ),

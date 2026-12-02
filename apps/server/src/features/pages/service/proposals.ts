@@ -2,7 +2,7 @@
 
 import type * as e from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { atomic } from '@study/server';
+import { atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -26,7 +26,7 @@ function assertStandalone(
 
 export function pageProposalOperations() {
   return {
-    proposal: atomic((tx, v: typeof e.proposalKeySchema.Type) => tx.store(PagesStore).proposal(v)),
+    proposal: storeOperation(PagesStore, 'proposal'),
     compareProposal: atomic((tx, v: typeof e.proposalKeySchema.Type) => {
       const p = tx.store(PagesStore).proposal(v);
 
