@@ -12,13 +12,22 @@ import { StudyRpc } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import * as s from '@study/db';
+import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
+import { WorkflowEngine } from 'effect/workflow';
 
 import { makeStudyClient } from '#server/client/index';
 import { Notes } from '#server/features/notes/index';
+import { noteReplyHandler, noteReplyWorkflow } from '#server/features/notes/workflows/index';
 import { serve } from '#server/runtime/index';
-import { acceptance, backupFixture } from '#testing/managed-backups';
+import {
+  acceptance,
+  backupFixture,
+  exportSnapshot,
+  restoreSnapshot
+} from '#testing/managed-backups';
+import { pageTransformFixture } from '#testing/page-transform';
 import { admitTestExecution } from '#testing/workflow-admission';
 
 for (const operation of ['answer', 'rewrite', 'ask'] as const)
@@ -183,8 +192,6 @@ test.server.stable(
         })
       );
 
-      const { exportSnapshot, restoreSnapshot } = await import('#testing/managed-backups');
-
       const bytes = await exportSnapshot(source.app.store.db);
 
       await source.suspend();
@@ -222,17 +229,6 @@ test.server.stable(
   'a completed native answer and pending rewrite both survive restore',
   async ({ databases, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-
-    const { pageTransformFixture } = await import('#testing/page-transform');
-
-    const { exportSnapshot, restoreSnapshot } = await import('#testing/managed-backups');
-
-    const { noteReplyWorkflow, noteReplyHandler } =
-      await import('#server/features/notes/workflows/index');
-
-    const { decodeEvent } = await import('@study/server');
-
-    const { WorkflowEngine } = await import('effect/workflow');
 
     const source = await pageTransformFixture(databases);
 

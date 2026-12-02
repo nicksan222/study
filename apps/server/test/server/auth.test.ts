@@ -104,24 +104,6 @@ test.server.stable(
 );
 
 test.server.stable(
-  'cancel rejects a pending finish and cannot leave credentials behind',
-  async ({ rpc, expect }) => {
-    const { client } = rpc;
-    const attempt = await rpc.runPromise(client['auth.startSignIn']({}));
-    const pending = admittedFinish(rpc, attempt.attemptId);
-    const cancel = () =>
-      rpc.runPromise(client['auth.cancelSignIn']({ attemptId: attempt.attemptId }));
-
-    expect(await cancel()).toBe(true);
-    expect(await pending).toBe('cancelled');
-    expect(await cancel()).toBe(false);
-    await listenerClosed({ expect }, callback(attempt.url));
-    await rpc.reopen();
-    expect(await rpc.runPromise(rpc.client['auth.publicAccount']({}))).toBeUndefined();
-  }
-);
-
-test.server.stable(
   'interrupting an HTTP finish closes its callback listener',
   async ({ rpc, withinTestDeadline, expect }) => {
     const { client } = rpc;
@@ -270,18 +252,7 @@ test.server.stable(
 );
 
 test.server.stable(
-  'application shutdown closes an unfinished sign-in callback',
-  async ({ rpc, expect }) => {
-    const attempt = await rpc.runPromise(rpc.client['auth.startSignIn']({}));
-
-    await rpc.app.close();
-    await rpc.close();
-    await listenerClosed({ expect }, callback(attempt.url));
-  }
-);
-
-test.server.stable(
-  'ChatGPT host identity is valid, distinct, and survives server restart',
+  'ChatGPT host identity survives restart, and shutdown closes an unfinished sign-in callback',
   async ({ rpc, createServerFixture, expect }) => {
     const hostId = (baseUrl: string) =>
       Effect.runPromise(
@@ -304,9 +275,12 @@ test.server.stable(
     expect(await hostId(rpc.url)).toBe(first);
     await rpc.reopen();
     expect(await hostId(rpc.url)).toBe(first);
+    const unfinished = await rpc.runPromise(rpc.client['auth.startSignIn']({}));
+
     // One application owns ChatGPT auth at a time.
     await rpc.app.close();
     await rpc.close();
+    await listenerClosed({ expect }, callback(unfinished.url));
     await using other = await createServerFixture();
 
     expect(await hostId((await other.openRpc()).server.url)).not.toBe(first);

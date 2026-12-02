@@ -14,10 +14,11 @@ import { BunFileSystem, BunPath } from '@effect/platform-bun';
 import { StudyError } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { acquireDatabaseOwnership } from '@study/server';
+import { ManagedBackups, acquireDatabaseOwnership } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, FileSystem, Path } from 'effect';
 
+import { backupPolicy } from '#server/runtime/backups';
 import type { App } from '#server/runtime/index';
 import { acceptance, backupFixture, createPage } from '#testing/managed-backups';
 import { inTestPhase } from '#testing/progress';
@@ -130,7 +131,6 @@ test.server.stable(
       assert.strictEqual(leases.length, 4);
     } finally {
       await Promise.all(leases.map((lease) => lease.release()));
-      await location.close();
     }
   }
 );
@@ -140,24 +140,20 @@ test.server.stable(
   async ({ createServerFixture, expect }) => {
     await using location = await createServerFixture();
 
-    try {
-      const root = location.path + '.backups';
+    const root = location.path + '.backups';
 
-      await Effect.runPromise(fs.makeDirectory(root));
-      await Bun.write(paths.join(root, 'restore.json'), '{');
-      await expect(location.openApp({ path: location.path })).rejects.toSatisfy(() => true);
-      await Effect.runPromise(fs.remove(paths.join(root, 'restore.json')));
+    await Effect.runPromise(fs.makeDirectory(root));
+    await Bun.write(paths.join(root, 'restore.json'), '{');
+    await expect(location.openApp({ path: location.path })).rejects.toSatisfy(() => true);
+    await Effect.runPromise(fs.remove(paths.join(root, 'restore.json')));
 
-      const app = await location.openApp({ path: location.path });
+    const app = await location.openApp({ path: location.path });
 
-      await app.close();
+    await app.close();
 
-      const reopened = await location.openApp({ path: location.path });
+    const reopened = await location.openApp({ path: location.path });
 
-      await reopened.close();
-    } finally {
-      await location.close();
-    }
+    await reopened.close();
   }
 );
 
@@ -193,7 +189,6 @@ for (const termination of ['close', 'SIGKILL'] as const)
       } finally {
         owner.child.kill('SIGKILL');
         await owner.exited;
-        await location.close();
       }
     }
   );
@@ -239,7 +234,6 @@ test.server.stable(
       }
     } finally {
       listener.stop();
-      await location.close();
     }
   }
 );
@@ -290,17 +284,13 @@ test.server.stable(
   async ({ createServerFixture, expect }) => {
     await using location = await createServerFixture();
 
-    try {
-      await Bun.write(location.path, 'not a SQLite database');
-      await expect(location.openApp({ path: location.path })).rejects.toSatisfy(() => true);
-      await Effect.runPromise(fs.remove(location.path));
+    await Bun.write(location.path, 'not a SQLite database');
+    await expect(location.openApp({ path: location.path })).rejects.toSatisfy(() => true);
+    await Effect.runPromise(fs.remove(location.path));
 
-      const app = await location.openApp({ path: location.path });
+    const app = await location.openApp({ path: location.path });
 
-      await app.close();
-    } finally {
-      await location.close();
-    }
+    await app.close();
   }
 );
 
@@ -309,10 +299,6 @@ test.server.stable(
   // Real App startup and owned backup cleanup use the runner's integration deadline.
   // IPC state and exact scratch bytes establish ownership, not subprocess startup speed.
   async ({ task: _task, expect, spawnTestProcess }) => {
-    const { ManagedBackups } = await import('@study/server');
-
-    const { backupPolicy } = await import('#server/runtime/backups');
-
     const f = await backupFixture();
 
     let entered!: () => void;
@@ -412,7 +398,6 @@ test.server.stable(
       app = await location.openApp({ path: location.path });
     } finally {
       await app?.close();
-      await location.close();
     }
   }
 );

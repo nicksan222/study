@@ -18,13 +18,65 @@ import { executionIdSchema } from '@study/contracts';
 import { workflow_executions, workflow_agent_progress } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
+import { WorkflowEngine } from 'effect/workflow';
+
+import { Sources } from '#server/features/sources/index';
+import type { App } from '#server/runtime/service';
+
+const insertExecution = (app: App, executionId: string, workflowTag: string) =>
+  app.store.db.orm
+    .insert(workflow_executions)
+    .values({
+      execution_id: executionId,
+      workflow_tag: workflowTag,
+      version: 1,
+      payload: '{}',
+      status: 'running',
+      created_at: 0n,
+      updated_at: 0n
+    })
+    .run();
+
+const insertProgress = (
+  app: App,
+  executionId: string,
+  runId: string,
+  status: 'running' | 'completed' = 'running'
+) =>
+  app.store.db.orm
+    .insert(workflow_agent_progress)
+    .values({
+      run_id: runId,
+      execution_id: executionId,
+      generation: 1,
+      activity_name: 'reply',
+      attempt: 1,
+      agent_id: 'reply',
+      mode: 'text',
+      status,
+      revision: 0n,
+      updated_at: 0n
+    })
+    .run();
+
+const countAcquisitions = (app: App) => {
+  const counter = { acquisitions: 0 };
+
+  app.native.workflows = app.native.workflows.pipe(
+    Layer.tap(() =>
+      Effect.sync(() => {
+        counter.acquisitions++;
+      })
+    )
+  );
+
+  return counter;
+};
 
 test.server.stable(
-  'a start queued behind stop restarts the worker',
-  async ({ server: serverFixture, assert: assertions }) => {
+  'a start queued behind stop restarts the worker, and application close rejects new starts',
+  async ({ server: { app }, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-
-    const { app } = serverFixture;
 
     await app.workers.start();
     const stopping = app.workers.stop();
@@ -34,6 +86,11 @@ test.server.stable(
     assert.isTrue(app.workers.started);
     await Promise.all([app.workers.stop(), app.workers.stop()]);
     assert.isFalse(app.workers.started);
+
+    const closing = app.close();
+
+    await expect(Promise.resolve().then(() => app.workers.start())).rejects.toSatisfy(() => true);
+    await closing;
   }
 );
 
@@ -58,10 +115,8 @@ test.server.stable(
 
 test.server.stable(
   'close rejects a queued start and leaves the worker stopped',
-  async ({ server: serverFixture, expect, assert: assertions }) => {
+  async ({ server: { app }, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
-
-    const { app } = serverFixture;
 
     await app.workers.start();
     const stopping = app.workers.stop();
@@ -77,43 +132,28 @@ test.server.stable(
 
 test.server.stable(
   'concurrent native fibers share one worker and stop idempotently',
-  async ({ server: serverFixture, assert: assertions }) => {
+  async ({ server: { app }, assert: assertions }) => {
     const assert: test.Assert = assertions;
-
-    const { app } = serverFixture;
-
-    function* verifySharedWorkerLifecycle({
-      assert: assertions
-    }: Pick<test.server.Context, 'assert'>) {
-      const assert: test.Assert = assertions;
-
-      yield* Effect.all(
-        Array.from({ length: 8 }, () => Effect.promise(() => app.workers.start())),
-        { concurrency: 'unbounded' }
+    const concurrently = (action: () => Promise<void>) =>
+      Effect.runPromise(
+        Effect.all(
+          Array.from({ length: 8 }, () => Effect.promise(action)),
+          { concurrency: 'unbounded' }
+        )
       );
-      assert.isTrue(app.workers.started);
-      yield* Effect.all(
-        Array.from({ length: 8 }, () => Effect.promise(() => app.workers.stop())),
-        { concurrency: 'unbounded' }
-      );
-      assert.isFalse(app.workers.started);
-    }
 
-    await Effect.runPromise(Effect.gen(() => verifySharedWorkerLifecycle({ assert })));
+    await concurrently(() => app.workers.start());
+    assert.isTrue(app.workers.started);
+    await concurrently(() => app.workers.stop());
+    assert.isFalse(app.workers.started);
   }
 );
 
 test.server.stable(
   'shutdown interrupts safe cancellation waiting for an active provider',
   { timeout: 10000 },
-  async ({ server: serverFixture, onTestFinished, assert: assertions, expect }) => {
+  async ({ server: { app }, onTestFinished, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-
-    const { Sources } = await import('#server/features/sources/index');
-    const { workflow_executions } = await import('@study/db');
-    const { executionIdSchema } = await import('@study/contracts');
-    const { Layer } = await import('effect');
-    const { WorkflowEngine } = await import('effect/workflow');
     let reached!: () => void;
     const waiting = new Promise<void>((resolve) => {
       reached = resolve;
@@ -138,7 +178,6 @@ test.server.stable(
     });
 
     onTestFinished(() => peer.stop(true));
-    const { app } = serverFixture;
 
     app.native.workflows = Layer.effect(
       WorkflowEngine.WorkflowEngine,
@@ -195,19 +234,8 @@ test.server.stable(
 
 test.server.stable(
   'stopped concurrent cancellations and start share one embedded runtime',
-  async ({ server: serverFixture, expect }) => {
-    const { Layer } = await import('effect');
-    const { executionIdSchema } = await import('@study/contracts');
-    const { app } = serverFixture;
-    let acquisitions = 0;
-
-    app.native.workflows = app.native.workflows.pipe(
-      Layer.tap(() =>
-        Effect.sync(() => {
-          acquisitions++;
-        })
-      )
-    );
+  async ({ server: { app }, expect }) => {
+    const counter = countAcquisitions(app);
     const first = app.workers
       .cancelExecution({ id: executionIdSchema.make('absent-first'), mode: 'safe' })
       .catch(() => undefined);
@@ -218,47 +246,25 @@ test.server.stable(
     await app.workers.start();
     await Promise.all([first, second]);
     await app.workers.runWorkflow(Effect.void);
-    expect(acquisitions).toBe(1);
+    expect(counter.acquisitions).toBe(1);
     await app.workers.stop();
     await app.workers.runWorkflow(Effect.void);
-    expect(acquisitions).toBe(2);
+    expect(counter.acquisitions).toBe(2);
     await app.workers.stop();
   }
 );
 
 test.server.stable(
   'stopped cancellation persists intent without acquiring the embedded runner',
-  async ({ server: serverFixture, expect }) => {
-    const { Layer } = await import('effect');
-    const { workflow_executions } = await import('@study/db');
-    const { executionIdSchema } = await import('@study/contracts');
-    const { app } = serverFixture;
-    let acquisitions = 0;
+  async ({ server: { app }, expect }) => {
+    const counter = countAcquisitions(app);
 
-    app.native.workflows = app.native.workflows.pipe(
-      Layer.tap(() =>
-        Effect.sync(() => {
-          acquisitions++;
-        })
-      )
-    );
-    app.store.db.orm
-      .insert(workflow_executions)
-      .values({
-        execution_id: 'stopped-cancel',
-        workflow_tag: 'source-ingestion/v1',
-        version: 1,
-        payload: '{}',
-        status: 'running',
-        created_at: 1n,
-        updated_at: 1n
-      })
-      .run();
+    insertExecution(app, 'stopped-cancel', 'source-ingestion/v1');
     await app.workers.cancelExecution({
       id: executionIdSchema.make('stopped-cancel'),
       mode: 'unsafe'
     });
-    expect(acquisitions).toBe(0);
+    expect(counter.acquisitions).toBe(0);
     expect(app.workers.started).toBe(false);
     expect(app.store.db.orm.select().from(workflow_executions).get()?.cancellation_mode).toBe(
       'unsafe'
@@ -268,46 +274,19 @@ test.server.stable(
 
 test.server.stable(
   'restart after failed disposal preserves previews owned by the retained runtime',
-  async ({ server: serverFixture, expect }) => {
-    const { app } = serverFixture;
-
+  async ({ server: { app }, expect }) => {
     app.native.workflows = app.native.workflows.pipe(
       Layer.tap(() => Effect.addFinalizer(() => Effect.die(new Error('Disposal failed'))))
     );
     const entered = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
-    const executionId = executionIdSchema.make('retained-progress');
+    const executionId = 'retained-progress';
 
-    app.store.db.orm
-      .insert(workflow_executions)
-      .values({
-        execution_id: executionId,
-        workflow_tag: 'retained-progress-test',
-        version: 1,
-        payload: '{}',
-        status: 'running',
-        created_at: 0n,
-        updated_at: 0n
-      })
-      .run();
+    insertExecution(app, executionId, 'retained-progress-test');
     const running = app.workers
       .runWorkflow(
         Effect.promise(() => {
-          app.store.db.orm
-            .insert(workflow_agent_progress)
-            .values({
-              run_id: 'active',
-              execution_id: executionId,
-              generation: 1,
-              activity_name: 'reply',
-              attempt: 1,
-              agent_id: 'reply',
-              mode: 'text',
-              status: 'running',
-              revision: 0n,
-              updated_at: 0n
-            })
-            .run();
+          insertProgress(app, executionId, 'active');
           entered.resolve();
 
           return resume.promise;
@@ -333,40 +312,13 @@ test.server.stable(
 
 test.server.stable(
   'recovery retains interrupted steps as cancelled and preserves completed and concurrent work',
-  async ({ server: serverFixture, expect }) => {
-    const { app } = serverFixture;
-    const executionId = executionIdSchema.make('progress-recovery');
-
-    app.store.db.orm
-      .insert(workflow_executions)
-      .values({
-        execution_id: executionId,
-        workflow_tag: 'progress-recovery-test',
-        version: 1,
-        payload: '{}',
-        status: 'running',
-        created_at: 0n,
-        updated_at: 0n
-      })
-      .run();
-    const seed = (runId: string, status: 'running' | 'completed' = 'running') =>
-      app.store.db.orm
-        .insert(workflow_agent_progress)
-        .values({
-          run_id: runId,
-          execution_id: executionId,
-          generation: 1,
-          activity_name: 'reply',
-          attempt: 1,
-          agent_id: 'reply',
-          mode: 'text',
-          status,
-          revision: 0n,
-          updated_at: 0n
-        })
-        .run();
+  async ({ server: { app }, expect }) => {
+    const executionId = 'progress-recovery';
+    const seed = (runId: string, status?: 'completed') =>
+      insertProgress(app, executionId, runId, status);
     const read = () => app.store.db.orm.select().from(workflow_agent_progress).all();
 
+    insertExecution(app, executionId, 'progress-recovery-test');
     seed('finished', 'completed');
     seed('interrupted');
     await app.workers.start();

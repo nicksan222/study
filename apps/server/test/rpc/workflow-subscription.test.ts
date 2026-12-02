@@ -19,16 +19,12 @@ import { test } from '@study/testing';
 import { Deferred, Effect, Fiber, Stream } from 'effect';
 
 import { makeStudyClient, workflowSnapshots } from '#server/client/index';
-import { serve } from '#server/runtime/index';
 
 for (const hinted of [true, false])
   test.server.stable(
     `workflow subscription reseeds, follows ${hinted ? 'commit hints' : 'unhinted commits'}, and releases its listener`,
-    async ({ resources: location, assert: assertions, withinTestDeadline }) => {
+    async ({ rpc: { app, url }, assert: assertions, withinTestDeadline }) => {
       const assert: test.Assert = assertions;
-
-      const app = await location.openApp({ path: location.path });
-      const server = await serve(app);
       const subscribe = app.store.subscribe.bind(app.store);
       let listeners = 0;
       let releases = 0;
@@ -49,56 +45,50 @@ for (const hinted of [true, false])
         };
       };
 
-      try {
-        await Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const client = yield* makeStudyClient(StudyRpc, { baseUrl: server.url });
-              const initial = yield* Deferred.make<void>();
-              const fiber = yield* workflowSnapshots(client, { limit: 10 }).pipe(
-                Stream.tap(() => Deferred.succeed(initial, undefined)),
-                Stream.take(2),
-                Stream.runCollect,
-                Effect.forkChild
-              );
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const client = yield* makeStudyClient(StudyRpc, { baseUrl: url });
+            const initial = yield* Deferred.make<void>();
+            const fiber = yield* workflowSnapshots(client, { limit: 10 }).pipe(
+              Stream.tap(() => Deferred.succeed(initial, undefined)),
+              Stream.take(2),
+              Stream.runCollect,
+              Effect.forkChild
+            );
 
-              yield* Deferred.await(initial);
-              const write = (orm: typeof app.store.db.orm) =>
-                orm
-                  .insert(workflow_executions)
-                  .values({
-                    execution_id: 'subscription',
-                    workflow_tag: 'test',
-                    version: 1,
-                    payload: '{}',
-                    status: 'running',
-                    created_at: 1n,
-                    updated_at: 1n
-                  })
-                  .run();
+            yield* Deferred.await(initial);
+            const write = (orm: typeof app.store.db.orm) =>
+              orm
+                .insert(workflow_executions)
+                .values({
+                  execution_id: 'subscription',
+                  workflow_tag: 'test',
+                  version: 1,
+                  payload: '{}',
+                  status: 'running',
+                  created_at: 1n,
+                  updated_at: 1n
+                })
+                .run();
 
-              if (hinted) app.store.transaction(['workflows'], (tx) => write(tx.db.orm));
-              else write(app.store.db.orm);
+            if (hinted) app.store.transaction(['workflows'], (tx) => write(tx.db.orm));
+            else write(app.store.db.orm);
 
-              const pages = yield* Fiber.join(fiber).pipe(Effect.timeout('3 seconds'));
+            const pages = yield* Fiber.join(fiber).pipe(Effect.timeout('3 seconds'));
 
-              assert.strictEqual(pages[0]?.items.length, 0);
-              assert.ok(pages[1]?.items[0]?.id === 'subscription');
-              const reseeded = yield* workflowSnapshots(client, { limit: 10 }).pipe(
-                Stream.take(1),
-                Stream.runCollect
-              );
+            assert.strictEqual(pages[0]?.items.length, 0);
+            assert.ok(pages[1]?.items[0]?.id === 'subscription');
+            const reseeded = yield* workflowSnapshots(client, { limit: 10 }).pipe(
+              Stream.take(1),
+              Stream.runCollect
+            );
 
-              assert.ok(reseeded[0]?.items[0]?.id === 'subscription');
-            })
-          )
-        );
-        await withinTestDeadline(cleanup);
-        assert.strictEqual(listeners, 0);
-      } finally {
-        await server.close();
-        await app.close();
-        await location.close();
-      }
+            assert.ok(reseeded[0]?.items[0]?.id === 'subscription');
+          })
+        )
+      );
+      await withinTestDeadline(cleanup);
+      assert.strictEqual(listeners, 0);
     }
   );

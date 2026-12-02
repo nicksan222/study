@@ -21,7 +21,7 @@ import { Effect, FileSystem } from 'effect';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
-import { backupFixture, changedArtifact, meta, packet } from '#testing/managed-backups';
+import { backupFixture, changedArtifact, meta, packet, repack } from '#testing/managed-backups';
 
 const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
 
@@ -145,8 +145,6 @@ test.server.stable(
       assert.ok(at >= 0);
       patched[at + png.length - 1] = patched[at + png.length - 1]! ^ 1;
 
-      const { repack } = await import('#testing/managed-backups');
-
       await expect(
         f.app.nativeRuntime.runPromise(
           api.importBackup({ bytes: repack(originalPacket.manifest, patched) })
@@ -245,7 +243,6 @@ test.server.stable(
         'base64'
       );
       const parsed = packet(exported);
-      const { repack } = await import('#testing/managed-backups');
       const id = crypto.randomUUID();
       const incompatible = Buffer.from(
         repack(

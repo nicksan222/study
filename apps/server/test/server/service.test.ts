@@ -20,10 +20,9 @@ import { Sources } from '#server/features/sources/index';
 
 test.server.stable(
   'native projects and source inputs persist after reopening the real application',
-  async ({ server: serverFixture, assert: assertions }) => {
+  async ({ server: fixture, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const fixture = serverFixture;
     const app = fixture.app;
     const source = await fixture.run(
       Effect.gen(function* () {

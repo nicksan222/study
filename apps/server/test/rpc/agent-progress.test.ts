@@ -25,7 +25,6 @@ import { LanguageModel, Model } from 'effect/ai';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { makeStudyClient } from '#server/client/index';
-import { serve } from '#server/runtime/index';
 
 function controlledModel() {
   let finish!: () => void;
@@ -78,9 +77,7 @@ const definition = defineAgent({
 
 test.server.stable(
   'HTTP streams intermediate agent snapshots, reseeds reconnects, and releases viewers without cancelling work',
-  async ({ resources: location, expect }) => {
-    const app = await location.openApp({ path: location.path });
-    const server = await serve(app);
+  async ({ rpc: { app, url }, expect }) => {
     const executionId = executionIdSchema.make('rpc-agent');
     const workflow = Workflow.make('rpc-progress', {
       payload: { id: Schema.String },
@@ -122,58 +119,50 @@ test.server.stable(
       };
     };
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* makeStudyClient(StudyRpc, { baseUrl: server.url });
-            const started = yield* Deferred.make<void>();
-            const partial = yield* Deferred.make<void>();
-            const fiber = yield* client['workflows.subscribeAgentProgress']({ executionId }).pipe(
-              Stream.tap((runs) =>
-                runs[0]?.text === 'first'
-                  ? Deferred.succeed(partial, undefined)
-                  : Deferred.succeed(started, undefined)
-              ),
-              Stream.takeUntil((runs) => runs[0]?.status === 'completed'),
-              Stream.runCollect,
-              Effect.forkChild
-            );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const client = yield* makeStudyClient(StudyRpc, { baseUrl: url });
+          const started = yield* Deferred.make<void>();
+          const partial = yield* Deferred.make<void>();
+          const fiber = yield* client['workflows.subscribeAgentProgress']({ executionId }).pipe(
+            Stream.tap((runs) =>
+              runs[0]?.text === 'first'
+                ? Deferred.succeed(partial, undefined)
+                : Deferred.succeed(started, undefined)
+            ),
+            Stream.takeUntil((runs) => runs[0]?.status === 'completed'),
+            Stream.runCollect,
+            Effect.forkChild
+          );
 
-            yield* Deferred.await(started);
-            const generation = yield* generateAgent(definition, 'hello').pipe(
-              Effect.provide(agents),
-              Effect.provideService(WorkflowEngine.WorkflowInstance, instance),
-              Effect.forkChild
-            );
+          yield* Deferred.await(started);
+          const generation = yield* generateAgent(definition, 'hello').pipe(
+            Effect.provide(agents),
+            Effect.provideService(WorkflowEngine.WorkflowInstance, instance),
+            Effect.forkChild
+          );
 
-            yield* Deferred.await(partial).pipe(Effect.timeout('3 seconds'));
-            const reseeded = yield* client['workflows.subscribeAgentProgress']({
-              correlationId: 'rpc-request'
-            }).pipe(Stream.take(1), Stream.runCollect);
+          yield* Deferred.await(partial).pipe(Effect.timeout('3 seconds'));
+          const reseeded = yield* client['workflows.subscribeAgentProgress']({
+            correlationId: 'rpc-request'
+          }).pipe(Stream.take(1), Stream.runCollect);
 
-            expect(reseeded[0]?.[0]).toMatchObject({ text: 'first', status: 'running' });
-            provider.finish();
-            expect(yield* Fiber.join(generation)).toBe('first second');
-            const snapshots = yield* Fiber.join(fiber).pipe(Effect.timeout('3 seconds'));
+          expect(reseeded[0]?.[0]).toMatchObject({ text: 'first', status: 'running' });
+          provider.finish();
+          expect(yield* Fiber.join(generation)).toBe('first second');
+          const snapshots = yield* Fiber.join(fiber).pipe(Effect.timeout('3 seconds'));
 
-            expect(snapshots[0]).toEqual([]);
-            expect(snapshots.at(-1)?.[0]).toMatchObject({
-              text: 'first second',
-              status: 'completed'
-            });
-            expect(app.store.db.orm.select().from(workflow_executions).get()?.status).toBe(
-              'running'
-            );
-          })
-        )
-      );
+          expect(snapshots[0]).toEqual([]);
+          expect(snapshots.at(-1)?.[0]).toMatchObject({
+            text: 'first second',
+            status: 'completed'
+          });
+          expect(app.store.db.orm.select().from(workflow_executions).get()?.status).toBe('running');
+        })
+      )
+    );
 
-      await expect.poll(() => listeners, { interval: 10, timeout: 1000 }).toBe(0);
-    } finally {
-      await server.close();
-      await app.close();
-      await location.close();
-    }
+    await expect.poll(() => listeners, { interval: 10, timeout: 1000 }).toBe(0);
   }
 );
