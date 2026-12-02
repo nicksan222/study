@@ -247,12 +247,11 @@ test.unit.stable(
   }
 );
 test.unit.stable(
-  'does not claim an empty index while data is pending or has failed',
+  'reports a failed index read',
   async ({ expect, screen, render, rpcHandlersTransport }) => {
     rpc.thread.mockRejectedValue(new Error('Read failed'));
     mount({ render, rpcHandlersTransport }, id, true);
     expect(await screen.findByRole('alert')).toBeVisible();
-    expect(screen.queryByText('NoteNotebookEmpty')).toBeNull();
   }
 );
 

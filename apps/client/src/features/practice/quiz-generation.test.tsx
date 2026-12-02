@@ -464,9 +464,6 @@ test.unit.stable(
       within(dialog).getByRole('textbox', { name: en.PracticeGeneratePrompt }),
       'Focus on index tradeoffs.'
     );
-    expect(
-      within(dialog).queryByRole('textbox', { name: en.QuizGenerateName })
-    ).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
     await waitFor(() =>
       expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(

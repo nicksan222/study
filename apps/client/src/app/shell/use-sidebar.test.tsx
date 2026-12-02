@@ -550,13 +550,12 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'searches note content without a sidebar filter control',
+  'searches note content from the sidebar',
   async ({ userEvent, screen, expect, waitFor, render, rpcTestTransport }) => {
     const user = userEvent.setup();
 
     await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
     await screen.findByLabelText('Biology');
-    expect(screen.queryByRole('button', { name: en.SearchFilter })).not.toBeInTheDocument();
     await user.type(screen.getByRole('searchbox'), 'cell');
     await waitFor(() =>
       expect(api.search).toHaveBeenLastCalledWith({

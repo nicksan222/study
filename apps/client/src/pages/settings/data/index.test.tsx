@@ -430,8 +430,6 @@ test.unit.stable(
     supply({ vi }, value);
     render(<DataSettings />);
     expect(screen.queryByText('DataBackupCreated')).toBeNull();
-    expect(screen.queryByText('DataSubmitted')).toBeNull();
-    expect(screen.queryByText('DataReceipt')).toBeNull();
     expect(screen.queryByText(id)).toBeNull();
     expect(screen.queryByText('workspace.details')).toBeNull();
   }

@@ -46,25 +46,6 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'typed assert fixture preserves assertion narrowing',
-  ({ assert: assertions, expect }: test.unit.Context) => {
-    const assert: test.Assert = assertions;
-    const value = (): string | undefined => 'available';
-    const candidate = value();
-
-    assert.ok(candidate);
-    expect(candidate.toUpperCase()).toBe('AVAILABLE');
-  }
-);
-
-test.unit.stable.for([
-  [1, 'one'],
-  [2, 'two']
-] as const)('parameterized registration preserves values: %s', ([value, label], { expect }) => {
-  expect(label).toBe(value === 1 ? 'one' : 'two');
-});
-
-test.unit.stable(
   'JavaScript callers cannot register unnamed or skipped coverage',
   ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;

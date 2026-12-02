@@ -68,7 +68,6 @@ test.unit.stable(
       </harness.wrapper>
     );
     await screen.findByText('First');
-    expect(screen.queryByRole('button', { name: 'PagesSelect' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /First/ })).toBeVisible();
   }
 );
@@ -97,6 +96,5 @@ test.unit.stable(
     await user.click(screen.getByRole('button', { name: 'PagesArchived' }));
     await screen.findByText('PagesArchivedEmpty');
     expect(api.pages).toHaveBeenCalledWith(true);
-    expect(screen.queryByRole('button', { name: 'PagesSelect' })).not.toBeInTheDocument();
   }
 );

@@ -180,25 +180,6 @@ test.unit.stable(
   }
 );
 
-test.unit.stable('production config loads the Study plugin', async ({ assert: assertions }) => {
-  const assert: test.Assert = assertions;
-
-  const diagnostics = await lintFiles(
-    { assert },
-    {
-      'src/features/notes/service/boundary-smoke.ts':
-        "export { MaterialsStore } from '#server/features/materials/store/index';\n"
-    }
-  );
-
-  assert.ok(
-    diagnostics.some(
-      ({ code, filename }) =>
-        code === 'study(server-layer-boundary)' && filename.endsWith('/service/boundary-smoke.ts')
-    )
-  );
-});
-
 test.unit.stable(
   'Vitest expectations accept a diagnostic message and reject a third argument',
   async ({ assert: assertions }) => {

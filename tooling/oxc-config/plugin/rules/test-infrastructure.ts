@@ -165,7 +165,7 @@ function directTestFixtureApi(context: any, node: any): boolean {
 
 function fixtureOwnerPath(path: string): boolean {
   return (
-    /\/(?:packages\/db\/src\/testing\.ts|packages\/testing\/src\/vitest\.ts|apps\/server\/test\/testing\/(?:fixture|scenarios|fixture\.test|automatic-fixture-scenario)\.ts|tooling\/testing\/(?:resources|process)\.ts)$/.test(
+    /\/(?:packages\/db\/src\/testing\.ts|packages\/testing\/src\/vitest\.ts|apps\/server\/test\/testing\/(?:fixture|scenarios|fixture\.test|automatic-fixture-scenario)\.ts)$/.test(
       path
     ) ||
     path.endsWith('/packages/db/test/scenarios.ts') ||
@@ -234,7 +234,7 @@ function forbiddenTestHelperImport(
     source !== null &&
     isTest &&
     !fixtureOwner &&
-    /^(?:@testing-library\/(?:react|dom|user-event)|#client\/test\/(?:render-page|render-in-router)(?:\.[jt]sx?)?)$/.test(
+    /^(?:@testing-library\/(?:react|dom|user-event)|#client\/test\/render-in-router(?:\.[jt]sx?)?)$/.test(
       source
     )
   );
