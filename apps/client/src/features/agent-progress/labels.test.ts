@@ -1,6 +1,6 @@
 import { test } from '@study/testing';
 
-import { workflowLabel } from './workflow-label';
+import { workflowLabel } from './labels';
 
 test.unit.stable('labels versioned workflow identities from the runtime', ({ expect }) => {
   expect(workflowLabel('conversation-reply/v1')).toBe('workspace.task.conversation-reply');

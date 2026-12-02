@@ -56,52 +56,22 @@ function useSubjectIconMutation(project: Project, onSaved: () => void) {
   };
 }
 
+type Mode = 'symbol' | 'emoji' | 'monogram';
+
 /** Retains per-mode choices locally while sharing the selected accent across modes. */
 function useIconDraft(project: Project) {
   const [icon, setIcon] = useState<ProjectIcon>(project.icon);
-  const [mode, setMode] = useState<'symbol' | 'emoji' | 'monogram'>(
+  const [mode, setMode] = useState<Mode>(
     project.icon.kind === 'automatic' ? 'monogram' : project.icon.kind
   );
   const [letters, setLetters] = useState(
     project.icon.kind === 'monogram' ? project.icon.value : projectInitials(project.name)
   );
-  const [search, setSearch] = useState('');
-  const remembered = useRef<Partial<Record<typeof mode, ProjectIcon>>>({});
-  const valid = Schema.is(projectIconSchema)(icon);
-  const unchanged =
-    icon.kind === project.icon.kind &&
-    icon.color === project.icon.color &&
-    (icon.kind === 'automatic' ||
-      (project.icon.kind !== 'automatic' && icon.value === project.icon.value));
-
-  function changeMode(next: typeof mode) {
-    if (next === mode) return;
-
-    remembered.current[mode] = icon;
-    setMode(next);
-    setSearch('');
-    const previous = remembered.current[next];
-
-    if (previous) {
-      setIcon({ ...previous, color: icon.color });
-
-      return;
-    }
-
-    if (next === 'symbol')
-      setIcon({
-        kind: 'symbol',
-        value: project.icon.kind === 'symbol' ? project.icon.value : 'book',
-        color: icon.color
-      });
-    else if (next === 'emoji')
-      setIcon({
-        kind: 'emoji',
-        value: project.icon.kind === 'emoji' ? project.icon.value : '📚',
-        color: icon.color
-      });
-    else setIcon({ kind: 'automatic', color: icon.color });
-  }
+  const remembered = useRef<Record<Mode, ProjectIcon>>({
+    symbol: { kind: 'symbol', value: 'book', color: 'neutral' },
+    emoji: { kind: 'emoji', value: '📚', color: 'neutral' },
+    monogram: { kind: 'automatic', color: 'neutral' }
+  });
 
   return {
     icon,
@@ -109,11 +79,19 @@ function useIconDraft(project: Project) {
     mode,
     letters,
     setLetters,
-    search,
-    setSearch,
-    valid,
-    unchanged,
-    changeMode
+    valid: Schema.is(projectIconSchema)(icon),
+    unchanged:
+      icon.kind === project.icon.kind &&
+      icon.color === project.icon.color &&
+      (icon.kind === 'automatic' ||
+        (project.icon.kind !== 'automatic' && icon.value === project.icon.value)),
+    changeMode(next: Mode) {
+      if (next === mode) return;
+
+      remembered.current[mode] = icon;
+      setMode(next);
+      setIcon({ ...remembered.current[next], color: icon.color });
+    }
   };
 }
 
@@ -129,18 +107,8 @@ export function SubjectIconDialog({
 }) {
   const { t } = useI18n();
   const field = useId();
-  const {
-    icon,
-    setIcon,
-    mode,
-    letters,
-    setLetters,
-    search,
-    setSearch,
-    valid,
-    unchanged,
-    changeMode
-  } = useIconDraft(project);
+  const draft = useIconDraft(project);
+  const { icon, setIcon, mode, valid, unchanged } = draft;
   const mutation = useSubjectIconMutation(project, () => onOpenChange(false));
 
   return (
@@ -151,10 +119,7 @@ export function SubjectIconDialog({
       }}
     >
       <DialogPopup closeLabel={t('Close')} variant="identity">
-        <DialogHeading
-          title={<> {t('SubjectIconTitle')} </>}
-          description={<> {t('SubjectIconHelp')} </>}
-        />
+        <DialogHeading title={t('SubjectIconTitle')} description={t('SubjectIconHelp')} />
         <IdentityEditor.Form
           id={field}
           onSubmit={(event) => {
@@ -173,7 +138,8 @@ export function SubjectIconDialog({
               onValueChange={(values) => {
                 const next = values[0];
 
-                if (next === 'symbol' || next === 'emoji' || next === 'monogram') changeMode(next);
+                if (next === 'symbol' || next === 'emoji' || next === 'monogram')
+                  draft.changeMode(next);
               }}
             >
               <Toggle value="symbol">{t('SubjectIconSymbols')}</Toggle>
@@ -200,8 +166,6 @@ export function SubjectIconDialog({
             <SymbolChoices
               project={project}
               icon={icon}
-              search={search}
-              onSearch={setSearch}
               onChange={setIcon}
               disabled={mutation.isPending}
             />
@@ -223,10 +187,10 @@ export function SubjectIconDialog({
             <MonogramChoices
               field={field}
               icon={icon}
-              letters={letters}
+              letters={draft.letters}
               disabled={mutation.isPending}
               onChange={setIcon}
-              onLetters={setLetters}
+              onLetters={draft.setLetters}
             />
           )}
           {mutation.error && (
@@ -258,19 +222,16 @@ export function SubjectIconDialog({
 function SymbolChoices({
   project,
   icon,
-  search,
-  onSearch,
   onChange,
   disabled
 }: {
   project: Project;
   icon: ProjectIcon;
-  search: string;
-  onSearch: (value: string) => void;
   onChange: (icon: ProjectIcon) => void;
   disabled: boolean;
 }) {
   const { t } = useI18n();
+  const [search, setSearch] = useState('');
   const options = projectSymbols.filter((value) =>
     t(subjectSymbols[value].label).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   );
@@ -283,7 +244,7 @@ function SymbolChoices({
         placeholder={t('SubjectIconSearch')}
         value={search}
         disabled={disabled}
-        onChange={(event) => onSearch(event.target.value)}
+        onChange={(event) => setSearch(event.target.value)}
       />
       <IconChoices
         label={t('SubjectIconSymbols')}

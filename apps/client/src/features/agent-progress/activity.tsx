@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { runPurposeLabels } from './run-labels';
+import { runPurposeLabels } from './labels';
 import { useAgentProgress } from './use-agent-progress';
 
 export type AgentActivityStatus =
