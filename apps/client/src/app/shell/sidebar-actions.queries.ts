@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { useNewSubjectDialog } from '#client/features/collections/index.ts';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import type { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
 
 export function useSidebarActions(
@@ -22,7 +23,7 @@ export function useSidebarActions(
     setPickerOpen(false);
     clearSearch();
 
-    void navigate({ to: subjectDestination, search: { project: String(id) } });
+    void navigate({ to: subjectDestination, search: projectSearch(id) });
   };
   const createNote = async () => {
     if (creating) return;
@@ -31,10 +32,7 @@ export function useSidebarActions(
     clearSearch();
 
     try {
-      await navigate({
-        to: '/notes',
-        search: project ? { project: String(project) } : {}
-      });
+      await navigate({ to: '/notes', search: projectSearch(project) });
     } catch {
       setActionError(true);
     }

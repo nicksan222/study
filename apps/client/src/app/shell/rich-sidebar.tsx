@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NoteMergeDialog, NoteBatchDeleteDialog } from '#client/features/note-workspace/index.ts';
 import type { SelectedNote } from '#client/features/note-workspace/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
 import { SidebarNoteActions } from './sidebar-note-actions';
@@ -196,9 +197,7 @@ function noteDestination(note: NoteDto, project: Props['project'], selection: Se
     <Link
       to="/notes/$noteId"
       params={{ noteId: note.id }}
-      search={
-        (project ?? note.projectIds[0]) ? { project: String(project ?? note.projectIds[0]) } : {}
-      }
+      search={projectSearch(project ?? note.projectIds[0])}
     />
   );
 }

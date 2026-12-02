@@ -1,10 +1,10 @@
 import { projectIdSchema } from '@study/contracts';
 import type { integrationImportIdSchema, integrationImportSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { Schema } from 'effect';
 import { useState } from 'react';
 
 import { useNativeAction } from '#client/lib/effect/native.ts';
+import { routeId } from '#client/lib/navigation/route-contract.ts';
 
 import { vaultFiles } from './files';
 
@@ -88,10 +88,7 @@ export function useIntegrations() {
             : start.mutateAsync({
                 id: state.id,
                 excludedKeys: excluded,
-                projectId:
-                  project === 'none'
-                    ? undefined
-                    : Schema.decodeUnknownSync(projectIdSchema)(BigInt(project))
+                projectId: project === 'none' ? undefined : routeId(projectIdSchema, project)
               });
 
       void run.then((value) => setSelected(value.id)).catch(() => {});

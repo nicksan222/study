@@ -1,7 +1,8 @@
 import { sourceIdSchema, contentSnapshotIdSchema } from '@study/contracts';
 import { MaterialLibrary } from '@study/ui';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { Schema } from 'effect';
+
+import { routeId } from '#client/lib/navigation/route-contract.ts';
 
 import { EditableMaterial } from './inline-source-editor';
 import { SourcePanel } from './source-panel';
@@ -11,7 +12,7 @@ export function SourcePage() {
   const search = useSearch({ from: '__root__' });
   const navigate = useNavigate();
   const uploads = search.fromUploads === '1';
-  const id = Schema.decodeUnknownSync(sourceIdSchema)(BigInt(sourceId));
+  const id = routeId(sourceIdSchema, sourceId);
 
   const panel = (
     <SourcePanel
@@ -22,9 +23,7 @@ export function SourcePage() {
         search.sourceRevision && search.sourceSnapshot
           ? {
               revision: BigInt(search.sourceRevision),
-              snapshotId: Schema.decodeUnknownSync(contentSnapshotIdSchema)(
-                BigInt(search.sourceSnapshot)
-              )
+              snapshotId: routeId(contentSnapshotIdSchema, search.sourceSnapshot)
             }
           : undefined
       }
