@@ -4,10 +4,11 @@ import type {
   agentProgressInputSchema,
   agentProgressSchema,
   cancelExecutionInputSchema,
+  executionIdSchema,
   executionsInputSchema
 } from '@study/contracts';
 import { agentProgressLimit } from '@study/contracts';
-import { atomic, snapshotFeed, waitingFor, WorkflowControl, storeOperation } from '@study/server';
+import { atomic, snapshotFeed, waitingFor, WorkflowControl } from '@study/server';
 
 import { AgentProgressStore } from '#server/features/workflows/store/agent-progress';
 import { ExecutionStore } from '#server/features/workflows/store/index';
@@ -43,8 +44,12 @@ export function* makeWorkflows() {
         unchanged: (a, b) =>
           a.length === b.length && a.every((run, index) => unchangedProgress(run, b[index]))
       }),
-    execution: storeOperation(ExecutionStore, 'execution'),
-    findExecution: storeOperation(ExecutionStore, 'findExecution'),
+    execution: atomic((tx, { id }: { id: typeof executionIdSchema.Type }) =>
+      tx.store(ExecutionStore).execution(id)
+    ),
+    findExecution: atomic((tx, { id }: { id: typeof executionIdSchema.Type }) =>
+      tx.store(ExecutionStore).findExecution(id)
+    ),
     executions,
     subscribeExecutions: (input: typeof executionsInputSchema.Type) =>
       feed(() => executions(input)),

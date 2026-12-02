@@ -4,10 +4,9 @@ import type { LlmSettings, ModelSuggestions, ModelUpdate } from '@study/contract
 import type { CatalogIdentities } from '@study/server';
 import { atomic } from '@study/server';
 
-import { SettingsStore } from '#server/features/settings/store/index';
-import { accountCatalog, ModelUpdatesStore } from '#server/features/settings/store/model-updates';
+import { ModelUpdatesStore, SettingsStore } from '#server/features/settings/store/index';
 
-import { llmSettings, selectedModel } from './models.ts';
+import { accountCatalog, savedLlmSettings, selectedModel, visibleCatalog } from './models.ts';
 
 function same(a: ModelUpdate, b: ModelUpdate) {
   return (
@@ -71,11 +70,8 @@ export function modelUpdateOperations(
       (tx) => tx.store(ModelUpdatesStore).snapshot(undefined).identities ?? {}
     ),
     modelCatalog: atomic((tx) => {
-      const { catalog, recommendations, suggestions } = accountCatalog(
-        tx.store(ModelUpdatesStore).snapshot(undefined),
-        account()
-      );
-      const settings = llmSettings(tx.store(SettingsStore).preference('llm'));
+      const { catalog, recommendations, suggestions } = visibleCatalog(tx, account());
+      const settings = savedLlmSettings(tx);
 
       return {
         models: catalog,
@@ -86,11 +82,8 @@ export function modelUpdateOperations(
     modelUpdates: atomic((tx) => {
       if (!showNotices) return [];
 
-      const { recommendations, dismissed } = accountCatalog(
-        tx.store(ModelUpdatesStore).snapshot(undefined),
-        account()
-      );
-      const settings = llmSettings(tx.store(SettingsStore).preference('llm'));
+      const { recommendations, dismissed } = visibleCatalog(tx, account());
+      const settings = savedLlmSettings(tx);
 
       return recommendations.filter(
         (notice) =>
@@ -109,7 +102,7 @@ export function modelUpdateOperations(
         const records = tx.store(ModelUpdatesStore);
         const stored = records.snapshot(undefined);
         const previous = accountCatalog(stored, chatAccount);
-        const settings = llmSettings(tx.store(SettingsStore).preference('llm'));
+        const settings = savedLlmSettings(tx);
         const candidates = [
           ...recommendations,
           ...newlySuggested(settings, previous.catalog, suggestions ?? {}).filter(
@@ -157,8 +150,7 @@ export function modelUpdateOperations(
       const models = tx.store(ModelUpdatesStore);
       const stored = models.snapshot(undefined);
       const snapshot = accountCatalog(stored, account());
-      const preferences = tx.store(SettingsStore);
-      const settings = llmSettings(preferences.preference('llm'));
+      const settings = savedLlmSettings(tx);
       const current = selectedModel(settings, notice.tier);
 
       if (apply && current.provider === notice.provider && current.modelId === notice.model)
@@ -176,7 +168,7 @@ export function modelUpdateOperations(
       }
 
       if (apply) {
-        preferences.saveLlmSettings({
+        tx.store(SettingsStore).saveLlmSettings({
           ...settings,
           [notice.tier]: { provider: notice.provider, model: notice.model }
         });

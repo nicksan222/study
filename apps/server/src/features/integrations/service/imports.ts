@@ -16,7 +16,7 @@ import { atomic, orStudyError, publicationAtomic, storeOperation } from '@study/
 import type { Transaction, Waiting } from '@study/server';
 import { Schema } from 'effect';
 
-import { IntegrationImportsStore } from '#server/features/integrations/store/index';
+import { IntegrationImportsStore } from '#server/features/integrations/store/imports';
 
 import { importFingerprints, publishImportItem, reserveImport } from './publication.ts';
 

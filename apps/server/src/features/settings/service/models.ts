@@ -12,10 +12,11 @@ import {
   tierSetupSchema
 } from '@study/contracts';
 import { allowsAiModel, atomic, getApiKeyProvider, validatedMutation } from '@study/server';
+import type { Transaction } from '@study/server';
 import { Schema } from 'effect';
 
-import { SettingsStore } from '#server/features/settings/store/index';
-import { accountCatalog, ModelUpdatesStore } from '#server/features/settings/store/model-updates';
+import { ModelUpdatesStore, SettingsStore } from '#server/features/settings/store/index';
+import type { CatalogSnapshot } from '#server/features/settings/store/index';
 
 import type { Preferences } from './preferences.ts';
 
@@ -35,7 +36,7 @@ function withoutAstra(setup: TierSetup): TierSetup {
     : setup;
 }
 
-export const llmSettings = (v: Preferences): LlmSettings => {
+const llmSettings = (v: Preferences): LlmSettings => {
   const setup = (key: string): LlmSettings['tiny'] => {
     const saved = v[key];
 
@@ -52,6 +53,31 @@ export const llmSettings = (v: Preferences): LlmSettings => {
 
   return { tiny: setup('tiny'), medium: setup('medium'), smart: setup('smart') };
 };
+
+/** The catalog snapshot without ChatGPT entries recorded for a different account. */
+export function accountCatalog(
+  state: CatalogSnapshot,
+  account: string | null | undefined
+): CatalogSnapshot {
+  if (state.chatAccount === account) return state;
+
+  const { '1': _chat, ...catalog } = state.catalog;
+
+  return {
+    ...state,
+    catalog,
+    recommendations: state.recommendations.filter((notice) => notice.provider !== 1),
+    dismissed: state.dismissed.filter((notice) => notice.provider !== 1)
+  };
+}
+
+/** The saved model selection inside a caller-owned transaction. */
+export const savedLlmSettings = (tx: Transaction) =>
+  llmSettings(tx.store(SettingsStore).preference('llm'));
+
+/** The stored catalog snapshot as the given ChatGPT account may see it. */
+export const visibleCatalog = (tx: Transaction, account: string | null | undefined) =>
+  accountCatalog(tx.store(ModelUpdatesStore).snapshot(undefined), account);
 
 export function selectedModel(
   settings: LlmSettings,
@@ -94,16 +120,13 @@ function validateChoice(
 
 export function settingsModelOperations(account: () => string | null | undefined) {
   return {
-    llmSettings: atomic((tx) => llmSettings(tx.store(SettingsStore).preference('llm'))),
+    llmSettings: atomic(savedLlmSettings),
     saveLlmSettings: validatedMutation({
       input: llmSettingsSchema,
       message: 'Invalid settings',
       write: (tx, input) => {
-        const catalog = accountCatalog(
-          tx.store(ModelUpdatesStore).snapshot(undefined),
-          account()
-        ).catalog;
-        const saved = llmSettings(tx.store(SettingsStore).preference('llm'));
+        const catalog = visibleCatalog(tx, account()).catalog;
+        const saved = savedLlmSettings(tx);
 
         for (const tier of modelTiers) validateChoice(input[tier], saved[tier], catalog);
 
@@ -120,24 +143,17 @@ export function settingsModelOperations(account: () => string | null | undefined
       input: saveModelTierSchema,
       message: 'Invalid model selection',
       write: (tx, { tier, setup }) => {
-        const store = tx.store(SettingsStore);
-        const saved = llmSettings(store.preference('llm'));
-        const catalog = accountCatalog(
-          tx.store(ModelUpdatesStore).snapshot(undefined),
-          account()
-        ).catalog;
+        const saved = savedLlmSettings(tx);
 
-        validateChoice(setup, saved[tier], catalog);
-        store.saveLlmSettings({ ...saved, [tier]: withoutAstra(setup) });
+        validateChoice(setup, saved[tier], visibleCatalog(tx, account()).catalog);
+        tx.store(SettingsStore).saveLlmSettings({ ...saved, [tier]: withoutAstra(setup) });
 
         return {};
       }
     }),
     model: atomic((tx, tier: ModelTier, requiredProvider?: LlmProvider) => {
-      const value = tx.store(SettingsStore).preference('llm');
-
       try {
-        const selection = selectedModel(llmSettings(value), tier, requiredProvider);
+        const selection = selectedModel(savedLlmSettings(tx), tier, requiredProvider);
 
         if (typeof selection.provider === 'string') getApiKeyProvider(selection.provider);
 

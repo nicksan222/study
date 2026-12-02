@@ -1,4 +1,4 @@
-/** @file Owns preferences within this feature. */
+/** @file Reads saved preference scopes over their defaults and validates preference saves. */
 
 import type { AppSettings, JsonValue } from '@study/contracts';
 import {
@@ -30,6 +30,31 @@ import { SettingsStore } from '#server/features/settings/store/index';
 
 export type Preferences = Record<string, JsonValue>;
 
+/** Saved values merged over the defaults, or the defaults when the merge is no longer valid. */
+const stored =
+  <S extends Schema.Constraint>(scope: string, schema: S, defaults: S['Type'] & object) =>
+  (tx: Transaction): S['Type'] => {
+    const resolved = { ...defaults, ...tx.store(SettingsStore).preference(scope) };
+
+    return Schema.is(schema)(resolved) ? resolved : defaults;
+  };
+
+/** Validate a preference save before writing it in its own transaction. */
+const saved = <S extends Schema.Constraint>(
+  input: S,
+  message: string,
+  write: (tx: Transaction, value: S['Type']) => void
+) =>
+  validatedMutation({
+    input,
+    message,
+    write: (tx, value) => {
+      write(tx, value);
+
+      return {};
+    }
+  });
+
 const appSettings = (v: Preferences): AppSettings => ({
   language: v.language === Language.ITALIAN ? Language.ITALIAN : Language.ENGLISH,
   appearance:
@@ -49,20 +74,14 @@ export const appLanguage = (tx: Transaction) =>
     : ('english' as const);
 
 /** The quiz settings inside a caller-owned transaction. */
-export const quizSettingsInTransaction = (tx: Transaction) => {
-  const v = tx.store(SettingsStore).preference('quiz');
-  const resolved = { ...defaultQuizSettings, ...v };
-
-  return Schema.is(quizSettingsSchema)(resolved) ? resolved : defaultQuizSettings;
-};
+export const quizSettingsInTransaction = stored('quiz', quizSettingsSchema, defaultQuizSettings);
 
 /** The workspace preferences inside a caller-owned transaction. */
-export const workspacePreferencesInTransaction = (tx: Transaction) => {
-  const v = tx.store(SettingsStore).preference('workspace');
-  const resolved = { ...defaultWorkspacePreferences, ...v };
-
-  return Schema.is(workspacePreferencesSchema)(resolved) ? resolved : defaultWorkspacePreferences;
-};
+export const workspacePreferencesInTransaction = stored(
+  'workspace',
+  workspacePreferencesSchema,
+  defaultWorkspacePreferences
+);
 
 /** The review policy inside a caller-owned transaction. */
 export const reviewSettingsInTransaction = (tx: Transaction) => {
@@ -73,120 +92,54 @@ export const reviewSettingsInTransaction = (tx: Transaction) => {
 
 export function settingsPreferenceOperations() {
   return {
-    voiceSettings: atomic((tx) => {
-      const v = tx.store(SettingsStore).preference('voice');
-      const resolved = { ...defaultVoiceSettings, ...v };
-
-      return Schema.is(voiceSettingsSchema)(resolved) ? resolved : defaultVoiceSettings;
-    }),
-    saveVoiceSettings: validatedMutation({
-      input: voiceSettingsPatchSchema,
-      message: 'Invalid voice settings',
-      write: (tx, input) => {
-        tx.store(SettingsStore).saveVoiceSettings(input);
-
-        return {};
-      }
-    }),
-    agentRules: atomic((tx) => {
-      const values = tx.store(SettingsStore).preference('agent-rules');
-      const resolved = { ...defaultAgentRules, ...values };
-
-      return Schema.is(agentRulesSchema)(resolved) ? resolved : defaultAgentRules;
-    }),
-    saveAgentRules: validatedMutation({
-      input: agentRulesSchema,
-      message: 'Invalid agent rules',
-      write: (tx, input) => {
-        tx.store(SettingsStore).saveAgentRules(input);
-
-        return {};
-      }
-    }),
+    voiceSettings: atomic(stored('voice', voiceSettingsSchema, defaultVoiceSettings)),
+    saveVoiceSettings: saved(voiceSettingsPatchSchema, 'Invalid voice settings', (tx, v) =>
+      tx.store(SettingsStore).saveVoiceSettings(v)
+    ),
+    agentRules: atomic(stored('agent-rules', agentRulesSchema, defaultAgentRules)),
+    saveAgentRules: saved(agentRulesSchema, 'Invalid agent rules', (tx, v) =>
+      tx.store(SettingsStore).saveAgentRules(v)
+    ),
     quizSettings: atomic(quizSettingsInTransaction),
-    saveQuizSettings: validatedMutation({
-      input: quizSettingsSchema,
-      message: 'Invalid quiz settings',
-      write: (tx, input) => {
-        tx.store(SettingsStore).saveQuizSettings(input);
-
-        return {};
-      }
-    }),
+    saveQuizSettings: saved(quizSettingsSchema, 'Invalid quiz settings', (tx, v) =>
+      tx.store(SettingsStore).saveQuizSettings(v)
+    ),
     workspacePreferences: atomic(workspacePreferencesInTransaction),
-    saveWorkspacePreferences: validatedMutation({
-      input: workspacePreferencesSchema,
-      message: 'Invalid workspace preferences',
-      write: (tx, input) => {
-        tx.store(SettingsStore).saveWorkspacePreferences(input);
-
-        return {};
-      }
-    }),
-    concurrencySettings: atomic((tx) => {
-      const v = tx.store(SettingsStore).preference('concurrency');
-      const resolved = { ...defaultConcurrencySettings, ...v };
-
-      return Schema.is(concurrencySettingsSchema)(resolved) ? resolved : defaultConcurrencySettings;
-    }),
-    saveConcurrencySettings: validatedMutation({
-      input: concurrencySettingsSchema,
-      message: 'Invalid concurrency settings',
-      write: (tx, input) => {
-        tx.store(SettingsStore).saveConcurrencySettings(input);
-
-        return {};
-      }
-    }),
-    appearancePreferences: atomic((tx) => {
-      const v = tx.store(SettingsStore).preference('appearance');
-      const resolved = { ...defaultAppearancePreferences, ...v };
-
-      return Schema.is(appearancePreferencesSchema)(resolved)
-        ? resolved
-        : defaultAppearancePreferences;
-    }),
-    saveAppearancePreferences: validatedMutation({
-      input: appearancePreferencesPatchSchema,
-      message: 'Invalid appearance preferences',
-      write: (tx, input) => {
-        tx.store(SettingsStore).saveAppearancePreferences(input);
-
-        return {};
-      }
-    }),
+    saveWorkspacePreferences: saved(
+      workspacePreferencesSchema,
+      'Invalid workspace preferences',
+      (tx, v) => tx.store(SettingsStore).saveWorkspacePreferences(v)
+    ),
+    concurrencySettings: atomic(
+      stored('concurrency', concurrencySettingsSchema, defaultConcurrencySettings)
+    ),
+    saveConcurrencySettings: saved(
+      concurrencySettingsSchema,
+      'Invalid concurrency settings',
+      (tx, v) => tx.store(SettingsStore).saveConcurrencySettings(v)
+    ),
+    appearancePreferences: atomic(
+      stored('appearance', appearancePreferencesSchema, defaultAppearancePreferences)
+    ),
+    saveAppearancePreferences: saved(
+      appearancePreferencesPatchSchema,
+      'Invalid appearance preferences',
+      (tx, v) => tx.store(SettingsStore).saveAppearancePreferences(v)
+    ),
     appSettings: atomic((tx) => appSettings(tx.store(SettingsStore).preference('app'))),
     materialSettings: atomic((tx) => ({
       sift: tx.store(SettingsStore).preference('material').sift !== false
     })),
     reviewSettings: atomic(reviewSettingsInTransaction),
-    saveAppSettings: validatedMutation({
-      input: appSettingsSchema,
-      message: 'Invalid settings',
-      write: (tx, input) => {
-        tx.store(SettingsStore).saveAppSettings(input);
-
-        return {};
-      }
-    }),
-    saveMaterialSettings: validatedMutation({
-      input: materialSettingsSchema,
-      message: 'Invalid settings',
-      write: (tx, input) => {
-        tx.store(SettingsStore).saveMaterialSettings(input);
-
-        return {};
-      }
-    }),
-    saveReviewSettings: validatedMutation({
-      input: reviewSettingsSchema,
-      message: 'Invalid settings',
-      write: (tx, input) => {
-        tx.store(SettingsStore).saveReviewSettings(input);
-
-        return {};
-      }
-    }),
+    saveAppSettings: saved(appSettingsSchema, 'Invalid settings', (tx, v) =>
+      tx.store(SettingsStore).saveAppSettings(v)
+    ),
+    saveMaterialSettings: saved(materialSettingsSchema, 'Invalid settings', (tx, v) =>
+      tx.store(SettingsStore).saveMaterialSettings(v)
+    ),
+    saveReviewSettings: saved(reviewSettingsSchema, 'Invalid settings', (tx, v) =>
+      tx.store(SettingsStore).saveReviewSettings(v)
+    ),
     language: atomic(appLanguage)
   };
 }
