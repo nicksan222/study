@@ -4,8 +4,7 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Prevents raw, aliased, hidden or conditionally disabled test registrations outside the   │
- * │ canonical adapters. Classified factories require valid literal catalog metadata and      │
- * │ temporary coverage needs a meaningful removal condition.                                 │
+ * │ canonical adapters.                                                                      │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import { test } from '@study/testing';                                                 │
@@ -18,7 +17,6 @@
  */
 
 import { BunPath } from '@effect/platform-bun';
-import { classificationLabel } from '@study/testing';
 import { Effect, Path } from 'effect';
 import { defineRule } from 'vite-plus/lint/plugins';
 
@@ -37,8 +35,6 @@ const runners =
   /^(?:node:test|test|vitest|vite-plus\/test|playwright\/test|@playwright\/test|@jest\/globals|bun:test)$/;
 
 const rawNames = new Set(['test', 'it', 'fit', 'xit', 'xtest', 'ftest']);
-
-const classifications = new Set(['stable', 'regression', 'migration', 'characterization']);
 
 const scenarioModules = new Set(['#client/test/scenarios.tsx', '#testing/scenarios']);
 
@@ -131,25 +127,10 @@ function publicTestImport(source: string): boolean {
   return source === '@study/testing';
 }
 
-const retiredNames = new Set([
-  'testStable',
-  'testReact',
-  'testPage',
-  'testServer',
-  'testRpc',
-  'testE2e',
-  'testHarness',
-  'testRegression',
-  'testMigration',
-  'testCharacterization'
-]);
-
 function invalidTestImport(source: string, filename: string, part: any): boolean {
   return (
     !allowedPrivateImport(source, filename, part) &&
-    (isAliasedOrNonNamedImport(part) ||
-      isExtraPublicFacadeImport(source, filename, part) ||
-      isRetiredApi(part))
+    (isAliasedOrNonNamedImport(part) || isExtraPublicFacadeImport(source, filename, part))
   );
 }
 
@@ -172,10 +153,6 @@ function isExtraPublicFacadeImport(source: string, filename: string, part: any):
     !testApiOwnerPath(filename) &&
     importName(part) !== 'test'
   );
-}
-
-function isRetiredApi(part: any): boolean {
-  return retiredNames.has(importName(part) ?? '');
 }
 
 function ownsScenarioExtension(filename: string, node: any): boolean {
@@ -274,33 +251,6 @@ function dynamicImportSource(context: any, node: any): string | undefined {
   return stringLiteral(expression?.source);
 }
 
-function metadataValid(name: string, node: any): boolean {
-  if (
-    node?.type !== 'ObjectExpression' ||
-    node.properties.some((part: any) => part.type !== 'Property' || part.computed)
-  )
-    return false;
-
-  const fields = Object.fromEntries(
-    node.properties.map((part: any) => [
-      part.key.name ?? part.key.value,
-      part.value.type === 'Literal' ? part.value.value : undefined
-    ])
-  );
-  const kind: 'regression' | 'migration' | 'characterization' | undefined =
-    name === 'regression' || name === 'migration' || name === 'characterization' ? name : undefined;
-
-  if (!kind) return false;
-
-  try {
-    classificationLabel(kind, fields);
-
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function forbiddenOptions(node: any): boolean {
   return (
     node?.type === 'ObjectExpression' &&
@@ -362,7 +312,7 @@ export default defineRule({
       return (
         rootName === 'test' &&
         ['unit', 'server', 'browser'].includes(environment!) &&
-        classifications.has(method!) &&
+        method === 'stable' &&
         approved(root(node), 'test')
       );
     }
@@ -535,34 +485,6 @@ export default defineRule({
       privateApiEdge(node, source);
     });
 
-    function factoryCall(node: any): void {
-      if (node.callee.type !== 'MemberExpression') return;
-
-      const value = importedValue(context, node.callee);
-      const parts = value?.name.split('.');
-      const kind = parts?.length === 3 ? parts[2] : undefined;
-
-      if (
-        !kind ||
-        !classifications.has(kind) ||
-        kind === 'stable' ||
-        !approved(root(node.callee), 'test')
-      )
-        return;
-
-      if (!immediateUse(node))
-        report(
-          node,
-          'Apply classified factories directly at the test definition; do not hide registrations behind aliases.'
-        );
-
-      if (!metadataValid(kind, node.arguments[0]))
-        report(
-          node,
-          'Use explicit literal metadata with a known catalog identifier, valid retention and a nonempty removal condition for temporary coverage.'
-        );
-    }
-
     function rawRegistration(owner: any): boolean {
       return owner?.type === 'Identifier' && rawNames.has(owner.name) && !binding(context, owner);
     }
@@ -616,7 +538,7 @@ export default defineRule({
     function checkClassifiedMember(node: any): void {
       const value = importedValue(context, node);
 
-      if (/^test\.(?:stable|regression|migration|characterization)(?:\.|$)/.test(value?.name ?? ''))
+      if (/^test\.stable(?:\.|$)/.test(value?.name ?? ''))
         report(node, 'Classified tests must use test.unit, test.server or test.browser.');
 
       if (classification(node) && !immediateUse(node))
@@ -649,11 +571,7 @@ export default defineRule({
       const name = memberName(node);
       const source = dynamicImportSource(context, root(node.object));
 
-      if (
-        ['stable', 'regression', 'migration', 'characterization'].includes(name ?? '') &&
-        source !== undefined &&
-        !scenarioModules.has(source)
-      )
+      if (name === 'stable' && source !== undefined && !scenarioModules.has(source))
         report(
           node,
           'Register scenario tests through their exact named starter import; namespaces and aliases are forbidden.'
@@ -673,7 +591,7 @@ export default defineRule({
     }
 
     function reportFlatRegistration(node: any, name: string): void {
-      if (/^test\.(?:stable|regression|migration|characterization)(?:\.|$)/.test(name))
+      if (/^test\.stable(?:\.|$)/.test(name))
         report(node, 'Classified tests must use test.unit, test.server or test.browser.');
     }
 
@@ -687,12 +605,7 @@ export default defineRule({
     }
 
     function reportHiddenRegistration(node: any, owner: any, name: string): void {
-      if (
-        !/^test\.(?:unit|server|browser)\.(?:stable|regression|migration|characterization)(?:\.|$)/.test(
-          name
-        )
-      )
-        return;
+      if (!/^test\.(?:unit|server|browser)\.stable(?:\.|$)/.test(name)) return;
 
       if (!approved(owner, 'test'))
         report(node, 'Import the test namespace by its canonical name from @study/testing.');
@@ -705,7 +618,6 @@ export default defineRule({
       ...edges,
       CallExpression(node: any) {
         edges.CallExpression(node);
-        factoryCall(node);
         registrationCall(node);
 
         if (storedScenarioExtension(context, filename, node))

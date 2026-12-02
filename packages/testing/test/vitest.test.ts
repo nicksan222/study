@@ -1,6 +1,6 @@
 import { test, createTestApi } from '@study/testing/vitest';
 
-import { assertTestDefinition, classificationLabel } from '../src/classification.ts';
+import { assertTestDefinition } from '../src/vitest.ts';
 
 test.unit.stable(
   'Vitest registration preserves context and timeout options',
@@ -64,50 +64,10 @@ test.unit.stable.for([
   expect(label).toBe(value === 1 ? 'one' : 'two');
 });
 
-test.unit.regression({ regression: 'evidence_integrity' })(
-  'regression label',
-  ({ task, expect }) => {
-    expect(task.name).toBe('[regression:evidence_integrity] regression label');
-  }
-);
-
-test.unit.migration({ migration: 'source_upgrade', retention: 'permanent' })(
-  'migration label',
-  ({ task, expect }) => {
-    expect(task.name).toBe('[migration:source_upgrade:permanent] migration label');
-  }
-);
-
-test.unit.characterization({
-  migration: 'source_upgrade',
-  retention: 'temporary',
-  removeWhen: 'Fixture completes'
-})('characterization label', ({ task, expect }) => {
-  expect(task.name).toBe('[characterization:source_upgrade:temporary] characterization label');
-});
-
 test.unit.stable(
-  'JavaScript callers cannot bypass classification metadata or skip coverage',
+  'JavaScript callers cannot register unnamed or skipped coverage',
   ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
-
-    expect(() => classificationLabel('regression', { regression: 'unknown' })).toThrow(TypeError);
-    expect(() =>
-      classificationLabel('migration', { migration: 'source_upgrade', retention: 'temporary' })
-    ).toThrow(TypeError);
-    expect(() =>
-      classificationLabel('migration', {
-        migration: 'source_upgrade',
-        retention: 'permanent',
-        removeWhen: 'Later'
-      })
-    ).toThrow(TypeError);
-    expect(() =>
-      classificationLabel('characterization', {
-        migration: 'source_upgrade',
-        retention: 'permanent'
-      })
-    ).toThrow(TypeError);
 
     for (const key of ['skip', 'only', 'todo', 'fails', 'expectFailure'])
       expect(() => assertTestDefinition('hidden', { [key]: true })).toThrow(TypeError);
@@ -207,15 +167,10 @@ prepared.stable('unused setup stays lazy', ({ task, expect }) => {
   expect(acquired).toBe(0);
 });
 
-prepared.regression({ regression: 'evidence_integrity' })(
-  'classified setup is prepared automatically',
-  ({ answer, task, expect }) => {
-    expect(answer).toBe(42);
-    expect(task.name).toBe(
-      '[regression:evidence_integrity] classified setup is prepared automatically'
-    );
-  }
-);
+prepared.stable('used setup is prepared automatically', ({ answer, task, expect }) => {
+  expect(answer).toBe(42);
+  expect(task.name).toBe('[stable] used setup is prepared automatically');
+});
 
 prepared.stable('automatic setup is released before the next case', ({ expect }) => {
   expect(acquired).toBe(1);

@@ -106,9 +106,7 @@ function temporaryStorage(context: any, node: any): boolean {
 function canonicalTestBody(registration: any): boolean {
   return (
     registration?.source === '@study/testing' &&
-    /^test\.(?:unit|server|browser)\.(?:stable|regression|migration|characterization)(?:\.|$)/.test(
-      registration.name
-    )
+    /^test\.(?:unit|server|browser)\.stable(?:\.|$)/.test(registration.name)
   );
 }
 
@@ -481,9 +479,6 @@ const testNamespaceMembers = new Set([
   'server',
   'browser',
   'stable',
-  'regression',
-  'migration',
-  'characterization',
   'beforeEach',
   'afterEach',
   'beforeAll',

@@ -23,10 +23,7 @@ const classifiedTestBlocks = ['unit', 'server', 'browser'].flatMap((environment)
   `test.${environment}.stable.extend`,
   `test.${environment}.stable.each`,
   `test.${environment}.stable.for`,
-  `test.${environment}.stable.concurrent`,
-  `test.${environment}.regression`,
-  `test.${environment}.migration`,
-  `test.${environment}.characterization`
+  `test.${environment}.stable.concurrent`
 ]);
 
 export const lint = {
@@ -223,11 +220,7 @@ export const lint = {
         'vitest/no-standalone-expect': [
           'error',
           {
-            additionalTestBlockFunctions: [
-              ...classifiedTestBlocks,
-              'prepared.stable',
-              'prepared.regression'
-            ]
+            additionalTestBlockFunctions: [...classifiedTestBlocks, 'prepared.stable']
           }
         ]
       }
