@@ -3,9 +3,8 @@
 import type { PageId, PageVersionId } from '@study/contracts';
 import * as s from '@study/db';
 import { desc, eq, inArray, sql } from '@study/db';
-import { invalid, unixSeconds } from '@study/server';
+import { impactToken, invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { CryptoHasher } from 'bun';
 
 import { makePageReads } from './reads.ts';
 
@@ -113,22 +112,18 @@ export function makePageHistory(resources: StoreResources) {
         .all()
         .map((x) => String(x.project_id))
     };
-    const token = new CryptoHasher('sha256')
-      .update(
-        JSON.stringify({
-          memberships,
-          pageId: String(pageId),
-          keepLatest,
-          deletion,
-          ...(versionId === undefined ? {} : { versionId: String(versionId) }),
-          versions: all.map((x) => [String(x.id), x.status]),
-          blocked: blockedVersionIds.map(String),
-          retired: all
-            .filter((x) => !candidates.includes(x) && !published.includes(x.id))
-            .map((x) => String(x.id))
-        })
-      )
-      .digest('hex');
+    const token = impactToken({
+      memberships,
+      pageId: String(pageId),
+      keepLatest,
+      deletion,
+      ...(versionId === undefined ? {} : { versionId: String(versionId) }),
+      versions: all.map((x) => [String(x.id), x.status]),
+      blocked: blockedVersionIds.map(String),
+      retired: all
+        .filter((x) => !candidates.includes(x) && !published.includes(x.id))
+        .map((x) => String(x.id))
+    });
 
     return {
       pageId,

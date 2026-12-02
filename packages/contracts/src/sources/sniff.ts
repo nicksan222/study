@@ -21,7 +21,7 @@ export const sourceKindSchema = Schema.Literals(sourceKinds);
 
 export type SourceKind = typeof sourceKindSchema.Type;
 
-export const sourceOriginSchema = Schema.Literals([
+const sourceOriginSchema = Schema.Literals([
   'attachment',
   'import',
   'note',
@@ -33,7 +33,7 @@ export type SourceOrigin = typeof sourceOriginSchema.Type;
 
 export const uploadedSourceOrigins: readonly SourceOrigin[] = ['attachment', 'import', 'recording'];
 
-export const detectedSchema = Schema.Struct({ kind: sourceKindSchema, mime: Schema.String });
+const detectedSchema = Schema.Struct({ kind: sourceKindSchema, mime: Schema.String });
 
 export type Detected = typeof detectedSchema.Type;
 

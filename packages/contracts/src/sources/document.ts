@@ -20,10 +20,6 @@ export type Block = Document['blocks'][number];
 
 export type BlockKind = Block['kind'];
 
-export type Stamp = Document['meta']['refiners'][number];
-
-export type DocumentMeta = Document['meta'];
-
 /** Fresh identity for newly extracted/authored blocks; never inferred from text or ordinal. */
 export function createBlock(
   content: BlockContent,
@@ -68,7 +64,7 @@ export function plainBlock(kind: BlockKind, text: string, anchor: Anchor): Block
   }
 }
 
-export const persistedBlockContent = Schema.fromJsonString(Schema.toCodecJson(blockContentSchema));
+const persistedBlockContent = Schema.fromJsonString(Schema.toCodecJson(blockContentSchema));
 
 export const encodeBlockContent = Schema.encodeSync(persistedBlockContent);
 

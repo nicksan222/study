@@ -11,8 +11,7 @@ import type {
   publishGradeInputSchema,
   startQuizInputSchema
 } from '@study/contracts';
-import { atomic, publicationAtomic } from '@study/server';
-import { CryptoHasher } from 'bun';
+import { atomic, impactToken, publicationAtomic } from '@study/server';
 
 import { AttemptStore, GradingSnapshotStore } from '#server/features/learning/store/index';
 import { Settings } from '#server/features/settings/index';
@@ -44,9 +43,7 @@ export function learningQuizOperations() {
           depth: 0,
           attemptId: input.attemptId,
           questionId: input.questionId,
-          answerHash: new CryptoHasher('sha256')
-            .update(JSON.stringify([input.answer.answer, eventId]))
-            .digest('hex')
+          answerHash: impactToken([input.answer.answer, eventId])
         });
       }
 

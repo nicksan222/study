@@ -2,14 +2,12 @@ import { LlmProvider } from '@study/contracts';
 import type { ModelTier } from '@study/contracts';
 
 import { useAiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
-import type { AiConfiguration } from '#client/lib/study-client/ai-settings.ts';
-
-type AiSettings = AiConfiguration;
+import type { AiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
 
 export type AiReadinessProvider = 'chatgpt' | 'configured-or-chatgpt';
 
 export function aiReadiness(
-  data: AiSettings,
+  data: AiConfiguration,
   tier: ModelTier,
   provider?: AiReadinessProvider
 ): boolean {
@@ -44,9 +42,9 @@ export function useAiReadiness(tier: ModelTier, provider?: AiReadinessProvider):
 
   if (provider === 'configured-or-chatgpt' && account === 'ready') return 'ready';
 
-  if (query.isPending) return 'checking' as const;
+  if (query.isPending) return 'checking';
 
-  if (query.isError || query.stale || !query.data) return 'unavailable' as const;
+  if (query.isError || query.stale || !query.data) return 'unavailable';
 
-  return aiReadiness(query.data, tier, provider) ? ('ready' as const) : ('setup' as const);
+  return aiReadiness(query.data, tier, provider) ? 'ready' : 'setup';
 }

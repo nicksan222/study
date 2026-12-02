@@ -6,7 +6,6 @@ import type { Transaction } from '@study/server';
 import { ExecutionStore } from '#server/features/workflows/store/index';
 
 /** Inspect native runs in a caller transaction without transferring execution ownership. */
-
 export function correlatedExecutions(tx: Transaction, correlationId: string, eventId?: string) {
   const rows: (typeof executionSchema.Type)[] = [];
 
@@ -25,4 +24,11 @@ export function correlatedExecutions(tx: Transaction, correlationId: string, eve
 
     before = { id: last.id, createdAtMs: last.createdAtMs };
   }
+}
+
+/** Whether the runs of one `operationId/attempt` event exist and all completed or were cancelled. */
+export function attemptTerminal(tx: Transaction, operationId: string, attempt: number) {
+  const runs = correlatedExecutions(tx, operationId, `${operationId}/${attempt}`);
+
+  return runs.length > 0 && runs.every((run) => run.status === 'completed' || run.status === 'cancelled');
 }

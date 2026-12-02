@@ -10,9 +10,8 @@ import {
 } from '@study/contracts';
 import { eq, inArray, sql } from '@study/db';
 import * as s from '@study/db';
-import { defineStore, storeMutation, storeQuery, unixSeconds } from '@study/server';
+import { defineStore, impactToken, storeMutation, storeQuery, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { CryptoHasher } from 'bun';
 import { Schema, Option } from 'effect';
 
 import { makeContent } from './content.ts';
@@ -97,15 +96,7 @@ function makeDeletion({ db, clock, timestampClock }: StoreResources) {
         )
       ]
     };
-    const token = new CryptoHasher('sha256')
-      .update(
-        JSON.stringify({ value, versions }, (_, item) =>
-          typeof item === 'bigint' ? String(item) : item
-        )
-      )
-      .digest('hex');
-
-    return { ...value, token };
+    return { ...value, token: impactToken({ value, versions }) };
   }
 
   return { status, preview, replayScope, db, clock, timestampClock };

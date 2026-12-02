@@ -14,9 +14,11 @@ let useWorkbench: typeof __MockType0.useWorkbench;
 
 let workbenchIdentity: typeof __MockType0.workbenchIdentity;
 
-let preferences: ReturnType<typeof createMockState>['preferences'];
+let preferences: { expandPages: boolean };
 
-let api: ReturnType<typeof createMockState>['api'];
+const threadApi = (mock: test.Mock) => ({ thread: mock.fn() });
+
+let api: ReturnType<typeof threadApi>;
 
 const id = noteIdSchema.make(1n);
 
@@ -74,18 +76,9 @@ function persistedPage(captureKey: string) {
   });
 }
 
-function createMockState(mock: test.Mock) {
-  return {
-    preferences: (() => ({ expandPages: false }))(),
-    api: (() => ({ thread: mock.fn() }))()
-  };
-}
-
 test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
-
-  preferences = __mockState.preferences;
-  api = __mockState.api;
+  preferences = { expandPages: false };
+  api = threadApi(mock);
 
   mock('#client/lib/study-client/workspace-preferences.queries.ts', () => ({
     useWorkspacePreferences: () => ({ ...defaultWorkspacePreferences, ...preferences })

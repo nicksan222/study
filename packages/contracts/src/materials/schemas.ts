@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { errorKindSchema } from '../errors.ts';
 import {
@@ -15,8 +15,6 @@ import {
 } from '../ids.ts';
 import { contentInputSchema, contentInputKey, contentRangeSchema } from '../inputs.ts';
 import { learningCitationSchema } from './inputs.ts';
-
-export { materialIdSchema };
 
 const nonemptySchema = Schema.Trim.check(Schema.isMinLength(1));
 
@@ -94,9 +92,9 @@ export const materialGenerationSnapshotSchema = Schema.Struct({
   resultVersionId: Schema.NullOr(materialVersionIdSchema)
 });
 
-export const materialOperationSchema = Schema.Literals(['original', 'edit', 'generate']);
+const materialOperationSchema = Schema.Literals(['original', 'edit', 'generate']);
 
-export const materialStatusSchema = Schema.Literals(['draft', 'published']);
+const materialStatusSchema = Schema.Literals(['draft', 'published']);
 
 export const materialCreatorSchema = Schema.Literals(['user', 'agent']);
 
@@ -356,11 +354,6 @@ const flashcardContentDetailSchema = Schema.Struct({
   )
 });
 
-export const materialContentDetailSchema = Schema.Union([
-  quizContentDetailSchema,
-  flashcardContentDetailSchema
-]);
-
 export const materialVersionSummarySchema = Schema.Struct({
   availability: Schema.optional(Schema.Literals(['available', 'unavailable'])),
   id: materialVersionIdSchema,
@@ -418,17 +411,17 @@ export const materialVersionDetailSchema = materialVersionDetailFor(
   Schema.NullOr(Schema.BigInt)
 );
 
-export const publishedMaterialVersionDetailSchema = materialVersionDetailFor(
+const publishedMaterialVersionDetailSchema = materialVersionDetailFor(
   Schema.Literal('published'),
   Schema.BigInt
 );
 
-export const draftMaterialVersionDetailSchema = materialVersionDetailFor(
+const draftMaterialVersionDetailSchema = materialVersionDetailFor(
   Schema.Literal('draft'),
   Schema.Null
 );
 
-export const materialSchema = Schema.Struct({
+const materialSchema = Schema.Struct({
   description: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(240)))),
   projectIds: Schema.Array(projectIdSchema),
   id: materialIdSchema,
@@ -462,7 +455,7 @@ const uniqueMaterialLinks = Schema.makeFilter(
     (links.parents === undefined || new Set(links.parents).size === links.parents.length)
 );
 
-export const materialLinksInputSchema = Schema.Struct({
+const materialLinksInputSchema = Schema.Struct({
   inputs: Schema.optional(
     Schema.mutable(Schema.Array(contentInputSchema)).check(Schema.isMaxLength(1000))
   ),
@@ -486,25 +479,12 @@ export const createMaterialInputSchema = Schema.Struct({
   title: Schema.Trim.check(Schema.isBetweenLength(1, 200))
 }).check(uniqueMaterialLinks);
 
-export const materialPageSchema = Schema.Struct({
-  cursor: Schema.optional(materialIdSchema),
-  take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })).pipe(
-    Schema.withDecodingDefault(Effect.succeed(50))
-  )
-});
-
 export type MaterialContentInput = typeof materialContentInputSchema.Type;
 
 export type MaterialKind = typeof materialKindSchema.Type;
-
-export type MaterialOperation = typeof materialOperationSchema.Type;
-
-export type MaterialVersionSummary = typeof materialVersionSummarySchema.Type;
 
 export type MaterialVersionDetailDto = typeof materialVersionDetailSchema.Type;
 
 export type MaterialSummaryDto = typeof materialSummarySchema.Type;
 
 export type MaterialDetailDto = typeof materialDetailSchema.Type;
-
-export type MaterialCitation = typeof materialCitationSchema.Type;

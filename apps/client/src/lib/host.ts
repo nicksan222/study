@@ -72,7 +72,7 @@ export function routerOrigin(): string | undefined {
 export function browserSignInCallbackUrl(origin: string): string {
   const url = new URL(origin);
 
-  if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+  if (url.protocol !== 'http:' || !loopbackHosts.has(url.hostname))
     throw new StudyError(
       'unsupported',
       'ChatGPT sign-in requires Study on an HTTP loopback origin'

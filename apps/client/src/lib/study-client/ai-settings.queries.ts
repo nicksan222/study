@@ -19,3 +19,6 @@ export function useAiConfiguration(configured = true) {
     refetch: () => queries.forEach((query) => query.refetch())
   };
 }
+
+/** Aggregate presentation data inferred from the canonical account and preference reads. */
+export type AiConfiguration = NonNullable<ReturnType<typeof useAiConfiguration>['data']>;

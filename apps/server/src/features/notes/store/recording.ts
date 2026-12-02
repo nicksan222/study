@@ -4,8 +4,7 @@ import { StudyError } from '@study/contracts';
 import { messageIdSchema, projectIdSchema, noteIdSchema, sourceIdSchema } from '@study/contracts';
 import { eq } from '@study/db';
 import { note_recording_posts, messages, notes, sources } from '@study/db';
-import { defineStore, storeMutation } from '@study/server';
-import { CryptoHasher } from 'bun';
+import { defineStore, impactToken, storeMutation } from '@study/server';
 import { Schema } from 'effect';
 
 const inputSchema = Schema.Struct({
@@ -17,17 +16,13 @@ const inputSchema = Schema.Struct({
 });
 
 function hash(input: typeof inputSchema.Type) {
-  return new CryptoHasher('sha256')
-    .update(
-      JSON.stringify([
-        input.requestId,
-        input.noteId.toString(),
-        input.sourceId.toString(),
-        String(input.projectId),
-        input.durationMs
-      ])
-    )
-    .digest('hex');
+  return impactToken([
+    input.requestId,
+    input.noteId.toString(),
+    input.sourceId.toString(),
+    String(input.projectId),
+    input.durationMs
+  ]);
 }
 
 export const RecordingPostStore = defineStore({

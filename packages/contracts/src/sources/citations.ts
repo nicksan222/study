@@ -4,7 +4,7 @@ import { StudyError } from '../errors.ts';
 import { sourceIdSchema } from '../ids.ts';
 import { anchorSchema } from './schemas.ts';
 
-export const citationSchema = Schema.Struct({
+const citationSchema = Schema.Struct({
   marker: Schema.Int,
   sourceId: Schema.NullOr(sourceIdSchema),
   sourceName: Schema.String,
@@ -98,8 +98,4 @@ export function renumberCitations(
   }
 
   return out + rest;
-}
-
-export function withoutCitations(text: string, cited: readonly number[]): string {
-  return renumberCitations(text, cited, []);
 }

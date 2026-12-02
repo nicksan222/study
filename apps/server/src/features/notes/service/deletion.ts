@@ -56,17 +56,10 @@ export function noteDeletionOperations() {
     retryNoteDeletion: atomic((tx, id: NoteId) => {
       const previous = tx.store(NoteDeletionStore).noteDeletion(id);
 
-      const runs = Workflows.correlatedExecutions(
-        tx,
-        previous.operationId,
-        `${previous.operationId}/${previous.attempt}`
-      );
-
-      const pendingTerminal =
-        runs.length > 0 &&
-        runs.every((run) => run.status === 'completed' || run.status === 'cancelled');
-
-      const result = tx.store(NoteDeletionStore).retry({ noteId: id, pendingTerminal });
+      const result = tx.store(NoteDeletionStore).retry({
+        noteId: id,
+        pendingTerminal: Workflows.attemptTerminal(tx, previous.operationId, previous.attempt)
+      });
 
       if (result.attempt !== previous.attempt) emitDeletion(tx, result);
 

@@ -548,8 +548,7 @@ export {
   chatGptModelIds,
   LlmModel,
   LlmProvider,
-  practiceGenerationSettings,
-  Rating
+  practiceGenerationSettings
 } from './settings/types.ts';
 export type { UsageQuery, UsageRecord, UsageReport } from './settings/usage.ts';
 export { usageQuerySchema, usageRecordSchema, usageReportSchema } from './settings/usage.ts';

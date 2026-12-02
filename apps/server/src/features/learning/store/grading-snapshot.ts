@@ -5,9 +5,8 @@ import type { QuizAnswerSubmitted } from '@study/contracts';
 import { isTextQuestionKind } from '@study/contracts';
 import { and, eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { decodeEvent, encodeEvent } from '@study/server';
+import { decodeEvent, encodeEvent, impactToken } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { CryptoHasher } from 'bun';
 
 import { makeQuiz } from './quiz.ts';
 
@@ -99,11 +98,7 @@ export function makeGradingSnapshot(resources: StoreResources) {
     )
       return stale();
 
-    const hash = new CryptoHasher('sha256')
-      .update(JSON.stringify([row.response.answer, event.eventId]))
-      .digest('hex');
-
-    if (hash !== event.answerHash) return stale();
+    if (impactToken([row.response.answer, event.eventId]) !== event.answerHash) return stale();
 
     return {
       attemptId: attempt.id,
