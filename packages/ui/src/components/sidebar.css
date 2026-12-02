@@ -192,14 +192,6 @@
   min-width: 0;
   overflow: auto;
 }
-@media (max-width: 640px) {
-  .study-shell {
-    grid-template-columns: min(var(--sidebar-width, 320px), calc(100vw - 64px)) minmax(0, 1fr);
-  }
-  .study-shell[data-sidebar-collapsed='true'] {
-    grid-template-columns: 48px minmax(0, 1fr);
-  }
-}
 
 .study-sidebar [data-slot='button'] {
   --control-icon-color: var(--sidebar-icon-color);

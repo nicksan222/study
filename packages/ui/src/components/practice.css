@@ -697,8 +697,6 @@
   .study-practice-stage-footer > button,
   .study-practice-stage-footer > a {
     width: 10rem;
-    min-width: 0;
-    max-width: 55%;
   }
   .study-practice-footer-context > .study-practice-muted {
     display: -webkit-box;
@@ -1844,12 +1842,10 @@
   }
 
   .study-generation-dialog [data-slot='dialog-title'] {
-    font-size: 1.125rem;
     line-height: 1.35;
   }
 
   .study-generation-dialog [data-slot='dialog-description'] {
-    margin-top: 0.25rem;
     font-size: var(--text-sm);
     line-height: 1.45;
   }
