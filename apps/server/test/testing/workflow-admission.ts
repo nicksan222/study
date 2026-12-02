@@ -66,20 +66,6 @@ export function admitTestExecution(
   });
 }
 
-/** Domain admission precedes direct execution without replacing official engine behavior. */
-export function withTestAdmission<A, E, R>(
-  context: ServerContext,
-  workflow: Pick<Workflow.AnyWithProps, '_tag' | 'payloadSchema' | 'successSchema' | 'errorSchema'>,
-  id: string,
-  payload: unknown,
-  execution: Effect.Effect<A, E, R>
-) {
-  return Effect.sync(() => admitTestExecution(context, workflow, id, payload)).pipe(
-    Effect.andThen(execution),
-    Effect.onExit(() => refreshTestExecution(context, workflow, id))
-  );
-}
-
 /** Admits `payload` and executes `workflow` for it on the current engine, as dispatch would. */
 export function executeAdmitted<
   P extends Workflow.AnyStructSchema,
@@ -93,14 +79,13 @@ export function executeAdmitted<
   options?: { readonly discard?: Discard }
 ) {
   return Database.use(({ store }) =>
-    withTestAdmission(
-      store,
-      workflow,
-      executionId,
-      payload,
-      WorkflowEngine.WorkflowEngine.use((engine) =>
-        engine.execute(workflow, { executionId, payload, discard: options?.discard })
-      )
+    Effect.sync(() => admitTestExecution(store, workflow, executionId, payload)).pipe(
+      Effect.andThen(
+        WorkflowEngine.WorkflowEngine.use((engine) =>
+          engine.execute(workflow, { executionId, payload, discard: options?.discard })
+        )
+      ),
+      Effect.onExit(() => refreshTestExecution(store, workflow, executionId))
     )
   );
 }

@@ -2,14 +2,7 @@ import { Schema } from 'effect';
 
 import { agentProgressInputSchema, agentProgressPageSchema } from '../ai/progress.ts';
 import { failureSchema } from '../errors.ts';
-import {
-  allDependencies,
-  dependency,
-  endpointGroup,
-  eventStream,
-  liveQuery,
-  mutation
-} from '../protocol.ts';
+import { allDependencies, endpointGroup, eventStream, liveQuery, mutation } from '../protocol.ts';
 import {
   executionIdSchema,
   executionSchema,
@@ -72,7 +65,7 @@ export const workflowsEndpoints = {
       success: executionSchema,
       error: failureSchema
     },
-    { changes: [dependency.workflows] }
+    { changes: ['workflows'] }
   )
 };
 

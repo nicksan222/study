@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import { themeFileSchema, themeCatalogEntrySchema } from './schemas.ts';
 
 export const themeIdInputSchema = Schema.Struct({ id: Schema.String });
@@ -73,7 +73,7 @@ export const themesEndpoints = {
       success: themeFileSchema,
       error: failureSchema
     },
-    { changes: [dependency.themes] }
+    { changes: ['themes'] }
   ),
   save: mutation(
     'themes.saveTheme',
@@ -82,7 +82,7 @@ export const themesEndpoints = {
       success: themeFileSchema,
       error: failureSchema
     },
-    { changes: [dependency.themes] }
+    { changes: ['themes'] }
   ),
   delete: mutation(
     'themes.deleteTheme',
@@ -91,7 +91,7 @@ export const themesEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.themes] }
+    { changes: ['themes'] }
   ),
   select: mutation(
     'themes.selectTheme',
@@ -100,7 +100,7 @@ export const themesEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.themes] }
+    { changes: ['themes'] }
   )
 };
 

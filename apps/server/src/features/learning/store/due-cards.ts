@@ -3,10 +3,10 @@
 import type { dueCardsInputSchema, MaterialId } from '@study/contracts';
 import { and, asc, eq, gt, isNull, lte, or, sql } from '@study/db';
 import * as s from '@study/db';
+import { unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 
 import { projectMaterialScope } from './project-scope.ts';
-import { now } from './quiz.ts';
 
 type Input = typeof dueCardsInputSchema.Type & {
   newCardsPerDay: number;
@@ -35,7 +35,7 @@ export function makeDueCards(resources: StoreResources) {
       sql`SELECT count(*) AS n FROM (SELECT min(reviewed_at) AS first FROM material_card_reviews GROUP BY card_id) WHERE first >= ${since}`
     );
     const allowance = Math.max(0, input.newCardsPerDay - Number(count?.n ?? 0));
-    const before = input.before ?? now(clock);
+    const before = input.before ?? unixSeconds(clock);
 
     return [
       scope,

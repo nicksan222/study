@@ -3,10 +3,10 @@
 import type { startQuizInputSchema } from '@study/contracts';
 import { eq } from '@study/db';
 import * as s from '@study/db';
-import { requireRow, invalid } from '@study/server';
+import { requireRow, invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 
-import { now, makeQuiz } from './quiz.ts';
+import { makeQuiz } from './quiz.ts';
 
 type Input = typeof startQuizInputSchema.Type;
 
@@ -93,7 +93,7 @@ export function makeStartQuiz(resources: StoreResources) {
           version_id: input.versionId,
           status: 'in_progress',
           feedback_timing: configuration?.feedbackTiming ?? 'end',
-          started_at: now(clock)
+          started_at: unixSeconds(clock)
         })
         .returning()
         .get()

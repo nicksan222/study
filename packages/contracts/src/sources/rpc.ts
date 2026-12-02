@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
 import { contentSnapshotIdSchema, projectIdSchema, sourceIdSchema, noteIdSchema } from '../ids.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import { importCapabilityInputSchema, importCapabilitySchema } from './capabilities.ts';
 import { conversionStrategySchema } from './conversion.ts';
 import { sourcePreviewInputSchema, sourcePreviewSchema } from './preview.ts';
@@ -178,7 +178,7 @@ export const sourcesEndpoints = {
       success: sourceHistoryPreviewSchema,
       error: failureSchema
     },
-    { changes: [dependency.sources] }
+    { changes: ['sources'] }
   ),
   extractions: liveQuery(
     'sources.extractions',
@@ -250,7 +250,7 @@ export const sourcesEndpoints = {
       success: sourcePreviewSchema,
       error: failureSchema
     },
-    { dependencies: [dependency.sources], refresh: 'database' }
+    { dependencies: ['sources'], refresh: 'database' }
   ),
   sourceExport: liveQuery(
     'sources.sourceExport',
@@ -304,7 +304,7 @@ export const sourcesEndpoints = {
       success: sourceSchema,
       error: failureSchema
     },
-    { changes: [dependency.sources] }
+    { changes: ['sources'] }
   ),
   create: mutation(
     'sources.createSource',
@@ -317,7 +317,7 @@ export const sourcesEndpoints = {
       success: sourceSchema,
       error: failureSchema
     },
-    { changes: [dependency.sources] }
+    { changes: ['sources'] }
   ),
   replaceSource: mutation(
     'sources.replaceSource',
@@ -331,7 +331,7 @@ export const sourcesEndpoints = {
       success: sourceProcessingSchema,
       error: failureSchema
     },
-    { changes: [dependency.sources] }
+    { changes: ['sources'] }
   ),
   setProject: mutation(
     'sources.setSourceProject',
@@ -340,7 +340,7 @@ export const sourcesEndpoints = {
       success: sourceSchema,
       error: failureSchema
     },
-    { changes: [dependency.sources] }
+    { changes: ['sources'] }
   ),
   correctBlock: mutation(
     'sources.correctBlock',
@@ -349,7 +349,7 @@ export const sourcesEndpoints = {
       success: sourceProcessingSchema,
       error: failureSchema
     },
-    { changes: [dependency.sources] }
+    { changes: ['sources'] }
   ),
   previewDeletion: liveQuery(
     'sources.previewDeletion',
@@ -367,7 +367,7 @@ export const sourcesEndpoints = {
       success: Schema.Boolean,
       error: failureSchema
     },
-    { changes: [dependency.sources] }
+    { changes: ['sources'] }
   ),
   requestProcessing: mutation(
     'sources.requestSourceProcessing',
@@ -376,7 +376,7 @@ export const sourcesEndpoints = {
       success: sourceProcessingSchema,
       error: failureSchema
     },
-    { changes: [dependency.sources] }
+    { changes: ['sources'] }
   )
 };
 

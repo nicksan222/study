@@ -7,7 +7,7 @@ import {
   projectIdSchema,
   noteIdSchema
 } from '../ids.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import {
   materialDeletionKeySchema,
   materialDeletionPreviewSchema,
@@ -177,7 +177,7 @@ export const materialsEndpoints = {
       success: history.historyPruneSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   historyPrune: liveQuery(
     'materials.historyPrune',
@@ -195,7 +195,7 @@ export const materialsEndpoints = {
       success: history.historyPruneSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   previewDeletion: liveQuery(
     'materials.previewDeletion',
@@ -213,7 +213,7 @@ export const materialsEndpoints = {
       success: materialDeletionSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   deletion: liveQuery(
     'materials.deletion',
@@ -231,7 +231,7 @@ export const materialsEndpoints = {
       success: materialDeletionSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   activeMaterialGenerations: liveQuery(
     'materials.activeMaterialGenerations',
@@ -258,7 +258,7 @@ export const materialsEndpoints = {
       success: materialGenerationSnapshotSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   retryMaterialGeneration: mutation(
     'materials.retryMaterialGeneration',
@@ -267,7 +267,7 @@ export const materialsEndpoints = {
       success: materialGenerationSnapshotSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   writtenExam: mutation(
     'materials.writtenExam',
@@ -281,7 +281,7 @@ export const materialsEndpoints = {
       success: materialGenerationSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   archive: mutation(
     'materials.archive',
@@ -290,7 +290,7 @@ export const materialsEndpoints = {
       success: materialDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   unarchive: mutation(
     'materials.unarchive',
@@ -299,7 +299,7 @@ export const materialsEndpoints = {
       success: materialDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   create: mutation(
     'materials.create',
@@ -308,7 +308,7 @@ export const materialsEndpoints = {
       success: materialDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   createVersion: mutation(
     'materials.createVersion',
@@ -317,7 +317,7 @@ export const materialsEndpoints = {
       success: materialVersionDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   get: liveQuery(
     'materials.material',
@@ -367,12 +367,12 @@ export const materialsEndpoints = {
   attach: mutation(
     'materials.attach',
     { payload: attachInputSchema, success: linked, error: failureSchema },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   detach: mutation(
     'materials.detach',
     { payload: detachInputSchema, success: linked, error: failureSchema },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   updateDescription: mutation(
     'materials.updateDescription',
@@ -381,7 +381,7 @@ export const materialsEndpoints = {
       success: materialDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   rename: mutation(
     'materials.rename',
@@ -390,7 +390,7 @@ export const materialsEndpoints = {
       success: materialDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   reorder: mutation(
     'materials.reorder',
@@ -399,7 +399,7 @@ export const materialsEndpoints = {
       success: Schema.Struct({ materialIds: Schema.Array(materialIdSchema) }),
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   replaceDraft: mutation(
     'materials.replaceDraft',
@@ -408,7 +408,7 @@ export const materialsEndpoints = {
       success: materialVersionDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   deleteDraft: mutation(
     'materials.deleteDraft',
@@ -417,7 +417,7 @@ export const materialsEndpoints = {
       success: versionKey,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   publishVersion: mutation(
     'materials.publishVersion',
@@ -426,7 +426,7 @@ export const materialsEndpoints = {
       success: materialVersionDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   setCitations: mutation(
     'materials.setCitations',
@@ -435,7 +435,7 @@ export const materialsEndpoints = {
       success: Schema.Array(materialCitationSchema),
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   )
 };
 

@@ -483,14 +483,7 @@ export {
   projectSymbols
 } from './projects/schemas.ts';
 export type { DependencyScope, LiveFrame, Policy } from './protocol.ts';
-export {
-  allDependencies,
-  dependency,
-  endpointGroup,
-  EndpointPolicy,
-  liveQuery,
-  mutation
-} from './protocol.ts';
+export { allDependencies, endpointGroup, EndpointPolicy, liveQuery, mutation } from './protocol.ts';
 export {
   appendRecordingInputSchema,
   postRecordingInputSchema,

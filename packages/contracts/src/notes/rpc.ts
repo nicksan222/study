@@ -11,7 +11,7 @@ import {
   versionIdSchema
 } from '../ids.ts';
 import { noteStudyInputSchema } from '../inputs.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import {
   noteArchiveInputSchema,
   setNoteItemArchivedSchema,
@@ -194,12 +194,12 @@ export const notesEndpoints = {
   body: liveQuery(
     'notes.body',
     { payload: noteBodyInputSchema, success: noteBodySchema, error: failureSchema },
-    { dependencies: [dependency.notes], refresh: 'database' }
+    { dependencies: ['notes'], refresh: 'database' }
   ),
   saveBody: mutation(
     'notes.saveBody',
     { payload: saveNoteBodyInputSchema, success: noteBodySchema, error: failureSchema },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   count: liveQuery(
     'notes.count',
@@ -213,7 +213,7 @@ export const notesEndpoints = {
       success: noteSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   newAssistantNote: mutation(
     'notes.newAssistantNote',
@@ -222,7 +222,7 @@ export const notesEndpoints = {
       success: noteSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   assistantChats: liveQuery(
     'notes.assistantChats',
@@ -249,7 +249,7 @@ export const notesEndpoints = {
       success: Schema.String,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   setMessageKind: mutation(
     'notes.setMessageKind',
@@ -258,7 +258,7 @@ export const notesEndpoints = {
       success: chatMessageSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   answerQuestion: mutation(
     'notes.answerQuestion',
@@ -267,7 +267,7 @@ export const notesEndpoints = {
       success: replyRequestSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   noteWork: liveQuery(
     'notes.noteWork',
@@ -290,7 +290,7 @@ export const notesEndpoints = {
   ask: mutation(
     'notes.ask',
     { payload: askInputSchema, success: askResultSchema, error: failureSchema },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   replyVersion: liveQuery(
     'notes.replyVersion',
@@ -317,7 +317,7 @@ export const notesEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   noteSelection: liveQuery(
     'notes.noteSelection',
@@ -335,7 +335,7 @@ export const notesEndpoints = {
       success: noteSelectionSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   captureStudyEvidence: mutation(
     'notes.captureStudyEvidence',
@@ -344,7 +344,7 @@ export const notesEndpoints = {
       success: noteStudyInputSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   captureNoteContext: mutation(
     'notes.captureNoteContext',
@@ -353,7 +353,7 @@ export const notesEndpoints = {
       success: runSelectionContextSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   inspectNoteContext: liveQuery(
     'notes.inspectNoteContext',
@@ -389,7 +389,7 @@ export const notesEndpoints = {
       success: noteSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   requestTitle: mutation(
     'notes.requestTitle',
@@ -398,7 +398,7 @@ export const notesEndpoints = {
       success: titleRequestSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   requestReply: mutation(
     'notes.requestReply',
@@ -407,7 +407,7 @@ export const notesEndpoints = {
       success: replyRequestSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   reanswer: mutation(
     'notes.reanswer',
@@ -416,7 +416,7 @@ export const notesEndpoints = {
       success: replyRequestSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   convertMessage: mutation(
     'notes.convertMessage',
@@ -425,7 +425,7 @@ export const notesEndpoints = {
       success: replyRequestSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   rewriteMessage: mutation(
     'notes.rewriteMessage',
@@ -434,7 +434,7 @@ export const notesEndpoints = {
       success: replyRequestSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   message: liveQuery(
     'notes.message',
@@ -461,7 +461,7 @@ export const notesEndpoints = {
       success: chatMessageSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   updateMessageDescription: mutation(
     'notes.updateMessageDescription',
@@ -470,7 +470,7 @@ export const notesEndpoints = {
       success: chatMessageSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   editMessage: mutation(
     'notes.editMessage',
@@ -479,7 +479,7 @@ export const notesEndpoints = {
       success: chatMessageSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   deleteMessage: mutation(
     'notes.deleteMessage',
@@ -488,7 +488,7 @@ export const notesEndpoints = {
       success: Schema.Boolean,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   deleteMessageVersion: mutation(
     'notes.deleteMessageVersion',
@@ -497,7 +497,7 @@ export const notesEndpoints = {
       success: chatMessageSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   setActiveVersion: mutation(
     'notes.setActiveVersion',
@@ -506,7 +506,7 @@ export const notesEndpoints = {
       success: chatMessageSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   rename: mutation(
     'notes.renameNote',
@@ -515,7 +515,7 @@ export const notesEndpoints = {
       success: noteSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   assistantAsk: mutation(
     'notes.assistantAsk',
@@ -524,7 +524,7 @@ export const notesEndpoints = {
       success: askResultSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   noteAssistant: liveQuery(
     'notes.noteAssistant',
@@ -596,7 +596,7 @@ export const notesEndpoints = {
       success: noteSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   noteDeletion: liveQuery(
     'notes.noteDeletion',
@@ -614,7 +614,7 @@ export const notesEndpoints = {
       success: noteDeletionSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   ),
   delete: mutation(
     'notes.deleteNote',
@@ -623,7 +623,7 @@ export const notesEndpoints = {
       success: noteDeletionSchema,
       error: failureSchema
     },
-    { changes: [dependency.notes] }
+    { changes: ['notes'] }
   )
 };
 

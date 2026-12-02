@@ -1,7 +1,7 @@
 /** @file Tests native RPC handler construction, forwarding, streaming and StudyError wire mapping. */
 
 import { StudyError, failureSchema } from '@study/contracts';
-import { dependency, endpointGroup, liveQuery } from '@study/contracts';
+import { endpointGroup, liveQuery } from '@study/contracts';
 import { test } from '@study/testing';
 import {
   Cause,
@@ -124,7 +124,7 @@ for (const [wrapper, wrap] of [
         read: liveQuery(
           'test.snapshot',
           { payload: {}, success: Schema.String, error: failureSchema },
-          { dependencies: [dependency.settings], refresh: 'database' }
+          { dependencies: ['settings'], refresh: 'database' }
         )
       });
       let released = 0;
@@ -337,7 +337,7 @@ function typeAssertions() {
     read: liveQuery(
       'test.snapshot',
       { payload: {}, success: Schema.String, error: failureSchema },
-      { dependencies: [dependency.settings], refresh: 'database' }
+      { dependencies: ['settings'], refresh: 'database' }
     )
   });
   const live = defineRpc(snapshots, {}, () => ({

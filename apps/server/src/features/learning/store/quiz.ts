@@ -15,8 +15,6 @@ import { Schema } from 'effect';
 
 import { matchingView } from './matching.ts';
 
-export { unixSeconds as now } from '@study/server';
-
 /** Reads attempt snapshots while keeping canonical answers private until completion. */
 export function makeQuiz(resources: StoreResources) {
   const { db } = resources;
@@ -260,7 +258,7 @@ export function makeQuiz(resources: StoreResources) {
       if (q.kind === 'matching')
         return {
           ...base,
-          ...matchingView(q.matching_pairs!, q.matching_order ?? [], storedResponse(response))
+          ...matchingView(q.matching_pairs!, q.matching_order ?? [], response?.answer ?? null)
         };
 
       if (isTextQuestionKind(q.kind))
@@ -378,6 +376,7 @@ export function makeQuiz(resources: StoreResources) {
       };
 
     const graded = results.filter((q) => q.score !== null);
+    const earned = graded.reduce((sum, q) => sum + q.score!, 0);
 
     return {
       ...base,
@@ -388,11 +387,9 @@ export function makeQuiz(resources: StoreResources) {
         complete: graded.length === results.length,
         gradedCount: graded.length,
         questionCount: results.length,
-        earned: graded.reduce((sum, q) => sum + q.score!, 0),
+        earned,
         score:
-          graded.length === results.length && results.length > 0
-            ? graded.reduce((sum, q) => sum + q.score!, 0) / results.length
-            : null
+          graded.length === results.length && results.length > 0 ? earned / results.length : null
       }
     };
   }
@@ -414,11 +411,6 @@ function responseGrading(response: typeof s.material_quiz_responses.$inferSelect
   if (!response) return 'unanswered' as const;
 
   return response.score === null ? ('ungraded' as const) : ('graded' as const);
-}
-
-/** Return the persisted structured answer, keeping unanswered questions explicit. */
-function storedResponse(response: typeof s.material_quiz_responses.$inferSelect | undefined) {
-  return response?.answer ?? null;
 }
 
 /** Only submitted answers may disclose their correction before completion. */
