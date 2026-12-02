@@ -64,54 +64,46 @@ test.server.stable(
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      const root = f.location.path + '.backups';
+    const root = f.location.path + '.backups';
 
-      await Effect.runPromise(fs.makeDirectory(root));
+    await Effect.runPromise(fs.makeDirectory(root));
 
-      const scratch = paths.join(root, 'scratch.sqlite');
+    const scratch = paths.join(root, 'scratch.sqlite');
 
-      const journal = paths.join(root, 'restore.json');
+    const journal = paths.join(root, 'restore.json');
 
-      await Bun.write(scratch, 'active snapshot');
-      await Bun.write(journal, 'active journal');
-      await expect(f.location.openApp({ path: f.location.path })).rejects.toSatisfy(
-        (error: unknown) => error instanceof StudyError && error.kind === 'transient'
-      );
-      assert.ok((await Bun.file(scratch).text()) === 'active snapshot');
-      assert.ok((await Bun.file(journal).text()) === 'active journal');
-    } finally {
-      await f.close();
-    }
+    await Bun.write(scratch, 'active snapshot');
+    await Bun.write(journal, 'active journal');
+    await expect(f.location.openApp({ path: f.location.path })).rejects.toSatisfy(
+      (error: unknown) => error instanceof StudyError && error.kind === 'transient'
+    );
+    assert.ok((await Bun.file(scratch).text()) === 'active snapshot');
+    assert.ok((await Bun.file(journal).text()) === 'active journal');
   }
 );
 
 test.server.stable(
   'canonical relative and symlink aliases share ownership and hardlinks are rejected',
   async ({ expect }) => {
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      const alias = paths.join(f.location.dir, 'alias.sqlite');
+    const alias = paths.join(f.location.dir, 'alias.sqlite');
 
-      await Effect.runPromise(fs.symlink(f.location.path, alias));
+    await Effect.runPromise(fs.symlink(f.location.path, alias));
 
-      for (const path of [alias, paths.relative(process.cwd(), f.location.path)])
-        await expect(acquireDatabaseOwnership(path)).rejects.toSatisfy(
-          (error: unknown) => error instanceof StudyError && error.kind === 'transient'
-        );
-
-      const hard = paths.join(f.location.dir, 'hard.sqlite');
-
-      await Effect.runPromise(fs.link(f.location.path, hard));
-      await expect(acquireDatabaseOwnership(hard)).rejects.toSatisfy(
-        (error: unknown) => error instanceof StudyError && error.kind === 'unsupported'
+    for (const path of [alias, paths.relative(process.cwd(), f.location.path)])
+      await expect(acquireDatabaseOwnership(path)).rejects.toSatisfy(
+        (error: unknown) => error instanceof StudyError && error.kind === 'transient'
       );
-    } finally {
-      await f.close();
-    }
+
+    const hard = paths.join(f.location.dir, 'hard.sqlite');
+
+    await Effect.runPromise(fs.link(f.location.path, hard));
+    await expect(acquireDatabaseOwnership(hard)).rejects.toSatisfy(
+      (error: unknown) => error instanceof StudyError && error.kind === 'unsupported'
+    );
   }
 );
 
@@ -243,38 +235,34 @@ test.server.stable(
   async ({ expect, assert: assertions, spawnTestProcess }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
+
+    await createPage(f.app, 'Backup');
+
+    const api = await f.api();
+
+    const backup = await f.run(api.createBackup());
+
+    await createPage(f.app, 'Current target');
+
+    const preview = await f.run(api.previewRestore({ id: backup.id }));
+
+    await f.run(api.acceptRestore(acceptance(preview)));
+    await f.suspend();
+
+    const opening = f.location.openApp({ path: f.location.path });
+
+    const contender = await childOwner({ spawnTestProcess }, f.location.path);
+
+    const restored = await opening;
 
     try {
-      await createPage(f.app, 'Backup');
-
-      const api = await f.api();
-
-      const backup = await f.app.nativeRuntime.runPromise(api.createBackup());
-
-      await createPage(f.app, 'Current target');
-
-      const preview = await f.app.nativeRuntime.runPromise(api.previewRestore({ id: backup.id }));
-
-      await f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)));
-      await f.suspend();
-
-      const opening = f.location.openApp({ path: f.location.path });
-
-      const contender = await childOwner({ spawnTestProcess }, f.location.path);
-
-      const restored = await opening;
-
-      try {
-        expect(contender.message).toStrictEqual({ state: 'rejected', kind: 'transient' });
-        await contender.exited;
-        assert.strictEqual(restored.store.db.orm.select().from(s.pages).all().length, 1);
-      } finally {
-        contender.child.kill('SIGKILL');
-        await restored.close();
-      }
+      expect(contender.message).toStrictEqual({ state: 'rejected', kind: 'transient' });
+      await contender.exited;
+      assert.strictEqual(restored.store.db.orm.select().from(s.pages).all().length, 1);
     } finally {
-      await f.close();
+      contender.child.kill('SIGKILL');
+      await restored.close();
     }
   }
 );
@@ -299,7 +287,7 @@ test.server.stable(
   // Real App startup and owned backup cleanup use the runner's integration deadline.
   // IPC state and exact scratch bytes establish ownership, not subprocess startup speed.
   async ({ task: _task, expect, spawnTestProcess }) => {
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
     let entered!: () => void;
 
@@ -351,13 +339,8 @@ test.server.stable(
       }
     } finally {
       release();
-
-      try {
-        await creating;
-        await owner.close();
-      } finally {
-        await f.close();
-      }
+      await creating;
+      await owner.close();
     }
   }
 );

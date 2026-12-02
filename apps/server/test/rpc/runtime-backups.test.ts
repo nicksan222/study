@@ -48,7 +48,7 @@ test.server.stable(
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
     const server = await serve(f.app);
 
@@ -80,7 +80,6 @@ test.server.stable(
       assert.strictEqual(f.app.store.db.contentIdentity(), before);
     } finally {
       await server.close();
-      await f.close();
     }
   }
 );
@@ -90,76 +89,64 @@ test.server.stable(
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      const marker = 'PRIVATE_AUTH_BACKUP_MARKER_' + crypto.randomUUID();
+    const marker = 'PRIVATE_AUTH_BACKUP_MARKER_' + crypto.randomUUID();
 
-      const previousMarker = 'PRIVATE_PREVIOUS_AUTH_' + crypto.randomUUID();
+    const previousMarker = 'PRIVATE_PREVIOUS_AUTH_' + crypto.randomUUID();
 
+    f.app.store.db.orm
+      .insert(s.preferences)
+      .values({
+        scope: 'private.chatgpt',
+        key: 'historical',
+        value: JSON.stringify(previousMarker.repeat(256))
+      })
+      .run();
+    f.app.store.db.orm.delete(s.preferences).where(eq(s.preferences.key, 'historical')).run();
+    // Set private persisted data only after Auth initialized; this is an isolated fixture.
+    f.app.store.db.orm
+      .insert(s.preferences)
+      .values({
+        scope: 'private.chatgpt',
+        key: 'account',
+        value: JSON.stringify({ refreshToken: marker })
+      })
+      .run();
+
+    const api = await f.api();
+
+    const backup = await f.run(api.createBackup());
+
+    const bytes = await f.run(api.readBackup({ id: backup.id }));
+
+    assert.ok(Buffer.from(bytes, 'base64').includes(Buffer.from(marker)) === false);
+    assert.ok(Buffer.from(bytes, 'base64').includes(Buffer.from(previousMarker)) === false);
+    assert.ok(
       f.app.store.db.orm
-        .insert(s.preferences)
-        .values({
-          scope: 'private.chatgpt',
-          key: 'historical',
-          value: JSON.stringify(previousMarker.repeat(256))
-        })
-        .run();
-      f.app.store.db.orm.delete(s.preferences).where(eq(s.preferences.key, 'historical')).run();
-      // Set private persisted data only after Auth initialized; this is an isolated fixture.
-      f.app.store.db.orm
-        .insert(s.preferences)
-        .values({
-          scope: 'private.chatgpt',
-          key: 'account',
-          value: JSON.stringify({ refreshToken: marker })
-        })
-        .run();
+        .select()
+        .from(s.preferences)
+        .all()
+        .some((row) => row.value.includes(marker)) === true
+    );
 
-      const api = await f.api();
+    const preview = await f.run(api.previewRestore({ id: backup.id }));
 
-      const backup = await f.app.nativeRuntime.runPromise(api.createBackup());
+    assert.ok((await f.run(api.acceptRestore(acceptance(preview)))).state === 'restart-required');
+    await f.reopen();
 
-      const bytes = await f.app.nativeRuntime.runPromise(api.readBackup({ id: backup.id }));
+    const status = await f.run(Effect.flatMap(Auth, (auth) => auth.status()));
 
-      assert.ok(Buffer.from(bytes, 'base64').includes(Buffer.from(marker)) === false);
-      assert.ok(Buffer.from(bytes, 'base64').includes(Buffer.from(previousMarker)) === false);
-      assert.ok(
-        f.app.store.db.orm
-          .select()
-          .from(s.preferences)
-          .all()
-          .some((row) => row.value.includes(marker)) === true
-      );
-
-      const preview = await f.app.nativeRuntime.runPromise(api.previewRestore({ id: backup.id }));
-
-      assert.ok(
-        (await f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)))).state ===
-          'restart-required'
-      );
-      await f.reopen();
-
-      const status = await f.app.nativeRuntime.runPromise(
-        Effect.flatMap(Auth, (auth) => auth.status())
-      );
-
-      assert.ok(status.signedIn === false);
-      assert.ok(
-        (await f.app.nativeRuntime.runPromise((await f.api()).acceptRestore(acceptance(preview))))
-          .state === 'applied'
-      );
-      assert.ok(
-        (await f.app.nativeRuntime.runPromise((await f.api()).restoreStatus())).state === 'applied'
-      );
-      assert.ok(
-        Buffer.from(
-          await Bun.file(f.location.path + '.backups/previous.sqlite').arrayBuffer()
-        ).includes(Buffer.from(marker)) === true
-      );
-    } finally {
-      await f.close();
-    }
+    assert.ok(status.signedIn === false);
+    assert.ok(
+      (await f.run((await f.api()).acceptRestore(acceptance(preview)))).state === 'applied'
+    );
+    assert.ok((await f.run((await f.api()).restoreStatus())).state === 'applied');
+    assert.ok(
+      Buffer.from(
+        await Bun.file(f.location.path + '.backups/previous.sqlite').arrayBuffer()
+      ).includes(Buffer.from(marker)) === true
+    );
   }
 );
 
@@ -168,176 +155,170 @@ test.server.stable(
   async ({ assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      const saved = await createPage(f.app);
+    const saved = await createPage(f.app);
 
-      const source = await f.app.nativeRuntime.runPromise(
-        Effect.flatMap(Sources, (sources) =>
-          sources.createSource({
-            name: 'notes.txt',
-            bytes: Buffer.from('Exact source bytes'),
-            projectId: null
-          })
-        )
-      );
-
-      const image = await f.app.nativeRuntime.runPromise(
-        Effect.flatMap(Sources, (sources) =>
-          sources.createSource({
-            name: 'image.png',
-            bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]),
-            projectId: null
-          })
-        )
-      );
-
-      await f.app.nativeRuntime.runPromise(
-        Effect.flatMap(Pages, (documents) =>
-          documents.create({
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'Managed image',
-            document: {
-              meta,
-              blocks: [
-                createBlock({
-                  type: 'image',
-                  sourceId: image.id,
-                  revision: 1,
-                  alt: 'Managed image bytes'
-                })
-              ]
-            }
-          })
-        )
-      );
-
-      const quiz = await f.app.nativeRuntime.runPromise(
-        Effect.flatMap(Materials, (materials) =>
-          materials.create({
-            title: 'Retained quiz',
-            publish: true,
-            content: {
-              kind: 'quiz',
-              questions: [
-                {
-                  kind: 'open',
-                  prompt: 'Why?',
-                  explanation: 'Because',
-                  referenceAnswer: 'A retained answer'
-                }
-              ]
-            }
-          })
-        )
-      );
-
-      await f.app.nativeRuntime.runPromise(
-        Effect.flatMap(Learning, (learning) => learning.startQuiz({ versionId: quiz.version.id }))
-      );
-
-      const db = f.app.store.db.orm;
-
-      await f.app.nativeRuntime.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
-
-          const project = yield* projects.createProject({ name: 'Collection' });
-
-          yield* (yield* Pages).attachProject({ projectId: project.id, pageId: saved.id });
-          yield* (yield* Notes).createNote({ title: 'Note' });
-          yield* (yield* Learning).startPractice({
-            projectId: project.id,
-            inputs: [{ kind: 'page', versionId: saved.version.id }]
-          });
+    const source = await f.run(
+      Effect.flatMap(Sources, (sources) =>
+        sources.createSource({
+          name: 'notes.txt',
+          bytes: Buffer.from('Exact source bytes'),
+          projectId: null
         })
-      );
+      )
+    );
 
-      const documentId = saved.version.snapshotId;
+    const image = await f.run(
+      Effect.flatMap(Sources, (sources) =>
+        sources.createSource({
+          name: 'image.png',
+          bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]),
+          projectId: null
+        })
+      )
+    );
 
-      const block = db.select().from(s.blocks).where(eq(s.blocks.document_id, documentId)).get()!;
+    await f.run(
+      Effect.flatMap(Pages, (documents) =>
+        documents.create({
+          createKey: crypto.randomUUID(),
+          inputs: [],
+          citations: [],
+          title: 'Managed image',
+          document: {
+            meta,
+            blocks: [
+              createBlock({
+                type: 'image',
+                sourceId: image.id,
+                revision: 1,
+                alt: 'Managed image bytes'
+              })
+            ]
+          }
+        })
+      )
+    );
 
-      await f.app.nativeRuntime.runPromise(
-        Effect.flatMap(Pages, (documents) =>
-          documents.createAnnotation({
-            kind: 'note',
-            note: 'Retained note',
-            target: {
-              pageId: saved.id,
-              range: {
-                versionId: saved.version.id,
-                snapshotId: documentId,
-                blockId: block.editing_id,
-                start: 0,
-                end: 3
+    const quiz = await f.run(
+      Effect.flatMap(Materials, (materials) =>
+        materials.create({
+          title: 'Retained quiz',
+          publish: true,
+          content: {
+            kind: 'quiz',
+            questions: [
+              {
+                kind: 'open',
+                prompt: 'Why?',
+                explanation: 'Because',
+                referenceAnswer: 'A retained answer'
               }
+            ]
+          }
+        })
+      )
+    );
+
+    await f.run(
+      Effect.flatMap(Learning, (learning) => learning.startQuiz({ versionId: quiz.version.id }))
+    );
+
+    const db = f.app.store.db.orm;
+
+    await f.run(
+      Effect.gen(function* () {
+        const projects = yield* Projects;
+
+        const project = yield* projects.createProject({ name: 'Collection' });
+
+        yield* (yield* Pages).attachProject({ projectId: project.id, pageId: saved.id });
+        yield* (yield* Notes).createNote({ title: 'Note' });
+        yield* (yield* Learning).startPractice({
+          projectId: project.id,
+          inputs: [{ kind: 'page', versionId: saved.version.id }]
+        });
+      })
+    );
+
+    const documentId = saved.version.snapshotId;
+
+    const block = db.select().from(s.blocks).where(eq(s.blocks.document_id, documentId)).get()!;
+
+    await f.run(
+      Effect.flatMap(Pages, (documents) =>
+        documents.createAnnotation({
+          kind: 'note',
+          note: 'Retained note',
+          target: {
+            pageId: saved.id,
+            range: {
+              versionId: saved.version.id,
+              snapshotId: documentId,
+              blockId: block.editing_id,
+              start: 0,
+              end: 3
             }
-          })
-        )
-      );
+          }
+        })
+      )
+    );
 
-      const expected = {
-        questions: db.select().from(s.material_quiz_questions).all(),
-        attempts: db.select().from(s.material_quiz_attempts).all(),
-        imageRoots: db.select().from(s.document_assets).all(),
-        documents: db.select().from(s.content_snapshots).all(),
-        blocks: db.select().from(s.blocks).all(),
-        assets: db.select().from(s.source_snapshots).all(),
-        originals: db.select().from(s.source_blobs).all(),
-        annotations: db.select().from(s.page_annotation_revisions).all()
-      };
+    const expected = {
+      questions: db.select().from(s.material_quiz_questions).all(),
+      attempts: db.select().from(s.material_quiz_attempts).all(),
+      imageRoots: db.select().from(s.document_assets).all(),
+      documents: db.select().from(s.content_snapshots).all(),
+      blocks: db.select().from(s.blocks).all(),
+      assets: db.select().from(s.source_snapshots).all(),
+      originals: db.select().from(s.source_blobs).all(),
+      annotations: db.select().from(s.page_annotation_revisions).all()
+    };
 
-      const api = await f.api();
+    const api = await f.api();
 
-      const backup = await f.app.nativeRuntime.runPromise(api.createBackup());
+    const backup = await f.run(api.createBackup());
 
-      db.run(sql`UPDATE projects SET name='Replaced content' WHERE id=1`);
+    db.run(sql`UPDATE projects SET name='Replaced content' WHERE id=1`);
 
-      const preview = await f.app.nativeRuntime.runPromise(api.previewRestore({ id: backup.id }));
+    const preview = await f.run(api.previewRestore({ id: backup.id }));
 
-      await f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)));
-      assert.ok(db.select().from(s.projects).get()!.name === 'Replaced content');
-      await f.reopen();
+    await f.run(api.acceptRestore(acceptance(preview)));
+    assert.ok(db.select().from(s.projects).get()!.name === 'Replaced content');
+    await f.reopen();
 
-      const restored = f.app.store.db.orm;
+    const restored = f.app.store.db.orm;
 
-      assert.ok(restored.select().from(s.projects).get()!.name === 'Collection');
-      assert.ok(restored.select().from(s.notes).get()!.title === 'Note');
-      expect(restored.select().from(s.material_quiz_questions).all()).toStrictEqual(
-        expected.questions
-      );
-      expect(restored.select().from(s.material_quiz_attempts).all()).toStrictEqual(
-        expected.attempts
-      );
-      expect(restored.select().from(s.document_assets).all()).toStrictEqual(expected.imageRoots);
-      assert.ok(restored.select().from(s.learning_practice_controls).get()!.enabled === true);
-      assert.ok(restored.select().from(s.learning_practice_slots).get()!.status === 'pending');
-      expect(restored.select().from(s.content_snapshots).all()).toStrictEqual(expected.documents);
-      expect(restored.select().from(s.blocks).all()).toStrictEqual(expected.blocks);
-      expect(restored.select().from(s.source_snapshots).all()).toStrictEqual(expected.assets);
-      expect(restored.select().from(s.source_blobs).all()).toStrictEqual(expected.originals);
-      expect(restored.select().from(s.page_annotation_revisions).all()).toStrictEqual(
-        expected.annotations
-      );
-      assert.ok(
-        restored.select().from(s.sources).where(eq(s.sources.id, source.id)).get()!.name ===
-          'notes.txt'
-      );
+    assert.ok(restored.select().from(s.projects).get()!.name === 'Collection');
+    assert.ok(restored.select().from(s.notes).get()!.title === 'Note');
+    expect(restored.select().from(s.material_quiz_questions).all()).toStrictEqual(
+      expected.questions
+    );
+    expect(restored.select().from(s.material_quiz_attempts).all()).toStrictEqual(expected.attempts);
+    expect(restored.select().from(s.document_assets).all()).toStrictEqual(expected.imageRoots);
+    assert.ok(restored.select().from(s.learning_practice_controls).get()!.enabled === true);
+    assert.ok(restored.select().from(s.learning_practice_slots).get()!.status === 'pending');
+    expect(restored.select().from(s.content_snapshots).all()).toStrictEqual(expected.documents);
+    expect(restored.select().from(s.blocks).all()).toStrictEqual(expected.blocks);
+    expect(restored.select().from(s.source_snapshots).all()).toStrictEqual(expected.assets);
+    expect(restored.select().from(s.source_blobs).all()).toStrictEqual(expected.originals);
+    expect(restored.select().from(s.page_annotation_revisions).all()).toStrictEqual(
+      expected.annotations
+    );
+    assert.ok(
+      restored.select().from(s.sources).where(eq(s.sources.id, source.id)).get()!.name ===
+        'notes.txt'
+    );
 
-      const status = await f.app.nativeRuntime.runPromise((await f.api()).restoreStatus());
+    const status = await f.run((await f.api()).restoreStatus());
 
-      assert.ok(status.recoveryCopy === true);
-      await f.app.nativeRuntime.runPromise((await f.api()).discardRestoreRecovery());
-      assert.ok(
-        (await Effect.runPromise(fs.exists(f.location.path + '.backups/previous.sqlite'))) === false
-      );
-      assert.ok(restored.select().from(s.projects).get()!.name === 'Collection');
-    } finally {
-      await f.close();
-    }
+    assert.ok(status.recoveryCopy === true);
+    await f.run((await f.api()).discardRestoreRecovery());
+    assert.ok(
+      (await Effect.runPromise(fs.exists(f.location.path + '.backups/previous.sqlite'))) === false
+    );
+    assert.ok(restored.select().from(s.projects).get()!.name === 'Collection');
   }
 );
 
@@ -346,65 +327,57 @@ test.server.stable(
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      await createPage(f.app);
+    await createPage(f.app);
 
-      const api = await f.api();
+    const api = await f.api();
 
-      const backup = await f.app.nativeRuntime.runPromise(api.createBackup());
+    const backup = await f.run(api.createBackup());
 
-      const bytes = await f.app.nativeRuntime.runPromise(api.readBackup({ id: backup.id }));
+    const bytes = await f.run(api.readBackup({ id: backup.id }));
 
-      const target = f.app.store.db.contentIdentity();
+    const target = f.app.store.db.contentIdentity();
 
-      const corrupt = Buffer.from(bytes, 'base64');
+    const corrupt = Buffer.from(bytes, 'base64');
 
-      corrupt[corrupt.length - 20] = corrupt[corrupt.length - 20]! ^ 1;
+    corrupt[corrupt.length - 20] = corrupt[corrupt.length - 20]! ^ 1;
 
-      const future = packet(Buffer.from(bytes, 'base64'));
+    const future = packet(Buffer.from(bytes, 'base64'));
 
-      Object.assign(future.manifest, { version: 999 });
+    Object.assign(future.manifest, { version: 999 });
 
-      const variants = [
-        repack(future.manifest, future.sqlite),
-        corrupt.toString('base64'),
-        Buffer.from(bytes, 'base64').subarray(0, 100).toString('base64'),
-        await changedArtifact(f.location.dir, bytes, (db) =>
-          db.exec(
-            'CREATE TRIGGER untrusted AFTER INSERT ON projects BEGIN DELETE FROM projects; END'
-          )
-        ),
-        await changedArtifact(f.location.dir, bytes, (db, manifest) => {
-          db.orm.run(
-            sql`INSERT INTO sources(id,origin,kind,mime,name,size_bytes,sha256,created_at) VALUES(999,'import','text','text/plain','Missing original',1,${Buffer.alloc(32)},1)`
-          );
-          Object.assign(manifest, {
-            scope: { ...manifest.scope, sources: manifest.scope.sources + 1 }
-          });
-        }),
-        await changedArtifact(f.location.dir, bytes, (db, manifest) => {
-          db.exec(
-            "INSERT INTO content_snapshots(extractor_version,meta,created_at) VALUES(1,'{}',1)"
-          );
-          Object.assign(manifest, {
-            scope: { ...manifest.scope, pages: manifest.scope.pages + 1 }
-          });
-        })
-      ];
-
-      for (const bytes of variants) {
-        await expect(f.app.nativeRuntime.runPromise(api.importBackup({ bytes }))).rejects.toSatisfy(
-          () => true
+    const variants = [
+      repack(future.manifest, future.sqlite),
+      corrupt.toString('base64'),
+      Buffer.from(bytes, 'base64').subarray(0, 100).toString('base64'),
+      await changedArtifact(f.location.dir, bytes, (db) =>
+        db.exec('CREATE TRIGGER untrusted AFTER INSERT ON projects BEGIN DELETE FROM projects; END')
+      ),
+      await changedArtifact(f.location.dir, bytes, (db, manifest) => {
+        db.orm.run(
+          sql`INSERT INTO sources(id,origin,kind,mime,name,size_bytes,sha256,created_at) VALUES(999,'import','text','text/plain','Missing original',1,${Buffer.alloc(32)},1)`
         );
-        assert.strictEqual(f.app.store.db.contentIdentity(), target);
-      }
+        Object.assign(manifest, {
+          scope: { ...manifest.scope, sources: manifest.scope.sources + 1 }
+        });
+      }),
+      await changedArtifact(f.location.dir, bytes, (db, manifest) => {
+        db.exec(
+          "INSERT INTO content_snapshots(extractor_version,meta,created_at) VALUES(1,'{}',1)"
+        );
+        Object.assign(manifest, {
+          scope: { ...manifest.scope, pages: manifest.scope.pages + 1 }
+        });
+      })
+    ];
 
-      assert.strictEqual((await f.app.nativeRuntime.runPromise(api.backups())).length, 1);
-    } finally {
-      await f.close();
+    for (const bytes of variants) {
+      await expect(f.run(api.importBackup({ bytes }))).rejects.toSatisfy(() => true);
+      assert.strictEqual(f.app.store.db.contentIdentity(), target);
     }
+
+    assert.strictEqual((await f.run(api.backups())).length, 1);
   }
 );
 
@@ -413,60 +386,43 @@ test.server.stable(
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      const api = await f.api();
+    const api = await f.api();
 
-      const creating = f.app.nativeRuntime.runPromise(api.createBackup());
+    const creating = f.run(api.createBackup());
 
-      await expect(f.app.nativeRuntime.runPromise(api.createBackup())).rejects.toSatisfy(
-        () => true
-      );
+    await expect(f.run(api.createBackup())).rejects.toSatisfy(() => true);
 
-      const backup = await creating;
+    const backup = await creating;
 
-      const preview = await f.app.nativeRuntime.runPromise(api.previewRestore({ id: backup.id }));
+    const preview = await f.run(api.previewRestore({ id: backup.id }));
 
-      await expect(
-        f.app.nativeRuntime.runPromise(
-          api.acceptRestore({
-            ...acceptance(preview),
-            token: Schema.decodeUnknownSync(restoreTokenSchema)(crypto.randomUUID())
-          })
-        )
-      ).rejects.toSatisfy(() => true);
-      await createPage(f.app, 'Changed target');
-      await expect(
-        f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)))
-      ).rejects.toSatisfy(() => true);
+    await expect(
+      f.run(
+        api.acceptRestore({
+          ...acceptance(preview),
+          token: Schema.decodeUnknownSync(restoreTokenSchema)(crypto.randomUUID())
+        })
+      )
+    ).rejects.toSatisfy(() => true);
+    await createPage(f.app, 'Changed target');
+    await expect(f.run(api.acceptRestore(acceptance(preview)))).rejects.toSatisfy(() => true);
 
-      const fresh = await f.app.nativeRuntime.runPromise(api.previewRestore({ id: backup.id }));
+    const fresh = await f.run(api.previewRestore({ id: backup.id }));
 
-      const accepted = await f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(fresh)));
+    const accepted = await f.run(api.acceptRestore(acceptance(fresh)));
 
-      expect(
-        await f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(fresh)))
-      ).toStrictEqual(accepted);
-      await expect(f.app.nativeRuntime.runPromise(api.createBackup())).rejects.toSatisfy(
-        () => true
-      );
-      await expect(
-        f.app.nativeRuntime.runPromise(api.deleteBackup({ id: backup.id }))
-      ).rejects.toSatisfy(() => true);
-      await createPage(f.app, 'Changed after acceptance');
+    expect(await f.run(api.acceptRestore(acceptance(fresh)))).toStrictEqual(accepted);
+    await expect(f.run(api.createBackup())).rejects.toSatisfy(() => true);
+    await expect(f.run(api.deleteBackup({ id: backup.id }))).rejects.toSatisfy(() => true);
+    await createPage(f.app, 'Changed after acceptance');
 
-      const before = f.app.store.db.contentIdentity();
+    const before = f.app.store.db.contentIdentity();
 
-      await f.reopen();
-      assert.strictEqual(f.app.store.db.contentIdentity(), before);
-      assert.ok(
-        (await f.app.nativeRuntime.runPromise((await f.api()).restoreStatus())).state ===
-          'target-changed'
-      );
-    } finally {
-      await f.close();
-    }
+    await f.reopen();
+    assert.strictEqual(f.app.store.db.contentIdentity(), before);
+    assert.ok((await f.run((await f.api()).restoreStatus())).state === 'target-changed');
   }
 );
 
@@ -475,51 +431,40 @@ test.server.stable(
   async ({ assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    let fresh: Awaited<ReturnType<typeof backupFixture>> | undefined;
+    const api = await f.api();
 
-    try {
-      const api = await f.api();
+    const old = await f.run(api.createBackup());
 
-      const old = await f.app.nativeRuntime.runPromise(api.createBackup());
+    f.app.store.db.orm.run(
+      sql`INSERT INTO note_deletions(note_id,operation_id,status,created_at,completed_at) VALUES(99,'del-note','completed',1,2)`
+    );
 
-      f.app.store.db.orm.run(
-        sql`INSERT INTO note_deletions(note_id,operation_id,status,created_at,completed_at) VALUES(99,'del-note','completed',1,2)`
-      );
+    const preview = await f.run(api.previewRestore({ id: old.id }));
 
-      const preview = await f.app.nativeRuntime.runPromise(api.previewRestore({ id: old.id }));
+    assert.ok(preview.blockedByCurrentBarriers === true);
+    await expect(f.run(api.acceptRestore(acceptance(preview)))).rejects.toSatisfy(() => true);
 
-      assert.ok(preview.blockedByCurrentBarriers === true);
-      await expect(
-        f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)))
-      ).rejects.toSatisfy(() => true);
+    const retained = await f.run(api.createBackup());
 
-      const retained = await f.app.nativeRuntime.runPromise(api.createBackup());
+    const bytes = await f.run(api.readBackup({ id: retained.id }));
 
-      const bytes = await f.app.nativeRuntime.runPromise(api.readBackup({ id: retained.id }));
+    await f.suspend();
+    await using fresh = await backupFixture();
 
-      await f.suspend();
-      fresh = await backupFixture();
+    const freshApi = await fresh.api();
 
-      const freshApi = await fresh.api();
+    const imported = await fresh.run(freshApi.importBackup({ bytes }));
 
-      const imported = await fresh.app.nativeRuntime.runPromise(freshApi.importBackup({ bytes }));
+    const newPreview = await fresh.run(freshApi.previewRestore({ id: imported.id }));
 
-      const newPreview = await fresh.app.nativeRuntime.runPromise(
-        freshApi.previewRestore({ id: imported.id })
-      );
-
-      assert.ok(newPreview.blockedByCurrentBarriers === false);
-      await fresh.app.nativeRuntime.runPromise(freshApi.acceptRestore(acceptance(newPreview)));
-      await fresh.reopen();
-      assert.ok(
-        fresh.app.store.db.orm.select().from(s.note_deletions).get()!.operation_id === 'del-note'
-      );
-    } finally {
-      await f.close();
-      await fresh?.close();
-    }
+    assert.ok(newPreview.blockedByCurrentBarriers === false);
+    await fresh.run(freshApi.acceptRestore(acceptance(newPreview)));
+    await fresh.reopen();
+    assert.ok(
+      fresh.app.store.db.orm.select().from(s.note_deletions).get()!.operation_id === 'del-note'
+    );
   }
 );
 
@@ -528,28 +473,22 @@ test.server.stable(
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      f.app.store.db.orm.run(
-        sql`INSERT INTO note_deletions(note_id,operation_id,status,error_kind,created_at) VALUES(99,'failed-cleanup','failed','internal',1)`
-      );
+    f.app.store.db.orm.run(
+      sql`INSERT INTO note_deletions(note_id,operation_id,status,error_kind,created_at) VALUES(99,'failed-cleanup','failed','internal',1)`
+    );
 
-      const before = f.app.store.db.contentIdentity();
+    const before = f.app.store.db.contentIdentity();
 
-      const api = await f.api();
+    const api = await f.api();
 
-      await expect(f.app.nativeRuntime.runPromise(api.createBackup())).rejects.toSatisfy(
-        () => true
-      );
-      assert.strictEqual(f.app.store.db.contentIdentity(), before);
-      assert.ok(
-        (await Effect.runPromise(fs.exists(f.location.path + '.backups/scratch.sqlite'))) === false
-      );
-      assert.ok(f.app.store.db.orm.select().from(s.note_deletions).get()!.status === 'failed');
-    } finally {
-      await f.close();
-    }
+    await expect(f.run(api.createBackup())).rejects.toSatisfy(() => true);
+    assert.strictEqual(f.app.store.db.contentIdentity(), before);
+    assert.ok(
+      (await Effect.runPromise(fs.exists(f.location.path + '.backups/scratch.sqlite'))) === false
+    );
+    assert.ok(f.app.store.db.orm.select().from(s.note_deletions).get()!.status === 'failed');
   }
 );
 
@@ -558,45 +497,36 @@ test.server.stable(
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      const api = await f.api();
+    const api = await f.api();
 
-      const backup = await f.app.nativeRuntime.runPromise(api.createBackup());
+    const backup = await f.run(api.createBackup());
 
-      await createPage(f.app, 'Current target');
+    await createPage(f.app, 'Current target');
 
-      const before = f.app.store.db.contentIdentity();
+    const before = f.app.store.db.contentIdentity();
 
-      const preview = await f.app.nativeRuntime.runPromise(api.previewRestore({ id: backup.id }));
+    const preview = await f.run(api.previewRestore({ id: backup.id }));
 
-      await f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)));
-      await Bun.write(
-        f.location.path + '.backups/restore.sqlite',
-        Buffer.from('interrupted staging')
-      );
-      await f.reopen();
-      assert.strictEqual(f.app.store.db.contentIdentity(), before);
+    await f.run(api.acceptRestore(acceptance(preview)));
+    await Bun.write(
+      f.location.path + '.backups/restore.sqlite',
+      Buffer.from('interrupted staging')
+    );
+    await f.reopen();
+    assert.strictEqual(f.app.store.db.contentIdentity(), before);
 
-      const reopenedApi = await f.api();
+    const reopenedApi = await f.api();
 
-      assert.ok(
-        (await f.app.nativeRuntime.runPromise(reopenedApi.restoreStatus())).state ===
-          'activation-failed'
-      );
-      await f.app.nativeRuntime.runPromise(reopenedApi.discardRestoreRecovery());
+    assert.ok((await f.run(reopenedApi.restoreStatus())).state === 'activation-failed');
+    await f.run(reopenedApi.discardRestoreRecovery());
 
-      const retry = await f.app.nativeRuntime.runPromise(
-        reopenedApi.previewRestore({ id: backup.id })
-      );
+    const retry = await f.run(reopenedApi.previewRestore({ id: backup.id }));
 
-      await f.app.nativeRuntime.runPromise(reopenedApi.acceptRestore(acceptance(retry)));
-      await f.reopen();
-      assert.strictEqual(f.app.store.db.orm.select().from(s.pages).all().length, 0);
-    } finally {
-      await f.close();
-    }
+    await f.run(reopenedApi.acceptRestore(acceptance(retry)));
+    await f.reopen();
+    assert.strictEqual(f.app.store.db.orm.select().from(s.pages).all().length, 0);
   }
 );
 
@@ -606,94 +536,83 @@ test.server.stable(
   async ({ task: _task, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      const source = await inTestPhase('source-create', () =>
-        f.app.nativeRuntime.runPromise(
-          Effect.flatMap(Sources, (sources) =>
-            sources.createSource({
-              name: 'work.txt',
-              bytes: Buffer.from('Native work input'),
-              projectId: null
-            })
-          )
+    const source = await inTestPhase('source-create', () =>
+      f.run(
+        Effect.flatMap(Sources, (sources) =>
+          sources.createSource({
+            name: 'work.txt',
+            bytes: Buffer.from('Native work input'),
+            projectId: null
+          })
         )
-      );
+      )
+    );
 
-      const db = f.app.store.db.orm;
+    const db = f.app.store.db.orm;
 
-      const event = db.select().from(s.workflowEvents).get()!;
+    const event = db.select().from(s.workflowEvents).get()!;
 
-      db.run(
-        sql`INSERT INTO workflow_executions(execution_id,workflow_tag,version,payload,status,created_at,updated_at) VALUES('captured','study/test',1,${JSON.stringify({ event: JSON.parse(event.payload) })},'suspended',1,1)`
-      );
-      db.run(
-        sql`INSERT INTO workflow_configuration_waits(execution_id,deferred_name,observed_revision) VALUES('captured','config','old-revision')`
-      );
+    db.run(
+      sql`INSERT INTO workflow_executions(execution_id,workflow_tag,version,payload,status,created_at,updated_at) VALUES('captured','study/test',1,${JSON.stringify({ event: JSON.parse(event.payload) })},'suspended',1,1)`
+    );
+    db.run(
+      sql`INSERT INTO workflow_configuration_waits(execution_id,deferred_name,observed_revision) VALUES('captured','config','old-revision')`
+    );
 
-      const api = await inTestPhase('system-service', () => f.api());
+    const api = await inTestPhase('system-service', () => f.api());
 
-      const backup = await inTestPhase('backup-create', () =>
-        f.app.nativeRuntime.runPromise(api.createBackup())
-      );
+    const backup = await inTestPhase('backup-create', () => f.run(api.createBackup()));
 
-      // Live captured work remains owned and unchanged by backup preparation.
-      assert.ok(db.select().from(s.workflow_executions).get()!.status === 'suspended');
+    // Live captured work remains owned and unchanged by backup preparation.
+    assert.ok(db.select().from(s.workflow_executions).get()!.status === 'suspended');
 
-      const preview = await inTestPhase('restore-preview', () =>
-        f.app.nativeRuntime.runPromise(api.previewRestore({ id: backup.id }))
-      );
+    const preview = await inTestPhase('restore-preview', () =>
+      f.run(api.previewRestore({ id: backup.id }))
+    );
 
-      await inTestPhase('restore-accept', () =>
-        f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)))
-      );
-      await inTestPhase('app-close-before-replacement', () => f.app.close());
-      // Simulate process loss after atomic rename, before journal settlement.
+    await inTestPhase('restore-accept', () => f.run(api.acceptRestore(acceptance(preview))));
+    await inTestPhase('app-close-before-replacement', () => f.app.close());
+    // Simulate process loss after atomic rename, before journal settlement.
 
-      const old = await Db.openSnapshot(f.location.path);
+    const old = await Db.openSnapshot(f.location.path);
 
-      await inTestPhase('previous-snapshot', () =>
-        old.snapshot(f.location.path + '.backups/previous.sqlite')
-      );
-      console.debug('study-test-phase:replacement-sync:start');
-      old.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;');
-      old.close();
-      await Effect.runPromise(
-        fs.rename(f.location.path + '.backups/restore.sqlite', f.location.path)
-      );
-      console.debug('study-test-phase:replacement-sync:complete');
-      await inTestPhase('reopen-after-replacement', () => f.reopen());
+    await inTestPhase('previous-snapshot', () =>
+      old.snapshot(f.location.path + '.backups/previous.sqlite')
+    );
+    console.debug('study-test-phase:replacement-sync:start');
+    old.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;');
+    old.close();
+    await Effect.runPromise(
+      fs.rename(f.location.path + '.backups/restore.sqlite', f.location.path)
+    );
+    console.debug('study-test-phase:replacement-sync:complete');
+    await inTestPhase('reopen-after-replacement', () => f.reopen());
 
-      const restored = f.app.store.db.orm;
+    const restored = f.app.store.db.orm;
 
-      assert.strictEqual(restored.select().from(s.workflow_executions).get()!.status, 'suspended');
-      assert.strictEqual(restored.select().from(s.workflow_configuration_waits).all().length, 1);
-      assert.strictEqual(restored.select().from(s.workflow_retired_executions).all().length, 0);
-      await inTestPhase('workers-start', () => f.app.workers.start());
-      await inTestPhase('workers-stop', () => f.app.workers.stop());
-      expect(f.requests).toStrictEqual([]);
-      assert.ok(
-        restored
-          .select()
-          .from(s.workflow_executions)
-          .where(eq(s.workflow_executions.execution_id, 'captured'))
-          .get()
-      );
-      assert.ok(
-        restored.select().from(s.sources).where(eq(s.sources.id, source.id)).get()!.name ===
-          'work.txt'
-      );
-      assert.ok(
-        (
-          await inTestPhase('restore-status', async () =>
-            f.app.nativeRuntime.runPromise((await f.api()).restoreStatus())
-          )
-        ).state === 'applied'
-      );
-    } finally {
-      await inTestPhase('test-finally', () => f.close());
-    }
+    assert.strictEqual(restored.select().from(s.workflow_executions).get()!.status, 'suspended');
+    assert.strictEqual(restored.select().from(s.workflow_configuration_waits).all().length, 1);
+    assert.strictEqual(restored.select().from(s.workflow_retired_executions).all().length, 0);
+    await inTestPhase('workers-start', () => f.app.workers.start());
+    await inTestPhase('workers-stop', () => f.app.workers.stop());
+    expect(f.requests).toStrictEqual([]);
+    assert.ok(
+      restored
+        .select()
+        .from(s.workflow_executions)
+        .where(eq(s.workflow_executions.execution_id, 'captured'))
+        .get()
+    );
+    assert.ok(
+      restored.select().from(s.sources).where(eq(s.sources.id, source.id)).get()!.name ===
+        'work.txt'
+    );
+    assert.ok(
+      (await inTestPhase('restore-status', async () => f.run((await f.api()).restoreStatus())))
+        .state === 'applied'
+    );
   }
 );
 
@@ -702,60 +621,50 @@ test.server.stable(
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const f = await backupFixture();
+    await using f = await backupFixture();
 
-    try {
-      const api = await f.api();
+    const api = await f.api();
 
-      const backup = await f.app.nativeRuntime.runPromise(api.createBackup());
+    const backup = await f.run(api.createBackup());
 
-      const external = path.join(f.location.dir, 'user-saved.studybackup');
+    const external = path.join(f.location.dir, 'user-saved.studybackup');
 
-      await Bun.write(external, 'External copy');
-      assert.throws(() => Schema.decodeUnknownSync(backupIdSchema)('../user-saved'));
+    await Bun.write(external, 'External copy');
+    assert.throws(() => Schema.decodeUnknownSync(backupIdSchema)('../user-saved'));
 
-      const before = f.app.store.db.contentIdentity();
+    const before = f.app.store.db.contentIdentity();
 
-      await f.app.nativeRuntime.runPromise(api.deleteBackup({ id: backup.id }));
-      assert.ok((await Bun.file(external).text()) === 'External copy');
-      assert.strictEqual(f.app.store.db.contentIdentity(), before);
-      assert.strictEqual((await f.app.nativeRuntime.runPromise(api.backups())).length, 0);
-    } finally {
-      await f.close();
-    }
+    await f.run(api.deleteBackup({ id: backup.id }));
+    assert.ok((await Bun.file(external).text()) === 'External copy');
+    assert.strictEqual(f.app.store.db.contentIdentity(), before);
+    assert.strictEqual((await f.run(api.backups())).length, 0);
   }
 );
 
 test.server.stable(
   'restored databases receive a durable revision generation before RPC acquisition',
   async ({ expect }) => {
-    const fixture = await backupFixture();
+    await using fixture = await backupFixture();
 
-    try {
-      await createPage(fixture.app, 'Before backup');
-      const originalGeneration = fixture.app.store.revisions().generation;
-      const api = await fixture.api();
-      const backup = await fixture.app.nativeRuntime.runPromise(api.createBackup());
+    await createPage(fixture.app, 'Before backup');
+    const originalGeneration = fixture.app.store.revisions().generation;
+    const api = await fixture.api();
+    const backup = await fixture.run(api.createBackup());
 
-      await createPage(fixture.app, 'After backup');
-      const preview = await fixture.app.nativeRuntime.runPromise(
-        api.previewRestore({ id: backup.id })
-      );
+    await createPage(fixture.app, 'After backup');
+    const preview = await fixture.run(api.previewRestore({ id: backup.id }));
 
-      await fixture.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)));
-      await fixture.reopen();
-      const restored = fixture.app.store.revisions();
+    await fixture.run(api.acceptRestore(acceptance(preview)));
+    await fixture.reopen();
+    const restored = fixture.app.store.revisions();
 
-      expect(restored.generation).not.toBe(originalGeneration);
-      expect(restored.generation).toBe(preview.token);
-      await createPage(fixture.app, 'After restore');
-      const committed = fixture.app.store.revisions();
+    expect(restored.generation).not.toBe(originalGeneration);
+    expect(restored.generation).toBe(preview.token);
+    await createPage(fixture.app, 'After restore');
+    const committed = fixture.app.store.revisions();
 
-      await fixture.reopen();
-      expect(fixture.app.store.revisions().generation).toBe(restored.generation);
-      expect(fixture.app.store.revisions().scopes.pages).toBe(committed.scopes.pages);
-    } finally {
-      await fixture.close();
-    }
+    await fixture.reopen();
+    expect(fixture.app.store.revisions().generation).toBe(restored.generation);
+    expect(fixture.app.store.revisions().scopes.pages).toBe(committed.scopes.pages);
   }
 );

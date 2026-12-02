@@ -17,9 +17,8 @@ import { defaultQuizSettings } from '@study/contracts';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
+import { seedAccount } from '#testing/accounts';
 import { hasOneConfigurationWait } from '#testing/workflow-engine';
-
-import { seedAccount } from './accounts.ts';
 
 for (const accountState of ['signed-out', 'not-shared'] as const)
   test.server.stable(

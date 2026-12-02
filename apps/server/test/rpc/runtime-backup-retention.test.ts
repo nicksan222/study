@@ -34,7 +34,6 @@ for (const kind of ['file', 'image'] as const)
       const assert: test.Assert = assertions;
 
       const source = await pageTransformFixture(databases);
-      let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
 
       try {
         const bytes =
@@ -104,20 +103,17 @@ for (const kind of ['file', 'image'] as const)
         const backup = await exportSnapshot(source.context.db);
 
         await source.close();
-        target = await restoreSnapshot(backup);
+        await using target = await restoreSnapshot(backup);
         const app = target.app;
-        const docs = await app.nativeRuntime.runPromise(Pages);
+        const docs = await target.run(Pages);
 
         assert.ok(
-          (
-            await app.nativeRuntime.runPromise(
-              Effect.flip(docs.exportVersion({ id: saved.originalVersionId }))
-            )
-          ).kind === 'not_found'
+          (await target.run(Effect.flip(docs.exportVersion({ id: saved.originalVersionId }))))
+            .kind === 'not_found'
         );
-        expect(
-          await app.nativeRuntime.runPromise(docs.exportVersion({ id: saved.copyVersionId }))
-        ).toStrictEqual(saved.expected);
+        expect(await target.run(docs.exportVersion({ id: saved.copyVersionId }))).toStrictEqual(
+          saved.expected
+        );
         expect(
           new Uint8Array(
             app.store.db.orm
@@ -127,11 +123,10 @@ for (const kind of ['file', 'image'] as const)
               .get()!.bytes
           )
         ).toStrictEqual(bytes);
-        const owner = await app.nativeRuntime.runPromise(Sources);
+        const owner = await target.run(Sources);
 
         assert.ok(
-          (await app.nativeRuntime.runPromise(owner.previewDeletion({ id: originalSource.id })))
-            .blockedBy.length
+          (await target.run(owner.previewDeletion({ id: originalSource.id }))).blockedBy.length
         );
 
         if (kind === 'image')
@@ -140,15 +135,11 @@ for (const kind of ['file', 'image'] as const)
         await app.workers.start();
         await app.workers.stop();
         assert.ok(
-          (
-            await app.nativeRuntime.runPromise(
-              Effect.flip(docs.version({ id: saved.originalVersionId }))
-            )
-          ).kind === 'not_found'
+          (await target.run(Effect.flip(docs.version({ id: saved.originalVersionId })))).kind ===
+            'not_found'
         );
         expect(app.store.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
       } finally {
-        await target?.close();
         await source.close();
       }
     }
@@ -160,7 +151,6 @@ test.server.stable(
     const assert: test.Assert = assertions;
 
     const source = await pageTransformFixture(databases);
-    let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
 
     try {
       const saved = await source.run(
@@ -222,37 +212,33 @@ test.server.stable(
       const bytes = await exportSnapshot(source.context.db);
 
       await source.close();
-      target = await restoreSnapshot(bytes);
+      await using target = await restoreSnapshot(bytes);
       const app = target.app;
-      const docs = await app.nativeRuntime.runPromise(Pages);
+      const docs = await target.run(Pages);
 
       assert.ok(
-        (await app.nativeRuntime.runPromise(Effect.flip(docs.version({ id: saved.old })))).kind ===
-          'not_found'
+        (await target.run(Effect.flip(docs.version({ id: saved.old })))).kind === 'not_found'
       );
       assert.ok(
-        (await app.nativeRuntime.runPromise(Effect.flip(docs.exportVersion({ id: saved.old }))))
-          .kind === 'not_found'
+        (await target.run(Effect.flip(docs.exportVersion({ id: saved.old })))).kind === 'not_found'
       );
       assert.ok(
-        (await app.nativeRuntime.runPromise(docs.version({ id: saved.current }))).document.blocks[0]
-          ?.text === 'Current body'
+        (await target.run(docs.version({ id: saved.current }))).document.blocks[0]?.text ===
+          'Current body'
       );
       assert.ok(
-        (await app.nativeRuntime.runPromise(docs.version({ id: saved.independent }))).document
-          .blocks[0]?.text === 'Independent body'
+        (await target.run(docs.version({ id: saved.independent }))).document.blocks[0]?.text ===
+          'Independent body'
       );
       assert.strictEqual(app.store.db.orm.select().from(s.page_retirements).all().length, 2);
       const api = await target.api();
-      const next = await app.nativeRuntime.runPromise(api.createBackup());
+      const next = await target.run(api.createBackup());
 
       assert.ok(
-        (await app.nativeRuntime.runPromise(api.previewRestore({ id: next.id })))
-          .blockedByCurrentBarriers === true
+        (await target.run(api.previewRestore({ id: next.id }))).blockedByCurrentBarriers === true
       );
       expect(app.store.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
     } finally {
-      await target?.close();
       await source.close();
     }
   }
@@ -265,8 +251,6 @@ test.server.stable(
 
     const source = await pageTransformFixture(databases);
 
-    let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
-
     try {
       const saved = await setup(source, assert, 'PRIVATE_SESSION_BODY_BACKUP');
 
@@ -277,33 +261,25 @@ test.server.stable(
       const bytes = await exportSnapshot(source.context.db);
 
       await source.close();
-      target = await restoreSnapshot(bytes);
+      await using target = await restoreSnapshot(bytes);
 
       const app = target.app;
 
-      const c = await app.nativeRuntime.runPromise(Notes);
+      const c = await target.run(Notes);
 
+      assert.ok((await target.run(c.noteDeletion(saved.note.id))).status === 'completed');
+      assert.ok((await target.run(Effect.flip(c.note(saved.note.id)))).kind === 'not_found');
       assert.ok(
-        (await app.nativeRuntime.runPromise(c.noteDeletion(saved.note.id))).status === 'completed'
+        (await target.run(Effect.flip(c.noteContext({ requestId: saved.capture.requestId }))))
+          .kind === 'not_found'
       );
       assert.ok(
-        (await app.nativeRuntime.runPromise(Effect.flip(c.note(saved.note.id)))).kind ===
-          'not_found'
-      );
-      assert.ok(
-        (
-          await app.nativeRuntime.runPromise(
-            Effect.flip(c.noteContext({ requestId: saved.capture.requestId }))
-          )
-        ).kind === 'not_found'
-      );
-      assert.ok(
-        (await app.nativeRuntime.runPromise(c.thread({ noteId: saved.other.id, limit: 10 })))
-          .items[0]?.versions[0]?.text === 'Other note'
+        (await target.run(c.thread({ noteId: saved.other.id, limit: 10 }))).items[0]?.versions[0]
+          ?.text === 'Other note'
       );
       assert.strictEqual(
         (
-          await app.nativeRuntime.runPromise(
+          await target.run(
             Effect.flatMap(Pages, (m) => m.version({ id: saved.library.version.id }))
           )
         ).id,
@@ -327,13 +303,12 @@ test.server.stable(
       await app.workers.stop();
       assert.ok(
         (
-          await app.nativeRuntime.runPromise(
+          await target.run(
             Effect.flip(c.postMessage({ noteId: saved.note.id, text: 'Cannot resurrect' }))
           )
         ).kind === 'not_found'
       );
     } finally {
-      await target?.close();
       await source.close();
     }
   }

@@ -1,13 +1,5 @@
 import { sql } from '@study/db';
-import {
-  ChatGptSession,
-  Database,
-  ServerContext,
-  decodeAccount,
-  encodeAccount,
-  transaction,
-  useStore
-} from '@study/server';
+import { ChatGptSession, ServerContext, decodeAccount, useStore } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Checks application close is idempotent and orders worker stop/start with shutdown. │
@@ -28,6 +20,7 @@ import { Effect, Option } from 'effect';
 
 import { AuthStore } from '#server/features/auth/store/index';
 import { App } from '#server/runtime/service';
+import { seedAccount } from '#testing/accounts';
 
 test.server.stable(
   'application close is safe to call repeatedly',
@@ -96,18 +89,12 @@ for (const failPersistence of [false, true])
 
       const context = new ServerContext(await resources.openDb());
 
-      await Effect.runPromise(
-        transaction((tx) =>
-          tx.store(AuthStore).saveAccount(
-            encodeAccount({
-              subject: 'user',
-              clientId: 'client',
-              refreshToken: 'original',
-              sharing: true
-            })
-          )
-        ).pipe(Effect.provideService(Database, { store: context }))
-      );
+      await seedAccount(context, {
+        subject: 'user',
+        clientId: 'client',
+        refreshToken: 'original',
+        sharing: true
+      });
       context.close();
 
       const options = { path: resources.path, issuer: `http://127.0.0.1:${peer.port}` };

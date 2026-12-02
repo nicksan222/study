@@ -2,6 +2,7 @@ import { defaultQuizSettings, plainBlock } from '@study/contracts';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
+import { seedAccount } from '#testing/accounts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises HTTP practice generation across normal, invalid-model, archived-request, │
@@ -18,8 +19,6 @@ import { Effect } from 'effect';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
-
-import { seedAccount } from './accounts.ts';
 
 const isReady = (slot: { status: string }) => slot.status === 'ready';
 

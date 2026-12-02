@@ -80,13 +80,21 @@ export async function backupFixture() {
     throw cause;
   }
 
+  const close = async () => {
+    await inTestPhase('fixture-app-close', () => app.close());
+    await inTestPhase('fixture-files-cleanup', async () => await location.close());
+  };
+  const run: App['nativeRuntime']['runPromise'] = (effect, options) =>
+    app.nativeRuntime.runPromise(effect, options);
+
   return {
     location,
     requests,
     get app() {
       return app;
     },
-    api: () => app.nativeRuntime.runPromise(System),
+    run,
+    api: () => run(System),
     async suspend() {
       await inTestPhase('fixture-app-close', () => app.close());
     },
@@ -94,10 +102,8 @@ export async function backupFixture() {
       await inTestPhase('fixture-app-close', () => app.close());
       app = await inTestPhase('fixture-open', open);
     },
-    async close() {
-      await inTestPhase('fixture-app-close', () => app.close());
-      await inTestPhase('fixture-files-cleanup', async () => await location.close());
-    }
+    close,
+    [Symbol.asyncDispose]: close
   };
 }
 
@@ -208,12 +214,10 @@ export async function restoreSnapshot(bytes: string) {
 
   try {
     const api = await f.api();
+    const imported = await f.run(api.importBackup({ bytes }));
+    const preview = await f.run(api.previewRestore({ id: imported.id }));
 
-    const imported = await f.app.nativeRuntime.runPromise(api.importBackup({ bytes }));
-
-    const preview = await f.app.nativeRuntime.runPromise(api.previewRestore({ id: imported.id }));
-
-    await f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)));
+    await f.run(api.acceptRestore(acceptance(preview)));
     await f.reopen();
 
     return f;
