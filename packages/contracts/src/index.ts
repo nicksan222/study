@@ -395,7 +395,6 @@ export {
   saveSchema
 } from './pages/editing.ts';
 export { annotationSchema, assessmentSchema } from './pages/evidence.ts';
-export { exportPageInputSchema } from './pages/export.ts';
 export {
   archiveSchema,
   deleteSchema,

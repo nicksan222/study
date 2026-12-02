@@ -37,7 +37,7 @@ import {
   packet,
   repack
 } from '#testing/managed-backups';
-import { seedAnnotation } from '#testing/page-document';
+import { seedAnnotation } from '#testing/page-evidence';
 import { inTestPhase } from '#testing/progress';
 
 const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));

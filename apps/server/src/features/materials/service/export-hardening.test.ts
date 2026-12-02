@@ -49,7 +49,7 @@ const handlers = Layer.mergeAll(
 
 for (const retirement of ['deletion', 'prune'] as const) {
   test.server.stable(
-    `exact authored export and ancestor ${retirement} honor retained descendant pins`,
+    `exact authored version and ancestor ${retirement} honor retained descendant pins`,
     async ({ feature, assert: assertions, expect }) => {
       const assert: test.Assert = assertions;
 
@@ -84,10 +84,10 @@ for (const retirement of ['deletion', 'prune'] as const) {
             input = next.version.id;
           }
 
-          const key = { id: input, format: 'markdown' as const };
-          const before = yield* rpc('pages.exportFile', key);
+          const key = { id: input };
+          const before = yield* rpc('pages.version', key);
 
-          assert.ok(new TextDecoder().decode(before.bytes).includes('Derived 3'));
+          assert.ok(JSON.stringify(before.document).includes('Derived 3'));
 
           if (retirement === 'prune')
             yield* rpc('pages.save', {
@@ -110,7 +110,7 @@ for (const retirement of ['deletion', 'prune'] as const) {
               : rpc('pages.delete', { pageId: ancestor.id, token: preview.token });
 
           assert.ok((yield* Effect.flip(attempted)).kind === 'invalid_input');
-          expect(yield* rpc('pages.exportFile', key)).toStrictEqual(before);
+          expect(yield* rpc('pages.version', key)).toStrictEqual(before);
 
           for (const descendant of chain.slice(1).reverse()) {
             const selected = yield* rpc('pages.previewDeletion', { id: descendant.id });
@@ -131,9 +131,8 @@ for (const retirement of ['deletion', 'prune'] as const) {
           else yield* rpc('pages.delete', { pageId: ancestor.id, token: released.token });
 
           assert.ok(
-            (yield* Effect.flip(
-              rpc('pages.exportFile', { id: ancestor.version.id, format: 'markdown' })
-            )).kind === 'not_found'
+            (yield* Effect.flip(rpc('pages.version', { id: ancestor.version.id }))).kind ===
+              'not_found'
           );
         }).pipe(Effect.scoped)
       );

@@ -18,7 +18,6 @@ import { and, desc, eq, lt } from '@study/db';
 import { cursorPage, defineStore, storeMutation, storeQuery, unixSeconds } from '@study/server';
 import { Schema } from 'effect';
 
-import { optional } from './attempts.ts';
 import { makeCards } from './card-operations.ts';
 import { makeDueCards } from './due-cards.ts';
 import { makeReviewMaterialCard } from './review-material-card.ts';
@@ -50,12 +49,6 @@ export const CardStore = defineStore({
           input: cardInputSchema,
           output: cardSchema,
           run: card
-        }),
-        findCard: storeQuery({
-          role: 'optional',
-          input: cardInputSchema,
-          output: Schema.Option(cardSchema),
-          run: (input) => optional(() => card(input))
         }),
         cards: storeQuery({
           role: 'collection',

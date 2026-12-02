@@ -17,7 +17,8 @@ import { Effect } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
-import { createPage, seedAnnotation, seedAssessment } from '#testing/page-document';
+import { createPage } from '#testing/page-document';
+import { seedAnnotation, seedAssessment } from '#testing/page-evidence';
 import { pageTransformFixture } from '#testing/page-transform';
 
 test.server.stable(

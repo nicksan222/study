@@ -11,7 +11,6 @@ import {
 } from '../ids.ts';
 import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import * as e from './editing.ts';
-import { exportPageInputSchema, pageFileSchema } from './export.ts';
 import * as s from './schemas.ts';
 import * as t from './transform.ts';
 
@@ -325,15 +324,6 @@ export const pagesEndpoints = {
     'pages.detach',
     { payload: linkSchema, success: Schema.Void, error: failureSchema },
     { changes: ['pages'] }
-  ),
-  exportFile: liveQuery(
-    'pages.exportFile',
-    {
-      payload: exportPageInputSchema,
-      success: pageFileSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
   ),
   exportVersion: liveQuery(
     'pages.exportVersion',

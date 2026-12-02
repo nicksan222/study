@@ -33,7 +33,7 @@ import { projectMaterialScope } from './project-scope.ts';
 import { makeQuiz } from './quiz.ts';
 import { makeStartQuiz } from './start-quiz.ts';
 
-export const optional = <T>(f: () => T) => {
+const optional = <T>(f: () => T) => {
   try {
     return Option.some(f());
   } catch (e) {

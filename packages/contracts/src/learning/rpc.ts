@@ -263,15 +263,6 @@ export const learningEndpoints = {
     { payload: cardInputSchema, success: cardSchema, error: failureSchema },
     { dependencies: allDependencies, refresh: 'database' }
   ),
-  findCard: liveQuery(
-    'learning.findCard',
-    {
-      payload: cardInputSchema,
-      success: Schema.Option(cardSchema),
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   answerQuestion: mutation(
     'learning.answerQuestion',
     {

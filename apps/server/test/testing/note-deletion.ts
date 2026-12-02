@@ -19,7 +19,7 @@ import {
 import { Pages } from '#server/features/pages/index';
 import { workflowDefinitions } from '#server/runtime/workflows';
 import { deletionDocument } from '#testing/material-deletion';
-import { seedAnnotation } from '#testing/page-document';
+import { seedAnnotation } from '#testing/page-evidence';
 import type { PageTransformFixture } from '#testing/page-transform';
 import { refreshTestExecution } from '#testing/workflow-admission';
 import { decodedEvents } from '#testing/workflow-engine';
