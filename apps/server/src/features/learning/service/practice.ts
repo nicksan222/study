@@ -14,8 +14,6 @@ import { Option } from 'effect';
 
 import { emitAnswerSubmitted } from '#server/features/learning/service/quizzes';
 import { PracticeStore } from '#server/features/learning/store/practice';
-import { PracticeControlStore } from '#server/features/learning/store/practice-controls';
-import { PracticeSlotStore } from '#server/features/learning/store/practice-slots';
 import { Materials } from '#server/features/materials/index';
 import { Settings } from '#server/features/settings/index';
 
@@ -46,7 +44,7 @@ export function learningPracticeOperations() {
       tx.store(PracticeStore).practice(input)
     ),
     practiceSlot: atomic((tx, slotId: string) =>
-      Option.getOrNull(tx.store(PracticeSlotStore).findPracticeSlot({ slotId }))
+      Option.getOrNull(tx.store(PracticeStore).findPracticeSlot({ slotId }))
     ),
     startPractice: atomic((tx, input: typeof startPracticeInputSchema.Type) => {
       Materials.validateContentInputsInTransaction(tx, input.inputs, input.projectId, true);
@@ -59,7 +57,7 @@ export function learningPracticeOperations() {
       return result;
     }),
     stopPractice: atomic((tx, input: typeof practiceInputSchema.Type) => {
-      const current = tx.store(PracticeControlStore).findPracticeControl(input);
+      const current = tx.store(PracticeStore).findPracticeControl(input);
 
       if (Option.isSome(current) && current.value.enabled) {
         Materials.closeGenerationScopeInTransaction(tx, {

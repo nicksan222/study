@@ -17,59 +17,46 @@ import {
 import * as s from '@study/db';
 import { eq } from '@study/db';
 import { requireRow, defineStore, storeMutation, storeQuery, invalid } from '@study/server';
-import type { StoreResources } from '@study/server';
-import { Schema } from 'effect';
+import { Option, Schema } from 'effect';
 
+import { makeAnswerQuestion } from './answer-question.ts';
 import { makePracticeFailures } from './practice-failures.ts';
 import { makePracticePublication } from './practice-publication.ts';
 import { makePracticeQueries } from './practice-queries.ts';
 import { makePracticeReservations } from './practice-reservations.ts';
-import { generationEventId, slots } from './practice-schemas.ts';
-
-export function makePractice(resources: StoreResources) {
-  const { failureKind } = makePracticeFailures(resources);
-  const { control, view, activeSlot, practice, answerSlot } = makePracticeQueries(resources);
-  const { start, stop, refill } = makePracticeReservations(resources);
-  const { publish, assertRetrySlot, attemptView, answerQuestion } =
-    makePracticePublication(resources);
-
-  return {
-    practice,
-    start,
-    stop,
-    publish,
-    answerSlot,
-    assertRetrySlot,
-    refill,
-    control,
-    failureKind,
-    activeSlot,
-    attemptView,
-    answerQuestion,
-    view
-  };
-}
+import type { Slot } from './practice-schemas.ts';
+import {
+  controlSchema,
+  generationEventId,
+  inputsCodec,
+  practiceSlotLookupSchema,
+  slots
+} from './practice-schemas.ts';
+import { makeQuiz } from './quiz.ts';
 
 export const PracticeStore = defineStore({
   name: 'study/LearningPracticeStore',
   entity: { singular: 'practice', plural: 'practices' },
   make: (resources) => {
     const { db } = resources;
+    const { failureKind } = makePracticeFailures(resources);
+    const { control, view, activeSlot, practice, answerSlot } = makePracticeQueries(resources);
+    const { start, stop, refill } = makePracticeReservations(resources);
+    const { publish } = makePracticePublication(resources);
+    const { attemptView } = makeQuiz(resources);
+    const { answerQuestion } = makeAnswerQuestion(resources);
 
-    const {
-      practice,
-      start,
-      stop,
-      publish,
-      answerSlot,
-      assertRetrySlot,
-      refill,
-      control,
-      failureKind,
-      attemptView,
-      answerQuestion,
-      view
-    } = makePractice(resources);
+    const assertRetrySlot = (row: Slot | undefined) => {
+      if (
+        !row ||
+        !control(row.project_id)?.enabled ||
+        control(row.project_id)?.epoch !== row.epoch ||
+        row.status !== 'pending'
+      )
+        invalid('practice slot is inactive');
+
+      return row;
+    };
 
     return {
       queries: {
@@ -78,6 +65,36 @@ export const PracticeStore = defineStore({
           input: practiceInputSchema,
           output: practiceSchema,
           run: (input) => practice(input.projectId)
+        }),
+        findPracticeControl: storeQuery({
+          role: 'optional',
+          input: practiceInputSchema,
+          output: Schema.Option(controlSchema),
+          run: (input) => {
+            const row = control(input.projectId);
+
+            return row
+              ? Option.some({ projectId: row.project_id, epoch: row.epoch, enabled: row.enabled })
+              : Option.none();
+          }
+        }),
+        findPracticeSlot: storeQuery({
+          role: 'optional',
+          input: practiceSlotLookupSchema,
+          output: Schema.Option(practiceSlotSchema),
+          run: (input) => Option.fromNullishOr(activeSlot(input.slotId))
+        }),
+        backupQuiescent: storeQuery({
+          role: 'required',
+          input: Schema.Void,
+          output: Schema.Boolean,
+          run: () => {
+            const decode = Schema.decodeUnknownSync(inputsCodec);
+
+            for (const row of db.orm.select().from(slots).all()) decode(row.inputs);
+
+            return true;
+          }
         })
       },
       mutations: {

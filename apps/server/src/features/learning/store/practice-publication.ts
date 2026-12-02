@@ -12,7 +12,6 @@ import { invalid } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
-import { makeAnswerQuestion } from './answer-question.ts';
 import { makePracticeQueries } from './practice-queries.ts';
 import { slots } from './practice-schemas.ts';
 import { makeQuiz } from './quiz.ts';
@@ -20,11 +19,8 @@ import { makeStartQuiz } from './start-quiz.ts';
 
 export function makePracticePublication(resources: StoreResources) {
   const { db } = resources;
-  const { view, control, activeSlot } = makePracticeQueries(resources);
-  const { answerQuestion } = makeAnswerQuestion(resources);
-
+  const { view, activeSlot } = makePracticeQueries(resources);
   const { attemptView } = makeQuiz(resources);
-
   const { startQuiz } = makeStartQuiz(resources);
 
   function assertPublicationIntent(row: typeof slots.$inferSelect, slotId: string) {
@@ -52,18 +48,6 @@ export function makePracticePublication(resources: StoreResources) {
       intent.inputs.some((input, i) => contentInputKey(input) !== contentInputKey(captured[i]!))
     )
       invalid('invalid practice generation intent');
-  }
-
-  function assertRetrySlot(row: typeof slots.$inferSelect | undefined) {
-    if (
-      !row ||
-      !control(row.project_id)?.enabled ||
-      control(row.project_id)?.epoch !== row.epoch ||
-      row.status !== 'pending'
-    )
-      invalid('practice slot is inactive');
-
-    return row;
   }
 
   /** Accept only the exact choice or open question kind requested by an endless practice slot. */
@@ -136,5 +120,5 @@ export function makePracticePublication(resources: StoreResources) {
     return attempt;
   }
 
-  return { publish, assertRetrySlot, attemptView, answerQuestion };
+  return { publish };
 }
