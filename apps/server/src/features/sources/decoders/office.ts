@@ -5,7 +5,7 @@ import { createBlock, plainBlock } from '@study/contracts';
 import type { Anchor, Block } from '@study/contracts';
 import type { Document } from '@study/contracts';
 import type { Inline } from '@study/contracts';
-import { posixPaths } from '@study/server';
+import { orStudyError, posixPaths } from '@study/server';
 import { load } from 'cheerio';
 import { XMLValidator } from 'fast-xml-parser';
 import type { ZipFile } from 'yauzl';
@@ -51,11 +51,7 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
 
     return parts;
   } catch (error) {
-    if (error instanceof StudyError) throw error;
-
-    throw new StudyError('invalid_input', 'Invalid Office archive', {
-      cause: error
-    });
+    throw orStudyError('invalid_input', 'Invalid Office archive')(error);
   } finally {
     zip?.close();
   }

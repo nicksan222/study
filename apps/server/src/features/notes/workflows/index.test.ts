@@ -117,6 +117,7 @@ test.server.stable(
         )
       );
       const { run } = host;
+      let notes = await host.use(Notes);
       const lastEvent = () => decodedEvents(host.context).at(-1)!;
       const project = host.context.db.orm
         .insert(s.projects)
@@ -124,8 +125,7 @@ test.server.stable(
         .returning()
         .get();
       const note = await notes.createNote({ project: project.id, title: 'Chat' });
-      const post = () =>
-        notes.postMessage({ noteId: note.id, text: 'Question' });
+      const post = () => notes.postMessage({ noteId: note.id, text: 'Question' });
       const request = async (
         { assert: assertions }: Pick<test.server.Context, 'assert'>,
         detail?: 'brief' | 'balanced' | 'detailed'
@@ -195,6 +195,7 @@ test.server.stable(
       assert.strictEqual(calls, 1);
       expect(bodies[0]!).toMatch(/detail.*brief/);
       await host.reopen();
+      notes = await host.use(Notes);
       await execute(current, 'replay');
       assert.strictEqual(calls, 1);
       assert.ok(
@@ -217,10 +218,10 @@ test.server.stable(
       assert.strictEqual(answered.versions.length, 2);
       assert.ok(latestVersion({ assert }, answered.versions).text === 'Another answer');
       const rewrite = await notes.rewriteMessage({
-            messageId: current.messageId,
-            origin: 'instruction',
-            instruction: 'Use bullet points'
-          });
+        messageId: current.messageId,
+        origin: 'instruction',
+        instruction: 'Use bullet points'
+      });
       const rewriteEvent = lastEvent();
 
       assertEventType({ assert }, rewriteEvent, 'NoteGenerationRequested', 'wrong event');
@@ -231,6 +232,7 @@ test.server.stable(
       await execute(rewriteEvent, 'rewrite');
       assert.strictEqual(calls, beforeRewrite + 1);
       await host.reopen();
+      notes = await host.use(Notes);
       await execute(rewriteEvent, 'rewrite');
       assert.strictEqual(calls, beforeRewrite + 1);
       const rewritten = await notes.message(current.messageId);
@@ -254,16 +256,19 @@ test.server.stable(
 
       assert.ok(latestVersion({ assert }, userResult.versions).origin === 'summarize');
       assert.strictEqual(userResult.activeVersionId, userRewrite.versionId);
-      const oldRequest = await notes.rewriteMessage({ messageId: current.messageId, origin: 'improve' });
+      const oldRequest = await notes.rewriteMessage({
+        messageId: current.messageId,
+        origin: 'improve'
+      });
       const oldEvent = lastEvent();
 
       assertEventType({ assert }, oldEvent, 'NoteGenerationRequested', 'wrong event');
 
       const newer = await notes.rewriteMessage({
-            messageId: current.messageId,
-            origin: 'improve',
-            instruction: 'Be clear'
-          });
+        messageId: current.messageId,
+        origin: 'improve',
+        instruction: 'Be clear'
+      });
 
       assert.notStrictEqual(oldRequest.versionId, newer.versionId);
       const callsBeforeOld = calls;
@@ -375,10 +380,10 @@ test.server.stable(
         .values({ source_id: source.id, revision: 1n, snapshot_id: old.id })
         .run();
       await notes.postMessage({
-            noteId: groundedNote.id,
-            text: 'Find alpha',
-            sourceIds: [source.id]
-          });
+        noteId: groundedNote.id,
+        text: 'Find alpha',
+        sourceIds: [source.id]
+      });
       await notes.requestReply({ noteId: groundedNote.id });
       const grounded = lastEvent();
 
@@ -465,7 +470,10 @@ test.server.stable(
           .find((c) => c.version_id === grounded.versionId)?.quote === 'alpha old evidence'
       );
       const attachmentAnswer = await notes.message(grounded.messageId);
-      const attachmentEdit = await notes.editMessage({ messageId: grounded.messageId, text: 'Edited attachment answer [1]' });
+      const attachmentEdit = await notes.editMessage({
+        messageId: grounded.messageId,
+        text: 'Edited attachment answer [1]'
+      });
 
       assert.strictEqual(attachmentAnswer.citations[0]?.sourceId, source.id);
       expect(attachmentEdit.citations).toStrictEqual(attachmentAnswer.citations);
@@ -581,7 +589,10 @@ test.server.stable(
         selectedAnswer.citations.map((citation) => [citation.rangeStart, citation.rangeEnd])
       ).toStrictEqual([[0, 55]]);
       await execute(selectedEvent, 'selected-range');
-      const selectedEdit = await notes.editMessage({ messageId: selected.messageId, text: 'Retained evidence [1]' });
+      const selectedEdit = await notes.editMessage({
+        messageId: selected.messageId,
+        text: 'Retained evidence [1]'
+      });
 
       expect(selectedEdit.citations).toStrictEqual(selectedAnswer.citations);
       await assertLongHistoryPreservesEarlyMessages({ assert });

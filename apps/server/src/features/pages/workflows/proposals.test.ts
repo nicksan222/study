@@ -493,7 +493,7 @@ for (const scenario of [
               yield* assertSupport({ assert }, docs, outcomes.resultVersionId, 'stale');
           })
         );
-        await f.run(Effect.flatMap(Notes, (chats) => chats.deleteNote(setup.note.id)));
+        await (await f.use(Notes)).deleteNote(setup.note.id);
         await cleanup(f, setup.note.id, assert);
         const calls = f.bodies.length;
 

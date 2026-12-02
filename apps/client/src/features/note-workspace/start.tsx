@@ -1,7 +1,7 @@
 import { RegistryContext, useAtomValue } from '@effect/atom-react';
 import { projectIdSchema } from '@study/contracts';
 import type { NoteId } from '@study/contracts';
-import { rpc, useIndependentMutation } from '@study/contracts/react';
+import { rpc } from '@study/contracts/react';
 import {
   Button,
   Loading,
@@ -12,12 +12,13 @@ import {
   WorkspaceDeskSurface as Desk
 } from '@study/ui';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { DictationSubmissionScope, useDictationSubmission } from '#client/features/voice/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { starterTransfer } from './body-autosave.queries';
 import { NoteEditor } from './note-editor';
@@ -136,31 +137,26 @@ function useNoteStart() {
     submission
   );
 
-  const create = useIndependentMutation((input: Parameters<typeof startNote>[0]) =>
-    Effect.tryPromise({
-      try: async () => {
-        setReviewed(false);
+  const create = usePromiseMutation(async (input: Parameters<typeof startNote>[0]) => {
+    setReviewed(false);
 
-        try {
-          const created = await startNote(input);
+    try {
+      const created = await startNote(input);
 
-          await openCreated(created.id, input);
+      await openCreated(created.id, input);
 
-          return created;
-        } catch (error) {
-          if (toStudyError(error).kind === 'invalid_input') cache.set(creationFlow, {});
+      return created;
+    } catch (error) {
+      if (toStudyError(error).kind === 'invalid_input') cache.set(creationFlow, {});
 
-          throw error;
-        } finally {
-          cache.update(creationFlow, (previous) => ({ ...previous, pending: false }));
-        }
-      },
-      catch: toStudyError
-    })
-  );
+      throw error;
+    } finally {
+      cache.update(creationFlow, (previous) => ({ ...previous, pending: false }));
+    }
+  });
 
   function beginNote() {
-    const current = cache.get(creationFlow) ?? {};
+    const current = cache.get(creationFlow);
 
     if (current.id || current.uncertain || current.pending || submission.isBlocked()) return;
 

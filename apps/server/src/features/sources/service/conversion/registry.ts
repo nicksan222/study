@@ -6,7 +6,7 @@ import type { Document, ErrorKind } from '@study/contracts';
 import { documentSchema } from '@study/contracts';
 import { text } from '@study/localization';
 import type { Locale, StaticMessageKey } from '@study/localization';
-import { fromAsync } from '@study/server';
+import { fromAsync, orStudyError } from '@study/server';
 import type { AgentDefinition } from '@study/server';
 import { Schema } from 'effect';
 
@@ -36,7 +36,7 @@ function studyFailure<T>(kind: ErrorKind, message: string, work: () => T): T {
   try {
     return work();
   } catch (cause) {
-    throw cause instanceof StudyError ? cause : new StudyError(kind, message, { cause });
+    throw orStudyError(kind, message)(cause);
   }
 }
 

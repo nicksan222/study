@@ -228,7 +228,7 @@ test.server.stable(
       await f.reopen();
       await f.run(publish(f, saved.publication));
       expect(state(f)).toStrictEqual(after);
-      await f.run(Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)));
+      await (await f.use(Notes)).deleteNote(saved.note.id);
       const retired = state(f);
 
       await f.run(publish(f, saved.publication));

@@ -9,14 +9,14 @@ import { documentDifferences } from '@study/contracts';
 import { blockIdSchema } from '@study/contracts';
 import { and, desc, eq } from '@study/db';
 import * as s from '@study/db';
-import { unixSeconds } from '@study/server';
+import { invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { CryptoHasher } from 'bun';
 import { Schema } from 'effect';
 
 import { intentHash } from '#server/features/pages/decoders/intent';
 
-import { invalid, required } from './errors.ts';
+import { required } from './errors.ts';
 import { makePageEvidence } from './provenance.ts';
 import { makePageReads } from './reads.ts';
 import { makePageRevisions } from './revisions.ts';

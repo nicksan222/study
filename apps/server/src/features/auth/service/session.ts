@@ -7,6 +7,8 @@ import {
   decodeAccount,
   encodeAccount,
   ChatGptSession,
+  invalid,
+  normalizeError,
   transaction,
   waitingFor
 } from '@study/server';
@@ -16,8 +18,6 @@ import { Effect, Exit, Option, Scope } from 'effect';
 import { AuthGenerationStore, AuthStore } from '#server/features/auth/store/index';
 
 import { authApiKeyOperations } from './api-keys.ts';
-import { authFailure, invalid } from './errors.ts';
-
 const same = (a: Account, b: Account) =>
   a.subject === b.subject &&
   a.clientId === b.clientId &&
@@ -81,7 +81,7 @@ export function* makeAuth() {
 
   const saved = yield* transaction(savedAccount);
 
-  if (saved) yield* Effect.tryPromise({ try: () => manager.replace(saved), catch: authFailure });
+  if (saved) yield* Effect.tryPromise({ try: () => manager.replace(saved), catch: normalizeError });
 
   const waiting = yield* waitingFor({
     attempts: Effect.succeed({
@@ -94,7 +94,7 @@ export function* makeAuth() {
     try {
       return await work();
     } catch (error) {
-      throw authFailure(error);
+      throw normalizeError(error);
     }
   }
 
@@ -148,7 +148,7 @@ export function* makeAuth() {
             hostId: resolvedHostId,
             reconsent: input.reconsent,
             fetch: request
-          }).pipe(Scope.provide(scope), Effect.mapError(authFailure));
+          }).pipe(Scope.provide(scope), Effect.mapError(normalizeError));
 
           function* closeFailedSignIn() {
             if (active?.signin === signin) active = undefined;
@@ -169,7 +169,7 @@ export function* makeAuth() {
 
                 return { url: signin.url, attemptId: id };
               },
-              catch: authFailure
+              catch: normalizeError
             })
           ).pipe(Effect.onError(() => Effect.gen(closeFailedSignIn)));
         })
@@ -182,9 +182,9 @@ export function* makeAuth() {
     finishSignIn: waiting(async ({ defer, protect, signal }, input: { attemptId: string }) => {
       const attempt = active;
 
-      if (!attempt || attempt.id !== input.attemptId) throw invalid('Unknown sign-in attempt');
+      if (!attempt || attempt.id !== input.attemptId) invalid('Unknown sign-in attempt');
 
-      if (attempt.finishing) throw invalid('Sign-in is already finishing');
+      if (attempt.finishing) invalid('Sign-in is already finishing');
 
       attempt.finishing = true;
 
@@ -195,13 +195,13 @@ export function* makeAuth() {
       });
 
       const result = await attempt.signin.finish(300_000, signal).catch((error: unknown) => {
-        throw closing || active !== attempt ? cancelled() : authFailure(error);
+        throw closing || active !== attempt ? cancelled() : normalizeError(error);
       });
 
       return protect(async ({ atomic }) => {
         if (closing || active !== attempt) throw cancelled();
 
-        if (transition) throw invalid('Sign-in transition in progress');
+        if (transition) invalid('Sign-in transition in progress');
 
         transition = true;
 
@@ -236,7 +236,7 @@ export function* makeAuth() {
     ),
     signOut: waiting(async ({ protect }) =>
       protect(async ({ attempts, atomic }) => {
-        if (closing || transition) throw invalid('Auth transition in progress');
+        if (closing || transition) invalid('Auth transition in progress');
 
         await attempts.cancel();
         transition = true;
@@ -261,13 +261,13 @@ export function* makeAuth() {
     rotateRefreshToken: atomic((tx, input: { previous: Account; token: string }) => {
       const saved = savedAccount(tx);
 
-      if (!saved) throw invalid('Sign-in changed during refresh');
+      if (!saved) invalid('Sign-in changed during refresh');
 
       const next = { ...input.previous, refreshToken: input.token };
 
       if (same(saved, next)) return;
 
-      if (!same(saved, input.previous)) throw invalid('Sign-in changed during refresh');
+      if (!same(saved, input.previous)) invalid('Sign-in changed during refresh');
 
       tx.store(AuthStore).saveAccount(encodeAccount(next));
     }),

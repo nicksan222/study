@@ -3,12 +3,12 @@
 import * as e from '@study/contracts';
 import { eq } from '@study/db';
 import * as s from '@study/db';
-import { unixSeconds } from '@study/server';
+import { invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 
 import { intentHash } from '#server/features/pages/decoders/intent';
 
-import { invalid, required } from './errors.ts';
+import { required } from './errors.ts';
 import { makePagePublication } from './publication.ts';
 
 export function makePageGeneration(resources: StoreResources) {

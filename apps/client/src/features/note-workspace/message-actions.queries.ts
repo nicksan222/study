@@ -127,13 +127,7 @@ export function useMessageActions({
   }
 
   async function execute(attempt: Attempt) {
-    const current = cache.get(atom);
-
-    if (
-      current?.pending ||
-      (!['edit', 'activate'].includes(attempt.action) && readiness !== 'ready')
-    )
-      return;
+    if (cache.get(atom).pending || (requiresAi(attempt.action) && readiness !== 'ready')) return;
 
     patch({
       pending: true,
@@ -287,15 +281,12 @@ export function useMessageActions({
     conversion,
     readiness,
     t,
-    locale,
-    cache,
     draft,
     editor,
     origin,
     launcher,
     patch,
     selection,
-    version,
     active,
     blocked,
     execute,

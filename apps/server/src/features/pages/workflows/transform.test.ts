@@ -266,7 +266,7 @@ test.server.stable(
 
       fixture.replies.push({ kind: 'sources', query: 'alpha' }, { kind: 'output', output });
       fixture.beforeOutput(async () => {
-        await fixture.run(Effect.flatMap(Notes, (chats) => chats.deleteNote(setup.note.id)));
+        await (await fixture.use(Notes)).deleteNote(setup.note.id);
       });
       await expect(fixture.executeAuthored(late, 'late-document')).rejects.toSatisfy(() => true);
       assert.strictEqual(fixture.context.db.orm.select().from(s.pages).all().length, 2);

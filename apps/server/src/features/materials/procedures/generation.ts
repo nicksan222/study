@@ -16,7 +16,7 @@ import {
   materialGenerationCandidateInputSchema,
   materialNoveltyProcedureInputSchema
 } from '@study/contracts';
-import { agentRunner, defineProcedure, withProcedures } from '@study/server';
+import { agentRunner, defineProcedure, orStudyError, withProcedures } from '@study/server';
 import type { ContextPreparation, AgentDefinition, ProcedureContext } from '@study/server';
 import type { Schema } from 'effect';
 
@@ -193,9 +193,7 @@ const materialCandidateProcedure = defineProcedure({
       )
         throw new StudyError('invalid_input', 'Generated content exceeds limits');
     } catch (cause) {
-      throw cause instanceof StudyError
-        ? cause
-        : new StudyError('invalid_input', 'Invalid quiz specification', { cause });
+      throw orStudyError('invalid_input', 'Invalid quiz specification')(cause);
     }
 
     const safeContent =

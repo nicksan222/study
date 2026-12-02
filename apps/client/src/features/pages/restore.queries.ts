@@ -1,11 +1,10 @@
 import { RegistryContext, useAtom } from '@effect/atom-react';
 import type { restoreSchema, Page, PageVersion } from '@study/contracts';
-import { rpc, useIndependentMutation } from '@study/contracts/react';
-import { Effect } from 'effect';
+import { rpc } from '@study/contracts/react';
 import { Atom } from 'effect/reactivity';
 import { useContext } from 'react';
 
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 type Input = typeof restoreSchema.Type;
 
@@ -19,28 +18,23 @@ export function usePageRestore(page: Page, version: PageVersion, onRestored: () 
   const registry = useContext(RegistryContext);
   const [, setAttempt] = useAtom(atom);
 
-  return useIndependentMutation((_input: void) =>
-    Effect.tryPromise({
-      try: async () => {
-        if (page.headVersionId === null) throw new Error('Page has no current version');
+  return usePromiseMutation(async () => {
+    if (page.headVersionId === null) throw new Error('Page has no current version');
 
-        const input = registry.get(atom) ?? {
-          pageId: page.id,
-          expectedVersionId: page.headVersionId,
-          restoreVersionId: version.id,
-          key: crypto.randomUUID()
-        };
+    const input = registry.get(atom) ?? {
+      pageId: page.id,
+      expectedVersionId: page.headVersionId,
+      restoreVersionId: version.id,
+      key: crypto.randomUUID()
+    };
 
-        setAttempt(input);
-        const outcome = await rpc.pages.restore.call(input);
+    setAttempt(input);
+    const outcome = await rpc.pages.restore.call(input);
 
-        setAttempt(undefined);
+    setAttempt(undefined);
 
-        if (outcome.outcome === 'saved') onRestored();
+    if (outcome.outcome === 'saved') onRestored();
 
-        return outcome;
-      },
-      catch: toStudyError
-    })
-  );
+    return outcome;
+  });
 }

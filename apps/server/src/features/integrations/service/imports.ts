@@ -12,7 +12,7 @@ import {
   previewIntegrationInputSchema
 } from '@study/contracts';
 import { integrationProvider, integrationProviders } from '@study/integrations';
-import { atomic, publicationAtomic } from '@study/server';
+import { atomic, orStudyError, publicationAtomic } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 import { Schema } from 'effect';
 
@@ -101,9 +101,7 @@ function importPlan(parsed: typeof previewIntegrationInputSchema.Type) {
 
     return capability.plan(parsed);
   } catch (cause) {
-    if (cause instanceof StudyError) throw cause;
-
-    throw new StudyError('invalid_input', 'Invalid integration content', { cause });
+    throw orStudyError('invalid_input', 'Invalid integration content')(cause);
   }
 }
 

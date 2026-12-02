@@ -3,11 +3,10 @@
 import type { PageId, PageVersionId } from '@study/contracts';
 import * as s from '@study/db';
 import { desc, eq, inArray, sql } from '@study/db';
-import { unixSeconds } from '@study/server';
+import { invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { CryptoHasher } from 'bun';
 
-import { invalid } from './errors.ts';
 import { makePageReads } from './reads.ts';
 
 export function makePageHistory(resources: StoreResources) {

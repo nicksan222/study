@@ -135,7 +135,7 @@ test.server.stable(
         }
       }));
 
-      await f.run(Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)));
+      await (await f.use(Notes)).deleteNote(saved.note.id);
       await checkReplay({ expect, assert });
       rejectForged({ assert, expect });
       await cleanup(f, saved.note.id, assert);

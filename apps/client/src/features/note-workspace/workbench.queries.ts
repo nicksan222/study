@@ -28,15 +28,42 @@ type Workbench = {
   visible: boolean;
   expanded?: boolean;
   dock?: 'side' | 'bottom';
-  cardHidden?: boolean;
+  cardHidden: boolean;
 };
 
 const workbenchState = Atom.family((_id: NoteId) =>
-  Atom.make<Workbench>({ tabs: [], visible: false }).pipe(Atom.keepAlive)
+  Atom.make<Workbench>({ tabs: [], visible: false, cardHidden: true }).pipe(Atom.keepAlive)
 );
 
-/** Retains page tabs and unsent pages across note navigation without mixing them with chat drafts. */
+const hasTab = (value: Workbench, identity: string | undefined) =>
+  value.tabs.some((tab) => workbenchIdentity(tab) === identity);
 
+function open(value: Workbench, target: WorkbenchTarget): Workbench {
+  const active = workbenchIdentity(target);
+  const tabs = hasTab(value, active) ? value.tabs : [...value.tabs, target];
+
+  return { ...value, tabs, active, visible: true };
+}
+
+/** Closing the active tab selects its neighbour; the workbench hides once no tab remains. */
+function close(value: Workbench, identity: string): Workbench {
+  const index = value.tabs.findIndex((tab) => workbenchIdentity(tab) === identity);
+  const tabs = value.tabs.filter((tab) => workbenchIdentity(tab) !== identity);
+  const next = tabs[Math.min(index, tabs.length - 1)];
+  const active = value.active === identity ? next && workbenchIdentity(next) : value.active;
+
+  return { ...value, tabs, active, visible: tabs.length > 0 && value.visible };
+}
+
+function showEditor(value: Workbench, dock: 'side' | 'bottom'): Workbench {
+  if (!value.tabs.length) return value;
+
+  const active = hasTab(value, value.active) ? value.active : workbenchIdentity(value.tabs[0]!);
+
+  return { ...value, dock, visible: true, expanded: false, active };
+}
+
+/** Retains page tabs and unsent pages across note navigation without mixing them with chat drafts. */
 export function useWorkbench(id: NoteId) {
   const cache = useContext(RegistryContext);
   const preferences = useWorkspacePreferences();
@@ -44,47 +71,16 @@ export function useWorkbench(id: NoteId) {
     rpc.settings.appearancePreferences.useQuery({}).data ?? defaultAppearancePreferences;
   const atom = workbenchState(id);
   const model = useAtomValue(atom);
-  const thread = useThreadPage(id);
-  const messages = thread.data?.items ?? [];
+  const messages = useThreadPage(id).data?.items ?? [];
   const update = (change: (value: Workbench) => Workbench) => cache.update(atom, change);
-
-  function open(target: WorkbenchTarget) {
-    const identity = workbenchIdentity(target);
-
-    update((value) => ({
-      ...value,
-      tabs: value.tabs.some((tab) => workbenchIdentity(tab) === identity)
-        ? value.tabs
-        : [...value.tabs, target],
-      active: identity,
-      visible: true
-    }));
-  }
-
-  function close(identity: string) {
-    update((value) => {
-      const index = value.tabs.findIndex((tab) => workbenchIdentity(tab) === identity);
-      const tabs = value.tabs.filter((tab) => workbenchIdentity(tab) !== identity);
-      const active = value.active === identity ? tabs[Math.min(index, tabs.length - 1)] : undefined;
-
-      return {
-        ...value,
-        tabs,
-        active: active
-          ? workbenchIdentity(active)
-          : value.active === identity
-            ? undefined
-            : value.active,
-        visible: tabs.length > 0 && value.visible
-      };
-    });
-  }
+  const expanded = model.expanded ?? preferences.expandPages;
 
   const tabs = model.tabs.map((tab) => {
     if (tab.kind === 'assistant' || tab.kind === 'page') return tab;
 
+    const identity = workbenchIdentity(tab);
     const message = messages.find(
-      (item) => (item.captureKey ?? String(item.id)) === workbenchIdentity(tab)
+      (item) => pageIdentity({ kind: 'message', message: item }) === identity
     );
 
     return message ? { kind: 'message' as const, message } : tab;
@@ -93,33 +89,20 @@ export function useWorkbench(id: NoteId) {
   return {
     ...model,
     appearance,
-    expanded: model.expanded ?? preferences.expandPages,
+    expanded,
     tabs,
     dock: model.dock ?? appearance.noteEditorDock,
-    cardVisible: !model.visible && !(model.cardHidden ?? true),
+    cardVisible: !model.visible && !model.cardHidden,
     toggleCard: () =>
       update((value) => ({
         ...value,
         visible: false,
-        cardHidden: value.visible ? false : !(value.cardHidden ?? true)
+        cardHidden: value.visible ? false : !value.cardHidden
       })),
     hideCard: () => update((value) => ({ ...value, cardHidden: true })),
-    showEditor: (dock: 'side' | 'bottom') =>
-      update((value) => {
-        if (!value.tabs.length) return value;
-
-        return {
-          ...value,
-          dock,
-          visible: true,
-          expanded: false,
-          active: value.tabs.some((tab) => workbenchIdentity(tab) === value.active)
-            ? value.active
-            : workbenchIdentity(value.tabs[0]!)
-        };
-      }),
-    open,
-    close,
+    showEditor: (dock: 'side' | 'bottom') => update((value) => showEditor(value, dock)),
+    open: (target: WorkbenchTarget) => update((value) => open(value, target)),
+    close: (identity: string) => update((value) => close(value, identity)),
     select: (active: string) => update((value) => ({ ...value, active, visible: true })),
     hide: () => update((value) => ({ ...value, visible: false })),
     expand: () =>

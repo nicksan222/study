@@ -6,12 +6,11 @@ import type {
   sourceHistoryPreviewSchema,
   sourceHistoryRetireSchema
 } from '@study/contracts';
-import { rpc, useIndependentMutation } from '@study/contracts/react';
-import { Effect } from 'effect';
+import { rpc } from '@study/contracts/react';
 import { Atom } from 'effect/reactivity';
 import { useContext, useState } from 'react';
 
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 type Preview = typeof sourceHistoryPreviewSchema.Type;
 
@@ -45,43 +44,32 @@ export function useSourceHistoryRetirement(
     setState({ notice });
   }
 
-  const remove = useIndependentMutation((input: Input) =>
-    Effect.tryPromise({
-      try: async () => {
-        const result = await rpc.sources.retireHistory.call(input);
+  const remove = usePromiseMutation(async (input: Input) => {
+    const result = await rpc.sources.retireHistory.call(input);
 
-        finish('removed');
+    finish('removed');
 
-        return result;
-      },
-      catch: toStudyError
-    })
-  );
-  const recover = useIndependentMutation((_input: void) =>
-    Effect.tryPromise({
-      try: async () => {
-        const attempt = registry.get(atom).attempt;
+    return result;
+  });
+  const recover = usePromiseMutation(async () => {
+    const attempt = registry.get(atom).attempt;
 
-        if (!attempt)
-          throw new StudyError('invalid_input', 'No source history removal to reconcile');
+    if (!attempt) throw new StudyError('invalid_input', 'No source history removal to reconcile');
 
-        const current = await rpc.sources.previewHistory.read({
-          sourceId,
-          keepLatest: attempt.keepLatest,
-          ...(attempt.snapshotId === undefined ? {} : { snapshotId: attempt.snapshotId })
-        });
-        const retained = new Set(current.candidates.map((item) => String(item.snapshotId)));
+    const current = await rpc.sources.previewHistory.read({
+      sourceId,
+      keepLatest: attempt.keepLatest,
+      ...(attempt.snapshotId === undefined ? {} : { snapshotId: attempt.snapshotId })
+    });
+    const retained = new Set(current.candidates.map((item) => String(item.snapshotId)));
 
-        if (attempt.candidates.some((item) => retained.has(String(item.snapshotId))))
-          throw new StudyError('invalid_input', 'Reviewed source history removal is not confirmed');
+    if (attempt.candidates.some((item) => retained.has(String(item.snapshotId))))
+      throw new StudyError('invalid_input', 'Reviewed source history removal is not confirmed');
 
-        finish('reconciled');
+    finish('reconciled');
 
-        return attempt;
-      },
-      catch: toStudyError
-    })
-  );
+    return attempt;
+  });
 
   function show() {
     remove.reset();

@@ -2,6 +2,7 @@
 
 import { StudyError, createBlock, plainBlock } from '@study/contracts';
 import type { Block, Document, Inline } from '@study/contracts';
+import { orStudyError } from '@study/server';
 import { load } from 'cheerio';
 import { zipSync } from 'fflate';
 import { read, utils } from 'xlsx';
@@ -253,8 +254,6 @@ export async function decodeSpreadsheet(
 
     return result;
   } catch (cause) {
-    if (cause instanceof StudyError) throw cause;
-
-    throw new StudyError('invalid_input', 'Invalid Excel workbook', { cause });
+    throw orStudyError('invalid_input', 'Invalid Excel workbook')(cause);
   }
 }

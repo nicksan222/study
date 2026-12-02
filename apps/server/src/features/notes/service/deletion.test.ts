@@ -50,9 +50,9 @@ test.server.stable(
 
     try {
       const saved = await setup(fixture, assert, marker);
-      const otherThread = await fixture.run(
-        Effect.flatMap(Notes, (chats) => chats.thread({ noteId: saved.other.id, limit: 10 }))
-      );
+      const otherThread = await (
+        await fixture.use(Notes)
+      ).thread({ noteId: saved.other.id, limit: 10 });
       const handlers = NotesRpcLive.pipe(Layer.provide(testLiveQueries));
       const accepted = await fixture.run(
         Effect.gen(function* () {
@@ -163,9 +163,7 @@ test.server.stable(
 
       assertScrubbed(fixture, assert, marker, true);
       await fixture.reopen();
-      expect(
-        await fixture.run(Effect.flatMap(Notes, (chats) => chats.noteDeletion(saved.note.id)))
-      ).toStrictEqual(done);
+      expect(await (await fixture.use(Notes)).noteDeletion(saved.note.id)).toStrictEqual(done);
       assert.strictEqual(
         admitPending(
           fixture.context,
@@ -242,9 +240,7 @@ test.server.stable(
 
     try {
       const saved = await setup(fixture, assert, marker);
-      const accepted = await fixture.run(
-        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id))
-      );
+      const accepted = await (await fixture.use(Notes)).deleteNote(saved.note.id);
 
       fixture.context.db.orm.run(
         sql.raw(`CREATE TRIGGER reject_retirement BEFORE UPDATE ON workflow_events
@@ -300,9 +296,7 @@ test.server.stable(
 
     try {
       const saved = await setup(fixture, assert, marker);
-      const accepted = await fixture.run(
-        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id))
-      );
+      const accepted = await (await fixture.use(Notes)).deleteNote(saved.note.id);
 
       fixture.context.db.orm.run(
         sql.raw(
@@ -396,7 +390,7 @@ test.server.stable(
         }
       }));
 
-      await fixture.run(Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)));
+      await (await fixture.use(Notes)).deleteNote(saved.note.id);
       await cleanup(fixture, saved.note.id, assert);
       assertScrubbed(fixture, assert, marker, true);
       assert.strictEqual(
