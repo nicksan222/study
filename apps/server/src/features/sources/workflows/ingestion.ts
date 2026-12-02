@@ -15,7 +15,8 @@ import {
   agentRunner,
   defineWorkflow,
   defineWorkflowHandler,
-  fetchPage
+  fetchPage,
+  orStudyError
 } from '@study/server';
 import type { AsyncContext } from '@study/server';
 import { Schema } from 'effect';
@@ -124,9 +125,7 @@ export const sourceIngestionRegistration = defineWorkflowHandler(sourceIngestion
                     'pdf'
                   ).id;
                 } catch (cause) {
-                  if (cause instanceof StudyError) throw cause;
-
-                  throw new StudyError('internal', 'Invalid conversion strategy', { cause });
+                  throw orStudyError('internal', 'Invalid conversion strategy')(cause);
                 }
               }
             )
@@ -223,8 +222,6 @@ async function decodeLocally<T>(message: string, decode: () => T | Promise<T>) {
   try {
     return await decode();
   } catch (cause) {
-    if (cause instanceof StudyError) throw cause;
-
-    throw new StudyError('internal', message, { cause });
+    throw orStudyError('internal', message)(cause);
   }
 }

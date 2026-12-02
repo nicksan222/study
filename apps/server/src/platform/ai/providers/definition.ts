@@ -6,8 +6,8 @@ import type { Effect, Schema } from 'effect';
 import type { AiModel } from '#server/platform/ai/model';
 
 export interface ApiKeyModelOptions {
-  apiKey: string;
-  resolveApiKey?: Effect.Effect<string, StudyError>;
+  /** Effects resolve the current key at the HTTP boundary of each request. */
+  apiKey: string | Effect.Effect<string, StudyError>;
   modelId: string;
   outputSchema?: Schema.Top & Schema.ConstraintDecoder<unknown>;
   fetch?: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;

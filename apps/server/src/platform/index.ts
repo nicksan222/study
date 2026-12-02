@@ -8,15 +8,7 @@ export {
 } from './ai/admission.ts';
 export { AgentOutputError, Agents, generateAgent, layer as agentsLayer } from './ai/agents.ts';
 export type { AgentsConfig } from './ai/agents.ts';
-export {
-  AuthManager,
-  SignIn,
-  acquireSignIn,
-  decodeAccount,
-  encodeAccount,
-  signInCallbackPage
-} from './ai/auth/index.ts';
-export type { AccessSeed, Account } from './ai/auth/index.ts';
+export { decodeAccount, encodeAccount } from './ai/auth/persistence.ts';
 export { ChatGptSession } from './ai/auth/service.ts';
 export { sourcesTool } from './ai/captured-sources-tool.ts';
 export { defineContextPreparation } from './ai/context-preparation/index.ts';
@@ -33,6 +25,9 @@ export { allowsAiModel } from './ai/providers/model-policy.ts';
 export { createApiKeyModel } from './ai/providers/api-key-model.ts';
 export { makeChatGptCatalog } from './ai/providers/chatgpt/catalog.ts';
 export { createChatGptModel } from './ai/providers/chatgpt/model.ts';
+export { AuthManager } from './ai/providers/chatgpt/session.ts';
+export type { AccessSeed, Account } from './ai/providers/chatgpt/session.ts';
+export { SignIn, acquireSignIn, signInCallbackPage } from './ai/providers/chatgpt/signin.ts';
 export { getApiKeyProvider, providerCatalog } from './ai/providers/registry.ts';
 export { makeAgentToolkit } from './ai/tool-adapter.ts';
 export { webSearchTool } from './ai/web-search-tool.ts';
@@ -46,14 +41,16 @@ export { Database, databaseChanges } from './database/database.ts';
 export { liveQueriesLayer } from './database/live-queries.ts';
 export { acquireDatabaseOwnership } from './database/ownership.ts';
 export { requireRow } from './database/rows.ts';
-export {
-  defineActivity,
-  publicationActivity,
-  resumableActivity
-} from './definitions/define-activity.ts';
+export { defineActivity, resumableActivity } from './definitions/define-activity.ts';
 export { defineAgent, defineTool } from './definitions/define-agent.ts';
 export { agentGeneration, agentRunner } from './definitions/agent-generation.ts';
-export { bindable, fromAsync, isFailure, perCall } from './definitions/async-bridge.ts';
+export {
+  bindable,
+  fromAsync,
+  isFailure,
+  perCall,
+  promisified
+} from './definitions/async-bridge.ts';
 export type { AsyncContext, Promisified } from './definitions/async-bridge.ts';
 export type { AgentDefinition, AiRuntimeAdapters, ToolWiki } from './definitions/define-agent.ts';
 export { defineProcedure, runProcedure, procedureTool } from './definitions/define-procedure.ts';
@@ -83,7 +80,12 @@ export type {
 export { impactToken } from './definitions/impact-token.ts';
 export { pageById } from './definitions/page-by-id.ts';
 export { validatedMutation } from './definitions/validated-mutation.ts';
-export { classifyError, normalizeError } from './errors/classify-error.ts';
+export {
+  asStudyError,
+  classifyError,
+  normalizeError,
+  orStudyError
+} from './errors/classify-error.ts';
 export { invalid } from './errors/domain-error.ts';
 export { posixPaths } from './filesystem/index.ts';
 export { fetchPage, validateLink } from './http/index.ts';
@@ -117,7 +119,7 @@ export { WorkerLifecycle } from './workflows/lifecycle.ts';
 export { withPublicationGuard } from './workflows/publication.ts';
 export type { PublicationGuard } from './workflows/publication.ts';
 export { WorkflowRetirementStore } from './workflows/retirement.ts';
-export { retryResumableActivity, settleWorkflowFailure } from './workflows/retry.ts';
+export { retryResumableActivity } from './workflows/retry.ts';
 export { workflowStore } from './workflows/store.ts';
 export {
   admitPending,

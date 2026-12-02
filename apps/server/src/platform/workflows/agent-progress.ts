@@ -20,6 +20,7 @@ import { Effect, Option, Schema } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
 import type { ServerContext, ServerTransactionContext } from '#server/platform/database/context';
+import { orStudyError } from '#server/platform/errors/classify-error';
 import { currentWorkflowActivityOwner } from '#server/platform/workflows/ownership';
 import { withPublicationGuard, PublicationGuard } from '#server/platform/workflows/publication';
 import { workflowStore } from '#server/platform/workflows/store';
@@ -123,13 +124,6 @@ export function observeAgentProgress(context: ServerContext) {
       if (Option.isNone(owner)) return;
 
       const { executionId, attempt } = yield* currentWorkflowActivityOwner;
-      const generation = yield* Effect.try({
-        try: () => workflowStore(context).capturePublication(executionId),
-        catch: (cause) =>
-          cause instanceof StudyError
-            ? cause
-            : new StudyError('internal', 'Workflow progress state is unavailable', { cause })
-      });
       const activityName = observation.agentId;
 
       yield* withPublicationGuard(
@@ -141,6 +135,8 @@ export function observeAgentProgress(context: ServerContext) {
             try: () =>
               context.transaction(['workflows'], (context) => {
                 guard.assert(context);
+                // The guard fenced the admitted generation, so this reads the same one.
+                const generation = workflowStore(context).capturePublication(executionId);
                 const value = Schema.decodeUnknownSync(agentObservationSchema)(observation);
                 const event = value.event;
                 const db = context.db.orm;
@@ -200,10 +196,7 @@ export function observeAgentProgress(context: ServerContext) {
                   .where(eq(workflow_agent_progress.run_id, value.runId))
                   .run();
               }),
-            catch: (cause) =>
-              cause instanceof StudyError
-                ? cause
-                : new StudyError('internal', 'Could not save agent progress', { cause })
+            catch: orStudyError('internal', 'Could not save agent progress')
           });
         })
       );

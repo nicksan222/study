@@ -30,7 +30,7 @@ for (const apply of [false, true])
       const f = await pageTransformFixture(databases);
 
       try {
-        const additional = await Effect.runPromise(
+        const additional = await f.runEngine(
           Effect.flatMap(Pages, (docs) =>
             docs.create({
               createKey: crypto.randomUUID(),
@@ -39,7 +39,7 @@ for (const apply of [false, true])
               inputs: [],
               citations: []
             })
-          ).pipe(Effect.provide(f.services()))
+          )
         );
 
         assert.ok(additional.version);
@@ -60,7 +60,7 @@ for (const apply of [false, true])
           }
         );
         const proposedId = await f.executeAuthored(event, 'history-proposal-generation');
-        const retained = await Effect.runPromise(
+        const retained = await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -155,12 +155,12 @@ for (const apply of [false, true])
             });
 
             return { keepInput, applyInput, keep, applied, copy, independent: independent.version };
-          }).pipe(Effect.provide(f.services()))
+          })
         );
 
         await cleanup(f, saved.note.id, assert);
         await f.reopen();
-        await Effect.runPromise(
+        await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -196,7 +196,7 @@ for (const apply of [false, true])
               (yield* Effect.flip(chats.noteContext({ requestId: saved.capture.requestId })))
                 .kind === 'not_found'
             );
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         assert.strictEqual(
           f.context.db.orm.select().from(s.page_proposals).get()?.proposed_version_id,

@@ -14,12 +14,7 @@ import type { Prompt } from 'effect/ai';
 
 import type { ContextPreparation } from '#server/platform/ai/context-preparation/agent';
 import type { AiModel } from '#server/platform/ai/model';
-import {
-  asyncContext,
-  checkDependencies,
-  resolveAllUses,
-  runAsync
-} from '#server/platform/definitions/async-bridge';
+import { asyncContext, bindUses } from '#server/platform/definitions/async-bridge';
 import type { AsyncContext, UsesServices } from '#server/platform/definitions/async-bridge';
 
 export type CitationEvidence = typeof sourceEvidenceSchema.Type;
@@ -213,7 +208,7 @@ export function defineTool(
 
   const { uses, provide = [], execute, ...declaration } = definition;
 
-  checkDependencies(uses);
+  const bound = bindUses(uses);
 
   return {
     ...declaration,
@@ -221,8 +216,8 @@ export function defineTool(
     execute: (input, environment) =>
       provide.reduce<Effect.Effect<unknown, StudyError, unknown>>(
         (effect, layer) => Effect.provide(effect, layer),
-        Effect.flatMap(resolveAllUses(uses), (dependencies) =>
-          runAsync((invocation) =>
+        Effect.flatMap(bound, (run) =>
+          run((invocation, dependencies) =>
             execute(asyncContext<ToolUses>(invocation, dependencies), input, environment)
           )
         )

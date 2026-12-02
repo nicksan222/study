@@ -32,7 +32,7 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
+      const setup = await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const documents = yield* Pages;
@@ -87,52 +87,41 @@ test.server.stable(
             input,
             requests: requests.sort((a, b) => (a.requestId < b.requestId ? 1 : -1))
           };
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
 
       await fixture.reopen();
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
-            const first = yield* rpc('notes.noteGenerations', {
-              noteId: setup.note.id,
-              limit: 1
-            });
+      await fixture.run(
+        Effect.gen(function* () {
+          const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
+          const first = yield* rpc('notes.noteGenerations', {
+            noteId: setup.note.id,
+            limit: 1
+          });
 
-            assert.strictEqual(first.items[0]?.requestId, setup.requests[0]!.requestId);
-            assert.strictEqual(
-              first.items[0]?.contextRequestId,
-              setup.requests[0]!.contextRequestId
-            );
-            assert.ok(first.items[0]?.state === 'available');
-            assert.strictEqual(first.next, setup.requests[0]!.requestId);
-            const rest = yield* rpc('notes.noteGenerations', {
-              noteId: setup.note.id,
-              limit: 2,
-              before: first.next!
-            });
+          assert.strictEqual(first.items[0]?.requestId, setup.requests[0]!.requestId);
+          assert.strictEqual(first.items[0]?.contextRequestId, setup.requests[0]!.contextRequestId);
+          assert.ok(first.items[0]?.state === 'available');
+          assert.strictEqual(first.next, setup.requests[0]!.requestId);
+          const rest = yield* rpc('notes.noteGenerations', {
+            noteId: setup.note.id,
+            limit: 2,
+            before: first.next!
+          });
 
-            expect(rest.items.map((i) => i.requestId)).toStrictEqual(
-              setup.requests.slice(1).map((i) => i.requestId)
-            );
-            assert.ok(rest.next === null);
-            expect(
-              (yield* rpc('notes.noteGenerations', {
-                noteId: setup.other.id,
-                limit: 100
-              })).items
-            ).toStrictEqual([]);
-          }).pipe(
-            Effect.provide(
-              NotesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-                Layer.provideMerge(fixture.domain())
-              )
-            )
-          )
-        )
+          expect(rest.items.map((i) => i.requestId)).toStrictEqual(
+            setup.requests.slice(1).map((i) => i.requestId)
+          );
+          assert.ok(rest.next === null);
+          expect(
+            (yield* rpc('notes.noteGenerations', {
+              noteId: setup.other.id,
+              limit: 100
+            })).items
+          ).toStrictEqual([]);
+        }).pipe(Effect.provide(NotesRpcLive.pipe(Layer.provide(testLiveQueries))))
       );
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
 
@@ -146,9 +135,9 @@ test.server.stable(
           expect(page.items.map((item) => item.requestId)).toStrictEqual(
             setup.requests.map((item) => item.requestId)
           );
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const chats = yield* Notes;
@@ -160,11 +149,11 @@ test.server.stable(
           assert.ok(page.items[0]?.cancelled === true);
           assert.ok(page.items.every((item) => item.state === 'available'));
           yield* chats.deleteNote(setup.note.id);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       await cleanup(fixture, setup.note.id, assert);
       await fixture.reopen();
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
 
@@ -177,7 +166,7 @@ test.server.stable(
 
           assert.ok(retained.version);
           assert.ok(retained.version.document.blocks[0]?.text === 'Retained discovery evidence');
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
     } finally {
       await fixture.close();

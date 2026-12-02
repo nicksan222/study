@@ -11,7 +11,7 @@ import {
   versionIdSchema
 } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
-import { defineWorkflow, defineWorkflowHandler, isFailure } from '@study/server';
+import { defineWorkflow, defineWorkflowHandler, isFailure, orStudyError } from '@study/server';
 import type { WorkflowContext } from '@study/server';
 import { Option, Schema } from 'effect';
 
@@ -277,8 +277,6 @@ function replyCitations(
       .citations(text)
       .map(({ reference, ...citation }) => ({ ...citation, ...reference }));
   } catch (error) {
-    throw error instanceof StudyError
-      ? error
-      : new StudyError('invalid_input', 'Invalid citations', { cause: error });
+    throw orStudyError('invalid_input', 'Invalid citations')(error);
   }
 }

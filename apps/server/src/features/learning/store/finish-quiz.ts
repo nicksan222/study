@@ -5,12 +5,12 @@ import { orderingAnswerJsonSchema } from '@study/contracts';
 import { isTextQuestionKind } from '@study/contracts';
 import { and, eq } from '@study/db';
 import * as s from '@study/db';
-import { invalid } from '@study/server';
+import { invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
 import { decodeAssociations, matchingScore } from './matching.ts';
-import { now, makeQuiz } from './quiz.ts';
+import { makeQuiz } from './quiz.ts';
 
 type Input = typeof attemptInputSchema.Type;
 
@@ -87,7 +87,7 @@ export function makeFinishQuiz(resources: StoreResources) {
       .update(s.material_quiz_attempts)
       .set({
         status: 'completed',
-        finished_at: now(clock)
+        finished_at: unixSeconds(clock)
       })
       .where(eq(s.material_quiz_attempts.id, a.id))
       .run();

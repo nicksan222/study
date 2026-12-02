@@ -6,7 +6,7 @@ import { Cause, Clock, Context, Effect, Exit, Fiber } from 'effect';
 
 import type { SyncResult, Transaction } from '#server/platform/definitions/define-store';
 import { transactionWith } from '#server/platform/definitions/define-store';
-import { normalizeError } from '#server/platform/errors/classify-error';
+import { asStudyError, normalizeError } from '#server/platform/errors/classify-error';
 import { recordCleanupFailure } from '#server/platform/observability/index';
 
 /** Named dependencies: service tags or any effect that yields the dependency value. */
@@ -89,7 +89,7 @@ export type AsyncContext<D extends Uses> = {
 };
 
 /** An `AsyncContext` whose `protect` and `defer` hand their work the owner's context `C`. */
-export type NestedContext<D extends Uses, C> = Omit<AsyncContext<D>, 'protect' | 'defer'> & {
+type NestedContext<D extends Uses, C> = Omit<AsyncContext<D>, 'protect' | 'defer'> & {
   readonly protect: <T>(work: (context: C) => Promise<T>) => Promise<T>;
   readonly defer: (work: (context: C) => Promise<unknown>) => void;
 };
@@ -145,50 +145,49 @@ export function perCall<A, E extends StudyError = never>(
   return marked;
 }
 
+/** Run an async body on one invocation with its dependencies bound to that invocation. */
+export type Binding<D extends Uses> = <T>(
+  work: (invocation: Invocation, dependencies: Resolved<D>) => Promise<T>
+) => Effect.Effect<T, StudyError>;
+
 /**
- * Resolve the `uses` entries of one phase: `'owner'` resolves plain dependencies and binds
- * functions, `'call'` resolves the `perCall` dependencies.
+ * Resolve `uses` for an owner: plain entries once, effect-returning functions as bound calls and
+ * `perCall` entries for every run, in the caller's context. `perCall` erases their requirements:
+ * they read the caller's context and fail only with `StudyError`.
  */
-export function resolveUses<D extends Uses>(
-  uses: D,
-  phase: 'owner' | 'call'
-): Effect.Effect<Partial<Resolved<D>>, UsesError<D>, UsesServices<D>> {
-  const entries: Record<string, Effect.Effect<unknown, unknown, unknown>> = {};
+export function bindUses<D extends Uses>(
+  uses: D
+): Effect.Effect<Binding<D>, UsesError<D>, UsesServices<D>> {
+  checkDependencies(uses);
+  const owner: Record<string, Effect.Effect<unknown, unknown, unknown>> = {};
+  const call: Record<string, Effect.Effect<unknown, unknown, unknown>> = {};
 
   for (const [name, entry] of Object.entries(uses)) {
-    if (Effect.isEffect(entry)) {
-      if (callTime.has(entry) === (phase === 'call')) entries[name] = entry;
-    } else if (phase === 'owner') {
-      entries[name] = Effect.succeed(
+    if (!Effect.isEffect(entry))
+      owner[name] = Effect.succeed(
         bindable(
           (run) =>
             (...args: unknown[]) =>
               run((entry as EffectFunction)(...args))
         )
       );
-    }
+    else (callTime.has(entry) ? call : owner)[name] = entry;
   }
 
-  return Effect.all(entries) as Effect.Effect<Partial<Resolved<D>>, UsesError<D>, UsesServices<D>>;
+  return Effect.map(Effect.all(owner), (resolved) =>
+    boundTo<D>(resolved, Effect.all(call) as Effect.Effect<object, StudyError>)
+  ) as Effect.Effect<Binding<D>, UsesError<D>, UsesServices<D>>;
 }
 
-/**
- * Resolve the `perCall` entries of `uses` for one call. `perCall` erases their requirements:
- * they read the caller's context and fail only with `StudyError`.
- */
-export function resolveCallUses(uses: Uses): Effect.Effect<object, StudyError> {
-  return resolveUses(uses, 'call') as Effect.Effect<object, StudyError>;
-}
-
-/** Resolve every `uses` entry now, for owners that live only as long as one call. */
-export function resolveAllUses<D extends Uses>(
-  uses: D
-): Effect.Effect<Resolved<D>, UsesError<D> | StudyError, UsesServices<D>> {
-  return Effect.zipWith(
-    resolveUses(uses, 'owner'),
-    resolveCallUses(uses),
-    (owner, call) => ({ ...owner, ...call }) as Resolved<D>
-  );
+/** Bind already resolved dependencies, adding the `perCall` values `call` resolves for each run. */
+export function boundTo<D extends Uses>(
+  dependencies: object,
+  call: Effect.Effect<object, StudyError> = Effect.succeed({})
+): Binding<D> {
+  return (work) =>
+    Effect.flatMap(call, (values) =>
+      runAsync((invocation) => work(invocation, { ...dependencies, ...values } as Resolved<D>))
+    );
 }
 
 /** Values an awaited effect failed with, as opposed to defects or thrown values. */
@@ -304,44 +303,32 @@ export class Invocation {
 export function runAsync<T>(
   body: (invocation: Invocation) => Promise<T> | T
 ): Effect.Effect<T, StudyError> {
-  return Effect.flatMap(Effect.context<never>(), (context) =>
-    Effect.uninterruptibleMask((restore) => {
-      const owner: { invocation?: Invocation } = {};
+  return Effect.flatMap(Effect.context<never>(), (context) => {
+    let invocation: Invocation | undefined;
 
-      return Effect.flatMap(Effect.exit(restore(settle(body, context, owner))), (exit) =>
-        owner.invocation ? Effect.andThen(owner.invocation.finalize(), exit) : exit
+    return Effect.callback<T, StudyError>((resume, signal) => {
+      const current = new Invocation(context, signal);
+      const settled = new Promise<T>((resolve) => resolve(body(current))).then(
+        (value): Effect.Effect<T, StudyError> =>
+          current.dead ? Effect.interrupt : Effect.succeed(value),
+        (error: unknown) =>
+          current.dead || error === interrupted
+            ? Effect.interrupt
+            : Effect.fail(isFailure(error) ? asStudyError(error) : normalizeError(error))
       );
-    })
-  );
-}
+      const quiet = settled.then(() => Effect.void);
 
-/** Resume with the body's outcome once it settles; interruption waits for it to settle. */
-function settle<T>(
-  body: (invocation: Invocation) => Promise<T> | T,
-  context: Context.Context<never>,
-  owner: { invocation?: Invocation }
-) {
-  return Effect.callback<T, StudyError>((resume, signal) => {
-    const invocation = new Invocation(context, signal);
-    const settled = new Promise<T>((resolve) => resolve(body(invocation))).then(
-      (value): Effect.Effect<T, StudyError> =>
-        invocation.dead ? Effect.interrupt : Effect.succeed(value),
-      (error: unknown) =>
-        invocation.dead || error === interrupted
-          ? Effect.interrupt
-          : Effect.fail(isFailure(error) ? (error as StudyError) : normalizeError(error))
-    );
-    const quiet = settled.then(() => Effect.void);
+      invocation = current;
+      void settled.then((outcome) => resume(Effect.andThen(current.stop(), outcome)));
 
-    owner.invocation = invocation;
-    void settled.then((outcome) => resume(Effect.andThen(invocation.stop(), outcome)));
-
-    return Effect.andThen(
-      invocation.stop(),
-      Effect.callback<void>((done) => {
-        void quiet.then(done);
-      })
-    );
+      // Interruption stops what the body awaits, then waits for the body itself to settle.
+      return Effect.andThen(
+        current.stop(),
+        Effect.callback<void>((done) => {
+          void quiet.then(done);
+        })
+      );
+    }).pipe(Effect.ensuring(Effect.suspend(() => invocation?.finalize() ?? Effect.void)));
   });
 }
 
@@ -350,10 +337,11 @@ export function fromAsync<T>(callback: () => Promise<T>): Effect.Effect<T, Study
   return runAsync(() => callback());
 }
 
-function promisify(value: unknown, invocation: Invocation): unknown {
-  if (value === null || typeof value !== 'object') return value;
+/** `value` with each effect-returning member awaited through `run`. */
+export function promisified<S>(value: S, run: Run): Promisified<S> {
+  if (value === null || typeof value !== 'object') return value as Promisified<S>;
 
-  if (bind in value) return (value as Bindable<unknown>)[bind]((effect) => invocation.run(effect));
+  if (bind in value) return (value as Bindable<Promisified<S>>)[bind](run);
 
   return new Proxy(value, {
     get(target, key) {
@@ -364,10 +352,10 @@ function promisify(value: unknown, invocation: Invocation): unknown {
       return (...args: unknown[]) => {
         const result = (member as (...input: unknown[]) => unknown).apply(target, args);
 
-        return Effect.isEffect(result) ? invocation.run(result) : result;
+        return Effect.isEffect(result) ? run(result) : result;
       };
     }
-  });
+  }) as Promisified<S>;
 }
 
 /** Reject dependency names that would shadow the async context. */
@@ -382,24 +370,25 @@ export function checkDependencies(uses: Uses) {
  */
 export function asyncContext<D extends Uses>(
   invocation: Invocation,
-  dependencies: { readonly [K in keyof D]: unknown }
+  dependencies: Resolved<D>
 ): AsyncContext<D>;
 
 export function asyncContext<D extends Uses, C>(
   invocation: Invocation,
-  dependencies: { readonly [K in keyof D]: unknown },
+  dependencies: Resolved<D>,
   nest: (inner: Invocation) => C
 ): NestedContext<D, C>;
 
 export function asyncContext<D extends Uses>(
   invocation: Invocation,
-  dependencies: { readonly [K in keyof D]: unknown },
-  nest: (inner: Invocation) => unknown = (inner) => asyncContext<D>(inner, dependencies)
+  dependencies: Resolved<D>,
+  nest?: (inner: Invocation) => unknown
 ): AsyncContext<D> {
+  const inner = nest ?? ((next: Invocation) => asyncContext<D>(next, dependencies));
   const bound = Object.fromEntries(
     Object.entries(dependencies).map(([name, dependency]) => [
       name,
-      promisify(dependency, invocation)
+      promisified(dependency, (effect) => invocation.run(effect))
     ])
   );
 
@@ -418,10 +407,10 @@ export function asyncContext<D extends Uses>(
     protect: <T>(work: (context: unknown) => Promise<T>) =>
       invocation.run(
         // oxlint-disable-next-line study/effect-lazy-boundary -- protect is the bridge's explicit commit-and-compensate section.
-        Effect.uninterruptible(runAsync((inner) => work(nest(inner))))
+        Effect.uninterruptible(runAsync((next) => work(inner(next))))
       ),
     defer: (work: (context: unknown) => Promise<unknown>) =>
-      invocation.defer(runAsync((inner) => work(nest(inner))))
+      invocation.defer(runAsync((next) => work(inner(next))))
   }) as AsyncContext<D>;
 
   runners.set(context, (effect) => invocation.run(effect));

@@ -34,7 +34,7 @@ for (const owner of ['none', 'draft', 'published'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.run(
           Effect.gen(function* () {
             const sources = yield* Sources;
             const docs = yield* Pages;
@@ -129,11 +129,11 @@ for (const owner of ['none', 'draft', 'published'] as const)
             yield* sources.deleteSource({ id: source.id });
 
             return { source, image };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         await f.reopen();
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const sources = yield* Sources;
@@ -154,7 +154,7 @@ for (const owner of ['none', 'draft', 'published'] as const)
                 sources.exportRevision({ sourceId: saved.source.id, revision: 1n })
               )).kind === 'not_found'
             );
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         assert.strictEqual(
           f.context.db.orm.get(sql`SELECT count(*) n FROM document_assets`)?.n,
@@ -181,7 +181,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const sources = yield* Sources;
           const docs = yield* Pages;
@@ -222,7 +222,7 @@ test.server.stable(
             document: { ...document, version: document.version },
             unrelated: unrelated.version
           };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       await f.reopen();
@@ -232,7 +232,7 @@ test.server.stable(
         blocks: f.context.db.orm.select().from(s.blocks).all()
       };
 
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
 
@@ -271,7 +271,7 @@ test.server.stable(
               })
             )).kind === 'invalid_input'
           );
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
       expect({
         assets: f.context.db.orm.select().from(s.document_assets).all(),

@@ -12,8 +12,7 @@ import type { ContentInput } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { sql } from '@study/db';
-import * as s from '@study/db';
-import { decodeEvent, workflowStore } from '@study/server';
+import { workflowStore } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Schema } from 'effect';
 import { Activity, DurableDeferred, WorkflowEngine } from 'effect/workflow';
@@ -31,7 +30,8 @@ import { processSource } from '#testing/material-history';
 import { assertScrubbed, awaitNativeStatus, deletionEvent } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
 
@@ -42,13 +42,9 @@ function replyEvent(
 ) {
   const assert: test.Assert = assertions;
 
-  const event = f.context.db.orm
-    .select()
-    .from(s.workflowEvents)
-    .all()
-    .filter((row) => row.payload !== '{}')
-    .map((row) => decodeEvent(row.payload))
-    .findLast((event) => event.type === 'NoteGenerationRequested' && event.requestId === requestId);
+  const event = decodedEvents(f.context).findLast(
+    (event) => event.type === 'NoteGenerationRequested' && event.requestId === requestId
+  );
 
   assert.ok(event?.type === 'NoteGenerationRequested');
 
@@ -67,60 +63,64 @@ for (const kind of ['document', 'source'] as const)
         try {
           const evidence =
             kind === 'document'
-              ? await Effect.runPromise(
-                  Effect.flatMap(Pages, (docs) =>
-                    docs.create({
-                      createKey: crypto.randomUUID(),
-                      title: 'Evidence',
-                      document: deletionDocument('Historical exact evidence'),
-                      inputs: [],
-                      citations: []
-                    })
-                  ).pipe(Effect.provide(f.domain()))
-                ).then((value) => {
-                  assert.ok(value.version);
+              ? await f
+                  .run(
+                    Effect.flatMap(Pages, (docs) =>
+                      docs.create({
+                        createKey: crypto.randomUUID(),
+                        title: 'Evidence',
+                        document: deletionDocument('Historical exact evidence'),
+                        inputs: [],
+                        citations: []
+                      })
+                    )
+                  )
+                  .then((value) => {
+                    assert.ok(value.version);
 
-                  return {
-                    input: { kind: 'page' as const, versionId: value.version.id },
-                    document: value.version.document,
-                    documentId: value.id,
-                    snapshotId: value.version.snapshotId
-                  };
-                })
+                    return {
+                      input: { kind: 'page' as const, versionId: value.version.id },
+                      document: value.version.document,
+                      documentId: value.id,
+                      snapshotId: value.version.snapshotId
+                    };
+                  })
               : await (async () => {
-                  const source = await Effect.runPromise(
+                  const source = await f.run(
                     Effect.flatMap(Sources, (sources) =>
                       sources.createSource({
                         name: 'attachment.txt',
                         bytes: new TextEncoder().encode('Historical exact evidence'),
                         projectId: null
                       })
-                    ).pipe(Effect.provide(f.domain()))
+                    )
                   );
                   const body = await processSource(f, assert);
 
-                  return Effect.runPromise(
-                    Effect.flatMap(Sources, (sources) =>
-                      sources.extraction({
+                  return f
+                    .run(
+                      Effect.flatMap(Sources, (sources) =>
+                        sources.extraction({
+                          sourceId: source.id,
+                          revision: 1n,
+                          snapshotId: body.documentId
+                        })
+                      )
+                    )
+                    .then((value) => ({
+                      input: {
+                        kind: 'source' as const,
                         sourceId: source.id,
                         revision: 1n,
-                        snapshotId: body.documentId
-                      })
-                    ).pipe(Effect.provide(f.domain()))
-                  ).then((value) => ({
-                    input: {
-                      kind: 'source' as const,
-                      sourceId: source.id,
-                      revision: 1n,
+                        snapshotId: value.snapshotId
+                      },
+                      document: value.document,
+                      documentId: undefined,
                       snapshotId: value.snapshotId
-                    },
-                    document: value.document,
-                    documentId: undefined,
-                    snapshotId: value.snapshotId
-                  }));
+                    }));
                 })();
           const input: ContentInput = evidence.input;
-          const saved = await Effect.runPromise(
+          const saved = await f.run(
             Effect.gen(function* () {
               const chats = yield* Notes;
               const note = yield* chats.createUntitledNote({});
@@ -217,7 +217,7 @@ for (const kind of ['document', 'source'] as const)
                 unrelatedSnapshot,
                 otherThread
               };
-            }).pipe(Effect.provide(f.domain()))
+            })
           );
           const event = replyEvent({ assert }, f, saved.pending.requestId);
           const otherEvent = replyEvent({ assert }, f, saved.unrelated.requestId);
@@ -232,24 +232,15 @@ for (const kind of ['document', 'source'] as const)
               { kind: 'output', output: 'PRIVATE_REPLY_CHECKPOINT [1]' }
             );
             await expect(
-              Effect.runPromise(
+              f.runEngine(
                 Effect.scoped(
                   Effect.gen(function* () {
                     const engine = yield* WorkflowEngine.WorkflowEngine;
 
                     yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-                    yield* withTestAdmission(
-                      f.context,
-                      noteReplyWorkflow,
-                      'checkpoint-reply',
-                      { event },
-                      engine.execute(noteReplyWorkflow, {
-                        executionId: 'checkpoint-reply',
-                        payload: { event }
-                      })
-                    );
+                    yield* executeAdmitted(noteReplyWorkflow, 'checkpoint-reply', { event });
                   })
-                ).pipe(Effect.provide(f.services()))
+                )
               )
             ).rejects.toSatisfy(() => true);
             assert.strictEqual(f.replies.length, 0);
@@ -263,7 +254,7 @@ for (const kind of ['document', 'source'] as const)
           }
 
           if (input.kind === 'page')
-            await Effect.runPromise(
+            await f.run(
               Effect.gen(function* () {
                 const docs = yield* Pages;
                 const old = yield* docs.version({ id: input.versionId });
@@ -280,10 +271,10 @@ for (const kind of ['document', 'source'] as const)
                 });
 
                 assert.ok(preview.blockedVersionIds.includes(old.id));
-              }).pipe(Effect.provide(f.domain()))
+              })
             );
           else {
-            await Effect.runPromise(
+            await f.run(
               Effect.flatMap(Sources, (sources) =>
                 sources.replaceSource({
                   id: input.sourceId,
@@ -291,10 +282,10 @@ for (const kind of ['document', 'source'] as const)
                   name: 'current.txt',
                   bytes: new TextEncoder().encode('Current exact evidence')
                 })
-              ).pipe(Effect.provide(f.domain()))
+              )
             );
             await processSource(f, assert);
-            await Effect.runPromise(
+            await f.run(
               Effect.gen(function* () {
                 const sources = yield* Sources;
                 const preview = yield* sources.previewHistory({
@@ -312,11 +303,11 @@ for (const kind of ['document', 'source'] as const)
                     })
                   )).kind === 'invalid_input'
                 );
-              }).pipe(Effect.provide(f.domain()))
+              })
             );
           }
 
-          await Effect.runPromise(
+          await f.runEngine(
             Effect.scoped(
               Effect.gen(function* () {
                 const engine = yield* WorkflowEngine.WorkflowEngine;
@@ -345,28 +336,18 @@ for (const kind of ['document', 'source'] as const)
                 yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
 
                 if (!checkpoint)
-                  yield* withTestAdmission(
-                    f.context,
+                  yield* executeAdmitted(
                     noteReplyWorkflow,
                     'pending-reply',
                     { event },
-                    engine.execute(noteReplyWorkflow, {
-                      executionId: 'pending-reply',
-                      payload: { event },
-                      discard: true
-                    })
+                    { discard: true }
                   );
 
-                yield* withTestAdmission(
-                  f.context,
+                yield* executeAdmitted(
                   noteReplyWorkflow,
                   'independent-reply',
                   { event: otherEvent },
-                  engine.execute(noteReplyWorkflow, {
-                    executionId: 'independent-reply',
-                    payload: { event: otherEvent },
-                    discard: true
-                  })
+                  { discard: true }
                 );
 
                 if (!checkpoint) yield* awaitNativeStatus(f, 'pending-reply', 'suspended');
@@ -380,16 +361,9 @@ for (const kind of ['document', 'source'] as const)
 
                 assert.ok(before.citations[0]?.evidence?.availability === 'available');
                 yield* chats.deleteNote(saved.note.id);
-                yield* withTestAdmission(
-                  f.context,
-                  noteDeletionWorkflow,
-                  'raw-input-cleanup',
-                  { event: deletionEvent(f, saved.note.id, assert) },
-                  engine.execute(noteDeletionWorkflow, {
-                    executionId: 'raw-input-cleanup',
-                    payload: { event: deletionEvent(f, saved.note.id, assert) }
-                  })
-                );
+                yield* executeAdmitted(noteDeletionWorkflow, 'raw-input-cleanup', {
+                  event: deletionEvent(f, saved.note.id, assert)
+                });
 
                 if (!checkpoint)
                   assert.ok(
@@ -401,10 +375,10 @@ for (const kind of ['document', 'source'] as const)
                 );
                 assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
               })
-            ).pipe(Effect.provide(f.services()))
+            )
           );
           await f.reopen();
-          await Effect.runPromise(
+          await f.run(
             Effect.gen(function* () {
               const chats = yield* Notes;
 
@@ -449,7 +423,7 @@ for (const kind of ['document', 'source'] as const)
                   (yield* sources.exportRevision({ sourceId: input.sourceId, revision: 1n })).bytes
                 ).toStrictEqual(new TextEncoder().encode('Historical exact evidence'));
               }
-            }).pipe(Effect.provide(f.domain()))
+            })
           );
           assertScrubbed(f, assert, 'RAW_PRIVATE_QUESTION');
           assertScrubbed(f, assert, 'PRIVATE_UNFINISHED_REPLY');
@@ -458,24 +432,15 @@ for (const kind of ['document', 'source'] as const)
           const calls = f.bodies.length;
 
           await expect(
-            Effect.runPromise(
+            f.runEngine(
               Effect.scoped(
                 Effect.gen(function* () {
                   const engine = yield* WorkflowEngine.WorkflowEngine;
 
                   yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-                  yield* withTestAdmission(
-                    f.context,
-                    noteReplyWorkflow,
-                    'late-private-reply',
-                    { event },
-                    engine.execute(noteReplyWorkflow, {
-                      executionId: 'late-private-reply',
-                      payload: { event }
-                    })
-                  );
+                  yield* executeAdmitted(noteReplyWorkflow, 'late-private-reply', { event });
                 })
-              ).pipe(Effect.provide(f.services()))
+              )
             )
           ).rejects.toSatisfy(() => true);
           assert.strictEqual(f.bodies.length, calls);

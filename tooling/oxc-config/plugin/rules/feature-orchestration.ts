@@ -3,9 +3,9 @@
  * │ @file Keep native fetch and Promise construction out of server feature orchestration.    │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ In production feature service/store/workflow/agent/tool owners and sources/fetch.ts,     │
- * │ prevents native fetch and new Promise. Async functions that await platform dependencies  │
- * │ are allowed. I/O adapter modules are outside this path check.                            │
+ * │ In production feature service/store/workflow/agent/tool owners, prevents native fetch    │
+ * │ and new Promise. Async functions that await platform dependencies are allowed. I/O       │
+ * │ adapter modules are outside this path check.                                             │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/features/sources/service.ts                                         │
@@ -32,7 +32,7 @@ export default defineRule({
 
     if (
       !serverProduction(path) ||
-      !/\/apps\/server\/src\/features\/.*\/(?:[^/]+[.])?(?:service|store|workflow|agent|tool)\.ts$|\/apps\/server\/src\/features\/.*\/(?:service|store|workflow|agents?|tools?)\/[^/]+\.ts$|\/apps\/server\/src\/features\/sources\/fetch\.ts$/.test(
+      !/\/apps\/server\/src\/features\/.*\/(?:[^/]+[.])?(?:service|store|workflow|agent|tool)\.ts$|\/apps\/server\/src\/features\/.*\/(?:service|store|workflow|agents?|tools?)\/[^/]+\.ts$/.test(
         path
       )
     )

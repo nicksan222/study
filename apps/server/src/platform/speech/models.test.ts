@@ -18,19 +18,27 @@ const asset = {
   sha256: new CryptoHasher('sha256').update(payload).digest('hex')
 };
 
+const denied = (method = 'remove') =>
+  PlatformError.systemError({ _tag: 'PermissionDenied', module: 'FileSystem', method });
+
+/** A model owner downloading the verified payload unless a test overrides the response. */
+const serving = (root: string, filesystem = fs, assets = [asset]) =>
+  new VoiceModels(root, filesystem, assets, async () => new Response(payload));
+
+const install = (models: VoiceModels) => models.install(new AbortController().signal);
+
 test.server.stable(
   'voice models only become ready after verified install and remain installed on reopen',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const root = location.path + '.voice';
-    const models = new VoiceModels(root, fs, [asset], async () => new Response(payload));
+    const root = (await databases()).path + '.voice';
+    const models = serving(root);
 
     expect(await models.status()).toEqual({
       state: 'missing',
       downloadedBytes: 0,
       totalBytes: payload.length
     });
-    await models.install(new AbortController().signal);
+    await install(models);
     expect((await models.status()).state).toBe('ready');
     expect((await new VoiceModels(root, fs, [asset]).status()).state).toBe('ready');
     await Bun.write(models.path(0), new Uint8Array(payload.length));
@@ -52,12 +60,12 @@ test.server.stable(
       async () => new Response(corrupt ? new Uint8Array(payload.length) : payload)
     );
 
-    await expect(models.install(new AbortController().signal)).rejects.toMatchObject({
+    await expect(install(models)).rejects.toMatchObject({
       kind: 'invalid_input'
     });
     expect((await models.status()).state).toBe('missing');
     corrupt = false;
-    await models.install(new AbortController().signal);
+    await install(models);
     expect((await models.status()).state).toBe('ready');
   }
 );
@@ -65,8 +73,7 @@ test.server.stable(
 test.server.stable(
   'cancelling a model download removes partial data and permits another install',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const root = location.path + '.voice';
+    const root = (await databases()).path + '.voice';
     const controller = new AbortController();
     const partialWritten = Promise.withResolvers<void>();
     const chunk = payload.slice(0, 4);
@@ -108,7 +115,7 @@ test.server.stable(
     expect(await Effect.runPromise(fs.exists(`${root}/installing`))).toBe(false);
     expect((await models.status()).state).toBe('missing');
     firstDownload = false;
-    await models.install(new AbortController().signal);
+    await install(models);
     expect((await models.status()).state).toBe('ready');
   }
 );
@@ -116,8 +123,7 @@ test.server.stable(
 test.server.stable(
   'cancellation during old directory removal never publishes the staged assets',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const root = location.path + '.voice';
+    const root = (await databases()).path + '.voice';
     const controller = new AbortController();
     const removing = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
@@ -133,7 +139,7 @@ test.server.stable(
         });
       }
     };
-    const models = new VoiceModels(root, filesystem, [asset], async () => new Response(payload));
+    const models = serving(root, filesystem);
     const installation = models.install(controller.signal);
 
     try {
@@ -158,13 +164,7 @@ test.server.stable(
 test.server.stable(
   'successful model publication never attempts redundant staging cleanup',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const root = location.path + '.voice';
-    const denied = PlatformError.systemError({
-      _tag: 'PermissionDenied',
-      module: 'FileSystem',
-      method: 'remove'
-    });
+    const root = (await databases()).path + '.voice';
     let published = false;
     const postPublicationRemovals: string[] = [];
     const filesystem: FileSystem.FileSystem = {
@@ -182,12 +182,12 @@ test.server.stable(
 
         postPublicationRemovals.push(path);
 
-        return Effect.fail(denied);
+        return Effect.fail(denied());
       }
     };
-    const models = new VoiceModels(root, filesystem, [asset], async () => new Response(payload));
+    const models = serving(root, filesystem);
 
-    await models.install(new AbortController().signal);
+    await install(models);
     expect((await models.status()).state).toBe('ready');
     expect(await Bun.file(models.path(0)).bytes()).toEqual(payload);
     expect(postPublicationRemovals).toEqual([]);
@@ -197,18 +197,13 @@ test.server.stable(
 test.server.stable(
   'a staging cleanup failure preserves the integrity error and can be repaired on retry',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const root = location.path + '.voice';
-    const denied = PlatformError.systemError({
-      _tag: 'PermissionDenied',
-      module: 'FileSystem',
-      method: 'remove'
-    });
+    const root = (await databases()).path + '.voice';
+    const failure = denied();
     let failing = false;
     const filesystem: FileSystem.FileSystem = {
       ...fs,
       remove: (path, options) =>
-        path === `${root}/installing` && failing ? Effect.fail(denied) : fs.remove(path, options)
+        path === `${root}/installing` && failing ? Effect.fail(failure) : fs.remove(path, options)
     };
     const models = new VoiceModels(
       root,
@@ -219,15 +214,15 @@ test.server.stable(
 
     expect((await models.status()).state).toBe('missing');
     failing = true;
-    await expect(models.install(new AbortController().signal)).rejects.toMatchObject({
+    await expect(install(models)).rejects.toMatchObject({
       kind: 'invalid_input',
       cause: expect.objectContaining({
-        errors: [expect.objectContaining({ kind: 'invalid_input' }), denied]
+        errors: [expect.objectContaining({ kind: 'invalid_input' }), failure]
       })
     });
     expect(await Bun.file(`${root}/installing/${asset.filename}`).exists()).toBe(true);
     failing = false;
-    await models.install(new AbortController().signal);
+    await install(models);
     expect((await models.status()).state).toBe('ready');
     expect(await Bun.file(models.path(0)).bytes()).toEqual(payload);
   }
@@ -236,13 +231,8 @@ test.server.stable(
 test.server.stable(
   'voice initialization retries after stale directory cleanup fails',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const root = location.path + '.voice';
-    const failure = PlatformError.systemError({
-      _tag: 'PermissionDenied',
-      module: 'FileSystem',
-      method: 'remove'
-    });
+    const root = (await databases()).path + '.voice';
+    const failure = denied();
     let failCleanup = true;
     const filesystem: FileSystem.FileSystem = {
       ...fs,
@@ -251,7 +241,7 @@ test.server.stable(
           ? Effect.fail(failure)
           : fs.remove(path, options)
     };
-    const models = new VoiceModels(root, filesystem, [asset], async () => new Response(payload));
+    const models = serving(root, filesystem);
 
     await Effect.runPromise(fs.makeDirectory(`${root}/installing`, { recursive: true }));
     await Bun.write(`${root}/installing/stale.partial`, payload);
@@ -259,7 +249,7 @@ test.server.stable(
     failCleanup = false;
     expect((await models.status()).state).toBe('missing');
     expect(await Effect.runPromise(fs.exists(`${root}/installing`))).toBe(false);
-    await models.install(new AbortController().signal);
+    await install(models);
     expect((await models.status()).state).toBe('ready');
     failCleanup = true;
     expect((await models.status()).state).toBe('ready');
@@ -269,13 +259,8 @@ test.server.stable(
 test.server.stable(
   'failed partial model removal invalidates readiness and permits repair',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const root = location.path + '.voice';
-    const failure = PlatformError.systemError({
-      _tag: 'PermissionDenied',
-      module: 'FileSystem',
-      method: 'remove'
-    });
+    const root = (await databases()).path + '.voice';
+    const failure = denied();
     let failRemoval = false;
     const firstAssetRemoved = Promise.withResolvers<void>();
     const continueRemoval = Promise.withResolvers<void>();
@@ -297,9 +282,9 @@ test.server.stable(
       }
     };
     const assets = [asset, { ...asset, filename: 'vad.gguf' }];
-    const models = new VoiceModels(root, filesystem, assets, async () => new Response(payload));
+    const models = serving(root, filesystem, assets);
 
-    await models.install(new AbortController().signal);
+    await install(models);
     failRemoval = true;
     const removal = models.remove();
 
@@ -315,7 +300,7 @@ test.server.stable(
 
     await expect(removal).rejects.toMatchObject({ _tag: 'PlatformError' });
     expect((await models.status()).state).toBe('missing');
-    await models.install(new AbortController().signal);
+    await install(models);
     expect((await models.status()).state).toBe('ready');
     expect(await Bun.file(models.path(0)).bytes()).toEqual(payload);
     expect(await Bun.file(models.path(1)).bytes()).toEqual(payload);
@@ -324,20 +309,16 @@ test.server.stable(
 
 test.server.stable('failed removal keeps intact assets ready', async ({ databases, expect }) => {
   const root = (await databases()).path + '.voice';
-  const failure = PlatformError.systemError({
-    _tag: 'PermissionDenied',
-    module: 'FileSystem',
-    method: 'remove'
-  });
+  const failure = denied();
   let failRemoval = false;
   const filesystem: FileSystem.FileSystem = {
     ...fs,
     remove: (path, options) =>
       failRemoval && path === `${root}/ready` ? Effect.fail(failure) : fs.remove(path, options)
   };
-  const models = new VoiceModels(root, filesystem, [asset], async () => new Response(payload));
+  const models = serving(root, filesystem);
 
-  await models.install(new AbortController().signal);
+  await install(models);
   failRemoval = true;
   await expect(models.remove()).rejects.toMatchObject({ _tag: 'PlatformError' });
   expect((await models.status()).state).toBe('ready');
@@ -347,10 +328,7 @@ test.server.stable(
   'status verifies intact assets after storage recovers from a failed removal',
   async ({ databases, expect }) => {
     const root = (await databases()).path + '.voice';
-    const unavailable = (method: string) =>
-      Effect.fail(
-        PlatformError.systemError({ _tag: 'PermissionDenied', module: 'FileSystem', method })
-      );
+    const unavailable = (method: string) => Effect.fail(denied(method));
     let storageUnavailable = false;
     const filesystem: FileSystem.FileSystem = {
       ...fs,
@@ -360,9 +338,9 @@ test.server.stable(
           : fs.remove(path, options),
       stat: (path) => (storageUnavailable ? unavailable('stat') : fs.stat(path))
     };
-    const models = new VoiceModels(root, filesystem, [asset], async () => new Response(payload));
+    const models = serving(root, filesystem);
 
-    await models.install(new AbortController().signal);
+    await install(models);
     storageUnavailable = true;
     await expect(models.remove()).rejects.toMatchObject({ _tag: 'PlatformError' });
     storageUnavailable = false;

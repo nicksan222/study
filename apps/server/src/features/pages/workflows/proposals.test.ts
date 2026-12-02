@@ -210,7 +210,7 @@ for (const scenario of [
       const f = await pageTransformFixture(databases);
 
       try {
-        const setup = await Effect.runPromise(
+        const setup = await f.run(
           Effect.gen(function* () {
             const chats = yield* Notes;
             const sources = yield* Sources;
@@ -261,7 +261,7 @@ for (const scenario of [
             });
 
             return { note, message, image, target, input, context, request, imageBlock };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         f.replies.push(
@@ -298,7 +298,7 @@ for (const scenario of [
         assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
         assert.ok(f.bodies[0]!.includes('editable_target'));
         assert.ok(f.bodies[0]!.includes('supporting_evidence'));
-        const outcomes = await Effect.runPromise(
+        const outcomes = await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -471,11 +471,11 @@ for (const scenario of [
             }
 
             return { independentId: independent.id, resultVersionId: result.resultVersionId };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         await f.reopen();
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -491,24 +491,20 @@ for (const scenario of [
 
             if (outcomes.resultVersionId)
               yield* assertSupport({ assert }, docs, outcomes.resultVersionId, 'stale');
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
-        await Effect.runPromise(
-          Effect.flatMap(Notes, (chats) => chats.deleteNote(setup.note.id)).pipe(
-            Effect.provide(f.domain())
-          )
-        );
+        await (await f.use(Notes)).deleteNote(setup.note.id);
         await cleanup(f, setup.note.id, assert);
         const calls = f.bodies.length;
 
         await expect(f.executeAuthored(event, `retired-${scenario}`)).rejects.toSatisfy(() => true);
         assert.strictEqual(f.bodies.length, calls);
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
             assert.ok((yield* docs.version({ id: outcomes.independentId })).status === 'published');
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
       } finally {
@@ -526,7 +522,7 @@ for (const barrier of ['cancel', 'delete'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const request = await Effect.runPromise(
+        const request = await f.run(
           Effect.gen(function* () {
             const chats = yield* Notes;
             const docs = yield* Pages;
@@ -562,7 +558,7 @@ for (const barrier of ['cancel', 'delete'] as const)
             else yield* docs.cancelTransform({ requestId: request.id });
 
             return request;
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         await expect(
@@ -586,7 +582,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const note = yield* chats.createUntitledNote({});
@@ -636,7 +632,7 @@ test.server.stable(
             2n
           );
           assert.strictEqual(f.bodies.length, 0);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();

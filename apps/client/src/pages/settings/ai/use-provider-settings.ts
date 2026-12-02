@@ -2,7 +2,7 @@ import type { ModelTier, TierSetup } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { useState } from 'react';
 
-import type { AiConfiguration } from '#client/lib/study-client/ai-settings.ts';
+import type { AiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
 
 /** Keep provider edits local; committed settings arrive through the live protocol. */
 export function useProviderSettings(data: AiConfiguration | undefined) {

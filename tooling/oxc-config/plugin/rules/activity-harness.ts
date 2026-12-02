@@ -65,7 +65,7 @@ export default defineRule({
           context.report({
             node,
             message:
-              'Use publicationActivity to capture publication authority inside the checkpoint.'
+              'Use the workflow context publish to capture publication authority inside the checkpoint.'
           });
       }
     }

@@ -10,17 +10,20 @@ import {
 } from '@study/db';
 
 import type { ServerContext, ServerTransactionContext } from '#server/platform/database/context';
+import { isTerminalExecution } from '#server/platform/workflows/status';
+
+const isRetired = (db: Db | DbTransaction, id: string) =>
+  !!db.orm
+    .select()
+    .from(workflow_retired_executions)
+    .where(eq(workflow_retired_executions.execution_id, id))
+    .get();
 
 export function workflowStore(context: ServerContext | ServerTransactionContext) {
   const db = context.db.orm;
   const execution = (id: string) =>
     db.select().from(workflow_executions).where(eq(workflow_executions.execution_id, id)).get();
-  const retired = (id: string) =>
-    !!db
-      .select()
-      .from(workflow_retired_executions)
-      .where(eq(workflow_retired_executions.execution_id, id))
-      .get();
+  const retired = (id: string) => isRetired(context.db, id);
 
   function assertPublication(id: string, generation: number) {
     const row = execution(id);
@@ -52,7 +55,7 @@ export function workflowStore(context: ServerContext | ServerTransactionContext)
       return context.transaction(['workflows'], (tx) => {
         const row = workflowStore(tx).execution(id);
 
-        if (!row || row.status === 'completed' || row.status === 'cancelled') return;
+        if (!row || isTerminalExecution(row.status)) return;
 
         if (
           row.status === 'cancelling' &&
@@ -89,14 +92,7 @@ export function workflowStore(context: ServerContext | ServerTransactionContext)
 
 /** Retain cancellation authority while removing domain-captured private inputs. */
 export function scrubRetiredExecution(db: Db | DbTransaction, executionId: string) {
-  if (
-    !db.orm
-      .select()
-      .from(workflow_retired_executions)
-      .where(eq(workflow_retired_executions.execution_id, executionId))
-      .get()
-  )
-    return;
+  if (!isRetired(db, executionId)) return;
 
   db.orm
     .delete(workflow_agent_progress)
@@ -113,5 +109,3 @@ export function scrubRetiredExecution(db: Db | DbTransaction, executionId: strin
     .where(eq(workflow_executions.execution_id, executionId))
     .run();
 }
-
-export const scrubRetiredCorrectionExecution = scrubRetiredExecution;

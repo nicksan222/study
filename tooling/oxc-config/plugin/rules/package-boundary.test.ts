@@ -34,22 +34,22 @@ test.unit.stable(
         'packages/ui/src/app.ts': "import '@study/client';\n",
         'packages/ui/src/bad.ts': "import '@study/server/client';\n",
         'packages/localization/src/bad.ts': "export * from '@study/ui';\n",
-        'packages/db/src/bad.ts': "import type { Account } from '@study/ai';\n",
-        'packages/ai/src/bad.ts': "export * from '@study/db';\n",
+        'packages/db/src/bad.ts': "import type { Account } from '@study/integrations';\n",
+        'packages/integrations/src/bad.ts': "export * from '@study/db';\n",
         'apps/server/src/bad.ts': "import '@study/ui';\n",
         'apps/client/src/bad.ts': "export * from '@study/server/runtime';\n",
         'apps/client/src/root.ts': "import '@study/server';\n",
         'apps/client/src/node.ts': "import 'node:fs';\n",
         'apps/client/src/private.ts': "import '@study/server/shared/not-exported';\n",
         'apps/client/src/relative.ts': "export * from '../../../apps/server/src/index.ts';\n",
-        'apps/client/src/absolute.ts': `import '${root}packages/ai/src/index.ts';\n`,
+        'apps/client/src/absolute.ts': `import '${root}packages/integrations/src/index.ts';\n`,
         'apps/client/src/dynamic.ts':
           "export const db = import('../../../packages/db/src/index.ts');\n",
         'apps/desktop/src/bad.ts': "import '@study/server/client';\n",
         'apps/landing/src/bad.ts': "import '@study/server/client';\n",
         'apps/landing/src/good.ts': "import '@study/ui';\nimport '@study/localization';\n",
         'tooling/scripts/seed/index.ts': "import '@study/localization';\n",
-        'packages/ai/src/good.ts': "import '@study/localization';\n",
+        'packages/integrations/src/good.ts': "import '@study/contracts';\n",
         'apps/server/src/good.ts': "import type { jobs } from '@study/db';\n",
         'apps/client/src/good.ts': "import '@study/ui';\nimport '@study/server/client';\n",
         'packages/ui/src/same.ts': "import './other.ts';\n"
@@ -76,8 +76,14 @@ test.unit.stable(
           'packages/localization/src/bad.ts',
           '@study/localization cannot depend on @study/ui; use its owning layer.'
         ],
-        ['packages/db/src/bad.ts', '@study/ai is not a public package export.'],
-        ['packages/ai/src/bad.ts', '@study/ai cannot depend on @study/db; use its owning layer.'],
+        [
+          'packages/db/src/bad.ts',
+          '@study/db cannot depend on @study/integrations; use its owning layer.'
+        ],
+        [
+          'packages/integrations/src/bad.ts',
+          '@study/integrations cannot depend on @study/db; use its owning layer.'
+        ],
         [
           'apps/server/src/bad.ts',
           '@study/server cannot depend on @study/ui; use its owning layer.'
@@ -101,7 +107,7 @@ test.unit.stable(
         ],
         [
           'apps/client/src/absolute.ts',
-          'Import @study/ai through its public package exports instead of a source path.'
+          'Import @study/integrations through its public package exports instead of a source path.'
         ],
         [
           'apps/client/src/dynamic.ts',
@@ -272,61 +278,34 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'contracts are recognized and unknown workspace packages fail closed',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'package-boundary',
-      {
-        'packages/contracts/src/a.ts': "import type { A } from '@study/server';",
-        'apps/server/src/a.ts':
-          "import type { A } from '@study/contracts'; import '@study/ai'; import '@study/missing';",
-        'apps/client/src/a.ts': "import '@study/server/shared/ids';"
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'checks typed and aliased loader edges while honoring shadowing',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'package-boundary',
-      {
-        'apps/client/src/loader.ts': `import { createRequire as cr } from 'node:module';
+test.unit.stable.for([
+  [
+    'contracts are recognized and unknown workspace packages fail closed',
+    {
+      'packages/contracts/src/a.ts': "import type { A } from '@study/server';",
+      'apps/server/src/a.ts':
+        "import type { A } from '@study/contracts'; import '@study/ui'; import '@study/missing';",
+      'apps/client/src/a.ts': "import '@study/server/shared/ids';"
+    },
+    4
+  ],
+  [
+    'checks typed and aliased loader edges while honoring shadowing',
+    {
+      'apps/client/src/loader.ts': `import { createRequire as cr } from 'node:module';
 const load = cr(import.meta.url);
 load(\`@study/missing\`);
 type T = import('@study/missing').T;
 import x = require('@study/missing');
 function f(require: (s: string) => void) { require('@study/missing');
 }`
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'loader edges follow lexical bindings and direct createRequire calls',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'package-boundary',
-      {
-        'apps/server/src/loader.ts': `import * as mod from 'node:module';
+    },
+    4
+  ],
+  [
+    'loader edges follow lexical bindings and direct createRequire calls',
+    {
+      'apps/server/src/loader.ts': `import * as mod from 'node:module';
 const cr = mod.createRequire;
 const req = cr(import.meta.url);
 const alias = req;
@@ -339,13 +318,16 @@ r('@study/missing');
 function f(globalThis: any, req: any) { globalThis.require('@study/missing');
 req('@study/missing');
 }`
-      },
-      true
-    );
+    },
+    5
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
-  }
-);
+  const diagnostics = await lintRule({ assert }, 'package-boundary', files, true);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'database storage may reuse canonical contract ID types without depending on server implementation',
@@ -370,7 +352,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'landing consumes only the explicit feature preview export from client',
+  'landing cannot consume client package exports or source',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -378,25 +360,22 @@ test.unit.stable(
       { assert },
       'package-boundary',
       {
-        'apps/landing/src/good.ts':
-          "export { FeaturePreview } from '@study/client/feature-previews';",
-        'apps/landing/src/catalog.ts':
-          "export { previewFeatures } from '@study/client/feature-previews/catalog';",
+        'apps/landing/src/exported.ts': "export { Preview } from '@study/client/previews';",
         'apps/landing/src/root.ts': "import '@study/client';",
         'apps/landing/src/private.ts': "import '@study/client/features/quiz';",
-        'apps/landing/src/relative.ts': "import '../../client/src/feature-previews/index.tsx';"
+        'apps/landing/src/relative.ts': "import '../../client/src/previews/index.tsx';"
       },
       true,
       {
         client: {
-          './feature-previews': './src/feature-previews/index.tsx',
-          './feature-previews/catalog': './src/feature-previews/catalog.ts',
+          './previews': './src/previews/index.tsx',
           './features/quiz': './src/features/quiz/index.ts'
         }
       }
     );
 
     expect(diagnostics.map(({ filename }) => filename.split('/').at(-1)).sort()).toStrictEqual([
+      'exported.ts',
       'private.ts',
       'relative.ts',
       'root.ts'

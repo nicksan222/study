@@ -5,16 +5,16 @@ import { executionIdSchema } from '@study/contracts';
 import { eq } from '@study/db';
 import { aiUsage, workflow_executions } from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
-import { ServerContext } from '#server/platform/database/context';
 import { liveClock } from '#server/platform/time/index';
 import {
   agentProgressSnapshot,
   observeAgentProgress,
   discardInterruptedAgentProgress
 } from '#server/platform/workflows/agent-progress';
+import { admitTestExecution } from '#testing/workflow-admission';
 
 const definition = Workflow.make('progress-test', {
   payload: { id: Schema.String },
@@ -23,23 +23,11 @@ const definition = Workflow.make('progress-test', {
 
 test.server.stable(
   'progress commits before notification and reads durable snapshots without the observer',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ feature, expect }) => {
+    const { context } = await feature(Layer.empty);
     const executionId = executionIdSchema.make('stream-run');
 
-    context.db.orm
-      .insert(workflow_executions)
-      .values({
-        execution_id: executionId,
-        workflow_tag: definition._tag,
-        version: 1,
-        payload: '{}',
-        status: 'running',
-        created_at: 0n,
-        updated_at: 0n
-      })
-      .run();
+    admitTestExecution(context, definition, executionId, { id: executionId });
     const instance = WorkflowEngine.WorkflowInstance.initial(definition, executionId);
     const observe = observeAgentProgress(context);
     const read = () => agentProgressSnapshot(context, { executionId });
@@ -106,8 +94,6 @@ test.server.stable(
       }
     } finally {
       unsubscribe();
-      context.close();
-      await location.cleanup();
     }
   }
 );
@@ -115,14 +101,13 @@ test.server.stable(
 for (const phase of ['preparing', 'compacting', 'generating', undefined] as const)
   test.server.stable(
     `persists semantic phase ${phase ?? 'default'} across reconnects and failures`,
-    async ({ databases, expect }) => {
-      const location = await databases();
-      let context = new ServerContext(await location.open());
+    async ({ feature, expect }) => {
+      const app = await feature(Layer.empty);
       const executionId = executionIdSchema.make('phase-run');
       const instance = WorkflowEngine.WorkflowInstance.initial(definition, executionId);
       const emit = (event: Parameters<ReturnType<typeof observeAgentProgress>>[0]['event']) =>
         Effect.runPromise(
-          observeAgentProgress(context)({
+          observeAgentProgress(app.context)({
             runId: agentRunIdSchema.make('phase-agent'),
             agentId: 'reply',
             phase,
@@ -130,63 +115,45 @@ for (const phase of ['preparing', 'compacting', 'generating', undefined] as cons
             event
           }).pipe(Effect.provideService(WorkflowEngine.WorkflowInstance, instance))
         );
-      const read = () => agentProgressSnapshot(context, { executionId })[0];
+      const read = () => agentProgressSnapshot(app.context, { executionId })[0];
 
-      try {
-        context.db.orm
-          .insert(workflow_executions)
-          .values({
-            execution_id: executionId,
-            workflow_tag: definition._tag,
-            version: 1,
-            payload: '{}',
-            status: 'running',
-            created_at: 0n,
-            updated_at: 0n
-          })
-          .run();
-        await emit({ type: 'start' });
-        await emit({ type: 'text-delta', text: 'Partial' });
-        expect(read()).toMatchObject({
-          phase: phase ?? 'generating',
-          status: 'running',
-          text: 'Partial'
-        });
-        context.close();
-        context = new ServerContext(await location.open());
-        expect(read()).toMatchObject({
-          phase: phase ?? 'generating',
-          status: 'running',
-          text: 'Partial'
-        });
-        await emit({ type: 'failed', kind: 'transient' });
-        context.close();
-        context = new ServerContext(await location.open());
-        expect(read()).toMatchObject({
-          phase: phase ?? 'generating',
-          status: 'failed',
-          failureKind: 'transient'
-        });
-      } finally {
-        context.close();
-        await location.cleanup();
-      }
+      admitTestExecution(app.context, definition, executionId, { id: executionId });
+      await emit({ type: 'start' });
+      await emit({ type: 'text-delta', text: 'Partial' });
+      expect(read()).toMatchObject({
+        phase: phase ?? 'generating',
+        status: 'running',
+        text: 'Partial'
+      });
+      await app.reopen();
+      expect(read()).toMatchObject({
+        phase: phase ?? 'generating',
+        status: 'running',
+        text: 'Partial'
+      });
+      await emit({ type: 'failed', kind: 'transient' });
+      await app.reopen();
+      expect(read()).toMatchObject({
+        phase: phase ?? 'generating',
+        status: 'failed',
+        failureKind: 'transient'
+      });
     }
   );
 
 test.server.stable(
   'trace ancestry, terminal details and usage survive reopening; interrupted work stays recorded',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const operationalClock = { ...liveClock(), currentTimeMillisUnsafe: () => 999999 };
-    const timestampClock = { ...liveClock(), currentTimeMillisUnsafe: () => 123456 };
-    let context = new ServerContext(await location.open(), operationalClock, timestampClock);
+  async ({ feature, expect }) => {
+    const app = await feature(Layer.empty, {
+      clock: { ...liveClock(), currentTimeMillisUnsafe: () => 999999 },
+      timestampClock: { ...liveClock(), currentTimeMillisUnsafe: () => 123456 }
+    });
     const executionId = executionIdSchema.make('trace-run');
     const runId = agentRunIdSchema.make('trace-agent');
     const instance = WorkflowEngine.WorkflowInstance.initial(definition, executionId);
     const emit = (event: Parameters<ReturnType<typeof observeAgentProgress>>[0]['event']) =>
       Effect.runPromise(
-        observeAgentProgress(context)({
+        observeAgentProgress(app.context)({
           runId,
           agentId: 'reply',
           mode: 'object',
@@ -202,69 +169,52 @@ test.server.stable(
           event
         }).pipe(Effect.provideService(WorkflowEngine.WorkflowInstance, instance))
       );
-    const read = () => agentProgressSnapshot(context, { executionId })[0];
+    const read = () => agentProgressSnapshot(app.context, { executionId })[0];
 
-    try {
-      context.db.orm
-        .insert(workflow_executions)
-        .values({
-          execution_id: executionId,
-          workflow_tag: definition._tag,
-          version: 1,
-          payload: '{}',
-          status: 'running',
-          created_at: 0n,
-          updated_at: 0n
-        })
-        .run();
-      await emit({ type: 'start' });
-      context.db.orm
-        .insert(aiUsage)
-        .values(
-          [1, 2].map((index) => ({
-            id: `usage-${index}`,
-            runId,
-            agent: 'reply',
-            provider: 'test',
-            model: 'test',
-            timestamp: 0,
-            input: index * 10,
-            output: index * 2,
-            cacheRead: 0,
-            cacheWrite: 0,
-            reasoning: 0,
-            incomplete: false
-          }))
-        )
-        .run();
-      await emit({ type: 'complete', output: { text: 'result', truncated: false } });
-      context.close();
-      context = new ServerContext(await location.open(), operationalClock, timestampClock);
-      expect(read()).toMatchObject({
-        status: 'completed',
-        updatedAtMs: 123456n,
-        usage: { input: 30, output: 6, requests: 2 },
-        trace: {
-          parentRunId: 'parent',
-          parentToolCallId: 'tool-1',
-          attempt: 2,
-          input: { text: 'input' },
-          output: { text: 'result' },
-          finishedAtMs: 123456n
-        }
-      });
-      await emit({ type: 'start' });
-      await emit({ type: 'tool-start', toolCallId: 'pending', toolName: 'search' });
-      discardInterruptedAgentProgress(context);
-      expect(read()).toMatchObject({
-        status: 'cancelled',
-        failureKind: 'cancelled',
-        trace: { finishedAtMs: 123456n }
-      });
-      await expect(emit({ type: 'complete' })).rejects.toThrow();
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    admitTestExecution(app.context, definition, executionId, { id: executionId });
+    await emit({ type: 'start' });
+    app.context.db.orm
+      .insert(aiUsage)
+      .values(
+        [1, 2].map((index) => ({
+          id: `usage-${index}`,
+          runId,
+          agent: 'reply',
+          provider: 'test',
+          model: 'test',
+          timestamp: 0,
+          input: index * 10,
+          output: index * 2,
+          cacheRead: 0,
+          cacheWrite: 0,
+          reasoning: 0,
+          incomplete: false
+        }))
+      )
+      .run();
+    await emit({ type: 'complete', output: { text: 'result', truncated: false } });
+    await app.reopen();
+    expect(read()).toMatchObject({
+      status: 'completed',
+      updatedAtMs: 123456n,
+      usage: { input: 30, output: 6, requests: 2 },
+      trace: {
+        parentRunId: 'parent',
+        parentToolCallId: 'tool-1',
+        attempt: 2,
+        input: { text: 'input' },
+        output: { text: 'result' },
+        finishedAtMs: 123456n
+      }
+    });
+    await emit({ type: 'start' });
+    await emit({ type: 'tool-start', toolCallId: 'pending', toolName: 'search' });
+    discardInterruptedAgentProgress(app.context);
+    expect(read()).toMatchObject({
+      status: 'cancelled',
+      failureKind: 'cancelled',
+      trace: { finishedAtMs: 123456n }
+    });
+    await expect(emit({ type: 'complete' })).rejects.toThrow();
   }
 );

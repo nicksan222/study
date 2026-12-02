@@ -3,9 +3,8 @@ import type { VersionId, convertMessageInputSchema, ChatMessage } from '@study/c
 import { rpc } from '@study/contracts/react';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
-
-import { useNoteMutation } from './note-mutation.queries';
 
 /** Discovers eligible methods and retains immutable request variables for transport retries. */
 export function useMessageConversion(message: ChatMessage, versionId: VersionId) {
@@ -16,7 +15,7 @@ export function useMessageConversion(message: ChatMessage, versionId: VersionId)
     (strategy) => strategy.id === preferences.textConversionStrategy
   );
   const available = !!strategy && canConvertMessage(message, versionId, strategy.supportedInputs);
-  const mutation = useNoteMutation(message.noteId, (input: typeof convertMessageInputSchema.Type) =>
+  const mutation = usePromiseMutation((input: typeof convertMessageInputSchema.Type) =>
     rpc.notes.convertMessage.call(input)
   );
 

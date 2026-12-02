@@ -4,15 +4,10 @@ import type { StudyError } from '@study/contracts';
 import { Context, Effect, Layer } from 'effect';
 
 import { Database } from '#server/platform/database/database';
-import {
-  asyncContext,
-  checkDependencies,
-  resolveCallUses,
-  resolveUses,
-  runAsync
-} from '#server/platform/definitions/async-bridge';
+import { asyncContext, bindUses } from '#server/platform/definitions/async-bridge';
 import type {
   AsyncContext,
+  Binding,
   Uses,
   UsesError,
   UsesServices
@@ -99,19 +94,14 @@ export function defineService(
 export function waitingFor<D extends Uses>(
   uses: D
 ): Effect.Effect<Waiting<D>, UsesError<D>, UsesServices<D>> {
-  checkDependencies(uses);
+  return Effect.map(bindUses(uses), (bound) => waiting<D>(bound));
+}
 
-  return Effect.map(
-    resolveUses(uses, 'owner'),
-    (dependencies): Waiting<D> =>
-      (work) =>
-      (...args) =>
-        Effect.flatMap(resolveCallUses(uses), (call) =>
-          runAsync((invocation) =>
-            work(asyncContext<D>(invocation, { ...dependencies, ...call } as never), ...args)
-          )
-        )
-  );
+/** The `waiting` factory over dependencies already bound to their owner. */
+export function waiting<D extends Uses>(bound: Binding<D>): Waiting<D> {
+  return (work) =>
+    (...args) =>
+      bound((invocation, dependencies) => work(asyncContext<D>(invocation, dependencies), ...args));
 }
 
 /**
@@ -122,9 +112,9 @@ export function asyncOperation<D extends Uses, A extends unknown[], T>(
   uses: D,
   work: (context: AsyncContext<D>, ...args: A) => Promise<T>
 ): (...args: A) => Effect.Effect<T, UsesError<D> | StudyError, UsesServices<D>> {
-  const waiting = waitingFor(uses);
+  const operation = Effect.map(waitingFor(uses), (bound) => bound(work));
 
-  return (...args) => Effect.flatMap(waiting, (bound) => bound(work)(...args));
+  return (...args) => Effect.flatMap(operation, (run) => run(...args));
 }
 
 type Participants = Record<string, (...args: never[]) => unknown> | undefined;

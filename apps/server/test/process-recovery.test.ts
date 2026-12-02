@@ -10,18 +10,15 @@ import { StudyRpc } from '@study/contracts';
  * │ Uses the production server entry, native RPC and an isolated SQLite database.            │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { sql } from '@study/db';
-import type { createTestDatabase } from '@study/db/testing';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
 import { makeStudyClient } from '#server/client/index';
+import { hasOneConfigurationWait } from '#testing/workflow-engine';
 
 test.server.stable(
   'a pending reply survives abrupt Bun server process death without duplicates',
-  async ({ databases, expect, spawnTestProcess, waitFor, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ databases, expect, spawnTestProcess, observeUntil, snapshotValues }) => {
     const location = await databases();
     const children: ReturnType<test.server.Context['spawnTestProcess']>[] = [];
 
@@ -91,12 +88,21 @@ test.server.stable(
             };
             const result = yield* client['notes.ask'](input);
 
+            // The reply is durably waiting for sign-in before the process dies.
+            yield* observeUntil(
+              snapshotValues(
+                client['workflows.executions.live']({
+                  workflows: ['conversation-reply/v1'],
+                  limit: 10
+                })
+              ),
+              hasOneConfigurationWait
+            );
+
             return { input, result };
           })
         )
       );
-
-      await waitForReply({ waitFor, assert }, location);
 
       first.child.kill('SIGKILL');
       expect(await first.child.exited).not.toBe(0);
@@ -132,25 +138,3 @@ test.server.stable(
     }
   }
 );
-
-async function waitForReply(
-  { waitFor, assert: assertions }: Pick<test.server.Context, 'waitFor' | 'assert'>,
-  location: Awaited<ReturnType<typeof createTestDatabase>>
-) {
-  const assert: test.Assert = assertions;
-
-  const database = await location.open();
-
-  try {
-    await waitFor(() => {
-      assert.equal(
-        database.orm.all(
-          sql`SELECT w.execution_id FROM workflow_configuration_waits w JOIN workflow_executions e ON e.execution_id=w.execution_id WHERE e.workflow_tag='conversation-reply/v1'`
-        ).length,
-        1
-      );
-    });
-  } finally {
-    database.close();
-  }
-}

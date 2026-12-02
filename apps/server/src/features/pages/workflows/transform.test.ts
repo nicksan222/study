@@ -11,13 +11,13 @@ import { createBlock } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import * as s from '@study/db';
-import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { pageTransformFixture } from '#testing/page-transform';
+import { decodedEvents } from '#testing/workflow-engine';
 
 const meta = {
   extractor: null,
@@ -40,8 +40,6 @@ test.server.stable(
     const assert: test.Assert = assertions;
 
     const fixture = await pageTransformFixture(databases);
-    const bodies = fixture.bodies;
-    const domain = fixture.domain;
     const output = {
       blocks: [
         {
@@ -82,7 +80,7 @@ test.server.stable(
     fixture.replies.push({ kind: 'sources', query: 'alpha' }, { kind: 'output', output });
 
     try {
-      const setup = await Effect.runPromise(
+      const setup = await fixture.run(
         Effect.gen(function* () {
           const materials = yield* Pages;
           const chats = yield* Notes;
@@ -170,30 +168,20 @@ test.server.stable(
             expectedRevision: 2n,
             targets: []
           });
-          const event = decodeEvent(
-            fixture.context.db.orm
-              .select()
-              .from(s.workflowEvents)
-              .all()
-              .find(
-                (event) =>
-                  event.type === 'PageGenerationRequested' && event.correlationId === request.id
-              )!.payload
-          );
+          const event = fixture.authoredEvent(request.id);
 
           assert.ok(event.type === 'PageGenerationRequested');
 
           assert.ok(!(event.type !== 'PageGenerationRequested'), 'Wrong event');
 
           return { note, original, event, capture, request };
-        }).pipe(Effect.provide(domain()))
+        })
       );
-      const execute = fixture.executeAuthored;
-      const result = await execute(setup.event, 'document-fixture');
-      const calls = bodies.length;
+      const result = await fixture.executeAuthored(setup.event, 'document-fixture');
+      const calls = fixture.bodies.length;
 
       assert.strictEqual(calls, 2);
-      const prompt = bodies.join('\n');
+      const prompt = fixture.bodies.join('\n');
 
       assert.ok(prompt.includes('alpha selected'));
       assert.ok(prompt.includes('Captured note'));
@@ -204,9 +192,9 @@ test.server.stable(
       assert.ok(prompt.includes('OUTSIDE alpha selected OUTSIDE'));
       assert.ok(!prompt.includes('NEW MESSAGE SECRET'));
       await fixture.reopen();
-      expect(await execute(setup.event, 'document-replay')).toStrictEqual(result);
-      assert.strictEqual(bodies.length, calls);
-      await Effect.runPromise(
+      expect(await fixture.executeAuthored(setup.event, 'document-replay')).toStrictEqual(result);
+      assert.strictEqual(fixture.bodies.length, calls);
+      await fixture.run(
         Effect.gen(function* () {
           const materials = yield* Pages;
           const receipt = yield* materials.transform({
@@ -240,9 +228,9 @@ test.server.stable(
           expect(
             (yield* materials.version({ id: setup.original.version!.id })).document
           ).toStrictEqual(setup.original.version!.document);
-        }).pipe(Effect.provide(domain()))
+        })
       );
-      const late = await Effect.runPromise(
+      const late = await fixture.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
 
@@ -268,24 +256,19 @@ test.server.stable(
           });
 
           assert.strictEqual(retry.contextRequestId, capture.requestId);
-          const event = decodeEvent(
-            fixture.context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-          );
+          const event = decodedEvents(fixture.context).at(-1)!;
 
           assert.ok(!(event.type !== 'PageGenerationRequested'), 'Wrong event');
 
           return event;
-        }).pipe(Effect.provide(domain()))
+        })
       );
 
       fixture.replies.push({ kind: 'sources', query: 'alpha' }, { kind: 'output', output });
-      const deleteNote = Effect.flatMap(Notes, (chats) => chats.deleteNote(setup.note.id)).pipe(
-        Effect.asVoid,
-        Effect.provide(domain())
-      );
-
-      fixture.beforeOutput(() => Effect.runPromise(deleteNote));
-      await expect(execute(late, 'late-document')).rejects.toSatisfy(() => true);
+      fixture.beforeOutput(async () => {
+        await (await fixture.use(Notes)).deleteNote(setup.note.id);
+      });
+      await expect(fixture.executeAuthored(late, 'late-document')).rejects.toSatisfy(() => true);
       assert.strictEqual(fixture.context.db.orm.select().from(s.pages).all().length, 2);
     } finally {
       await fixture.close();

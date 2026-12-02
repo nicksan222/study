@@ -4,9 +4,8 @@ import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import type { MaterialVersionId, MaterialId } from '@study/contracts';
 import type { requestMaterialDeletionSchema, materialDeletionSchema } from '@study/contracts';
-import { atomic, publicationAtomic } from '@study/server';
+import { atomic, impactToken, publicationAtomic } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
-import { CryptoHasher } from 'bun';
 import { Context, Layer, Option } from 'effect';
 
 import {
@@ -47,7 +46,8 @@ export const deletionDependencies = { participants: () => DeletionParticipants }
 
 export type DeletionWaiting = Waiting<typeof deletionDependencies>;
 
-const eventTypes = [
+/** Events whose pending work a Material deletion or history prune retires. */
+export const retiredEventTypes = [
   'PracticeSlotRequested',
   'QuizAnswerSubmitted',
   'MaterialPublished',
@@ -79,9 +79,7 @@ function preview(tx: Transaction, materialId: MaterialId, participants: Particip
 
   return {
     ...base,
-    token: new CryptoHasher('sha256')
-      .update(JSON.stringify([base.token, learning.token]))
-      .digest('hex'),
+    token: impactToken([base.token, learning.token]),
     privateRequestIds: [...new Set([...base.privateRequestIds, ...learning.requestIds])]
   };
 }
@@ -148,7 +146,7 @@ export function materialDeletionOperations(waiting: DeletionWaiting) {
             kind: 'publication'
           });
 
-          Workflows.retireCorrelations(tx, correlations(tx, status.materialId), eventTypes);
+          Workflows.retireCorrelations(tx, correlations(tx, status.materialId), retiredEventTypes);
           emit(tx, status);
 
           return status;
@@ -158,23 +156,17 @@ export function materialDeletionOperations(waiting: DeletionWaiting) {
     retryDeletion: atomic((tx, { materialId }: { materialId: MaterialId }) => {
       const previous = tx.store(MaterialDeletionStore).materialDeletion(materialId);
 
-      const runs = Workflows.correlatedExecutions(
-        tx,
-        previous.operationId,
-        `${previous.operationId}/${previous.attempt}`
-      );
-
-      const pendingTerminal =
-        runs.length > 0 && runs.every((r) => r.status === 'completed' || r.status === 'cancelled');
-
-      const status = tx.store(MaterialDeletionStore).retry({ materialId, pendingTerminal });
+      const status = tx.store(MaterialDeletionStore).retry({
+        materialId,
+        pendingTerminal: Workflows.attemptTerminal(tx, previous.operationId, previous.attempt)
+      });
 
       if (status.attempt !== previous.attempt) emit(tx, status);
 
       return status;
     }),
     materialDeletionExecutions: atomic((tx, id: MaterialId) =>
-      Workflows.retireCorrelations(tx, correlations(tx, id), eventTypes)
+      Workflows.retireCorrelations(tx, correlations(tx, id), retiredEventTypes)
     ),
     finishMaterialDeletion: (input: { materialId: MaterialId; attempt: number }) =>
       DeletionParticipants.use(

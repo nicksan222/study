@@ -1,6 +1,6 @@
 /** @file Converts PDF pages and pasted text with the configured AI model provider. */
 
-import { StudyError } from '@study/contracts';
+import { orStudyError } from '@study/server';
 
 import { pdfConversionAgent } from '#server/features/sources/agents/pdf-text-conversion';
 import { textConversionAgent } from '#server/features/sources/agents/text-conversion';
@@ -30,9 +30,7 @@ export const chatGptConversion: ConversionStrategy = {
     try {
       pageCount = await decodePdf(input.bytes);
     } catch (cause) {
-      throw cause instanceof StudyError
-        ? cause
-        : new StudyError('invalid_input', 'Cannot read PDF', { cause });
+      throw orStudyError('invalid_input', 'Cannot read PDF')(cause);
     }
 
     const output = await context.generate(pdfConversionAgent, {
@@ -44,9 +42,7 @@ export const chatGptConversion: ConversionStrategy = {
     try {
       return visionDocument(output.pages, pageCount);
     } catch (cause) {
-      throw cause instanceof StudyError
-        ? cause
-        : new StudyError('invalid_input', 'Invalid PDF transcription', { cause });
+      throw orStudyError('invalid_input', 'Invalid PDF transcription')(cause);
     }
   }
 };

@@ -2,7 +2,7 @@
 
 import { Context } from 'effect';
 
-import type { AuthManager } from './index.ts';
+import type { AuthManager } from '#server/platform/ai/providers/chatgpt/session';
 
 /** Runtime-owned provider session; account persistence and sign-in behavior belong to Auth. */
 export class ChatGptSession extends Context.Service<

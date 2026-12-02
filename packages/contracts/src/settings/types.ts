@@ -7,15 +7,6 @@ export const Language = {
 
 export type Language = (typeof Language)[keyof typeof Language];
 
-export const Rating = {
-  AGAIN: 1,
-  HARD: 2,
-  GOOD: 3,
-  EASY: 4
-} as const;
-
-export type Rating = (typeof Rating)[keyof typeof Rating];
-
 export const Appearance = {
   LIGHT: 1,
   DARK: 2,
@@ -55,9 +46,7 @@ import type {
   concurrencySettingsSchema,
   appearancePreferencesSchema,
   tierSetupSchema,
-  llmSettingsSchema,
-  reviewSettingsSchema,
-  materialSettingsSchema
+  llmSettingsSchema
 } from './schemas.ts';
 
 export type AppSettings = typeof appSettingsSchema.Type;
@@ -65,10 +54,6 @@ export type AppSettings = typeof appSettingsSchema.Type;
 export type TierSetup = typeof tierSetupSchema.Type;
 
 export type LlmSettings = typeof llmSettingsSchema.Type;
-
-export type ReviewSettings = typeof reviewSettingsSchema.Type;
-
-export type MaterialSettings = typeof materialSettingsSchema.Type;
 
 export type AppearancePreferences = typeof appearancePreferencesSchema.Type;
 

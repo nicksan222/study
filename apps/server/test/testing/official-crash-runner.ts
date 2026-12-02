@@ -25,18 +25,25 @@ export const crashWorkflow = Workflow.make('StudyCrashAcceptanceProofV1', {
   idempotencyKey: ({ id }) => id
 });
 
-export function crashLayer(filename: string) {
-  const sql = SqliteClient.layer({ filename });
-  const engine = ClusterWorkflowEngine.layer.pipe(
+/** The bare official engine over one SQLite client, without Study's application composition. */
+export function officialEngine(
+  sql: Layer.Layer<SqlClient.SqlClient, unknown>,
+  shardingConfig: NonNullable<Parameters<typeof SingleRunner.layer>[0]>['shardingConfig']
+) {
+  return ClusterWorkflowEngine.layer.pipe(
     Layer.provide(
       SingleRunner.layer({
         runnerStorage: 'memory',
-        shardingConfig: { shardsPerGroup: 1, entityMessagePollInterval: '20 millis' }
+        shardingConfig: { shardsPerGroup: 1, ...shardingConfig }
       })
     ),
     Layer.provide(sql),
     Layer.provide(BunCrypto.layer)
   );
+}
+
+export function crashLayer(filename: string) {
+  const sql = SqliteClient.layer({ filename });
 
   return crashWorkflow
     .toLayer(() =>
@@ -62,7 +69,10 @@ export function crashLayer(filename: string) {
         return result;
       })
     )
-    .pipe(Layer.provideMerge(engine), Layer.provide(sql));
+    .pipe(
+      Layer.provideMerge(officialEngine(sql, { entityMessagePollInterval: '20 millis' })),
+      Layer.provide(sql)
+    );
 }
 
 if (import.meta.main) {

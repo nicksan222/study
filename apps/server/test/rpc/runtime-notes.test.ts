@@ -10,24 +10,31 @@ import { materialSearchInputSchema } from '@study/contracts';
  * │ - Exercises bounded Material-only search through the native service composition.         │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Uses #server/client/index, #server/runtime/index with real SQLite and application        │
- * │ resources; fixture cleanup closes owned resources.                                       │
+ * │ Uses the rpc fixture with real SQLite and application resources; fixture cleanup closes  │
+ * │ owned resources.                                                                         │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { sql } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Schema } from 'effect';
+
+import { hasOneConfigurationWait } from '#testing/workflow-engine';
 
 test.server.stable(
   'a reply requested over RPC reaches the durable sign-in wait',
   { timeout: 10000 },
-  async ({ rpc, pollUntil, assert: assertions }) => {
+  async ({ rpc, observeUntil, snapshotValues, assert: assertions }) => {
     const assert: test.Assert = assertions;
+    const client = rpc.client;
+    // A durable sign-in wait is one execution of the workflow suspended on configuration.
+    const awaitConfigurationWait = (workflow: string) =>
+      observeUntil(
+        snapshotValues(client['workflows.executions.live']({ workflows: [workflow], limit: 10 })),
+        hasOneConfigurationWait
+      );
 
     await rpc.app.workers.start();
     await rpc.runPromise(
       Effect.gen(function* () {
-        const client = rpc.client;
         const project = yield* client['projects.createProject']({ name: 'Note' });
         const note = yield* client['notes.createNote']({
           project: project.id,
@@ -40,21 +47,7 @@ test.server.stable(
         });
         const request = yield* client['notes.requestReply']({ noteId: note.id });
 
-        yield* pollUntil(
-          Effect.sync(() => {
-            const rows = rpc.app.store.db.orm.all(
-              sql`SELECT w.execution_id FROM workflow_configuration_waits w JOIN workflow_executions e ON e.execution_id=w.execution_id WHERE e.workflow_tag='conversation-reply/v1'`
-            );
-
-            return rows.length === 1;
-          }),
-          (value) => value,
-          {
-            attempts: 100,
-            interval: '50 millis',
-            message: 'reply must wait durably for account setup'
-          }
-        );
+        yield* awaitConfigurationWait('conversation-reply/v1');
         const untitled = yield* client['notes.createUntitledNote']({
           project: project.id
         });
@@ -64,20 +57,7 @@ test.server.stable(
           text: 'Study photosynthesis'
         });
         yield* client['notes.requestTitle']({ noteId: untitled.id });
-        yield* pollUntil(
-          Effect.sync(
-            () =>
-              rpc.app.store.db.orm.all(
-                sql`SELECT w.execution_id FROM workflow_configuration_waits w JOIN workflow_executions e ON e.execution_id=w.execution_id WHERE e.workflow_tag='conversation-title/v1'`
-              ).length === 1
-          ),
-          (value) => value,
-          {
-            attempts: 100,
-            interval: '50 millis',
-            message: 'title request must enter durable configuration wait'
-          }
-        );
+        yield* awaitConfigurationWait('conversation-title/v1');
 
         const message = yield* client['notes.message']({ id: request.messageId });
 

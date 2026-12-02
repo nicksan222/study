@@ -7,8 +7,8 @@ import { HttpClient, HttpClientError, HttpClientRequest } from 'effect/http';
 
 import type { AiModel } from '#server/platform/ai/model';
 
+import type { ApiKeyModelOptions } from './definition.ts';
 import { providerHttpLayer } from './transport.ts';
-import type { TransportOptions } from './transport.ts';
 
 const googleSearch = Tool.providerDefined({
   id: 'google.google_search',
@@ -67,12 +67,12 @@ const Chunk = Schema.Struct({
 
 type Chunk = typeof Chunk.Type;
 
+function aiError(method: string, reason: AiError.AiErrorReason) {
+  return AiError.make({ module: 'GoogleLanguageModel', method, reason });
+}
+
 function invalid(description: string) {
-  return AiError.make({
-    module: 'GoogleLanguageModel',
-    method: 'generateContent',
-    reason: new AiError.InvalidResponseError({ description })
-  });
+  return aiError('generateContent', new AiError.InvalidResponseError({ description }));
 }
 
 function failure(cause: unknown) {
@@ -83,13 +83,8 @@ function failure(cause: unknown) {
     (cause.reason._tag === 'TransportError' ||
       cause.reason._tag === 'EncodeError' ||
       cause.reason._tag === 'InvalidUrlError')
-  ) {
-    return AiError.make({
-      module: 'GoogleLanguageModel',
-      method: 'generateContent',
-      reason: AiError.NetworkError.fromRequestError(cause.reason)
-    });
-  }
+  )
+    return aiError('generateContent', AiError.NetworkError.fromRequestError(cause.reason));
 
   return invalid(String(cause));
 }
@@ -320,12 +315,7 @@ function finish(chunk: Chunk, toolCalls: boolean): AiResponse.FinishPartEncoded 
   };
 }
 
-export function createGoogleModel(
-  options: TransportOptions & {
-    modelId: string;
-    outputSchema?: Schema.Top & Schema.ConstraintDecoder<unknown>;
-  }
-): AiModel {
+export function createGoogleModel(options: ApiKeyModelOptions): AiModel {
   const layer = Layer.effect(
     LanguageModel.LanguageModel,
     Effect.gen(function* () {
@@ -353,15 +343,10 @@ export function createGoogleModel(
           );
           const response = yield* client.execute(yield* req);
 
-          if (response.status >= 400) {
+          if (response.status >= 400)
             return yield* Effect.fail(
-              AiError.make({
-                module: 'GoogleLanguageModel',
-                method: endpoint,
-                reason: AiError.reasonFromHttpStatus({ status: response.status })
-              })
+              aiError(endpoint, AiError.reasonFromHttpStatus({ status: response.status }))
             );
-          }
 
           return response;
         }).pipe(Effect.mapError(failure));
@@ -370,9 +355,7 @@ export function createGoogleModel(
         generateText: (input) =>
           Effect.gen(function* () {
             const response = yield* request(input, false);
-            const chunk = yield* Schema.decodeUnknownEffect(Chunk)(yield* response.json).pipe(
-              Effect.mapError(failure)
-            );
+            const chunk = yield* Schema.decodeUnknownEffect(Chunk)(yield* response.json);
 
             if (!chunk.candidates?.[0]?.finishReason)
               return yield* Effect.fail(invalid('Gemini response ended without a finish reason'));

@@ -16,7 +16,6 @@ import { backupManifestSchema } from '@study/contracts';
 import type { BackupManifest, RestorePreview } from '@study/contracts';
 import { Db } from '@study/db';
 import { Effect, FileSystem, Path, Schema } from 'effect';
-import type { TestContext } from 'vite-plus/test';
 
 import { Pages } from '#server/features/pages/index';
 import { System } from '#server/features/system/index';
@@ -50,7 +49,7 @@ export const acceptance = (preview: RestorePreview) => ({
   acknowledgeReplacement: true as const
 });
 
-export async function backupFixture(t?: TestContext) {
+export async function backupFixture() {
   const location = await createServerFixture();
 
   const requests: string[] = [];
@@ -74,7 +73,7 @@ export async function backupFixture(t?: TestContext) {
   let app: App;
 
   try {
-    app = await inTestPhase(t, 'fixture-open', open);
+    app = await inTestPhase('fixture-open', open);
   } catch (cause) {
     await location.close();
 
@@ -89,15 +88,15 @@ export async function backupFixture(t?: TestContext) {
     },
     api: () => app.nativeRuntime.runPromise(System),
     async suspend() {
-      await inTestPhase(t, 'fixture-app-close', () => app.close());
+      await inTestPhase('fixture-app-close', () => app.close());
     },
     async reopen() {
-      await inTestPhase(t, 'fixture-app-close', () => app.close());
-      app = await inTestPhase(t, 'fixture-open', open);
+      await inTestPhase('fixture-app-close', () => app.close());
+      app = await inTestPhase('fixture-open', open);
     },
     async close() {
-      await inTestPhase(t, 'fixture-app-close', () => app.close());
-      await inTestPhase(t, 'fixture-files-cleanup', async () => await location.close());
+      await inTestPhase('fixture-app-close', () => app.close());
+      await inTestPhase('fixture-files-cleanup', async () => await location.close());
     }
   };
 }

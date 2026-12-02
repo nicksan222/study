@@ -2,12 +2,10 @@ import { test } from '@study/testing';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable(
-  'public runtime exports and extracted open methods cannot bypass fixture ownership',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'harness-boundary', {
+test.unit.stable.for([
+  [
+    'public runtime exports and extracted open methods cannot bypass fixture ownership',
+    {
       'src/features/projects/service/public.test.ts': `import { App } from '@study/server/runtime'; App.open({ path });`,
       'src/features/projects/service/index.test.ts': `import * as runtime from '#server/runtime/index';
       const app = runtime.App; const open = app.open; open({ path });`,
@@ -16,18 +14,12 @@ test.unit.stable(
       'src/features/projects/service/good.test.ts': `import { createServerFixture } from '@study/server/testing';
       await using fixture = await createServerFixture();`,
       'src/features/projects/service/index.ts': `export { createServerFixture } from '@study/server/testing';`
-    });
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'production code cannot import test resources and tests acquire apps through the owned harness',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'harness-boundary', {
+    },
+    4
+  ],
+  [
+    'production code cannot import test resources and tests acquire apps through the owned harness',
+    {
       'src/domains/projects/service.ts':
         "import { fixture } from '#testing/fixtures'; export { fixture };",
       'src/procedures/projects/procedure.test.ts':
@@ -39,18 +31,12 @@ const app = A.open({ path: ":memory:" });`,
       'src/domains/projects/service.test.ts':
         "import { createServerTest } from '#testing/server-test'; export { createServerTest };",
       'src/domains/sources/pure.test.ts': 'const Db = { open() {} }; Db.open();'
-    });
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'resource ownership survives namespaces and constant aliases with lexical shadowing',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'harness-boundary', {
+    },
+    3
+  ],
+  [
+    'resource ownership survives namespaces and constant aliases with lexical shadowing',
+    {
       'src/domains/projects/store.test.ts': String.raw`import * as db from "@study/db";
 const Alias = db.Db;
 Alias.open(":memory:");
@@ -61,24 +47,23 @@ function f(Alias) {
       'src/domains/jobs/runner.test.ts': String.raw`import { App } from "#server/runtime/service";
 const Alias = App;
 Alias.open({ path: ":memory:" });`
-    });
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'relative namespace imports cannot open applications outside the harness',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'harness-boundary', {
+    },
+    3
+  ],
+  [
+    'relative namespace imports cannot open applications outside the harness',
+    {
       'src/domains/projects/store.test.ts':
         "import {App} from '../../runtime/service'; App.open({});",
       'src/domains/sources/store.test.ts':
         "import * as runtime from '../../runtime/service.ts'; runtime.App.open({});"
-    });
+    },
+    2
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
+  const diagnostics = await lintRule({ assert }, 'harness-boundary', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});

@@ -16,9 +16,10 @@ import { Schema } from 'effect';
 import { ExecutionStore } from '#server/features/workflows/store/index';
 
 import { makeWorkflows } from './executions.ts';
-import { correlatedExecutions } from './retirement.ts';
+import { attemptTerminal, correlatedExecutions } from './retirement.ts';
 
 export const Workflows = defineService('study/Workflows', makeWorkflows, {
+  attemptTerminal,
   correlatedExecutions,
   executionInTransaction: (tx: Transaction, id: typeof executionIdSchema.Type) =>
     tx.store(ExecutionStore).execution(id),

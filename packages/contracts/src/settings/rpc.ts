@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import { modelCatalogViewSchema, modelUpdateSchema } from './model-updates.ts';
 import {
   voiceSettingsSchema,
@@ -31,22 +31,22 @@ export const settingsEndpoints = {
   saveVoiceSettings: mutation(
     'settings.saveVoiceSettings',
     { payload: voiceSettingsPatchSchema, success: saved, error: failureSchema },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   saveModelTier: mutation(
     'settings.saveModelTier',
     { payload: saveModelTierSchema, success: saved, error: failureSchema },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   modelUpdates: liveQuery(
     'settings.modelUpdates',
     { payload: {}, success: Schema.Array(modelUpdateSchema), error: failureSchema },
-    { dependencies: [dependency.settings, dependency.auth], refresh: 'database' }
+    { dependencies: ['settings', 'auth'], refresh: 'database' }
   ),
   modelCatalog: liveQuery(
     'settings.modelCatalog',
     { payload: {}, success: modelCatalogViewSchema, error: failureSchema },
-    { dependencies: [dependency.settings, dependency.auth], refresh: 'database' }
+    { dependencies: ['settings', 'auth'], refresh: 'database' }
   ),
   refreshModelCatalog: mutation(
     'settings.refreshModelCatalog',
@@ -55,17 +55,17 @@ export const settingsEndpoints = {
       success: Schema.Struct({ apiAvailable: Schema.Boolean, chatAvailable: Schema.Boolean }),
       error: failureSchema
     },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   applyModelUpdate: mutation(
     'settings.applyModelUpdate',
     { payload: modelUpdateSchema, success: saved, error: failureSchema },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   dismissModelUpdate: mutation(
     'settings.dismissModelUpdate',
     { payload: modelUpdateSchema, success: saved, error: failureSchema },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   usage: liveQuery(
     'settings.usage',
@@ -84,7 +84,7 @@ export const settingsEndpoints = {
   saveAgentRules: mutation(
     'settings.saveAgentRules',
     { payload: agentRulesSchema, success: saved, error: failureSchema },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   quizSettings: liveQuery(
     'settings.quizSettings',
@@ -98,7 +98,7 @@ export const settingsEndpoints = {
       success: saved,
       error: failureSchema
     },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   workspacePreferences: liveQuery(
     'settings.workspacePreferences',
@@ -116,7 +116,7 @@ export const settingsEndpoints = {
       success: saved,
       error: failureSchema
     },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   concurrencySettings: liveQuery(
     'settings.concurrencySettings',
@@ -134,7 +134,7 @@ export const settingsEndpoints = {
       success: saved,
       error: failureSchema
     },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   appearancePreferences: liveQuery(
     'settings.appearancePreferences',
@@ -152,7 +152,7 @@ export const settingsEndpoints = {
       success: saved,
       error: failureSchema
     },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   appSettings: liveQuery(
     'settings.appSettings',
@@ -181,12 +181,12 @@ export const settingsEndpoints = {
   saveAppSettings: mutation(
     'settings.saveAppSettings',
     { payload: appSettingsSchema, success: saved, error: failureSchema },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   saveLlmSettings: mutation(
     'settings.saveLlmSettings',
     { payload: llmSettingsSchema, success: saved, error: failureSchema },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   saveMaterialSettings: mutation(
     'settings.saveMaterialSettings',
@@ -195,7 +195,7 @@ export const settingsEndpoints = {
       success: saved,
       error: failureSchema
     },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   ),
   saveReviewSettings: mutation(
     'settings.saveReviewSettings',
@@ -204,7 +204,7 @@ export const settingsEndpoints = {
       success: saved,
       error: failureSchema
     },
-    { changes: [dependency.settings] }
+    { changes: ['settings'] }
   )
 };
 

@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
 import { projectIdSchema, materialIdSchema, noteIdSchema } from '../ids.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import { projectSchema, projectIconSchema } from './schemas.ts';
 
 export const projectPageInputSchema = Schema.Struct({
@@ -49,7 +49,7 @@ export const projectsEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.projects] }
+    { changes: ['projects'] }
   ),
   removeMaterial: mutation(
     'projects.removeMaterial',
@@ -58,7 +58,7 @@ export const projectsEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.projects] }
+    { changes: ['projects'] }
   ),
   addNote: mutation(
     'projects.addNote',
@@ -67,7 +67,7 @@ export const projectsEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.projects] }
+    { changes: ['projects'] }
   ),
   removeNote: mutation(
     'projects.removeNote',
@@ -76,7 +76,7 @@ export const projectsEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.projects] }
+    { changes: ['projects'] }
   ),
   get: liveQuery(
     'projects.project',
@@ -112,7 +112,7 @@ export const projectsEndpoints = {
       success: projectSchema,
       error: failureSchema
     },
-    { changes: [dependency.projects] }
+    { changes: ['projects'] }
   ),
   rename: mutation(
     'projects.renameProject',
@@ -121,7 +121,7 @@ export const projectsEndpoints = {
       success: Schema.Boolean,
       error: failureSchema
     },
-    { changes: [dependency.projects] }
+    { changes: ['projects'] }
   ),
   delete: mutation(
     'projects.deleteProject',
@@ -130,7 +130,7 @@ export const projectsEndpoints = {
       success: Schema.Boolean,
       error: failureSchema
     },
-    { changes: [dependency.projects] }
+    { changes: ['projects'] }
   ),
   setIcon: mutation(
     'projects.setIcon',
@@ -139,7 +139,7 @@ export const projectsEndpoints = {
       success: projectSchema,
       error: failureSchema
     },
-    { changes: [dependency.projects] }
+    { changes: ['projects'] }
   ),
   setExam: mutation(
     'projects.setExam',
@@ -148,7 +148,7 @@ export const projectsEndpoints = {
       success: Schema.Boolean,
       error: failureSchema
     },
-    { changes: [dependency.projects] }
+    { changes: ['projects'] }
   )
 };
 

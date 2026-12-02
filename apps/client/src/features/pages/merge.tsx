@@ -1,12 +1,11 @@
 import type { ProjectId, transformSnapshotSchema } from '@study/contracts';
-import { rpc, useIndependentMutation } from '@study/contracts/react';
+import { rpc } from '@study/contracts/react';
 import { PageIcon } from '@study/icons';
 import { AiActivity, Button, PageOverview, RetryButton, StatusMessage } from '@study/ui';
 import { Link } from '@tanstack/react-router';
-import { Effect } from 'effect';
 
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { ContentReadError } from '../document-presentation';
 
@@ -41,14 +40,10 @@ function MergeProgress({
   item: typeof transformSnapshotSchema.Type;
   project?: ProjectId;
 }) {
-  const mutation = useIndependentMutation((action: 'cancel' | 'retry') =>
-    Effect.tryPromise({
-      try: () =>
-        action === 'cancel'
-          ? rpc.pages.cancelTransform.call({ requestId: item.id })
-          : rpc.pages.retryTransform.call({ requestId: item.id, retryId: crypto.randomUUID() }),
-      catch: toStudyError
-    })
+  const mutation = usePromiseMutation((action: 'cancel' | 'retry') =>
+    action === 'cancel'
+      ? rpc.pages.cancelTransform.call({ requestId: item.id })
+      : rpc.pages.retryTransform.call({ requestId: item.id, retryId: crypto.randomUUID() })
   );
   const result = rpc.pages.version.useQuery(
     item.resultVersionId === null ? undefined : { id: item.resultVersionId }

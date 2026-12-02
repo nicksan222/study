@@ -1,15 +1,21 @@
 import { StudyRpc } from '@study/contracts';
 import { snapshotValues } from '@study/contracts/testing';
 import { createTestDatabase } from '@study/db/testing';
+import type { Database } from '@study/server';
 import { createTestResources } from '@study/testing/resources';
 import { createTestApi, test as baseTest } from '@study/testing/vitest';
 import { Effect, Exit, Scope } from 'effect';
+import type { Layer } from 'effect';
 
 import { makeStudyClient } from '#server/client/index';
 
-import { createRpcFixture, createServerFixture } from './fixture.ts';
+import { openFeature } from './feature-host.ts';
+import type { Clocks } from './feature-host.ts';
+import { createServerFixture } from './fixture.ts';
 import { inTestPhase } from './progress.ts';
 import { createVoiceMock } from './voice.ts';
+
+type AppOptions = Parameters<Awaited<ReturnType<typeof createServerFixture>>['openApp']>[0];
 
 const runner = baseTest.unit.stable
   .extend('voice', ({ task: _task }, { onCleanup }) => {
@@ -22,7 +28,7 @@ const runner = baseTest.unit.stable
   .extend('resources', async ({ task: _task }, { onCleanup }) => {
     const resources = await createServerFixture();
 
-    onCleanup(() => inTestPhase(undefined, 'fixture-cleanup', () => resources.close()));
+    onCleanup(() => inTestPhase('fixture-cleanup', () => resources.close()));
 
     return resources;
   })
@@ -55,16 +61,16 @@ const runner = baseTest.unit.stable
       };
     };
   })
-  .extend('endpoints', async ({ task: _task }, { onCleanup }) => {
+  .extend('feature', async ({ databases }, { onCleanup }) => {
     const owner = createTestResources();
 
     onCleanup(() => owner.close());
 
-    return () => owner.acquire(createRpcFixture);
+    return async <Out, E>(layer: Layer.Layer<Out, E, Database>, clocks?: Clocks) =>
+      owner.manage(await openFeature(await databases(), layer, clocks));
   })
   .extend('server', async ({ resources }) => {
     let app = await resources.openApp();
-    const run = () => app.nativeRuntime.runPromise.bind(app.nativeRuntime);
 
     return {
       ...resources,
@@ -74,78 +80,63 @@ const runner = baseTest.unit.stable
       get store() {
         return app.store;
       },
-      get path() {
-        return resources.path;
-      },
-      get dir() {
-        return resources.dir;
-      },
-      get fixture() {
-        return resources;
-      },
-      wake: () => app.workers.wake(),
       get run() {
-        return run();
+        return app.nativeRuntime.runPromise.bind(app.nativeRuntime);
       },
-      get runPromise() {
-        return run();
-      },
-      reopen: async () => {
+      /** Close the application and open it again on the same database, as a restart would. */
+      reopen: async (options?: AppOptions) => {
         await app.close();
-        app = await resources.openApp();
+        app = await resources.openApp(options);
       }
     };
   })
   .extend('rpc', async ({ server, resources }, { onCleanup }) => {
-    let clientScope = Scope.makeUnsafe();
-
-    onCleanup(() => Effect.runPromise(Scope.close(clientScope, Exit.void)));
-
     const { serve } = await import('#server/runtime/server');
-    let endpoint = resources.manage(await serve(server.app));
-    let client = await Effect.runPromise(
-      Scope.provide(makeStudyClient(StudyRpc, { baseUrl: () => endpoint.url }), clientScope)
-    );
+    const connect = async () => {
+      const endpoint = resources.manage(await serve(server.app));
+      const scope = Scope.makeUnsafe();
+      const client = await Effect.runPromise(
+        Scope.provide(makeStudyClient(StudyRpc, { baseUrl: endpoint.url }), scope)
+      );
 
+      return { endpoint, scope, client };
+    };
+    let current = await connect();
     const close = async () => {
       const closing = createTestResources();
 
-      closing.defer(() => endpoint.close());
-      closing.defer(() => Effect.runPromise(Scope.close(clientScope, Exit.void)));
+      closing.defer(() => current.endpoint.close());
+      closing.defer(() => Effect.runPromise(Scope.close(current.scope, Exit.void)));
       await closing.close();
     };
+
+    onCleanup(() => Effect.runPromise(Scope.close(current.scope, Exit.void)));
 
     return {
       get app() {
         return server.app;
       },
       get server() {
-        return endpoint;
+        return current.endpoint;
       },
       get url() {
-        return endpoint.url;
+        return current.endpoint.url;
       },
       get client() {
-        return client;
+        return current.client;
       },
       runPromise: <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
-        Effect.runPromise(Scope.provide(effect, clientScope)),
+        Effect.runPromise(Scope.provide(effect, current.scope)),
       close,
-      reopen: async () => {
+      /** Restart the application, optionally with new options, behind a fresh endpoint and client. */
+      reopen: async (options?: AppOptions) => {
         await close();
-        await server.reopen();
-        endpoint = resources.manage(await serve(server.app));
-        clientScope = Scope.makeUnsafe();
-        client = await Effect.runPromise(
-          Scope.provide(makeStudyClient(StudyRpc, { baseUrl: () => endpoint.url }), clientScope)
-        );
-      },
-      fixture: resources
+        await server.reopen(options);
+        current = await connect();
+      }
     };
   })
   .extend('createServerFixture', { scope: 'worker' }, () => createServerFixture)
-  .extend('createRpcFixture', { scope: 'worker' }, () => createRpcFixture)
-  .extend('createTestDatabase', { scope: 'worker' }, () => createTestDatabase)
   .extend('snapshotValues', { scope: 'worker' }, () => snapshotValues);
 
 /** Server tests expose shared unit fixtures and lazily acquired server fixtures. */

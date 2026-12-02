@@ -3,7 +3,7 @@
 import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import type * as h from '@study/contracts';
-import { atomic, publicationAtomic } from '@study/server';
+import { atomic, impactToken, publicationAtomic } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -12,28 +12,17 @@ import {
   MaterialHistoryStore,
   MaterialHistoryPreviewStore,
   MaterialHistoryOwnershipStore,
-  MaterialHistoryPublicationStore,
-  historyHash
+  MaterialHistoryPublicationStore
 } from '#server/features/materials/store/history';
 import { Workflows } from '#server/features/workflows/index';
 
-import { DeletionParticipants } from './deletion.ts';
+import { DeletionParticipants, retiredEventTypes } from './deletion.ts';
 import type { DeletionWaiting, ParticipantSet } from './deletion.ts';
-
-type Participants = ParticipantSet;
-
-const eventTypes = [
-  'PracticeSlotRequested',
-  'QuizAnswerSubmitted',
-  'MaterialPublished',
-  'MaterialGenerationRequested',
-  'MaterialGenerationFailed'
-] as const;
 
 function preview(
   tx: Transaction,
   input: typeof h.historyScopeSchema.Type,
-  participants: Participants
+  participants: ParticipantSet
 ) {
   const base = tx.store(MaterialHistoryPreviewStore).materialHistoryPreview(input);
 
@@ -42,7 +31,7 @@ function preview(
   return {
     ...base,
     privateRequestIds: [...new Set([...base.privateRequestIds, ...learning.requestIds])],
-    token: historyHash([base.token, learning.token])
+    token: impactToken([base.token, learning.token])
   };
 }
 
@@ -96,7 +85,7 @@ export function materialHistoryOperations(waiting: DeletionWaiting) {
 
           if (
             current.token !== input.token ||
-            historyHash(current.candidateIds) !== historyHash(input.candidateIds)
+            impactToken(current.candidateIds) !== impactToken(input.candidateIds)
           )
             throw new StudyError('invalid_input', 'History preview changed');
 
@@ -128,7 +117,7 @@ export function materialHistoryOperations(waiting: DeletionWaiting) {
 
           participants.Learning.prepareMaterialHistory(tx, state.candidateIds);
 
-          Workflows.retireCorrelations(tx, requests(tx, state.operationId), eventTypes);
+          Workflows.retireCorrelations(tx, requests(tx, state.operationId), retiredEventTypes);
 
           emit(tx, state);
 
@@ -139,16 +128,9 @@ export function materialHistoryOperations(waiting: DeletionWaiting) {
     retryHistoryPrune: atomic((tx, input: typeof h.historyOperationKeySchema.Type) => {
       const old = tx.store(MaterialHistoryStore).materialHistory(input);
 
-      const runs = Workflows.correlatedExecutions(
-        tx,
-        old.operationId,
-        `${old.operationId}/${old.attempt}`
-      );
-
       const state = tx.store(MaterialHistoryStore).retry({
         ...input,
-        pendingTerminal:
-          runs.length > 0 && runs.every((r) => r.status === 'completed' || r.status === 'cancelled')
+        pendingTerminal: Workflows.attemptTerminal(tx, old.operationId, old.attempt)
       });
 
       if (state.attempt !== old.attempt) emit(tx, state);
@@ -156,7 +138,7 @@ export function materialHistoryOperations(waiting: DeletionWaiting) {
       return state;
     }),
     materialHistoryExecutions: atomic((tx, operationId: string) =>
-      Workflows.retireCorrelations(tx, requests(tx, operationId), eventTypes)
+      Workflows.retireCorrelations(tx, requests(tx, operationId), retiredEventTypes)
     ),
     finishMaterialHistory: (input: { operationId: string; attempt: number }) =>
       DeletionParticipants.use(

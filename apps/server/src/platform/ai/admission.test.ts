@@ -3,9 +3,39 @@
 import type { StudyError } from '@study/contracts';
 import type { ConcurrencySettings } from '@study/contracts';
 import { test } from '@study/testing';
-import { Deferred, Effect, Fiber, Metric, Result } from 'effect';
+import { Deferred, Effect, Exit, Fiber, Metric, Queue, Result, Scope, Stream } from 'effect';
 
-import { AiWorkload, makeAdmission, withAdmissionSettings } from '#server/platform/ai/admission';
+import {
+  AiAdmission,
+  AiWorkload,
+  admissionLayer,
+  makeAdmission,
+  withAdmissionSettings
+} from '#server/platform/ai/admission';
+
+/** Admits work through `run` that holds its permit until the returned `release` runs. */
+const occupy = <E, R>(
+  run: (work: Effect.Effect<void>) => Effect.Effect<void, E, R>,
+  work: Effect.Effect<void> = Effect.void
+) =>
+  Effect.gen(function* () {
+    const entered = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const fiber = yield* Effect.forkChild(
+      run(
+        Deferred.succeed(entered, undefined).pipe(
+          Effect.andThen(work),
+          Effect.andThen(Deferred.await(release))
+        )
+      )
+    );
+
+    yield* Deferred.await(entered);
+
+    return { fiber, release: Deferred.succeed(release, undefined) };
+  });
+
+const bulk = Effect.provideService(AiWorkload, 'bulk');
 
 test.unit.stable(
   'limits active work, interrupts queued work without dispatch, and releases on failure',
@@ -82,28 +112,24 @@ test.unit.stable(
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const { Queue, Stream } = await import('effect');
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const gate = makeAdmission({ concurrency: 1, maxWaiting: 1 });
+        const done = yield* Deferred.make<void>();
+        const stream = Stream.callback<number, StudyError>((queue) =>
+          gate.run(
+            Queue.offer(queue, 1).pipe(
+              Effect.andThen(Effect.never),
+              Effect.ensuring(Deferred.succeed(done, undefined))
+            )
+          )
+        );
 
-    function* verifyStreamPermit({ assert: assertions }: Pick<test.unit.Context, 'assert'>) {
-      const assert: test.Assert = assertions;
-
-      const gate = makeAdmission({ concurrency: 1, maxWaiting: 1 });
-      const done = yield* Deferred.make<void>();
-      const stream = Stream.callback<number, StudyError>((queue) =>
-        gate.run(
-          Effect.gen(function* () {
-            yield* Queue.offer(queue, 1);
-            yield* Effect.never;
-          }).pipe(Effect.ensuring(Deferred.succeed(done, undefined)))
-        )
-      );
-
-      yield* Stream.runDrain(Stream.take(stream, 1));
-      yield* Deferred.await(done);
-      assert.strictEqual(yield* gate.run(Effect.succeed('free')), 'free');
-    }
-
-    await Effect.runPromise(Effect.gen(() => verifyStreamPermit({ assert })));
+        yield* Stream.runDrain(Stream.take(stream, 1));
+        yield* Deferred.await(done);
+        assert.strictEqual(yield* gate.run(Effect.succeed('free')), 'free');
+      })
+    );
   }
 );
 
@@ -112,42 +138,25 @@ test.unit.stable(
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const { AiAdmission, admissionLayer } = await import('#server/platform/ai/admission');
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const owner = makeAdmission({ concurrency: 1, maxWaiting: 0 });
+        const layer = admissionLayer(owner);
+        const admitted = (work: Effect.Effect<void>) =>
+          AiAdmission.pipe(
+            Effect.flatMap((admission) => admission.run(work)),
+            Effect.provide(layer)
+          );
+        const held = yield* occupy(admitted);
+        const other = admitted(Effect.void);
 
-    function* verifySharedAdmission({ assert: assertions }: Pick<test.unit.Context, 'assert'>) {
-      const assert: test.Assert = assertions;
-
-      const owner = makeAdmission({ concurrency: 1, maxWaiting: 0 });
-      const layer = admissionLayer(owner);
-      const entered = yield* Deferred.make<void>();
-      const release = yield* Deferred.make<void>();
-      const work = Effect.gen(function* () {
-        const admission = yield* AiAdmission;
-
-        return yield* admission.run(
-          Effect.gen(function* () {
-            yield* Deferred.succeed(entered, undefined);
-            yield* Deferred.await(release);
-          })
-        );
-      }).pipe(Effect.provide(layer));
-      const fiber = yield* Effect.forkChild(work);
-
-      yield* Deferred.await(entered);
-      const other = Effect.gen(function* () {
-        const admission = yield* AiAdmission;
-
-        return yield* admission.run(Effect.void);
-      }).pipe(Effect.provide(layer));
-
-      assert.ok((yield* Effect.flip(other)).kind === 'rate_limited');
-      yield* Deferred.succeed(release, undefined);
-      yield* Fiber.join(fiber);
-      yield* Effect.exit(owner.run(Effect.die('defect')));
-      yield* other;
-    }
-
-    await Effect.runPromise(Effect.gen(() => verifySharedAdmission({ assert })));
+        assert.ok((yield* Effect.flip(other)).kind === 'rate_limited');
+        yield* held.release;
+        yield* Fiber.join(held.fiber);
+        yield* Effect.exit(owner.run(Effect.die('defect')));
+        yield* other;
+      })
+    );
   }
 );
 
@@ -155,8 +164,6 @@ test.unit.stable(
   'closing a scope interrupts active and waiting fibers',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
-
-    const { Exit, Scope } = await import('effect');
 
     await Effect.runPromise(
       Effect.gen(function* () {
@@ -256,18 +263,8 @@ test.unit.stable(
           owner,
           Effect.sync(() => settings)
         );
-        const entered = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const first = yield* Effect.forkChild(
-          gate.run(
-            Effect.gen(function* () {
-              yield* Deferred.succeed(entered, undefined);
-              yield* Deferred.await(release);
-            })
-          )
-        );
+        const held = yield* occupy((work) => gate.run(work));
 
-        yield* Deferred.await(entered);
         assert.ok((yield* Effect.flip(gate.run(Effect.void))).kind === 'rate_limited');
         settings = { maxConcurrentAi: 2, maxQueuedAi: 0 };
         assert.strictEqual(yield* gate.run(Effect.succeed('new capacity')), 'new capacity');
@@ -275,8 +272,8 @@ test.unit.stable(
           (yield* Effect.flip(owner.configure({ maxConcurrentAi: 0, maxQueuedAi: 0 }))).kind ===
             'invalid_input'
         );
-        yield* Deferred.succeed(release, undefined);
-        yield* Fiber.join(first);
+        yield* held.release;
+        yield* Fiber.join(held.fiber);
       })
     );
   }
@@ -290,18 +287,8 @@ test.unit.stable(
     await Effect.runPromise(
       Effect.gen(function* () {
         const gate = makeAdmission({ concurrency: 1, maxWaiting: 1 });
-        const started = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const bulk = yield* Effect.forkChild(
-          gate
-            .run(Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(release))))
-            .pipe(Effect.provideService(AiWorkload, 'bulk'))
-        );
-
-        yield* Deferred.await(started);
-        const rejected = yield* Effect.result(
-          gate.run(Effect.void).pipe(Effect.provideService(AiWorkload, 'bulk'))
-        );
+        const held = yield* occupy((work) => gate.run(work).pipe(bulk));
+        const rejected = yield* Effect.result(gate.run(Effect.void).pipe(bulk));
 
         assert.isTrue(Result.isFailure(rejected));
 
@@ -310,14 +297,10 @@ test.unit.stable(
         const interactive = yield* Effect.forkChild(gate.run(Effect.succeed('interactive')));
 
         yield* Effect.yieldNow;
-        yield* Deferred.succeed(release, undefined);
+        yield* held.release;
         expect(yield* Fiber.join(interactive)).toBe('interactive');
-        yield* Fiber.join(bulk);
-        expect(
-          yield* gate
-            .run(Effect.succeed('released'))
-            .pipe(Effect.provideService(AiWorkload, 'bulk'))
-        ).toBe('released');
+        yield* Fiber.join(held.fiber);
+        expect(yield* gate.run(Effect.succeed('released')).pipe(bulk)).toBe('released');
       })
     );
   }
@@ -327,18 +310,10 @@ test.unit.stable('interrupting admitted bulk work releases its capacity', async 
   await Effect.runPromise(
     Effect.gen(function* () {
       const gate = makeAdmission({ concurrency: 1, maxWaiting: 0 });
-      const entered = yield* Deferred.make<void>();
-      const bulk = yield* Effect.forkChild(
-        gate
-          .run(Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never)))
-          .pipe(Effect.provideService(AiWorkload, 'bulk'))
-      );
+      const held = yield* occupy((work) => gate.run(work).pipe(bulk), Effect.never);
 
-      yield* Deferred.await(entered);
-      yield* Fiber.interrupt(bulk);
-      expect(
-        yield* gate.run(Effect.succeed('released')).pipe(Effect.provideService(AiWorkload, 'bulk'))
-      ).toBe('released');
+      yield* Fiber.interrupt(held.fiber);
+      expect(yield* gate.run(Effect.succeed('released')).pipe(bulk)).toBe('released');
     })
   );
 });

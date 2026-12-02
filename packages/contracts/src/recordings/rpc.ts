@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
 import { recordingIdSchema, noteIdSchema } from '../ids.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import { recordingViewSchema, recordingPostSchema } from './schemas.ts';
 
 export const recordingPageInputSchema = Schema.Struct({
@@ -36,7 +36,7 @@ export const recordingsEndpoints = {
       success: recordingViewSchema,
       error: failureSchema
     },
-    { changes: [dependency.recordings] }
+    { changes: ['recordings'] }
   ),
   append: mutation(
     'recordings.appendRecording',
@@ -45,7 +45,7 @@ export const recordingsEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.recordings] }
+    { changes: ['recordings'] }
   ),
   get: liveQuery(
     'recordings.recording',
@@ -72,7 +72,7 @@ export const recordingsEndpoints = {
       success: Schema.Boolean,
       error: failureSchema
     },
-    { changes: [dependency.recordings] }
+    { changes: ['recordings'] }
   ),
   recordingPost: liveQuery(
     'recordings.recordingPost',
@@ -90,7 +90,7 @@ export const recordingsEndpoints = {
       success: recordingPostSchema,
       error: failureSchema
     },
-    { changes: [dependency.recordings] }
+    { changes: ['recordings'] }
   )
 };
 

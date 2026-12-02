@@ -126,7 +126,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'shared feature previews retain semantic app colors while landing art stays independent',
+  'client views retain semantic app colors while landing art stays independent',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -134,9 +134,9 @@ test.unit.stable(
       { assert },
       'theme-colors',
       {
-        'apps/client/src/feature-previews/index.tsx':
+        'apps/client/src/app/index.tsx':
           'export const view = <div className="bg-stone-50" style={{ color: "#abc" }} />;',
-        'apps/client/src/feature-previews/semantic.tsx':
+        'apps/client/src/app/semantic.tsx':
           'export const view = <div className="bg-background text-foreground" />;',
         'apps/landing/src/components/Notebook.tsx':
           'export const view = <div style={{ color: "#abc" }} />;'
@@ -145,8 +145,6 @@ test.unit.stable(
     );
 
     assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-    assert.ok(
-      diagnostics.every(({ filename }) => filename.endsWith('/feature-previews/index.tsx'))
-    );
+    assert.ok(diagnostics.every(({ filename }) => filename.endsWith('/app/index.tsx')));
   }
 );

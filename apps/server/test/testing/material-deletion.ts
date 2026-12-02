@@ -1,102 +1,63 @@
-import type { MaterialId } from '@study/contracts';
 /**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Real native deletion execution helpers; all callers own fixture lifetime.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps exact deletion behavior behind the owning feature boundary.                      │
- * │ - Preserves durable identities without retaining private captured content.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native Workflow owns execution; public participants coordinate synchronous feature       │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ * @file Material deletion and learning generation through the owning services and the real
+ * native deletion Workflow; callers own the fixture lifetime and the provider replies.
  */
+import type { MaterialId } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import { eq } from '@study/db';
-import * as s from '@study/db';
-import { decodeEvent } from '@study/server';
 import type { test } from '@study/testing';
 import { Effect } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
 import { Materials } from '#server/features/materials/index';
 import {
-  materialDeletionWorkflow,
-  materialDeletionRegistration
+  materialDeletionRegistration,
+  materialDeletionWorkflow
 } from '#server/features/materials/workflows/deletion';
-import type { pageTransformFixture } from '#testing/page-transform';
+import { Pages } from '#server/features/pages/index';
+import { Projects } from '#server/features/projects/index';
+import type { PageTransformFixture } from '#testing/page-transform';
 import { refreshTestExecution } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
-export type MaterialDeletionFixture = Awaited<ReturnType<typeof pageTransformFixture>>;
+export type MaterialDeletionFixture = PageTransformFixture;
 
 type TestAssertion = Pick<test.server.Context, 'assert'>['assert'];
 
-export function acceptMaterialDeletion(fixture: MaterialDeletionFixture, materialId: MaterialId) {
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      const materials = yield* Materials;
+export async function acceptMaterialDeletion(f: PageTransformFixture, materialId: MaterialId) {
+  const materials = await f.use(Materials);
+  const preview = await materials.previewDeletion({ materialId });
 
-      const preview = yield* materials.previewDeletion({ materialId });
-
-      return yield* materials.requestDeletion({ materialId, token: preview.token });
-    }).pipe(Effect.provide(fixture.domain()))
-  );
+  return materials.requestDeletion({ materialId, token: preview.token });
 }
 
 export function materialDeletionEvent(
-  fixture: MaterialDeletionFixture,
+  f: PageTransformFixture,
   materialId: MaterialId,
   assert: TestAssertion
 ) {
-  const events = fixture.context.db.orm
-    .select()
-    .from(s.workflowEvents)
-    .where(eq(s.workflowEvents.type, 'MaterialDeletionRequested'))
-    .all()
-    .map((r) => decodeEvent(r.payload));
-
-  const event = events.findLast(
-    (e) => e.type === 'MaterialDeletionRequested' && e.materialId === materialId
+  const event = decodedEvents(f.context, 'MaterialDeletionRequested').findLast(
+    (e) => e.materialId === materialId
   );
 
-  assert.ok(event?.type === 'MaterialDeletionRequested');
+  assert.ok(event);
 
   return event;
 }
 
 export function cleanupMaterial(
-  fixture: MaterialDeletionFixture,
+  f: PageTransformFixture,
   materialId: MaterialId,
   assert: TestAssertion
 ) {
-  const event = materialDeletionEvent(fixture, materialId, assert);
+  const event = materialDeletionEvent(f, materialId, assert);
+  const executionId = `material-cleanup/${event.eventId}`;
 
-  return Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const engine = yield* WorkflowEngine.WorkflowEngine;
-
-        const result = yield* engine
-          .execute(materialDeletionWorkflow, {
-            executionId: `material-cleanup/${event.eventId}`,
-            payload: { event }
-          })
-          .pipe(
-            Effect.onExit(() =>
-              refreshTestExecution(
-                fixture.context,
-                materialDeletionWorkflow,
-                `material-cleanup/${event.eventId}`
-              )
-            )
-          );
-
-        return result;
-      }).pipe(
-        Effect.provide(materialDeletionRegistration.layer),
-        Effect.provide(fixture.services())
-      )
+  return f.runEngine(
+    WorkflowEngine.WorkflowEngine.use((engine) =>
+      engine.execute(materialDeletionWorkflow, { executionId, payload: { event } })
+    ).pipe(
+      Effect.onExit(() => refreshTestExecution(f.context, materialDeletionWorkflow, executionId)),
+      Effect.provide(materialDeletionRegistration.layer)
     )
   );
 }
@@ -116,4 +77,48 @@ export function deletionDocument(text: string) {
       omissions: []
     }
   };
+}
+
+/** Request flashcards from one authored evidence page in a fresh project. */
+export async function learningGeneration(f: PageTransformFixture, assert: TestAssertion) {
+  const project = await (await f.use(Projects)).createProject({ name: 'Generated history' });
+  const input = await (
+    await f.use(Pages)
+  ).create({
+    createKey: crypto.randomUUID(),
+    title: 'Evidence',
+    projectId: project.id,
+    document: deletionDocument('Shared generation evidence'),
+    inputs: [],
+    citations: []
+  });
+
+  assert.ok(input.version);
+  const request = await (
+    await f.use(Materials)
+  ).requestMaterialGeneration({
+    projectId: project.id,
+    kind: 'flashcards',
+    title: 'Aid',
+    instruction: 'HISTORY_PRIVATE_GENERATION',
+    inputs: [{ kind: 'page', versionId: input.version.id }]
+  });
+
+  return { input: { ...input, version: input.version }, request };
+}
+
+/** The plan, source search, flashcards and novelty review replies for `learningGeneration`. */
+export function queueLearningGeneration(f: PageTransformFixture) {
+  f.replies.push(
+    { kind: 'output', output: '{"focus":["Explore shared generation evidence"]}' },
+    { kind: 'sources', query: 'generation evidence' },
+    {
+      kind: 'output',
+      output: {
+        kind: 'flashcards',
+        cards: [{ front: 'GENERATED_HISTORICAL_BODY [1]', back: 'Shared generation evidence' }]
+      }
+    },
+    { kind: 'output', output: '{"duplicates":[]}' }
+  );
 }

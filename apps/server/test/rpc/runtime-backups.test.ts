@@ -609,7 +609,7 @@ test.server.stable(
     const f = await backupFixture();
 
     try {
-      const source = await inTestPhase(undefined, 'source-create', () =>
+      const source = await inTestPhase('source-create', () =>
         f.app.nativeRuntime.runPromise(
           Effect.flatMap(Sources, (sources) =>
             sources.createSource({
@@ -632,28 +632,28 @@ test.server.stable(
         sql`INSERT INTO workflow_configuration_waits(execution_id,deferred_name,observed_revision) VALUES('captured','config','old-revision')`
       );
 
-      const api = await inTestPhase(undefined, 'system-service', () => f.api());
+      const api = await inTestPhase('system-service', () => f.api());
 
-      const backup = await inTestPhase(undefined, 'backup-create', () =>
+      const backup = await inTestPhase('backup-create', () =>
         f.app.nativeRuntime.runPromise(api.createBackup())
       );
 
       // Live captured work remains owned and unchanged by backup preparation.
       assert.ok(db.select().from(s.workflow_executions).get()!.status === 'suspended');
 
-      const preview = await inTestPhase(undefined, 'restore-preview', () =>
+      const preview = await inTestPhase('restore-preview', () =>
         f.app.nativeRuntime.runPromise(api.previewRestore({ id: backup.id }))
       );
 
-      await inTestPhase(undefined, 'restore-accept', () =>
+      await inTestPhase('restore-accept', () =>
         f.app.nativeRuntime.runPromise(api.acceptRestore(acceptance(preview)))
       );
-      await inTestPhase(undefined, 'app-close-before-replacement', () => f.app.close());
+      await inTestPhase('app-close-before-replacement', () => f.app.close());
       // Simulate process loss after atomic rename, before journal settlement.
 
       const old = await Db.openSnapshot(f.location.path);
 
-      await inTestPhase(undefined, 'previous-snapshot', () =>
+      await inTestPhase('previous-snapshot', () =>
         old.snapshot(f.location.path + '.backups/previous.sqlite')
       );
       console.debug('study-test-phase:replacement-sync:start');
@@ -663,15 +663,15 @@ test.server.stable(
         fs.rename(f.location.path + '.backups/restore.sqlite', f.location.path)
       );
       console.debug('study-test-phase:replacement-sync:complete');
-      await inTestPhase(undefined, 'reopen-after-replacement', () => f.reopen());
+      await inTestPhase('reopen-after-replacement', () => f.reopen());
 
       const restored = f.app.store.db.orm;
 
       assert.strictEqual(restored.select().from(s.workflow_executions).get()!.status, 'suspended');
       assert.strictEqual(restored.select().from(s.workflow_configuration_waits).all().length, 1);
       assert.strictEqual(restored.select().from(s.workflow_retired_executions).all().length, 0);
-      await inTestPhase(undefined, 'workers-start', () => f.app.workers.start());
-      await inTestPhase(undefined, 'workers-stop', () => f.app.workers.stop());
+      await inTestPhase('workers-start', () => f.app.workers.start());
+      await inTestPhase('workers-stop', () => f.app.workers.stop());
       expect(f.requests).toStrictEqual([]);
       assert.ok(
         restored
@@ -686,13 +686,13 @@ test.server.stable(
       );
       assert.ok(
         (
-          await inTestPhase(undefined, 'restore-status', async () =>
+          await inTestPhase('restore-status', async () =>
             f.app.nativeRuntime.runPromise((await f.api()).restoreStatus())
           )
         ).state === 'applied'
       );
     } finally {
-      await inTestPhase(undefined, 'test-finally', () => f.close());
+      await inTestPhase('test-finally', () => f.close());
     }
   }
 );

@@ -24,7 +24,7 @@ import { serve } from '#server/runtime/index';
 for (const hinted of [true, false])
   test.server.stable(
     `workflow subscription reseeds, follows ${hinted ? 'commit hints' : 'unhinted commits'}, and releases its listener`,
-    async ({ resources: location, assert: assertions }) => {
+    async ({ resources: location, assert: assertions, withinTestDeadline }) => {
       const assert: test.Assert = assertions;
 
       const app = await location.openApp({ path: location.path });
@@ -93,12 +93,7 @@ for (const hinted of [true, false])
             })
           )
         );
-        await Promise.race([
-          cleanup,
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(Error('listener not released')), 2000)
-          )
-        ]);
+        await withinTestDeadline(cleanup);
         assert.strictEqual(listeners, 0);
       } finally {
         await server.close();

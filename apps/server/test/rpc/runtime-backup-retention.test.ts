@@ -41,19 +41,19 @@ for (const kind of ['file', 'image'] as const)
           kind === 'image'
             ? new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
             : new TextEncoder().encode('Exact original bytes');
-        const originalSource = await Effect.runPromise(
+        const originalSource = await source.run(
           Effect.flatMap(Sources, (owner) =>
             owner.createSource({
               name: kind === 'image' ? 'pixel.png' : 'original.txt',
               bytes,
               projectId: null
             })
-          ).pipe(Effect.provide(source.domain()))
+          )
         );
         // Text ingestion exercises the real native extraction owner. Images are authored roots of
         // original bytes; they need no artificial extraction or fake source Material.
         const extracted = kind === 'file' ? await processSource(source, assert) : null;
-        const saved = await Effect.runPromise(
+        const saved = await source.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const create = (title: string) =>
@@ -99,7 +99,7 @@ for (const kind of ['file', 'image'] as const)
               copyVersionId: copy.version.id,
               expected
             };
-          }).pipe(Effect.provide(source.domain()))
+          })
         );
         const backup = await exportSnapshot(source.context.db);
 
@@ -163,7 +163,7 @@ test.server.stable(
     let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await source.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const create = (
@@ -215,7 +215,7 @@ test.server.stable(
             current: current.submittedVersionId,
             independent: independent.version.id
           };
-        }).pipe(Effect.provide(source.domain()))
+        })
       );
 
       assertScrubbed(source, assert, 'PRIVATE_PRUNED_BODY');
@@ -270,11 +270,7 @@ test.server.stable(
     try {
       const saved = await setup(source, assert, 'PRIVATE_SESSION_BODY_BACKUP');
 
-      await Effect.runPromise(
-        Effect.flatMap(Notes, (c) => c.deleteNote(saved.note.id)).pipe(
-          Effect.provide(source.domain())
-        )
-      );
+      await source.run(Effect.flatMap(Notes, (c) => c.deleteNote(saved.note.id)));
       await cleanupNote(source, saved.note.id, assert);
       assertScrubbed(source, assert, 'PRIVATE_SESSION_BODY_BACKUP');
 

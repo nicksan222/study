@@ -7,6 +7,14 @@ import { LanguageModel } from 'effect/ai';
 
 import { createChatGptModel } from '#server/platform/ai/providers/chatgpt/model';
 import { AuthManager } from '#server/platform/ai/providers/chatgpt/session';
+import {
+  chatGptPeer,
+  completed,
+  eventsResponse,
+  messageAdded,
+  send,
+  textDelta
+} from '#server/platform/ai/test-support';
 
 test.unit.stable(
   'Responses adapter preserves the configured Sol model across a 401 retry',
@@ -15,117 +23,61 @@ test.unit.stable(
 
     const bodies: Record<string, unknown>[] = [];
     const headers: string[] = [];
-    const server = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch: async (req) => {
-        let events = '';
-        const requestBody = await req.text();
 
-        if (new URL(req.url).pathname === '/api/accounts/oauth/token') {
-          return new Response(
-            JSON.stringify({
-              access_token: 'renewed',
-              refresh_token: 'rotated',
-              expires_in: 3600
-            }),
-            { headers: { 'content-type': 'application/json' } }
-          );
-        }
+    await chatGptPeer(
+      (req, body) => {
+        if (new URL(req.url).pathname === '/api/accounts/oauth/token')
+          return Response.json({
+            access_token: 'renewed',
+            refresh_token: 'rotated',
+            expires_in: 3600
+          });
 
         headers.push(req.headers.get('authorization') ?? '');
-        bodies.push(JSON.parse(requestBody));
+        bodies.push(JSON.parse(body));
 
-        if (headers.length === 1) {
-          return new Response(null, { status: 401 });
-        }
-
-        for (const event of [
-          {
-            type: 'response.created',
-            response: { id: 'resp', created_at: 1, model: 'gpt-6.2-sol' }
-          },
-          {
-            type: 'response.output_item.added',
-            output_index: 0,
-            item: {
-              type: 'message',
-              id: 'item',
-              role: 'assistant',
-              content: [],
-              status: 'in_progress'
-            }
-          },
-          {
-            type: 'response.output_text.delta',
-            item_id: 'item',
-            output_index: 0,
-            content_index: 0,
-            delta: 'Biology'
-          },
-          {
-            type: 'response.completed',
-            response: {
-              id: 'resp',
-              created_at: 1,
-              model: 'gpt-6.2-sol',
-              output: [
-                {
-                  type: 'message',
-                  id: 'item',
-                  role: 'assistant',
-                  status: 'completed',
-                  content: [{ type: 'output_text', text: 'Biology', annotations: [] }]
+        // generateText reads the completed response's output, not the streamed deltas.
+        return headers.length === 1
+          ? new Response(null, { status: 401 })
+          : eventsResponse([
+              messageAdded,
+              textDelta('Biology'),
+              {
+                ...completed,
+                response: {
+                  output: [
+                    {
+                      type: 'message',
+                      id: 'm',
+                      role: 'assistant',
+                      status: 'completed',
+                      content: [{ type: 'output_text', text: 'Biology', annotations: [] }]
+                    }
+                  ]
                 }
-              ],
-              usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 }
-            }
-          }
-        ])
-          events += `data: ${JSON.stringify(event)}\n\n`;
+              }
+            ]);
+      },
+      async (model) => {
+        const result = await Effect.runPromise(
+          LanguageModel.generateText({
+            prompt: [
+              { role: 'system', content: 'Write a study note title.' },
+              { role: 'user', content: 'Cells' }
+            ]
+          }).pipe(Effect.provide(model))
+        );
 
-        return new Response(events + 'data: [DONE]\n\n', {
-          headers: { 'content-type': 'text/event-stream' }
-        });
-      }
-    });
-    const address = { port: server.port };
-
-    if (!address || typeof address === 'string') throw Error('missing address');
-
-    const base = `http://127.0.0.1:${address.port}`;
-    const auth = new AuthManager({ issuer: base, saveRefresh: async () => {} });
-
-    try {
-      await auth.replace(
-        { subject: 'u', clientId: 'c', sharing: true, refreshToken: 'first' },
-        { accessToken: 'original', expiresIn: 3600 }
-      );
-      const model = createChatGptModel({
-        auth: auth.credentials(),
-        modelId: 'gpt-6.2-sol',
-        baseUrl: base
-      });
-      const result = await Effect.runPromise(
-        LanguageModel.generateText({
-          prompt: [
-            { role: 'system', content: 'Write a study note title.' },
-            { role: 'user', content: 'Cells' }
-          ]
-        }).pipe(Effect.provide(model))
-      );
-
-      assert.ok(result.text === 'Biology');
-      expect(headers).toStrictEqual(['Bearer original', 'Bearer renewed']);
-      expect(bodies.map((body) => body.model)).toEqual(['gpt-6.2-sol', 'gpt-6.2-sol']);
-      assert.ok(bodies[1].stream === true);
-      assert.ok(bodies[1].store === false);
-      expect(String(bodies[1].instructions)).toMatch(/study note/i);
-      assert.ok(Array.isArray(bodies[1].input));
-    } finally {
-      await auth.dispose();
-      await server.stop(true);
-    }
+        assert.ok(result.text === 'Biology');
+        expect(headers).toStrictEqual(['Bearer a', 'Bearer renewed']);
+        expect(bodies.map((body) => body.model)).toEqual(['gpt-6.2-sol', 'gpt-6.2-sol']);
+        assert.ok(bodies[1].stream === true);
+        assert.ok(bodies[1].store === false);
+        expect(String(bodies[1].instructions)).toMatch(/study note/i);
+        assert.ok(Array.isArray(bodies[1].input));
+      },
+      'gpt-6.2-sol'
+    );
   }
 );
 
@@ -143,133 +95,64 @@ test.unit.stable(
       ],
       notes: [{ kind: 'limit', explanation: 'Captured material only', blockOrdinals: [] }]
     };
-    const server = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch: async (req) => {
-        let events = '';
-        const requestBody = await req.text();
 
+    await chatGptPeer(
+      (_req, requestBody) => {
         body = JSON.parse(requestBody);
 
-        for (const event of [
-          { type: 'response.created', response: { id: 'resp', created_at: 1, model: 'gpt-test' } },
-          {
-            type: 'response.output_item.added',
-            output_index: 0,
-            item: {
-              type: 'message',
-              id: 'item',
-              role: 'assistant',
-              content: [],
-              status: 'in_progress'
-            }
-          },
-          {
-            type: 'response.output_text.delta',
-            item_id: 'item',
-            output_index: 0,
-            content_index: 0,
-            delta: JSON.stringify(output)
-          },
-          {
-            type: 'response.completed',
-            response: {
-              id: 'resp',
-              created_at: 1,
-              model: 'gpt-test',
-              output: [
-                {
-                  type: 'message',
-                  id: 'item',
-                  role: 'assistant',
-                  status: 'completed',
-                  content: [{ type: 'output_text', text: JSON.stringify(output), annotations: [] }]
-                }
-              ],
-              usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 }
-            }
-          }
-        ])
-          events += `data: ${JSON.stringify(event)}\n\n`;
+        return send(JSON.stringify(output));
+      },
+      async (model) => {
+        const prepared = model.withOutputSchema?.(pageTransformOutputSchema);
 
-        return new Response(events + 'data: [DONE]\n\n', {
-          headers: { 'content-type': 'text/event-stream' }
+        assert.ok(prepared);
+
+        const parts = await Effect.runPromise(
+          LanguageModel.streamText({ prompt: 'Write a page.' }).pipe(
+            Stream.runCollect,
+            Effect.provide(prepared.model)
+          )
+        );
+        const text = parts
+          .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
+          .join('');
+
+        expect(Schema.decodeUnknownSync(prepared.codec)(JSON.parse(text))).toStrictEqual({
+          ...output,
+          blocks: [
+            {
+              type: 'paragraph',
+              inlines: [{ type: 'link', text: 'Cells', href: 'https://example.com' }]
+            }
+          ]
         });
       }
-    });
-    const address = { port: server.port };
+    );
 
-    if (!address || typeof address === 'string') throw Error('missing address');
-
-    const auth = new AuthManager({
-      issuer: `http://127.0.0.1:${address.port}`,
-      saveRefresh: async () => {}
-    });
-
-    try {
-      await auth.replace(
-        { subject: 'u', clientId: 'c', sharing: true, refreshToken: 'test' },
-        { accessToken: 'test', expiresIn: 3600 }
-      );
-      const model = createChatGptModel({
-        auth,
-        modelId: 'gpt-test',
-        baseUrl: `http://127.0.0.1:${address.port}`
-      });
-      const prepared = model.withOutputSchema?.(pageTransformOutputSchema);
-
-      assert.ok(prepared);
-
-      const parts = await Effect.runPromise(
-        LanguageModel.streamText({ prompt: 'Write a page.' }).pipe(
-          Stream.runCollect,
-          Effect.provide(prepared.model)
-        )
-      );
-      const text = parts
-        .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
-        .join('');
-      const result = Schema.decodeUnknownSync(prepared.codec)(JSON.parse(text));
-
-      expect(result).toStrictEqual({
-        ...output,
-        blocks: [
-          {
-            type: 'paragraph',
-            inlines: [{ type: 'link', text: 'Cells', href: 'https://example.com' }]
-          }
-        ]
-      });
-      expect(body?.text.format.type).toBe('json_schema');
-      expect(body?.text.format.strict).toBe(true);
-      let objects = 0;
-
-      function inspect({ expect }: Pick<test.unit.Context, 'expect'>, value: unknown) {
-        if (Array.isArray(value)) value.forEach((arg0) => inspect({ expect }, arg0));
-        else if (value !== null && typeof value === 'object') {
-          if (
-            'properties' in value &&
-            value.properties !== null &&
-            typeof value.properties === 'object'
-          ) {
-            objects++;
-            expect(value).toMatchObject({
-              additionalProperties: false,
-              required: Object.keys(value.properties)
-            });
-          }
-
-          Object.values(value).forEach((arg0) => inspect({ expect }, arg0));
+    expect(body?.text.format.type).toBe('json_schema');
+    expect(body?.text.format.strict).toBe(true);
+    let objects = 0;
+    const inspect = (value: unknown) => {
+      if (Array.isArray(value)) value.forEach(inspect);
+      else if (value !== null && typeof value === 'object') {
+        if (
+          'properties' in value &&
+          value.properties !== null &&
+          typeof value.properties === 'object'
+        ) {
+          objects++;
+          expect(value).toMatchObject({
+            additionalProperties: false,
+            required: Object.keys(value.properties)
+          });
         }
-      }
 
-      inspect({ expect }, body?.text.format.schema);
-      expect(objects).toBeGreaterThan(10);
-    } finally {
-      await auth.dispose();
-      await server.stop(true);
-    }
+        Object.values(value).forEach(inspect);
+      }
+    };
+
+    inspect(body?.text.format.schema);
+    expect(objects).toBeGreaterThan(10);
   }
 );
 

@@ -1,7 +1,9 @@
 /** @file Tests typed procedures: nesting, result validation, receipts, retries, call keys and async bodies. */
 
 import { failureSchema, StudyError } from '@study/contracts';
+import type { Failure } from '@study/contracts';
 import { workflow_agent_progress } from '@study/db';
+import type { Db } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Schema } from 'effect';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
@@ -19,11 +21,63 @@ import { WorkflowConfiguration } from '#server/platform/workflows/configuration'
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
 import { admitTestExecution } from '#testing/workflow-admission';
 
+type Databases = () => Promise<{ open(): Promise<Db>; cleanup(): Promise<void> }>;
+
+/**
+ * Execute `body` as one durable workflow on a fresh database, `executions` times under the same
+ * engine, and return each outcome with the recorded procedure progress.
+ */
+async function executeProcedures(
+  databases: Databases,
+  body: Effect.Effect<
+    number,
+    Failure,
+    | Database
+    | WorkflowConfiguration
+    | WorkflowEngine.WorkflowInstance
+    | WorkflowEngine.WorkflowEngine
+  >,
+  executions = 1
+) {
+  const location = await databases();
+  const context = new ServerContext(await location.open());
+  const workflow = Workflow.make('procedure-test', {
+    payload: {},
+    success: Schema.Number,
+    error: failureSchema,
+    idempotencyKey: () => 'one'
+  });
+
+  try {
+    const outcomes = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
+
+          yield* engine.register(workflow, () => body);
+          admitTestExecution(context, workflow, 'one', {});
+
+          return yield* Effect.forEach(Array.from({ length: executions }), () =>
+            Effect.result(engine.execute(workflow, { executionId: 'one', payload: {} }))
+          );
+        }).pipe(
+          Effect.provideService(Database, { store: context }),
+          Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
+          Effect.provide(workflowEngineLayer(context))
+        )
+      )
+    );
+
+    return { outcomes, records: context.db.orm.select().from(workflow_agent_progress).all() };
+  } finally {
+    context.close();
+    await location.cleanup();
+  }
+}
+
 test.server.stable(
   'typed procedures nest, validate results, and replay native receipts without repeating work',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
     let calls = 0;
     const child = defineProcedure({
       id: 'double',
@@ -53,57 +107,27 @@ test.server.stable(
           { language: 'english', searchSources: () => Effect.succeed([]) }
         )
     });
-    const workflow = Workflow.make('procedure-test', {
-      payload: {},
-      success: Schema.Number,
-      error: failureSchema,
-      idempotencyKey: () => 'one'
-    });
 
-    try {
-      const results = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+    const { outcomes, records } = await executeProcedures(
+      databases,
+      runProcedure(parent, 3, { key: 'root', retry: false }),
+      2
+    );
 
-            yield* engine.register(workflow, () =>
-              runProcedure(parent, 3, { key: 'root', retry: false })
-            );
-            admitTestExecution(context, workflow, 'one', {});
-            const first = yield* engine.execute(workflow, { executionId: 'one', payload: {} });
-            const second = yield* engine.execute(workflow, { executionId: 'one', payload: {} });
+    expect(outcomes).toMatchObject([{ success: 6 }, { success: 6 }]);
+    expect(calls).toBe(1);
+    expect(records).toHaveLength(2);
+    const traces = records.map((row) => JSON.parse(row.trace!));
+    const root = records.find((row) => row.agent_id === 'calculate')!;
 
-            return [first, second];
-          }).pipe(
-            Effect.provideService(Database, { store: context }),
-            Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-            Effect.provide(workflowEngineLayer(context))
-          )
-        )
-      );
-
-      expect(results).toEqual([6, 6]);
-      expect(calls).toBe(1);
-      const records = context.db.orm.select().from(workflow_agent_progress).all();
-
-      expect(records).toHaveLength(2);
-      const traces = records.map((row) => JSON.parse(row.trace!));
-      const root = records.find((row) => row.agent_id === 'calculate')!;
-
-      expect(traces.find((trace) => trace.purpose === 'operation').parentRunId).toBe(root.run_id);
-      expect(records.every((row) => row.status === 'completed')).toBe(true);
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(traces.find((trace) => trace.purpose === 'operation').parentRunId).toBe(root.run_id);
+    expect(records.every((row) => row.status === 'completed')).toBe(true);
   }
 );
 
 test.server.stable(
   'procedures validate results and preserve canonical failure through parent procedures',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
     const invalid = defineProcedure({
       id: 'integer',
       purpose: 'operation',
@@ -118,52 +142,21 @@ test.server.stable(
       output: Schema.Int,
       execute: (input) => runProcedure(invalid, input, { key: 'integer', retry: false })
     });
-    const workflow = Workflow.make('procedure-invalid-result', {
-      payload: {},
-      success: Schema.Number,
-      error: failureSchema,
-      idempotencyKey: () => 'one'
-    });
 
-    try {
-      const error = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+    const { outcomes, records } = await executeProcedures(
+      databases,
+      runProcedure(parent, 3, { key: 'root', retry: false })
+    );
 
-            yield* engine.register(workflow, () =>
-              runProcedure(parent, 3, { key: 'root', retry: false })
-            );
-            admitTestExecution(context, workflow, 'one', {});
-
-            return yield* engine
-              .execute(workflow, { executionId: 'one', payload: {} })
-              .pipe(Effect.flip);
-          }).pipe(
-            Effect.provideService(Database, { store: context }),
-            Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-            Effect.provide(workflowEngineLayer(context))
-          )
-        )
-      );
-
-      expect(error.kind).toBe('invalid_input');
-      const records = context.db.orm.select().from(workflow_agent_progress).all();
-
-      expect(records).toHaveLength(2);
-      expect(records.every((row) => row.failure_kind === 'invalid_input')).toBe(true);
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(outcomes).toMatchObject([{ failure: { kind: 'invalid_input' } }]);
+    expect(records).toHaveLength(2);
+    expect(records.every((row) => row.failure_kind === 'invalid_input')).toBe(true);
   }
 );
 
 test.server.stable(
   'composite retry reuses completed child receipts with stable tool identity',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
     let childCalls = 0;
     let attempts = 0;
     const child = defineProcedure({
@@ -201,48 +194,21 @@ test.server.stable(
           return value;
         })
     });
-    const workflow = Workflow.make('procedure-composite-retry', {
-      payload: {},
-      success: Schema.Number,
-      error: failureSchema,
-      idempotencyKey: () => 'one'
-    });
 
-    try {
-      const result = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+    const { outcomes } = await executeProcedures(
+      databases,
+      runProcedure(parent, undefined, { key: 'root' })
+    );
 
-            yield* engine.register(workflow, () =>
-              runProcedure(parent, undefined, { key: 'root' })
-            );
-            admitTestExecution(context, workflow, 'one', {});
-
-            return yield* engine.execute(workflow, { executionId: 'one', payload: {} });
-          }).pipe(
-            Effect.provideService(Database, { store: context }),
-            Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-            Effect.provide(workflowEngineLayer(context))
-          )
-        )
-      );
-
-      expect(result).toBe(7);
-      expect(childCalls).toBe(1);
-      expect(attempts).toBe(2);
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(outcomes).toMatchObject([{ success: 7 }]);
+    expect(childCalls).toBe(1);
+    expect(attempts).toBe(2);
   }
 );
 
 test.server.stable(
   'reusing a scoped call key with different input rejects instead of publishing a stale receipt',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
     let calls = 0;
     const child = defineProcedure({
       id: 'identity',
@@ -256,52 +222,22 @@ test.server.stable(
           return value;
         })
     });
-    const workflow = Workflow.make('procedure-conflicting-input', {
-      payload: {},
-      success: Schema.Number,
-      error: failureSchema,
-      idempotencyKey: () => 'one'
-    });
     const conflicting = Effect.gen(function* () {
       yield* runProcedure(child, 1, { key: 'same', retry: false });
 
       return yield* runProcedure(child, 2, { key: 'same', retry: false });
     });
 
-    try {
-      const failure = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+    const { outcomes } = await executeProcedures(databases, conflicting);
 
-            yield* engine.register(workflow, () => conflicting);
-            admitTestExecution(context, workflow, 'one', {});
-
-            return yield* engine
-              .execute(workflow, { executionId: 'one', payload: {} })
-              .pipe(Effect.flip);
-          }).pipe(
-            Effect.provideService(Database, { store: context }),
-            Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-            Effect.provide(workflowEngineLayer(context))
-          )
-        )
-      );
-
-      expect(failure.kind).toBe('invalid_input');
-      expect(calls).toBe(1);
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(outcomes).toMatchObject([{ failure: { kind: 'invalid_input' } }]);
+    expect(calls).toBe(1);
   }
 );
 
 test.server.stable(
   'async procedures await child checkpoints after their preflight and reserve the run name',
   async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
     const steps: string[] = [];
     const child = defineProcedure({
       id: 'scale',
@@ -331,12 +267,6 @@ test.server.stable(
         return run(child, once, { key: 'twice', retry: false });
       }
     });
-    const workflow = Workflow.make('procedure-async-run', {
-      payload: {},
-      success: Schema.Number,
-      error: failureSchema,
-      idempotencyKey: () => 'one'
-    });
     const body = withProcedures({}, async ({ run }, value: number) =>
       run(parent, value, { key: 'root', retry: false })
     );
@@ -345,42 +275,19 @@ test.server.stable(
       new TypeError('Reserved dependency name run')
     );
 
-    try {
-      const result = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+    // Async procedure bodies may await agents; this one generates nothing.
+    const { outcomes, records } = await executeProcedures(
+      databases,
+      body(2) as Effect.Effect<
+        number,
+        StudyError,
+        Exclude<Effect.Services<ReturnType<typeof body>>, Agents>
+      >
+    );
 
-            // Async procedure bodies may await agents; this one generates nothing.
-            yield* engine.register(
-              workflow,
-              () =>
-                body(2) as Effect.Effect<
-                  number,
-                  StudyError,
-                  Exclude<Effect.Services<ReturnType<typeof body>>, Agents>
-                >
-            );
-            admitTestExecution(context, workflow, 'one', {});
-
-            return yield* engine.execute(workflow, { executionId: 'one', payload: {} });
-          }).pipe(
-            Effect.provideService(Database, { store: context }),
-            Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-            Effect.provide(workflowEngineLayer(context))
-          )
-        )
-      );
-
-      expect(result).toBe(18);
-      expect(steps).toEqual(['preflight', 'child:2', 'child:6']);
-      const records = context.db.orm.select().from(workflow_agent_progress).all();
-
-      expect(records.map((row) => row.agent_id).sort()).toEqual(['scale', 'scale', 'scale-twice']);
-      expect(records.every((row) => row.status === 'completed')).toBe(true);
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(outcomes).toMatchObject([{ success: 18 }]);
+    expect(steps).toEqual(['preflight', 'child:2', 'child:6']);
+    expect(records.map((row) => row.agent_id).sort()).toEqual(['scale', 'scale', 'scale-twice']);
+    expect(records.every((row) => row.status === 'completed')).toBe(true);
   }
 );

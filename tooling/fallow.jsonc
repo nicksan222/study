@@ -114,10 +114,6 @@
         "patterns": ["apps/server/src/runtime/**"]
       },
       {
-        "name": "client-previews",
-        "patterns": ["apps/client/src/feature-previews/**"]
-      },
-      {
         "name": "client",
         "patterns": ["apps/client/src/**", "apps/client/index.html"]
       },
@@ -192,16 +188,12 @@
         ]
       },
       {
-        "from": "client-previews",
-        "allow": ["client", "contracts", "ui", "icons", "localization", "theme"]
-      },
-      {
         "from": "client",
         "allow": ["server-client", "contracts", "ui", "icons", "localization", "theme"]
       },
       {
         "from": "landing",
-        "allow": ["theme", "localization", "ui", "icons", "contracts", "client-previews"]
+        "allow": ["theme", "localization", "ui", "icons", "contracts"]
       },
       {
         "from": "tests",
@@ -219,7 +211,6 @@
           "server-features",
           "server-runtime",
           "client",
-          "client-previews",
           "landing",
           "tooling"
         ]
@@ -239,7 +230,6 @@
           "server-features",
           "server-runtime",
           "client",
-          "client-previews",
           "landing",
           "tooling"
         ]

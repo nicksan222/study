@@ -1,10 +1,9 @@
 import type { Page } from '@study/contracts';
-import { rpc, useIndependentMutation } from '@study/contracts/react';
+import { rpc } from '@study/contracts/react';
 import { useNavigate } from '@tanstack/react-router';
-import { Effect } from 'effect';
 import { useState } from 'react';
 
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 export function usePageRetirement(
   page: Page,
@@ -26,30 +25,25 @@ export function usePageRetirement(
   );
   const inspect = mode === 'deletion' ? deletion : history;
   const preview = inspect.isSuccess && !inspect.isFetching ? inspect.data : undefined;
-  const retire = useIndependentMutation((_input: void) =>
-    Effect.tryPromise({
-      try: async () => {
-        if (!preview) return;
+  const retire = usePromiseMutation(async () => {
+    if (!preview) return;
 
-        if (mode === 'deletion') {
-          await rpc.pages.delete.call({ pageId: page.id, token: preview.token });
-          await navigate({
-            to: '/practice/study-notes',
-            search: page.projectIds[0] ? { project: String(page.projectIds[0]) } : {}
-          });
-        } else
-          await rpc.pages.retireHistory.call({
-            pageId: page.id,
-            keepLatest: count,
-            token: preview.token
-          });
+    if (mode === 'deletion') {
+      await rpc.pages.delete.call({ pageId: page.id, token: preview.token });
+      await navigate({
+        to: '/practice/study-notes',
+        search: page.projectIds[0] ? { project: String(page.projectIds[0]) } : {}
+      });
+    } else
+      await rpc.pages.retireHistory.call({
+        pageId: page.id,
+        keepLatest: count,
+        token: preview.token
+      });
 
-        setMode(undefined);
-        onClosed?.();
-      },
-      catch: toStudyError
-    })
-  );
+    setMode(undefined);
+    onClosed?.();
+  });
 
   function open(next: 'history' | 'deletion') {
     retire.reset();

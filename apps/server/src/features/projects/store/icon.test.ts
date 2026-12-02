@@ -1,5 +1,3 @@
-import { projectIdSchema } from '@study/contracts';
-import { ServerContext, Database, transaction, useStore } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises structured project icons across SQLite reopen and missing-subject        │
@@ -13,114 +11,65 @@ import { ServerContext, Database, transaction, useStore } from '@study/server';
  * │ Uses the project store and real database without replacing the persistence boundary.     │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
+import { projectIdSchema } from '@study/contracts';
+import type { ProjectIcon, ProjectId } from '@study/contracts';
+import { transaction, useStore } from '@study/server';
 import { test } from '@study/testing';
-import { Clock, Effect } from 'effect';
-import { Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 
 import { ProjectsStore } from './index.ts';
 
+/** The project store over a fresh database that can be reopened like a restarted process. */
+async function openStore(feature: test.server.Context['feature'], name: string) {
+  const host = await feature(Layer.empty);
+  const { id } = await host.run(
+    transaction((tx) => tx.store(ProjectsStore).createProject({ name }))
+  );
+
+  return {
+    host,
+    id,
+    setIcon: (icon: ProjectIcon, project: ProjectId = id) =>
+      host.run(transaction((tx) => tx.store(ProjectsStore).setIcon({ id: project, icon }))),
+    rename: (name: string) =>
+      host.run(transaction((tx) => tx.store(ProjectsStore).renameProject({ id, name }))),
+    icon: async () =>
+      (await host.run(Effect.flatMap(useStore(ProjectsStore), (store) => store.project(id)))).icon
+  };
+}
+
 test.server.stable(
   'custom subject icon persists across SQLite reopen and automatic mode restores title-derived identity',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const clock = Effect.runSync(Clock.Clock);
-    let context = new ServerContext(await location.open(), clock);
-    const provide = <A, E>(effect: Effect.Effect<A, E, Database>) =>
-      Effect.runPromise(effect.pipe(Effect.provideService(Database, { store: context })));
+  async ({ feature, expect }) => {
+    const { host, setIcon, rename, icon } = await openStore(feature, 'Cell Biology');
+    const monogram = { kind: 'monogram', value: 'BIO', color: 'neutral' } as const;
 
-    try {
-      const created = await provide(
-        transaction((tx) => tx.store(ProjectsStore).createProject({ name: 'Cell Biology' }))
-      );
-
-      await provide(
-        transaction((tx) =>
-          tx.store(ProjectsStore).setIcon({
-            id: created.id,
-            icon: { kind: 'monogram', value: 'BIO', color: 'neutral' }
-          })
-        )
-      );
-      context.close();
-      context = new ServerContext(await location.open(), clock);
-      const store = await provide(useStore(ProjectsStore));
-
-      expect((await Effect.runPromise(store.project(created.id))).icon).toStrictEqual({
-        kind: 'monogram',
-        value: 'BIO',
-        color: 'neutral'
-      });
-      await provide(
-        transaction((tx) =>
-          tx.store(ProjectsStore).renameProject({ id: created.id, name: 'Advanced Biology' })
-        )
-      );
-      expect((await Effect.runPromise(store.project(created.id))).icon).toStrictEqual({
-        kind: 'monogram',
-        value: 'BIO',
-        color: 'neutral'
-      });
-      await provide(
-        transaction((tx) =>
-          tx
-            .store(ProjectsStore)
-            .setIcon({ id: created.id, icon: { kind: 'automatic', color: 'neutral' } })
-        )
-      );
-      expect((await Effect.runPromise(store.project(created.id))).icon).toStrictEqual({
-        kind: 'automatic',
-        color: 'neutral'
-      });
-      const error = await provide(
-        Effect.flip(
-          transaction((tx) =>
-            tx.store(ProjectsStore).setIcon({
-              id: Schema.decodeUnknownSync(projectIdSchema)(99999n),
-              icon: { kind: 'monogram', value: 'BIO', color: 'neutral' }
-            })
-          )
-        )
-      );
-
-      expect(error.kind).toStrictEqual('not_found');
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    await setIcon(monogram);
+    await host.reopen();
+    expect(await icon()).toStrictEqual(monogram);
+    await rename('Advanced Biology');
+    expect(await icon()).toStrictEqual(monogram);
+    await setIcon({ kind: 'automatic', color: 'neutral' });
+    expect(await icon()).toStrictEqual({ kind: 'automatic', color: 'neutral' });
+    await expect(
+      setIcon(monogram, Schema.decodeUnknownSync(projectIdSchema)(99999n))
+    ).rejects.toMatchObject({ kind: 'not_found' });
   }
 );
 
 test.server.stable(
   'rich icons persist their typed variant and color across SQLite reopen',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const clock = Effect.runSync(Clock.Clock);
-    let context = new ServerContext(await location.open(), clock);
-    const provide = <A, E>(effect: Effect.Effect<A, E, Database>) =>
-      Effect.runPromise(effect.pipe(Effect.provideService(Database, { store: context })));
+  async ({ feature, expect }) => {
+    const { host, setIcon, icon } = await openStore(feature, 'Biology');
 
-    try {
-      const created = await provide(
-        transaction((tx) => tx.store(ProjectsStore).createProject({ name: 'Biology' }))
-      );
-
-      for (const icon of [
-        { kind: 'symbol', value: 'atom', color: 'violet' },
-        { kind: 'emoji', value: '📚', color: 'blue' },
-        { kind: 'automatic', color: 'green' }
-      ] as const) {
-        await provide(
-          transaction((tx) => tx.store(ProjectsStore).setIcon({ id: created.id, icon }))
-        );
-        context.close();
-        context = new ServerContext(await location.open(), clock);
-        const store = await provide(useStore(ProjectsStore));
-
-        expect((await Effect.runPromise(store.project(created.id))).icon).toStrictEqual(icon);
-      }
-    } finally {
-      context.close();
-      await location.cleanup();
+    for (const variant of [
+      { kind: 'symbol', value: 'atom', color: 'violet' },
+      { kind: 'emoji', value: '📚', color: 'blue' },
+      { kind: 'automatic', color: 'green' }
+    ] as const) {
+      await setIcon(variant);
+      await host.reopen();
+      expect(await icon()).toStrictEqual(variant);
     }
   }
 );

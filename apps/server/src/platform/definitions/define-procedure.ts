@@ -13,19 +13,18 @@ import {
   traceDetail
 } from '#server/platform/ai/trace';
 import { Database } from '#server/platform/database/database';
-import {
-  asyncContext,
-  checkDependencies,
-  runAsync
-} from '#server/platform/definitions/async-bridge';
+import { asyncContext, bindUses, runAsync } from '#server/platform/definitions/async-bridge';
 import type {
   AsyncContext,
+  Binding,
   Dependencies,
-  Invocation as AsyncInvocation
+  Invocation,
+  Resolved
 } from '#server/platform/definitions/async-bridge';
 import { defineActivity, resumableActivity } from '#server/platform/definitions/define-activity';
 import { defineTool } from '#server/platform/definitions/define-agent';
 import type { ToolWiki } from '#server/platform/definitions/define-agent';
+import { asStudyError } from '#server/platform/errors/classify-error';
 import { observeAgentProgress } from '#server/platform/workflows/agent-progress';
 import { currentWorkflowActivityOwner } from '#server/platform/workflows/ownership';
 
@@ -51,11 +50,11 @@ type ProcedureDependencies = Record<string, Effect.Effect<any, Failure, any>>;
 /** What an async procedure body may require: its dependencies and the platform services. */
 type Requirements<D extends Dependencies> = Effect.Services<D[keyof D]> | ProcedureServices;
 
-interface Call<D extends Dependencies> {
+/** How a procedure is called; `preflight` runs inside the child checkpoint before the child. */
+interface Call<Preflight> {
   /** Stable, unique call-site identity within the enclosing procedure. */
   readonly key: string;
-  /** Runs inside the child checkpoint with a fresh context before the child starts. */
-  readonly preflight?: (context: ProcedureContext<D>) => Promise<unknown>;
+  readonly preflight?: Preflight;
   /** Compositions disable outer retries; leaf procedures own durable retries. */
   readonly retry?: boolean;
 }
@@ -66,7 +65,7 @@ export type ProcedureContext<D extends Dependencies> = AsyncContext<D> & {
   readonly run: <I extends Schema.Constraint, O extends Schema.Constraint>(
     procedure: Procedure<I, O, Requirements<D>>,
     input: I['Type'],
-    call: Call<D>
+    call: Call<(context: ProcedureContext<D>) => Promise<unknown>>
   ) => Promise<O['Type']>;
 };
 
@@ -113,25 +112,23 @@ export function withProcedures<const D extends ProcedureDependencies, A extends 
   uses: D,
   work: (context: ProcedureContext<D>, ...args: A) => Promise<T>
 ): (...args: A) => Effect.Effect<T, StudyError | Effect.Error<D[keyof D]>, Requirements<D>> {
-  checkDependencies(uses);
-
   if ('run' in uses) throw new TypeError('Reserved dependency name run');
 
-  const resolved = Effect.all(uses as Dependencies) as Effect.Effect<
-    { readonly [K in keyof D]: Effect.Success<D[K]> },
+  const bound = bindUses(uses) as Effect.Effect<
+    Binding<D>,
     Effect.Error<D[keyof D]>,
     Effect.Services<D[keyof D]>
   >;
 
   return (...args) =>
-    Effect.flatMap(resolved, (dependencies) =>
-      runAsync((invocation) => work(procedureContext<D>(invocation, dependencies), ...args))
+    Effect.flatMap(bound, (run) =>
+      run((invocation, dependencies) => work(procedureContext(invocation, dependencies), ...args))
     );
 }
 
 function procedureContext<D extends Dependencies>(
-  invocation: AsyncInvocation,
-  dependencies: { readonly [K in keyof D]: Effect.Success<D[K]> }
+  invocation: Invocation,
+  dependencies: Resolved<D>
 ): ProcedureContext<D> {
   // Each preflight run gets a fresh context bound to its own invocation.
   const preflightEffect = (work: (context: ProcedureContext<D>) => Promise<unknown>) =>
@@ -141,7 +138,7 @@ function procedureContext<D extends Dependencies>(
     run: <I extends Schema.Constraint, O extends Schema.Constraint>(
       procedure: Procedure<I, O, Requirements<D>>,
       input: I['Type'],
-      { preflight, ...call }: Call<D>
+      { preflight, ...call }: Call<(context: ProcedureContext<D>) => Promise<unknown>>
     ) =>
       invocation.run(
         runProcedure(procedure, input, {
@@ -156,19 +153,11 @@ const ProcedureCalls = Context.Reference<Map<string, string> | undefined>('study
   defaultValue: () => undefined
 });
 
-interface Invocation {
-  /** Stable, unique call-site identity within the enclosing procedure. */
-  readonly key: string;
-  readonly preflight?: Effect.Effect<void, StudyError>;
-  /** Compositions disable outer retries; leaf procedures own durable retries. */
-  readonly retry?: boolean;
-}
-
 /** Execute a validated native checkpoint and automatically record its nested trace. */
 export function runProcedure<I extends Schema.Constraint, O extends Schema.Constraint, R>(
   definition: Procedure<I, O, R>,
   input: I['Type'],
-  options: Invocation
+  options: Call<Effect.Effect<void, StudyError>>
 ) {
   return Effect.gen(function* () {
     const parent = yield* ProcedureTraceScope;
@@ -315,15 +304,7 @@ export function procedureTool<
         return yield* runProcedure(procedure, input, {
           retry: capability.retry,
           key: callKey ? new Bun.CryptoHasher('sha256').update(callKey).digest('hex') : procedure.id
-        }).pipe(
-          Effect.mapError(
-            (error) =>
-              new StudyError(error.kind, error.message, {
-                retryAfterMs: error.retryAfterMs,
-                resource: error.resource
-              })
-          )
-        );
+        }).pipe(Effect.mapError(asStudyError));
       })
   });
 }

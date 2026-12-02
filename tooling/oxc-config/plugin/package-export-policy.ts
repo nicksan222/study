@@ -21,7 +21,7 @@ const libraryExportFacets: Readonly<Record<string, readonly string[]>> = {
 
 const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
   server: ['.', 'client', 'runtime', 'runtime/ownership', 'runtime/database', 'testing'],
-  client: ['feature-previews', 'feature-previews/catalog'],
+  client: [],
   tooling: ['development/rpc-proxy']
 };
 

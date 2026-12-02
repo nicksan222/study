@@ -15,7 +15,7 @@ import type { QuizAttemptId } from '@study/contracts';
  */
 import { LearningRpc } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import { ServerContext, Database } from '@study/server';
+import * as s from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Layer, Option } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -28,182 +28,147 @@ import { testLiveQueries } from '#testing/live-queries';
 
 import { LearningRpcLive } from './index.ts';
 
-test.server.stable(
-  'native learning RPC maps missing attempts to typed failures',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const handlers = LearningRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provide(
+/** Learning RPC handlers merged with the services they call, over a fresh database. */
+const openRpc = (feature: test.server.Context['feature']) =>
+  feature(
+    LearningRpcLive.pipe(
+      Layer.provide(testLiveQueries),
+      Layer.provideMerge(
         Learning.layer.pipe(
           Layer.provideMerge(Settings.layer),
           Layer.provideMerge(Materials.layer),
           Layer.provideMerge(Pages.layer)
         )
-      ),
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+      )
+    )
+  );
+
+const makeClient = RpcTest.makeClient(LearningRpc, { flatten: true });
+
+test.server.stable(
+  'native learning RPC maps missing attempts to typed failures',
+  async ({ feature, expect }) => {
+    const host = await openRpc(feature);
+    const attemptId = 999n as QuizAttemptId;
+
+    await host.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const client = yield* makeClient;
+
+          expect(yield* Effect.flip(client('learning.attempt', { attemptId }))).toMatchObject({
+            kind: 'not_found'
+          });
+          expect(Option.isNone(yield* client('learning.findAttempt', { attemptId }))).toBe(true);
+        })
+      )
     );
-
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* RpcTest.makeClient(LearningRpc, { flatten: true });
-            const attemptId = 999n as QuizAttemptId;
-
-            assert.ok(
-              (yield* Effect.flip(client('learning.attempt', { attemptId }))).kind === 'not_found'
-            );
-            assert.ok(Option.isNone(yield* client('learning.findAttempt', { attemptId })));
-          }).pipe(Effect.provide(handlers))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
   }
 );
 
 test.server.stable(
   'native practice RPC starts, reads, and stops project practice',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect }) => {
+    const host = await openRpc(feature);
+    const project = host.context.db.orm
+      .insert(s.projects)
+      .values({ name: 'Practice RPC', created_at: 1n, updated_at: 1n })
+      .returning()
+      .get();
+    const doc = await (
+      await host.use(Pages)
+    ).create({
+      createKey: crypto.randomUUID(),
+      inputs: [],
+      citations: [],
+      projectId: project.id,
+      title: 'Document',
+      document: {
+        blocks: [plainBlock('paragraph', 'Source', { type: 'authored' })],
+        meta: {
+          extractor: null,
+          extractorVersion: 1,
+          provider: null,
+          durationMs: null,
+          pageCount: null,
+          refiners: [],
+          waitingFor: [],
+          corrected: false,
+          omissions: []
+        }
+      }
+    });
 
-    const s = await import('@study/db');
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const db = Layer.succeed(Database, { store: context });
-    const services = Learning.layer.pipe(
-      Layer.provideMerge(Settings.layer),
-      Layer.provideMerge(Materials.layer),
-      Layer.provideMerge(Pages.layer),
-      Layer.provideMerge(db)
+    await host.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const client = yield* makeClient;
+          const started = yield* client('learning.startPractice', {
+            projectId: project.id,
+            inputs: [{ kind: 'page', versionId: doc.version!.id }]
+          });
+
+          expect(started.slots).toHaveLength(2);
+          expect((yield* client('learning.practice', { projectId: project.id })).epoch).toBe(
+            started.epoch
+          );
+          expect((yield* client('learning.stopPractice', { projectId: project.id })).enabled).toBe(
+            false
+          );
+        })
+      )
     );
-    const handlers = LearningRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provide(services)
-    );
-
-    try {
-      const project = context.db.orm
-        .insert(s.projects)
-        .values({ name: 'Practice RPC', created_at: 1n, updated_at: 1n })
-        .returning()
-        .get();
-
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* Materials;
-            const doc = yield* (yield* Pages).create({
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              projectId: project.id,
-              title: 'Document',
-              document: {
-                blocks: [plainBlock('paragraph', 'Source', { type: 'authored' })],
-                meta: {
-                  extractor: null,
-                  extractorVersion: 1,
-                  provider: null,
-                  durationMs: null,
-                  pageCount: null,
-                  refiners: [],
-                  waitingFor: [],
-                  corrected: false,
-                  omissions: []
-                }
-              }
-            });
-            const client = yield* RpcTest.makeClient(LearningRpc, { flatten: true });
-            const started = yield* client('learning.startPractice', {
-              projectId: project.id,
-              inputs: [{ kind: 'page', versionId: doc.version!.id }]
-            });
-
-            assert.strictEqual(started.slots.length, 2);
-            assert.strictEqual(
-              (yield* client('learning.practice', { projectId: project.id })).epoch,
-              started.epoch
-            );
-            assert.ok(
-              (yield* client('learning.stopPractice', { projectId: project.id })).enabled === false
-            );
-          }).pipe(Effect.provide(handlers), Effect.provide(services))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
   }
 );
 
 test.server.stable(
   'native ordering RPC keeps answers private and restores the committed sequence',
-  async ({ databases, assert: assertions }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
+    const host = await openRpc(feature);
+    const material = await (
+      await host.use(Materials)
+    ).create({
+      title: 'RPC sequence',
+      publish: true,
+      content: {
+        kind: 'quiz',
+        questions: [
+          {
+            kind: 'ordering',
+            prompt: 'Order',
+            explanation: 'First A, then B.',
+            items: [{ text: 'A' }, { text: 'B' }]
+          }
+        ]
+      }
+    });
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const services = Learning.layer.pipe(
-      Layer.provideMerge(Settings.layer),
-      Layer.provideMerge(Materials.layer),
-      Layer.provideMerge(Pages.layer),
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+    await host.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const client = yield* makeClient;
+          const attempt = yield* client('learning.startQuiz', { versionId: material.version.id });
+          const question = attempt.questions[0]!;
+
+          assert.ok(question.kind === 'ordering');
+          expect(question).not.toHaveProperty('correctItemIds');
+          const itemIds = question.items.map((item) => item.id).reverse();
+
+          yield* client('learning.answerQuestion', {
+            attemptId: attempt.id,
+            questionId: question.id,
+            answer: { type: 'ordering', itemIds }
+          });
+          const saved = yield* client('learning.attempt', { attemptId: attempt.id });
+
+          expect(saved.questions[0]!.answer).toStrictEqual({ type: 'ordering', itemIds });
+          const completed = yield* client('learning.finishQuiz', { attemptId: attempt.id });
+
+          assert.ok(completed.questions[0]!.kind === 'ordering');
+          expect(completed.questions[0]!.correctItemIds).toHaveLength(2);
+        })
+      )
     );
-    const handlers = LearningRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provideMerge(services)
-    );
-
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const material = yield* (yield* Materials).create({
-              title: 'RPC sequence',
-              publish: true,
-              content: {
-                kind: 'quiz',
-                questions: [
-                  {
-                    kind: 'ordering',
-                    prompt: 'Order',
-                    explanation: 'First A, then B.',
-                    items: [{ text: 'A' }, { text: 'B' }]
-                  }
-                ]
-              }
-            });
-            const client = yield* RpcTest.makeClient(LearningRpc, { flatten: true });
-            const attempt = yield* client('learning.startQuiz', { versionId: material.version.id });
-            const question = attempt.questions[0]!;
-
-            assert.ok(question.kind === 'ordering');
-            assert.ok(!('correctItemIds' in question));
-            const itemIds = question.items.map((item) => item.id).reverse();
-
-            yield* client('learning.answerQuestion', {
-              attemptId: attempt.id,
-              questionId: question.id,
-              answer: { type: 'ordering', itemIds }
-            });
-            const saved = yield* client('learning.attempt', { attemptId: attempt.id });
-
-            assert.deepEqual(saved.questions[0]!.answer, { type: 'ordering', itemIds });
-            const completed = yield* client('learning.finishQuiz', { attemptId: attempt.id });
-
-            assert.ok(completed.questions[0]!.kind === 'ordering');
-            assert.equal(completed.questions[0]!.correctItemIds.length, 2);
-          }).pipe(Effect.provide(handlers))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
   }
 );

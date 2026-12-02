@@ -3,28 +3,20 @@ import { defaultAgentRules } from '@study/contracts';
 import { defaultWorkspacePreferences } from '@study/contracts';
 import { createBlock } from '@study/contracts';
 import { blockIdSchema } from '@study/contracts';
+import type { WorkflowEvent } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import {
-  agentsLayer,
-  createChatGptModel,
-  AuthManager,
-  ServerContext,
-  Database,
-  WorkflowConfiguration,
-  workflowEngineLayer,
-  decodeEvent
-} from '@study/server';
+import { agentsLayer, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
 import { Schema } from 'effect';
 import { Effect, Layer } from 'effect';
-import type { Context } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/service/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
+import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Checks reply workflow checkpointing and rejects stale note context or              │
@@ -40,192 +32,140 @@ import { Sources } from '#server/features/sources/index';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
 test.server.stable(
   'reply checkpoints plain output and fences stale context and fabricated citations',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const location = await databases();
-    let context = new ServerContext(await location.open());
     let calls = 0;
     let output = 'A plain answer';
-    let cancel: (() => Promise<void>) | undefined;
     let toolCall = false;
     const bodies: string[] = [];
     let duringCall: (() => Promise<void>) | undefined;
     let duringModelResolution: (() => Promise<void>) | undefined;
     let duringLanguageResolution: (() => Promise<void>) | undefined;
     let duringToolCall: (() => Promise<void>) | undefined;
-    const peer = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch: async (request) => {
-        let events = '';
-        const body = await request.text();
+    const respond = async (_: Request, body: string) => {
+      bodies.push(body);
+      calls++;
 
-        bodies.push(body);
-        calls++;
+      if (toolCall) {
+        toolCall = false;
+        const action = duringToolCall;
 
-        if (toolCall) {
-          toolCall = false;
-          const action = duringToolCall;
+        duringToolCall = undefined;
+        await action?.();
 
-          duringToolCall = undefined;
-          await action?.();
-          const call = {
+        return eventsResponse(
+          toolResponseEvents({
             type: 'function_call',
             id: 'item1',
             call_id: 'call1',
             name: 'sources',
             arguments: '{"query":"alpha"}'
-          };
-
-          for (const event of toolResponseEvents(call))
-            events += `data: ${JSON.stringify(event)}\n\n`;
-
-          return new Response(events, { headers: { 'content-type': 'text/event-stream' } });
-        }
-
-        if (duringCall) {
-          const action = duringCall;
-
-          duringCall = undefined;
-          await action();
-        }
-
-        for (const event of textResponseEvents(output))
-          events += `data: ${JSON.stringify(event)}\n\n`;
-
-        return new Response(events + 'data: [DONE]\n\n', {
-          headers: { 'content-type': 'text/event-stream' }
-        });
+          })
+        );
       }
-    });
 
-    assert.ok(peer.port, 'missing address');
-    const base = peer.url.origin;
-    const auth = new AuthManager({ issuer: base, saveRefresh: async () => {} });
+      const action = duringCall;
 
-    await auth.replace(
-      { subject: 'u', clientId: 'c', sharing: true, refreshToken: 'r' },
-      { accessToken: 'token', expiresIn: 3600 }
-    );
-    const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
-    const domain = () =>
-      Layer.mergeAll(Notes.layer, Sources.layer, Pages.layer).pipe(
-        Layer.provideMerge(Layer.succeed(Database, { store: context }))
+      duringCall = undefined;
+      await action?.();
+
+      return eventsResponse(textResponseEvents(output));
+    };
+
+    await chatGptPeer(respond, async (model) => {
+      const host = await feature(
+        noteReplyWorkflow.toLayer(noteReplyHandler).pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              Notes.layer,
+              Sources.layer,
+              Pages.layer,
+              Settings.layer,
+              Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
+              agentsLayer({
+                rules: Effect.succeed(defaultAgentRules),
+                model: () =>
+                  Effect.promise(async () => {
+                    const action = duringModelResolution;
+
+                    duringModelResolution = undefined;
+                    await action?.();
+
+                    return model;
+                  }),
+                language: Effect.promise(async () => {
+                  const action = duringLanguageResolution;
+
+                  duringLanguageResolution = undefined;
+                  await action?.();
+
+                  return 'en';
+                }),
+                searchSources: () => Effect.succeed([])
+              })
+            )
+          ),
+          Layer.provideMerge(testWorkflowEngine)
+        )
       );
-    const services = () =>
-      Layer.mergeAll(
-        domain(),
-        Layer.succeed(Database, { store: context }),
-        Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-        agentsLayer({
-          rules: Effect.succeed(defaultAgentRules),
-          model: () =>
-            Effect.promise(async () => {
-              const action = duringModelResolution;
-
-              duringModelResolution = undefined;
-              await action?.();
-
-              return model;
-            }),
-          language: Effect.promise(async () => {
-            const action = duringLanguageResolution;
-
-            duringLanguageResolution = undefined;
-            await action?.();
-
-            return 'en';
-          }),
-          searchSources: () => Effect.succeed([])
-        }),
-        workflowEngineLayer(context)
-      );
-    const run = <A, E>(
-      effect: Effect.Effect<
-        A,
-        E,
-        | Database
-        | Context.Service.Identifier<typeof Notes>
-        | Context.Service.Identifier<typeof Pages>
-      >
-    ) => Effect.runPromise(effect.pipe(Effect.provide(domain())));
-
-    try {
-      const project = context.db.orm
+      const { run } = host;
+      let notes = await host.use(Notes);
+      const lastEvent = () => decodedEvents(host.context).at(-1)!;
+      const project = host.context.db.orm
         .insert(s.projects)
         .values({ name: 'P', created_at: 1n, updated_at: 1n })
         .returning()
         .get();
-      const note = await run(
-        Effect.flatMap(Notes, (c) => c.createNote({ project: project.id, title: 'Chat' }))
-      );
-      const post = () =>
-        run(Effect.flatMap(Notes, (c) => c.postMessage({ noteId: note.id, text: 'Question' })));
+      const note = await notes.createNote({ project: project.id, title: 'Chat' });
+      const post = () => notes.postMessage({ noteId: note.id, text: 'Question' });
       const request = async (
         { assert: assertions }: Pick<test.server.Context, 'assert'>,
         detail?: 'brief' | 'balanced' | 'detailed'
       ) => {
         const assert: test.Assert = assertions;
 
-        await run(
-          Effect.flatMap(Notes, (c) => c.requestReply({ noteId: note.id, preferences: { detail } }))
-        );
-        const event = decodeEvent(
-          context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-        );
+        await notes.requestReply({ noteId: note.id, preferences: { detail } });
+        const event = lastEvent();
 
         assertEventType({ assert }, event, 'NoteGenerationRequested', 'wrong event');
 
         return event;
       };
       const execute = (event: Awaited<ReturnType<typeof request>>, id: string) =>
-        Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const engine = yield* WorkflowEngine.WorkflowEngine;
-
-              cancel = () => Effect.runPromise(engine.interruptUnsafe(noteReplyWorkflow, id));
-              yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-
-              return yield* withTestAdmission(
-                context,
-                noteReplyWorkflow,
-                id,
-                { event },
-                engine.execute(noteReplyWorkflow, {
-                  executionId: id,
-                  payload: { event }
-                })
-              );
-            }).pipe(Effect.provide(services()))
+        run(executeAdmitted(noteReplyWorkflow, id, { event }));
+      const cancel = (id: string) =>
+        run(
+          WorkflowEngine.WorkflowEngine.use((engine) =>
+            engine.interruptUnsafe(noteReplyWorkflow, id)
           )
         );
 
-      await Effect.runPromise(
+      await run(
         Effect.flatMap(Settings, (settings) =>
           settings.saveWorkspacePreferences({
             ...defaultWorkspacePreferences,
             defaultAiDetail: 'detailed'
           })
-        ).pipe(Effect.provide(Settings.layer), Effect.provideService(Database, { store: context }))
+        )
       );
       const first = await post();
       const stale = await request({ assert });
 
-      await run(Effect.flatMap(Notes, (c) => c.deleteMessage(stale.messageId)));
+      await notes.deleteMessage(stale.messageId);
       await expect(execute(stale, 'stale')).rejects.toSatisfy(() => true);
       assert.strictEqual(calls, 0);
       const resolverRace = await request({ assert });
 
       duringModelResolution = async () => {
-        await run(Effect.flatMap(Notes, (c) => c.deleteMessage(resolverRace.messageId)));
+        await notes.deleteMessage(resolverRace.messageId);
       };
       await expect(execute(resolverRace, 'model-resolution-race')).rejects.toSatisfy(() => true);
       assert.strictEqual(
@@ -236,7 +176,7 @@ test.server.stable(
       const languageRace = await request({ assert });
 
       duringLanguageResolution = async () => {
-        await run(Effect.flatMap(Notes, (c) => c.deleteMessage(languageRace.messageId)));
+        await notes.deleteMessage(languageRace.messageId);
       };
       await expect(execute(languageRace, 'language-resolution-race')).rejects.toSatisfy(() => true);
       assert.strictEqual(
@@ -249,50 +189,40 @@ test.server.stable(
       await expect(execute({ ...current, messageId: first.id }, 'wrong-target')).rejects.toSatisfy(
         () => true
       );
-      await run(Effect.flatMap(Notes, (c) => c.replySnapshot({ requestId: current.requestId })));
+      await notes.replySnapshot({ requestId: current.requestId });
 
       await execute(current, 'replay');
       assert.strictEqual(calls, 1);
       expect(bodies[0]!).toMatch(/detail.*brief/);
-      context.close();
-      context = new ServerContext(await location.open());
+      await host.reopen();
+      notes = await host.use(Notes);
       await execute(current, 'replay');
       assert.strictEqual(calls, 1);
       assert.ok(
-        context.db.orm
+        host.context.db.orm
           .select()
           .from(s.message_versions)
           .all()
           .find((v) => v.id === current.versionId)?.text === 'A plain answer'
       );
-      const reanswer = await run(
-        Effect.flatMap(Notes, (c) => c.reanswer({ messageId: current.messageId }))
-      );
-      const reanswerEvent = decodeEvent(
-        context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-      );
+      const reanswer = await notes.reanswer({ messageId: current.messageId });
+      const reanswerEvent = lastEvent();
 
       assertEventType({ assert }, reanswerEvent, 'NoteGenerationRequested', 'wrong event');
 
       output = 'Another answer';
       await execute(reanswerEvent, 'reanswer');
-      const answered = await run(Effect.flatMap(Notes, (c) => c.message(current.messageId)));
+      const answered = await notes.message(current.messageId);
 
       assert.strictEqual(reanswer.messageId, current.messageId);
       assert.strictEqual(answered.versions.length, 2);
       assert.ok(latestVersion({ assert }, answered.versions).text === 'Another answer');
-      const rewrite = await run(
-        Effect.flatMap(Notes, (c) =>
-          c.rewriteMessage({
-            messageId: current.messageId,
-            origin: 'instruction',
-            instruction: 'Use bullet points'
-          })
-        )
-      );
-      const rewriteEvent = decodeEvent(
-        context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-      );
+      const rewrite = await notes.rewriteMessage({
+        messageId: current.messageId,
+        origin: 'instruction',
+        instruction: 'Use bullet points'
+      });
+      const rewriteEvent = lastEvent();
 
       assertEventType({ assert }, rewriteEvent, 'NoteGenerationRequested', 'wrong event');
 
@@ -301,11 +231,11 @@ test.server.stable(
 
       await execute(rewriteEvent, 'rewrite');
       assert.strictEqual(calls, beforeRewrite + 1);
-      context.close();
-      context = new ServerContext(await location.open());
+      await host.reopen();
+      notes = await host.use(Notes);
       await execute(rewriteEvent, 'rewrite');
       assert.strictEqual(calls, beforeRewrite + 1);
-      const rewritten = await run(Effect.flatMap(Notes, (c) => c.message(current.messageId)));
+      const rewritten = await notes.message(current.messageId);
 
       assert.strictEqual(rewrite.messageId, current.messageId);
       assert.ok(latestVersion({ assert }, rewritten.versions).origin === 'instruction');
@@ -314,59 +244,42 @@ test.server.stable(
       assert.strictEqual(bodies.at(-1)!.match(/Use bullet points/g)?.length, 1);
       expect(bodies.at(-1)!).not.toMatch(/Preferences: \{\}/);
       expect(bodies.at(-1)!).toMatch(/detail.*detailed/);
-      const userRewrite = await run(
-        Effect.flatMap(Notes, (c) => c.rewriteMessage({ messageId: first.id, origin: 'summarize' }))
-      );
-      const userEvent = decodeEvent(
-        context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-      );
+      const userRewrite = await notes.rewriteMessage({ messageId: first.id, origin: 'summarize' });
+      const userEvent = lastEvent();
 
       assertEventType({ assert }, userEvent, 'NoteGenerationRequested', 'wrong event');
 
       output = 'Short question';
       await execute(userEvent, 'rewrite-user');
       expect(bodies.at(-1)!).not.toMatch(/Preferences: \{\}/);
-      const userResult = await run(Effect.flatMap(Notes, (c) => c.message(first.id)));
+      const userResult = await notes.message(first.id);
 
       assert.ok(latestVersion({ assert }, userResult.versions).origin === 'summarize');
       assert.strictEqual(userResult.activeVersionId, userRewrite.versionId);
-      const oldRequest = await run(
-        Effect.flatMap(Notes, (c) =>
-          c.rewriteMessage({ messageId: current.messageId, origin: 'improve' })
-        )
-      );
-      const oldEvent = decodeEvent(
-        context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-      );
+      const oldRequest = await notes.rewriteMessage({
+        messageId: current.messageId,
+        origin: 'improve'
+      });
+      const oldEvent = lastEvent();
 
       assertEventType({ assert }, oldEvent, 'NoteGenerationRequested', 'wrong event');
 
-      const newer = await run(
-        Effect.flatMap(Notes, (c) =>
-          c.rewriteMessage({
-            messageId: current.messageId,
-            origin: 'improve',
-            instruction: 'Be clear'
-          })
-        )
-      );
+      const newer = await notes.rewriteMessage({
+        messageId: current.messageId,
+        origin: 'improve',
+        instruction: 'Be clear'
+      });
 
       assert.notStrictEqual(oldRequest.versionId, newer.versionId);
       const callsBeforeOld = calls;
 
       await expect(execute(oldEvent, 'superseded')).rejects.toSatisfy(() => true);
       assert.strictEqual(calls, callsBeforeOld);
-      const newerEvent = decodeEvent(
-        context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-      );
+      const newerEvent = lastEvent();
 
       assertEventType({ assert }, newerEvent, 'NoteGenerationRequested', 'wrong event');
 
-      await run(
-        Effect.flatMap(Notes, (c) =>
-          c.editMessage({ messageId: current.messageId, text: 'Manual edit' })
-        )
-      );
+      await notes.editMessage({ messageId: current.messageId, text: 'Manual edit' });
       await expect(execute(newerEvent, 'manual-edit')).rejects.toSatisfy(() => true);
       assert.strictEqual(calls, callsBeforeOld);
       output = 'A plain answer';
@@ -374,7 +287,7 @@ test.server.stable(
       const racing = await request({ assert });
 
       duringCall = async () => {
-        await run(Effect.flatMap(Notes, (c) => c.deleteMessage(racing.messageId)));
+        await notes.deleteMessage(racing.messageId);
       };
       await expect(execute(racing, 'race')).rejects.toSatisfy(() => true);
       output = 'Fake [1]';
@@ -385,7 +298,7 @@ test.server.stable(
       expect(bodies.at(-1)!).toMatch(/"role":"assistant"/);
       expect(bodies.at(-1)!).toMatch(/"role":"user"/);
       assert.strictEqual(
-        context.db.orm
+        host.context.db.orm
           .select()
           .from(s.message_versions)
           .all()
@@ -395,10 +308,8 @@ test.server.stable(
       const retryAfterInvalidOutput = await request({ assert });
 
       assert.notStrictEqual(retryAfterInvalidOutput.requestId, fake.requestId);
-      const groundedNote = await run(
-        Effect.flatMap(Notes, (c) => c.createNote({ project: project.id, title: 'Grounded' }))
-      );
-      const source = context.db.orm
+      const groundedNote = await notes.createNote({ project: project.id, title: 'Grounded' });
+      const source = host.context.db.orm
         .insert(s.sources)
         .values({
           project_id: project.id,
@@ -423,13 +334,13 @@ test.server.stable(
         corrected: false,
         omissions: []
       });
-      const old = context.db.orm
+      const old = host.context.db.orm
         .insert(s.content_snapshots)
         .values({ source_id: source.id, extractor_version: 1n, meta, created_at: 1n })
         .returning()
         .get();
 
-      context.db.orm
+      host.context.db.orm
         .insert(s.blocks)
         .values({
           document_id: old.id,
@@ -444,7 +355,7 @@ test.server.stable(
           anchor: JSON.stringify({ type: 'page', page: 1 })
         })
         .run();
-      context.db.orm
+      host.context.db.orm
         .insert(s.source_processing)
         .values({
           source_id: source.id,
@@ -454,7 +365,7 @@ test.server.stable(
           document_id: old.id
         })
         .run();
-      context.db.orm
+      host.context.db.orm
         .insert(s.source_snapshots)
         .values({
           source_id: source.id,
@@ -464,33 +375,27 @@ test.server.stable(
           mime: 'text/plain'
         })
         .run();
-      context.db.orm
+      host.context.db.orm
         .insert(s.source_extraction_revisions)
         .values({ source_id: source.id, revision: 1n, snapshot_id: old.id })
         .run();
-      await run(
-        Effect.flatMap(Notes, (c) =>
-          c.postMessage({
-            noteId: groundedNote.id,
-            text: 'Find alpha',
-            sourceIds: [source.id]
-          })
-        )
-      );
-      await run(Effect.flatMap(Notes, (c) => c.requestReply({ noteId: groundedNote.id })));
-      const grounded = decodeEvent(
-        context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-      );
+      await notes.postMessage({
+        noteId: groundedNote.id,
+        text: 'Find alpha',
+        sourceIds: [source.id]
+      });
+      await notes.requestReply({ noteId: groundedNote.id });
+      const grounded = lastEvent();
 
       assertEventType({ assert }, grounded, 'NoteGenerationRequested', 'wrong event');
 
-      const replacement = context.db.orm
+      const replacement = host.context.db.orm
         .insert(s.content_snapshots)
         .values({ source_id: source.id, extractor_version: 1n, meta, created_at: 2n })
         .returning()
         .get();
 
-      context.db.orm
+      host.context.db.orm
         .insert(s.blocks)
         .values({
           document_id: replacement.id,
@@ -505,11 +410,11 @@ test.server.stable(
           anchor: JSON.stringify({ type: 'page', page: 2 })
         })
         .run();
-      context.db.orm
+      host.context.db.orm
         .insert(s.source_extraction_revisions)
         .values({ source_id: source.id, revision: 1n, snapshot_id: replacement.id })
         .run();
-      context.db.orm.run(
+      host.context.db.orm.run(
         sql`UPDATE source_processing SET document_id = ${replacement.id} WHERE source_id = ${source.id}`
       );
       toolCall = true;
@@ -518,16 +423,10 @@ test.server.stable(
       expect(bodies.at(-1)!).toMatch(/alpha old evidence/);
       expect(bodies.at(-1)!).not.toMatch(/alpha new evidence/);
 
-      await run(
-        Effect.flatMap(Notes, (c) =>
-          c.postMessage({ noteId: groundedNote.id, text: 'One more alpha question' })
-        )
-      );
+      await notes.postMessage({ noteId: groundedNote.id, text: 'One more alpha question' });
 
-      await run(Effect.flatMap(Notes, (c) => c.requestReply({ noteId: groundedNote.id })));
-      const toolRace = decodeEvent(
-        context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-      );
+      await notes.requestReply({ noteId: groundedNote.id });
+      const toolRace = lastEvent();
 
       assertEventType({ assert }, toolRace, 'NoteGenerationRequested', 'wrong event');
 
@@ -535,7 +434,7 @@ test.server.stable(
 
       toolCall = true;
       duringToolCall = async () => {
-        await run(Effect.flatMap(Notes, (c) => c.deleteMessage(toolRace.messageId)));
+        await notes.deleteMessage(toolRace.messageId);
       };
       await expect(execute(toolRace, 'tool-step-race')).rejects.toSatisfy(() => true);
       assert.strictEqual(
@@ -544,25 +443,19 @@ test.server.stable(
         'a stale tool round trip must not start another provider call'
       );
 
-      await run(
-        Effect.flatMap(Notes, (c) =>
-          c.postMessage({ noteId: groundedNote.id, text: 'Cancel this' })
-        )
-      );
-      await run(Effect.flatMap(Notes, (c) => c.requestReply({ noteId: groundedNote.id })));
-      const cancelled = decodeEvent(
-        context.db.orm.select().from(s.workflowEvents).all().at(-1)!.payload
-      );
+      await notes.postMessage({ noteId: groundedNote.id, text: 'Cancel this' });
+      await notes.requestReply({ noteId: groundedNote.id });
+      const cancelled = lastEvent();
 
       assertEventType({ assert }, cancelled, 'NoteGenerationRequested', 'wrong event');
 
       output = 'Cancelled answer';
       duringCall = async () => {
-        await cancel!();
+        await cancel('cancelled');
       };
       await expect(execute(cancelled, 'cancelled')).rejects.toSatisfy(() => true);
       assert.notStrictEqual(
-        context.db.orm
+        host.context.db.orm
           .select()
           .from(s.message_versions)
           .all()
@@ -570,20 +463,17 @@ test.server.stable(
         'complete'
       );
       assert.ok(
-        context.db.orm
+        host.context.db.orm
           .select()
           .from(s.citations)
           .all()
           .find((c) => c.version_id === grounded.versionId)?.quote === 'alpha old evidence'
       );
-      const attachmentAnswer = await run(
-        Effect.flatMap(Notes, (c) => c.message(grounded.messageId))
-      );
-      const attachmentEdit = await run(
-        Effect.flatMap(Notes, (c) =>
-          c.editMessage({ messageId: grounded.messageId, text: 'Edited attachment answer [1]' })
-        )
-      );
+      const attachmentAnswer = await notes.message(grounded.messageId);
+      const attachmentEdit = await notes.editMessage({
+        messageId: grounded.messageId,
+        text: 'Edited attachment answer [1]'
+      });
 
       assert.strictEqual(attachmentAnswer.citations[0]?.sourceId, source.id);
       expect(attachmentEdit.citations).toStrictEqual(attachmentAnswer.citations);
@@ -677,16 +567,9 @@ test.server.stable(
           return request;
         })
       );
-      const selectedEvent = decodeEvent(
-        context.db.orm
-          .select()
-          .from(s.workflowEvents)
-          .all()
-          .find(
-            (event) =>
-              event.type === 'NoteGenerationRequested' && event.correlationId === selected.requestId
-          )!.payload
-      );
+      const selectedEvent = decodedEvents(host.context, 'NoteGenerationRequested').find(
+        (event) => event.correlationId === selected.requestId
+      )!;
 
       assertEventType({ assert }, selectedEvent, 'NoteGenerationRequested', 'wrong selected event');
       toolCall = true;
@@ -695,7 +578,7 @@ test.server.stable(
       expect(bodies.at(-1)!).toMatch(/alpha selected passage/);
       expect(bodies.at(-1)!).toMatch(/secret before.*secret after/);
       expect(bodies.at(-1)!).not.toMatch(/New unrelated message/);
-      const selectedAnswer = await run(Effect.flatMap(Notes, (c) => c.message(selected.messageId)));
+      const selectedAnswer = await notes.message(selected.messageId);
 
       assert.ok(
         selectedAnswer.citations[0]?.quote ===
@@ -706,11 +589,10 @@ test.server.stable(
         selectedAnswer.citations.map((citation) => [citation.rangeStart, citation.rangeEnd])
       ).toStrictEqual([[0, 55]]);
       await execute(selectedEvent, 'selected-range');
-      const selectedEdit = await run(
-        Effect.flatMap(Notes, (c) =>
-          c.editMessage({ messageId: selected.messageId, text: 'Retained evidence [1]' })
-        )
-      );
+      const selectedEdit = await notes.editMessage({
+        messageId: selected.messageId,
+        text: 'Retained evidence [1]'
+      });
 
       expect(selectedEdit.citations).toStrictEqual(selectedAnswer.citations);
       await assertLongHistoryPreservesEarlyMessages({ assert });
@@ -732,16 +614,11 @@ test.server.stable(
           });
         })
       );
-      const questionEvent = context.db.orm
-        .select()
-        .from(s.workflowEvents)
-        .all()
-        .map((event) => decodeEvent(event.payload))
-        .find(
-          (event) =>
-            event.type === 'NoteGenerationRequested' &&
-            event.requestId === marked.question?.answerRequestId
-        );
+      const questionEvent = decodedEvents(host.context).find(
+        (event) =>
+          event.type === 'NoteGenerationRequested' &&
+          event.requestId === marked.question?.answerRequestId
+      );
 
       assertEventType(
         { assert },
@@ -755,7 +632,7 @@ test.server.stable(
       await execute(questionEvent, 'answer-question-in-place');
       await execute(questionEvent, 'answer-question-in-place');
       expect(calls).toBe(callsBeforeQuestion + 1);
-      const answeredQuestion = await run(Effect.flatMap(Notes, (c) => c.message(marked.id)));
+      const answeredQuestion = await notes.message(marked.id);
 
       expect(answeredQuestion.activeVersionId).toBe(questionEvent.versionId);
       expect(answeredQuestion.versions).toHaveLength(2);
@@ -768,45 +645,28 @@ test.server.stable(
       }: Pick<test.server.Context, 'assert'>) {
         const assert: test.Assert = assertions;
 
-        const longNote = await run(
-          Effect.flatMap(Notes, (c) => c.createNote({ project: project.id, title: 'Long' }))
-        );
-        const early = await run(
-          Effect.flatMap(Notes, (c) =>
-            c.postMessage({ noteId: longNote.id, text: 'Early message' })
-          )
-        );
+        const longNote = await notes.createNote({ project: project.id, title: 'Long' });
+        const early = await notes.postMessage({ noteId: longNote.id, text: 'Early message' });
 
         for (let i = 0; i < 55; i++) {
-          await run(
-            Effect.flatMap(Notes, (c) => c.postMessage({ noteId: longNote.id, text: `Later ${i}` }))
-          );
+          await notes.postMessage({ noteId: longNote.id, text: `Later ${i}` });
         }
 
-        const earlyRewrite = await run(
-          Effect.flatMap(Notes, (c) => c.rewriteMessage({ messageId: early.id, origin: 'improve' }))
-        );
-        const earlySnapshot = await run(
-          Effect.flatMap(Notes, (c) => c.replySnapshot({ requestId: earlyRewrite.requestId }))
-        );
+        const earlyRewrite = await notes.rewriteMessage({ messageId: early.id, origin: 'improve' });
+        const earlySnapshot = await notes.replySnapshot({ requestId: earlyRewrite.requestId });
 
         assert.ok(earlySnapshot.messages.at(-1)?.text === 'Early message');
       }
-    } finally {
-      await auth.dispose();
-      context.close();
-      await location.cleanup();
-      await peer.stop(true);
-    }
+    });
   }
 );
 
-function assertEventType<T extends ReturnType<typeof decodeEvent>['type']>(
+function assertEventType<T extends WorkflowEvent['type']>(
   { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  event: ReturnType<typeof decodeEvent> | undefined,
+  event: WorkflowEvent | undefined,
   type: T,
   message: string
-): asserts event is Extract<ReturnType<typeof decodeEvent>, { type: T }> {
+): asserts event is Extract<WorkflowEvent, { type: T }> {
   const assert: test.Assert = assertions;
 
   assert.ok(event && event.type === type, message);

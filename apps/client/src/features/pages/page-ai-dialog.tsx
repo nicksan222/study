@@ -1,12 +1,10 @@
 import type { ProjectId, Page } from '@study/contracts';
-import { useIndependentMutation } from '@study/contracts/react';
 import { Button, DialogFooter } from '@study/ui';
 import { useNavigate } from '@tanstack/react-router';
-import { Effect } from 'effect';
 import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { ContentReadError } from '../document-presentation';
 import type { SelectedNote } from '../note-workspace';
@@ -26,20 +24,15 @@ export function PageAiDialog({
   const { t } = useI18n();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<SelectedNote[]>([]);
-  const mutation = useIndependentMutation((input: Parameters<typeof attachPageToNote>[0]) =>
-    Effect.tryPromise({
-      try: async () => {
-        await attachPageToNote(input);
-        await navigate({
-          to: '/notes/$noteId',
-          params: { noteId: input.noteId },
-          search: project ? { project: String(project) } : {}
-        });
-        onClose();
-      },
-      catch: toStudyError
-    })
-  );
+  const mutation = usePromiseMutation(async (input: Parameters<typeof attachPageToNote>[0]) => {
+    await attachPageToNote(input);
+    await navigate({
+      to: '/notes/$noteId',
+      params: { noteId: input.noteId },
+      search: project ? { project: String(project) } : {}
+    });
+    onClose();
+  });
 
   return (
     <PageActionDialog

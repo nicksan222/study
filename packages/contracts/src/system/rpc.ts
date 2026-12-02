@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
 import { projectIdSchema } from '../ids.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import {
   backupInputSchema,
   backupManifestSchema,
@@ -96,7 +96,7 @@ export const systemEndpoints = {
       success: restoreStatusSchema,
       error: failureSchema
     },
-    { changes: [dependency.system] }
+    { changes: ['system'] }
   ),
   restoreStatus: liveQuery(
     'system.restoreStatus',

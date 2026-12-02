@@ -13,5 +13,5 @@ export function createApiKeyModel(
 ) {
   requireAllowedAiModel(modelId);
 
-  return provider.createModel({ apiKey: 'unconfigured', resolveApiKey: apiKey, modelId, fetch });
+  return provider.createModel({ apiKey, modelId, fetch });
 }

@@ -33,14 +33,16 @@ function asDate(seconds: bigint): Date {
   return date;
 }
 
+const unixSeconds = (date: Date) => BigInt(Math.floor(date.getTime() / 1000));
+
 function fromCard(card: FsrsCard) {
   return {
     stability: card.stability,
     difficulty: card.difficulty,
     reps: card.reps,
     lapses: card.lapses,
-    lastReview: card.last_review ? BigInt(Math.floor(card.last_review.getTime() / 1000)) : null,
-    due: BigInt(Math.floor(card.due.getTime() / 1000)),
+    lastReview: card.last_review ? unixSeconds(card.last_review) : null,
+    due: unixSeconds(card.due),
     state: card.state as MemoryState,
     elapsedDays: card.elapsed_days,
     scheduledDays: card.scheduled_days,
@@ -68,10 +70,7 @@ export function newMemory(now: bigint): Memory {
 }
 
 export function reviewMemory(memory: Memory, rating: Rating, now: bigint): Memory {
-  const selected = grade[rating];
+  if (!Object.hasOwn(grade, rating)) throw new StudyError('invalid_input', 'invalid review rating');
 
-  if (!Object.hasOwn(grade, rating) || selected === undefined)
-    throw new StudyError('invalid_input', 'invalid review rating');
-
-  return fromCard(scheduler.next(toCard(memory), asDate(now), selected).card);
+  return fromCard(scheduler.next(toCard(memory), asDate(now), grade[rating]).card);
 }

@@ -1,3 +1,4 @@
+import { serveRpc } from '@study/server';
 import { test } from '@study/testing';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
@@ -10,15 +11,14 @@ import { test } from '@study/testing';
  * │   streaming handler when its client scope closes.                                        │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Starts #server/client/index, #server/platform/rpc/index against a local HTTP peer; the   │
- * │ test owns and closes that peer.                                                          │
+ * │ Starts #server/client/index against the production serveRpc listener; the test owns and  │
+ * │ closes its scope.                                                                        │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { Effect, Fiber, Schema, Stream } from 'effect';
+import { Effect, Exit, Fiber, Schema, Scope, Stream } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
 import { makeStudyClient } from '#server/client/index';
-import { createRpcWebHandler } from '#server/platform/rpc/index';
 
 const Group = RpcGroup.make(
   Rpc.make('echo', { payload: { value: Schema.String }, success: Schema.String }),
@@ -43,32 +43,30 @@ async function withServer(
     end = resolve;
   });
   let calls = 0;
-  const app = createRpcWebHandler({
-    group: Group,
-    handlers: Group.toLayer({
-      echo: ({ value }) =>
-        Effect.sync(() => {
-          calls++;
+  const scope = Scope.makeUnsafe();
+  const shutdown = () => Effect.runPromise(Scope.close(scope, Exit.void));
+  const server = await Effect.runPromise(
+    serveRpc({
+      group: Group,
+      handlers: Group.toLayer({
+        echo: ({ value }) =>
+          Effect.sync(() => {
+            calls++;
 
-          return value;
-        }),
-      wire: (value) => Effect.succeed(value),
-      fail: () => Effect.fail({ kind: 'not_found' as const }),
-      events: () =>
-        Stream.concat(Stream.make(1), Stream.never).pipe(Stream.ensuring(Effect.sync(end)))
-    })
-  });
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: (request) => app.handler(request)
-  });
+            return value;
+          }),
+        wire: (value) => Effect.succeed(value),
+        fail: () => Effect.fail({ kind: 'not_found' as const }),
+        events: () =>
+          Stream.concat(Stream.make(1), Stream.never).pipe(Stream.ensuring(Effect.sync(end)))
+      })
+    }).pipe(Effect.provideService(Scope.Scope, scope))
+  );
 
   try {
-    await run(server.url.origin, ended, () => calls, app.dispose);
+    await run(server.url, ended, () => calls, shutdown);
   } finally {
-    await app.dispose();
-    await server.stop(true);
+    await shutdown();
   }
 }
 
@@ -95,27 +93,25 @@ test.unit.stable(
   }
 );
 
-test.unit.stable('cancels a streaming handler when its client scope closes', async ({ expect }) => {
-  await withServer(async (url, ended) => {
-    const values = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const client = yield* makeStudyClient(Group, { baseUrl: url });
+test.unit.stable(
+  'cancels a streaming handler when its client scope closes',
+  async ({ expect, withinTestDeadline }) => {
+    await withServer(async (url, ended) => {
+      const values = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const client = yield* makeStudyClient(Group, { baseUrl: url });
 
-          return yield* Stream.runCollect(client.events().pipe(Stream.take(1)));
-        })
-      )
-    );
+            return yield* Stream.runCollect(client.events().pipe(Stream.take(1)));
+          })
+        )
+      );
 
-    expect(Array.from(values)).toStrictEqual([1]);
-    await Promise.race([
-      ended,
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('stream was not cancelled')), 2000)
-      )
-    ]);
-  });
-});
+      expect(Array.from(values)).toStrictEqual([1]);
+      await withinTestDeadline(ended);
+    });
+  }
+);
 
 test.unit.stable(
   'allows desktop origins and rejects other origins before handling requests',

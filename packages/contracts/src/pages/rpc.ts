@@ -9,7 +9,7 @@ import {
   projectIdSchema,
   noteIdSchema
 } from '../ids.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import * as e from './editing.ts';
 import * as evidence from './evidence.ts';
 import { exportPageInputSchema, pageFileSchema } from './export.ts';
@@ -129,7 +129,7 @@ export const pagesEndpoints = {
       success: t.transformSnapshotSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   generateStudyNotes: mutation(
     'pages.generateStudyNotes',
@@ -138,7 +138,7 @@ export const pagesEndpoints = {
       success: t.transformSnapshotSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   requestTransform: mutation(
     'pages.requestTransform',
@@ -147,7 +147,7 @@ export const pagesEndpoints = {
       success: t.transformSnapshotSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   transform: liveQuery(
     'pages.transform',
@@ -165,7 +165,7 @@ export const pagesEndpoints = {
       success: t.transformSnapshotSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   retryTransform: mutation(
     'pages.retryTransform',
@@ -174,7 +174,7 @@ export const pagesEndpoints = {
       success: t.transformSnapshotSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   updateMetadata: mutation(
     'pages.updateMetadata',
@@ -183,7 +183,7 @@ export const pagesEndpoints = {
       success: s.detailSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   compareProposal: liveQuery(
     'pages.compareProposal',
@@ -210,7 +210,7 @@ export const pagesEndpoints = {
       success: e.proposalOutcomeSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   keepProposal: mutation(
     'pages.keepProposal',
@@ -219,7 +219,7 @@ export const pagesEndpoints = {
       success: e.proposalOutcomeSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   assessCitation: mutation(
     'pages.assessCitation',
@@ -228,7 +228,7 @@ export const pagesEndpoints = {
       success: evidence.assessmentRecordSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   assessments: liveQuery(
     'pages.assessments',
@@ -273,7 +273,7 @@ export const pagesEndpoints = {
       success: evidence.annotationOutcomeSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   reviseAnnotation: mutation(
     'pages.reviseAnnotation',
@@ -282,12 +282,12 @@ export const pagesEndpoints = {
       success: evidence.annotationOutcomeSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   create: mutation(
     'pages.create',
     { payload: e.createSchema, success: s.detailSchema, error: failureSchema },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   get: liveQuery(
     'pages.page',
@@ -328,7 +328,7 @@ export const pagesEndpoints = {
   save: mutation(
     'pages.save',
     { payload: e.saveSchema, success: e.editOutcomeSchema, error: failureSchema },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   restore: mutation(
     'pages.restore',
@@ -337,7 +337,7 @@ export const pagesEndpoints = {
       success: e.editOutcomeSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   compare: liveQuery(
     'pages.compare',
@@ -355,12 +355,12 @@ export const pagesEndpoints = {
       success: s.detailSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   archive: mutation(
     'pages.archive',
     { payload: archiveSchema, success: s.detailSchema, error: failureSchema },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   attachProject: mutation(
     'pages.attachProject',
@@ -369,7 +369,7 @@ export const pagesEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   detachProject: mutation(
     'pages.detachProject',
@@ -378,17 +378,17 @@ export const pagesEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   attach: mutation(
     'pages.attach',
     { payload: linkSchema, success: Schema.Void, error: failureSchema },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   detach: mutation(
     'pages.detach',
     { payload: linkSchema, success: Schema.Void, error: failureSchema },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   exportFile: liveQuery(
     'pages.exportFile',
@@ -424,7 +424,7 @@ export const pagesEndpoints = {
       success: retirementPreviewSchema,
       error: failureSchema
     },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   ),
   previewDeletion: liveQuery(
     'pages.previewDeletion',
@@ -438,7 +438,7 @@ export const pagesEndpoints = {
   delete: mutation(
     'pages.delete',
     { payload: deleteSchema, success: Schema.Void, error: failureSchema },
-    { changes: [dependency.pages] }
+    { changes: ['pages'] }
   )
 };
 

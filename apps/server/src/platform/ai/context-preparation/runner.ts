@@ -5,6 +5,7 @@ import type { Failure } from '@study/contracts';
 import { Effect, Schema } from 'effect';
 
 import { resumableActivity } from '#server/platform/definitions/define-activity';
+import { asStudyError, orStudyError } from '#server/platform/errors/classify-error';
 
 import { sourcePassagePlanSchema, serializedBytes } from './planner.ts';
 import type { SourcePassageGroup, SourcePassagePlan } from './planner.ts';
@@ -23,6 +24,18 @@ const contextReductionLimitsSchema = Schema.Struct({
     (limits) => limits.maxFanout >= 2 && limits.maxFanout <= 128 && limits.maxLevels <= 32
   )
 );
+
+/** Runs synchronous validation, keeping typed failures and wrapping any other throw. */
+export function tryStudy<A>(operation: () => A, message: string) {
+  return Effect.try({ try: operation, catch: orStudyError('invalid_input', message) });
+}
+
+/** Binds a caller preflight to its services and reports public failures as `StudyError`. */
+export function bindPreflight<R>(preflight: Effect.Effect<unknown, Failure, R>) {
+  return Effect.map(Effect.context<R>(), (services) =>
+    preflight.pipe(Effect.provideContext(services), Effect.asVoid, Effect.mapError(asStudyError))
+  );
+}
 
 export type ContextReductionLimits = typeof contextReductionLimitsSchema.Type;
 
@@ -51,35 +64,35 @@ export function acceptSourcePlan<Ref, R>(options: {
     });
 
     yield* options.preflight;
-    const accepted = yield* resumableActivity({
+
+    return yield* resumableActivity({
       name: `${prefix}/plan`,
       success: acceptedSchema,
       execute: Effect.gen(function* () {
         yield* options.preflight;
-        const limits = yield* Effect.try({
-          try: () => Schema.decodeUnknownSync(contextReductionLimitsSchema)(options.limits),
-          catch: (cause) =>
-            new StudyError('invalid_input', 'Invalid context execution limits', { cause })
-        });
+        const limits = yield* tryStudy(
+          () => Schema.decodeUnknownSync(contextReductionLimitsSchema)(options.limits),
+          'Invalid context execution limits'
+        );
         const plan = yield* options.plan;
 
-        return yield* Effect.try({
-          try: () => Schema.decodeUnknownSync(Schema.toType(acceptedSchema))({ plan, limits }),
-          catch: (cause) =>
-            new StudyError('invalid_input', 'Invalid context execution plan', { cause })
-        });
+        return yield* tryStudy(
+          () => Schema.decodeUnknownSync(Schema.toType(acceptedSchema))({ plan, limits }),
+          'Invalid context execution plan'
+        );
       })
     });
-
-    return accepted;
   });
 }
 
+/** Maps and reduces a plan already accepted by `acceptSourcePlan` under the same `name`. */
 export function processSourcePassages<Ref, Value, R>(options: {
   readonly name: string;
-  readonly referenceSchema: Schema.Codec<Ref, unknown>;
+  readonly accepted: {
+    readonly plan: SourcePassagePlan<Ref>;
+    readonly limits: ContextReductionLimits;
+  };
   readonly mappedSchema: Schema.Codec<Value, unknown>;
-  readonly plan: Effect.Effect<SourcePassagePlan<Ref>, Failure, R>;
   readonly preflight: Effect.Effect<unknown, Failure, R>;
   readonly map: (
     piece: SourcePassageGroup<Ref>,
@@ -92,35 +105,25 @@ export function processSourcePassages<Ref, Value, R>(options: {
   ) => Effect.Effect<Value, Failure, R>;
   /** Additional wire-envelope budget, measured using the same prompt sent to the model. */
   readonly fitsReduction?: (values: readonly Value[], context: ReductionContext) => boolean;
-  readonly limits: ContextReductionLimits;
 }) {
   return Effect.gen(function* () {
     const prefix = `${options.name}/document-processing-v1`;
-    const accepted = yield* acceptSourcePlan(options);
-    const { plan, limits } = accepted;
+    const { plan, limits } = options.accepted;
     const jsonSchema = Schema.toCodecJson(options.mappedSchema);
     const bounded = (effect: Effect.Effect<Value, Failure, R>) =>
       effect.pipe(
         Effect.flatMap((value) =>
-          Effect.try({
-            try: () => {
-              const encoded = Schema.encodeSync(jsonSchema)(value);
-
-              if (serializedBytes(encoded) > limits.maxResultBytes)
-                throw new StudyError(
-                  'not_enough',
-                  'Context preparation result exceeds the declared budget'
-                );
-
-              return Schema.decodeUnknownSync(options.mappedSchema)(
-                Schema.encodeSync(options.mappedSchema)(value)
+          tryStudy(() => {
+            if (serializedBytes(Schema.encodeSync(jsonSchema)(value)) > limits.maxResultBytes)
+              throw new StudyError(
+                'not_enough',
+                'Context preparation result exceeds the declared budget'
               );
-            },
-            catch: (cause) =>
-              cause instanceof StudyError
-                ? cause
-                : new StudyError('invalid_input', 'Invalid context preparation result', { cause })
-          })
+
+            return Schema.decodeUnknownSync(options.mappedSchema)(
+              Schema.encodeSync(options.mappedSchema)(value)
+            );
+          }, 'Invalid context preparation result')
         )
       );
     let values: Value[] = [];
@@ -148,21 +151,18 @@ export function processSourcePassages<Ref, Value, R>(options: {
 
       for (let offset = 0; offset < values.length;) {
         const context = { level, index: next.length };
-        const group = yield* Effect.try({
-          try: () =>
+        const group = yield* tryStudy(
+          () =>
             reductionGroup(
               values,
               offset,
               context,
               limits,
-              (item) => Schema.encodeSync(jsonSchema)(item),
+              Schema.encodeSync(jsonSchema),
               options.fitsReduction
             ),
-          catch: (cause) =>
-            cause instanceof StudyError
-              ? cause
-              : new StudyError('invalid_input', 'Invalid reduction input', { cause })
-        });
+          'Invalid reduction input'
+        );
 
         offset += group.length;
         yield* options.preflight;
@@ -200,7 +200,6 @@ function reductionGroup<Value>(
 
   while (offset < values.length && group.length < limits.maxFanout) {
     const value = values[offset]!;
-
     const candidate = [...group, value];
 
     if (

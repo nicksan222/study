@@ -48,13 +48,15 @@ test.unit.stable(
         'src/features/notes/workflows/bad.ts': String.raw`import { defineActivity } from "#server/platform/definitions/define-activity";
 import { withPublicationGuard as guard } from "#server/platform/workflows/publication";
 defineActivity({ name: "x", execute: guard(context, work) });`,
-        'src/features/notes/workflows/good.ts': String.raw`import { publicationActivity } from "#server/platform/definitions/define-activity";
-publicationActivity(context, { name: "x", execute: work });`
+        'src/features/notes/workflows/good.ts': String.raw`import { defineActivity } from "#server/platform/definitions/define-activity";
+import { withPublicationGuard as guard } from "#server/platform/workflows/publication";
+defineActivity({ name: "x", execute: work });
+guard(context, work);`
       }),
       [
         [
           'src/features/notes/workflows/bad.ts',
-          'Use publicationActivity to capture publication authority inside the checkpoint.'
+          'Use the workflow context publish to capture publication authority inside the checkpoint.'
         ]
       ]
     );

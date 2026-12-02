@@ -4,10 +4,10 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Prevents server production modules from acquiring hidden process configuration. Only     │
- * │ runtime/config.ts and runtime/main.ts may read process.env, including aliases.           │
+ * │ runtime/main.ts may read process.env, including aliases.                                 │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   // apps/server/src/runtime/config.ts                                                   │
+ * │   // apps/server/src/runtime/main.ts                                                     │
  * │   const port = process.env.PORT;                                                         │
  * │                                                                                          │
  * │ Rejected:                                                                                │
@@ -26,7 +26,7 @@ export default defineRule({
   create(context) {
     const path = context.filename.replaceAll('\\', '/');
 
-    if (!serverProduction(path) || /\/src\/runtime\/(?:config|main)\.ts$/.test(path)) return {};
+    if (!serverProduction(path) || path.endsWith('/src/runtime/main.ts')) return {};
 
     const resolve = lexicalResolver(resolveIdentifier, resolveMember);
 

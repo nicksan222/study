@@ -10,8 +10,7 @@ import {
 } from '@study/contracts';
 import { and, asc, eq, inArray, sql } from '@study/db';
 import * as s from '@study/db';
-import { defineStore, storeMutation, storeQuery } from '@study/server';
-import { CryptoHasher } from 'bun';
+import { defineStore, impactToken, storeMutation, storeQuery } from '@study/server';
 import { Schema } from 'effect';
 
 export const SourceHistoryStore = defineStore({
@@ -75,13 +74,8 @@ export const SourceHistoryStore = defineStore({
           .map((item) => item.snapshotId),
         semantics: 'retire_extractions_keep_original_revisions' as const
       };
-      const token = new CryptoHasher('sha256')
-        .update(
-          JSON.stringify({ value, current }, (_, v) => (typeof v === 'bigint' ? String(v) : v))
-        )
-        .digest('hex');
 
-      return { ...value, token };
+      return { ...value, token: impactToken({ value, current }) };
     }
 
     return {

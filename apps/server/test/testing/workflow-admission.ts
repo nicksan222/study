@@ -14,6 +14,7 @@
 import { StudyError } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import { workflow_executions } from '@study/db';
+import { Database } from '@study/server';
 import type { ServerContext } from '@study/server';
 import { Effect, Option, Schema } from 'effect';
 import { WorkflowEngine, Workflow } from 'effect/workflow';
@@ -37,6 +38,8 @@ export function admitTestExecution(
     )
       throw new StudyError('cancelled', 'Workflow correlation has been retired');
 
+    const now = BigInt(context.clock.currentTimeMillisUnsafe());
+
     if (
       tx.db.orm
         .select()
@@ -53,29 +56,37 @@ export function admitTestExecution(
         workflow_tag: workflow._tag,
         version:
           'version' in workflow && typeof workflow.version === 'number' ? workflow.version : 1,
-        payload: JSON.stringify(payload, (_, value) =>
-          typeof value === 'bigint' ? String(value) : value
-        ),
+        payload: encoded,
         status: 'running',
-        created_at: BigInt(context.clock.currentTimeMillisUnsafe()),
-        updated_at: BigInt(context.clock.currentTimeMillisUnsafe())
+        created_at: now,
+        updated_at: now
       })
       .onConflictDoNothing()
       .run();
   });
 }
 
-/** Domain admission precedes direct execution without replacing official engine behavior. */
-export function withTestAdmission<A, E, R>(
-  context: ServerContext,
-  workflow: Pick<Workflow.AnyWithProps, '_tag' | 'payloadSchema' | 'successSchema' | 'errorSchema'>,
-  id: string,
-  payload: unknown,
-  execution: Effect.Effect<A, E, R>
+/** Admits `payload` and executes `workflow` for it on the current engine, as dispatch would. */
+export function executeAdmitted<
+  P extends Workflow.AnyStructSchema,
+  S extends Schema.Top,
+  E extends Schema.Top,
+  const Discard extends boolean = false
+>(
+  workflow: Workflow.Workflow<string, P, S, E>,
+  executionId: string,
+  payload: P['Type'],
+  options?: { readonly discard?: Discard }
 ) {
-  return Effect.sync(() => admitTestExecution(context, workflow, id, payload)).pipe(
-    Effect.andThen(execution),
-    Effect.onExit(() => refreshTestExecution(context, workflow, id))
+  return Database.use(({ store }) =>
+    Effect.sync(() => admitTestExecution(store, workflow, executionId, payload)).pipe(
+      Effect.andThen(
+        WorkflowEngine.WorkflowEngine.use((engine) =>
+          engine.execute(workflow, { executionId, payload, discard: options?.discard })
+        )
+      ),
+      Effect.onExit(() => refreshTestExecution(store, workflow, executionId))
+    )
   );
 }
 

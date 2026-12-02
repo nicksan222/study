@@ -1,5 +1,4 @@
 import { workflowEvents } from '@study/db';
-import { ServerContext, Database, decodeEvent } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Tests conversion receipts and preservation of original message versions.           │
@@ -18,309 +17,230 @@ import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { withTestPublication } from '#testing/publication';
+import { decodedEvents } from '#testing/workflow-engine';
 
-let context: ServerContext;
+type Publication = Parameters<typeof withTestPublication>[1];
 
-test.server.beforeEach(async ({ databases }) => {
-  const location = await databases();
+/** Notes with sources and settings, plus the committed events and guarded publication. */
+async function conversionHost(feature: test.server.Context['feature']) {
+  const host = await feature(Layer.mergeAll(Notes.layer, Sources.layer, Settings.layer));
+  const rows = () => host.context.db.orm.select().from(workflowEvents).all();
 
-  context = new ServerContext(await location.open());
-});
-
-test.server.afterEach(() => context.close());
-
-function services() {
-  return Layer.mergeAll(Notes.layer, Sources.layer, Settings.layer).pipe(
-    Layer.provideMerge(Layer.succeed(Database, { store: context }))
-  );
+  return {
+    notes: await host.use(Notes),
+    settings: await host.use(Settings),
+    rows,
+    generations: () => decodedEvents(host.context, 'NoteGenerationRequested'),
+    publish: (action: (notes: typeof Notes.Service) => Publication) =>
+      host.run(Notes.use((notes) => withTestPublication(host.context, action(notes))))
+  };
 }
+
+/** One draft message and the conversion request for its active version. */
+async function converted(notes: Awaited<ReturnType<typeof conversionHost>>['notes'], text: string) {
+  const note = await notes.createNote({ title: 'Conversion' });
+  const message = await notes.postMessage({ noteId: note.id, text, requestReply: false });
+  const input = {
+    messageId: message.id,
+    expectedActiveVersionId: message.activeVersionId!,
+    strategyId: 'chatgpt'
+  };
+
+  return { note, message, input, receipt: await notes.convertMessage(input) };
+}
+
+const automaticConversion = async (
+  settings: Awaited<ReturnType<typeof conversionHost>>['settings']
+) =>
+  settings.saveWorkspacePreferences({
+    ...(await settings.workspacePreferences()),
+    textConversionMode: 'automatic'
+  });
 
 test.server.stable(
   'conversion deduplicates requests, preserves originals and retains results after edits',
-  async ({ expect }) => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const c = yield* Notes;
-        const note = yield* c.createNote({ title: 'Conversion' });
-        const noteMessage = yield* c.postMessage({
-          noteId: note.id,
-          text: 'A broken\nparagraph [1].',
-          requestReply: false
-        });
-        const input = {
-          messageId: noteMessage.id,
-          expectedActiveVersionId: noteMessage.activeVersionId!,
-          strategyId: 'chatgpt'
-        };
-        const receipt = yield* c.convertMessage(input);
+  async ({ feature, expect }) => {
+    const { notes, publish } = await conversionHost(feature);
+    const { message, input, receipt } = await converted(notes, 'A broken\nparagraph [1].');
 
-        expect(yield* c.convertMessage(input)).toEqual(receipt);
-        const pending = yield* c.message(noteMessage.id);
+    expect(await notes.convertMessage(input)).toEqual(receipt);
+    const pending = await notes.message(message.id);
 
-        expect(pending.activeVersionId).toBe(noteMessage.activeVersionId);
-        expect(pending.versions).toHaveLength(2);
-        yield* c.editMessage({ messageId: noteMessage.id, text: 'My newer edit.' });
-        const edited = yield* c.message(noteMessage.id);
+    expect(pending.activeVersionId).toBe(message.activeVersionId);
+    expect(pending.versions).toHaveLength(2);
+    await notes.editMessage({ messageId: message.id, text: 'My newer edit.' });
+    const edited = await notes.message(message.id);
 
-        yield* withTestPublication(
-          context,
-          c.publishReply({
-            requestId: receipt.requestId,
-            text: 'A broken paragraph [1].',
-            citations: []
-          })
-        );
-        const completed = yield* c.message(noteMessage.id);
-
-        expect(completed.activeVersionId).toBe(edited.activeVersionId);
-        expect(completed.versions.find((v) => v.id === receipt.versionId)).toMatchObject({
-          text: 'A broken paragraph [1].',
-          status: 'complete',
-          basedOn: noteMessage.activeVersionId,
-          origin: 'convert'
-        });
-        expect(completed.versions[0]?.text).toBe('A broken\nparagraph [1].');
-        expect(yield* c.convertMessage(input)).toEqual(receipt);
-      }).pipe(Effect.provide(services()))
+    await publish((service) =>
+      service.publishReply({
+        requestId: receipt.requestId,
+        text: 'A broken paragraph [1].',
+        citations: []
+      })
     );
+    const completed = await notes.message(message.id);
+
+    expect(completed.activeVersionId).toBe(edited.activeVersionId);
+    expect(completed.versions.find((v) => v.id === receipt.versionId)).toMatchObject({
+      text: 'A broken paragraph [1].',
+      status: 'complete',
+      basedOn: message.activeVersionId,
+      origin: 'convert'
+    });
+    expect(completed.versions[0]?.text).toBe('A broken\nparagraph [1].');
+    expect(await notes.convertMessage(input)).toEqual(receipt);
   }
 );
 
 test.server.stable(
   'automatic conversion is opt-in and uses the same durable request as the button',
-  async ({ expect }) => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const c = yield* Notes;
-        const settings = yield* Settings;
-        const note = yield* c.createNote({ title: 'Automatic' });
-        const manual = yield* c.postMessage({
-          noteId: note.id,
-          text: 'Two\nlines.',
-          requestReply: false
-        });
+  async ({ feature, expect }) => {
+    const { notes, settings, generations } = await conversionHost(feature);
+    const note = await notes.createNote({ title: 'Automatic' });
+    const manual = await notes.postMessage({
+      noteId: note.id,
+      text: 'Two\nlines.',
+      requestReply: false
+    });
 
-        expect(manual.versions).toHaveLength(1);
-        expect(
-          context.db.orm
-            .select()
-            .from(workflowEvents)
-            .all()
-            .map((row) => decodeEvent(row.payload))
-            .some(
-              (event) => event.type === 'NoteGenerationRequested' && event.messageId === manual.id
-            )
-        ).toBe(false);
-        yield* settings.saveWorkspacePreferences({
-          ...(yield* settings.workspacePreferences()),
-          textConversionMode: 'automatic'
-        });
-        const automatic = yield* c.postMessage({
-          noteId: note.id,
-          text: 'More\nlines.',
-          requestReply: false
-        });
+    expect(manual.versions).toHaveLength(1);
+    expect(generations().some((event) => event.messageId === manual.id)).toBe(false);
+    await automaticConversion(settings);
+    const automatic = await notes.postMessage({
+      noteId: note.id,
+      text: 'More\nlines.',
+      requestReply: false
+    });
 
-        expect(automatic.versions).toHaveLength(2);
-        const input = {
-          messageId: automatic.id,
-          expectedActiveVersionId: automatic.activeVersionId!,
-          strategyId: 'chatgpt'
-        };
-        const receipt = yield* c.convertMessage(input);
+    expect(automatic.versions).toHaveLength(2);
+    const input = {
+      messageId: automatic.id,
+      expectedActiveVersionId: automatic.activeVersionId!,
+      strategyId: 'chatgpt'
+    };
+    const receipt = await notes.convertMessage(input);
 
-        expect(receipt.versionId).toBe(
-          automatic.versions.find((version) => version.origin === 'convert')?.id
-        );
-
-        expect((yield* c.message(automatic.id)).versions).toHaveLength(2);
-        expect(
-          (yield* c.replySnapshot({ requestId: receipt.requestId })).generation?.conversion
-            ?.strategyId
-        ).toBe('chatgpt');
-        const unavailable = yield* Effect.result(
-          c.convertMessage({ ...input, strategyId: 'missing' })
-        );
-
-        expect(unavailable._tag).toBe('Failure');
-      }).pipe(Effect.provide(services()))
+    expect(receipt.versionId).toBe(
+      automatic.versions.find((version) => version.origin === 'convert')?.id
     );
+    expect((await notes.message(automatic.id)).versions).toHaveLength(2);
+    expect(
+      (await notes.replySnapshot({ requestId: receipt.requestId })).generation?.conversion
+        ?.strategyId
+    ).toBe('chatgpt');
+    await expect(notes.convertMessage({ ...input, strategyId: 'missing' })).rejects.toBeDefined();
   }
 );
 
 test.server.stable(
   'failed conversions retain their payload, unblock replies and support exact retry or discard',
-  async ({ expect }) => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const c = yield* Notes;
-        const note = yield* c.createNote({ title: 'Recovery' });
-        const noteMessage = yield* c.postMessage({
-          noteId: note.id,
-          text: 'Broken\ntext.',
-          requestReply: false
-        });
-        const input = {
-          messageId: noteMessage.id,
-          expectedActiveVersionId: noteMessage.activeVersionId!,
-          strategyId: 'chatgpt'
-        };
-        const receipt = yield* c.convertMessage(input);
+  async ({ feature, expect }) => {
+    const { notes, generations, publish } = await conversionHost(feature);
+    const { note, message, input, receipt } = await converted(notes, 'Broken\ntext.');
+    const fail = () => publish((service) => service.failConversion(receipt).pipe(Effect.asVoid));
 
-        expect((yield* Effect.result(c.requestReply({ noteId: note.id })))._tag).toBe('Failure');
+    await expect(notes.requestReply({ noteId: note.id })).rejects.toBeDefined();
+    await fail();
+    const failed = await notes.message(message.id);
 
-        yield* withTestPublication(context, c.failConversion(receipt).pipe(Effect.asVoid));
-        const failed = yield* c.message(noteMessage.id);
+    expect(failed.versions.at(-1)).toMatchObject({
+      status: 'failed',
+      generationRequestId: receipt.requestId
+    });
+    expect(failed.activeVersionId).toBe(message.activeVersionId);
+    expect((await notes.requestReply({ noteId: note.id })).requestId).toBeTruthy();
+    const rewrite = await notes.rewriteMessage({ messageId: message.id, origin: 'improve' });
 
-        expect(failed.versions.at(-1)).toMatchObject({
-          status: 'failed',
-          generationRequestId: receipt.requestId
-        });
-        expect(failed.activeVersionId).toBe(noteMessage.activeVersionId);
-        expect((yield* c.requestReply({ noteId: note.id })).requestId).toBeTruthy();
-        const rewrite = yield* c.rewriteMessage({ messageId: noteMessage.id, origin: 'improve' });
+    expect(
+      (await notes.message(message.id)).versions.find((version) => version.id === receipt.versionId)
+        ?.status
+    ).toBe('failed');
+    await expect(notes.convertMessage(input)).rejects.toBeDefined();
+    await publish((service) => service.abandonReply(rewrite).pipe(Effect.asVoid));
 
-        expect(
-          (yield* c.message(noteMessage.id)).versions.find(
-            (version) => version.id === receipt.versionId
-          )?.status
-        ).toBe('failed');
-        expect((yield* Effect.result(c.convertMessage(input)))._tag).toBe('Failure');
-        yield* withTestPublication(context, c.abandonReply(rewrite).pipe(Effect.asVoid));
-
-        expect(yield* c.convertMessage(input)).toEqual(receipt);
-        expect(yield* c.convertMessage(input)).toEqual(receipt);
-        const events = context.db.orm
-          .select()
-          .from(workflowEvents)
-          .all()
-          .map((row) => decodeEvent(row.payload))
-          .filter(
-            (event) =>
-              event.type === 'NoteGenerationRequested' && event.requestId === receipt.requestId
-          );
-
-        expect(events).toHaveLength(2);
-        expect((yield* c.message(noteMessage.id)).versions.at(-1)?.status).toBe('pending');
-        yield* withTestPublication(context, c.failConversion(receipt).pipe(Effect.asVoid));
-        yield* c.deleteMessageVersion({ messageId: noteMessage.id, versionId: receipt.versionId });
-        expect((yield* c.message(noteMessage.id)).versions).toHaveLength(1);
-      }).pipe(Effect.provide(services()))
-    );
+    expect(await notes.convertMessage(input)).toEqual(receipt);
+    expect(await notes.convertMessage(input)).toEqual(receipt);
+    expect(generations().filter((event) => event.requestId === receipt.requestId)).toHaveLength(2);
+    expect((await notes.message(message.id)).versions.at(-1)?.status).toBe('pending');
+    await fail();
+    await notes.deleteMessageVersion({ messageId: message.id, versionId: receipt.versionId });
+    expect((await notes.message(message.id)).versions).toHaveLength(1);
   }
 );
 
 test.server.stable(
   'failed conversion retry rejects a base version that is no longer active',
-  async ({ expect }) => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const c = yield* Notes;
-        const note = yield* c.createNote({ title: 'Stale conversion' });
-        const noteMessage = yield* c.postMessage({
-          noteId: note.id,
-          text: 'Original\ntext.',
-          requestReply: false
-        });
-        const input = {
-          messageId: noteMessage.id,
-          expectedActiveVersionId: noteMessage.activeVersionId!,
-          strategyId: 'chatgpt'
-        };
-        const receipt = yield* c.convertMessage(input);
+  async ({ feature, expect }) => {
+    const { notes, rows, publish } = await conversionHost(feature);
+    const { message, input, receipt } = await converted(notes, 'Original\ntext.');
 
-        yield* withTestPublication(context, c.failConversion(receipt).pipe(Effect.asVoid));
-        yield* c.editMessage({ messageId: noteMessage.id, text: 'A newer edit.' });
-        const edited = yield* c.message(noteMessage.id);
-        const events = context.db.orm.select().from(workflowEvents).all();
-        const error = yield* c
-          .convertMessage(input)
-          .pipe(Effect.match({ onFailure: (error) => error, onSuccess: () => null }));
+    await publish((service) => service.failConversion(receipt).pipe(Effect.asVoid));
+    await notes.editMessage({ messageId: message.id, text: 'A newer edit.' });
+    const edited = await notes.message(message.id);
+    const events = rows();
 
-        expect(error?.kind).toBe('invalid_input');
-        expect(yield* c.message(noteMessage.id)).toEqual(edited);
-        expect(edited.versions.find((version) => version.id === receipt.versionId)?.status).toBe(
-          'failed'
-        );
-        expect(context.db.orm.select().from(workflowEvents).all()).toEqual(events);
-      }).pipe(Effect.provide(services()))
+    await expect(notes.convertMessage(input)).rejects.toMatchObject({ kind: 'invalid_input' });
+    expect(await notes.message(message.id)).toEqual(edited);
+    expect(edited.versions.find((version) => version.id === receipt.versionId)?.status).toBe(
+      'failed'
     );
+    expect(rows()).toEqual(events);
   }
 );
 
 test.server.stable(
   'Ask schedules automatic conversion once after capturing its original reply input',
-  async ({ expect }) => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const c = yield* Notes;
-        const settings = yield* Settings;
-        const manualNote = yield* c.createNote({ title: 'Manual Ask' });
-        const manual = yield* c.ask({
-          noteId: manualNote.id,
-          intentKey: 'manual-ask',
-          expectedSelectionRevision: 0n,
-          text: 'Manual\ninput.'
-        });
+  async ({ feature, expect }) => {
+    const { notes, settings, rows, generations, publish } = await conversionHost(feature);
+    const manualNote = await notes.createNote({ title: 'Manual Ask' });
+    const manual = await notes.ask({
+      noteId: manualNote.id,
+      intentKey: 'manual-ask',
+      expectedSelectionRevision: 0n,
+      text: 'Manual\ninput.'
+    });
 
-        expect((yield* c.message(manual.userMessageId)).versions).toHaveLength(1);
-        yield* settings.saveWorkspacePreferences({
-          ...(yield* settings.workspacePreferences()),
-          textConversionMode: 'automatic'
-        });
-        const note = yield* c.createNote({ title: 'Automatic Ask' });
-        const input = {
-          noteId: note.id,
-          intentKey: 'automatic-ask',
-          expectedSelectionRevision: 0n,
-          text: 'Original\nAsk input.'
-        };
-        const asked = yield* c.ask(input);
-        const noteMessage = yield* c.message(asked.userMessageId);
+    expect((await notes.message(manual.userMessageId)).versions).toHaveLength(1);
+    await automaticConversion(settings);
+    const note = await notes.createNote({ title: 'Automatic Ask' });
+    const input = {
+      noteId: note.id,
+      intentKey: 'automatic-ask',
+      expectedSelectionRevision: 0n,
+      text: 'Original\nAsk input.'
+    };
+    const asked = await notes.ask(input);
+    const message = await notes.message(asked.userMessageId);
 
-        expect(noteMessage.versions).toHaveLength(2);
-        expect(noteMessage.activeVersionId).toBe(asked.userVersionId);
-        const conversion = noteMessage.versions.find((version) => version.origin === 'convert')!;
+    expect(message.versions).toHaveLength(2);
+    expect(message.activeVersionId).toBe(asked.userVersionId);
+    const conversion = message.versions.find((version) => version.origin === 'convert')!;
 
-        expect(conversion).toMatchObject({ status: 'pending', basedOn: asked.userVersionId });
-        expect((yield* c.replySnapshot(asked)).messages.at(-1)).toMatchObject({
-          messageId: noteMessage.id,
-          versionId: asked.userVersionId,
-          text: 'Original\nAsk input.'
-        });
-        const conversionEvents = context.db.orm
-          .select()
-          .from(workflowEvents)
-          .all()
-          .map((row) => decodeEvent(row.payload))
-          .filter(
-            (event) =>
-              event.type === 'NoteGenerationRequested' && event.messageId === noteMessage.id
-          );
+    expect(conversion).toMatchObject({ status: 'pending', basedOn: asked.userVersionId });
+    expect((await notes.replySnapshot(asked)).messages.at(-1)).toMatchObject({
+      messageId: message.id,
+      versionId: asked.userVersionId,
+      text: 'Original\nAsk input.'
+    });
+    const conversionEvents = generations().filter((event) => event.messageId === message.id);
 
-        expect(conversionEvents).toHaveLength(1);
-        expect(conversionEvents[0]).toMatchObject({
-          versionId: conversion.id,
-          operation: 'rewrite'
-        });
-        const receipt = yield* c.convertMessage({
-          messageId: noteMessage.id,
-          expectedActiveVersionId: asked.userVersionId,
-          strategyId: 'chatgpt'
-        });
+    expect(conversionEvents).toHaveLength(1);
+    expect(conversionEvents[0]).toMatchObject({ versionId: conversion.id, operation: 'rewrite' });
+    const receipt = await notes.convertMessage({
+      messageId: message.id,
+      expectedActiveVersionId: asked.userVersionId,
+      strategyId: 'chatgpt'
+    });
 
-        expect(receipt.versionId).toBe(conversion.id);
-        yield* withTestPublication(context, c.failConversion(receipt).pipe(Effect.asVoid));
-        const events = context.db.orm.select().from(workflowEvents).all();
+    expect(receipt.versionId).toBe(conversion.id);
+    await publish((service) => service.failConversion(receipt).pipe(Effect.asVoid));
+    const events = rows();
 
-        expect(yield* c.ask(input)).toEqual(asked);
-        expect(context.db.orm.select().from(workflowEvents).all()).toEqual(events);
-        expect(
-          (yield* c.message(noteMessage.id)).versions.find(
-            (version) => version.id === conversion.id
-          )?.status
-        ).toBe('failed');
-      }).pipe(Effect.provide(services()))
-    );
+    expect(await notes.ask(input)).toEqual(asked);
+    expect(rows()).toEqual(events);
+    expect(
+      (await notes.message(message.id)).versions.find((version) => version.id === conversion.id)
+        ?.status
+    ).toBe('failed');
   }
 );

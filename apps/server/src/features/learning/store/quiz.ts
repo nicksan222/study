@@ -15,8 +15,6 @@ import { Schema } from 'effect';
 
 import { matchingView } from './matching.ts';
 
-export { unixSeconds as now } from '@study/server';
-
 /** Reads attempt snapshots while keeping canonical answers private until completion. */
 export function makeQuiz(resources: StoreResources) {
   const { db } = resources;
@@ -378,6 +376,7 @@ export function makeQuiz(resources: StoreResources) {
       };
 
     const graded = results.filter((q) => q.score !== null);
+    const earned = graded.reduce((sum, q) => sum + q.score!, 0);
 
     return {
       ...base,
@@ -388,11 +387,9 @@ export function makeQuiz(resources: StoreResources) {
         complete: graded.length === results.length,
         gradedCount: graded.length,
         questionCount: results.length,
-        earned: graded.reduce((sum, q) => sum + q.score!, 0),
+        earned,
         score:
-          graded.length === results.length && results.length > 0
-            ? graded.reduce((sum, q) => sum + q.score!, 0) / results.length
-            : null
+          graded.length === results.length && results.length > 0 ? earned / results.length : null
       }
     };
   }

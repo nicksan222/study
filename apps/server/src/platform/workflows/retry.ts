@@ -7,6 +7,7 @@ import { Cause, Effect, Result, Schema } from 'effect';
 import { Activity, DurableClock, DurableDeferred } from 'effect/workflow';
 
 import { Database } from '#server/platform/database/database';
+import { orStudyError } from '#server/platform/errors/classify-error';
 import { recordConfigurationWait } from '#server/platform/observability/index';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { currentWorkflowActivityOwner } from '#server/platform/workflows/ownership';
@@ -141,10 +142,7 @@ export function retryResumableActivity<
                   ) === 1
                 );
               }),
-            catch: (cause) =>
-              cause instanceof StudyError
-                ? cause
-                : new StudyError('internal', 'Workflow configuration wait failed', { cause })
+            catch: orStudyError('internal', 'Workflow configuration wait failed')
           });
 
           if (registered) yield* recordConfigurationWait();

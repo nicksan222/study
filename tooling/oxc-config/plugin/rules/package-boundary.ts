@@ -5,7 +5,7 @@
  * │ Prevents:                                                                                │
  * │ Prevents imports from bypassing package ownership, reaching private source paths or      │
  * │ bringing Node built-ins into browser production code. Applies manifest exports and       │
- * │ explicit testing, native-client and landing-preview exceptions.                          │
+ * │ explicit testing and native-client exceptions.                                           │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/client/src/example.ts                                                          │
@@ -35,7 +35,6 @@ const directories = {
   'packages/theme': '@study/theme',
   'packages/localization': '@study/localization',
   'packages/db': '@study/db',
-  'packages/ai': '@study/ai',
   'apps/server': '@study/server',
   'apps/client': '@study/client',
   'apps/desktop': '@study/desktop',
@@ -61,7 +60,6 @@ const allowed: Record<Owner, readonly Owner[]> = {
   '@study/theme': ['@study/contracts'],
   '@study/localization': [],
   '@study/db': ['@study/contracts', '@study/theme'],
-  '@study/ai': ['@study/localization'],
   '@study/server': [
     '@study/contracts',
     '@study/db',
@@ -213,15 +211,6 @@ export default defineRule({
       return name !== owner && !allowed[owner].includes(name as Owner);
     }
 
-    function permitsPackageLayer(name: string, subpath: string, nativeClient: boolean): boolean {
-      const featurePreview =
-        owner === 'study-landing' &&
-        name === '@study/client' &&
-        ['/feature-previews', '/feature-previews/catalog'].includes(subpath);
-
-      return nativeClient || featurePreview || !disallowedPackage(name);
-    }
-
     function unsafeBrowserExport(name: string, subpath: string): boolean {
       return (
         owner === '@study/client' &&
@@ -244,7 +233,7 @@ export default defineRule({
         });
       } else if (!isPublic(name, subpath)) {
         context.report({ node, message: `${name}${subpath} is not a public package export.` });
-      } else if (!permitsPackageLayer(name, subpath, nativeClient)) {
+      } else if (!nativeClient && disallowedPackage(name)) {
         context.report({
           node,
           message: `${owner} cannot depend on ${name}; use its owning layer.`

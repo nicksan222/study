@@ -4,6 +4,7 @@ import { StudyError } from '@study/contracts';
 import { cancelExecutionInputSchema } from '@study/contracts';
 import {
   classifyError,
+  orStudyError,
   observeOperation,
   safeMetadata,
   discardInterruptedAgentProgress,
@@ -182,10 +183,7 @@ export class Workers {
 
           return operation;
         },
-        catch: (cause) =>
-          cause instanceof StudyError
-            ? cause
-            : new StudyError('invalid_input', 'Invalid workflow cancellation', { cause })
+        catch: orStudyError('invalid_input', 'Invalid workflow cancellation')
       })
     );
 

@@ -90,6 +90,50 @@ export function storeMutation<I extends Decoder, O extends Decoder>(
   return { ...definition, [mutationBrand]: true as const };
 }
 
+const identifier = /^[a-z][a-zA-Z0-9]*$/;
+
+const queryRoles: ReadonlySet<unknown> = new Set(['required', 'optional', 'collection']);
+
+/** Every operation is a well-formed descriptor branded by its own helper, never the other. */
+function assertDescriptors(
+  operations: Record<string, Partial<AnyDefinition> & Record<symbol, unknown>>,
+  [brand, other]: readonly [symbol, symbol],
+  requirement: string
+) {
+  for (const [name, operation] of Object.entries(operations)) {
+    if (
+      !identifier.test(name) ||
+      !Schema.isSchema(operation?.input) ||
+      !Schema.isSchema(operation.output) ||
+      typeof operation.run !== 'function'
+    )
+      throw new TypeError(`Invalid store operation ${name}`);
+
+    if (operation[brand] !== true || other in operation) throw new TypeError(requirement);
+  }
+}
+
+function validate({
+  queries,
+  mutations
+}: {
+  queries: Record<string, QueryDefinition>;
+  mutations: Record<string, MutationDefinition>;
+}) {
+  assertDescriptors(
+    mutations,
+    [mutationBrand, queryBrand],
+    'Mutations require storeMutation descriptors'
+  );
+  assertDescriptors(queries, [queryBrand, mutationBrand], 'Queries require storeQuery descriptors');
+
+  for (const [name, { role }] of Object.entries(queries)) {
+    if (Object.hasOwn(mutations, name)) throw new TypeError(`Duplicate operation ${name}`);
+
+    if (!queryRoles.has(role)) throw new TypeError(`Invalid query role ${role}`);
+  }
+}
+
 function synchronous(value: unknown): unknown {
   if (
     Effect.isEffect(value) ||
@@ -118,8 +162,8 @@ export function defineStore<
 }) {
   if (
     !definition.name.trim() ||
-    !/^[a-z][a-zA-Z0-9]*$/.test(definition.entity.singular) ||
-    !/^[a-z][a-zA-Z0-9]*$/.test(definition.entity.plural) ||
+    !identifier.test(definition.entity.singular) ||
+    !identifier.test(definition.entity.plural) ||
     definition.entity.singular === definition.entity.plural
   )
     throw new TypeError('Invalid store descriptor');
@@ -128,43 +172,6 @@ export function defineStore<
     ServerContext | ServerTransactionContext,
     { queries: Q; mutations: M }
   >();
-
-  function validateOperationShapes(bound: { queries: Q; mutations: M }) {
-    for (const [name, operation] of Object.entries({
-      ...bound.queries,
-      ...bound.mutations
-    })) {
-      if (
-        !/^[a-z][a-zA-Z0-9]*$/.test(name) ||
-        !operation ||
-        !Schema.isSchema(operation.input) ||
-        !Schema.isSchema(operation.output) ||
-        typeof operation.run !== 'function'
-      )
-        throw new TypeError(`Invalid store operation ${name}`);
-    }
-  }
-
-  function validateMutationDescriptors(bound: { queries: Q; mutations: M }) {
-    for (const operation of Object.values(bound.mutations)) {
-      if (operation[mutationBrand] !== true || queryBrand in operation)
-        throw new TypeError('Mutations require storeMutation descriptors');
-    }
-  }
-
-  function validateQueryDescriptors(bound: { queries: Q; mutations: M }) {
-    for (const [name, operation] of Object.entries(bound.queries)) {
-      if (operation[queryBrand] !== true || mutationBrand in operation)
-        throw new TypeError('Queries require storeQuery descriptors');
-
-      if (Object.hasOwn(bound.mutations, name)) throw new TypeError(`Duplicate operation ${name}`);
-
-      const role = operation.role;
-
-      if (!['required', 'optional', 'collection'].includes(role))
-        throw new TypeError(`Invalid query role ${role}`);
-    }
-  }
 
   function operations(context: ServerContext | ServerTransactionContext) {
     const existing = implementations.get(context);
@@ -182,9 +189,7 @@ export function defineStore<
     if (!bound || !bound.queries || !bound.mutations)
       throw new TypeError('Store construction must return queries and mutations');
 
-    validateOperationShapes(bound);
-    validateMutationDescriptors(bound);
-    validateQueryDescriptors(bound);
+    validate(bound);
 
     implementations.set(context, bound);
 
@@ -304,33 +309,32 @@ function runTransaction<T>(
     guard?.assert(transactionContext);
 
     let active = true;
+    const live =
+      <A extends unknown[], R>(member: (...args: A) => R) =>
+      (...args: A) => {
+        if (!active) throw new Error('Transaction is no longer active');
+
+        return member(...args);
+      };
 
     try {
-      function store<S extends StoreDefinition>(definition: S): ReturnType<S[typeof bindStore]> {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        return definition[bindStore](
-          transactionContext,
-          () => active,
-          (name, run) => observeSyncOperation(effectContext, name, run)
-        ) as ReturnType<S[typeof bindStore]>;
-      }
-
-      const emit = (event: WorkflowEvent) => {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        emitEvent(transactionContext, event, transactionContext.clock.currentTimeMillisUnsafe());
-      };
-      const assertPublication = (publication: PublicationGuard['Service']) => {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        publication.assert(transactionContext);
-      };
-      const nested = <A>(callback: (tx: Transaction) => A & SyncResult<A>) => {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        return runTransaction(transactionContext, effectContext, callback, guard);
-      };
+      const store = live(
+        <S extends StoreDefinition>(definition: S) =>
+          definition[bindStore](
+            transactionContext,
+            () => active,
+            (name, run) => observeSyncOperation(effectContext, name, run)
+          ) as ReturnType<S[typeof bindStore]>
+      );
+      const emit = live((event: WorkflowEvent) =>
+        emitEvent(transactionContext, event, transactionContext.clock.currentTimeMillisUnsafe())
+      );
+      const assertPublication = live((publication: PublicationGuard['Service']) =>
+        publication.assert(transactionContext)
+      );
+      const nested = live(<A>(callback: (tx: Transaction) => A & SyncResult<A>) =>
+        runTransaction(transactionContext, effectContext, callback, guard)
+      );
       const view = { store, emit, assertPublication, transaction: nested };
 
       transactionDatabases.set(view, transactionContext.db);

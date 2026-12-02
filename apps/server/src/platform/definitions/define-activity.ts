@@ -6,8 +6,6 @@ import { Effect } from 'effect';
 import type { Schema } from 'effect';
 import { Activity } from 'effect/workflow';
 
-import type { ServerContext } from '#server/platform/database/context';
-import { withPublicationGuard } from '#server/platform/workflows/publication';
 import { retryResumableActivity } from '#server/platform/workflows/retry';
 
 type Definition<S extends Schema.Constraint> = { readonly name: string; readonly success?: S };
@@ -23,35 +21,26 @@ export function defineActivity<S extends Schema.Constraint = Schema.Void, R = ne
   definition: Definition<S> & { readonly execute: Effect.Effect<NoInfer<S['Type']>, Failure, R> }
 ): ReturnType<typeof activityEffect<S, R>>;
 
-export function defineActivity(
-  definition: Definition<Schema.Constraint> & {
-    readonly execute:
-      | Effect.Effect<any, Failure, any>
-      | (() => Generator<Effect.Effect<any, Failure, any>, any, never>);
-  }
-) {
-  return activityEffect({
-    ...definition,
-    execute:
-      typeof definition.execute === 'function' ? Effect.gen(definition.execute) : definition.execute
-  });
+export function defineActivity(definition: AnyDefinition) {
+  return activityEffect(effectOf(definition));
+}
+
+type AnyDefinition = Definition<Schema.Constraint> & {
+  readonly execute:
+    | Effect.Effect<any, Failure, any>
+    | (() => Generator<Effect.Effect<any, Failure, any>, any, never>);
+};
+
+function effectOf(definition: AnyDefinition) {
+  const { execute } = definition;
+
+  return { ...definition, execute: typeof execute === 'function' ? Effect.gen(execute) : execute };
 }
 
 function activityEffect<S extends Schema.Constraint, R>(
   definition: Definition<S> & { readonly execute: Effect.Effect<S['Type'], Failure, R> }
 ) {
   return Activity.make({ ...definition, error: failureSchema });
-}
-
-/** Capture publication authority inside the checkpoint, never while defining it. */
-export function publicationActivity<S extends Schema.Constraint = Schema.Void, R = never>(
-  context: ServerContext,
-  definition: Definition<S> & { readonly execute: Effect.Effect<NoInfer<S['Type']>, Failure, R> }
-) {
-  return defineActivity({
-    ...definition,
-    execute: withPublicationGuard(context, definition.execute)
-  });
 }
 
 type RetryOptions = Parameters<typeof retryResumableActivity>[1];
@@ -70,24 +59,8 @@ export function resumableActivity<S extends Schema.Constraint = Schema.Void, R =
   options?: RetryOptions
 ): ReturnType<typeof resumableEffect<S, R>>;
 
-export function resumableActivity(
-  definition: Definition<Schema.Constraint> & {
-    readonly execute:
-      | Effect.Effect<any, Failure, any>
-      | (() => Generator<Effect.Effect<any, Failure, any>, any, never>);
-  },
-  options?: RetryOptions
-) {
-  return resumableEffect(
-    {
-      ...definition,
-      execute:
-        typeof definition.execute === 'function'
-          ? Effect.gen(definition.execute)
-          : definition.execute
-    },
-    options
-  );
+export function resumableActivity(definition: AnyDefinition, options?: RetryOptions) {
+  return resumableEffect(effectOf(definition), options);
 }
 
 function resumableEffect<S extends Schema.Constraint, R>(

@@ -14,7 +14,7 @@ import { AuthRpc } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { preferences } from '@study/db';
-import { AuthManager, ChatGptSession, ServerContext, Database } from '@study/server';
+import { AuthManager, ChatGptSession } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -26,11 +26,21 @@ import { AuthRpcLive } from './index.ts';
 
 test.server.stable(
   'auth RPC exposes only public account and operations',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ feature, expect, onTestFinished }) => {
+    const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
 
-    context.db.orm
+    onTestFinished(() => manager.dispose());
+    const host = await feature(
+      AuthRpcLive.pipe(
+        Layer.provide(testLiveQueries),
+        Layer.provide(Auth.layer),
+        Layer.provideMerge(
+          Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost', hostId: 'test' })
+        )
+      )
+    );
+
+    host.context.db.orm
       .insert(preferences)
       .values({
         scope: 'private.chatgpt',
@@ -43,47 +53,28 @@ test.server.stable(
         })
       })
       .run();
-    const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
-    const handlers = AuthRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provide(Auth.layer),
-      Layer.provideMerge(
-        Layer.merge(
-          Layer.succeed(Database, { store: context }),
-          Layer.succeed(ChatGptSession, { manager, issuer: 'http://localhost', hostId: 'test' })
-        )
+    await host.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(AuthRpc, { flatten: true });
+
+          expect(yield* client('auth.publicAccount', {})).toStrictEqual({
+            subject: 'person',
+            email: undefined,
+            sharing: true
+          });
+          expect(yield* client('auth.status', {})).toStrictEqual({
+            signedIn: true,
+            email: null,
+            sharing: true
+          });
+          yield* client('auth.saveApiKey', { provider: 'anthropic', apiKey: 'rpc-secret' });
+          const providers = yield* client('auth.providers', {});
+
+          expect(providers.find((provider) => provider.id === 'anthropic')?.configured).toBe(true);
+          expect(JSON.stringify(providers)).not.toContain('rpc-secret');
+        })
       )
     );
-
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* RpcTest.makeClient(AuthRpc, { flatten: true });
-
-            expect(yield* client('auth.publicAccount', {})).toStrictEqual({
-              subject: 'person',
-              email: undefined,
-              sharing: true
-            });
-            expect(yield* client('auth.status', {})).toStrictEqual({
-              signedIn: true,
-              email: null,
-              sharing: true
-            });
-            yield* client('auth.saveApiKey', { provider: 'anthropic', apiKey: 'rpc-secret' });
-            const providers = yield* client('auth.providers', {});
-
-            expect(providers.find((provider) => provider.id === 'anthropic')?.configured).toBe(
-              true
-            );
-            expect(JSON.stringify(providers)).not.toContain('rpc-secret');
-          }).pipe(Effect.provide(handlers))
-        )
-      );
-    } finally {
-      await manager.dispose();
-      context.close();
-      await location.cleanup();
-    }
   }
 );

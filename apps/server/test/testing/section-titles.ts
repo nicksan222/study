@@ -1,27 +1,21 @@
 import { defaultAgentRules } from '@study/contracts';
 import type { ChatMessage, noteSectionTitleRequestedSchema } from '@study/contracts';
-import { eq, workflow_configuration_waits, workflowEvents } from '@study/db';
-import {
-  agentsLayer,
-  Database,
-  decodeEvent,
-  WorkflowConfiguration,
-  workflowEngineLayer
-} from '@study/server';
+import { eq, workflow_configuration_waits } from '@study/db';
+import { agentsLayer, Database, WorkflowConfiguration, workflowEngineLayer } from '@study/server';
 import type { ServerContext } from '@study/server';
 import { Effect, Layer } from 'effect';
-import { WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/index';
 import { noteSectionTitleRegistration } from '#server/features/notes/workflows/section-title';
 import { Settings } from '#server/features/settings/index';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 type SectionEvent = typeof noteSectionTitleRequestedSchema.Type;
 
 type Model = Parameters<typeof agentsLayer>[0]['model'];
 
-export function domain(context: ServerContext) {
+function domain(context: ServerContext) {
   return Layer.merge(Notes.layer, Settings.layer).pipe(
     Layer.provideMerge(Layer.succeed(Database, { store: context }))
   );
@@ -62,20 +56,11 @@ export function makeCapture(context: ServerContext, text: string) {
 }
 
 export function eventFor(context: ServerContext, message: ChatMessage) {
-  const event = context.db.orm
-    .select()
-    .from(workflowEvents)
-    .all()
-    .map((row) => decodeEvent(row.payload))
-    .findLast(
-      (row) =>
-        row.type === 'NoteSectionTitleRequested' &&
-        row.messageId === message.id &&
-        row.versionId === message.activeVersionId
-    );
+  const event = decodedEvents(context, 'NoteSectionTitleRequested').findLast(
+    (row) => row.messageId === message.id && row.versionId === message.activeVersionId
+  );
 
-  if (!event || event.type !== 'NoteSectionTitleRequested')
-    throw new Error('Missing committed section-title event');
+  if (!event) throw new Error('Missing committed section-title event');
 
   return event;
 }
@@ -89,18 +74,9 @@ export function execute(
 ) {
   return Effect.runPromise(
     Effect.scoped(
-      Effect.flatMap(WorkflowEngine.WorkflowEngine, (engine) =>
-        withTestAdmission(
-          context,
-          noteSectionTitleRegistration.definition,
-          executionId,
-          { event },
-          engine.execute(noteSectionTitleRegistration.definition, {
-            executionId,
-            payload: { event }
-          })
-        )
-      ).pipe(Effect.provide(services(context, model, language)))
+      executeAdmitted(noteSectionTitleRegistration.definition, executionId, { event }).pipe(
+        Effect.provide(services(context, model, language))
+      )
     )
   );
 }
@@ -128,10 +104,5 @@ export function configurationWait(context: ServerContext, executionId: string) {
 }
 
 export function titleEvents(context: ServerContext) {
-  return context.db.orm
-    .select()
-    .from(workflowEvents)
-    .all()
-    .map((event) => decodeEvent(event.payload))
-    .filter((event) => event.type === 'NoteSectionTitleRequested');
+  return decodedEvents(context, 'NoteSectionTitleRequested');
 }

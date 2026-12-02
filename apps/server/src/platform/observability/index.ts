@@ -71,17 +71,17 @@ export const recordAiTokens = (usage: UsageRecord) =>
 
 const configurationWait = Metric.counter('study.configuration.wait');
 
+/** Log a fixed warning event without ambient annotations, which may carry request data. */
+const warning = (message: string) => () =>
+  Effect.logWarning(message).pipe(Effect.provideService(References.CurrentLogAnnotations, {}));
+
 const publicationRejection = Metric.counter('study.publication.rejection');
 
 // Isolate each update from ambient attributes and swallow instrumentation defects.
 function recordMetric(effect: Effect.Effect<void>): Effect.Effect<void> {
   return effect.pipe(
     Effect.provideService(Metric.CurrentMetricAttributes, {}),
-    Effect.catchCause(() =>
-      Effect.logWarning('metric.update.failure').pipe(
-        Effect.provideService(References.CurrentLogAnnotations, {})
-      )
-    )
+    Effect.catchCause(warning('metric.update.failure'))
   );
 }
 
@@ -110,10 +110,7 @@ export const recordPublicationRejection = (count = 1) =>
   recordMetric(Metric.update(publicationRejection, count));
 
 /** Report callback rejection without retaining authorization payloads or ambient metadata. */
-export const recordAuthCallbackRejection = () =>
-  Effect.logWarning('auth.callback.rejected').pipe(
-    Effect.provideService(References.CurrentLogAnnotations, {})
-  );
+export const recordAuthCallbackRejection = warning('auth.callback.rejected');
 
 const allowed = new Set([
   'operation',
@@ -222,25 +219,13 @@ export function observeSyncOperation<A>(
 }
 
 /** Report accounting failure without retaining the call payload or ambient metadata. */
-export const recordUsageFailure = () =>
-  Effect.logWarning('usage.record.failure').pipe(
-    Effect.provideService(References.CurrentLogAnnotations, {})
-  );
+export const recordUsageFailure = warning('usage.record.failure');
 
 /** Report notification persistence failures without retaining request metadata. */
-export const recordModelUpdateFailure = () =>
-  Effect.logWarning('model.update.record.failure').pipe(
-    Effect.provideService(References.CurrentLogAnnotations, {})
-  );
+export const recordModelUpdateFailure = warning('model.update.record.failure');
 
 /** Deferred cleanup failed after its body settled; the body's own outcome stands. */
-export const recordCleanupFailure = () =>
-  Effect.logWarning('async.cleanup.failure').pipe(
-    Effect.provideService(References.CurrentLogAnnotations, {})
-  );
+export const recordCleanupFailure = warning('async.cleanup.failure');
 
 /** A failed reconciliation tick remains retryable without logging database or request data. */
-export const recordReactiveReconciliationFailure = () =>
-  Effect.logWarning('rpc.reconciliation.failure').pipe(
-    Effect.provideService(References.CurrentLogAnnotations, {})
-  );
+export const recordReactiveReconciliationFailure = warning('rpc.reconciliation.failure');

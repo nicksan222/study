@@ -1,4 +1,3 @@
-import { StudyRpc } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Captures and posts a recording over native RPC, then verifies the worker publishes │
@@ -9,88 +8,47 @@ import { StudyRpc } from '@study/contracts';
  * │ - Asserts: HTTP recording capture hands durable WAV publication to the native worker.    │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Uses #server/client/index, #server/runtime/index with real SQLite and application        │
- * │ resources; fixture cleanup closes owned resources.                                       │
+ * │ Uses the rpc fixture with real SQLite and application resources; fixture cleanup closes  │
+ * │ owned resources.                                                                         │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
-import { makeStudyClient } from '#server/client/index';
-import { serve } from '#server/runtime/index';
-
 test.server.stable(
   'HTTP recording capture hands durable WAV publication to the native worker',
   { timeout: 10000 },
-  async ({ resources: location, assert: assertions, pollUntil, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ rpc, observeUntil, snapshotValues, expect }) => {
+    const { client } = rpc;
 
-    const app = await location.openApp({ path: location.path });
-    const server = await serve(app);
+    await rpc.app.workers.start();
+    await rpc.runPromise(
+      Effect.gen(function* () {
+        const project = yield* client['projects.createProject']({ name: 'Recording' });
+        const note = yield* client['notes.createNote']({ project: project.id, title: 'Audio' });
+        const recording = yield* client['recordings.createRecording']({ id: note.id });
 
-    await app.workers.start();
+        yield* client['recordings.appendRecording']({
+          id: recording.id,
+          samples: [-32768, 0, 32767]
+        });
+        expect((yield* client['recordings.recording']({ id: recording.id })).samples).toBe(3n);
+        const posting = { note: note.id, recording: recording.id, name: 'Lecture.wav' };
+        const post = yield* client['recordings.postRecording'](posting);
+        const result = yield* observeUntil(
+          snapshotValues(client['recordings.recordingPost.live']({ requestId: post.requestId })),
+          (value) => value.messageId !== null
+        );
+        const message = yield* client['notes.message']({ id: result.messageId! });
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* makeStudyClient(StudyRpc, { baseUrl: server.url });
-            const project = yield* client['projects.createProject']({ name: 'Recording' });
-            const note = yield* client['notes.createNote']({
-              project: project.id,
-              title: 'Audio'
-            });
-            const recording = yield* client['recordings.createRecording']({ id: note.id });
-
-            yield* client['recordings.appendRecording']({
-              id: recording.id,
-              samples: [-32768, 0, 32767]
-            });
-            assert.strictEqual(
-              (yield* client['recordings.recording']({ id: recording.id })).samples,
-              3n
-            );
-            const post = yield* client['recordings.postRecording']({
-              note: note.id,
-              recording: recording.id,
-              name: 'Lecture.wav'
-            });
-
-            const result = yield* pollUntil(
-              client['recordings.recordingPost']({ requestId: post.requestId }),
-              (value) => value.messageId !== null,
-              { attempts: 100, interval: '25 millis', message: 'Recording was not posted' }
-            );
-
-            assert.ok(result.messageId !== null);
-            const message = yield* client['notes.message']({ id: result.messageId });
-
-            assert.strictEqual(message.recordedIn, result.sourceId);
-            assert.strictEqual(message.parts[0]?.sourceId, result.sourceId);
-            assert.strictEqual(
-              (yield* client['recordings.recordings']({ limit: 10 })).items.length,
-              0
-            );
-            const replayed = yield* client['recordings.postRecording']({
-              note: note.id,
-              recording: recording.id,
-              name: 'Lecture.wav'
-            });
-
-            expect(replayed).toStrictEqual(result);
-            assert.strictEqual(
-              (yield* client['notes.thread']({ noteId: note.id, limit: 10 })).items.length,
-              1
-            );
-
-            return;
-          })
-        )
-      );
-    } finally {
-      await server.close();
-      await app.close();
-      await location.close();
-    }
+        expect(message.recordedIn).toBe(result.sourceId);
+        expect(message.parts[0]?.sourceId).toBe(result.sourceId);
+        expect((yield* client['recordings.recordings']({ limit: 10 })).items).toHaveLength(0);
+        expect(yield* client['recordings.postRecording'](posting)).toStrictEqual(result);
+        expect((yield* client['notes.thread']({ noteId: note.id, limit: 10 })).items).toHaveLength(
+          1
+        );
+      })
+    );
   }
 );

@@ -1,12 +1,10 @@
 /** @file Owns api keys within this feature. */
 
 import { StudyError, apiKeyInputSchema } from '@study/contracts';
-import { atomic, getApiKeyProvider, providerCatalog } from '@study/server';
+import { atomic, getApiKeyProvider, invalid, providerCatalog } from '@study/server';
 import { Schema } from 'effect';
 
 import { ApiKeyStore } from '#server/features/auth/store/index';
-
-import { invalid } from './errors.ts';
 
 export function authApiKeyOperations() {
   return {
@@ -27,7 +25,7 @@ export function authApiKeyOperations() {
       return key;
     }),
     saveApiKey: atomic((tx, input: typeof apiKeyInputSchema.Type) => {
-      if (!Schema.is(apiKeyInputSchema)(input)) throw invalid('Invalid API key');
+      if (!Schema.is(apiKeyInputSchema)(input)) invalid('Invalid API key');
 
       getApiKeyProvider(input.provider);
       tx.store(ApiKeyStore).saveApiKey(input);

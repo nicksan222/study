@@ -12,7 +12,8 @@ import {
   createEvidenceCatalog,
   defineWorkflow,
   defineWorkflowHandler,
-  isFailure
+  isFailure,
+  orStudyError
 } from '@study/server';
 import type { AsyncContext } from '@study/server';
 import { Schema } from 'effect';
@@ -180,8 +181,6 @@ async function generateTransform(
 
     return publication;
   } catch (cause) {
-    throw cause instanceof StudyError
-      ? cause
-      : new StudyError('invalid_input', 'Invalid Page output', { cause });
+    throw orStudyError('invalid_input', 'Invalid Page output')(cause);
   }
 }

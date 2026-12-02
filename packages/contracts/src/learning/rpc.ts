@@ -10,7 +10,7 @@ import {
   quizQuestionIdSchema
 } from '../ids.ts';
 import { contentInputSchema } from '../inputs.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import { quizSettingsSchema } from '../settings/schemas.ts';
 import {
   cardReviewSchema,
@@ -211,7 +211,7 @@ export const learningEndpoints = {
       success: practiceSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   stopPractice: mutation(
     'learning.stopPractice',
@@ -220,7 +220,7 @@ export const learningEndpoints = {
       success: practiceSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   answerPracticeQuestion: mutation(
     'learning.answerPracticeQuestion',
@@ -229,7 +229,7 @@ export const learningEndpoints = {
       success: quizAttemptSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   retryPracticeQuestion: mutation(
     'learning.retryPracticeQuestion',
@@ -238,7 +238,7 @@ export const learningEndpoints = {
       success: practiceSlotSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   attempt: liveQuery(
     'learning.attempt',
@@ -279,7 +279,7 @@ export const learningEndpoints = {
       success: quizAttemptInProgressSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   finishQuiz: mutation(
     'learning.finishQuiz',
@@ -288,7 +288,7 @@ export const learningEndpoints = {
       success: quizAttemptCompletedSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   gradeResponse: mutation(
     'learning.gradeResponse',
@@ -297,7 +297,7 @@ export const learningEndpoints = {
       success: quizAttemptInProgressSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   startQuiz: mutation(
     'learning.startQuiz',
@@ -306,7 +306,7 @@ export const learningEndpoints = {
       success: quizAttemptInProgressSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   reviewCard: mutation(
     'learning.reviewCard',
@@ -315,7 +315,7 @@ export const learningEndpoints = {
       success: reviewedCardSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   dueCards: liveQuery(
     'learning.dueCards',

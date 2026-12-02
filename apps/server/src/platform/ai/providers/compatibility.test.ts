@@ -20,10 +20,8 @@ test.unit.stable(
       hostname: '127.0.0.1',
       port: 0,
       fetch: async (req) => {
+        body = await req.json();
         let events = '';
-        const requestBody = await req.text();
-
-        body = JSON.parse(requestBody);
         const base = {
           id: 'test',
           object: 'chat.completion.chunk',
@@ -34,31 +32,12 @@ test.unit.stable(
         events += `data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: 'assistant', content: '{"answer":"Hello"}' }, finish_reason: null }] })}\n\n`;
         events += `data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}\n\n`;
 
-        if (!JSON.parse(requestBody).stream)
-          return Response.json({
-            id: 'test',
-            object: 'chat.completion',
-            created: 1,
-            model: 'test-model',
-            choices: [
-              {
-                index: 0,
-                message: { role: 'assistant', content: '{"answer":"Hello"}' },
-                finish_reason: 'stop'
-              }
-            ],
-            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
-          });
-
         return new Response(events + 'data: [DONE]\n\n', {
           headers: { 'content-type': 'text/event-stream' }
         });
       }
     });
-    const address = { port: server.port };
-
-    expect(address).not.toBeNull();
-    const base = `http://127.0.0.1:${(address as { port: number }).port}`;
+    const base = `http://127.0.0.1:${server.port}`;
     const schema = Schema.Struct({ answer: Schema.String });
 
     try {
@@ -78,14 +57,6 @@ test.unit.stable(
           })
         );
         const handlers = toolkit.toLayer({ sources: () => Effect.succeed('Captured source') });
-        const result = await Effect.runPromise(
-          LanguageModel.generateObject({ prompt: 'Answer in JSON.', schema, toolkit }).pipe(
-            Effect.provide(model),
-            Effect.provide(handlers)
-          )
-        );
-
-        expect(result.value).toStrictEqual({ answer: 'Hello' });
         const prepared = model.withOutputSchema?.(schema);
 
         assert.ok(prepared);

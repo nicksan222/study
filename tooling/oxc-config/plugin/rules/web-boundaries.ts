@@ -3,10 +3,10 @@
  * │ @file Enforces client module ownership and the single browser transport boundary.        │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Production apps/client/src modules importing upward, across private pages/features, from │
- * │ tests or previews, or using raw RPC/fetch/query execution outside lib/effect/rpc.ts.     │
- * │ Features expose index entrypoints; only app/router.ts imports routeTree.gen. Preview     │
- * │ modules may compose feature internals, and source files must live in recognized layers.  │
+ * │ Production apps/client/src modules importing upward, across private pages/features or    │
+ * │ from tests, or using raw RPC/fetch/query execution outside lib/effect/rpc.ts. Features   │
+ * │ expose index entrypoints, only app/router.ts imports routeTree.gen, and source files     │
+ * │ must live in recognized layers.                                                          │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/client/src/pages/home/page.tsx                                                 │
@@ -88,9 +88,7 @@ export default defineRule({
         const entrypoint = ['main.tsx', 'routeTree.gen.ts'].includes(current);
         const owned =
           current.includes('/') &&
-          ['app', 'routes', 'pages', 'features', 'feature-previews', 'lib', 'assets'].includes(
-            layer
-          );
+          ['app', 'routes', 'pages', 'features', 'lib', 'assets'].includes(layer);
 
         if (!entrypoint && !owned)
           report(
@@ -117,8 +115,6 @@ export default defineRule({
 });
 
 function privateFeatureImport(layer: string, domain: string | undefined, target: string): boolean {
-  if (layer === 'feature-previews') return false;
-
   const [targetLayer, targetDomain] = target.split('/');
   const featureImport =
     targetLayer === 'features' && (layer !== 'features' || domain !== targetDomain);
@@ -130,9 +126,8 @@ function violatesOwnership(layer: string, domain: string | undefined, target: st
   const [targetLayer, targetDomain] = target.split('/');
   const upward = upwardImport(layer, targetLayer);
   const crossPage = layer === 'pages' && targetLayer === 'pages' && domain !== targetDomain;
-  const previewImport = targetLayer === 'feature-previews' && layer !== 'feature-previews';
 
-  return upward || crossPage || privateFeatureImport(layer, domain, target) || previewImport;
+  return upward || crossPage || privateFeatureImport(layer, domain, target);
 }
 
 function rawClient(source: string): boolean {

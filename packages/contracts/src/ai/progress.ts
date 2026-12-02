@@ -9,7 +9,7 @@ export const agentRunIdSchema = Schema.String.check(Schema.isBetweenLength(1, 25
 
 export const agentPhaseSchema = Schema.Literals(['generating', 'preparing', 'compacting']);
 
-export const agentToolDetailSchema = Schema.Struct({
+const agentToolDetailSchema = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(12000)),
   truncated: Schema.Boolean
 });
@@ -46,7 +46,7 @@ export const procedureTraceSchema = Schema.Struct({
   output: Schema.optional(agentToolDetailSchema)
 });
 
-export const procedureUsageSchema = Schema.Struct({
+const procedureUsageSchema = Schema.Struct({
   input: Schema.Number,
   output: Schema.Number,
   requests: Schema.Number

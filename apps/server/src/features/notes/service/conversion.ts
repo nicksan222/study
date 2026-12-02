@@ -3,6 +3,7 @@
 import { StudyError } from '@study/contracts';
 import type { messageConversionSchema } from '@study/contracts';
 import type { replySnapshotSchema } from '@study/contracts';
+import { orStudyError } from '@study/server';
 import type { Promisified } from '@study/server';
 import type { Context } from 'effect';
 
@@ -23,9 +24,7 @@ function resolveStrategy(strategyId: Conversion['strategyId']): Strategy {
   try {
     return Sources.conversionStrategy(strategyId);
   } catch (cause) {
-    throw cause instanceof StudyError
-      ? cause
-      : new StudyError('internal', 'Invalid conversion strategy', { cause });
+    throw orStudyError('internal', 'Invalid conversion strategy')(cause);
   }
 }
 

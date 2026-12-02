@@ -12,6 +12,11 @@ import type { ServerContext } from '#server/platform/database/context';
 
 import { workflowSqlClientLayer } from './sql-client.ts';
 
+const initializationFailure = (cause: Cause.Cause<unknown>) =>
+  new StudyError('internal', 'Workflow infrastructure initialization failed', {
+    cause: Cause.squash(cause)
+  });
+
 /** Domain migrations and exclusive database ownership precede building this scoped layer. */
 export function workflowEngineLayer(context: ServerContext) {
   return ClusterWorkflowEngine.layer.pipe(
@@ -32,11 +37,7 @@ export function workflowEngineLayer(context: ServerContext) {
     Layer.provide(BunCrypto.layer),
     Layer.catchCause((cause) =>
       Layer.effectContext(
-        Effect.fail(
-          new StudyError('internal', 'Workflow infrastructure initialization failed', {
-            cause: Cause.squash(cause)
-          })
-        ) as Effect.Effect<
+        Effect.fail(initializationFailure(cause)) as Effect.Effect<
           Context.Context<
             | WorkflowEngine.WorkflowEngine
             | MessageStorage.MessageStorage
@@ -56,12 +57,6 @@ export function initializeWorkflowInfrastructure(filename: string) {
     Effect.provide(workflowSqlClientLayer(filename)),
     Effect.scoped,
     Effect.asVoid,
-    Effect.catchCause((cause) =>
-      Effect.fail(
-        new StudyError('internal', 'Workflow infrastructure initialization failed', {
-          cause: Cause.squash(cause)
-        })
-      )
-    )
+    Effect.catchCause((cause) => Effect.fail(initializationFailure(cause)))
   );
 }

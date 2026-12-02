@@ -8,9 +8,8 @@ import type {
   retryPracticeQuestionInputSchema,
   startPracticeInputSchema
 } from '@study/contracts';
-import { atomic, publicationAtomic } from '@study/server';
+import { atomic, impactToken, publicationAtomic } from '@study/server';
 import type { Transaction } from '@study/server';
-import { CryptoHasher } from 'bun';
 import { Option } from 'effect';
 
 import { PracticeStore } from '#server/features/learning/store/practice';
@@ -118,9 +117,7 @@ export function learningPracticeOperations() {
           depth: 0,
           attemptId: result.attempt.id,
           questionId: result.questionId,
-          answerHash: new CryptoHasher('sha256')
-            .update(JSON.stringify([input.answer.answer, eventId]))
-            .digest('hex')
+          answerHash: impactToken([input.answer.answer, eventId])
         });
       }
 
