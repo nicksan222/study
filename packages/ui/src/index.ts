@@ -74,19 +74,16 @@ export {
   MessageScroller,
   MessageScrollerButton,
   MessageScrollerContent,
-  MessageScrollerEmpty,
   MessageScrollerItem,
   MessageScrollerLayout,
   MessageScrollerProvider,
   MessageScrollerViewport
 } from './components/message-scroller.tsx';
-export { Message, MessageContent, MessageFooter, MessageHeader } from './components/message.tsx';
+export { Message, MessageContent, MessageHeader } from './components/message.tsx';
 export { NextButton, PreviousButton } from './components/navigation-button.tsx';
-export { blockNoteMath, inlineNoteMath, NoteMath } from './components/note-math.tsx';
 export { NoteStarter } from './components/note-start.tsx';
 export { Notebook } from './components/note-workspace.tsx';
 export { NotebookRail } from './components/notebook-rail.tsx';
-export { NumberControl } from './components/number-control.tsx';
 export { OnboardingPage, OnboardingWorkflow } from './components/onboarding-previews.tsx';
 export {
   Onboarding,
@@ -97,7 +94,6 @@ export {
 export { PageOverview } from './components/page-overview.tsx';
 export { Assistant } from './components/assistant.tsx';
 export { Practice } from './components/practice.tsx';
-export { RangeControl } from './components/range-control.tsx';
 export type {
   RichNoteLabels,
   RichNoteSelection,
@@ -106,24 +102,14 @@ export type {
 export {
   RichNoteContent,
   RichNoteEditor,
-  RichNoteEditorSurface,
   RichNoteSummary,
   revealRichNoteHeading,
   richNoteHeadings
 } from './components/rich-note.tsx';
 export { SearchField } from './components/search-field.tsx';
-export type { SelectControlProps } from './components/select-control.tsx';
 export { SelectControl } from './components/select-control.tsx';
 export { SelectionSurface } from './components/selection.tsx';
-export { semanticPart } from './components/semantic-part.tsx';
-export {
-  NumberRow,
-  RangeRow,
-  SelectRow,
-  TextareaRow,
-  ToggleRow
-} from './components/settings-controls.tsx';
-export { SettingsGroup, SettingsRow } from './components/settings-group.tsx';
+export { NumberRow, SelectRow, TextareaRow, ToggleRow } from './components/settings-controls.tsx';
 export { Settings } from './components/settings.tsx';
 export { Shell } from './components/shell.tsx';
 export { Sidebar } from './components/sidebar.tsx';
@@ -137,23 +123,14 @@ export {
 } from './components/recording-controls.tsx';
 export { StateMessage } from './components/state-message.tsx';
 export { StatusMessage } from './components/status-message.tsx';
-export { StructuredEditorContextMenu } from './components/structured-editor-context-menu.tsx';
-export { StructuredEditorControls } from './components/structured-editor-controls.tsx';
-export { StructuredImageDescription } from './components/structured-editor-image-description.tsx';
-export { StructuredLinkDialog } from './components/structured-editor-link.tsx';
-export {
-  StructuredTableControls,
-  StructuredTableDialog
-} from './components/structured-editor-table.tsx';
 export type { StructuredEditorLabels } from './components/structured-editor-types.ts';
 export type { StructuredEditorValue } from './components/structured-editor.tsx';
 export { StructuredEditor } from './components/structured-editor.tsx';
 export type { StructuredEditorInstance } from './components/structured-editor.tsx';
 export { SubjectSettings } from './components/subject-settings.tsx';
 export { SubjectWorkspace } from './components/subject-workspace.tsx';
-export { SwitchControl } from './components/switch-control.tsx';
 export { Textarea } from './components/textarea.tsx';
-export { ThemeSwatches, ThemeWireframe } from './components/theme-preview.tsx';
+export { ThemeSwatches } from './components/theme-preview.tsx';
 export { toastManager, ToastProvider } from './components/toast.tsx';
 export { Toggle, ToggleGroup } from './components/toggle-group.tsx';
 export { ToolActivity } from './components/tool-activity.tsx';
@@ -169,7 +146,6 @@ export {
   TraceTitle
 } from './components/trace.tsx';
 export { Usage, UsageChart } from './components/usage.tsx';
-export type { DeletionVersion } from './components/version-deletion-list.tsx';
 export { VersionDeletionList } from './components/version-deletion-list.tsx';
 export { AttachmentIcon, WorkspaceDeskSurface } from './components/workspace-desk.tsx';
 export {
@@ -205,7 +181,6 @@ export {
 export { cn } from './utils.ts';
 export { Badge } from './components/badge.tsx';
 export { RunSteps } from './components/run-steps.tsx';
-export type { RunStepStatus } from './components/run-steps.tsx';
 export { observeVisibleAnimation } from './visible-animation.ts';
 
 export { ColorSchemeControls, InterfaceControls } from './components/appearance-controls.tsx';
@@ -213,21 +188,11 @@ export { ExecutionLog } from './components/execution-log.tsx';
 export { FlashcardReviewView } from './components/flashcard-review-view.tsx';
 export type { FlashcardRating } from './components/flashcard-review-view.tsx';
 export { PracticePresentationProvider } from './components/practice-presentation.tsx';
-export type {
-  PracticeMessageKey,
-  PracticePresentation
-} from './components/practice-presentation.tsx';
-export type {
-  PracticeAnswer,
-  PracticeQuestionModel,
-  PracticeResultQuestionModel,
-  PracticeResultsModel
-} from './components/practice-question-model.tsx';
+export type { PracticeResultQuestionModel } from './components/practice-question-model.tsx';
 export { QuizQuestionView } from './components/quiz-question-view.tsx';
-export { QuizResultsView, QuizQuestionReviewView } from './components/quiz-results-view.tsx';
+export { QuizResultsView } from './components/quiz-results-view.tsx';
 export { QuizSessionView, QuizFinishView } from './components/quiz-session-view.tsx';
 export { SidebarSearchEmpty, SidebarSearchResults } from './components/sidebar-search-results.tsx';
-export type { SidebarSearchItem } from './components/sidebar-search-results.tsx';
 export { DelimitedGrid } from './components/lazy-delimited-grid.ts';
 export { SourceContent, SourceReader } from './components/source-content.tsx';
 export { MatchingReviewView } from './components/matching-review-view.tsx';

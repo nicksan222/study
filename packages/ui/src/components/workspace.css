@@ -228,26 +228,6 @@
   }
 }
 
-.ui-workspace-controls {
-  display: flex;
-  align-items: center;
-  flex: none;
-  height: 3rem;
-}
-.ui-workspace:has(> .ui-workspace-controls) > .ui-workspace-card {
-  top: 4rem;
-}
-@container (max-width: 959px) {
-  .ui-workspace:has(> .ui-workspace-controls) > .ui-workspace-card {
-    top: auto;
-  }
-}
-@media (max-width: 959px), (max-height: 700px) {
-  .ui-workspace:has(> .ui-workspace-controls) > .ui-workspace-card {
-    top: auto;
-  }
-}
-
 .ui-workspace-work-list {
   display: grid;
   gap: 0.375rem;

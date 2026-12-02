@@ -23,9 +23,7 @@ export const SourceReader = {
   Main: part('div', 'source-reader-main'),
   Aside: part('aside', 'source-reader-aside'),
   Editor: part('div', 'source-reader-editor'),
-  Views: part('div', 'source-reader-views'),
   Original: part('div', 'source-reader-original'),
-  OriginalText,
   Markdown: SourceMarkdown,
   Details,
   ExtractionSummary: part('div', 'material-extraction-summary'),
@@ -117,18 +115,6 @@ function InfoRow({
       <dt>{label}</dt>
       <dd>{value}</dd>
     </div>
-  );
-}
-
-function OriginalText({
-  fontSize,
-  code,
-  children
-}: Pick<ComponentProps<'pre'>, 'children'> & { fontSize: number; code: boolean }) {
-  return (
-    <pre className="source-reader-original-text" data-code={code || undefined} style={{ fontSize }}>
-      {children}
-    </pre>
   );
 }
 

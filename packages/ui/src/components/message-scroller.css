@@ -37,21 +37,6 @@
 .ui-ai-chat-layout [data-slot='message-scroller-button'] {
   bottom: calc(var(--notebook-composer-height, 10rem) + 2rem);
 }
-.ui-ai-chat-empty {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.75rem;
-  padding-block: 3rem;
-}
-.ui-ai-chat-empty > h3 {
-  font-size: 1.5rem;
-  font-weight: 500;
-}
-.ui-ai-chat-empty > p {
-  color: var(--contrast-muted-foreground);
-}
 @media (max-width: 640px) {
   .ui-ai-chat-layout [data-slot='message-scroller-content'] {
     padding-inline: 1rem;
@@ -109,12 +94,6 @@
   font-size: 0.9375rem;
   line-height: 1.5rem;
 }
-.ui-workspace[data-note='assistant'] .ui-ai-chat-empty > h3 {
-  line-height: 2rem;
-}
-.ui-workspace[data-note='assistant'] .ui-ai-chat-empty > p {
-  color: var(--muted-foreground);
-}
 .ui-workspace[data-note='assistant'] .workspace-desk-floating-composer > .ui-workspace-dock {
   width: min(100%, 48rem);
   padding-inline: 1.5rem;
@@ -133,9 +112,6 @@
 .ui-workspace[data-note='assistant'] .ui-workspace-card {
   border-radius: 0.75rem;
   font-size: 0.875rem;
-}
-.ui-workspace[data-note='assistant'] .ui-workspace-card-primary {
-  height: 2rem;
 }
 .ui-workspace[data-note='assistant'] .ui-workspace-card-caption {
   padding-inline: 0.5rem;

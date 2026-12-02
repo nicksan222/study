@@ -19,7 +19,6 @@ import {
 import type { InputProps } from './input.tsx';
 import { SearchField as SharedSearchField } from './search-field';
 import { useSidebarShortcuts } from './sidebar-shortcuts';
-import { Tooltip, TooltipTrigger, TooltipPopup } from './tooltip.tsx';
 
 const frameClasses = { default: '', 'note-entry': 'study-shell-note-entry' } as const;
 
@@ -215,20 +214,8 @@ function Content({ className, ...props }: ComponentProps<'div'>) {
   return <div {...props} className={cn('study-sidebar-scroll', className)} />;
 }
 
-function Footer({
-  className,
-  children,
-  trailing,
-  ...props
-}: ComponentProps<'nav'> & {
-  trailing?: ReactNode;
-}) {
-  return (
-    <nav {...props} className={cn('study-sidebar-footer', className)}>
-      {children}
-      {trailing && <div className="study-sidebar-footer-trailing">{trailing}</div>}
-    </nav>
-  );
+function Footer({ className, ...props }: ComponentProps<'nav'>) {
+  return <nav {...props} className={cn('study-sidebar-footer', className)} />;
 }
 
 function NavigationGroup({ children, compact }: { children: ReactNode; compact: boolean }) {
@@ -433,31 +420,6 @@ function Toggle({
     >
       <ToggleSidebarIcon aria-hidden="true" />
     </Button>
-  );
-}
-
-function Utility({
-  title,
-  variant = 'ghost-muted',
-  ...props
-}: Omit<ComponentProps<typeof Button>, 'size'>) {
-  const control = (
-    <Button
-      {...props}
-      aria-label={props['aria-label'] ?? title}
-      className={cn('study-sidebar-utility', props.className)}
-      size="icon"
-      variant={variant}
-    />
-  );
-
-  return title ? (
-    <Tooltip>
-      <TooltipTrigger render={control} />
-      <TooltipPopup>{title}</TooltipPopup>
-    </Tooltip>
-  ) : (
-    control
   );
 }
 
@@ -887,11 +849,8 @@ export const Sidebar = {
   NoteCount,
   Message,
   Toggle,
-  Utility,
-  Switcher,
   Identity,
   Picker,
-  SwitcherActions,
   PickerShortcuts,
   Search: SearchField,
   FormFields,

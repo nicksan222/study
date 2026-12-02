@@ -19,7 +19,6 @@ export const PageOverview = {
   Section: semanticPart('section', 'page-overview-section'),
   SectionHeading: semanticPart('h3', 'page-overview-section-heading'),
   Rows: semanticPart('ul', 'page-overview-rows'),
-  SelectionRow: semanticPart(Button, 'page-selection-row'),
   Icon: semanticPart('span', 'page-overview-icon'),
   Copy: semanticPart('span', 'page-overview-copy'),
   Name: semanticPart('span', 'page-overview-name'),

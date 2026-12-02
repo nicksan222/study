@@ -6,7 +6,7 @@ import { Badge } from './badge.tsx';
 import { semanticPart as part } from './semantic-part.tsx';
 import { Spinner } from './spinner.tsx';
 
-export type RunStepStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+type RunStepStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 const badges = {
   running: 'info',

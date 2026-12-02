@@ -154,9 +154,6 @@
 .ui-onboarding-visual .settings-row-control {
   max-width: 100%;
 }
-.ui-onboarding-visual .settings-choice-group {
-  gap: 0.5rem;
-}
 @keyframes onboarding-arrive {
   from {
     transform: translateY(6px);
@@ -174,9 +171,6 @@
 }
 .ui-onboarding-visual:empty {
   display: none;
-}
-.ui-onboarding-visual .settings-section-title {
-  font-size: 0.8125rem;
 }
 
 .ui-onboarding-preview {

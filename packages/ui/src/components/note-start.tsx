@@ -12,10 +12,6 @@ function Hint(props: Omit<ComponentProps<typeof ComposerSurface.Hint>, 'classNam
   return <ComposerSurface.Hint {...props} className="sr-only" />;
 }
 
-function Kind(props: ComponentProps<'span'>) {
-  return <span {...props} className="note-start-kind" />;
-}
-
 function Recovery(props: ComponentProps<'section'>) {
   return <section {...props} className="note-start-recovery" />;
 }
@@ -35,7 +31,6 @@ function Notes(props: ComponentProps<'ul'>) {
 export const NoteStarter = {
   Root,
   Hint,
-  Kind,
   Recovery,
   Feedback,
   Actions,
