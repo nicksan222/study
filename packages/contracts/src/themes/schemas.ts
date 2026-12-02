@@ -1,18 +1,9 @@
-import { color as parseColor } from '@csstools/css-color-parser';
-import { parseComponentValue } from '@csstools/css-parser-algorithms';
-import { tokenize } from '@csstools/css-tokenizer';
 import { Schema, SchemaTransformation } from 'effect';
 
 import { themeColorKeys } from './keys.ts';
 
-/** One context-free CSS color, so a stored value cannot inject other declarations. */
-const cssColor = Schema.Trim.check(
-  Schema.makeFilter((color: string) => {
-    const node = color.length <= 128 && parseComponentValue(tokenize({ css: color }));
-
-    return Boolean(node && parseColor(node));
-  })
-);
+/** A trimmed colour value; `@study/theme` additionally requires one context-free CSS color. */
+const cssColor = Schema.Trim.check(Schema.isMaxLength(128));
 
 const colorsSchema = Schema.Record(Schema.Literals(themeColorKeys), Schema.optional(cssColor));
 

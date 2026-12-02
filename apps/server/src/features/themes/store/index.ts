@@ -1,13 +1,9 @@
 /** @file Persists the theme catalog and the selected theme preference. */
 
-import {
-  StudyError,
-  themeFileSchema,
-  themePageInputSchema,
-  themePageSchema
-} from '@study/contracts';
+import { StudyError, themePageInputSchema, themePageSchema } from '@study/contracts';
 import { and, eq, gt, preferences, sql, themes } from '@study/db';
 import { defineStore, storeMutation, storeQuery } from '@study/server';
+import { themeFileSchema } from '@study/theme';
 import { Schema } from 'effect';
 
 const selectedTheme = and(eq(preferences.scope, 'theme'), eq(preferences.key, 'selected'));

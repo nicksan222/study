@@ -6,9 +6,8 @@ import {
   themePageSchema,
   selectThemeInputSchema
 } from '@study/contracts';
-import { themeFileSchema } from '@study/contracts';
 import { defineTool } from '@study/server';
-import { serializeTheme } from '@study/theme';
+import { serializeTheme, themeFileSchema } from '@study/theme';
 import { Schema } from 'effect';
 
 import { Themes } from '#server/features/themes/index';

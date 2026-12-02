@@ -1,6 +1,24 @@
-import { themeFileSchema } from '@study/contracts';
+import { color as parseColor } from '@csstools/css-color-parser';
+import { parseComponentValue } from '@csstools/css-parser-algorithms';
+import { tokenize } from '@csstools/css-tokenizer';
+import { themeFileSchema as themeFileShape } from '@study/contracts';
 import type { ThemeColorKey } from '@study/contracts';
 import { Schema } from 'effect';
+
+function isCssColor(color: string | undefined): boolean {
+  const node = color !== undefined && parseComponentValue(tokenize({ css: color }));
+
+  return Boolean(node && parseColor(node));
+}
+
+/** Theme file whose colors are each one context-free CSS color, so a value cannot inject other declarations. */
+export const themeFileSchema = themeFileShape.check(
+  Schema.makeFilter((file) =>
+    [file.colors, file.light, file.dark].every((colors) =>
+      Object.values(colors ?? {}).every(isCssColor)
+    )
+  )
+);
 
 /** Portable, versioned theme file. Omitted roles use the application palette. */
 export type ThemeFile = typeof themeFileSchema.Type;
