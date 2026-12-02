@@ -13,13 +13,13 @@ import { defaultWorkspacePreferences } from '@study/contracts';
  * │ replace production activities.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import * as s from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 
 import { titleAgent } from '#server/features/notes/agents/title';
 import { Notes } from '#server/features/notes/service/index';
 import { Settings } from '#server/features/settings/index';
+import { seedProject } from '#testing/projects';
 import { withTestPublication } from '#testing/publication';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents, mockModel, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
@@ -58,11 +58,7 @@ test.server.stable(
     );
     let notes = await host.use(Notes);
     const lastEvent = () => decodedEvents(host.context).at(-1)!;
-    const project = host.context.db.orm
-      .insert(s.projects)
-      .values({ name: 'P', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
+    const project = seedProject(host.context.db.orm, 'P');
     const make = async () => {
       const note = await notes.createUntitledNote({ project: project.id });
       const message = await notes.postMessage({ noteId: note.id, text: 'Study cells' });

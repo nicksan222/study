@@ -18,6 +18,7 @@ import { seedAccount } from '#testing/accounts';
  * │ application resources; fixture cleanup closes owned resources.                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
+import { document } from '#testing/page-document';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
 
 const isReady = (slot: { status: string }) => slot.status === 'ready';
@@ -203,26 +204,13 @@ for (const [mode, expected] of Object.entries(modes) as [
       await rpc.runPromise(
         Effect.gen(function* () {
           const project = yield* client['projects.createProject']({ name: 'Practice' });
-          const document = yield* client['pages.create']({
+          const page = yield* client['pages.create']({
             createKey: crypto.randomUUID(),
             inputs: [],
             citations: [],
             projectId: project.id,
             title: 'Evidence',
-            document: {
-              blocks: [plainBlock('paragraph', 'alpha evidence', { type: 'authored' })],
-              meta: {
-                extractor: null,
-                extractorVersion: 1,
-                provider: null,
-                durationMs: null,
-                pageCount: null,
-                refiners: [],
-                waitingFor: [],
-                corrected: false,
-                omissions: []
-              }
-            }
+            document: document([plainBlock('paragraph', 'alpha evidence', { type: 'authored' })])
           });
 
           yield* client['settings.saveLlmSettings']({
@@ -238,14 +226,14 @@ for (const [mode, expected] of Object.entries(modes) as [
           });
           const initial = yield* client['learning.startPractice']({
             projectId: project.id,
-            inputs: [{ kind: 'page', versionId: document.version!.id }]
+            inputs: [{ kind: 'page', versionId: page.version!.id }]
           });
 
           assert.strictEqual(initial.slots.length, 2);
           expect(initial.slots.map((slot) => slot.kind)).toStrictEqual(['choice', 'choice']);
 
           if (mode === 'archived-before-request')
-            yield* client['pages.archive']({ id: document.id, archived: true });
+            yield* client['pages.archive']({ id: page.id, archived: true });
 
           yield* client['system.startWorkers']({});
           const settledPractice = observeUntil(
@@ -255,7 +243,7 @@ for (const [mode, expected] of Object.entries(modes) as [
           let ready = yield* settledPractice;
 
           if (mode === 'archived-before-request')
-            yield* client['pages.archive']({ id: document.id, archived: false });
+            yield* client['pages.archive']({ id: page.id, archived: false });
 
           if (mode !== 'normal') ready = yield* recover(ready.slots);
 

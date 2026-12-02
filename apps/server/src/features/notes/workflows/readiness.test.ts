@@ -36,6 +36,7 @@ import {
   sourceIngestionHandler,
   sourceIngestionWorkflow
 } from '#server/features/sources/workflows/index';
+import { seedProject } from '#testing/projects';
 import { createUnregisteredSource } from '#testing/source';
 import { executeAdmitted } from '#testing/workflow-admission';
 import {
@@ -116,11 +117,7 @@ test.server.stable(
           yield* engine.register(noteReplyWorkflow, noteReplyHandler);
           yield* engine.register(noteAttachmentWakeWorkflow, noteAttachmentWakeHandler);
           yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-          const project = context.db.orm
-            .insert(tables.projects)
-            .values({ name: 'P', created_at: 1n, updated_at: 1n })
-            .returning()
-            .get();
+          const project = seedProject(context.db.orm, 'P');
           const note = yield* notes.createNote({
             project: project.id,
             title: 'Chat'
@@ -417,11 +414,7 @@ test.server.stable(
           const engine = yield* WorkflowEngine.WorkflowEngine;
 
           yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-          const project = context.db.orm
-            .insert(tables.projects)
-            .values({ name: 'P', created_at: 1n, updated_at: 1n })
-            .returning()
-            .get();
+          const project = seedProject(context.db.orm, 'P');
           const note = yield* notes.createNote({
             project: project.id,
             title: 'Chat'

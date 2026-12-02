@@ -29,6 +29,8 @@ import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { document } from '#testing/page-document';
+import { seedProject } from '#testing/projects';
+import { publishVersion, seedMaterial, seedOpenQuiz } from '#testing/quizzes';
 import { executeAdmitted } from '#testing/workflow-admission';
 import {
   awaitReply,
@@ -78,46 +80,14 @@ test.server.stable(
     const response = () => host.context.db.orm.select().from(s.material_quiz_responses).get();
     let learning = await host.use(Learning);
     const db = host.context.db.orm;
-    const project = db
-      .insert(s.projects)
-      .values({ name: 'P', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
-    const material = db
-      .insert(s.materials)
-      .values({ kind: 'quiz', title: 'Q', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
+    const material = seedMaterial(db, 'quiz', 'Q', seedProject(db, 'P').id);
+    const { version, question } = seedOpenQuiz(db, material.id, {
+      prompt: 'Question',
+      explanation: 'Explanation',
+      reference: 'Reference'
+    });
 
-    db.insert(s.project_materials)
-      .values({ project_id: project.id, material_id: material.id })
-      .run();
-    const version = db
-      .insert(s.material_versions)
-      .values({ material_id: material.id, kind: 'quiz', number: 1n, created_at: 1n })
-      .returning()
-      .get();
-
-    db.insert(s.material_quiz_versions).values({ version_id: version.id }).run();
-    const question = db
-      .insert(s.material_quiz_questions)
-      .values({
-        version_id: version.id,
-        position: 0n,
-        kind: 'open',
-        prompt: 'Question',
-        explanation: 'Explanation'
-      })
-      .returning()
-      .get();
-
-    db.insert(s.material_quiz_open_answers)
-      .values({ question_id: question.id, reference_answer: 'Reference' })
-      .run();
-    db.update(s.material_versions)
-      .set({ status: 'published', published_at: 1n })
-      .where(eq(s.material_versions.id, version.id))
-      .run();
+    publishVersion(db, version.id);
     const attempt = await learning.startQuiz({ versionId: version.id });
     const ids = { attemptId: attempt.id, questionId: question.id };
     const submit = async (answer: string) => {
@@ -220,11 +190,7 @@ test.server.stable(
     const host = await feature(learningLayer.pipe(Layer.provideMerge(testWorkflowEngine)));
     const { context } = host;
     const db = context.db.orm;
-    const project = db
-      .insert(s.projects)
-      .values({ name: 'Practice', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
+    const project = seedProject(db, 'Practice');
 
     // Ad hoc workflows close over values created here and share the engine scope with a
     // discarded execution that is cancelled later, so this scenario stays in one Effect.

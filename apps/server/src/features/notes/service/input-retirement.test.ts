@@ -28,6 +28,7 @@ import { Sources } from '#server/features/sources/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { processSource } from '#testing/material-history';
 import { assertScrubbed, awaitNativeStatus, deletionEvent } from '#testing/note-deletion';
+import { createPage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
 import { executeAdmitted } from '#testing/workflow-admission';
@@ -65,26 +66,18 @@ for (const kind of ['document', 'source'] as const)
             kind === 'document'
               ? await f
                   .run(
-                    Effect.flatMap(Pages, (docs) =>
-                      docs.create({
-                        createKey: crypto.randomUUID(),
-                        title: 'Evidence',
-                        document: deletionDocument('Historical exact evidence'),
-                        inputs: [],
-                        citations: []
-                      })
+                    createPage(
+                      { assert },
+                      'Evidence',
+                      deletionDocument('Historical exact evidence')
                     )
                   )
-                  .then((value) => {
-                    assert.ok(value.version);
-
-                    return {
-                      input: { kind: 'page' as const, versionId: value.version.id },
-                      document: value.version.document,
-                      documentId: value.id,
-                      snapshotId: value.version.snapshotId
-                    };
-                  })
+                  .then(({ id, version }) => ({
+                    input: { kind: 'page' as const, versionId: version.id },
+                    document: version.document,
+                    documentId: id,
+                    snapshotId: version.snapshotId
+                  }))
               : await (async () => {
                   const source = await f.run(
                     Effect.flatMap(Sources, (sources) =>

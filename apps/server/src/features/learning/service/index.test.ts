@@ -15,19 +15,12 @@ import type { QuizAnswerSubmitted } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { projectIdSchema } from '@study/contracts';
-import type {
-  MaterialId,
-  MaterialVersionId,
-  ProjectId,
-  QuizAttemptId,
-  QuizChoiceId
-} from '@study/contracts';
+import type { QuizAttemptId, QuizChoiceId } from '@study/contracts';
 import { defaultQuizSettings } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import * as s from '@study/db';
 import { eq, sql } from '@study/db';
 import { emitEvent, transaction } from '@study/server';
-import type { ServerContext } from '@study/server';
 import { test } from '@study/testing';
 import { Layer, Schema } from 'effect';
 
@@ -36,6 +29,9 @@ import { Materials } from '#server/features/materials/index';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
+import { document } from '#testing/page-document';
+import { seedProject } from '#testing/projects';
+import { publishVersion, seedMaterial, seedOpenQuiz, seedVersion } from '#testing/quizzes';
 import { decodedEvents } from '#testing/workflow-engine';
 
 import { Learning } from './index.ts';
@@ -51,66 +47,6 @@ async function openLearning(feature: test.server.Context['feature']) {
   const host = await feature(learningLayer);
 
   return { host, db: host.context.db.orm, learning: await host.use(Learning) };
-}
-
-type Orm = ServerContext['db']['orm'];
-
-function insertProject(db: Orm, name: string) {
-  return db.insert(s.projects).values({ name, created_at: 1n, updated_at: 1n }).returning().get();
-}
-
-function insertMaterial(
-  db: Orm,
-  kind: 'quiz' | 'flashcards',
-  title: string,
-  projectId?: ProjectId
-) {
-  const material = db
-    .insert(s.materials)
-    .values({ kind, title, created_at: 1n, updated_at: 1n })
-    .returning()
-    .get();
-
-  if (projectId !== undefined) {
-    db.insert(s.project_materials)
-      .values({ project_id: projectId, material_id: material.id })
-      .run();
-  }
-
-  return material;
-}
-
-function insertVersion(db: Orm, materialId: MaterialId, kind: 'quiz' | 'flashcards', number = 1n) {
-  return db
-    .insert(s.material_versions)
-    .values({ material_id: materialId, kind, number, created_at: 1n })
-    .returning()
-    .get();
-}
-
-function publish(db: Orm, versionId: MaterialVersionId) {
-  db.update(s.material_versions)
-    .set({ status: 'published', published_at: 1n })
-    .where(eq(s.material_versions.id, versionId))
-    .run();
-}
-
-/** Inserts a published quiz version holding one open question. */
-function openQuiz(db: Orm, materialId: MaterialId, number: bigint, prompt: string) {
-  const version = insertVersion(db, materialId, 'quiz', number);
-
-  db.insert(s.material_quiz_versions).values({ version_id: version.id }).run();
-  const question = db
-    .insert(s.material_quiz_questions)
-    .values({ version_id: version.id, position: 0n, kind: 'open', prompt, explanation: prompt })
-    .returning()
-    .get();
-
-  db.insert(s.material_quiz_open_answers)
-    .values({ question_id: question.id, reference_answer: `${prompt} reference` })
-    .run();
-
-  return { version, question };
 }
 
 test.server.stable('missing attempts are typed failures', async ({ feature, expect }) => {
@@ -134,9 +70,9 @@ test.server.stable(
     const assert: test.Assert = assertions;
     const { host, db, learning } = await openLearning(feature);
     const invalid = { kind: 'invalid_input' };
-    const project = insertProject(db, 'P');
-    const material = insertMaterial(db, 'quiz', 'Q', project.id);
-    const { version, question: q } = openQuiz(db, material.id, 1n, 'Question');
+    const project = seedProject(db, 'P');
+    const material = seedMaterial(db, 'quiz', 'Q', project.id);
+    const { version, question: q } = seedOpenQuiz(db, material.id, { prompt: 'Question' });
     const choiceQuestion = db
       .insert(s.material_quiz_questions)
       .values({
@@ -162,13 +98,13 @@ test.server.stable(
       .returning()
       .all();
 
-    publish(db, version.id);
-    insertProject(db, 'Other');
-    const other = openQuiz(db, insertMaterial(db, 'quiz', 'Other').id, 1n, 'Other');
-    const next = openQuiz(db, material.id, 2n, 'Next');
+    publishVersion(db, version.id);
+    seedProject(db, 'Other');
+    const other = seedOpenQuiz(db, seedMaterial(db, 'quiz', 'Other').id, { prompt: 'Other' });
+    const next = seedOpenQuiz(db, material.id, { number: 2n, prompt: 'Next' });
 
-    publish(db, other.version.id);
-    publish(db, next.version.id);
+    publishVersion(db, other.version.id);
+    publishVersion(db, next.version.id);
 
     const a = await learning.startQuiz({ versionId: version.id });
     const input = {
@@ -339,9 +275,9 @@ test.server.stable(
   async ({ feature, expect }) => {
     const { host, db, learning } = await openLearning(feature);
     const settings = await host.use(Settings);
-    const project = insertProject(db, 'P');
-    const material = insertMaterial(db, 'flashcards', 'Deck', project.id);
-    const version = insertVersion(db, material.id, 'flashcards');
+    const project = seedProject(db, 'P');
+    const material = seedMaterial(db, 'flashcards', 'Deck', project.id);
+    const version = seedVersion(db, material.id, 'flashcards');
 
     db.insert(s.material_flashcard_versions)
       .values({ version_id: version.id, material_id: material.id })
@@ -366,7 +302,7 @@ test.server.stable(
         .run();
     }
 
-    publish(db, version.id);
+    publishVersion(db, version.id);
     db.insert(s.preferences).values({ scope: 'review', key: 'newCardsPerDay', value: '1' }).run();
     const due = async () =>
       (await learning.dueCards({ projectId: project.id, limit: 10 })).items.length;
@@ -418,7 +354,7 @@ test.server.stable(
     const { host, db, learning } = await openLearning(feature);
     const materials = await host.use(Materials);
     const notes = await host.use(Notes);
-    const project = insertProject(db, 'Practice');
+    const project = seedProject(db, 'Practice');
     const doc = await (
       await host.use(Pages)
     ).create({
@@ -427,20 +363,7 @@ test.server.stable(
       citations: [],
       projectId: project.id,
       title: 'Document',
-      document: {
-        blocks: [plainBlock('paragraph', 'Study', { type: 'authored' })],
-        meta: {
-          extractor: null,
-          extractorVersion: 1,
-          provider: null,
-          durationMs: null,
-          pageCount: null,
-          refiners: [],
-          waitingFor: [],
-          corrected: false,
-          omissions: []
-        }
-      }
+      document: document([plainBlock('paragraph', 'Study', { type: 'authored' })])
     });
     const inputs = [{ kind: 'page' as const, versionId: doc.version!.id }];
     const first = await learning.startPractice({ projectId: project.id, inputs });

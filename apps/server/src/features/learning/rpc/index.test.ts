@@ -15,7 +15,6 @@ import type { QuizAttemptId } from '@study/contracts';
  */
 import { LearningRpc } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
-import * as s from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -25,6 +24,8 @@ import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { testLiveQueries } from '#testing/live-queries';
+import { document } from '#testing/page-document';
+import { seedProject } from '#testing/projects';
 
 import { LearningRpcLive } from './index.ts';
 
@@ -69,11 +70,7 @@ test.server.stable(
   'native practice RPC starts, reads, and stops project practice',
   async ({ feature, expect }) => {
     const host = await openRpc(feature);
-    const project = host.context.db.orm
-      .insert(s.projects)
-      .values({ name: 'Practice RPC', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
+    const project = seedProject(host.context.db.orm, 'Practice RPC');
     const doc = await (
       await host.use(Pages)
     ).create({
@@ -82,20 +79,7 @@ test.server.stable(
       citations: [],
       projectId: project.id,
       title: 'Document',
-      document: {
-        blocks: [plainBlock('paragraph', 'Source', { type: 'authored' })],
-        meta: {
-          extractor: null,
-          extractorVersion: 1,
-          provider: null,
-          durationMs: null,
-          pageCount: null,
-          refiners: [],
-          waitingFor: [],
-          corrected: false,
-          omissions: []
-        }
-      }
+      document: document([plainBlock('paragraph', 'Source', { type: 'authored' })])
     });
 
     await host.run(

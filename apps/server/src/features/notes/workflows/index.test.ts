@@ -1,11 +1,11 @@
 /** @file Checks reply workflow checkpointing and rejects stale note context or citations absent from captured evidence. */
 
-import { blockIdSchema, defaultWorkspacePreferences } from '@study/contracts';
+import { defaultWorkspacePreferences } from '@study/contracts';
 import type { SourceId } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Layer, Schema } from 'effect';
+import { Effect, Layer } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/service/index';
@@ -13,7 +13,14 @@ import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
-import { document, meta, paragraph } from '#testing/page-document';
+import { document, paragraph } from '#testing/page-document';
+import {
+  seedProcessing,
+  seedProject,
+  seedRevision,
+  seedSnapshot,
+  seedSource
+} from '#testing/projects';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents, findEvent, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
@@ -106,11 +113,7 @@ test.server.stable(
           .from(s.message_versions)
           .all()
           .find((v) => v.id === id);
-      const project = host.context.db.orm
-        .insert(s.projects)
-        .values({ name: 'P', created_at: 1n, updated_at: 1n })
-        .returning()
-        .get();
+      const project = seedProject(host.context.db.orm, 'P');
       const note = await notes.createNote({ project: project.id, title: 'Chat' });
       const post = () => notes.postMessage({ noteId: note.id, text: 'Question' });
       const request = async (detail?: 'brief' | 'balanced' | 'detailed') => {
@@ -243,78 +246,16 @@ test.server.stable(
       assert.strictEqual(versionOf(fake.versionId)?.status, undefined);
       assert.notStrictEqual((await request()).requestId, fake.requestId);
       const groundedNote = await notes.createNote({ project: project.id, title: 'Grounded' });
-      const source = host.context.db.orm
-        .insert(s.sources)
-        .values({
-          project_id: project.id,
-          origin: 'attachment',
-          kind: 'text',
-          mime: 'text/plain',
-          name: 'notes',
-          size_bytes: 1n,
-          sha256: Buffer.alloc(32),
-          created_at: 1n
-        })
-        .returning()
-        .get();
+      const orm = host.context.db.orm;
+      const source = seedSource(orm, project.id, 'notes');
       /** Commits one extracted paragraph snapshot and points the source's revision 1 at it. */
-      const evidence = (text: string, page: number) => {
-        const snapshot = host.context.db.orm
-          .insert(s.content_snapshots)
-          .values({
-            source_id: source.id,
-            extractor_version: 1n,
-            meta: JSON.stringify(meta),
-            created_at: BigInt(page)
-          })
-          .returning()
-          .get();
+      const evidence = (text: string, page: number) =>
+        seedSnapshot(orm, source.id, { createdAt: BigInt(page), text, page });
 
-        host.context.db.orm
-          .insert(s.blocks)
-          .values({
-            document_id: snapshot.id,
-            ordinal: 0n,
-            kind: 'paragraph',
-            editing_id: Schema.decodeUnknownSync(blockIdSchema)(crypto.randomUUID()),
-            content: JSON.stringify({
-              type: 'paragraph',
-              inlines: [{ type: 'text', text, marks: [] }]
-            }),
-            text,
-            anchor: JSON.stringify({ type: 'page', page })
-          })
-          .run();
-        host.context.db.orm
-          .insert(s.source_extraction_revisions)
-          .values({ source_id: source.id, revision: 1n, snapshot_id: snapshot.id })
-          .run();
-
-        return snapshot;
-      };
-
-      host.context.db.orm
-        .insert(s.source_snapshots)
-        .values({
-          source_id: source.id,
-          revision: 1n,
-          bytes: Buffer.from([1]),
-          kind: 'text',
-          mime: 'text/plain'
-        })
-        .run();
+      seedRevision(orm, source.id);
       const old = evidence('alpha old evidence', 1);
 
-      host.context.db.orm
-        .insert(s.source_processing)
-        .values({
-          source_id: source.id,
-          revision: 1n,
-          request_id: 'old',
-          published_request_id: 'old',
-          document_id: old.id
-        })
-        .run();
+      seedProcessing(orm, source.id, 'old', old.id);
       const grounded = await ask(groundedNote.id, 'Find alpha', [source.id]);
       const replacement = evidence('alpha new evidence', 2);
 

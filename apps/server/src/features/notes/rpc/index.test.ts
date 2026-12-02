@@ -15,7 +15,7 @@ import type { NoteId } from '@study/contracts';
  */
 import { NotesRpc } from '@study/contracts';
 import { eq } from '@study/db';
-import { messages, note_deletions, projects } from '@study/db';
+import { messages, note_deletions } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -23,6 +23,7 @@ import { RpcTest } from 'effect/rpc';
 import { Notes } from '#server/features/notes/service/index';
 import { Settings } from '#server/features/settings/index';
 import { testLiveQueries } from '#testing/live-queries';
+import { seedProject } from '#testing/projects';
 
 import { NotesRpcLive } from './index.ts';
 
@@ -63,11 +64,7 @@ test.server.stable(
 
     const host = await rpcHost(feature);
     const orm = host.context.db.orm;
-    const project = orm
-      .insert(projects)
-      .values({ name: 'RPC', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
+    const project = seedProject(orm, 'RPC');
 
     await host.run(
       Effect.scoped(
