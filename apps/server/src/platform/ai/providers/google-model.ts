@@ -16,41 +16,27 @@ const googleSearch = Tool.providerDefined({
   providerName: 'google_search'
 })(undefined);
 
+const Part = Schema.Struct({
+  text: Schema.optional(Schema.String),
+  thought: Schema.optional(Schema.Boolean),
+  thoughtSignature: Schema.optional(Schema.String),
+  functionCall: Schema.optional(
+    Schema.Struct({ name: Schema.String, args: Schema.Unknown, id: Schema.optional(Schema.String) })
+  )
+});
+
+const GroundingChunk = Schema.Struct({
+  web: Schema.optional(Schema.Struct({ uri: Schema.String, title: Schema.optional(Schema.String) }))
+});
+
 const Chunk = Schema.Struct({
   candidates: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        content: Schema.optional(
-          Schema.Struct({
-            parts: Schema.Array(
-              Schema.Struct({
-                text: Schema.optional(Schema.String),
-                thought: Schema.optional(Schema.Boolean),
-                thoughtSignature: Schema.optional(Schema.String),
-                functionCall: Schema.optional(
-                  Schema.Struct({
-                    name: Schema.String,
-                    args: Schema.Unknown,
-                    id: Schema.optional(Schema.String)
-                  })
-                )
-              })
-            )
-          })
-        ),
+        content: Schema.optional(Schema.Struct({ parts: Schema.Array(Part) })),
         finishReason: Schema.optional(Schema.String),
         groundingMetadata: Schema.optional(
-          Schema.Struct({
-            groundingChunks: Schema.optional(
-              Schema.Array(
-                Schema.Struct({
-                  web: Schema.optional(
-                    Schema.Struct({ uri: Schema.String, title: Schema.optional(Schema.String) })
-                  )
-                })
-              )
-            )
-          })
+          Schema.Struct({ groundingChunks: Schema.optional(Schema.Array(GroundingChunk)) })
         )
       })
     )
@@ -124,29 +110,6 @@ function requestPart(
   }
 }
 
-function requestTools(options: LanguageModel.ProviderOptions) {
-  const declarations = options.tools
-    .filter((tool) => !Tool.isProviderDefined(tool))
-    .map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      parametersJsonSchema:
-        Tool.isDynamic(tool) && tool.jsonSchema !== undefined
-          ? tool.jsonSchema
-          : LanguageModel.defaultCodecTransformer(tool.parametersSchema).jsonSchema
-    }));
-  const tools: unknown[] = [];
-
-  if (declarations.length > 0) tools.push({ functionDeclarations: declarations });
-
-  if (
-    options.tools.some((tool) => Tool.isProviderDefined(tool) && tool.id === 'google.google_search')
-  )
-    tools.push({ googleSearch: {} });
-
-  return { tools, declarations };
-}
-
 function toolConfiguration(choice: LanguageModel.ProviderOptions['toolChoice']) {
   const mode =
     choice === 'none'
@@ -163,7 +126,33 @@ function toolConfiguration(choice: LanguageModel.ProviderOptions['toolChoice']) 
   };
 }
 
-function requestBody(options: LanguageModel.ProviderOptions) {
+function requestTools(options: LanguageModel.ProviderOptions) {
+  const declarations = options.tools
+    .filter((tool) => !Tool.isProviderDefined(tool))
+    .map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      parametersJsonSchema:
+        Tool.isDynamic(tool) && tool.jsonSchema !== undefined
+          ? tool.jsonSchema
+          : LanguageModel.defaultCodecTransformer(tool.parametersSchema).jsonSchema
+    }));
+  const tools: unknown[] = declarations.length ? [{ functionDeclarations: declarations }] : [];
+
+  if (options.tools.some((tool) => Tool.isProviderDefined(tool) && tool.id === googleSearch.id))
+    tools.push({ googleSearch: {} });
+
+  return {
+    ...(tools.length ? { tools } : {}),
+    ...(declarations.length ? { toolConfig: toolConfiguration(options.toolChoice) } : {})
+  };
+}
+
+/** A configured output schema takes precedence over the call's response format. */
+function requestBody(
+  options: LanguageModel.ProviderOptions,
+  outputSchema: ApiKeyModelOptions['outputSchema']
+) {
   const contents: unknown[] = [];
   const system: { text: string }[] = [];
 
@@ -176,123 +165,61 @@ function requestBody(options: LanguageModel.ProviderOptions) {
       });
   }
 
-  const { tools, declarations } = requestTools(options);
+  const schema =
+    outputSchema ??
+    (options.responseFormat.type === 'json' ? options.responseFormat.schema : undefined);
 
   return {
     contents,
     ...(system.length ? { systemInstruction: { parts: system } } : {}),
-    ...(tools.length ? { tools } : {}),
-    ...(declarations.length ? { toolConfig: toolConfiguration(options.toolChoice) } : {}),
-    ...(options.responseFormat.type === 'json'
+    ...requestTools(options),
+    ...(schema
       ? {
           generationConfig: {
             responseMimeType: 'application/json',
-            responseJsonSchema: LanguageModel.defaultCodecTransformer(options.responseFormat.schema)
-              .jsonSchema
+            responseJsonSchema: LanguageModel.defaultCodecTransformer(schema).jsonSchema
           }
         }
       : {})
   };
 }
 
-type Candidate = NonNullable<Chunk['candidates']>[number];
-
-type CandidatePart = NonNullable<Candidate['content']>['parts'][number];
-
-function responseContent(part: CandidatePart): AiResponse.PartEncoded[] {
-  const result: AiResponse.PartEncoded[] = [];
-
-  if (part.text) result.push({ type: part.thought ? 'reasoning' : 'text', text: part.text });
-
-  if (part.functionCall)
-    result.push({
-      type: 'tool-call',
-      id: part.functionCall.id ?? crypto.randomUUID(),
-      name: part.functionCall.name,
-      params: part.functionCall.args,
-      ...(part.thoughtSignature
-        ? { metadata: { google: { thoughtSignature: part.thoughtSignature } } }
-        : {})
-    });
-
-  return result;
-}
-
 function responseParts(chunk: Chunk): AiResponse.PartEncoded[] {
   const candidate = chunk.candidates?.[0];
-  const content = (candidate?.content?.parts ?? []).flatMap(responseContent);
-  const sources: AiResponse.PartEncoded[] = (
-    candidate?.groundingMetadata?.groundingChunks ?? []
-  ).flatMap((chunk) =>
-    chunk.web
-      ? [
-          {
-            type: 'source',
-            sourceType: 'url',
-            id: chunk.web.uri,
-            url: chunk.web.uri,
-            title: chunk.web.title ?? chunk.web.uri
-          }
-        ]
-      : []
-  );
 
-  return [...content, ...sources];
-}
-
-interface StreamState {
-  terminal?: Chunk;
-  hasTools: boolean;
-  open: Set<'text' | 'reasoning'>;
-}
-
-function streamPart(
-  part: AiResponse.PartEncoded,
-  state: StreamState
-): AiResponse.StreamPartEncoded[] {
-  if (part.type !== 'text' && part.type !== 'reasoning') {
-    if (part.type === 'tool-call') state.hasTools = true;
-
-    return [part];
-  }
-
-  const result: AiResponse.StreamPartEncoded[] = [];
-
-  if (!state.open.has(part.type)) {
-    state.open.add(part.type);
-    result.push({ type: part.type === 'text' ? 'text-start' : 'reasoning-start', id: part.type });
-  }
-
-  result.push({
-    type: part.type === 'text' ? 'text-delta' : 'reasoning-delta',
-    id: part.type,
-    delta: part.text
-  });
-
-  return result;
-}
-
-function streamChunk(chunk: Chunk, state: StreamState) {
-  if (chunk.candidates?.[0]?.finishReason) state.terminal = chunk;
-  else if (state.terminal && chunk.usageMetadata)
-    state.terminal = { ...state.terminal, usageMetadata: chunk.usageMetadata };
-
-  return Stream.fromIterable(responseParts(chunk).flatMap((part) => streamPart(part, state)));
-}
-
-function streamEnd(state: StreamState) {
-  return Effect.suspend(() => {
-    if (!state.terminal) return Effect.fail(invalid('Gemini stream ended without a finish reason'));
-
-    const end: AiResponse.StreamPartEncoded[] = [...state.open].map((type) => ({
-      type: type === 'text' ? 'text-end' : 'reasoning-end',
-      id: type
-    }));
-
-    end.push(finish(state.terminal, state.hasTools));
-
-    return Effect.succeed(Stream.fromIterable(end));
-  });
+  return [
+    ...(candidate?.content?.parts ?? []).flatMap((part): AiResponse.PartEncoded[] => [
+      ...(part.text
+        ? [{ type: part.thought ? ('reasoning' as const) : ('text' as const), text: part.text }]
+        : []),
+      ...(part.functionCall
+        ? [
+            {
+              type: 'tool-call' as const,
+              id: part.functionCall.id ?? crypto.randomUUID(),
+              name: part.functionCall.name,
+              params: part.functionCall.args,
+              ...(part.thoughtSignature
+                ? { metadata: { google: { thoughtSignature: part.thoughtSignature } } }
+                : {})
+            }
+          ]
+        : [])
+    ]),
+    ...(candidate?.groundingMetadata?.groundingChunks ?? []).flatMap(({ web }) =>
+      web
+        ? [
+            {
+              type: 'source' as const,
+              sourceType: 'url' as const,
+              id: web.uri,
+              url: web.uri,
+              title: web.title ?? web.uri
+            }
+          ]
+        : []
+    )
+  ];
 }
 
 function finish(chunk: Chunk, toolCalls: boolean): AiResponse.FinishPartEncoded {
@@ -315,6 +242,48 @@ function finish(chunk: Chunk, toolCalls: boolean): AiResponse.FinishPartEncoded 
   };
 }
 
+/** Turns SSE chunks into stream parts, opening each text or reasoning block once and closing it at the end. */
+function streamParts(chunks: Stream.Stream<Chunk, unknown>) {
+  let terminal: Chunk | undefined;
+  let toolCalls = false;
+  const open = new Set<'text' | 'reasoning'>();
+  const parts = (chunk: Chunk) => {
+    if (chunk.candidates?.[0]?.finishReason) terminal = chunk;
+    // Gemini may report final usage in a chunk after the finish reason.
+    else if (terminal && chunk.usageMetadata)
+      terminal = { ...terminal, usageMetadata: chunk.usageMetadata };
+
+    return responseParts(chunk).flatMap((part): AiResponse.StreamPartEncoded[] => {
+      if (part.type !== 'text' && part.type !== 'reasoning') {
+        toolCalls ||= part.type === 'tool-call';
+
+        return [part];
+      }
+
+      const start = open.has(part.type)
+        ? []
+        : [{ type: `${part.type}-start` as const, id: part.type }];
+
+      open.add(part.type);
+
+      return [...start, { type: `${part.type}-delta` as const, id: part.type, delta: part.text }];
+    });
+  };
+  const end = Stream.suspend(() =>
+    terminal
+      ? Stream.fromIterable<AiResponse.StreamPartEncoded>([
+          ...[...open].map((type) => ({ type: `${type}-end` as const, id: type })),
+          finish(terminal, toolCalls)
+        ])
+      : Stream.fail(invalid('Gemini stream ended without a finish reason'))
+  );
+
+  return chunks.pipe(
+    Stream.flatMap((chunk) => Stream.fromIterable(parts(chunk))),
+    Stream.concat(end)
+  );
+}
+
 export function createGoogleModel(options: ApiKeyModelOptions): AiModel {
   const layer = Layer.effect(
     LanguageModel.LanguageModel,
@@ -323,33 +292,20 @@ export function createGoogleModel(options: ApiKeyModelOptions): AiModel {
       const request = (input: LanguageModel.ProviderOptions, streaming: boolean) =>
         Effect.gen(function* () {
           const endpoint = streaming ? 'streamGenerateContent?alt=sse' : 'generateContent';
-          const req = HttpClientRequest.post(
-            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.modelId)}:${endpoint}`
-          ).pipe(
-            HttpClientRequest.bodyJson(
-              requestBody(
-                options.outputSchema
-                  ? {
-                      ...input,
-                      responseFormat: {
-                        type: 'json',
-                        objectName: 'output',
-                        schema: options.outputSchema
-                      }
-                    }
-                  : input
-              )
-            )
+          const response = yield* client.execute(
+            yield* HttpClientRequest.post(
+              `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.modelId)}:${endpoint}`
+            ).pipe(HttpClientRequest.bodyJson(requestBody(input, options.outputSchema)))
           );
-          const response = yield* client.execute(yield* req);
 
           if (response.status >= 400)
-            return yield* Effect.fail(
-              aiError(endpoint, AiError.reasonFromHttpStatus({ status: response.status }))
+            return yield* aiError(
+              endpoint,
+              AiError.reasonFromHttpStatus({ status: response.status })
             );
 
           return response;
-        }).pipe(Effect.mapError(failure));
+        });
 
       return yield* LanguageModel.make({
         generateText: (input) =>
@@ -358,7 +314,7 @@ export function createGoogleModel(options: ApiKeyModelOptions): AiModel {
             const chunk = yield* Schema.decodeUnknownEffect(Chunk)(yield* response.json);
 
             if (!chunk.candidates?.[0]?.finishReason)
-              return yield* Effect.fail(invalid('Gemini response ended without a finish reason'));
+              return yield* invalid('Gemini response ended without a finish reason');
 
             const parts = responseParts(chunk);
 
@@ -372,25 +328,18 @@ export function createGoogleModel(options: ApiKeyModelOptions): AiModel {
           }).pipe(Effect.mapError(failure)),
         streamText: (input) =>
           Stream.unwrap(
-            Effect.gen(function* () {
-              const response = yield* request(input, true);
-              const state: StreamState = { hasTools: false, open: new Set() };
-              const chunks = response.stream.pipe(
-                Stream.decodeText(),
-                Stream.pipeThroughChannel(Sse.decode()),
-                Stream.mapEffect((event) =>
-                  Effect.try({ try: () => JSON.parse(event.data) as unknown, catch: failure })
-                ),
-                Stream.mapEffect((value) => Schema.decodeUnknownEffect(Chunk)(value)),
-                Stream.flatMap((chunk) => streamChunk(chunk, state))
-              );
-
-              return chunks.pipe(
-                Stream.concat(Stream.unwrap(streamEnd(state))),
-                Stream.mapError(failure)
-              );
-            })
-          )
+            Effect.map(request(input, true), (response) =>
+              streamParts(
+                response.stream.pipe(
+                  Stream.decodeText(),
+                  Stream.pipeThroughChannel(Sse.decode()),
+                  Stream.mapEffect((event) =>
+                    Schema.decodeUnknownEffect(Schema.fromJsonString(Chunk))(event.data)
+                  )
+                )
+              )
+            )
+          ).pipe(Stream.mapError(failure))
       });
     })
   ).pipe(Layer.provide(providerHttpLayer(options, 'x-goog-api-key')));

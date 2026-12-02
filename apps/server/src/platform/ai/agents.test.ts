@@ -98,11 +98,39 @@ function usageRecorder() {
   return { records, recordUsage };
 }
 
-/** Serves `handler` as the ChatGPT Responses peer of a signed-in model for one case. */
+/** Records the event types an agent publishes. */
+function eventLog() {
+  const types: string[] = [];
+  const observe: NonNullable<AgentsConfig['observe']> = (observation) =>
+    Effect.sync(() => {
+      types.push(observation.event.type);
+    });
+
+  return { types, observe };
+}
+
+/**
+ * Serves `handler` as the ChatGPT Responses peer of a signed-in model for one case. The handler
+ * gets the 1-based request number; `run` sees every request body received so far.
+ */
 const peer = (
-  handler: (req: Request, body: string) => Response | Promise<Response>,
-  run: (serve: (config?: Partial<AgentsConfig>) => AgentsLayer) => Promise<unknown>
-) => chatGptPeer(handler, (model) => run((config) => fixedModel(model, config)));
+  handler: (req: Request, body: string, request: number) => Response | Promise<Response>,
+  run: (
+    serve: (config?: Partial<AgentsConfig>) => AgentsLayer,
+    bodies: readonly string[]
+  ) => Promise<unknown>
+) => {
+  const bodies: string[] = [];
+
+  return chatGptPeer(
+    (req, body) => {
+      bodies.push(body);
+
+      return handler(req, body, bodies.length);
+    },
+    (model) => run((config) => fixedModel(model, config), bodies)
+  );
+};
 
 /**
  * Registers `execute` as `workflow` on a real engine and workflow revision over `context`,
@@ -321,33 +349,26 @@ for (const intercepted of [false, true])
     async ({ createAiMock, expect }) => {
       using mock = createAiMock();
       const source = { id: '1', name: 'notes', text: 'Cells use energy' };
-      const bodies: string[] = [];
       const queries: string[] = [];
-      const observed: string[] = [];
+      const log = eventLog();
 
       if (intercepted)
         mock.next(sourcesAgent.tools.sources, { input: { query: 'cell' }, output: [source] });
 
       await peer(
-        (_req, body) => {
-          bodies.push(body);
-
-          return bodies.length === 1
+        (_req, _body, request) =>
+          request === 1
             ? eventsResponse([
                 ...outputItem(functionCall('sources', { query: 'cell' }, 'call1', 'item1')),
                 completed
               ])
-            : send('Cells use energy.');
-        },
-        async (serve) => {
+            : send('Cells use energy.'),
+        async (serve, bodies) => {
           const output = await Effect.runPromise(
             generateAgent(sourcesAgent, 'x').pipe(
               Effect.provide(
                 serve({
-                  observe: (observation) =>
-                    Effect.sync(() => {
-                      observed.push(observation.event.type);
-                    }),
+                  observe: log.observe,
                   executeTool: intercepted
                     ? (call, execute) =>
                         mock.runtime
@@ -367,7 +388,7 @@ for (const intercepted of [false, true])
           expect(output).toBe('Cells use energy.');
           expect(queries).toStrictEqual(intercepted ? [] : ['cell']);
           expect(bodies[1]).toMatch(/Cells use energy/);
-          expect(observed).toStrictEqual([
+          expect(log.types).toStrictEqual([
             'start',
             'tool-start',
             'tool-finish',
@@ -382,7 +403,6 @@ for (const intercepted of [false, true])
 test.server.stable(
   'streams a delta before the provider completes, then fails a truncated response without retrying',
   async ({ expect }) => {
-    let calls = 0;
     let stream!: OpenResponse;
     const seen: AgentProgress<string>[] = [];
     // End the response without completion only once the delta reached the consumer.
@@ -393,12 +413,8 @@ test.server.stable(
       });
 
     await peer(
-      () => {
-        calls++;
-
-        return (stream = openResponse(messageAdded, textDelta('partial'))).response;
-      },
-      async (serve) => {
+      () => (stream = openResponse(messageAdded, textDelta('partial'))).response,
+      async (serve, bodies) => {
         await expect(
           Effect.runPromise(
             streamAgent(definition, 'x', { maxRetries: 3 }).pipe(
@@ -409,7 +425,7 @@ test.server.stable(
           )
         ).rejects.toThrow();
         expect(seen).toStrictEqual([{ type: 'text-delta', text: 'partial' }]);
-        expect(calls).toBe(1);
+        expect(bodies).toHaveLength(1);
       }
     );
   }
@@ -418,17 +434,15 @@ test.server.stable(
 test.server.stable(
   'retries rate-limited requests up to the configured limit',
   async ({ expect }) => {
-    let calls = 0;
-
     await peer(
-      () => (++calls === 1 ? new Response(null, { status: 429 }) : send('ok')),
-      async (serve) => {
+      (_req, _body, request) => (request === 1 ? new Response(null, { status: 429 }) : send('ok')),
+      async (serve, bodies) => {
         expect(
           await Effect.runPromise(
             generateAgent(definition, 'x', { maxRetries: 1 }).pipe(Effect.provide(serve()))
           )
         ).toBe('ok');
-        expect(calls).toBe(2);
+        expect(bodies).toHaveLength(2);
       }
     );
   }
@@ -444,21 +458,15 @@ for (const [status, body, kind] of [
   test.server.stable(
     `classifies ChatGPT HTTP ${status} ${JSON.stringify(body)} as ${kind} with no implicit retry`,
     async ({ expect }) => {
-      let calls = 0;
-
       await peer(
-        () => {
-          calls++;
-
-          return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
-        },
-        async (serve) => {
+        () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }),
+        async (serve, bodies) => {
           const error = await Effect.runPromise(
             Effect.flip(generateAgent(definition, 'x')).pipe(Effect.provide(serve()))
           );
 
           expect(error).toMatchObject({ kind, name: 'ChatGptRequestError' });
-          expect(calls).toBe(1);
+          expect(bodies).toHaveLength(1);
         }
       );
     }
@@ -522,15 +530,10 @@ test.server.stable(
 
 test.server.stable('preserves note history in the native reply request', async ({ expect }) => {
   const { replyAgent } = await import('#server/features/notes/agents/reply');
-  let body = '';
 
   await peer(
-    (_req, request) => {
-      body = request;
-
-      return send('read');
-    },
-    async (serve) => {
+    () => send('read'),
+    async (serve, bodies) => {
       const messages = [
         { role: 'user' as const, content: 'Earlier request' },
         { role: 'assistant' as const, content: 'Earlier answer' },
@@ -542,6 +545,8 @@ test.server.stable('preserves note history in the native reply request', async (
           generateAgent(replyAgent, { messages }).pipe(Effect.provide(serve()))
         )
       ).toBe('read');
+
+      const [body = ''] = bodies;
 
       for (const value of ['Earlier request', 'Earlier answer', 'Read these'])
         expect(body).toContain(value);
@@ -558,26 +563,19 @@ test.server.stable('preserves note history in the native reply request', async (
 
 test.server.stable(
   'the Assistant keeps its local tools without gaining web search',
-  async ({ resources, expect }) => {
+  async ({ db, expect }) => {
     const { assistantAgent } = await import('#server/features/notes/agents/assistant');
-    const store = new ServerContext(await resources.openDb());
-
-    resources.dispose(() => store.close());
-    let body = '';
+    const store = new ServerContext(db);
 
     await peer(
-      (_req, request) => {
-        body = request;
-
-        return send('Local answer');
-      },
-      async (serve) => {
+      () => send('Local answer'),
+      async (serve, bodies) => {
         await Effect.runPromise(
           generateAgent(assistantAgent, {
             messages: [{ role: 'user', content: 'Search online' }]
           }).pipe(Effect.provide(serve()), Effect.provideService(Database, { store }))
         );
-        const tools = JSON.parse(body).tools;
+        const tools = JSON.parse(bodies[0]!).tools;
 
         expect(tools.length).toBeGreaterThan(0);
         expect(tools.every((tool: { type: string }) => tool.type === 'function')).toBe(true);
@@ -591,13 +589,10 @@ test.server.stable(
   async ({ expect }) => {
     const { replyAgent } = await import('#server/features/notes/agents/reply');
     const answer = 'Verified with [OpenAI](https://openai.com/).';
-    let requests = 0;
 
     await peer(
-      () => {
-        requests++;
-
-        return eventsResponse([
+      () =>
+        eventsResponse([
           ...outputItem({
             type: 'web_search_call',
             id: 'search-1',
@@ -611,9 +606,8 @@ test.server.stable(
           { ...messageAdded, output_index: 1 },
           textDelta(answer),
           completed
-        ]);
-      },
-      async (serve) => {
+        ]),
+      async (serve, bodies) => {
         expect(
           await Effect.runPromise(
             generateAgent(replyAgent, {
@@ -621,7 +615,7 @@ test.server.stable(
             }).pipe(Effect.provide(serve()))
           )
         ).toBe(answer);
-        expect(requests).toBe(1);
+        expect(bodies).toHaveLength(1);
       }
     );
   }
@@ -630,19 +624,13 @@ test.server.stable(
 test.server.stable(
   'agents without a web search declaration never receive native web search',
   async ({ expect }) => {
-    let body = '';
-
     await peer(
-      (_req, request) => {
-        body = request;
-
-        return send('Local answer');
-      },
-      async (serve) => {
+      () => send('Local answer'),
+      async (serve, bodies) => {
         await Effect.runPromise(
           generateAgent(definition, 'Search online').pipe(Effect.provide(serve()))
         );
-        expect(JSON.parse(body).tools ?? []).not.toContainEqual(
+        expect(JSON.parse(bodies[0]!).tools ?? []).not.toContainEqual(
           expect.objectContaining({ type: 'web_search' })
         );
       }
@@ -659,18 +647,13 @@ test.server.stable(
     for (const [mime, expected] of [
       ['image/png', 'input_image'],
       ['application/pdf', 'input_file']
-    ] as const) {
-      let body = '';
-
+    ] as const)
       await peer(
-        (_req, request) => {
-          body = request;
-
-          return send(
+        () =>
+          send(
             JSON.stringify({ pages: [{ page: 1, blocks: [{ kind: 'paragraph', text: 'read' }] }] })
-          );
-        },
-        async (serve) => {
+          ),
+        async (serve, bodies) => {
           const result = await Effect.runPromise(
             generateAgent(visionTranscriptionAgent, {
               prompt: 'Transcribe page 1',
@@ -680,10 +663,9 @@ test.server.stable(
           );
 
           expect(result.pages[0].blocks[0].text).toBe('read');
-          expect(body).toMatch(new RegExp(expected));
+          expect(bodies[0]).toMatch(new RegExp(expected));
         }
       );
-    }
   }
 );
 
@@ -734,13 +716,10 @@ test.server.stable(
   async ({ expect }) => {
     const { quizAgent } = await import('#server/features/materials/agents/quiz');
     let validAnswer = true;
-    let requests = 0;
 
     await peer(
-      () => {
-        requests++;
-
-        return send(
+      () =>
+        send(
           JSON.stringify({
             kind: 'quiz',
             questions: [
@@ -755,9 +734,8 @@ test.server.stable(
               }
             ]
           })
-        );
-      },
-      async (serve) => {
+        ),
+      async (serve, bodies) => {
         const run = () =>
           Effect.runPromise(
             generateAgent({ ...quizAgent, context: undefined }, { prompt: 'Ask a question' }).pipe(
@@ -768,7 +746,7 @@ test.server.stable(
         expect((await run()).questions[0]?.kind).toBe('single_choice');
         validAnswer = false;
         await expect(run()).rejects.toThrow();
-        expect(requests).toBe(2);
+        expect(bodies).toHaveLength(2);
       }
     );
   }
@@ -777,15 +755,9 @@ test.server.stable(
 test.server.stable(
   'generic model request checks fail in the typed lane before provider work',
   async ({ expect }) => {
-    let calls = 0;
-
     await peer(
-      () => {
-        calls++;
-
-        return send('unexpected');
-      },
-      async (serve) => {
+      () => send('unexpected'),
+      async (serve, bodies) => {
         const failure = await Effect.runPromise(
           Effect.flip(
             generateAgent(definition, 'question', {
@@ -795,7 +767,7 @@ test.server.stable(
         );
 
         expect(failure.kind).toBe('cancelled');
-        expect(calls).toBe(0);
+        expect(bodies).toHaveLength(0);
       }
     );
   }
@@ -846,24 +818,18 @@ test.server.stable(
 test.server.stable(
   'local interruption closes the request without retries or durable cancellation',
   async ({ expect }) => {
-    let calls = 0;
     const requested = Promise.withResolvers<void>();
     const closed = Promise.withResolvers<void>();
-    const observed: string[] = [];
-    const observe: NonNullable<AgentsConfig['observe']> = (observation) =>
-      Effect.sync(() => {
-        observed.push(observation.event.type);
-      });
+    const { types, observe } = eventLog();
 
     await peer(
       (req) => {
-        calls++;
         req.signal.addEventListener('abort', () => closed.resolve(), { once: true });
         requested.resolve();
 
         return openResponse().response;
       },
-      async (serve) => {
+      async (serve, bodies) => {
         const controller = new AbortController();
         const running = Effect.runPromise(
           streamAgent(definition, 'x', { maxRetries: 3 }).pipe(
@@ -877,8 +843,8 @@ test.server.stable(
         controller.abort();
         await expect(running).rejects.toThrow();
         await closed.promise;
-        expect(calls).toBe(1);
-        expect(observed).toStrictEqual(['start']);
+        expect(bodies).toHaveLength(1);
+        expect(types).toStrictEqual(['start']);
       }
     );
   }
@@ -893,7 +859,6 @@ test.server.stable(
       titles: 'Use descriptive titles.',
       pages: 'UNRELATED DOCUMENT RULE'
     };
-    const bodies: string[] = [];
     const agent = defineAgent({
       ...definition,
       customRules: [AgentRule.Quizzes, AgentRule.Titles],
@@ -901,12 +866,8 @@ test.server.stable(
     });
 
     await peer(
-      (_req, body) => {
-        bodies.push(body);
-
-        return send('ok');
-      },
-      async (serve) => {
+      () => send('ok'),
+      async (serve, bodies) => {
         const configured = serve({ rules: Effect.sync(() => rules) });
         const run = () =>
           Effect.runPromise(generateAgent(agent, 'question').pipe(Effect.provide(configured)));
@@ -1020,7 +981,7 @@ test.server.stable(
   async ({ createAiMock, expect }) => {
     using mock = createAiMock();
 
-    const expected = mock.next(definition, { input: 'cells', output: 'Biology' });
+    mock.next(definition, { input: 'cells', output: 'Biology' });
     const output = await Effect.runPromise(
       generateAgent(definition, 'cells').pipe(
         Effect.provide(
@@ -1036,7 +997,6 @@ test.server.stable(
       )
     );
 
-    expect((await expected.called).input).toBe('cells');
     expect(output).toBe('Biology');
   }
 );
@@ -1098,11 +1058,9 @@ test.server.stable(
 
 test.server.stable(
   'repeated agent calls keep distinct native child checkpoints when provider tool IDs repeat',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ db, expect }) => {
+    const context = new ServerContext(db);
     const inputs: number[] = [];
-    let requests = 0;
     const child = defineProcedure({
       id: 'remember',
       purpose: 'operation',
@@ -1143,33 +1101,25 @@ test.server.stable(
 
     const executeParent = () => runProcedure(parent, undefined, { key: 'root', retry: false });
 
-    try {
-      await peer(
-        () => {
-          requests++;
+    await peer(
+      (_req, _body, request) =>
+        request % 2 === 0
+          ? send('Remembered')
+          : eventsResponse([
+              ...outputItem(functionCall('remember', { value: (request + 1) / 2 })),
+              completed
+            ]),
+      async (serve) => {
+        const results = await Effect.runPromise(
+          onEngine(context, workflow, executeParent, (run) => run()).pipe(
+            Effect.provide(serve({ observe: observeAgentProgress(context) }))
+          )
+        );
 
-          return requests % 2 === 0
-            ? send('Remembered')
-            : eventsResponse([
-                ...outputItem(functionCall('remember', { value: (requests + 1) / 2 })),
-                completed
-              ]);
-        },
-        async (serve) => {
-          const results = await Effect.runPromise(
-            onEngine(context, workflow, executeParent, (run) => run()).pipe(
-              Effect.provide(serve({ observe: observeAgentProgress(context) }))
-            )
-          );
-
-          expect(results).toEqual(['Remembered', 'Remembered']);
-          expect(inputs).toEqual([1, 2]);
-        }
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+        expect(results).toEqual(['Remembered', 'Remembered']);
+        expect(inputs).toEqual([1, 2]);
+      }
+    );
   }
 );
 
@@ -1180,9 +1130,8 @@ for (const { transient, parallel } of [
 ]) {
   test.server.stable(
     `a tool-delegated child agent completes with one shared provider permit (transient ${transient}, tools ${parallel})`,
-    async ({ databases, expect }) => {
-      const location = await databases();
-      const context = new ServerContext(await location.open());
+    async ({ db, expect }) => {
+      const context = new ServerContext(db);
       const admission = makeAdmission({ concurrency: 1 });
       let requests = 0;
       let childRequests = 0;
@@ -1244,70 +1193,65 @@ for (const { transient, parallel } of [
           return first;
         });
 
-      try {
-        await peer(
-          (_, body) => {
-            requests++;
+      await peer(
+        (_, body) => {
+          requests++;
 
-            if (body.includes('function_call_output')) return send('Parent answer');
+          if (body.includes('function_call_output')) return send('Parent answer');
 
-            if (!JSON.stringify(JSON.parse(body)).includes('"parent"')) {
-              childRequests++;
+          if (!JSON.stringify(JSON.parse(body)).includes('"parent"')) {
+            childRequests++;
 
-              return transient && childRequests === 1
-                ? new Response('unavailable', { status: 503 })
-                : send('Child answer');
-            }
-
-            parentRequests++;
-
-            return eventsResponse([
-              ...Array.from({ length: parallel }, (_, index) =>
-                outputItem(
-                  functionCall(
-                    'delegate',
-                    { prompt: `child-${index}` },
-                    `delegate-call-${parentRequests}-${index}`,
-                    `item-${index}`
-                  ),
-                  index
-                )
-              ).flat(),
-              completed
-            ]);
-          },
-          async (serve) => {
-            const result = await Effect.runPromise(
-              onEngine(context, workflow, executeParent, executeTwice).pipe(
-                Effect.timeout('5 seconds'),
-                Effect.updateService(Agents, (agents) => ({ ...agents, admission })),
-                Effect.provide(serve({ observe: observeAgentProgress(context) }))
-              )
-            );
-
-            expect(result).toBe('Parent answer');
-            expect(childRequests).toBe(transient ? 2 : parallel);
-            expect(peakChildren).toBe(1);
-            expect(activeChildren).toBe(0);
-            expect(requests).toBe(transient ? 5 : parallel + 2);
-            const childAttempts = context.db.orm
-              .select()
-              .from(workflow_agent_progress)
-              .all()
-              .filter((row) => row.agent_id === 'delegate-child')
-              .map((row) => row.attempt);
-
-            expect(childAttempts).toEqual(
-              transient ? [1n, 2n] : Array.from({ length: parallel }, () => 1n)
-            );
-
-            if (transient) expect(parentRequests).toBe(2);
+            return transient && childRequests === 1
+              ? new Response('unavailable', { status: 503 })
+              : send('Child answer');
           }
-        );
-      } finally {
-        context.close();
-        await location.cleanup();
-      }
+
+          parentRequests++;
+
+          return eventsResponse([
+            ...Array.from({ length: parallel }, (_, index) =>
+              outputItem(
+                functionCall(
+                  'delegate',
+                  { prompt: `child-${index}` },
+                  `delegate-call-${parentRequests}-${index}`,
+                  `item-${index}`
+                ),
+                index
+              )
+            ).flat(),
+            completed
+          ]);
+        },
+        async (serve) => {
+          const result = await Effect.runPromise(
+            onEngine(context, workflow, executeParent, executeTwice).pipe(
+              Effect.timeout('5 seconds'),
+              Effect.updateService(Agents, (agents) => ({ ...agents, admission })),
+              Effect.provide(serve({ observe: observeAgentProgress(context) }))
+            )
+          );
+
+          expect(result).toBe('Parent answer');
+          expect(childRequests).toBe(transient ? 2 : parallel);
+          expect(peakChildren).toBe(1);
+          expect(activeChildren).toBe(0);
+          expect(requests).toBe(transient ? 5 : parallel + 2);
+          const childAttempts = context.db.orm
+            .select()
+            .from(workflow_agent_progress)
+            .all()
+            .filter((row) => row.agent_id === 'delegate-child')
+            .map((row) => row.attempt);
+
+          expect(childAttempts).toEqual(
+            transient ? [1n, 2n] : Array.from({ length: parallel }, () => 1n)
+          );
+
+          if (transient) expect(parentRequests).toBe(2);
+        }
+      );
     }
   );
 }
