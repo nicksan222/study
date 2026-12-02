@@ -1,4 +1,3 @@
-import { defaultAgentRules } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies durable suggestions against real persistence and native RPC.              │
@@ -13,13 +12,7 @@ import { defaultAgentRules } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { sql } from '@study/db';
-import {
-  agentsLayer,
-  normalizeError,
-  WorkflowConfiguration,
-  workflowEngineLayer,
-  dispatchPending
-} from '@study/server';
+import { workflowEngineLayer, dispatchPending } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 
@@ -30,6 +23,7 @@ import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { withTestPublication } from '#testing/publication';
+import { mockModel, testAgents } from '#testing/workflow-engine';
 
 import { transformSuggestionRegistration } from './transform-suggestion.ts';
 
@@ -41,13 +35,13 @@ test.server.stable(
     let calls = 0;
     const tiers: string[] = [];
     using mock = createAiMock();
+    const model = mockModel(mock);
     const { context, run, use } = await feature(
       Layer.mergeAll(
         Notes.layer,
         Settings.layer,
         Pages.layer,
-        Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-        agentsLayer({
+        testAgents({
           model: (tier, call) => {
             tiers.push(tier);
             assert.ok(
@@ -60,11 +54,9 @@ test.server.stable(
 
             calls++;
 
-            return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+            return model(tier, call);
           },
-          language: Effect.succeed('en'),
-          rules: Effect.succeed(defaultAgentRules),
-          searchSources: () => Effect.succeed([])
+          language: Effect.succeed('en')
         })
       )
     );

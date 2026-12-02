@@ -1,4 +1,4 @@
-import { defaultAgentRules, defaultWorkspacePreferences } from '@study/contracts';
+import { defaultWorkspacePreferences } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies title workflow checkpointing and rejects stale context or notes           │
@@ -14,7 +14,6 @@ import { defaultAgentRules, defaultWorkspacePreferences } from '@study/contracts
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import * as s from '@study/db';
-import { agentsLayer, normalizeError, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 
@@ -23,7 +22,7 @@ import { Notes } from '#server/features/notes/service/index';
 import { Settings } from '#server/features/settings/index';
 import { withTestPublication } from '#testing/publication';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
+import { decodedEvents, mockModel, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteTitleHandler, noteTitleWorkflow } from './title.ts';
 
@@ -44,16 +43,13 @@ test.server.stable(
           Layer.mergeAll(
             Notes.layer,
             Settings.layer,
-            Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-            agentsLayer({
+            testAgents({
               model: (tier, call) => {
                 calls++;
 
-                return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+                return mockModel(mock)(tier, call);
               },
-              language: Effect.succeed('en'),
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.succeed([])
+              language: Effect.succeed('en')
             })
           )
         ),

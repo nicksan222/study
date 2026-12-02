@@ -14,19 +14,11 @@ import { failureSchema } from '@study/contracts';
  * │ replace production activities.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import {
-  agentsLayer,
-  normalizeError,
-  reconcileCancellation,
-  WorkflowConfiguration,
-  cancelExecution,
-  withPublicationGuard
-} from '@study/server';
+import { reconcileCancellation, cancelExecution, withPublicationGuard } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { Activity, DurableDeferred, Workflow, WorkflowEngine } from 'effect/workflow';
@@ -37,7 +29,13 @@ import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { awaitReply, decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
+import {
+  awaitReply,
+  decodedEvents,
+  mockModel,
+  testAgents,
+  testWorkflowEngine
+} from '#testing/workflow-engine';
 
 import {
   quizGradingHandler,
@@ -69,22 +67,12 @@ test.server.stable(
         hold
       });
     const host = await feature(
-      quizGradingWorkflow.toLayer(quizGradingHandler).pipe(
-        Layer.provideMerge(
-          Layer.mergeAll(
-            learningLayer,
-            Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-            agentsLayer({
-              model: (tier, call) =>
-                mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError)),
-              language: 'en',
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.succeed([])
-            })
-          )
-        ),
-        Layer.provideMerge(testWorkflowEngine)
-      )
+      quizGradingWorkflow
+        .toLayer(quizGradingHandler)
+        .pipe(
+          Layer.provideMerge(Layer.mergeAll(learningLayer, testAgents({ model: mockModel(mock) }))),
+          Layer.provideMerge(testWorkflowEngine)
+        )
     );
     const response = () => host.context.db.orm.select().from(s.material_quiz_responses).get();
     let learning = await host.use(Learning);

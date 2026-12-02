@@ -1,17 +1,10 @@
 import type { ProjectId, SourceId } from '@study/contracts';
 import { NotesRpc } from '@study/contracts';
-import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
 import * as tables from '@study/db';
-import {
-  agentsLayer,
-  createChatGptModel,
-  AuthManager,
-  normalizeError,
-  WorkflowConfiguration,
-  workflowEngineLayer
-} from '@study/server';
+import { createChatGptModel, AuthManager, workflowEngineLayer } from '@study/server';
+import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -43,7 +36,7 @@ import { testLiveQueries } from '#testing/live-queries';
  */
 import { textResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents } from '#testing/workflow-engine';
+import { decodedEvents, mockModel, testAgents } from '#testing/workflow-engine';
 
 /** The processing event Sources commits for `requestId`, as dispatch delivers it. */
 const processing = (sourceId: SourceId, requestId: string, eventId: string, inputVersion = 1) => ({
@@ -57,25 +50,9 @@ const processing = (sourceId: SourceId, requestId: string, eventId: string, inpu
   depth: 0
 });
 
-type Model = Parameters<typeof agentsLayer>[0]['model'];
-
-const mocked =
-  (mock: ReturnType<test.server.Context['createAiMock']>): Model =>
-  (tier, call) =>
-    mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
-
 /** Sources with workflow configuration and agents answering through `model`. */
-const ingestion = (model: Model) =>
-  Layer.mergeAll(
-    Sources.layer,
-    Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-    agentsLayer({
-      model,
-      language: 'en',
-      rules: Effect.succeed(defaultAgentRules),
-      searchSources: () => Effect.succeed([])
-    })
-  );
+const ingestion = (model: AgentsConfig['model']) =>
+  Layer.mergeAll(Sources.layer, testAgents({ model }));
 
 test.server.stable(
   'native ingestion lets quick notes capture a historic exact source extraction without projections',
@@ -92,7 +69,7 @@ test.server.stable(
             Layer.mergeAll(Sources.layer, Notes.layer, Settings.layer, Projects.layer)
           )
         ),
-        ingestion(mocked(mock))
+        ingestion(mockModel(mock))
       )
     );
     const captured = await host.run(
@@ -262,7 +239,7 @@ test.server.stable(
     const { SourceStore } = await import('#server/features/sources/store/index');
     const { transaction } = await import('@study/server');
     using mock = createAiMock();
-    const { context, run } = await feature(ingestion(mocked(mock)));
+    const { context, run } = await feature(ingestion(mockModel(mock)));
 
     await run(
       Effect.scoped(
@@ -479,7 +456,7 @@ test.server.stable(
 
     using mock = createAiMock();
 
-    const { context, run } = await feature(ingestion(mocked(mock)));
+    const { context, run } = await feature(ingestion(mockModel(mock)));
     const fixture = (name: string) =>
       Bun.file(new URL(`../decoders/fixtures/${name}`, import.meta.url)).bytes();
     const samples = [
@@ -640,7 +617,7 @@ test.server.stable(
     onTestFinished(() => peer.stop(true));
     const base = peer.url.origin;
     using mock = createAiMock();
-    const { context, run } = await feature(ingestion(mocked(mock)));
+    const { context, run } = await feature(ingestion(mockModel(mock)));
 
     await run(
       Effect.scoped(
@@ -689,7 +666,7 @@ test.server.stable(
     onTestFinished(() => peer.stop(true));
     const base = peer.url.origin;
     using mock = createAiMock();
-    const host = await feature(ingestion(mocked(mock)));
+    const host = await feature(ingestion(mockModel(mock)));
 
     const payload = await host.run(
       Effect.scoped(
@@ -772,7 +749,7 @@ test.server.stable(
     onTestFinished(() => peer.stop(true));
     const base = peer.url.origin;
     using mock = createAiMock();
-    const { context, run } = await feature(ingestion(mocked(mock)));
+    const { context, run } = await feature(ingestion(mockModel(mock)));
 
     await run(
       Effect.scoped(

@@ -1,10 +1,8 @@
 /** @file Checks reply workflow checkpointing and rejects stale note context or citations absent from captured evidence. */
 
-import type { messageVersionSchema, WorkflowEvent } from '@study/contracts';
-import { blockIdSchema, defaultAgentRules, defaultWorkspacePreferences } from '@study/contracts';
+import { blockIdSchema, defaultWorkspacePreferences } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { agentsLayer, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
@@ -17,7 +15,7 @@ import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
 import { document, meta, paragraph } from '#testing/page-document';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
+import { decodedEvents, findEvent, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
@@ -73,9 +71,7 @@ test.server.stable(
               Sources.layer,
               Pages.layer,
               Settings.layer,
-              Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-              agentsLayer({
-                rules: Effect.succeed(defaultAgentRules),
+              testAgents({
                 model: () =>
                   Effect.promise(async () => {
                     const action = duringModelResolution;
@@ -92,8 +88,7 @@ test.server.stable(
                   await action?.();
 
                   return 'en';
-                }),
-                searchSources: () => Effect.succeed([])
+                })
               })
             )
           ),
@@ -105,7 +100,7 @@ test.server.stable(
       const requested = () => {
         const event = decodedEvents(host.context).at(-1);
 
-        assertEventType({ assert }, event, 'NoteGenerationRequested', 'wrong event');
+        assert.ok(event?.type === 'NoteGenerationRequested', 'wrong event');
 
         return event;
       };
@@ -196,7 +191,7 @@ test.server.stable(
 
       assert.strictEqual(reanswer.messageId, current.messageId);
       assert.strictEqual(answered.versions.length, 2);
-      assert.ok(latestVersion({ assert }, answered.versions).text === 'Another answer');
+      assert.ok(answered.versions.at(-1)!.text === 'Another answer');
       const rewrite = await notes.rewriteMessage({
         messageId: current.messageId,
         origin: 'instruction',
@@ -216,8 +211,8 @@ test.server.stable(
       const rewritten = await notes.message(current.messageId);
 
       assert.strictEqual(rewrite.messageId, current.messageId);
-      assert.ok(latestVersion({ assert }, rewritten.versions).origin === 'instruction');
-      assert.ok(latestVersion({ assert }, rewritten.versions).instruction === 'Use bullet points');
+      assert.ok(rewritten.versions.at(-1)!.origin === 'instruction');
+      assert.ok(rewritten.versions.at(-1)!.instruction === 'Use bullet points');
       expect(bodies.at(-1)!).toMatch(/Another answer/);
       assert.strictEqual(bodies.at(-1)!.match(/Use bullet points/g)?.length, 1);
       expect(bodies.at(-1)!).not.toMatch(/Preferences: \{\}/);
@@ -230,7 +225,7 @@ test.server.stable(
       expect(bodies.at(-1)!).not.toMatch(/Preferences: \{\}/);
       const userResult = await notes.message(first.id);
 
-      assert.ok(latestVersion({ assert }, userResult.versions).origin === 'summarize');
+      assert.ok(userResult.versions.at(-1)!.origin === 'summarize');
       assert.strictEqual(userResult.activeVersionId, userRewrite.versionId);
       const oldRequest = await notes.rewriteMessage({
         messageId: current.messageId,
@@ -476,11 +471,13 @@ test.server.stable(
           return request;
         })
       );
-      const selectedEvent = decodedEvents(host.context, 'NoteGenerationRequested').find(
+      const selectedEvent = findEvent(
+        assert,
+        host.context,
+        'NoteGenerationRequested',
         (event) => event.correlationId === selected.requestId
-      )!;
+      );
 
-      assertEventType({ assert }, selectedEvent, 'NoteGenerationRequested', 'wrong selected event');
       toolCall = true;
       output = 'Exact answer [1]';
       await execute(selectedEvent, 'selected-range');
@@ -523,18 +520,13 @@ test.server.stable(
           });
         })
       );
-      const questionEvent = decodedEvents(host.context).find(
-        (event) =>
-          event.type === 'NoteGenerationRequested' &&
-          event.requestId === marked.question?.answerRequestId
+      const questionEvent = findEvent(
+        assert,
+        host.context,
+        'NoteGenerationRequested',
+        (event) => event.requestId === marked.question?.answerRequestId
       );
 
-      assertEventType(
-        { assert },
-        questionEvent,
-        'NoteGenerationRequested',
-        'missing in-place answer event'
-      );
       output = 'Ice is less dense than water.';
       const callsBeforeQuestion = calls;
 
@@ -545,7 +537,7 @@ test.server.stable(
 
       expect(answeredQuestion.activeVersionId).toBe(questionEvent.versionId);
       expect(answeredQuestion.versions).toHaveLength(2);
-      expect(latestVersion({ assert }, answeredQuestion.versions).text).toBe(
+      expect(answeredQuestion.versions.at(-1)!.text).toBe(
         '**Question**\n\nWhy does ice float?\n\n**Answer**\n\nIce is less dense than water.'
       );
 
@@ -569,27 +561,3 @@ test.server.stable(
     });
   }
 );
-
-function assertEventType<T extends WorkflowEvent['type']>(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  event: WorkflowEvent | undefined,
-  type: T,
-  message: string
-): asserts event is Extract<WorkflowEvent, { type: T }> {
-  const assert: test.Assert = assertions;
-
-  assert.ok(event && event.type === type, message);
-}
-
-function latestVersion(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  versions: readonly (typeof messageVersionSchema.Type)[]
-) {
-  const assert: test.Assert = assertions;
-
-  const version = versions.at(-1);
-
-  assert.ok(version, 'expected a retained message version');
-
-  return version;
-}

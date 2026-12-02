@@ -1,7 +1,7 @@
 import type { MessageId, NoteId, VersionId } from '@study/contracts';
 import { NoteMode, defaultAgentRules } from '@study/contracts';
 import * as s from '@study/db';
-import { agentsLayer, WorkflowConfiguration, decodeEvent } from '@study/server';
+import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 
@@ -25,7 +25,7 @@ import { chatGptPeer, eventsResponse } from '#server/platform/ai/test-support';
  */
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
+import { decodedEvents, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
@@ -97,10 +97,8 @@ test.server.stable(
           Layer.provideMerge(
             Layer.mergeAll(
               assistantDomain,
-              Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-              agentsLayer({
+              testAgents({
                 model: () => Effect.succeed(model),
-                language: 'en',
                 rules: Effect.succeed({ ...defaultAgentRules, replies: 'Use concrete examples.' }),
                 searchSources: () => Effect.die('Assistant must not call tools'),
                 observe: (event) =>

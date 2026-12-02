@@ -1,4 +1,3 @@
-import { createBlock } from '@study/contracts';
 import { useStore, transaction } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
@@ -19,30 +18,11 @@ import { Notes } from '#server/features/notes/index';
 import { NoteDeletionStore } from '#server/features/notes/store/deletion';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
+import { document as pageDocument, paragraph } from '#testing/page-document';
 
 import { noteAssistantTools } from './note-assistant.ts';
 
 const environment = { language: 'en', searchSources: () => Effect.succeed([]) };
-
-const body = (text: string) => ({
-  blocks: [
-    createBlock(
-      { type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] },
-      { type: 'authored' }
-    )
-  ],
-  meta: {
-    extractor: null,
-    extractorVersion: 0,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
 
 test.server.stable(
   'note tools enforce scope for every note, document and source and preserve edit versions',
@@ -65,7 +45,7 @@ test.server.stable(
         const document = yield* docs.create({
           createKey: 'visible',
           title: 'Visible document',
-          document: body('Original body'),
+          document: pageDocument([paragraph('Original body')]),
           inputs: [],
           citations: [],
           noteId: a.id
@@ -73,7 +53,7 @@ test.server.stable(
         const otherPage = yield* docs.create({
           createKey: 'other',
           title: 'PRIVATE OTHER DOCUMENT',
-          document: body('PRIVATE BODY'),
+          document: pageDocument([paragraph('PRIVATE BODY')]),
           inputs: [],
           citations: [],
           noteId: b.id
@@ -119,7 +99,7 @@ test.server.stable(
                 pageId: otherPage.id,
                 expectedVersionId: otherPage.headVersionId,
                 key: 'forbidden',
-                document: body('Wrong')
+                document: pageDocument([paragraph('Wrong')])
               },
               environment
             )
@@ -159,7 +139,7 @@ test.server.stable(
             pageId: document.id,
             expectedVersionId: document.headVersionId,
             key: 'improve',
-            document: body('Improved body')
+            document: pageDocument([paragraph('Improved body')])
           },
           environment
         );
@@ -190,7 +170,7 @@ test.server.stable(
                 pageId: document.id,
                 expectedVersionId: saved.currentVersionId,
                 key: 'after-detach',
-                document: body('Wrong')
+                document: pageDocument([paragraph('Wrong')])
               },
               environment
             )

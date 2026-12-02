@@ -14,18 +14,12 @@
  */
 
 import type { materialGenerationInputSchema } from '@study/contracts';
-import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import {
-  agentsLayer,
-  normalizeError,
-  WorkflowConfiguration,
-  cancelExecution,
-  workflowEngineLayer
-} from '@study/server';
+import { cancelExecution, workflowEngineLayer } from '@study/server';
+import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import type { MessageStorage, Sharding } from 'effect/cluster';
@@ -39,9 +33,10 @@ import {
   sourceIngestionWorkflow,
   sourceIngestionHandler
 } from '#server/features/sources/workflows/index';
+import { document } from '#testing/page-document';
 import { textResponseEvents, toolResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents } from '#testing/workflow-engine';
+import { decodedEvents, mockModel, testAgents } from '#testing/workflow-engine';
 
 import { materialGenerationWorkflow, materialGenerationHandler } from './generation.ts';
 
@@ -75,39 +70,14 @@ async function open(
         .all()
         .filter((row) => row.result_version_id !== null).length,
     /** The workflow engine and generation agents over the current database. */
-    withEngine: (
-      model: Parameters<typeof agentsLayer>[0]['model'],
-      searchSources: Parameters<typeof agentsLayer>[0]['searchSources']
-    ) =>
-      Layer.mergeAll(
-        workflowEngineLayer(host.context),
-        Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-        agentsLayer({
-          model,
-          language: 'en',
-          rules: Effect.succeed(defaultAgentRules),
-          searchSources
-        })
-      )
+    withEngine: (config: Pick<AgentsConfig, 'model'> & Partial<AgentsConfig>) =>
+      Layer.merge(workflowEngineLayer(host.context), testAgents(config))
   };
 }
 
 type Requested = ReturnType<Awaited<ReturnType<typeof open>>['requested']>;
 
-const evidenceDocument = {
-  blocks: [plainBlock('paragraph', 'alpha', { type: 'authored' as const })],
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-};
+const evidenceDocument = document([plainBlock('paragraph', 'alpha', { type: 'authored' })]);
 
 test.server.stable(
   'rejects mismatched generation event before reaching a provider',
@@ -145,15 +115,7 @@ test.server.stable(
             yield* engine.register(materialGenerationWorkflow, materialGenerationHandler);
 
             return yield* executeAdmitted(materialGenerationWorkflow, 'mismatch', { event });
-          }).pipe(
-            Effect.provide(
-              withEngine(
-                (tier, call) =>
-                  mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError)),
-                () => Effect.succeed([])
-              )
-            )
-          )
+          }).pipe(Effect.provide(withEngine({ model: mockModel(mock) })))
         )
       )
     ).rejects.toSatisfy(() => true);
@@ -229,8 +191,8 @@ test.server.stable(
     );
     const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
     const services = () =>
-      withEngine(
-        () =>
+      withEngine({
+        model: () =>
           Effect.promise(async () => {
             const action = duringModel;
 
@@ -239,8 +201,8 @@ test.server.stable(
 
             return model;
           }),
-        () => Effect.die('global search')
-      );
+        searchSources: () => Effect.die('global search')
+      });
     let materials = await host.use(Materials);
     let sources = await host.use(Sources);
     const reopen = async () => {

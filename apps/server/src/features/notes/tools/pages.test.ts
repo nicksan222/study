@@ -1,4 +1,3 @@
-import { createBlock } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies authored page tools retain retry receipts and conflict alternatives.      │
@@ -13,31 +12,13 @@ import { createBlock } from '@study/contracts';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 
+import { document, paragraph } from '#testing/page-document';
+
 import { noteTools } from './notes.ts';
 import { pageTools } from './pages.ts';
 import { subjectTools } from './subjects.ts';
 
 const environment = { language: 'en', searchSources: () => Effect.succeed([]) };
-
-const body = (text: string) => ({
-  blocks: [
-    createBlock(
-      { type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] },
-      { type: 'authored' }
-    )
-  ],
-  meta: {
-    extractor: null,
-    extractorVersion: 0,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
 
 test.server.stable(
   'document tools retain retries and conflicts while updating metadata and links',
@@ -51,7 +32,7 @@ test.server.stable(
         const creation = {
           createKey: 'tool-document',
           title: 'Original',
-          document: body('Original body'),
+          document: document([paragraph('Original body')]),
           inputs: [],
           citations: []
         };
@@ -63,14 +44,14 @@ test.server.stable(
           pageId: first.id,
           expectedVersionId: first.version.id,
           key: 'edit-1',
-          document: body('Saved body')
+          document: document([paragraph('Saved body')])
         };
         const saved = yield* pageTools.save_page.execute(edit, environment);
 
         expect(saved.outcome).toBe('saved');
         expect((yield* pageTools.save_page.execute(edit, environment)).replayed).toBe(true);
         const conflict = yield* pageTools.save_page.execute(
-          { ...edit, key: 'edit-stale', document: body('Conflict body') },
+          { ...edit, key: 'edit-stale', document: document([paragraph('Conflict body')]) },
           environment
         );
 

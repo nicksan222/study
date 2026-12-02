@@ -1,8 +1,7 @@
 import { sourceProcessingRequestedSchema, noteGenerationRequestedSchema } from '@study/contracts';
-import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
-import { agentsLayer, Database, normalizeError, WorkflowConfiguration } from '@study/server';
+import { Database } from '@study/server';
 import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
@@ -27,7 +26,7 @@ import { withTestPublication } from '#testing/publication';
  */
 import { textResponseEvents } from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
+import { decodedEvents, mockModel, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteReplyHandler, noteReplyWorkflow } from './index.ts';
 
@@ -45,11 +44,8 @@ const conversionHost = (
           Notes.layer,
           Sources.layer,
           Settings.layer,
-          Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-          agentsLayer({
+          testAgents({
             language: 'english',
-            rules: Effect.succeed(defaultAgentRules),
-            searchSources: () => Effect.succeed([]),
             model: (tier, call) => {
               expect(tier).toBe('tiny');
 
@@ -92,9 +88,7 @@ test.server.stable(
   'conversion executes on the small tier, captures only its target and checkpoints publication',
   async ({ feature, createAiMock, expect }) => {
     using mock = createAiMock();
-    const { context, run } = await conversionHost({ feature, expect }, (tier, call) =>
-      mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError))
-    );
+    const { context, run } = await conversionHost({ feature, expect }, mockModel(mock));
     const conversion = mock.next(textConversionAgent, {
       input: { text: 'A complete\nparagraph.' },
       output: 'A complete paragraph.'

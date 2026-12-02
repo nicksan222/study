@@ -1,4 +1,4 @@
-import { noteQuestionRequestedSchema, defaultAgentRules } from '@study/contracts';
+import { noteQuestionRequestedSchema } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises durable question classifier recovery and publication ownership fences.   │
@@ -12,16 +12,15 @@ import { noteQuestionRequestedSchema, defaultAgentRules } from '@study/contracts
  * │ services.                                                                                │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { agentsLayer, normalizeError, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer, Schema } from 'effect';
+import { Layer, Schema } from 'effect';
 
 import { questionAgent } from '#server/features/notes/agents/question';
 import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
 import { workflowDefinitions, workflowTriggers } from '#server/runtime/workflows';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
+import { decodedEvents, mockModel, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteQuestionHandler, noteQuestionWorkflow } from './question.ts';
 
@@ -32,25 +31,23 @@ test.server.stable(
 
     let calls = 0;
     using mock = createAiMock();
+    const model = mockModel(mock);
     const host = await feature(
       noteQuestionWorkflow.toLayer(noteQuestionHandler).pipe(
         Layer.provideMerge(
           Layer.mergeAll(
             Notes.layer,
             Settings.layer,
-            agentsLayer({
+            testAgents({
               model: (tier, call) => {
                 expect(tier).toBe('tiny');
 
                 calls++;
 
-                return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+                return model(tier, call);
               },
-              language: 'english',
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.succeed([])
-            }),
-            Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') })
+              language: 'english'
+            })
           )
         ),
         Layer.provideMerge(testWorkflowEngine)
