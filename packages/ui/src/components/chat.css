@@ -62,15 +62,6 @@
   padding: 0;
   background: transparent;
 }
-.workspace-desk-board .note-history > .workspace-desk-page {
-  width: min(100%, 40rem);
-  max-width: 100%;
-  align-self: flex-start;
-}
-.workspace-desk-board .chat-message .chat-message-actions {
-  margin-inline: 0 auto;
-  justify-content: flex-start;
-}
 .chat-message-actions {
   transition: opacity 120ms ease;
 }
@@ -87,16 +78,6 @@
   max-width: none;
   margin-inline: 0;
 }
-.workspace-desk-board .chat-message .chat-message-actions {
-  order: 10;
-  align-self: flex-end;
-  justify-content: flex-end;
-  margin-block: 1rem 0;
-  margin-inline: auto 0;
-  opacity: 1;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
 .workspace-desk-board .chat-message-actions .note-action-label {
   position: absolute;
   width: 1px;
@@ -108,21 +89,11 @@
   white-space: nowrap;
 }
 .workspace-desk-board .chat-message-actions button {
-  width: 2rem;
-  height: 2rem;
-  min-width: 2rem;
-  padding: 0;
-}
-
-.workspace-desk-board .chat-message .chat-message-actions {
-  margin-block: 0.5rem 0;
-  gap: 0.125rem;
-}
-.workspace-desk-board .chat-message-actions button {
   width: 1.75rem;
   height: 1.75rem;
   min-width: 1.75rem;
   min-height: 1.75rem;
+  padding: 0;
 }
 @media not (any-pointer: coarse) {
   .workspace-desk-board .chat-message-actions .note-version-stepper button {
@@ -347,10 +318,6 @@
 .workspace-desk-board .chat-message-content > .rich-note-content li + li {
   margin-block-start: 0.25rem;
 }
-.workspace-desk-board .chat-message .chat-message-actions {
-  align-items: center;
-  margin-block-start: 0.75rem;
-}
 .note-version-stepper {
   display: inline-flex;
   align-items: center;
@@ -374,6 +341,9 @@
   inset-block-start: -1.125rem;
   inset-inline-end: 0.75rem;
   z-index: 2;
+  order: 10;
+  align-self: flex-end;
+  align-items: center;
   width: fit-content;
   max-width: calc(100% - 5rem);
   justify-content: flex-start;

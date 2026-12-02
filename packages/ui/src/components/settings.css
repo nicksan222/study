@@ -690,7 +690,7 @@
   padding: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--workspace-supporting, var(--contrast-muted-foreground));
+  color: var(--contrast-muted-foreground);
   font: inherit;
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;

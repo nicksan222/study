@@ -1,7 +1,3 @@
-:root {
-  --workspace-supporting: var(--contrast-muted-foreground);
-}
-
 .ui-workspace {
   position: relative;
   display: flex;
@@ -54,7 +50,7 @@
 }
 .ui-workspace-heading p {
   margin: 0.625rem auto 0;
-  color: var(--workspace-supporting);
+  color: var(--contrast-muted-foreground);
   font-size: 0.875rem;
   line-height: 1.5;
   text-wrap: pretty;
@@ -117,7 +113,7 @@
   width: 1.125rem;
   height: 1.125rem;
   flex-shrink: 0;
-  color: var(--workspace-supporting);
+  color: var(--contrast-muted-foreground);
 }
 .ui-workspace-card-item > span {
   min-width: 0;
@@ -305,7 +301,7 @@
 }
 .ui-workspace-work-progress > div > p {
   margin: 0;
-  color: var(--workspace-supporting);
+  color: var(--contrast-muted-foreground);
   font-size: 0.75rem;
   line-height: 1.6;
 }
@@ -346,9 +342,6 @@
   overflow: visible;
   gap: 0.125rem;
 }
-.note-attachment-rows {
-  gap: 0.125rem;
-}
 .ui-workspace-card .note-attachment-item {
   align-items: flex-start;
   padding: 0.5rem 0.625rem;
@@ -358,7 +351,7 @@
   width: 1.125rem;
   height: 1.125rem;
   margin-block-start: 0.125rem;
-  color: var(--workspace-supporting);
+  color: var(--contrast-muted-foreground);
   background: transparent;
 }
 .ui-workspace-card .note-attachment-copy {

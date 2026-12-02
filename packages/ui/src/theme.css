@@ -14,8 +14,6 @@
 :root {
   color-scheme: light;
   --radius: 0.5rem;
-  --success: #416e61;
-  --success-foreground: #416e61;
   --media-overlay: var(--theme-black);
   --media-foreground: var(--theme-white);
   --control-on-destructive: var(--theme-white);
@@ -23,8 +21,6 @@
 
 :root.dark {
   color-scheme: dark;
-  --success-foreground: #8fbaad;
-  --success: #8fbaad;
 }
 
 /* Share one tiled texture across chrome and raised workspace surfaces. */
