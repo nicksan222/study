@@ -79,7 +79,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'services reject raw Database and obsolete imported store bindings without property bans',
+  'services reject raw Database while stores and other roles keep their capabilities',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -88,12 +88,6 @@ test.unit.stable(
       {
         'src/features/a/service/nested.ts':
           "import {Database as DB} from '#server/platform/database/database'; export const effect = DB;",
-        'src/features/b/service/index.ts':
-          "import * as stores from '#server/features/b/store'; const alias = stores; alias.BStore.make();",
-        'src/features/c/service/index.ts':
-          "import {CStore as Store} from '#server/features/c/store'; const alias = Store; const {layer} = alias;",
-        'src/features/d/service/index.ts':
-          "import {DStore} from '#server/features/d/store'; function local(DStore) { return DStore.make(); } const arbitrary = {key:1,make(){},layer:2}; arbitrary.make();",
         'src/features/e/workflows/index.ts':
           "import {Database} from '#server/platform/database/database'; const value = Database;",
         'src/features/f/service/index.ts': `${store} import {FStore} from '#server/features/f/store'; api.useStore(FStore); api.transaction(tx => tx.store(FStore));`
@@ -101,7 +95,7 @@ test.unit.stable(
       'server-layer-boundary'
     );
 
-    assert.strictEqual(results.length, 3, JSON.stringify(results));
+    assert.strictEqual(results.length, 1, JSON.stringify(results));
   }
 );
 
@@ -114,7 +108,7 @@ test.unit.stable(
       { assert },
       {
         'src/features/a/service/index.ts': `${store} const {transaction: run} = api; run(async tx => tx.store(Store));`,
-        'src/features/b/service/index.ts': `${store} const ns = api; const run = ns.publicationTransaction; run(tx => fetch('url'));`,
+        'src/features/b/service/index.ts': `${store} const ns = api; const run = ns.publicationAtomic; run(tx => fetch('url'));`,
         'src/features/c/service/index.ts':
           'function transaction(fn) { return fn(); } transaction(async () => fetch("url"));'
       },
@@ -134,7 +128,7 @@ test.unit.stable(
       { assert },
       {
         'src/features/a/service/index.ts': `${store} const {transaction: run} = api; run(async tx => tx.store(Store));`,
-        'src/features/b/service/index.ts': `${store} const ns = api; const run = ns.publicationTransaction; run(tx => fetch('url'));`,
+        'src/features/b/service/index.ts': `${store} const ns = api; const run = ns.publicationAtomic; run(tx => fetch('url'));`,
         'src/features/c/service/index.ts':
           'function transaction(fn) { return fn(); } transaction(async () => fetch("url"));'
       },
@@ -228,7 +222,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'Database namespace reads and default store imports retain precise boundaries',
+  'Database namespace reads retain precise boundaries',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -241,15 +235,13 @@ test.unit.stable(
           "import * as api from '#server/platform/database/database'; const ns = api; const effect = ns.Database;",
         'src/features/c/service/nested.ts':
           "import * as api from '#server/platform/database/database'; const effect = api.databaseChanges;",
-        'src/features/d/service/nested.ts':
-          "import Store from '#server/features/d/store'; Store['make']();",
         'src/features/e/service/nested.ts':
           "import type {Database} from '#server/platform/database/database'; export type Needs = Database;"
       },
       'server-layer-boundary'
     );
 
-    assert.strictEqual(results.length, 3, JSON.stringify(results));
+    assert.strictEqual(results.length, 2, JSON.stringify(results));
   }
 );
 
@@ -317,31 +309,6 @@ test.unit.stable(
     );
 
     assert.strictEqual(results.length, 1);
-  }
-);
-
-test.unit.stable(
-  'nested store destructuring enforces obsolete bindings without trusting shadows or type imports',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const results = await lintFiles(
-      { assert },
-      {
-        'src/features/a/service/nested.ts':
-          "import * as stores from '#server/features/a/store'; const {AStore:{make,key,layer}}=stores; make(); key; layer;",
-        'src/features/b/service/nested.ts':
-          "import * as stores from '#server/features/b/store'; function local(stores) { const {BStore:{make,key,layer}}=stores; make(); }",
-        'src/features/c/service/nested.ts':
-          "import type * as stores from '#server/features/c/store'; const {CStore:{make,key,layer}}=stores;",
-        'src/features/d/service/nested.ts':
-          'const stores = {DStore:{make(){},key:1,layer:2}}; const {DStore:{make,key,layer}}=stores; make();'
-      },
-      'server-layer-boundary'
-    );
-
-    assert.strictEqual(results.length, 3, JSON.stringify(results));
-    assert.ok(results.every(({ filename }) => filename.includes('/features/a/')));
   }
 );
 

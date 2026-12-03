@@ -1,5 +1,6 @@
 /** @file Builds notes reply publication queries and mutations with bound store resources. */
 
+import type { runSelectionContextSchema } from '@study/contracts';
 import {
   StudyError,
   anchorSchema,
@@ -8,7 +9,6 @@ import {
   selectionReferenceKey,
   versionIdSchema
 } from '@study/contracts';
-/** Owns reply publication within this feature. */
 import {
   and,
   asc,
@@ -23,15 +23,10 @@ import {
   sources,
   sql
 } from '@study/db';
-import { storeMutation, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
+import { storeMutation, unixSeconds } from '@study/server';
 import { Schema } from 'effect';
 
-import {
-  citationExcerpt,
-  sameReceiptCitation,
-  selectedCitationIdentity
-} from './reply-citations.ts';
 import {
   allowsLiteralReferences,
   answerPublicationText,
@@ -42,6 +37,51 @@ import {
 } from './reply-identity.ts';
 import { persistedCodec } from './reply-schemas.ts';
 import { makeReplySnapshots } from './reply-snapshots.ts';
+
+type ReplyCitation = (typeof publishReplyInputSchema.Type.citations)[number];
+
+type SelectedInput = (typeof runSelectionContextSchema.Type.inputs)[number];
+
+function citationExcerpt(selected: SelectedInput, citation: ReplyCitation) {
+  const range = citation.selectedRange;
+
+  if (!range) return undefined;
+
+  return selected.excerpts.find(
+    (item) =>
+      item.blockOrdinal === citation.blockOrdinal &&
+      item.blockId === range.blockId &&
+      item.start === range.start &&
+      item.end === range.end &&
+      item.text.includes(citation.quote)
+  );
+}
+
+function selectedCitationIdentity(input: SelectedInput['input']) {
+  return input.kind === 'source'
+    ? { source_id: input.sourceId, authored_version_id: null, source_revision: input.revision }
+    : { source_id: null, authored_version_id: input.versionId, source_revision: null };
+}
+
+const receiptCitationFields = [
+  'marker',
+  'source_id',
+  'source_name',
+  'authored_version_id',
+  'source_revision',
+  'document_id',
+  'block_id',
+  'range_start',
+  'range_end',
+  'anchor',
+  'quote'
+] as const;
+
+type ReceiptCitation = Pick<typeof citations.$inferSelect, (typeof receiptCitationFields)[number]>;
+
+function sameReceiptCitation(actual: ReceiptCitation, expected: ReceiptCitation) {
+  return receiptCitationFields.every((key) => actual[key] === expected[key]);
+}
 
 export function makeReplyPublicationMutations({ db, clock, timestampClock }: StoreResources) {
   const { replyContext } = makeReplySnapshots({ db, clock, timestampClock });

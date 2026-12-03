@@ -13,7 +13,6 @@ import { NotesRpc } from '@study/contracts';
  */
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { ServerContext, Database, decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -27,352 +26,332 @@ import { testLiveQueries } from '#testing/live-queries';
 import { deletionDocument } from '#testing/material-deletion';
 import { cleanup } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
+import { seedProject } from '#testing/projects';
 import { withTestPublication } from '#testing/publication';
+import { decodedEvents } from '#testing/workflow-engine';
 
 // No workers or providers are started: publication is controlled through the existing test fence.
 test.server.stable(
   'Ask fences stale windows, replays full intent once, rolls back outbox failure and reopens exact versions',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
+    const host = await feature(
+      NotesRpcLive.pipe(
+        Layer.provide(testLiveQueries),
+        Layer.provideMerge(Layer.mergeAll(Notes.layer, Pages.layer, Settings.layer, Sources.layer))
+      )
+    );
+    const { orm } = host.context.db;
 
-    const location = await databases();
-    let context = new ServerContext(await location.open());
-    const handlers = () =>
-      NotesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-        Layer.provideMerge(Layer.mergeAll(Notes.layer, Pages.layer, Settings.layer, Sources.layer)),
-        Layer.provideMerge(Layer.succeed(Database, { store: context }))
-      );
+    const saved = await host.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
+          const c = yield* Notes;
+          const documents = yield* Pages;
+          const note = yield* rpc('notes.createNote', { title: 'Ask' });
+          const other = yield* rpc('notes.createNote', { title: 'Other' });
+          const material = yield* documents.create({
+            title: 'Exact input',
+            noteId: note.id,
+            document: deletionDocument('Selected evidence'),
+            createKey: crypto.randomUUID(),
+            inputs: [],
+            citations: []
+          });
 
-    try {
-      const saved = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
-            const c = yield* Notes;
-            const documents = yield* Pages;
-            const note = yield* rpc('notes.createNote', { title: 'Ask' });
-            const other = yield* rpc('notes.createNote', { title: 'Other' });
-            const material = yield* documents.create({
-              title: 'Exact input',
-              noteId: note.id,
-              document: deletionDocument('Selected evidence'),
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: []
-            });
+          yield* rpc('notes.updateNoteSelection', {
+            noteId: note.id,
+            expectedRevision: 0n,
+            targets: [
+              {
+                input: { kind: 'page', versionId: material.version!.id },
+                scope: { kind: 'document' }
+              }
+            ]
+          });
+          const source = yield* (yield* Sources).createSource({
+            projectId: null,
+            name: 'question.txt',
+            bytes: new TextEncoder().encode('Attachment')
+          });
+          const root = yield* rpc('notes.postMessage', {
+            noteId: other.id,
+            text: 'Thread root',
+            sourceIds: [source.id],
+            requestReply: false
+          });
+          const input = {
+            noteId: note.id,
+            intentKey: 'ask-one',
+            expectedSelectionRevision: 1n,
+            text: '  Explain this  ',
+            instruction: 'Use the selected input',
+            preferences: { detail: 'brief' as const }
+          };
+          const counts = () =>
+            [
+              s.messages,
+              s.message_versions,
+              s.note_run_contexts,
+              s.note_reply_requests,
+              s.workflowEvents
+            ].map((table) => orm.select().from(table).all().length);
+          const empty = counts();
 
-            yield* rpc('notes.updateNoteSelection', {
-              noteId: note.id,
-              expectedRevision: 0n,
-              targets: [
-                {
-                  input: { kind: 'page', versionId: material.version!.id },
-                  scope: { kind: 'document' }
-                }
-              ]
-            });
-            const source = yield* (yield* Sources).createSource({
-              projectId: null,
-              name: 'question.txt',
-              bytes: new TextEncoder().encode('Attachment')
-            });
-            const root = yield* rpc('notes.postMessage', {
+          assert.ok(
+            (yield* Effect.flip(rpc('notes.ask', { ...input, expectedSelectionRevision: 0n })))
+              .kind === 'invalid_input'
+          );
+          expect(counts()).toStrictEqual(empty);
+
+          // Abort at the final outbox insert, after note, capture and pending reply writes.
+          orm.run(
+            sql`CREATE TRIGGER reject_ask_outbox BEFORE INSERT ON workflow_events WHEN NEW.type='NoteGenerationRequested' BEGIN SELECT RAISE(ABORT,'injected Ask commit failure'); END`
+          );
+          yield* Effect.flip(rpc('notes.ask', input));
+          expect(counts()).toStrictEqual(empty);
+          orm.run(sql`DROP TRIGGER reject_ask_outbox`);
+          // An uncommitted key still has to match the displayed selection revision.
+          yield* rpc('notes.updateNoteSelection', {
+            noteId: note.id,
+            expectedRevision: 1n,
+            targets: []
+          });
+          assert.ok((yield* Effect.flip(rpc('notes.ask', input))).kind === 'invalid_input');
+          expect(counts()).toStrictEqual(empty);
+          const submitted = { ...input, expectedSelectionRevision: 2n };
+          const duplicates = yield* Effect.all(
+            [rpc('notes.ask', submitted), rpc('notes.ask', submitted)],
+            { concurrency: 2 }
+          );
+          const result = duplicates[0]!;
+
+          expect(duplicates[1]).toStrictEqual(result);
+          expect(counts().map((n, i) => n - empty[i]!)).toStrictEqual([2, 2, 1, 1, 3]);
+          expect(
+            decodedEvents(host.context, 'NoteSectionTitleRequested').filter(
+              (event) => event.messageId === result.userMessageId
+            )
+          ).toHaveLength(1);
+          const captured = yield* rpc('notes.inspectNoteContext', {
+            requestId: result.requestId
+          });
+
+          assert.strictEqual(captured.throughMessageId, result.userMessageId);
+          assert.strictEqual(captured.messages.at(-1)?.versionId, result.userVersionId);
+          assert.ok(captured.messages.at(-1)?.text === 'Explain this');
+          assert.strictEqual(
+            (yield* rpc('notes.message', { id: result.messageId })).replyTo,
+            result.userMessageId
+          );
+
+          for (const changed of [
+            { ...submitted, text: 'Different' },
+            { ...submitted, expectedSelectionRevision: 1n },
+            { ...submitted, instruction: 'Different' },
+            { ...submitted, preferences: { detail: 'detailed' as const } },
+            { ...submitted, sourceIds: [source.id] },
+            { ...submitted, threadRoot: root.parts[0]!.id }
+          ])
+            assert.ok((yield* Effect.flip(rpc('notes.ask', changed))).kind === 'invalid_input');
+
+          assert.ok(
+            (yield* Effect.flip(
+              rpc('notes.requestReply', {
+                noteId: note.id,
+                intentKey: submitted.intentKey
+              })
+            )).kind === 'invalid_input'
+          );
+          yield* withTestPublication(
+            host.context,
+            c
+              .publishReply({ requestId: result.requestId, text: 'First answer', citations: [] })
+              .pipe(Effect.asVoid)
+          );
+          yield* rpc('notes.postMessage', {
+            noteId: note.id,
+            text: 'A later note',
+            requestReply: false
+          });
+          yield* rpc('notes.updateNoteSelection', {
+            noteId: note.id,
+            expectedRevision: 2n,
+            targets: [
+              {
+                input: { kind: 'page', versionId: material.version!.id },
+                scope: { kind: 'document' }
+              }
+            ]
+          });
+          expect(
+            yield* rpc('notes.ask', {
+              ...submitted,
+              text: 'Explain this',
+              sourceIds: []
+            })
+          ).toStrictEqual(result);
+          expect(
+            yield* rpc('notes.inspectNoteContext', { requestId: result.requestId })
+          ).toStrictEqual(captured);
+          // Replay must retain the captured user version even after its note is edited.
+          const editedNote = yield* rpc('notes.editMessage', {
+            messageId: result.userMessageId,
+            text: 'Edited after capture'
+          });
+
+          assert.notStrictEqual(editedNote.activeVersionId, result.userVersionId);
+          expect(yield* rpc('notes.ask', submitted)).toStrictEqual(result);
+          expect(
+            yield* rpc('notes.inspectNoteContext', { requestId: result.requestId })
+          ).toStrictEqual(captured);
+          const rewrite = yield* rpc('notes.rewriteMessage', {
+            messageId: result.messageId,
+            origin: 'improve'
+          });
+
+          yield* withTestPublication(
+            host.context,
+            c
+              .publishReply({
+                requestId: rewrite.requestId,
+                text: 'Rewritten answer',
+                citations: []
+              })
+              .pipe(Effect.asVoid)
+          );
+          const reanswer = yield* rpc('notes.reanswer', { messageId: result.messageId });
+
+          yield* withTestPublication(
+            host.context,
+            c
+              .publishReply({ requestId: reanswer.requestId, text: 'Reanswered', citations: [] })
+              .pipe(Effect.asVoid)
+          );
+          const edited = yield* rpc('notes.editMessage', {
+            messageId: result.messageId,
+            text: 'Manual answer'
+          });
+          const key = {
+            noteId: note.id,
+            messageId: result.messageId,
+            versionId: result.versionId
+          };
+
+          expect(yield* rpc('notes.replyVersion', key)).toStrictEqual({
+            state: 'available',
+            requestId: result.requestId
+          });
+          expect(
+            yield* rpc('notes.replyVersion', { ...key, versionId: rewrite.versionId })
+          ).toStrictEqual({ state: 'available', requestId: rewrite.requestId });
+          expect(
+            yield* rpc('notes.replyVersion', { ...key, versionId: reanswer.versionId })
+          ).toStrictEqual({ state: 'available', requestId: reanswer.requestId });
+          expect(
+            yield* rpc('notes.replyVersion', {
+              ...key,
+              versionId: edited.activeVersionId!
+            })
+          ).toStrictEqual({ state: 'manual' });
+          assert.ok(
+            (yield* Effect.flip(rpc('notes.replyVersion', { ...key, noteId: other.id }))).kind ===
+              'not_found'
+          );
+          assert.ok(
+            (yield* Effect.flip(
+              rpc('notes.replyVersion', { ...key, versionId: result.userVersionId })
+            )).kind === 'not_found'
+          );
+          const attachmentInput = {
+            noteId: other.id,
+            threadRoot: root.parts[0]!.id,
+            intentKey: 'thread-attachment',
+            expectedSelectionRevision: 0n,
+            text: '',
+            sourceIds: [source.id]
+          };
+          const threaded = yield* rpc('notes.ask', attachmentInput);
+          const attached = yield* rpc('notes.message', { id: threaded.userMessageId });
+
+          assert.strictEqual(attached.threadRoot, root.parts[0]!.id);
+          assert.strictEqual(attached.parts[0]?.sourceId, source.id);
+          const attachmentSnapshot = yield* rpc('notes.replySnapshot', {
+            requestId: threaded.requestId
+          });
+
+          assert.ok(
+            attachmentSnapshot.pendingAttachments?.some(
+              (part) => part.sourceId === source.id && part.messageId === threaded.userMessageId
+            )
+          );
+          assert.strictEqual(
+            attachmentSnapshot.context?.messages.at(-1)?.versionId,
+            threaded.userVersionId
+          );
+          const movedProject = seedProject(orm, 'Later organization');
+
+          yield* (yield* Sources).setSourceProject({ id: source.id, projectId: movedProject.id });
+          expect(yield* rpc('notes.ask', attachmentInput)).toStrictEqual(threaded);
+          expect(
+            yield* rpc('notes.replyVersion', {
               noteId: other.id,
-              text: 'Thread root',
-              sourceIds: [source.id],
-              requestReply: false
-            });
-            const input = {
-              noteId: note.id,
-              intentKey: 'ask-one',
-              expectedSelectionRevision: 1n,
-              text: '  Explain this  ',
-              instruction: 'Use the selected input',
-              preferences: { detail: 'brief' as const }
-            };
-            const counts = () =>
-              [
-                s.messages,
-                s.message_versions,
-                s.note_run_contexts,
-                s.note_reply_requests,
-                s.workflowEvents
-              ].map((table) => context.db.orm.select().from(table).all().length);
-            const empty = counts();
+              messageId: threaded.messageId,
+              versionId: threaded.versionId
+            })
+          ).toStrictEqual({ state: 'available', requestId: threaded.requestId });
 
-            assert.ok(
-              (yield* Effect.flip(rpc('notes.ask', { ...input, expectedSelectionRevision: 0n })))
-                .kind === 'invalid_input'
-            );
-            expect(counts()).toStrictEqual(empty);
+          return {
+            submitted,
+            result,
+            captured,
+            key,
+            rewrite,
+            reanswer,
+            manualVersionId: edited.activeVersionId!
+          };
+        })
+      )
+    );
 
-            // Abort at the final outbox insert, after note, capture and pending reply writes.
-            context.db.orm.run(
-              sql`CREATE TRIGGER reject_ask_outbox BEFORE INSERT ON workflow_events WHEN NEW.type='NoteGenerationRequested' BEGIN SELECT RAISE(ABORT,'injected Ask commit failure'); END`
-            );
-            yield* Effect.flip(rpc('notes.ask', input));
-            expect(counts()).toStrictEqual(empty);
-            context.db.orm.run(sql`DROP TRIGGER reject_ask_outbox`);
-            // An uncommitted key still has to match the displayed selection revision.
-            yield* rpc('notes.updateNoteSelection', {
-              noteId: note.id,
-              expectedRevision: 1n,
-              targets: []
-            });
-            assert.ok((yield* Effect.flip(rpc('notes.ask', input))).kind === 'invalid_input');
-            expect(counts()).toStrictEqual(empty);
-            const submitted = { ...input, expectedSelectionRevision: 2n };
-            const duplicates = yield* Effect.all(
-              [rpc('notes.ask', submitted), rpc('notes.ask', submitted)],
-              { concurrency: 2 }
-            );
-            const result = duplicates[0]!;
+    await host.reopen();
+    await host.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
 
-            expect(duplicates[1]).toStrictEqual(result);
-            expect(counts().map((n, i) => n - empty[i]!)).toStrictEqual([2, 2, 1, 1, 3]);
-            expect(
-              context.db.orm
-                .select()
-                .from(s.workflowEvents)
-                .all()
-                .map((event) => decodeEvent(event.payload))
-                .filter(
-                  (event) =>
-                    event.type === 'NoteSectionTitleRequested' &&
-                    event.messageId === result.userMessageId
-                )
-            ).toHaveLength(1);
-            const captured = yield* rpc('notes.inspectNoteContext', {
-              requestId: result.requestId
-            });
-
-            assert.strictEqual(captured.throughMessageId, result.userMessageId);
-            assert.strictEqual(captured.messages.at(-1)?.versionId, result.userVersionId);
-            assert.ok(captured.messages.at(-1)?.text === 'Explain this');
-            assert.strictEqual(
-              (yield* rpc('notes.message', { id: result.messageId })).replyTo,
-              result.userMessageId
-            );
-
-            for (const changed of [
-              { ...submitted, text: 'Different' },
-              { ...submitted, expectedSelectionRevision: 1n },
-              { ...submitted, instruction: 'Different' },
-              { ...submitted, preferences: { detail: 'detailed' as const } },
-              { ...submitted, sourceIds: [source.id] },
-              { ...submitted, threadRoot: root.parts[0]!.id }
-            ])
-              assert.ok((yield* Effect.flip(rpc('notes.ask', changed))).kind === 'invalid_input');
-
-            assert.ok(
-              (yield* Effect.flip(
-                rpc('notes.requestReply', {
-                  noteId: note.id,
-                  intentKey: submitted.intentKey
-                })
-              )).kind === 'invalid_input'
-            );
-            yield* withTestPublication(
-              context,
-              c
-                .publishReply({ requestId: result.requestId, text: 'First answer', citations: [] })
-                .pipe(Effect.asVoid)
-            );
-            yield* rpc('notes.postMessage', {
-              noteId: note.id,
-              text: 'A later note',
-              requestReply: false
-            });
-            yield* rpc('notes.updateNoteSelection', {
-              noteId: note.id,
-              expectedRevision: 2n,
-              targets: [
-                {
-                  input: { kind: 'page', versionId: material.version!.id },
-                  scope: { kind: 'document' }
-                }
-              ]
-            });
-            expect(
-              yield* rpc('notes.ask', {
-                ...submitted,
-                text: 'Explain this',
-                sourceIds: []
-              })
-            ).toStrictEqual(result);
-            expect(
-              yield* rpc('notes.inspectNoteContext', { requestId: result.requestId })
-            ).toStrictEqual(captured);
-            // Replay must retain the captured user version even after its note is edited.
-            const editedNote = yield* rpc('notes.editMessage', {
-              messageId: result.userMessageId,
-              text: 'Edited after capture'
-            });
-
-            assert.notStrictEqual(editedNote.activeVersionId, result.userVersionId);
-            expect(yield* rpc('notes.ask', submitted)).toStrictEqual(result);
-            expect(
-              yield* rpc('notes.inspectNoteContext', { requestId: result.requestId })
-            ).toStrictEqual(captured);
-            const rewrite = yield* rpc('notes.rewriteMessage', {
-              messageId: result.messageId,
-              origin: 'improve'
-            });
-
-            yield* withTestPublication(
-              context,
-              c
-                .publishReply({
-                  requestId: rewrite.requestId,
-                  text: 'Rewritten answer',
-                  citations: []
-                })
-                .pipe(Effect.asVoid)
-            );
-            const reanswer = yield* rpc('notes.reanswer', { messageId: result.messageId });
-
-            yield* withTestPublication(
-              context,
-              c
-                .publishReply({ requestId: reanswer.requestId, text: 'Reanswered', citations: [] })
-                .pipe(Effect.asVoid)
-            );
-            const edited = yield* rpc('notes.editMessage', {
-              messageId: result.messageId,
-              text: 'Manual answer'
-            });
-            const key = {
-              noteId: note.id,
-              messageId: result.messageId,
-              versionId: result.versionId
-            };
-
-            expect(yield* rpc('notes.replyVersion', key)).toStrictEqual({
-              state: 'available',
-              requestId: result.requestId
-            });
-            expect(
-              yield* rpc('notes.replyVersion', { ...key, versionId: rewrite.versionId })
-            ).toStrictEqual({ state: 'available', requestId: rewrite.requestId });
-            expect(
-              yield* rpc('notes.replyVersion', { ...key, versionId: reanswer.versionId })
-            ).toStrictEqual({ state: 'available', requestId: reanswer.requestId });
-            expect(
-              yield* rpc('notes.replyVersion', {
-                ...key,
-                versionId: edited.activeVersionId!
-              })
-            ).toStrictEqual({ state: 'manual' });
-            assert.ok(
-              (yield* Effect.flip(rpc('notes.replyVersion', { ...key, noteId: other.id }))).kind ===
-                'not_found'
-            );
-            assert.ok(
-              (yield* Effect.flip(
-                rpc('notes.replyVersion', { ...key, versionId: result.userVersionId })
-              )).kind === 'not_found'
-            );
-            const attachmentInput = {
-              noteId: other.id,
-              threadRoot: root.parts[0]!.id,
-              intentKey: 'thread-attachment',
-              expectedSelectionRevision: 0n,
-              text: '',
-              sourceIds: [source.id]
-            };
-            const threaded = yield* rpc('notes.ask', attachmentInput);
-            const attached = yield* rpc('notes.message', { id: threaded.userMessageId });
-
-            assert.strictEqual(attached.threadRoot, root.parts[0]!.id);
-            assert.strictEqual(attached.parts[0]?.sourceId, source.id);
-            const attachmentSnapshot = yield* rpc('notes.replySnapshot', {
-              requestId: threaded.requestId
-            });
-
-            assert.ok(
-              attachmentSnapshot.pendingAttachments?.some(
-                (part) => part.sourceId === source.id && part.messageId === threaded.userMessageId
-              )
-            );
-            assert.strictEqual(
-              attachmentSnapshot.context?.messages.at(-1)?.versionId,
-              threaded.userVersionId
-            );
-            const movedProject = context.db.orm
-              .insert(s.projects)
-              .values({
-                name: 'Later organization',
-                created_at: 1n,
-                updated_at: 1n
-              })
-              .returning()
-              .get();
-
-            yield* (yield* Sources).setSourceProject({ id: source.id, projectId: movedProject.id });
-            expect(yield* rpc('notes.ask', attachmentInput)).toStrictEqual(threaded);
-            expect(
-              yield* rpc('notes.replyVersion', {
-                noteId: other.id,
-                messageId: threaded.messageId,
-                versionId: threaded.versionId
-              })
-            ).toStrictEqual({ state: 'available', requestId: threaded.requestId });
-
-            return {
-              submitted,
-              result,
-              captured,
-              key,
-              rewrite,
-              reanswer,
-              manualVersionId: edited.activeVersionId!
-            };
-          }).pipe(Effect.provide(handlers()))
-        )
-      );
-
-      context.close();
-      context = new ServerContext(await location.open());
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rpc = yield* RpcTest.makeClient(NotesRpc, { flatten: true });
-
-            expect(yield* rpc('notes.ask', saved.submitted)).toStrictEqual(saved.result);
-            expect(
-              yield* rpc('notes.inspectNoteContext', {
-                requestId: saved.result.requestId
-              })
-            ).toStrictEqual(saved.captured);
-            expect(yield* rpc('notes.replyVersion', saved.key)).toStrictEqual({
-              state: 'available',
+          expect(yield* rpc('notes.ask', saved.submitted)).toStrictEqual(saved.result);
+          expect(
+            yield* rpc('notes.inspectNoteContext', {
               requestId: saved.result.requestId
-            });
-            expect(
-              yield* rpc('notes.replyVersion', {
-                ...saved.key,
-                versionId: saved.rewrite.versionId
-              })
-            ).toStrictEqual({ state: 'available', requestId: saved.rewrite.requestId });
-            expect(
-              yield* rpc('notes.replyVersion', {
-                ...saved.key,
-                versionId: saved.reanswer.versionId
-              })
-            ).toStrictEqual({ state: 'available', requestId: saved.reanswer.requestId });
-            expect(
-              yield* rpc('notes.replyVersion', {
-                ...saved.key,
-                versionId: saved.manualVersionId
-              })
-            ).toStrictEqual({ state: 'manual' });
-          }).pipe(Effect.provide(handlers()))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+            })
+          ).toStrictEqual(saved.captured);
+          expect(yield* rpc('notes.replyVersion', saved.key)).toStrictEqual({
+            state: 'available',
+            requestId: saved.result.requestId
+          });
+          expect(
+            yield* rpc('notes.replyVersion', {
+              ...saved.key,
+              versionId: saved.rewrite.versionId
+            })
+          ).toStrictEqual({ state: 'available', requestId: saved.rewrite.requestId });
+          expect(
+            yield* rpc('notes.replyVersion', {
+              ...saved.key,
+              versionId: saved.reanswer.versionId
+            })
+          ).toStrictEqual({ state: 'available', requestId: saved.reanswer.requestId });
+          expect(
+            yield* rpc('notes.replyVersion', {
+              ...saved.key,
+              versionId: saved.manualVersionId
+            })
+          ).toStrictEqual({ state: 'manual' });
+        })
+      )
+    );
   }
 );
 
@@ -384,7 +363,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const c = yield* Notes;
           const sources = yield* Sources;
@@ -428,7 +407,7 @@ test.server.stable(
           expect(counts()).toStrictEqual(committed);
           expect(yield* c.ask(input)).toStrictEqual(result);
           expect(counts()).toStrictEqual(committed);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();
@@ -445,7 +424,7 @@ for (const mode of ['history', 'material', 'note'] as const) {
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.run(
           Effect.gen(function* () {
             const c = yield* Notes;
             const documents = yield* Pages;
@@ -510,10 +489,10 @@ for (const mode of ['history', 'material', 'note'] as const) {
               });
 
             return { input, result, material, note, manualVersionId: manual.activeVersionId! };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -548,11 +527,11 @@ for (const mode of ['history', 'material', 'note'] as const) {
 
             expect(yield* chats.ask(saved.input)).toStrictEqual(saved.result);
             yield* chats.deleteNote(saved.note.id);
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         await cleanup(f, saved.note.id, assert);
 
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const c = yield* Notes;
             const count = f.context.db.orm.select().from(s.messages).all().length;
@@ -577,7 +556,7 @@ for (const mode of ['history', 'material', 'note'] as const) {
                 .all().length,
               0
             );
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
       } finally {
         await f.close();

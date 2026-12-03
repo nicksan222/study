@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines small model agents for faithful PDF and pasted text conversion.            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Specifies bounded cleanup outputs and faithful transcription instructions.             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Workflow callers supply execution while shared platform services resolve models.         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines the small model agent for faithful pasted text conversion. */
 
 import { AgentRule } from '@study/contracts';
 import { textConversionInputSchema, textConversionOutputSchema } from '@study/contracts';

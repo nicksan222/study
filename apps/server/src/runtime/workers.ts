@@ -1,23 +1,10 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Runs the application’s durable workflow consumer in a restartable scoped runtime.  │
- * │ Commit notifications accelerate polling, while each tick dispatches events, resumes      │
- * │ configuration waits, and recovers persisted executions.                                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports Workers. Commit notifications accelerate polling, while each tick dispatches   │
- * │   events, resumes configuration waits, and recovers persisted executions.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses workflow platform services and ServerContext; App owns lifecycle transitions while  │
- * │ this class owns the consumer scope.                                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Runs the application’s durable workflow consumer in a restartable scoped runtime. Commit notifications accelerate polling, while each tick dispatches events, resumes configuration waits, and recovers persisted executions. */
 
 import { StudyError } from '@study/contracts';
 import { cancelExecutionInputSchema } from '@study/contracts';
 import {
   classifyError,
+  orStudyError,
   observeOperation,
   safeMetadata,
   discardInterruptedAgentProgress,
@@ -196,10 +183,7 @@ export class Workers {
 
           return operation;
         },
-        catch: (cause) =>
-          cause instanceof StudyError
-            ? cause
-            : new StudyError('invalid_input', 'Invalid workflow cancellation', { cause })
+        catch: orStudyError('invalid_input', 'Invalid workflow cancellation')
       })
     );
 

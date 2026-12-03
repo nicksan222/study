@@ -1,18 +1,6 @@
+/** @file Verifies durable dependency revisions share transaction commit and rollback boundaries. */
+
 import { sql } from '@study/db';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies durable dependency revisions share transaction commit and rollback        │
- * │ boundaries.                                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Owns typed revision observation and lifetime checks.                                   │
- * │ - Preserves failures, successful snapshots and subscriber resource ownership.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Real temporary SQLite connections validate persisted revision observations and           │
- * │ generation changes.                                                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 
 import { ServerContext } from './context.ts';

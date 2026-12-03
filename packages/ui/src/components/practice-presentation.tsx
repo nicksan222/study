@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 
-export type PracticeMessageKey =
+type PracticeMessageKey =
   | 'CardBack'
   | 'LibraryRefresh'
   | 'LoadingStudy'

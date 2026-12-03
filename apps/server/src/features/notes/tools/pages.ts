@@ -1,23 +1,32 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes authored page tools and their agent usage guides.                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reuses canonical feature services and schema-checked operations.                       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Persistence policy remains in the owning feature service.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exposes authored page tools and their agent usage guides. */
 
-import * as e from '@study/contracts';
-import * as r from '@study/contracts';
-import * as s from '@study/contracts';
+import {
+  createSchema,
+  saveSchema,
+  editOutcomeSchema,
+  restoreSchema,
+  listSchema,
+  pageKeySchema,
+  metadataSchema,
+  archiveSchema,
+  versionsSchema,
+  versionKeySchema,
+  projectLinkSchema,
+  linkSchema,
+  pageListSchema,
+  detailSchema,
+  pageVersionPageSchema,
+  versionSchema
+} from '@study/contracts';
 import { defineTool } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
+
+const owner = { uses: { pages: Pages }, provide: [Pages.layer] };
+
+const withNotes = { uses: { pages: Pages, notes: Notes }, provide: [Pages.layer, Notes.layer] };
 
 export const pageTools = {
   list_pages: defineTool({
@@ -28,11 +37,11 @@ export const pageTools = {
       limits:
         'At most 100 per page. Pass nextCursor as cursor until null. Sources and chat messages are separate content.'
     },
-    input: r.listSchema,
-    output: s.pageListSchema,
+    input: listSchema,
+    output: pageListSchema,
     mutates: false,
-    execute: (input: typeof r.listSchema.Type) =>
-      Pages.use((service) => service.pages(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.pages(input)
   }),
   read_page: defineTool({
     description: 'Read page metadata and the current anchored body.',
@@ -42,11 +51,11 @@ export const pageTools = {
       limits:
         'Use a listed page ID. Head version may be null; preserve anchors and citations when editing.'
     },
-    input: r.pageKeySchema,
-    output: s.detailSchema,
+    input: pageKeySchema,
+    output: detailSchema,
     mutates: false,
-    execute: (input: typeof r.pageKeySchema.Type) =>
-      Pages.use((service) => service.page(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.page(input)
   }),
   create_page: defineTool({
     description: 'Create an authored page with a reusable creation key.',
@@ -56,15 +65,15 @@ export const pageTools = {
       limits:
         'Use a stable createKey for retries of one intent, and a new key for a different intent. Supply canonical anchored blocks and truthful exact inputs/citations, using empty evidence arrays for original prose. Optional projectId and noteId link existing entities.'
     },
-    input: e.createSchema,
-    output: s.detailSchema,
+    input: createSchema,
+    output: detailSchema,
     mutates: true,
-    execute: (input: typeof e.createSchema.Type) =>
-      Effect.gen(function* () {
-        if (input.noteId !== undefined) yield* (yield* Notes).notebookNote(input.noteId);
+    ...withNotes,
+    execute: async ({ pages, notes }, input) => {
+      if (input.noteId !== undefined) await notes.notebookNote(input.noteId);
 
-        return yield* (yield* Pages).create(input);
-      }).pipe(Effect.provide(Pages.layer), Effect.provide(Notes.layer))
+      return pages.create(input);
+    }
   }),
   save_page: defineTool({
     description: 'Save a new authored body against the version last read.',
@@ -74,11 +83,11 @@ export const pageTools = {
       limits:
         'Read the page first and send its head version as expectedVersionId. Preserve block IDs for retained content. Reuse key only for retries of this exact edit. A conflict retains the submitted version but does not replace the current head; inspect both versions before reconciling.'
     },
-    input: e.saveSchema,
-    output: e.editOutcomeSchema,
+    input: saveSchema,
+    output: editOutcomeSchema,
     mutates: true,
-    execute: (input: typeof e.saveSchema.Type) =>
-      Pages.use((service) => service.save(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.save(input)
   }),
   update_page_metadata: defineTool({
     description: 'Update page title and description with optimistic checks.',
@@ -88,11 +97,11 @@ export const pageTools = {
       limits:
         'Read current title/description first and supply expectedTitle/expectedDescription. Preserve any field the user did not request changing. A conflict requires rereading.'
     },
-    input: r.metadataSchema,
-    output: s.detailSchema,
+    input: metadataSchema,
+    output: detailSchema,
     mutates: true,
-    execute: (input: typeof r.metadataSchema.Type) =>
-      Pages.use((service) => service.updateMetadata(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.updateMetadata(input)
   }),
   archive_page: defineTool({
     description: 'Archive or unarchive a page.',
@@ -102,11 +111,11 @@ export const pageTools = {
       limits:
         'Resolve the exact page first. Archiving preserves body and history; archived pages can be listed with archived=true.'
     },
-    input: r.archiveSchema,
-    output: s.detailSchema,
+    input: archiveSchema,
+    output: detailSchema,
     mutates: true,
-    execute: (input: typeof r.archiveSchema.Type) =>
-      Pages.use((service) => service.archive(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.archive(input)
   }),
   list_page_versions: defineTool({
     description: 'List immutable page versions.',
@@ -115,11 +124,11 @@ export const pageTools = {
       examples: ['Show earlier versions of my notes.'],
       limits: 'At most 100 per page; pass nextCursor as cursor. Retired bodies may be unavailable.'
     },
-    input: r.versionsSchema,
-    output: s.pageVersionPageSchema,
+    input: versionsSchema,
+    output: pageVersionPageSchema,
     mutates: false,
-    execute: (input: typeof r.versionsSchema.Type) =>
-      Pages.use((service) => service.versions(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.versions(input)
   }),
   read_page_version: defineTool({
     description: 'Read a specific immutable page version.',
@@ -128,11 +137,11 @@ export const pageTools = {
       examples: ['Read the version before my last edit.'],
       limits: 'Use exact version IDs from page history. Does not change the current version.'
     },
-    input: r.versionKeySchema,
-    output: s.versionSchema,
+    input: versionKeySchema,
+    output: versionSchema,
     mutates: false,
-    execute: (input: typeof r.versionKeySchema.Type) =>
-      Pages.use((service) => service.version(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.version(input)
   }),
   restore_page_version: defineTool({
     description: 'Restore an earlier page body as a new version.',
@@ -142,11 +151,11 @@ export const pageTools = {
       limits:
         'Read the current head and version history first. Requires expectedVersionId and a stable key. Handle conflicts explicitly; restoration retains history.'
     },
-    input: e.restoreSchema,
-    output: e.editOutcomeSchema,
+    input: restoreSchema,
+    output: editOutcomeSchema,
     mutates: true,
-    execute: (input: typeof e.restoreSchema.Type) =>
-      Pages.use((service) => service.restore(input)).pipe(Effect.provide(Pages.layer))
+    ...owner,
+    execute: ({ pages }, input) => pages.restore(input)
   }),
   link_page_subject: defineTool({
     description: 'Link an existing page to a subject.',
@@ -156,14 +165,15 @@ export const pageTools = {
       limits:
         'Resolve both exact IDs first. Membership changes preserve the page body. Repeating the same change is safe.'
     },
-    input: r.projectLinkSchema,
+    input: projectLinkSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof r.projectLinkSchema.Type) =>
-      Pages.use((service) => service.attachProject(input)).pipe(
-        Effect.as(true),
-        Effect.provide(Pages.layer)
-      )
+    ...owner,
+    execute: async ({ pages }, input) => {
+      await pages.attachProject(input);
+
+      return true;
+    }
   }),
   unlink_page_subject: defineTool({
     description: 'Unlink an existing page from a subject.',
@@ -173,14 +183,15 @@ export const pageTools = {
       limits:
         'Resolve both exact IDs first. Membership changes preserve the page body. Repeating the same change is safe.'
     },
-    input: r.projectLinkSchema,
+    input: projectLinkSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof r.projectLinkSchema.Type) =>
-      Pages.use((service) => service.detachProject(input)).pipe(
-        Effect.as(true),
-        Effect.provide(Pages.layer)
-      )
+    ...owner,
+    execute: async ({ pages }, input) => {
+      await pages.detachProject(input);
+
+      return true;
+    }
   }),
   link_page_note: defineTool({
     description: 'Link an existing page to a note.',
@@ -190,15 +201,16 @@ export const pageTools = {
       limits:
         'Resolve both exact IDs first. Membership changes preserve the page body. Repeating the same change is safe.'
     },
-    input: r.linkSchema,
+    input: linkSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof r.linkSchema.Type) =>
-      Effect.gen(function* () {
-        yield* (yield* Notes).notebookNote(input.noteId);
+    ...withNotes,
+    execute: async ({ pages, notes }, input) => {
+      await notes.notebookNote(input.noteId);
+      await pages.attach(input);
 
-        return yield* (yield* Pages).attach(input);
-      }).pipe(Effect.as(true), Effect.provide(Pages.layer), Effect.provide(Notes.layer))
+      return true;
+    }
   }),
   unlink_page_note: defineTool({
     description: 'Unlink an existing page from a note.',
@@ -208,14 +220,15 @@ export const pageTools = {
       limits:
         'Resolve both exact IDs first. Membership changes preserve the page body. Repeating the same change is safe.'
     },
-    input: r.linkSchema,
+    input: linkSchema,
     output: Schema.Boolean,
     mutates: true,
-    execute: (input: typeof r.linkSchema.Type) =>
-      Effect.gen(function* () {
-        yield* (yield* Notes).notebookNote(input.noteId);
+    ...withNotes,
+    execute: async ({ pages, notes }, input) => {
+      await notes.notebookNote(input.noteId);
+      await pages.detach(input);
 
-        return yield* (yield* Pages).detach(input);
-      }).pipe(Effect.as(true), Effect.provide(Pages.layer), Effect.provide(Notes.layer))
+      return true;
+    }
   })
 } as const;

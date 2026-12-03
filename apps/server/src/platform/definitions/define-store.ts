@@ -1,26 +1,11 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines typed SQLite stores with schema-validated synchronous queries and          │
- * │ mutations. It binds implementations to each ServerContext, requires transaction views    │
- * │ for writes, and publishes workflow events through the commit guard.                      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports StoreResources, storeQuery, storeMutation, defineStore, Transaction, and       │
- * │   related typed APIs. It binds implementations to each ServerContext, requires           │
- * │   transaction views for writes, and publishes workflow events through the commit guard.  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature modules use this typed declaration helper; it checks contracts but leaves domain │
- * │ data and business policy in the feature.                                                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines typed SQLite stores, transactions and the publication commit guard. */
 
 import { StudyError } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
 import type { DependencyScope } from '@study/contracts';
 import type { Db, DbTransaction } from '@study/db';
-import type { Clock, Context } from 'effect';
-import { Effect, Option, Schema } from 'effect';
+import type { Clock } from 'effect';
+import { Cause, Context, Effect, Exit, Option, Schema } from 'effect';
 
 import type { ServerContext, ServerTransactionContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
@@ -105,6 +90,50 @@ export function storeMutation<I extends Decoder, O extends Decoder>(
   return { ...definition, [mutationBrand]: true as const };
 }
 
+const identifier = /^[a-z][a-zA-Z0-9]*$/;
+
+const queryRoles: ReadonlySet<unknown> = new Set(['required', 'optional', 'collection']);
+
+/** Every operation is a well-formed descriptor branded by its own helper, never the other. */
+function assertDescriptors(
+  operations: Record<string, Partial<AnyDefinition> & Record<symbol, unknown>>,
+  [brand, other]: readonly [symbol, symbol],
+  requirement: string
+) {
+  for (const [name, operation] of Object.entries(operations)) {
+    if (
+      !identifier.test(name) ||
+      !Schema.isSchema(operation?.input) ||
+      !Schema.isSchema(operation.output) ||
+      typeof operation.run !== 'function'
+    )
+      throw new TypeError(`Invalid store operation ${name}`);
+
+    if (operation[brand] !== true || other in operation) throw new TypeError(requirement);
+  }
+}
+
+function validate({
+  queries,
+  mutations
+}: {
+  queries: Record<string, QueryDefinition>;
+  mutations: Record<string, MutationDefinition>;
+}) {
+  assertDescriptors(
+    mutations,
+    [mutationBrand, queryBrand],
+    'Mutations require storeMutation descriptors'
+  );
+  assertDescriptors(queries, [queryBrand, mutationBrand], 'Queries require storeQuery descriptors');
+
+  for (const [name, { role }] of Object.entries(queries)) {
+    if (Object.hasOwn(mutations, name)) throw new TypeError(`Duplicate operation ${name}`);
+
+    if (!queryRoles.has(role)) throw new TypeError(`Invalid query role ${role}`);
+  }
+}
+
 function synchronous(value: unknown): unknown {
   if (
     Effect.isEffect(value) ||
@@ -133,8 +162,8 @@ export function defineStore<
 }) {
   if (
     !definition.name.trim() ||
-    !/^[a-z][a-zA-Z0-9]*$/.test(definition.entity.singular) ||
-    !/^[a-z][a-zA-Z0-9]*$/.test(definition.entity.plural) ||
+    !identifier.test(definition.entity.singular) ||
+    !identifier.test(definition.entity.plural) ||
     definition.entity.singular === definition.entity.plural
   )
     throw new TypeError('Invalid store descriptor');
@@ -143,43 +172,6 @@ export function defineStore<
     ServerContext | ServerTransactionContext,
     { queries: Q; mutations: M }
   >();
-
-  function validateOperationShapes(bound: { queries: Q; mutations: M }) {
-    for (const [name, operation] of Object.entries({
-      ...bound.queries,
-      ...bound.mutations
-    })) {
-      if (
-        !/^[a-z][a-zA-Z0-9]*$/.test(name) ||
-        !operation ||
-        !Schema.isSchema(operation.input) ||
-        !Schema.isSchema(operation.output) ||
-        typeof operation.run !== 'function'
-      )
-        throw new TypeError(`Invalid store operation ${name}`);
-    }
-  }
-
-  function validateMutationDescriptors(bound: { queries: Q; mutations: M }) {
-    for (const operation of Object.values(bound.mutations)) {
-      if (operation[mutationBrand] !== true || queryBrand in operation)
-        throw new TypeError('Mutations require storeMutation descriptors');
-    }
-  }
-
-  function validateQueryDescriptors(bound: { queries: Q; mutations: M }) {
-    for (const [name, operation] of Object.entries(bound.queries)) {
-      if (operation[queryBrand] !== true || mutationBrand in operation)
-        throw new TypeError('Queries require storeQuery descriptors');
-
-      if (Object.hasOwn(bound.mutations, name)) throw new TypeError(`Duplicate operation ${name}`);
-
-      const role = operation.role;
-
-      if (!['required', 'optional', 'collection'].includes(role))
-        throw new TypeError(`Invalid query role ${role}`);
-    }
-  }
 
   function operations(context: ServerContext | ServerTransactionContext) {
     const existing = implementations.get(context);
@@ -197,9 +189,7 @@ export function defineStore<
     if (!bound || !bound.queries || !bound.mutations)
       throw new TypeError('Store construction must return queries and mutations');
 
-    validateOperationShapes(bound);
-    validateMutationDescriptors(bound);
-    validateQueryDescriptors(bound);
+    validate(bound);
 
     implementations.set(context, bound);
 
@@ -319,33 +309,32 @@ function runTransaction<T>(
     guard?.assert(transactionContext);
 
     let active = true;
+    const live =
+      <A extends unknown[], R>(member: (...args: A) => R) =>
+      (...args: A) => {
+        if (!active) throw new Error('Transaction is no longer active');
+
+        return member(...args);
+      };
 
     try {
-      function store<S extends StoreDefinition>(definition: S): ReturnType<S[typeof bindStore]> {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        return definition[bindStore](
-          transactionContext,
-          () => active,
-          (name, run) => observeSyncOperation(effectContext, name, run)
-        ) as ReturnType<S[typeof bindStore]>;
-      }
-
-      const emit = (event: WorkflowEvent) => {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        emitEvent(transactionContext, event, transactionContext.clock.currentTimeMillisUnsafe());
-      };
-      const assertPublication = (publication: PublicationGuard['Service']) => {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        publication.assert(transactionContext);
-      };
-      const nested = <A>(callback: (tx: Transaction) => A & SyncResult<A>) => {
-        if (!active) throw new Error('Transaction is no longer active');
-
-        return runTransaction(transactionContext, effectContext, callback, guard);
-      };
+      const store = live(
+        <S extends StoreDefinition>(definition: S) =>
+          definition[bindStore](
+            transactionContext,
+            () => active,
+            (name, run) => observeSyncOperation(effectContext, name, run)
+          ) as ReturnType<S[typeof bindStore]>
+      );
+      const emit = live((event: WorkflowEvent) =>
+        emitEvent(transactionContext, event, transactionContext.clock.currentTimeMillisUnsafe())
+      );
+      const assertPublication = live((publication: PublicationGuard['Service']) =>
+        publication.assert(transactionContext)
+      );
+      const nested = live(<A>(callback: (tx: Transaction) => A & SyncResult<A>) =>
+        runTransaction(transactionContext, effectContext, callback, guard)
+      );
       const view = { store, emit, assertPublication, transaction: nested };
 
       transactionDatabases.set(view, transactionContext.db);
@@ -377,6 +366,25 @@ function transactionEffect<T>(
   );
 }
 
+/**
+ * Run one synchronous transaction with the database and active publication guard of an
+ * already captured fiber context. It returns the value or throws a `StudyError`.
+ */
+export function transactionWith<T>(
+  effectContext: Context.Context<never>,
+  work: (tx: Transaction) => T & SyncResult<T>
+): T {
+  const guard = Context.getOrUndefined(effectContext, PublicationGuard);
+  // oxlint-disable-next-line study/effect-runtime-boundary -- Async bodies run one synchronous transaction under the captured caller context.
+  const exit = Effect.runSyncExitWith(effectContext as Context.Context<Database>)(
+    transactionEffect<T>(work, guard)
+  );
+
+  if (Exit.isSuccess(exit)) return exit.value;
+
+  throw Cause.squash(exit.cause);
+}
+
 export function transaction<T>(
   work: (tx: Transaction) => T & SyncResult<T>
 ): Effect.Effect<T, StudyError, Database> {
@@ -385,11 +393,39 @@ export function transaction<T>(
   );
 }
 
-/** Assert the current activity owner inside the same transaction as publication. */
-export function publicationTransaction<T>(
-  work: (tx: Transaction) => T & SyncResult<T>
-): Effect.Effect<T, StudyError, Database | PublicationGuard> {
-  return PublicationGuard.use((guard) => transactionEffect<T>(work, guard));
+/**
+ * Declare a service operation as plain synchronous code over one transaction. The body reads
+ * and writes through `tx`, throws to reject, and returns its result; nothing is yielded.
+ */
+export function atomic<A extends unknown[], T>(
+  work: (tx: Transaction, ...args: A) => T & SyncResult<T>
+): (...args: A) => Effect.Effect<T, StudyError, Database> {
+  return (...args) => transaction<T>((tx) => work(tx, ...args));
+}
+
+type StoreMethods<S extends StoreDefinition> = ReturnType<S[typeof bindStore]>;
+
+/** Expose one store operation unchanged as a service operation over its own transaction. */
+export function storeOperation<S extends StoreDefinition, K extends keyof StoreMethods<S>>(
+  store: S,
+  operation: K
+): StoreMethods<S>[K] extends (input: infer I) => infer O
+  ? (input: I) => Effect.Effect<O, StudyError, Database>
+  : never {
+  return atomic((tx, input: unknown) =>
+    (tx.store(store)[operation] as (input: unknown) => unknown)(input)
+  ) as never;
+}
+
+/**
+ * Declare a publishing operation as plain synchronous code over one transaction that first
+ * asserts the current activity owner, so only the execution holding publication commits.
+ */
+export function publicationAtomic<A extends unknown[], T>(
+  work: (tx: Transaction, ...args: A) => T & SyncResult<T>
+): (...args: A) => Effect.Effect<T, StudyError, Database | PublicationGuard> {
+  return (...args) =>
+    PublicationGuard.use((guard) => transactionEffect<T>((tx) => work(tx, ...args), guard));
 }
 
 function assertCollectionLimit(decoded: unknown) {

@@ -1,36 +1,35 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exposes server-bound read and edit capabilities for one notebook.                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps every tool tied to the trusted note identity.                                    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Owning services enforce membership and optimistic version checks within their            │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exposes server-bound read and edit capabilities for one notebook; owning services enforce membership and versions. */
 
-import { messageIdSchema, sourceIdSchema, versionIdSchema } from '@study/contracts';
 import type { NoteId } from '@study/contracts';
-import * as r from '@study/contracts';
-import { chatMessageSchema } from '@study/contracts';
-import * as e from '@study/contracts';
-import * as d from '@study/contracts';
-import * as ds from '@study/contracts';
-import * as sources from '@study/contracts';
-import { documentSchema } from '@study/contracts';
+import {
+  messageIdSchema,
+  sourceIdSchema,
+  versionIdSchema,
+  chatMessageSchema,
+  documentSchema,
+  threadInputSchema,
+  threadPageSchema,
+  saveSchema,
+  editOutcomeSchema,
+  listSchema,
+  pageKeySchema,
+  summarySchema,
+  pageListSchema,
+  noteSourceSchema,
+  noteSourcesInputSchema,
+  exactExtractionSchema
+} from '@study/contracts';
 import { defineTool } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 
 const pageSummary = Schema.Struct({
-  id: ds.summarySchema.fields.id,
+  id: summarySchema.fields.id,
   title: Schema.String,
-  headVersionId: ds.summarySchema.fields.headVersionId
+  headVersionId: summarySchema.fields.headVersionId
 });
 
 const pageDetail = Schema.Struct({
@@ -45,15 +44,12 @@ const wiki = {
 };
 
 export function noteAssistantTools(noteId: NoteId) {
-  const notebook = Notes.use((service) => service.notebookNote(noteId));
-  const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(
-      Effect.provide(Notes.layer),
-      Effect.provide(Pages.layer),
-      Effect.provide(Sources.layer)
-    );
+  const owner = {
+    uses: { notes: Notes, pages: Pages, sources: Sources },
+    provide: [Notes.layer, Pages.layer, Sources.layer]
+  };
   const history = Schema.Struct({
-    limit: r.threadInputSchema.fields.limit,
+    limit: threadInputSchema.fields.limit,
     before: Schema.optional(messageIdSchema)
   });
 
@@ -65,54 +61,48 @@ export function noteAssistantTools(noteId: NoteId) {
       input: Schema.Record(Schema.String, Schema.Never),
       output: Schema.Struct({
         title: Schema.String,
-        notes: r.threadPageSchema,
+        notes: threadPageSchema,
         pages: Schema.Struct({
           items: Schema.Array(pageSummary),
-          nextCursor: ds.pageListSchema.fields.nextCursor
+          nextCursor: pageListSchema.fields.nextCursor
         }),
-        sources: Schema.Array(sources.noteSourceSchema)
+        sources: Schema.Array(noteSourceSchema)
       }),
       mutates: false,
-      execute: () =>
-        provide(
-          Effect.gen(function* () {
-            const note = yield* notebook;
-            const notes = yield* (yield* Notes).thread({ noteId, limit: 30 });
-            const pages = yield* (yield* Pages).pages({
-              noteId,
-              limit: 100,
-              archived: false
-            });
-            const attached = yield* (yield* Sources).noteSources({ noteId, limit: 100 });
+      ...owner,
+      execute: async ({ notes, pages, sources }) => {
+        const note = await notes.notebookNote(noteId);
+        const thread = await notes.thread({ noteId, limit: 30 });
+        const linked = await pages.pages({ noteId, limit: 100, archived: false });
+        const attached = await sources.noteSources({ noteId, limit: 100 });
 
-            return {
-              title: note.title,
-              notes,
-              pages: {
-                ...pages,
-                items: pages.items.map(({ id, title, headVersionId }) => ({
-                  id,
-                  title,
-                  headVersionId
-                }))
-              },
-              sources: attached
-            };
-          })
-        )
+        return {
+          title: note.title,
+          notes: thread,
+          pages: {
+            ...linked,
+            items: linked.items.map(({ id, title, headVersionId }) => ({
+              id,
+              title,
+              headVersionId
+            }))
+          },
+          sources: attached
+        };
+      }
     }),
     read_note_history: defineTool({
       description: 'Page older notes in this notebook, newest first.',
       wiki,
       input: history,
-      output: r.threadPageSchema,
+      output: threadPageSchema,
       mutates: false,
-      execute: (input) =>
-        provide(
-          notebook.pipe(
-            Effect.andThen(Notes.use((service) => service.thread({ ...input, noteId })))
-          )
-        )
+      ...owner,
+      execute: async ({ notes }, input) => {
+        await notes.notebookNote(noteId);
+
+        return notes.thread({ ...input, noteId });
+      }
     }),
     edit_note_message: defineTool({
       description:
@@ -125,114 +115,99 @@ export function noteAssistantTools(noteId: NoteId) {
       }),
       output: chatMessageSchema,
       mutates: true,
-      execute: (input) =>
-        provide(
-          Effect.gen(function* () {
-            yield* notebook;
-            const service = yield* Notes;
+      ...owner,
+      execute: async ({ notes }, input) => {
+        await notes.notebookNote(noteId);
 
-            return yield* service.editNoteNote(noteId, input);
-          })
-        )
+        return notes.editNoteNote(noteId, input);
+      }
     }),
     list_pages: defineTool({
       description: 'List authored pages linked to this notebook.',
       wiki,
       input: Schema.Struct({
-        limit: d.listSchema.fields.limit,
-        cursor: d.listSchema.fields.cursor
+        limit: listSchema.fields.limit,
+        cursor: listSchema.fields.cursor
       }),
       output: Schema.Struct({
         items: Schema.Array(pageSummary),
-        nextCursor: ds.pageListSchema.fields.nextCursor
+        nextCursor: pageListSchema.fields.nextCursor
       }),
       mutates: false,
-      execute: (input) =>
-        provide(
-          Effect.gen(function* () {
-            yield* notebook;
-            const page = yield* (yield* Pages).pages({
-              ...input,
-              noteId,
-              archived: false
-            });
+      ...owner,
+      execute: async ({ notes, pages }, input) => {
+        await notes.notebookNote(noteId);
+        const page = await pages.pages({ ...input, noteId, archived: false });
 
-            return {
-              ...page,
-              items: page.items.map(({ id, title, headVersionId }) => ({
-                id,
-                title,
-                headVersionId
-              }))
-            };
-          })
-        )
+        return {
+          ...page,
+          items: page.items.map(({ id, title, headVersionId }) => ({ id, title, headVersionId }))
+        };
+      }
     }),
     read_page: defineTool({
       description: 'Read the current anchored body of a page linked to this notebook.',
       wiki,
-      input: Schema.Struct({ id: d.pageKeySchema.fields.id }),
+      input: Schema.Struct({ id: pageKeySchema.fields.id }),
       output: pageDetail,
       mutates: false,
-      execute: (input) =>
-        provide(
-          Effect.gen(function* () {
-            yield* notebook;
-            const doc = yield* (yield* Pages).page({ ...input, noteId });
+      ...owner,
+      execute: async ({ notes, pages }, input) => {
+        await notes.notebookNote(noteId);
+        const doc = await pages.page({ ...input, noteId });
 
-            return {
-              id: doc.id,
-              title: doc.title,
-              headVersionId: doc.headVersionId,
-              document: doc.version?.document ?? null
-            };
-          })
-        )
+        return {
+          id: doc.id,
+          title: doc.title,
+          headVersionId: doc.headVersionId,
+          document: doc.version?.document ?? null
+        };
+      }
     }),
     save_page: defineTool({
       description:
         'Save a version of a linked authored page. Preserve block IDs. Version conflicts retain an alternative rather than overwriting.',
       wiki,
-      input: e.saveSchema,
-      output: e.editOutcomeSchema,
+      input: saveSchema,
+      output: editOutcomeSchema,
       mutates: true,
-      execute: (input) =>
-        provide(
-          notebook.pipe(Effect.andThen(Pages.use((service) => service.saveInNote(noteId, input))))
-        )
+      ...owner,
+      execute: async ({ notes, pages }, input) => {
+        await notes.notebookNote(noteId);
+
+        return pages.saveInNote(noteId, input);
+      }
     }),
     list_note_sources: defineTool({
       description:
         'List attached sources, including extraction availability. Page using the last position.',
       wiki,
       input: Schema.Struct({
-        limit: sources.noteSourcesInputSchema.fields.limit,
-        afterPosition: sources.noteSourcesInputSchema.fields.afterPosition
+        limit: noteSourcesInputSchema.fields.limit,
+        afterPosition: noteSourcesInputSchema.fields.afterPosition
       }),
-      output: Schema.Array(sources.noteSourceSchema),
+      output: Schema.Array(noteSourceSchema),
       mutates: false,
-      execute: (input) =>
-        provide(
-          notebook.pipe(
-            Effect.andThen(Sources.use((service) => service.noteSources({ ...input, noteId })))
-          )
-        )
+      ...owner,
+      execute: async ({ notes, sources }, input) => {
+        await notes.notebookNote(noteId);
+
+        return sources.noteSources({ ...input, noteId });
+      }
     }),
     read_note_source: defineTool({
       description:
         'Read the latest extraction of an attached source. Null means its extraction is not available.',
       wiki,
       input: Schema.Struct({ id: sourceIdSchema }),
-      output: Schema.NullOr(sources.exactExtractionSchema),
+      output: Schema.NullOr(exactExtractionSchema),
       mutates: false,
-      execute: ({ id }) =>
-        provide(
-          Effect.gen(function* () {
-            yield* notebook;
+      ...owner,
+      execute: async ({ notes, sources }, { id }) => {
+        await notes.notebookNote(noteId);
 
-            return yield* (yield* Sources).noteSourceExtraction({ noteId, sourceId: id });
-          })
-        )
+        return sources.noteSourceExtraction({ noteId, sourceId: id });
+      }
     })
   };
 }

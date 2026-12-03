@@ -1,3 +1,5 @@
+/** @file Tests that workflow SQL commits synchronous storage before queued domain work under scheduler pressure. */
+
 import { SqliteClient } from '@effect/sql-sqlite-bun';
 import { sql } from '@study/db';
 import { test } from '@study/testing';

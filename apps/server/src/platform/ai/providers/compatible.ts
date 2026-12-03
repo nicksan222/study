@@ -1,94 +1,58 @@
 /** @file Constructs native Effect adapters for Chat Completions providers. */
 import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai-compat';
 import { Effect, Layer } from 'effect';
-import type { Schema } from 'effect';
-import { Model, OpenAiStructuredOutput } from 'effect/ai';
+import { OpenAiStructuredOutput } from 'effect/ai';
 
-import type { AiModel } from '#server/platform/ai/model';
-
-import { defineApiKeyProvider } from './definition.ts';
-import type { ApiKeyProvider } from './definition.ts';
+import { adapterModel } from './definition.ts';
+import type { ApiKeyModelOptions, ApiKeyProvider } from './definition.ts';
 import { providerHttpLayer } from './transport.ts';
 
 export function compatibleProvider(
-  definition: Omit<ApiKeyProvider, 'createModel' | 'catalogId'> & {
-    baseURL: string;
-    catalogId?: string;
-  }
-) {
-  const { baseURL, ...metadata } = definition;
+  id: string,
+  name: string,
+  baseURL: string,
+  catalogId?: string
+): ApiKeyProvider {
+  const layer = (options: ApiKeyModelOptions) => {
+    const clientLayer = Layer.effect(
+      OpenAiClient.OpenAiClient,
+      Effect.gen(function* () {
+        const client = yield* OpenAiClient.make({ apiUrl: baseURL });
+        const schema = options.outputSchema;
 
-  return defineApiKeyProvider({
-    ...metadata,
-    createModel: (options): AiModel => {
-      const clientLayer = Layer.effect(
-        OpenAiClient.OpenAiClient,
-        Effect.gen(function* () {
-          const client = yield* OpenAiClient.make({ apiUrl: baseURL });
-          const prepare = <
-            T extends { readonly response_format?: unknown; readonly messages?: unknown }
-          >(
-            input: T
-          ): T => {
-            const format = options.outputSchema
-              ? {
-                  type: 'json_schema',
-                  json_schema: {
-                    schema: OpenAiStructuredOutput.toCodecOpenAI(options.outputSchema).jsonSchema
-                  }
-                }
-              : input.response_format;
+        if (!schema) return client;
 
-            if (
-              !format ||
-              typeof format !== 'object' ||
-              !('type' in format) ||
-              format.type !== 'json_schema' ||
-              !('json_schema' in format)
-            )
-              return input;
+        /** Compatible endpoints only promise JSON mode, so the schema travels in the prompt. */
+        const instruction = {
+          role: 'system' as const,
+          content: `Respond with a JSON object matching this JSON Schema. Do not wrap it in Markdown.\n${JSON.stringify(OpenAiStructuredOutput.toCodecOpenAI(schema).jsonSchema)}`
+        };
+        const prepare = <T extends { readonly messages?: readonly unknown[] }>(input: T): T => ({
+          ...input,
+          response_format: { type: 'json_object' },
+          messages: [instruction, ...(input.messages ?? [])]
+        });
 
-            const envelope = format.json_schema;
+        return {
+          ...client,
+          createResponse: (input) => client.createResponse(prepare(input)),
+          createResponseStream: (input) => client.createResponseStream(prepare(input))
+        } satisfies typeof client;
+      })
+    ).pipe(Layer.provide(providerHttpLayer(options)));
 
-            if (!isJsonSchemaEnvelope(envelope)) return input;
+    return OpenAiLanguageModel.layer({ model: options.modelId }).pipe(Layer.provide(clientLayer));
+  };
 
-            return Object.assign({}, input, {
-              response_format: { type: 'json_object' },
-              messages: [
-                {
-                  role: 'system',
-                  content: `Respond with a JSON object matching this JSON Schema. Do not wrap it in Markdown.\n${JSON.stringify(envelope.schema)}`
-                },
-                ...(Array.isArray(input.messages) ? input.messages : [])
-              ]
-            });
-          };
-
-          return {
-            ...client,
-            createResponse: (input) => client.createResponse(prepare(input)),
-            createResponseStream: (input) => client.createResponseStream(prepare(input))
-          } satisfies typeof client;
-        })
-      ).pipe(Layer.provide(providerHttpLayer(options)));
-
-      return Object.assign(
-        Model.make(
-          metadata.id as string,
-          options.modelId,
-          OpenAiLanguageModel.layer({ model: options.modelId }).pipe(Layer.provide(clientLayer))
-        ),
-        {
-          withOutputSchema: (schema: Schema.Top & Schema.ConstraintDecoder<unknown>) => ({
-            model: compatibleProvider(definition).createModel({ ...options, outputSchema: schema }),
-            codec: OpenAiStructuredOutput.toCodecOpenAI(schema).codec
-          })
-        }
-      );
-    }
-  });
-}
-
-function isJsonSchemaEnvelope(value: unknown): value is { readonly schema: unknown } {
-  return value !== null && typeof value === 'object' && 'schema' in value;
+  return {
+    id,
+    name,
+    catalogId,
+    createModel: (options) =>
+      adapterModel(options, {
+        provider: id,
+        layer,
+        codec: (schema) => OpenAiStructuredOutput.toCodecOpenAI(schema).codec
+      })
+  };
 }

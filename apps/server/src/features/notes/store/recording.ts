@@ -1,23 +1,9 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Stores and retrieves note recording state and captured content.                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Owns persisted recording state used by capture and publication operations.             │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the notes service applies policy and            │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Stores and retrieves note recording state and captured content. */
 
 import { StudyError } from '@study/contracts';
 import { messageIdSchema, projectIdSchema, noteIdSchema, sourceIdSchema } from '@study/contracts';
-import { eq } from '@study/db';
-import { note_recording_posts, messages, notes, sources } from '@study/db';
-import { defineStore, storeMutation } from '@study/server';
-import { CryptoHasher } from 'bun';
+import { eq, note_recording_posts, messages, notes, sources } from '@study/db';
+import { defineStore, impactToken, storeMutation } from '@study/server';
 import { Schema } from 'effect';
 
 const inputSchema = Schema.Struct({
@@ -29,17 +15,13 @@ const inputSchema = Schema.Struct({
 });
 
 function hash(input: typeof inputSchema.Type) {
-  return new CryptoHasher('sha256')
-    .update(
-      JSON.stringify([
-        input.requestId,
-        input.noteId.toString(),
-        input.sourceId.toString(),
-        String(input.projectId),
-        input.durationMs
-      ])
-    )
-    .digest('hex');
+  return impactToken([
+    input.requestId,
+    input.noteId.toString(),
+    input.sourceId.toString(),
+    String(input.projectId),
+    input.durationMs
+  ]);
 }
 
 export const RecordingPostStore = defineStore({

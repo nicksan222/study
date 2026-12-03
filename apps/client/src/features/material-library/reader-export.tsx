@@ -1,41 +1,39 @@
-import type {
-  exportFormatSchema,
-  exportOmissionSchema,
-  MaterialVersionDetailDto
-} from '@study/contracts';
+import type { exportOmissionSchema, MaterialVersionDetailDto } from '@study/contracts';
+import { rpc } from '@study/contracts/react';
 import { DownloadIcon } from '@study/icons';
-import { Button, ErrorState, MaterialLibrary, SelectControl } from '@study/ui';
+import { Button, downloadFile, ErrorState, MaterialLibrary, SelectControl } from '@study/ui';
 import { useState } from 'react';
 
-import { exportOmissionLabels } from '#client/lib/export-labels.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
-import { availableExportFormats, exportReaderVersion } from './reader-export.queries';
-
-type Format = typeof exportFormatSchema.Type;
+const exportOmissionLabels = {
+  image_not_embedded: 'ExportOmitImage',
+  unsafe_link: 'ExportOmitLink',
+  math_not_rendered: 'ExportOmitMath',
+  metadata_sidecar: 'ExportOmitMetadata',
+  csv_structure: 'ExportOmitCsv',
+  source_fidelity: 'ExportOmitSource'
+} as const;
 
 type Omission = typeof exportOmissionSchema.Type;
 
-const formatLabels = {
-  markdown: 'ExportMarkdown',
-  html: 'ExportHtml',
-  aid_json: 'ExportAidJson',
-  csv: 'ExportCsv'
-} as const;
+/** Serializers supported by retained material versions. */
+const formats = ['aid_json', 'csv'] as const;
+
+type Format = (typeof formats)[number];
+
+const formatLabels = { aid_json: 'ExportAidJson', csv: 'ExportCsv' } as const;
 
 /** Downloads a supported format and reports the exact omissions returned by its serializer. */
 export function ReaderExport({ version }: { version: MaterialVersionDetailDto }) {
   const { t } = useI18n();
   const preferences = useWorkspacePreferences();
-  const formats = availableExportFormats();
   const [omissions, setOmissions] = useState<readonly Omission[]>([]);
   const [selected, setSelected] = useState<Format>();
   const [status, setStatus] = useState<'idle' | 'busy' | 'failed' | 'omissions'>('idle');
   const preferred = selected ?? preferences.defaultExportFormat;
   const format = formats.find((item) => item === preferred) ?? formats[0];
-
-  if (!format) return null;
 
   return (
     <MaterialLibrary.ExportActions>
@@ -58,11 +56,17 @@ export function ReaderExport({ version }: { version: MaterialVersionDetailDto })
           setStatus('busy');
 
           try {
-            const result = await exportReaderVersion(version.id, format);
+            const result = await rpc.materials.exportMaterialVersion.read({
+              id: version.id,
+              format
+            });
 
-            setOmissions(result);
-
-            setStatus(result.length ? 'omissions' : 'idle');
+            downloadFile(
+              result.filename,
+              new Blob([new Uint8Array(result.bytes)], { type: result.mediaType })
+            );
+            setOmissions(result.omissions);
+            setStatus(result.omissions.length ? 'omissions' : 'idle');
           } catch {
             setStatus('failed');
           }

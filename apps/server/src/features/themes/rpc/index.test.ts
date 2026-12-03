@@ -1,5 +1,4 @@
 import { ThemesRpc } from '@study/contracts';
-import { ServerContext, Database } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises theme catalog RPC calls, selection, import, and typed errors against     │
@@ -15,7 +14,7 @@ import { ServerContext, Database } from '@study/server';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 import { RpcTest } from 'effect/rpc';
 
 import { Themes } from '#server/features/themes/index';
@@ -25,42 +24,31 @@ import { ThemesRpcLive } from './index.ts';
 
 test.server.stable(
   'native themes RPC exposes the catalog and typed failures',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const handlers = ThemesRpcLive.pipe(Layer.provide(testLiveQueries)).pipe(
-      Layer.provide(Themes.layer),
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
+  async ({ feature, expect }) => {
+    const host = await feature(
+      ThemesRpcLive.pipe(Layer.provide(testLiveQueries), Layer.provide(Themes.layer))
     );
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* RpcTest.makeClient(ThemesRpc, { flatten: true });
+    await host.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(ThemesRpc, { flatten: true });
 
-            assert.ok(
-              (yield* Effect.flip(client('themes.theme', { id: 'missing' }))).kind === 'not_found'
-            );
-            assert.ok(Option.isNone(yield* client('themes.findTheme', { id: 'missing' })));
-            assert.ok(
-              (yield* Effect.flip(client('themes.importTheme', { json: '{}' }))).kind ===
-                'invalid_input'
-            );
-            yield* client('themes.importTheme', {
-              json: JSON.stringify({ version: 1, id: 'rpc-test', name: 'RPC' })
-            });
-            yield* client('themes.selectTheme', { id: 'rpc-test' });
-            assert.strictEqual(yield* client('themes.selectedTheme', {}), 'rpc-test');
-            assert.ok((yield* client('themes.theme', { id: 'rpc-test' })).name === 'RPC');
-          }).pipe(Effect.provide(handlers))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+          expect((yield* Effect.flip(client('themes.importTheme', { json: '{}' }))).kind).toBe(
+            'invalid_input'
+          );
+          yield* client('themes.importTheme', {
+            json: JSON.stringify({ version: 1, id: 'rpc-test', name: 'RPC' })
+          });
+          yield* client('themes.selectTheme', { id: 'rpc-test' });
+          expect(yield* client('themes.selectedTheme', {})).toBe('rpc-test');
+          expect(
+            (yield* client('themes.themes', { limit: 100 })).items.find(
+              (theme) => theme.id === 'rpc-test'
+            )?.name
+          ).toBe('RPC');
+        })
+      )
+    );
   }
 );

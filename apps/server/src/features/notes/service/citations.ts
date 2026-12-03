@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Resolves retained message citations through their exact public content owners.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Resolves retained message citations through their exact public content owners.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy coordinates public services and private stores within caller-owned        │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Resolves retained message citations through their exact public content owners. */
 
 import { StudyError } from '@study/contracts';
 import type { chatMessageSchema } from '@study/contracts';

@@ -5,9 +5,5 @@ import { defineRpc } from '@study/server';
 import { Voice } from '#server/features/voice/service/index';
 
 export const VoiceRpcLive = defineRpc(VoiceRpc, { voice: Voice }, ({ voice }) => ({
-  'voice.status': () => voice.status(),
-  'voice.install': () => voice.install(),
-  'voice.cancelInstall': ({ installationId }) => voice.cancelInstall(installationId),
-  'voice.remove': () => voice.remove(),
-  'voice.transcribe': voice.transcribe
+  'voice.cancelInstall': ({ installationId }) => voice.cancelInstall(installationId)
 }));

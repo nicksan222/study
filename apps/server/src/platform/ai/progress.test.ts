@@ -1,15 +1,6 @@
+/** @file Verifies preview buffering preserves text and observation ordering. */
+
 import type { agentObservationSchema } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies preview buffering preserves text and observation ordering.                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Tests terminal flushes and bounded pending text between timer ticks.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Exercises the real batching helper with a recording observation sink.                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { StudyError } from '@study/contracts';
 import { test } from '@study/testing';
 import { Effect } from 'effect';

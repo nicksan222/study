@@ -1,20 +1,9 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Coordinates explicit history preview, acceptance, retry and guarded completion.    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Revalidates exact scope before committing barriers and native retirement intent.       │
- * │ - Composes synchronous feature participants within one canonical transaction.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature services own cleanup policy; native Workflow owns cancellation and execution.    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Coordinates explicit history preview, acceptance, retry and guarded completion. */
 
 import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import type * as h from '@study/contracts';
-import { transaction, publicationTransaction } from '@study/server';
+import { atomic, impactToken, publicationAtomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
@@ -23,28 +12,17 @@ import {
   MaterialHistoryStore,
   MaterialHistoryPreviewStore,
   MaterialHistoryOwnershipStore,
-  MaterialHistoryPublicationStore,
-  historyHash
+  MaterialHistoryPublicationStore
 } from '#server/features/materials/store/history';
 import { Workflows } from '#server/features/workflows/index';
 
-import { DeletionParticipants } from './deletion.ts';
-import type { ParticipantSet } from './deletion.ts';
-
-type Participants = ParticipantSet;
-
-const eventTypes = [
-  'PracticeSlotRequested',
-  'QuizAnswerSubmitted',
-  'MaterialPublished',
-  'MaterialGenerationRequested',
-  'MaterialGenerationFailed'
-] as const;
+import { DeletionParticipants, retiredEventTypes } from './deletion.ts';
+import type { DeletionWaiting, ParticipantSet } from './deletion.ts';
 
 function preview(
   tx: Transaction,
   input: typeof h.historyScopeSchema.Type,
-  participants: Participants
+  participants: ParticipantSet
 ) {
   const base = tx.store(MaterialHistoryPreviewStore).materialHistoryPreview(input);
 
@@ -53,7 +31,7 @@ function preview(
   return {
     ...base,
     privateRequestIds: [...new Set([...base.privateRequestIds, ...learning.requestIds])],
-    token: historyHash([base.token, learning.token])
+    token: impactToken([base.token, learning.token])
   };
 }
 
@@ -74,17 +52,27 @@ function requests(tx: Transaction, operationId: string) {
   return tx.store(MaterialHistoryOwnershipStore).materialHistoryOwnership({ operationId });
 }
 
-export function materialHistoryOperations() {
+export function materialHistoryOperations(waiting: DeletionWaiting) {
   return {
-    previewHistoryPrune: (input: typeof h.historyScopeSchema.Type) =>
-      DeletionParticipants.use((participants) =>
-        transaction((tx) => preview(tx, input, participants))
-      ),
-    historyPrune: (input: typeof h.historyOperationKeySchema.Type) =>
-      transaction((tx) => tx.store(MaterialHistoryStore).materialHistory(input)),
-    requestHistoryPrune: (input: typeof h.requestHistoryPruneSchema.Type) =>
-      DeletionParticipants.use((participants) =>
-        transaction((tx) => {
+    previewHistoryPrune: waiting(
+      async (
+        { participants: resolveParticipants, atomic },
+        input: typeof h.historyScopeSchema.Type
+      ) => {
+        const participants = await resolveParticipants();
+
+        return atomic((tx) => preview(tx, input, participants));
+      }
+    ),
+    historyPrune: storeOperation(MaterialHistoryStore, 'materialHistory'),
+    requestHistoryPrune: waiting(
+      async (
+        { participants: resolveParticipants, atomic },
+        input: typeof h.requestHistoryPruneSchema.Type
+      ) => {
+        const participants = await resolveParticipants();
+
+        return atomic((tx) => {
           const store = tx.store(MaterialHistoryStore);
 
           const previous = store.findMaterialHistory(input);
@@ -95,7 +83,7 @@ export function materialHistoryOperations() {
 
           if (
             current.token !== input.token ||
-            historyHash(current.candidateIds) !== historyHash(input.candidateIds)
+            impactToken(current.candidateIds) !== impactToken(input.candidateIds)
           )
             throw new StudyError('invalid_input', 'History preview changed');
 
@@ -127,39 +115,32 @@ export function materialHistoryOperations() {
 
           participants.Learning.prepareMaterialHistory(tx, state.candidateIds);
 
-          Workflows.retireCorrelations(tx, requests(tx, state.operationId), eventTypes);
+          Workflows.retireCorrelations(tx, requests(tx, state.operationId), retiredEventTypes);
 
           emit(tx, state);
 
           return state;
-        })
-      ),
-    retryHistoryPrune: (input: typeof h.historyOperationKeySchema.Type) =>
-      transaction((tx) => {
-        const old = tx.store(MaterialHistoryStore).materialHistory(input);
-
-        const runs = Workflows.correlatedExecutions(
-          tx,
-          old.operationId,
-          `${old.operationId}/${old.attempt}`
-        );
-
-        const state = tx.store(MaterialHistoryStore).retry({
-          ...input,
-          pendingTerminal:
-            runs.length > 0 &&
-            runs.every((r) => r.status === 'completed' || r.status === 'cancelled')
         });
+      }
+    ),
+    retryHistoryPrune: atomic((tx, input: typeof h.historyOperationKeySchema.Type) => {
+      const old = tx.store(MaterialHistoryStore).materialHistory(input);
 
-        if (state.attempt !== old.attempt) emit(tx, state);
+      const state = tx.store(MaterialHistoryStore).retry({
+        ...input,
+        pendingTerminal: Workflows.attemptTerminal(tx, old.operationId, old.attempt)
+      });
 
-        return state;
-      }),
-    materialHistoryExecutions: (operationId: string) =>
-      transaction((tx) => Workflows.retireCorrelations(tx, requests(tx, operationId), eventTypes)),
+      if (state.attempt !== old.attempt) emit(tx, state);
+
+      return state;
+    }),
+    materialHistoryExecutions: atomic((tx, operationId: string) =>
+      Workflows.retireCorrelations(tx, requests(tx, operationId), retiredEventTypes)
+    ),
     finishMaterialHistory: (input: { operationId: string; attempt: number }) =>
-      DeletionParticipants.use((participants) =>
-        publicationTransaction((tx) => {
+      DeletionParticipants.use(
+        publicationAtomic((tx, participants) => {
           const state = tx.store(MaterialHistoryStore).materialHistory(input);
 
           if (state.status === 'completed' || state.attempt !== input.attempt) return state;
@@ -178,7 +159,9 @@ export function materialHistoryOperations() {
           return tx.store(MaterialHistoryStore).settle({ ...input, errorKind: null });
         })
       ),
-    failMaterialHistory: (input: { operationId: string; attempt: number; errorKind: ErrorKind }) =>
-      transaction((tx) => tx.store(MaterialHistoryStore).settle(input))
+    failMaterialHistory: atomic(
+      (tx, input: { operationId: string; attempt: number; errorKind: ErrorKind }) =>
+        tx.store(MaterialHistoryStore).settle(input)
+    )
   };
 }

@@ -10,10 +10,10 @@ test.unit.stable(
 
     assert.strictEqual(l.t('Home'), 'Panoramica');
     assert.strictEqual(
-      l.t('SubjectWelcome', { subject: '$& {count} <Biology>' }),
-      'Torna a $& {count} <Biology>'
+      l.t('VoiceDownloadSize', { size: '$& {count} <1 MB>' }),
+      'Dimensione del download: $& {count} <1 MB>'
     );
-    assert.strictEqual(text('english', 'SubjectDueCards', { count: 3 }), '3 flashcards due');
+    assert.strictEqual(text('english', 'PracticeDueCards', { count: 3 }), '3 due');
   }
 );
 

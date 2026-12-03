@@ -1,3 +1,5 @@
+/** @file Declares the types of the RNNoise WebAssembly module. */
+
 declare module '@echogarden/rnnoise-wasm' {
   interface RnnoiseModule {
     readonly HEAPF32: Float32Array;

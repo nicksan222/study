@@ -1,26 +1,14 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Fences retired workflow correlations before removing durable captured content.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retains durable ownership and content-free retirement state.                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy uses public participants; native Workflow owns execution.                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Fences retired workflow correlations before removing durable captured content. */
 
-import { and, eq, inArray, sql } from '@study/db';
+import type { WorkflowEvent } from '@study/contracts';
+import { and, inArray, sql } from '@study/db';
 import * as s from '@study/db';
 import { Schema } from 'effect';
 
 import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
 import { scrubRetiredConfiguration } from '#server/platform/workflows/configuration';
 import { scrubRetiredEvents } from '#server/platform/workflows/events';
-import {
-  scrubRetiredExecution,
-  scrubRetiredCorrectionExecution
-} from '#server/platform/workflows/store';
+import { scrubRetiredExecution } from '#server/platform/workflows/store';
 
 const correlations = Schema.Array(Schema.String);
 
@@ -36,6 +24,18 @@ export const WorkflowRetirementStore = defineStore({
         .from(s.workflow_retired_executions)
         .where(inArray(s.workflow_retired_executions.correlation_id, [...ids]))
         .all();
+    }
+
+    function scrubExecutions(
+      ids: readonly string[],
+      eventTypes?: readonly WorkflowEvent['type'][]
+    ) {
+      for (const { execution_id } of retiredExecutions(ids)) {
+        scrubRetiredConfiguration(db, execution_id);
+        scrubRetiredExecution(db, execution_id);
+      }
+
+      scrubRetiredEvents(db, ids, eventTypes);
     }
 
     return {
@@ -76,59 +76,23 @@ export const WorkflowRetirementStore = defineStore({
                   .run();
             }
 
-            return db.orm
-              .select()
-              .from(s.workflow_retired_executions)
-              .where(inArray(s.workflow_retired_executions.correlation_id, [...ids]))
-              .all()
-              .map((row) => row.execution_id);
+            return retiredExecutions(ids).map((row) => row.execution_id);
           }
         }),
+        // A completed correction Activity owns the retained AFTER document; the event and
+        // execution payload own BEFORE text, so both are fenced before input is released.
+        // SourceIndexed keeps its content-free output identity for later retirement.
         scrubCorrectionInputs: storeMutation({
           changes: ['workflows'],
           input: correlations,
           output: Schema.Void,
-          run: (ids) => {
-            const runs = retiredExecutions(ids);
-
-            for (const retired of runs) {
-              const run = db.orm
-                .select()
-                .from(s.workflow_executions)
-                .where(eq(s.workflow_executions.execution_id, retired.execution_id))
-                .get();
-
-              scrubRetiredConfiguration(db, retired.execution_id);
-
-              if (run?.workflow_tag !== 'source-correction/v1' || run.status !== 'completed') {
-                scrubRetiredExecution(db, retired.execution_id);
-                continue;
-              }
-              // The successful correction Activity owns the retained AFTER document. The
-              // event/execution payload owns BEFORE text. Fence both before releasing input.
-
-              scrubRetiredCorrectionExecution(db, retired.execution_id);
-            }
-            // Keep SourceIndexed's content-free exact output identity for later retirement.
-
-            scrubRetiredEvents(db, ids, ['SourceCorrectionRequested']);
-          }
+          run: (ids) => scrubExecutions(ids, ['SourceCorrectionRequested'])
         }),
         scrub: storeMutation({
           changes: ['workflows'],
           input: correlations,
           output: Schema.Void,
-          run: (ids) => {
-            const runs = retiredExecutions(ids);
-
-            for (const run of runs) {
-              scrubRetiredConfiguration(db, run.execution_id);
-
-              scrubRetiredExecution(db, run.execution_id);
-            }
-
-            scrubRetiredEvents(db, ids);
-          }
+          run: (ids) => scrubExecutions(ids)
         })
       }
     };

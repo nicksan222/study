@@ -1,29 +1,16 @@
+/** @file Verifies native activity harness replay, lazy dependencies and typed failures. */
+
 import { failureSchema, StudyError } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies native activity harness replay, lazy dependencies and typed failures.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exercises checkpoint reuse and canonical failures against the native workflow engine.  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses the real in-memory Effect Workflow engine without application resources.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Context, Effect, Schema } from 'effect';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
-import {
-  defineActivity,
-  publicationActivity,
-  resumableActivity
-} from '#server/platform/definitions/define-activity';
+import { defineActivity, resumableActivity } from '#server/platform/definitions/define-activity';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
-import { PublicationGuard } from '#server/platform/workflows/publication';
+import { PublicationGuard, withPublicationGuard } from '#server/platform/workflows/publication';
 import { admitTestExecution } from '#testing/workflow-admission';
 
 class Input extends Context.Service<Input, string>()('test/ActivityInput') {}
@@ -124,18 +111,21 @@ test.server.stable(
       error: failureSchema,
       idempotencyKey: () => 'one'
     });
-    const activity = publicationActivity(context, {
+    const activity = defineActivity({
       name: 'publish',
       success: Schema.Number,
-      execute: Effect.gen(function* () {
-        const guard = yield* PublicationGuard;
+      execute: withPublicationGuard(
+        context,
+        Effect.gen(function* () {
+          const guard = yield* PublicationGuard;
 
-        return context.transaction(['settings'], (context) => {
-          guard.assert(context);
+          return context.transaction(['settings'], (context) => {
+            guard.assert(context);
 
-          return ++writes;
-        });
-      })
+            return ++writes;
+          });
+        })
+      )
     });
 
     assert.strictEqual(writes, 0);

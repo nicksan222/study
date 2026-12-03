@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates exact Page inputs, citations and authored block ownership.               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates exact Page inputs, citations and authored block ownership.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates exact Page inputs, citations and authored block ownership. */
 
 import type { PageId, PageVersionId } from '@study/contracts';
 import * as c from '@study/contracts';
@@ -18,12 +7,13 @@ import { anchorSchema } from '@study/contracts';
 import type { documentSchema } from '@study/contracts';
 import { and, eq, inArray } from '@study/db';
 import * as s from '@study/db';
+import { invalid } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
 import { validRange } from '#server/features/pages/decoders/range';
 
-import { invalid, required } from './errors.ts';
+import { required } from './errors.ts';
 import { makePageReads } from './reads.ts';
 
 export function makePageEvidence(resources: StoreResources) {

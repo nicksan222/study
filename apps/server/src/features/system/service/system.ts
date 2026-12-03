@@ -1,39 +1,30 @@
 /** @file Owns system within this feature. */
 
-import type { materialSearchInputSchema, searchInputSchema } from '@study/contracts';
-import { useStore, WorkerLifecycle } from '@study/server';
-import { Effect } from 'effect';
+import type { StudyError, searchInputSchema } from '@study/contracts';
+import { atomic } from '@study/server';
+import type { Waiting } from '@study/server';
+import type { Effect } from 'effect';
 
 import { HealthStore, SystemStore } from '#server/features/system/store/index';
 
-import { healthData } from './health.ts';
+/** The worker lifecycle as callable operations, so async bodies can await them. */
+export type Workers = {
+  readonly started: () => Effect.Effect<boolean>;
+  readonly start: () => Effect.Effect<void, StudyError>;
+  readonly stop: () => Effect.Effect<void, StudyError>;
+};
 
-export function* systemOperations() {
-  const workers = yield* WorkerLifecycle;
-
-  const store = yield* useStore(SystemStore);
-
-  const health = yield* useStore(HealthStore);
-
+export function systemOperations(waiting: Waiting<{ workers: Effect.Effect<Workers> }>) {
   return {
-    health: () =>
-      health.health(undefined).pipe(
-        Effect.flatMap(() => workers.started),
-        Effect.map(healthData)
-      ),
-    materialSearch: (input: typeof materialSearchInputSchema.Type) =>
-      store.searches({ ...input, kinds: ['material'] }).pipe(
-        Effect.map((hits) => ({
-          hits: hits.flatMap((hit) =>
-            hit.target.type === 'material'
-              ? [{ ...hit, kind: 'material' as const, target: hit.target }]
-              : []
-          )
-        }))
-      ),
-    search: (input: typeof searchInputSchema.Type) =>
-      store.searches(input).pipe(Effect.map((hits) => ({ hits }))),
-    startWorkers: () => workers.start,
-    stopWorkers: () => workers.stop
+    health: waiting(async ({ atomic, workers }) => {
+      atomic((tx) => tx.store(HealthStore).health(undefined));
+
+      return { protocolVersion: 1, workersRunning: await workers.started(), testMode: false };
+    }),
+    search: atomic((tx, input: typeof searchInputSchema.Type) => ({
+      hits: tx.store(SystemStore).searches(input)
+    })),
+    startWorkers: waiting(async ({ workers }) => workers.start()),
+    stopWorkers: waiting(async ({ workers }) => workers.stop())
   };
 }

@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Owns the database, authentication manager, native service runtime, and workflow    │
- * │ consumer for one application instance. Acquisition and shutdown are scoped so dependents │
- * │ close before SQLite.                                                                     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports App. Acquisition and shutdown are scoped so dependents close before SQLite.    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Owns shared database and service lifetime; HTTP and worker scopes close before App       │
- * │ releases authentication and SQLite.                                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Owns the database, authentication manager, native service runtime, and workflow consumer for one application instance. Acquisition and shutdown are scoped so dependents close before SQLite. */
 
 import { StudyError } from '@study/contracts';
 import { Db } from '@study/db';
@@ -20,17 +7,22 @@ import {
   ManagedBackups,
   ServerContext,
   acquireDatabaseOwnership,
-  initializeWorkflowInfrastructure
+  orStudyError
 } from '@study/server';
 import { Cause, Clock, Effect, Exit, Queue, Scope } from 'effect';
 
 import { Auth } from '#server/features/auth/index';
 
 import { backupPolicy } from './backups.ts';
+import { initializeDatabaseInfrastructure } from './database.ts';
 import { createNativeRuntime, runNative } from './layers.ts';
 import { nativeLayers } from './native.ts';
 import type { NativeOptions } from './native.ts';
 import { Workers } from './workers.ts';
+
+/** Finalizers cannot recover from a rejected cleanup, so it becomes a defect. */
+const settle = (cleanup: () => Promise<unknown>) =>
+  Effect.tryPromise({ try: cleanup, catch: (cause) => cause }).pipe(Effect.orDie);
 
 type OpenPhase = `${'ownership' | 'restore' | 'database' | 'services'}:${'start' | 'complete'}`;
 
@@ -95,10 +87,7 @@ export class App {
     ) {
       const scope = yield* Scope.make();
 
-      yield* Scope.addFinalizer(
-        scope,
-        Effect.tryPromise({ try: ownership.release, catch: (cause) => cause }).pipe(Effect.orDie)
-      );
+      yield* Scope.addFinalizer(scope, settle(ownership.release));
 
       function* acquireApplication() {
         let runtime: ReturnType<typeof createNativeRuntime> | undefined;
@@ -122,11 +111,7 @@ export class App {
               }),
             catch: (cause) => cause
           }),
-          (owner) =>
-            Effect.tryPromise({
-              try: () => owner.dispose(),
-              catch: (error) => error
-            }).pipe(Effect.orDie)
+          (owner) => settle(() => owner.dispose())
         );
 
         const store = yield* Effect.acquireRelease(
@@ -146,14 +131,11 @@ export class App {
                 if (restoredGeneration !== undefined)
                   context.rotateRevisionGeneration(restoredGeneration);
 
-                await runNative(initializeWorkflowInfrastructure(context.db.path));
-                await context.db.validateInitializedSchema();
+                await initializeDatabaseInfrastructure(context.db);
               } catch (cause) {
                 context.close();
 
-                throw cause instanceof StudyError
-                  ? cause
-                  : new StudyError('internal', 'Database initialization failed', { cause });
+                throw orStudyError('internal', 'Database initialization failed')(cause);
               }
 
               report('database:complete');
@@ -169,76 +151,48 @@ export class App {
 
         let workers: Workers;
 
-        const native = nativeLayers(
+        const native = nativeLayers({
+          ...options,
           store,
-          auth,
+          manager: auth,
           issuer,
-          options.hostId,
-          {
+          lifecycle: {
             started: Effect.sync(() => workers.started),
             start: Effect.tryPromise({
               try: () => workers.start(),
-              catch: (cause) =>
-                cause instanceof StudyError
-                  ? cause
-                  : new StudyError('internal', 'Workflow worker could not start', {
-                      cause
-                    })
+              catch: orStudyError('internal', 'Workflow worker could not start')
             }),
             stop: Effect.tryPromise({
               try: () => workers.stop(),
-              catch: (cause) =>
-                cause instanceof StudyError
-                  ? cause
-                  : new StudyError('internal', 'Workflow worker could not stop', {
-                      cause
-                    })
+              catch: orStudyError('internal', 'Workflow worker could not stop')
             })
           },
-          {
+          control: {
             run: (effect) =>
               Effect.tryPromise({
                 try: (signal) => workers.runWorkflow(effect, signal),
-                catch: (cause) =>
-                  cause instanceof StudyError
-                    ? cause
-                    : new StudyError('internal', 'Workflow execution failed', { cause })
+                catch: orStudyError('internal', 'Workflow execution failed')
               }),
             cancel: (input) =>
               Effect.tryPromise({
                 try: () => workers.cancelExecution(input),
-                catch: (cause) =>
-                  cause instanceof StudyError
-                    ? cause
-                    : new StudyError('internal', 'Workflow cancellation failed', {
-                        cause
-                      })
+                catch: orStudyError('internal', 'Workflow cancellation failed')
               })
-          },
-          options
-        );
+          }
+        });
 
         runtime = yield* Effect.acquireRelease(
           Effect.sync(() => createNativeRuntime(native)),
-          (owner) =>
-            Effect.tryPromise({
-              try: () => owner.dispose(),
-              catch: (error) => error
-            }).pipe(Effect.orDie)
+          (owner) => settle(() => owner.dispose())
         );
         // On failed acquisition, flush auth while the runtime and database still exist.
         yield* Scope.addFinalizer(
           scope,
-          Effect.tryPromise({ try: () => auth.dispose(), catch: (error) => error }).pipe(
-            Effect.orDie
-          )
+          settle(() => auth.dispose())
         );
         workers = yield* Effect.acquireRelease(
           Effect.sync(() => new Workers(store, native, runtime!, queue)),
-          (owner) =>
-            Effect.tryPromise({ try: () => owner.close(), catch: (error) => error }).pipe(
-              Effect.orDie
-            )
+          (owner) => settle(() => owner.close())
         );
         yield* Effect.tryPromise({
           try: async () => {

@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Composes public feature participants for isolated snapshot preparation and         │
- * │ restored content validation.                                                             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Injects owner sanitization, retirement, integrity checks and replacement policy into   │
- * │   storage.                                                                               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Features expose synchronous participants and never import runtime or another feature     │
- * │ private store.                                                                           │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Composes public feature participants for isolated snapshot preparation and restored content validation. */
 
 import { StudyError } from '@study/contracts';
 import type { Db } from '@study/db';

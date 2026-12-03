@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists canonical quiz and flashcard bodies for learning versions.                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists canonical quiz and flashcard bodies for learning versions.                    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside its feature; callers own transaction scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists canonical quiz and flashcard bodies for learning versions. */
 
 import { StudyError } from '@study/contracts';
 import { identifyMatchingPair } from '@study/contracts';

@@ -1,11 +1,11 @@
 import type { MaterialContentInput } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { test } from '@study/testing';
-import { Effect } from 'effect';
 
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
+import { projectPage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 const cases = [
@@ -47,8 +47,10 @@ for (const kind of ['quiz', 'flashcards'] as const) {
   for (const scenario of cases) {
     test.server.stable(
       `${kind} generation handles ${scenario.name} novelty with bounded repair and durable outcomes`,
-      async ({ databases, expect }) => {
+      async ({ databases, onTestFinished, expect }) => {
         const f = await pageTransformFixture(databases);
+
+        onTestFinished(() => f.close());
         const content = (prompt: string): MaterialContentInput =>
           kind === 'quiz'
             ? {
@@ -63,123 +65,91 @@ for (const kind of ['quiz', 'flashcards'] as const) {
                 ]
               }
             : { kind, cards: [{ front: prompt, back: 'ATP carries energy [1]' }] };
-
-        try {
-          const request = await Effect.runPromise(
-            Effect.gen(function* () {
-              const project = yield* (yield* Projects).createProject({ name: 'Cells' });
-              const page = yield* (yield* Pages).create({
-                createKey: crypto.randomUUID(),
-                projectId: project.id,
-                title: 'Energy',
-                inputs: [],
-                citations: [],
-                document: {
-                  blocks: [
-                    plainBlock('paragraph', 'ATP carries energy. ADP has two phosphate groups.', {
-                      type: 'authored'
-                    })
-                  ],
-                  meta: {
-                    extractor: null,
-                    extractorVersion: 1,
-                    provider: null,
-                    durationMs: null,
-                    pageCount: null,
-                    refiners: [],
-                    waitingFor: [],
-                    corrected: false,
-                    omissions: []
-                  }
-                }
-              });
-              const inputs = [{ kind: 'page' as const, versionId: page.version!.id }];
-              const materials = yield* Materials;
-
-              yield* materials.create({
-                projectId: project.id,
-                title: 'Older exercise',
-                publish: true,
-                inputs,
-                content: content('What carries energy?')
-              });
-
-              return yield* materials.requestMaterialGeneration({
-                projectId: project.id,
-                title: 'Fresh exercise',
-                kind,
-                inputs
-              });
-            }).pipe(Effect.provide(f.domain()))
-          );
-
-          f.replies.push(
-            { kind: 'output', output: '{"focus":["Explore ADP phosphate groups"]}' },
-            { kind: 'sources', query: 'ATP' },
-            {
-              kind: 'output',
-              output: JSON.stringify(content(scenario.candidate))
-            },
-            {
-              kind: 'output',
-              output: JSON.stringify({
-                duplicates: scenario.review
+        const materials = await f.use(Materials);
+        const project = await (await f.use(Projects)).createProject({ name: 'Cells' });
+        const page = await (
+          await f.use(Pages)
+        ).create(
+          projectPage(project.id, 'Energy', {
+            blocks: [
+              plainBlock('paragraph', 'ATP carries energy. ADP has two phosphate groups.', {
+                type: 'authored'
               })
-            },
-            { kind: 'sources', query: 'ADP' },
-            {
-              kind: 'output',
-              output: JSON.stringify(content(scenario.repair))
-            },
-            { kind: 'output', output: '{"duplicates":[]}' }
-          );
-          const event = f.event(request.id);
+            ],
+            meta: {
+              extractor: null,
+              extractorVersion: 1,
+              provider: null,
+              durationMs: null,
+              pageCount: null,
+              refiners: [],
+              waitingFor: [],
+              corrected: false,
+              omissions: []
+            }
+          })
+        );
+        const inputs = [{ kind: 'page' as const, versionId: page.version!.id }];
 
-          if (scenario.failure) {
-            await expect(f.execute(event, request.id)).rejects.toMatchObject({
-              kind: scenario.failure
-            });
-            const state = await Effect.runPromise(
-              Effect.flatMap(Materials, (m) =>
-                m.materialGeneration({ requestId: request.id, verifyOnly: true })
-              ).pipe(Effect.provide(f.domain()))
-            );
+        await materials.create({
+          projectId: project.id,
+          title: 'Older exercise',
+          publish: true,
+          inputs,
+          content: content('What carries energy?')
+        });
+        const request = await materials.requestMaterialGeneration({
+          projectId: project.id,
+          title: 'Fresh exercise',
+          kind,
+          inputs
+        });
 
-            expect(state.resultVersionId).toBeNull();
-            expect(state.errorKind).toBe(scenario.failure);
-            expect(f.bodies).toHaveLength(scenario.calls);
-            const calls = f.bodies.length;
+        f.replies.push(
+          { kind: 'output', output: '{"focus":["Explore ADP phosphate groups"]}' },
+          { kind: 'sources', query: 'ATP' },
+          { kind: 'output', output: JSON.stringify(content(scenario.candidate)) },
+          { kind: 'output', output: JSON.stringify({ duplicates: scenario.review }) },
+          { kind: 'sources', query: 'ADP' },
+          { kind: 'output', output: JSON.stringify(content(scenario.repair)) },
+          { kind: 'output', output: '{"duplicates":[]}' }
+        );
+        const event = f.event(request.id);
 
-            await f.reopen();
-            await expect(f.execute(event, request.id)).rejects.toMatchObject({
-              kind: state.errorKind
-            });
-            expect(f.bodies).toHaveLength(calls);
+        if (scenario.failure) {
+          await expect(f.execute(event, request.id)).rejects.toMatchObject({
+            kind: scenario.failure
+          });
+          const state = await materials.materialGeneration({
+            requestId: request.id,
+            verifyOnly: true
+          });
 
-            return;
-          }
-
-          const versionId = await f.execute(event, request.id);
-          const result = await Effect.runPromise(
-            Effect.flatMap(Materials, (m) => m.materialVersion({ id: versionId })).pipe(
-              Effect.provide(f.domain())
-            )
-          );
-
-          const prompt =
-            result.content.kind === 'quiz'
-              ? result.content.questions[0]!.prompt
-              : result.content.cards[0]!.front;
-
-          expect(prompt).toContain('How many phosphate groups');
+          expect(state.resultVersionId).toBeNull();
+          expect(state.errorKind).toBe(scenario.failure);
+          expect(f.bodies).toHaveLength(scenario.calls);
           const calls = f.bodies.length;
 
           await f.reopen();
-          expect(await f.execute(event, request.id)).toBe(versionId);
+          await expect(f.execute(event, request.id)).rejects.toMatchObject({
+            kind: state.errorKind
+          });
           expect(f.bodies).toHaveLength(calls);
-        } finally {
-          await f.close();
+
+          return;
         }
+
+        const versionId = await f.execute(event, request.id);
+        const { content: result } = await materials.materialVersion({ id: versionId });
+        const prompt =
+          result.kind === 'quiz' ? result.questions[0]!.prompt : result.cards[0]!.front;
+
+        expect(prompt).toContain('How many phosphate groups');
+        const calls = f.bodies.length;
+
+        await f.reopen();
+        expect(await f.execute(event, request.id)).toBe(versionId);
+        expect(f.bodies).toHaveLength(calls);
       }
     );
   }

@@ -1,22 +1,14 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates exact authored inputs and captures durable page merge requests.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validate immutable versions and publish durable generation requests.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Merge policy stays within Pages services and caller owned transactions.                  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates exact authored inputs and captures durable page merge requests. */
 
 import { StudyError } from '@study/contracts';
 import * as t from '@study/contracts';
 import type { Transaction } from '@study/server';
 import { Schema, Option } from 'effect';
 
-import { PagesStore, PageVersionsStore } from '#server/features/pages/store/index';
+import { PagesStore } from '#server/features/pages/store/index';
 import { PageTransformsStore } from '#server/features/pages/store/transforms';
+
+import { emitRequested } from './transforms.ts';
 
 /** Exact immutable versions are the durable capture; no synthetic note is created. */
 export function mergeContext(
@@ -28,7 +20,7 @@ export function mergeContext(
   if (!request.merge) throw new StudyError('invalid_input', 'Not a page merge');
 
   const inputs = request.merge.versions.map((id) => {
-    const version = tx.store(PageVersionsStore).version({ id });
+    const version = tx.store(PagesStore).version({ id });
     const doc = tx.store(PagesStore).page({ id: version.pageId });
 
     if (version.status !== 'published')
@@ -105,15 +97,7 @@ export function requestMerge(tx: Transaction, input: typeof t.mergeRequestSchema
       throw new StudyError('invalid_input', 'Select current, active page versions');
   }
 
-  tx.emit({
-    type: 'PageGenerationRequested',
-    eventId: result.request.eventId,
-    causationId: null,
-    correlationId: result.request.id,
-    inputVersion: 1,
-    depth: 0,
-    requestId: result.request.id
-  });
+  emitRequested(tx, result.request);
 
   return result.request;
 }

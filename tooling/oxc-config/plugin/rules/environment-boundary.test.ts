@@ -29,7 +29,7 @@ test.unit.stable(
  const value = p['env'].KEY;
  function f(process: any) { return process.env.KEY;
  }`,
-      'src/runtime/config.ts': 'const value = process.env.KEY;',
+      'src/runtime/main.ts': 'const value = process.env.KEY;',
       'src/a.test.ts': 'const value = process.env.KEY;'
     });
 

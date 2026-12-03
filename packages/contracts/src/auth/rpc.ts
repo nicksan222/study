@@ -1,14 +1,9 @@
 import { Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import { aiProviderSchema, apiKeyInputSchema } from '../settings/schemas.ts';
-import {
-  publicAccountSchema,
-  signInAttemptSchema,
-  signInStatusSchema,
-  signInCallbackUrlSchema
-} from './schemas.ts';
+import { signInAttemptSchema, signInStatusSchema, signInCallbackUrlSchema } from './schemas.ts';
 
 export const authEndpoints = {
   providers: liveQuery(
@@ -27,20 +22,11 @@ export const authEndpoints = {
       success: Schema.Void,
       error: failureSchema
     },
-    { changes: [dependency.auth] }
+    { changes: ['auth'] }
   ),
   status: liveQuery(
     'auth.status',
     { payload: {}, success: signInStatusSchema, error: failureSchema },
-    { dependencies: allDependencies, refresh: 'external' }
-  ),
-  publicAccount: liveQuery(
-    'auth.publicAccount',
-    {
-      payload: {},
-      success: Schema.UndefinedOr(publicAccountSchema),
-      error: failureSchema
-    },
     { dependencies: allDependencies, refresh: 'external' }
   ),
   startSignIn: mutation(
@@ -62,7 +48,7 @@ export const authEndpoints = {
       success: signInStatusSchema,
       error: failureSchema
     },
-    { changes: [dependency.auth] }
+    { changes: ['auth'] }
   ),
   cancelSignIn: mutation(
     'auth.cancelSignIn',
@@ -76,7 +62,7 @@ export const authEndpoints = {
   signOut: mutation(
     'auth.signOut',
     { payload: {}, success: Schema.Void, error: failureSchema },
-    { changes: [dependency.auth] }
+    { changes: ['auth'] }
   )
 };
 

@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Coalesces preview text while preserving observation ordering and write failures.   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Batches text updates and flushes before tool and terminal observations.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The agent harness owns the timer; the observer owns guarded SQLite persistence.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Coalesces preview text while preserving observation ordering and write failures. */
 
 import type { agentObservationSchema } from '@study/contracts';
 import type { StudyError } from '@study/contracts';

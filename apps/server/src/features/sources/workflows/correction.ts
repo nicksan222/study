@@ -8,8 +8,8 @@ import {
   failureSchema,
   sourceCorrectionRequestedSchema
 } from '@study/contracts';
-import { defineActivity, defineWorkflow, defineWorkflowHandler } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { defineWorkflow, defineWorkflowHandler } from '@study/server';
+import { Schema } from 'effect';
 
 import { Sources } from '#server/features/sources/service/index';
 
@@ -24,56 +24,54 @@ export const sourceCorrectionWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
-export const sourceCorrectionHandler = ({
-  event
-}: typeof sourceCorrectionWorkflow.payloadSchema.Type) =>
-  Effect.gen(function* () {
-    const sources = yield* Sources;
-    const document = yield* defineActivity({
-      name: 'correct-source',
-      success: documentSchema,
-
-      execute: function* () {
-        const state = yield* sources.sourceProcessing(event.sourceId);
-
-        if (
-          state.revision !== event.inputVersion ||
-          state.requestId !== event.requestId ||
-          state.documentId !== event.documentId
-        )
-          return yield* Effect.fail(new StudyError('invalid_input', 'source correction is stale'));
-
-        const current = yield* sources.sourceDocument(event.sourceId);
-        const block = current.document.blocks[event.ordinal];
-
-        if (!block || block.text !== event.before)
-          return yield* Effect.fail(new StudyError('invalid_input', 'source block is stale'));
-
-        return {
-          ...current.document,
-          meta: {
-            ...current.document.meta,
-            corrected: true,
-            omissions: [
-              ...new Set([
-                ...current.document.meta.omissions,
-                'formatting' as const,
-                'structure' as const
-              ])
-            ]
-          },
-          blocks: current.document.blocks.map((item, ordinal) =>
-            ordinal === event.ordinal ? correctBlockText(item, event.after) : item
-          )
-        };
-      }
-    });
-
-    return yield* publishSource(event, document);
-  }).pipe(noticeSourceFailure(event));
-
+/** Applies one block correction to the current document and publishes it as a new snapshot. */
 export const sourceCorrectionRegistration = defineWorkflowHandler(sourceCorrectionWorkflow, {
-  execute: sourceCorrectionHandler,
+  uses: { sources: Sources },
+  execute: async (context, { event }) => {
+    try {
+      const document = await context.step(
+        { name: 'correct-source', success: documentSchema },
+        async ({ sources }) => {
+          const state = await sources.sourceProcessing(event.sourceId);
+
+          if (
+            state.revision !== event.inputVersion ||
+            state.requestId !== event.requestId ||
+            state.documentId !== event.documentId
+          )
+            throw new StudyError('invalid_input', 'source correction is stale');
+
+          const current = await sources.sourceDocument(event.sourceId);
+          const block = current.document.blocks[event.ordinal];
+
+          if (!block || block.text !== event.before)
+            throw new StudyError('invalid_input', 'source block is stale');
+
+          return {
+            ...current.document,
+            meta: {
+              ...current.document.meta,
+              corrected: true,
+              omissions: [
+                ...new Set([
+                  ...current.document.meta.omissions,
+                  'formatting' as const,
+                  'structure' as const
+                ])
+              ]
+            },
+            blocks: current.document.blocks.map((item, ordinal) =>
+              ordinal === event.ordinal ? correctBlockText(item, event.after) : item
+            )
+          };
+        }
+      );
+
+      return await publishSource(context, event, document);
+    } catch (error) {
+      return noticeSourceFailure(context, event, error);
+    }
+  },
   triggers: [
     {
       subscription: 'source-correction',
@@ -82,3 +80,5 @@ export const sourceCorrectionRegistration = defineWorkflowHandler(sourceCorrecti
     }
   ]
 });
+
+export const { handler: sourceCorrectionHandler } = sourceCorrectionRegistration;

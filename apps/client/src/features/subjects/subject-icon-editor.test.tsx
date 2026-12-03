@@ -1,32 +1,12 @@
 import { projectSchema, automaticProjectIcon } from '@study/contracts';
 import type { ProjectIcon } from '@study/contracts';
+import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 import { Schema } from 'effect';
 
-import type * as __MockType0 from './subject-icon-editor';
+import { SubjectIconEditor } from './subject-icon-editor';
 
-let SubjectIconEditor: typeof __MockType0.SubjectIconEditor;
-
-let save: ReturnType<typeof createMockState>['save'];
-
-function createMockState(mock: test.Mock) {
-  return {
-    save: (() => mock.fn())()
-  };
-}
-
-test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
-
-  save = __mockState.save;
-
-  mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-  const __mockModule0 = await import('./subject-icon-editor');
-
-  SubjectIconEditor = __mockModule0.SubjectIconEditor;
-});
-
-test.unit.afterEach(() => save.mockReset());
+const en = catalogs.english;
 
 const project = Schema.decodeUnknownSync(projectSchema)({
   id: 91n,
@@ -39,6 +19,7 @@ const project = Schema.decodeUnknownSync(projectSchema)({
 
 function mount(
   { rpcTestTransport, render }: Pick<test.unit.Context, 'rpcTestTransport' | 'render'>,
+  save: (input: unknown) => Promise<unknown>,
   icon: ProjectIcon = automaticProjectIcon
 ) {
   const transport = rpcTestTransport(async (tag, input) => {
@@ -54,19 +35,20 @@ function mount(
 
 test.unit.stable(
   'saves a valid custom monogram with exact subject identity, closing the reviewed dialog',
-  async ({ fireEvent, screen, expect, waitFor, rpcTestTransport, render }) => {
-    save.mockImplementation(async (input) => ({ ...project, icon: input.icon }));
-    mount({ rpcTestTransport, render });
+  async ({ fireEvent, screen, expect, waitFor, rpcTestTransport, render, vi }) => {
+    const save = vi.fn().mockImplementation(async (input) => ({ ...project, icon: input.icon }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconChange' }));
+    mount({ rpcTestTransport, render }, save);
+
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconChange }));
     expect(screen.getByText('CB')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconCustom' }));
-    const input = screen.getByRole('textbox', { name: 'SubjectIconLetters' });
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconCustom }));
+    const input = screen.getByRole('textbox', { name: en.SubjectIconLetters });
 
     fireEvent.change(input, { target: { value: 'ABCD' } });
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: en.Save })).toBeDisabled();
     fireEvent.change(input, { target: { value: 'bio' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: en.Save }));
     await waitFor(() =>
       expect(save).toHaveBeenCalledExactlyOnceWith({
         id: project.id,
@@ -79,12 +61,13 @@ test.unit.stable(
 
 test.unit.stable(
   'restores automatic mode without storing the derived initials',
-  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render }) => {
-    save.mockResolvedValue(project);
-    mount({ rpcTestTransport, render }, { kind: 'monogram', value: 'BIO', color: 'neutral' });
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconChange' }));
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconAutomatic' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render, vi }) => {
+    const save = vi.fn().mockResolvedValue(project);
+
+    mount({ rpcTestTransport, render }, save, { kind: 'monogram', value: 'BIO', color: 'neutral' });
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconChange }));
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconAutomatic }));
+    fireEvent.click(screen.getByRole('button', { name: en.Save }));
     await waitFor(() =>
       expect(save).toHaveBeenCalledExactlyOnceWith({ id: project.id, icon: automaticProjectIcon })
     );
@@ -93,45 +76,46 @@ test.unit.stable(
 
 test.unit.stable(
   'retains custom letters on save failure and allows explicit retry',
-  async ({ fireEvent, screen, expect, rpcTestTransport, render }) => {
-    save.mockRejectedValue(new Error('offline'));
-    mount({ rpcTestTransport, render });
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconChange' }));
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconCustom' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'SubjectIconLetters' }), {
+  async ({ fireEvent, screen, expect, rpcTestTransport, render, vi }) => {
+    const save = vi.fn().mockRejectedValue(new Error('offline'));
+
+    mount({ rpcTestTransport, render }, save);
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconChange }));
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconCustom }));
+    fireEvent.change(screen.getByRole('textbox', { name: en.SubjectIconLetters }), {
       target: { value: 'BIO' }
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('SubjectIconSaveFailed')).toBeVisible();
-    expect(screen.getByRole('textbox', { name: 'SubjectIconLetters' })).toHaveValue('BIO');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: en.Save }));
+    expect(await screen.findByText(en.SubjectIconSaveFailed)).toBeVisible();
+    expect(screen.getByRole('textbox', { name: en.SubjectIconLetters })).toHaveValue('BIO');
+    expect(screen.getByRole('button', { name: en.Save })).toBeEnabled();
   }
 );
 
 test.unit.stable(
   'saves a searched symbol with its selected color and survives reopening the editor',
-  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render }) => {
-    save.mockImplementation(async (input) => ({ ...project, icon: input.icon }));
-    const view = mount({ rpcTestTransport, render });
+  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render, vi }) => {
+    const save = vi.fn().mockImplementation(async (input) => ({ ...project, icon: input.icon }));
+    const view = mount({ rpcTestTransport, render }, save);
 
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconChange' }));
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconSymbols' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'SubjectIconSearch' }), {
-      target: { value: 'SubjectSymbolAtom' }
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconChange }));
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconSymbols }));
+    fireEvent.change(screen.getByRole('searchbox', { name: en.SubjectIconSearch }), {
+      target: { value: en.SubjectSymbolAtom }
     });
-    fireEvent.click(screen.getByRole('radio', { name: 'SubjectSymbolAtom' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'SubjectColorViolet' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('radio', { name: en.SubjectSymbolAtom }));
+    fireEvent.click(screen.getByRole('radio', { name: en.SubjectColorViolet }));
+    fireEvent.click(screen.getByRole('button', { name: en.Save }));
     const icon = { kind: 'symbol', value: 'atom', color: 'violet' } as const;
 
     await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith({ id: project.id, icon }));
     view.rerender(<SubjectIconEditor project={{ ...project, icon }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'SubjectIconChange' }));
-    expect(screen.getByRole('radio', { name: 'SubjectSymbolAtom' })).toHaveAttribute(
+    fireEvent.click(await screen.findByRole('button', { name: en.SubjectIconChange }));
+    expect(screen.getByRole('radio', { name: en.SubjectSymbolAtom })).toHaveAttribute(
       'aria-checked',
       'true'
     );
-    expect(screen.getByRole('radio', { name: 'SubjectColorViolet' })).toHaveAttribute(
+    expect(screen.getByRole('radio', { name: en.SubjectColorViolet })).toHaveAttribute(
       'aria-checked',
       'true'
     );
@@ -140,13 +124,14 @@ test.unit.stable(
 
 test.unit.stable(
   'saves a selected emoji as a typed icon rather than a monogram',
-  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render }) => {
-    save.mockImplementation(async (input) => ({ ...project, icon: input.icon }));
-    mount({ rpcTestTransport, render });
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconChange' }));
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconEmojis' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'SubjectIconEmojiLabel 📚' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render, vi }) => {
+    const save = vi.fn().mockImplementation(async (input) => ({ ...project, icon: input.icon }));
+
+    mount({ rpcTestTransport, render }, save);
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconChange }));
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconEmojis }));
+    fireEvent.click(screen.getByRole('radio', { name: `${en.SubjectIconEmojiLabel} 📚` }));
+    fireEvent.click(screen.getByRole('button', { name: en.Save }));
     await waitFor(() =>
       expect(save).toHaveBeenCalledExactlyOnceWith({
         id: project.id,
@@ -158,19 +143,19 @@ test.unit.stable(
 
 test.unit.stable(
   'retains unsaved icon choices across repeated mode clicks and switching modes',
-  ({ fireEvent, screen, expect, rpcTestTransport, render }) => {
-    mount({ rpcTestTransport, render });
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconChange' }));
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconSymbols' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'SubjectSymbolAtom' }));
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconSymbols' }));
-    expect(screen.getByRole('radio', { name: 'SubjectSymbolAtom' })).toHaveAttribute(
+  ({ fireEvent, screen, expect, rpcTestTransport, render, vi }) => {
+    mount({ rpcTestTransport, render }, vi.fn());
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconChange }));
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconSymbols }));
+    fireEvent.click(screen.getByRole('radio', { name: en.SubjectSymbolAtom }));
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconSymbols }));
+    expect(screen.getByRole('radio', { name: en.SubjectSymbolAtom })).toHaveAttribute(
       'aria-checked',
       'true'
     );
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconEmojis' }));
-    fireEvent.click(screen.getByRole('button', { name: 'SubjectIconSymbols' }));
-    expect(screen.getByRole('radio', { name: 'SubjectSymbolAtom' })).toHaveAttribute(
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconEmojis }));
+    fireEvent.click(screen.getByRole('button', { name: en.SubjectIconSymbols }));
+    expect(screen.getByRole('radio', { name: en.SubjectSymbolAtom })).toHaveAttribute(
       'aria-checked',
       'true'
     );

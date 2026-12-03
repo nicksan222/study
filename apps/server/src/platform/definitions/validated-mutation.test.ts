@@ -1,15 +1,6 @@
+/** @file Verifies schema validation and rollback in the shared mutation harness. */
+
 import { StudyError } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies schema validation and rollback in the shared mutation harness.            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks rejected inputs and failed writes cannot change persisted values.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Exercises real typed stores and SQLite transactions without feature services.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { preferences } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Schema } from 'effect';

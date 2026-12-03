@@ -4,8 +4,10 @@ import { Context, Effect } from 'effect';
 import type { Schema } from 'effect';
 import type { LanguageModel, Model, Tool } from 'effect/ai';
 
+export type OutputSchema = Schema.Top & Schema.ConstraintDecoder<unknown>;
+
 export type AiModel = Model.Model<string, LanguageModel.LanguageModel, never> & {
-  readonly withOutputSchema?: (schema: Schema.Top & Schema.ConstraintDecoder<unknown>) => {
+  readonly withOutputSchema?: (schema: OutputSchema) => {
     model: AiModel;
     codec: Schema.ConstraintDecoder<unknown>;
   };

@@ -1,19 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Wraps native activities with retry policy based on typed failure kinds. Transient  │
- * │ failures use durable delayed retries, while configuration failures register persisted    │
- * │ waits until settings change.                                                             │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports retryDisposition, retryResumableActivity. Transient failures use durable       │
- * │   delayed retries, while configuration failures register persisted waits until settings  │
- * │   change.                                                                                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Wraps native Activity execution using StudyError kinds and durable clocks/deferreds;     │
- * │ workflow ownership protects wait registration.                                           │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Wraps native activities with retry policy based on typed failure kinds. Transient failures use durable delayed retries, while configuration failures register persisted waits until settings change. */
 
 import { failureSchema, isRetryable, needsSetup, StudyError } from '@study/contracts';
 import type { ErrorKind, Failure } from '@study/contracts';
@@ -22,6 +7,7 @@ import { Cause, Effect, Result, Schema } from 'effect';
 import { Activity, DurableClock, DurableDeferred } from 'effect/workflow';
 
 import { Database } from '#server/platform/database/database';
+import { orStudyError } from '#server/platform/errors/classify-error';
 import { recordConfigurationWait } from '#server/platform/observability/index';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { currentWorkflowActivityOwner } from '#server/platform/workflows/ownership';
@@ -36,7 +22,9 @@ export function settleWorkflowFailure<E, R>(
   if (Cause.hasInterrupts(cause)) return Effect.interrupt;
 
   const failure = Cause.squash(cause);
-  const kind = failure instanceof StudyError ? failure.kind : 'internal';
+  // Activity failures arrive decoded from the failure schema, not as StudyError instances.
+  const kind =
+    failure instanceof StudyError || Schema.is(failureSchema)(failure) ? failure.kind : 'internal';
   const error = new StudyError(kind, message);
 
   return settle(kind).pipe(
@@ -154,10 +142,7 @@ export function retryResumableActivity<
                   ) === 1
                 );
               }),
-            catch: (cause) =>
-              cause instanceof StudyError
-                ? cause
-                : new StudyError('internal', 'Workflow configuration wait failed', { cause })
+            catch: orStudyError('internal', 'Workflow configuration wait failed')
           });
 
           if (registered) yield* recordConfigurationWait();

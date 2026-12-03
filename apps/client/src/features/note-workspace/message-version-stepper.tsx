@@ -27,7 +27,6 @@ export function MessageVersionStepper({
         size="icon-sm"
         variant="ghost-muted"
         label={t('NotePreviousVersion')}
-
         disabled={disabled || !previous}
         onClick={() => {
           if (previous) onChange(previous.id);
@@ -48,7 +47,6 @@ export function MessageVersionStepper({
         size="icon-sm"
         variant="ghost-muted"
         label={t('NoteNextVersion')}
-
         disabled={disabled || !next}
         onClick={() => {
           if (next) onChange(next.id);

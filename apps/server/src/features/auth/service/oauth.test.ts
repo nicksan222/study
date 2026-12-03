@@ -15,11 +15,9 @@ import { sql } from '@study/db';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { preferences } from '@study/db';
-import type { Db } from '@study/db';
-import { AuthManager, ChatGptSession, ServerContext, Database } from '@study/server';
+import { AuthManager, ChatGptSession } from '@study/server';
 import type { Account, AccessSeed } from '@study/server';
 import { test } from '@study/testing';
-import type { Context } from 'effect';
 import { Effect, Fiber, Layer } from 'effect';
 
 import { Auth } from '#server/features/auth/index';
@@ -130,293 +128,191 @@ async function peer({ assert: assertions }: Pick<test.server.Context, 'assert'>)
   };
 }
 
-type Databases = () => Promise<{ open(): Promise<Db>; cleanup(): Promise<void> }>;
+type Setup = Pick<test.server.Context, 'feature' | 'createTestResources' | 'assert'>;
 
-async function withAuth(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  databases: Databases,
-  run: (
-    layer: Layer.Layer<Database | Context.Service.Identifier<typeof Auth>, unknown, never>,
-    context: ServerContext,
-    oauth: Awaited<ReturnType<typeof peer>>,
-    manager: AuthManager
-  ) => Promise<void>
+/** Auth against a local OAuth peer, optionally reopened over a persisted account. */
+async function openAuth(
+  setup: Setup,
+  options: {
+    persisted?: object;
+    manager?: (options: ConstructorParameters<typeof AuthManager>[0]) => AuthManager;
+  } = {}
 ) {
-  const assert: test.Assert = assertions;
+  const resources = setup.createTestResources();
+  const oauth = resources.manage(await peer(setup));
 
-  const oauth = await peer({ assert });
-  const location = await databases();
-  const context = new ServerContext(await location.open());
-  const manager = new AuthManager({ issuer: oauth.issuer, saveRefresh: async () => {} });
-  const layer = Auth.layer.pipe(
-    Layer.provideMerge(
-      Layer.merge(
-        Layer.succeed(Database, { store: context }),
+  resources.defer(() => oauth.releaseRefresh());
+  const settings = { issuer: oauth.issuer, saveRefresh: async () => {} };
+  const manager = options.manager?.(settings) ?? new AuthManager(settings);
+
+  resources.defer(() => manager.dispose());
+  const host = await setup.feature(
+    Auth.layer.pipe(
+      Layer.provide(
         Layer.succeed(ChatGptSession, { manager, issuer: oauth.issuer, hostId: 'test' })
       )
     )
   );
 
-  try {
-    await run(layer, context, oauth, manager);
-  } finally {
-    await manager.dispose();
-    context.close();
-    await location.cleanup();
-    await oauth.close();
+  if (options.persisted) {
+    host.context.db.orm
+      .insert(preferences)
+      .values({
+        scope: 'private.chatgpt',
+        key: 'account',
+        value: JSON.stringify(options.persisted)
+      })
+      .run();
+    await host.reopen();
   }
+
+  const storedToken = () =>
+    JSON.parse(
+      host.context.db.orm
+        .select()
+        .from(preferences)
+        .all()
+        .find((row) => row.key === 'account')!.value
+    ).refreshToken;
+  const auth = await host.use(Auth);
+  /** Finish a sign-in through the peer's browser callback. */
+  const signIn = async () => {
+    const attempt = await auth.startSignIn({});
+    const finishing = auth.finishSignIn({ attemptId: attempt.attemptId });
+    const response = await fetch(oauth.callback(attempt.url));
+
+    setup.assert.strictEqual(response.status, 200);
+    await response.text();
+
+    return finishing;
+  };
+
+  return { oauth, manager, host, auth, storedToken, signIn };
 }
 
 test.server.stable(
   'successful OAuth finish persists only a public-safe account and changes generation on repeated sign-in',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, createTestResources, assert, expect }) => {
+    const { auth, storedToken, signIn } = await openAuth({ feature, createTestResources, assert });
+    const initial = await auth.credentialGeneration();
 
-    await withAuth({ assert }, databases, async (layer, context, oauth) => {
-      function* verifyRepeatedSignIn({
-        assert: assertions,
-        expect
-      }: Pick<test.server.Context, 'assert' | 'expect'>) {
-        const assert: test.Assert = assertions;
-
-        const auth = yield* Auth;
-        const initial = yield* auth.credentialGeneration();
-        const attempt = yield* auth.startSignIn({});
-        const pending = yield* Effect.forkChild(
-          auth.finishSignIn({ attemptId: attempt.attemptId })
-        );
-        const response = yield* Effect.promise(() => fetch(oauth.callback(attempt.url)));
-
-        assert.strictEqual(response.status, 200);
-        yield* Effect.promise(() => response.text());
-        expect(yield* Fiber.join(pending)).toStrictEqual({
-          signedIn: true,
-          email: 'p@example.test',
-          sharing: true
-        });
-        expect(yield* auth.publicAccount()).toStrictEqual({
-          subject: 'person',
-          email: 'p@example.test',
-          sharing: true
-        });
-        const first = yield* auth.credentialGeneration();
-
-        expect(first).not.toStrictEqual(initial);
-        const second = yield* auth.startSignIn({});
-        const finishing = yield* Effect.forkChild(
-          auth.finishSignIn({ attemptId: second.attemptId })
-        );
-        const result = yield* Effect.promise(() => fetch(oauth.callback(second.url)));
-
-        yield* Effect.promise(() => result.text());
-        yield* Fiber.join(finishing);
-        expect(yield* auth.credentialGeneration()).not.toStrictEqual(first);
-        const rows = context.db.orm.select().from(preferences).all();
-        const account = rows.find((row) => row.key === 'account');
-
-        assert.ok(JSON.parse(account!.value).refreshToken === 'refresh-secret');
-        assert.ok(!JSON.stringify(yield* auth.publicAccount()).includes('secret'));
-      }
-
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(() => verifyRepeatedSignIn({ assert, expect })).pipe(Effect.provide(layer))
-        )
-      );
+    expect(await signIn()).toStrictEqual({
+      signedIn: true,
+      email: 'p@example.test',
+      sharing: true
     });
+    expect(await auth.publicAccount()).toStrictEqual({
+      subject: 'person',
+      email: 'p@example.test',
+      sharing: true
+    });
+    const first = await auth.credentialGeneration();
+
+    expect(first).not.toStrictEqual(initial);
+    await signIn();
+    expect(await auth.credentialGeneration()).not.toStrictEqual(first);
+    expect(storedToken()).toBe('refresh-secret');
+    expect(JSON.stringify(await auth.publicAccount())).not.toContain('secret');
   }
 );
 
 test.server.stable(
   'failed OAuth persistence restores the previous account and session',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    await withAuth({ assert }, databases, async (layer, context, oauth, manager) => {
-      const previous = {
-        subject: 'old',
-        clientId: 'client',
-        refreshToken: 'old-secret',
-        sharing: true
-      };
-
-      context.db.orm
-        .insert(preferences)
-        .values({ scope: 'private.chatgpt', key: 'account', value: JSON.stringify(previous) })
-        .run();
-
-      function* verifyAccountRestoration({
-        assert: assertions
-      }: Pick<test.server.Context, 'assert'>) {
-        const assert: test.Assert = assertions;
-
-        const auth = yield* Auth;
-
-        context.db.orm.run(
-          sql`CREATE TRIGGER reject_auth_save BEFORE UPDATE ON preferences WHEN OLD.scope = 'private.chatgpt' AND OLD.key = 'account' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
-        );
-        const attempt = yield* auth.startSignIn({});
-        const pending = yield* Effect.forkChild(
-          Effect.flip(auth.finishSignIn({ attemptId: attempt.attemptId }))
-        );
-        const response = yield* Effect.promise(() => fetch(oauth.callback(attempt.url)));
-
-        yield* Effect.promise(() => response.text());
-        assert.ok(yield* Fiber.join(pending));
-        assert.ok((yield* auth.publicAccount())?.subject === 'old');
-        assert.ok(
-          JSON.parse(
-            context.db.orm
-              .select()
-              .from(preferences)
-              .all()
-              .find((row) => row.key === 'account')!.value
-          ).refreshToken === 'old-secret'
-        );
-        // A restored session attempts refresh rather than reporting a signed-out session.
-        const failure = yield* Effect.flip(
-          Effect.tryPromise({ try: () => manager.token(), catch: (error) => error })
-        );
-
-        assert.ok(failure instanceof Error);
-        assert.notStrictEqual(failure.message, 'ChatGPT is not signed in');
+  async ({ feature, createTestResources, assert, expect }) => {
+    const { auth, host, manager, storedToken, signIn } = await openAuth(
+      { feature, createTestResources, assert },
+      {
+        persisted: { subject: 'old', clientId: 'client', refreshToken: 'old-secret', sharing: true }
       }
+    );
 
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(() => verifyAccountRestoration({ assert })).pipe(Effect.provide(layer))
-        )
-      );
-    });
+    host.context.db.orm.run(
+      sql`CREATE TRIGGER reject_auth_save BEFORE UPDATE ON preferences WHEN OLD.scope = 'private.chatgpt' AND OLD.key = 'account' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
+    );
+    await expect(signIn()).rejects.toBeDefined();
+    expect((await auth.publicAccount())?.subject).toBe('old');
+    expect(storedToken()).toBe('old-secret');
+    // A restored session attempts refresh rather than reporting a signed-out session.
+    const failure = await manager.token().catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).not.toBe('ChatGPT is not signed in');
   }
 );
 
 test.server.stable(
   'refresh rotation settling during OAuth finish survives the sign-in commit',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const oauth = await peer({ assert });
-
-    oauth.startRotation();
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const previous = {
-      subject: 'person',
-      clientId: 'client',
-      refreshToken: 'refresh-secret',
-      sharing: true,
-      email: 'p@example.test'
-    };
-
-    context.db.orm
-      .insert(preferences)
-      .values({ scope: 'private.chatgpt', key: 'account', value: JSON.stringify(previous) })
-      .run();
-    let saveRefresh: (account: typeof previous, token: string) => Promise<void> = async () => {
+  async ({ feature, createTestResources, assert, expect }) => {
+    const replacement = Promise.withResolvers<void>();
+    let rotate = (_account: Account, _token: string): Promise<void> => {
       throw new Error('not initialized');
     };
-    let replacementStarted!: () => void;
-    const replacement = new Promise<void>((resolve) => {
-      replacementStarted = resolve;
-    });
 
     class ObservedAuthManager extends AuthManager {
       override replace(account: Account, seed?: AccessSeed) {
-        if (seed) replacementStarted();
+        if (seed) replacement.resolve();
 
         return super.replace(account, seed);
       }
     }
 
-    const manager = new ObservedAuthManager({
-      issuer: oauth.issuer,
-      saveRefresh: (account, token) => saveRefresh(account as typeof previous, token)
-    });
-    const layer = Auth.layer.pipe(
-      Layer.provideMerge(
-        Layer.merge(
-          Layer.succeed(Database, { store: context }),
-          Layer.succeed(ChatGptSession, { manager, issuer: oauth.issuer, hostId: 'test' })
-        )
-      )
+    const { auth, oauth, manager, storedToken, signIn } = await openAuth(
+      { feature, createTestResources, assert },
+      {
+        persisted: {
+          subject: 'person',
+          clientId: 'client',
+          refreshToken: 'refresh-secret',
+          sharing: true,
+          email: 'p@example.test'
+        },
+        manager: (options) =>
+          new ObservedAuthManager({
+            ...options,
+            saveRefresh: (account, token) => rotate(account as Account, token)
+          })
+      }
     );
 
-    try {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const auth = yield* Auth;
+    rotate = (account, token) => auth.rotateRefreshToken({ previous: account, token });
+    oauth.startRotation();
+    const refresh = manager.token().catch(() => undefined);
 
-            saveRefresh = (account, token) =>
-              Effect.runPromise(
-                auth
-                  .rotateRefreshToken({ previous: account, token })
-                  .pipe(Effect.provideService(Database, { store: context }))
-              );
-            const refresh = manager.token().catch(() => undefined);
+    await oauth.refreshRequest;
+    const finishing = signIn();
 
-            yield* Effect.promise(() => oauth.refreshRequest);
-            const attempt = yield* auth.startSignIn({});
-            const finishing = yield* Effect.forkChild(
-              auth.finishSignIn({ attemptId: attempt.attemptId })
-            );
-            const response = yield* Effect.promise(() => fetch(oauth.callback(attempt.url)));
-
-            yield* Effect.promise(() => response.text());
-            yield* Effect.promise(() => replacement);
-            oauth.releaseRefresh();
-            yield* Effect.promise(() => refresh);
-            yield* Fiber.join(finishing);
-            const row = context.db.orm
-              .select()
-              .from(preferences)
-              .all()
-              .find((entry) => entry.key === 'account');
-
-            assert.ok(JSON.parse(row!.value).refreshToken === 'rotated-secret');
-          }).pipe(Effect.provide(layer))
-        )
-      );
-    } finally {
-      oauth.releaseRefresh();
-      await manager.dispose();
-      context.close();
-      await location.cleanup();
-      await oauth.close();
-    }
+    await replacement.promise;
+    oauth.releaseRefresh();
+    await refresh;
+    await finishing;
+    expect(storedToken()).toBe('rotated-secret');
   }
 );
 
 test.server.stable(
   'interrupting finish aborts the token HTTP request and closes the listener',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, createTestResources, assert, expect }) => {
+    const { host, oauth } = await openAuth({ feature, createTestResources, assert });
 
-    await withAuth({ assert }, databases, async (layer, _context, oauth) => {
-      oauth.blockToken();
-
-      function* verifySignInInterruption({ expect }: Pick<test.server.Context, 'expect'>) {
+    oauth.blockToken();
+    const callback = await host.run(
+      Effect.gen(function* () {
         const auth = yield* Auth;
         const attempt = yield* auth.startSignIn({});
         const callback = oauth.callback(attempt.url);
         const finishing = yield* Effect.forkChild(
           auth.finishSignIn({ attemptId: attempt.attemptId })
         );
-        const response = yield* Effect.promise(() => fetch(callback));
 
-        yield* Effect.promise(() => response.text());
+        yield* Effect.promise(async () => (await fetch(callback)).text());
         yield* Effect.promise(() => oauth.tokenRequest);
         yield* Fiber.interrupt(finishing);
-        yield* Effect.promise(() => oauth.tokenAbort);
-        yield* Effect.promise(() => expect(fetch(callback)).rejects.toThrow());
-      }
 
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(() => verifySignInInterruption({ expect })).pipe(Effect.provide(layer))
-        )
-      );
-    });
+        return callback;
+      })
+    );
+
+    await oauth.tokenAbort;
+    await expect(fetch(callback)).rejects.toThrow();
   }
 );

@@ -10,10 +10,13 @@
   "runArgs": ["--platform=linux/amd64"],
   // Docker inside the container, available for development services:
   // their containers' ports then answer on localhost, as testcontainers expects. Docker CE,
-  // not moby: trixie has no moby packages.
+  // not moby: trixie has no moby packages. Compose comes from the apt plugin (`docker compose`);
+  // the standalone docker-compose binary is skipped because its build-time release download
+  // fails the image build whenever the checksum fetch returns an error page.
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:4.1.2": {
-      "moby": false
+      "moby": false,
+      "dockerDashComposeVersion": "none"
     }
   },
   // Shared web app; forwarding never opens a browser or starts a server.

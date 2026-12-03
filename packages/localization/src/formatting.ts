@@ -1,25 +1,7 @@
 import type { Locale } from './catalog.ts';
-import { text } from './i18n.ts';
 
 export function joined(parts: readonly string[]): string {
   return parts.filter((part) => part.trim()).join(' · ');
-}
-
-function choiceLetter(index: number): string {
-  return String.fromCharCode(65 + (index % 26));
-}
-
-export function choiceLabel(index: number, choice: string): string {
-  return `${choiceLetter(index)}. ${choice}`;
-}
-
-export function materialFileName(locale: Locale, title: string, extension: string): string {
-  const safe = title
-    .replace(/\p{Cc}/gu, '')
-    .replace(/[\\/:*?"<>|]/g, ' ')
-    .trim();
-
-  return `${!safe || /^\.+$/.test(safe) ? text(locale, 'UntitledMaterial') : safe}.${extension}`;
 }
 
 function decimal(locale: Locale, value: number, places: number): string {

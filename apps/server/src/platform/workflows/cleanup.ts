@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Coordinates durable cancellation, guarded content retirement and failure           │
- * │ settlement.                                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Runs retired execution cancellation before publishing cleanup and preserves failure    │
- * │   kinds.                                                                                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Features supply typed operations; native Workflow and Activity retain execution          │
- * │ ownership.                                                                               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Coordinates durable cancellation, guarded content retirement and failure settlement. */
 
 import type { ErrorKind, Failure } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';

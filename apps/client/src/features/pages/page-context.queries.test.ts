@@ -2,11 +2,15 @@ import { noteIdSchema, pageIdSchema, pageVersionIdSchema } from '@study/contract
 import { configureRpcTransport } from '@study/contracts/react';
 import { test } from '@study/testing';
 
-import type * as __MockType0 from './page-context.queries';
+import { attachPageToNote } from './page-context.queries';
 
-let attachPageToNote: typeof __MockType0.attachPageToNote;
+const createApi = ({ vi }: Pick<test.unit.Context, 'vi'>) => ({
+  attach: vi.fn(),
+  selection: vi.fn(),
+  update: vi.fn()
+});
 
-let api: ReturnType<typeof createMockState>['api'];
+let api: ReturnType<typeof createApi>;
 
 const input = {
   pageId: pageIdSchema.make(4n),
@@ -19,28 +23,8 @@ const target = {
   scope: { kind: 'document' }
 };
 
-function createMockState(mock: test.Mock) {
-  return {
-    api: (() => ({
-      attach: mock.fn(),
-      selection: mock.fn(),
-      update: mock.fn()
-    }))()
-  };
-}
-
-test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
-
-  api = __mockState.api;
-
-  const __mockModule0 = await import('./page-context.queries');
-
-  attachPageToNote = __mockModule0.attachPageToNote;
-});
-
 test.unit.beforeEach(({ vi, rpcHandlersTransport }) => {
-  vi.resetAllMocks();
+  api = createApi({ vi });
   api.attach.mockResolvedValue(undefined);
   api.update.mockResolvedValue({ revision: 13n, targets: [] });
   const harness = rpcHandlersTransport({

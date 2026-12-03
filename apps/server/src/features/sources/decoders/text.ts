@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Decodes UTF-8 source text into typed document blocks with byte-based anchors and   │
- * │ format-aware structure.                                                                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Source decoders convert bounded input bytes into canonical document data.              │
- * │ - Validates format input and constructs decoded content.                                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Does not choose ingestion policy or persist source state.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Decodes UTF-8 source text into typed document blocks with byte-based anchors and format-aware structure. */
 
 import { StudyError } from '@study/contracts';
 import { createBlock } from '@study/contracts';
@@ -19,6 +7,8 @@ import type { Document } from '@study/contracts';
 import type { BlockContent, Inline } from '@study/contracts';
 import { validDocumentHref } from '@study/contracts';
 import type { SourceKind } from '@study/contracts';
+
+import { document } from './common.ts';
 
 type TextInput = { bytes: Uint8Array; kind: SourceKind; mime: string };
 
@@ -130,20 +120,9 @@ function textBlocks(input: TextInput): Block[] {
 }
 
 export function decodeText(input: TextInput): Document {
-  return {
-    blocks: textBlocks(input),
-    meta: {
-      extractor: 'text',
-      extractorVersion: 1,
-      provider: null,
-      durationMs: null,
-      pageCount: null,
-      refiners: [],
-      waitingFor: [],
-      corrected: false,
-      omissions: /markdown/i.test(input.mime) ? ['unsupported_markup'] : []
-    }
-  };
+  return document(textBlocks(input), 'text', {
+    omissions: /markdown/i.test(input.mime) ? ['unsupported_markup'] : []
+  });
 }
 
 function blockKind(

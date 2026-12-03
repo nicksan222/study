@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Declares the dedicated study agent bound to one notebook note.                     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Supplies note-only capabilities and learning instructions.                             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The shared runner owns models while note workflows own durable publication.              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Declares the dedicated study agent bound to one notebook note. */
 
 import { replyInputSchema, replyOutputSchema } from '@study/contracts';
 import type { NoteId } from '@study/contracts';

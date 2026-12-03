@@ -14,8 +14,8 @@ import { Schema } from 'effect';
 
 import { makeHelpers } from './rows.ts';
 
-export function makeSourceDocumentStore({ db, clock, timestampClock }: StoreResources) {
-  const { readDocument, find } = makeHelpers({ db, clock, timestampClock });
+export function makeSourceDocumentStore({ db }: StoreResources) {
+  const { readDocument, find } = makeHelpers(db);
 
   return {
     queries: {
@@ -45,8 +45,8 @@ export function makeSourceDocumentStore({ db, clock, timestampClock }: StoreReso
   };
 }
 
-export function makeHistoricalDocumentStore({ db, clock, timestampClock }: StoreResources) {
-  const { readDocument, find } = makeHelpers({ db, clock, timestampClock });
+export function makeHistoricalDocumentStore({ db }: StoreResources) {
+  const { readDocument, find } = makeHelpers(db);
 
   return {
     queries: {

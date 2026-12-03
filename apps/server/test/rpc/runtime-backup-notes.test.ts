@@ -12,13 +12,22 @@ import { StudyRpc } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import * as s from '@study/db';
+import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
+import { WorkflowEngine } from 'effect/workflow';
 
 import { makeStudyClient } from '#server/client/index';
 import { Notes } from '#server/features/notes/index';
+import { noteReplyHandler, noteReplyWorkflow } from '#server/features/notes/workflows/index';
 import { serve } from '#server/runtime/index';
-import { acceptance, backupFixture } from '#testing/managed-backups';
+import {
+  acceptance,
+  backupFixture,
+  exportSnapshot,
+  restoreSnapshot
+} from '#testing/managed-backups';
+import { pageTransformFixture } from '#testing/page-transform';
 import { admitTestExecution } from '#testing/workflow-admission';
 
 for (const operation of ['answer', 'rewrite', 'ask'] as const)
@@ -27,9 +36,7 @@ for (const operation of ['answer', 'rewrite', 'ask'] as const)
     async ({ assert: assertions, expect }) => {
       const assert: test.Assert = assertions;
 
-      const source = await backupFixture();
-
-      let target: Awaited<ReturnType<typeof backupFixture>> | undefined;
+      await using source = await backupFixture();
 
       const server = await serve(source.app);
 
@@ -79,15 +86,15 @@ for (const operation of ['answer', 'rewrite', 'ask'] as const)
           )
         );
 
-        const context = await source.app.nativeRuntime.runPromise(
+        const context = await source.run(
           Effect.flatMap(Notes, (c) => c.noteContext({ requestId: captured.request.requestId }))
         );
 
         const api = await source.api();
 
-        const backup = await source.app.nativeRuntime.runPromise(api.createBackup());
+        const backup = await source.run(api.createBackup());
 
-        const bytes = await source.app.nativeRuntime.runPromise(api.readBackup({ id: backup.id }));
+        const bytes = await source.run(api.readBackup({ id: backup.id }));
 
         // Snapshot retirement must not alter the still-live pending version.
         assert.ok(
@@ -99,25 +106,21 @@ for (const operation of ['answer', 'rewrite', 'ask'] as const)
         );
         await server.close();
         await source.suspend();
-        target = await backupFixture();
+        await using target = await backupFixture();
 
         const targetApi = await target.api();
 
-        const imported = await target.app.nativeRuntime.runPromise(
-          targetApi.importBackup({ bytes })
-        );
+        const imported = await target.run(targetApi.importBackup({ bytes }));
 
-        const preview = await target.app.nativeRuntime.runPromise(
-          targetApi.previewRestore({ id: imported.id })
-        );
+        const preview = await target.run(targetApi.previewRestore({ id: imported.id }));
 
         assert.ok(preview.blockedByCurrentBarriers === false);
-        await target.app.nativeRuntime.runPromise(targetApi.acceptRestore(acceptance(preview)));
+        await target.run(targetApi.acceptRestore(acceptance(preview)));
         await target.reopen();
 
         const app = target.app;
 
-        const notes = await app.nativeRuntime.runPromise(Notes);
+        const notes = await target.run(Notes);
 
         assert.ok(
           app.store.db.orm
@@ -127,31 +130,21 @@ for (const operation of ['answer', 'rewrite', 'ask'] as const)
             .some((version) => version.id === captured.request.versionId)
         );
         expect(
-          await app.nativeRuntime.runPromise(
-            notes.noteContext({ requestId: captured.request.requestId })
-          )
+          await target.run(notes.noteContext({ requestId: captured.request.requestId }))
         ).toStrictEqual(context);
-        assert.ok(
-          await app.nativeRuntime.runPromise(
-            notes.replySnapshot({ requestId: captured.request.requestId })
-          )
-        );
+        assert.ok(await target.run(notes.replySnapshot({ requestId: captured.request.requestId })));
         expect(target.requests).toStrictEqual([]);
 
         await expect(
-          app.nativeRuntime.runPromise(
-            notes.requestReply({ noteId: captured.note.id, intentKey: 'fresh-intent' })
-          )
+          target.run(notes.requestReply({ noteId: captured.note.id, intentKey: 'fresh-intent' }))
         ).rejects.toMatchObject({ kind: 'invalid_input' });
 
-        const next = await app.nativeRuntime.runPromise((await target.api()).createBackup());
+        const next = await target.run((await target.api()).createBackup());
 
         assert.strictEqual(next.scope.notes, backup.scope.notes);
         assert.strictEqual(next.scope.tombstones, 0);
       } finally {
         await server.close();
-        await target?.close();
-        await source.close();
       }
     }
   );
@@ -161,60 +154,47 @@ test.server.stable(
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const source = await backupFixture();
+    await using source = await backupFixture();
 
-    let target: Awaited<ReturnType<typeof backupFixture>> | undefined;
+    const c = await source.run(Notes);
 
-    try {
-      const c = await source.app.nativeRuntime.runPromise(Notes);
+    const note = await source.run(c.createUntitledNote({}));
 
-      const note = await source.app.nativeRuntime.runPromise(c.createUntitledNote({}));
+    await source.run(c.postMessage({ noteId: note.id, text: 'Retained capture' }));
 
-      await source.app.nativeRuntime.runPromise(
-        c.postMessage({ noteId: note.id, text: 'Retained capture' })
-      );
+    const capture = await source.run(
+      c.captureNoteContext({
+        noteId: note.id,
+        intentKey: 'unused',
+        instruction: '',
+        preferences: {}
+      })
+    );
 
-      const capture = await source.app.nativeRuntime.runPromise(
-        c.captureNoteContext({
-          noteId: note.id,
-          intentKey: 'unused',
-          instruction: '',
-          preferences: {}
-        })
-      );
+    const bytes = await exportSnapshot(source.app.store.db);
 
-      const { exportSnapshot, restoreSnapshot } = await import('#testing/managed-backups');
+    await source.suspend();
+    await using target = await restoreSnapshot(bytes);
 
-      const bytes = await exportSnapshot(source.app.store.db);
+    const restored = await target.run(Notes);
 
-      await source.suspend();
-      target = await restoreSnapshot(bytes);
+    expect(
+      await target.run(restored.inspectNoteContext({ requestId: capture.requestId }))
+    ).toStrictEqual(capture);
 
-      const restored = await target.app.nativeRuntime.runPromise(Notes);
+    const request = await target.run(
+      restored.requestPageTransform({
+        contextRequestId: capture.requestId,
+        title: 'Resume',
+        operations: ['clarity']
+      })
+    );
 
-      expect(
-        await target.app.nativeRuntime.runPromise(
-          restored.inspectNoteContext({ requestId: capture.requestId })
-        )
-      ).toStrictEqual(capture);
-
-      const request = await target.app.nativeRuntime.runPromise(
-        restored.requestPageTransform({
-          contextRequestId: capture.requestId,
-          title: 'Resume',
-          operations: ['clarity']
-        })
-      );
-
-      assert.strictEqual(request.cancelled, false);
-      assert.strictEqual(
-        target.app.store.db.orm.select().from(s.material_generation_requests).all().length,
-        0
-      );
-    } finally {
-      await target?.close();
-      await source.close();
-    }
+    assert.strictEqual(request.cancelled, false);
+    assert.strictEqual(
+      target.app.store.db.orm.select().from(s.material_generation_requests).all().length,
+      0
+    );
   }
 );
 
@@ -223,23 +203,10 @@ test.server.stable(
   async ({ databases, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const { pageTransformFixture } = await import('#testing/page-transform');
-
-    const { exportSnapshot, restoreSnapshot } = await import('#testing/managed-backups');
-
-    const { noteReplyWorkflow, noteReplyHandler } =
-      await import('#server/features/notes/workflows/index');
-
-    const { decodeEvent } = await import('@study/server');
-
-    const { WorkflowEngine } = await import('effect/workflow');
-
     const source = await pageTransformFixture(databases);
 
-    let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
-
     try {
-      const requested = await Effect.runPromise(
+      const requested = await source.run(
         Effect.gen(function* () {
           const c = yield* Notes;
 
@@ -253,7 +220,7 @@ test.server.stable(
           });
 
           return { note, request };
-        }).pipe(Effect.provide(source.domain()))
+        })
       );
 
       const event = source.context.db.orm
@@ -270,58 +237,50 @@ test.server.stable(
       assert.ok(event?.type === 'NoteGenerationRequested');
 
       source.replies.push({ kind: 'output', output: 'Exact native answer' });
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+      await source.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-            admitTestExecution(source.context, noteReplyWorkflow, 'completed-answer', { event });
-            yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-            yield* engine.execute(noteReplyWorkflow, {
-              executionId: 'completed-answer',
-              payload: { event }
-            });
-          }).pipe(Effect.provide(source.services()))
-        )
+          admitTestExecution(source.context, noteReplyWorkflow, 'completed-answer', { event });
+          yield* engine.register(noteReplyWorkflow, noteReplyHandler);
+          yield* engine.execute(noteReplyWorkflow, {
+            executionId: 'completed-answer',
+            payload: { event }
+          });
+        })
       );
 
-      const before = await Effect.runPromise(
-        Effect.flatMap(Notes, (c) => c.message(requested.request.messageId)).pipe(
-          Effect.provide(source.domain())
-        )
+      const before = await source.run(
+        Effect.flatMap(Notes, (c) => c.message(requested.request.messageId))
       );
 
-      const snapshot = await Effect.runPromise(
+      const snapshot = await source.run(
         Effect.flatMap(Notes, (c) =>
           c.inspectReplySnapshot({ requestId: requested.request.requestId })
-        ).pipe(Effect.provide(source.domain()))
+        )
       );
 
-      const rewrite = await Effect.runPromise(
+      const rewrite = await source.run(
         Effect.flatMap(Notes, (c) =>
           c.rewriteMessage({ messageId: requested.request.messageId, origin: 'improve' })
-        ).pipe(Effect.provide(source.domain()))
+        )
       );
 
       const bytes = await exportSnapshot(source.context.db);
 
       await source.close();
-      target = await restoreSnapshot(bytes);
+      await using target = await restoreSnapshot(bytes);
 
       const app = target.app;
 
-      const c = await app.nativeRuntime.runPromise(Notes);
+      const c = await target.run(Notes);
 
-      expect(
-        await app.nativeRuntime.runPromise(c.message(requested.request.messageId))
-      ).toMatchObject({
+      expect(await target.run(c.message(requested.request.messageId))).toMatchObject({
         activeVersionId: rewrite.versionId,
         versions: expect.arrayContaining(before.versions)
       });
       expect(
-        await app.nativeRuntime.runPromise(
-          c.inspectReplySnapshot({ requestId: requested.request.requestId })
-        )
+        await target.run(c.inspectReplySnapshot({ requestId: requested.request.requestId }))
       ).toStrictEqual(snapshot);
       assert.ok(
         app.store.db.orm
@@ -330,14 +289,11 @@ test.server.stable(
           .all()
           .some((version) => version.id === rewrite.versionId)
       );
-      expect(
-        await app.nativeRuntime.runPromise(c.message(requested.request.messageId))
-      ).toMatchObject({
+      expect(await target.run(c.message(requested.request.messageId))).toMatchObject({
         activeVersionId: rewrite.versionId,
         versions: expect.arrayContaining(before.versions)
       });
     } finally {
-      await target?.close();
       await source.close();
     }
   }

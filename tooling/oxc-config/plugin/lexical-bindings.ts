@@ -6,6 +6,15 @@ export function memberName(node: any): string | undefined {
     : undefined;
 }
 
+/** The value of a string literal or an expression-free template literal. */
+export function stringLiteral(node: any): string | undefined {
+  if (node?.type === 'Literal') return typeof node.value === 'string' ? node.value : undefined;
+
+  return node?.type === 'TemplateLiteral' && node.expressions.length === 0
+    ? node.quasis[0]?.value.cooked
+    : undefined;
+}
+
 export function binding(context: any, node: any): any {
   if (node?.type !== 'Identifier' && node?.type !== 'JSXIdentifier') return;
 

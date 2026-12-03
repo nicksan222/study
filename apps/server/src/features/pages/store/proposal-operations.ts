@@ -1,33 +1,26 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Retains exact authored proposals until explicit user application or retirement.    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retains exact authored proposals until explicit user application or retirement.        │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Retains exact authored proposals until explicit user application or retirement. */
 
 import * as e from '@study/contracts';
-import { blockIdSchema } from '@study/contracts';
 import * as s from '@study/db';
 import { and, eq } from '@study/db';
-import { unixSeconds } from '@study/server';
+import { invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { CryptoHasher } from 'bun';
 import { Schema } from 'effect';
 
 import { intentHash } from '#server/features/pages/decoders/intent';
 
-import { invalid, required } from './errors.ts';
-import { makePagePublication } from './publication.ts';
+import { makePageEditing, rekeyBlocks } from './editing.ts';
+import { required } from './errors.ts';
+import { makePageEvidence } from './provenance.ts';
+import { makePageReads } from './reads.ts';
+import { makePageRevisions } from './revisions.ts';
 
 export function makePageProposals(resources: StoreResources) {
   const { db, timestampClock } = resources;
-  const { reads, revisions, evidence, editing } = makePagePublication(resources);
+  const reads = makePageReads(resources);
+  const revisions = makePageRevisions(resources);
+  const evidence = makePageEvidence(resources);
+  const editing = makePageEditing(resources);
 
   const orm = db.orm;
 
@@ -230,15 +223,7 @@ export function makePageProposals(resources: StoreResources) {
       {
         createKey: 'proposal:' + intentHash(e.keepProposalSchema, v),
         title: v.title,
-        document: {
-          ...proposed.document,
-          blocks: proposed.document.blocks.map((b) => ({
-            ...b,
-            id: Schema.decodeUnknownSync(blockIdSchema)(
-              new CryptoHasher('sha256').update(v.key + ':' + b.id).digest('hex')
-            )
-          }))
-        },
+        document: rekeyBlocks(proposed.document, v.key),
         inputs: proposed.inputs,
         citations: proposed.citations
       },

@@ -195,11 +195,9 @@ if (mode === 'api-reuse') {
 
       assert.strictEqual(rpc.app, first.app);
       assert.strictEqual(first.store, rpc.app.store);
-      assert.strictEqual(first.fixture, low);
       console.log('FIXTURE_PATH', JSON.stringify(first.path));
 
       assert.strictEqual(low.path, first.path);
-      assert.strictEqual(rpc.fixture, low);
       assert.strictEqual(low.dir, first.dir);
       assert.strictEqual('app' in low, false);
     }

@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Finds exact evidence and image roots retaining independent source bytes.           │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Finds exact evidence and image roots retaining independent source bytes.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside its feature; callers own transaction scope. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Finds exact evidence and image roots retaining independent source bytes. */
 
 import type { SourceId } from '@study/contracts';
 import { sql } from '@study/db';

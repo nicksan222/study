@@ -1,19 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Implements Effect-facing agent generation and streaming over native Effect models. It     │
- * │ validates inputs and outputs, adapts tools and request checks, applies admission limits, │
- * │ and records retry behavior.                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports AgentsConfig, Agents, layer, AgentOptions, AgentProgress, generateAgent,       │
- * │   streamAgent. Generation decodes input and output schemas; streaming emits text deltas  │
- * │   and a validated completion event.                                                      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature agents supply AgentDefinition values; the Agents layer injects model selection,  │
- * │ language, source search, and admission dependencies.                                     │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Implements Effect-facing agent generation and streaming over native Effect models. It validates inputs and outputs, adapts tools and request checks, applies admission limits, and records retry behavior. */
 
 import { agentRunIdSchema } from '@study/contracts';
 import type {
@@ -51,11 +36,11 @@ import type {
   ContextAgentResult,
   ContextServices
 } from '#server/platform/ai/context-preparation/agent';
+import { bindPreflight } from '#server/platform/ai/context-preparation/runner';
 import { AiRequestCheck } from '#server/platform/ai/model';
 import type { AiModel } from '#server/platform/ai/model';
 import { AiPhase } from '#server/platform/ai/phase';
 import { batchAgentProgress } from '#server/platform/ai/progress';
-import { adaptProviderTool } from '#server/platform/ai/providers/tools';
 import { makeAgentToolkit } from '#server/platform/ai/tool-adapter';
 import {
   agentNestingLimit,
@@ -67,7 +52,8 @@ import { normalizeUsage } from '#server/platform/ai/usage';
 import type {
   AgentDefinition,
   AgentEnvironment,
-  AiInvocation
+  AiInvocation,
+  ProviderTool
 } from '#server/platform/definitions/define-agent';
 import { recordAiRetry } from '#server/platform/observability/index';
 
@@ -227,28 +213,13 @@ export function generateAgent<
 
   return Effect.gen(function* () {
     yield* agentLimits(options);
-    const validated = yield* Effect.try({
-      try: () => Schema.decodeUnknownSync(Schema.toType(definition.input))(input),
-      catch: (cause) => new StudyError('invalid_input', 'Invalid agent input', { cause })
-    });
+    const validated = yield* decodeInput(definition, input);
     const originalPrompt = yield* Effect.try({
       try: () => definition.prompt(validated),
       catch: (cause) => new StudyError('invalid_input', 'Invalid agent prompt', { cause })
     });
     const prepared = yield* context.prepare(originalPrompt, contextOptions);
-    const services = yield* Effect.context<R>();
-    const preflight = contextOptions.preflight.pipe(
-      Effect.provideContext(services),
-      Effect.asVoid,
-      Effect.mapError((error) =>
-        error instanceof StudyError
-          ? error
-          : new StudyError(error.kind, error.message, {
-              retryAfterMs: error.retryAfterMs,
-              ...(error.resource ? { resource: error.resource } : {})
-            })
-      )
-    );
+    const preflight = yield* bindPreflight(contextOptions.preflight);
 
     yield* preflight;
     const agents = yield* Agents;
@@ -266,6 +237,16 @@ export function generateAgent<
     yield* preflight;
 
     return { output, evidence: prepared.evidence, coverage: prepared.coverage };
+  });
+}
+
+function decodeInput<I extends Schema.ConstraintDecoder<unknown>>(
+  definition: { readonly input: I },
+  input: unknown
+) {
+  return Effect.try({
+    try: () => Schema.decodeUnknownSync(Schema.toType(definition.input))(input),
+    catch: (cause) => new StudyError('invalid_input', 'Invalid agent input', { cause })
   });
 }
 
@@ -317,10 +298,7 @@ export function streamAgent<
     if (parentScope.depth >= agentNestingLimit)
       return yield* Effect.fail(new StudyError('invalid_input', 'Agent nesting limit exceeded'));
 
-    const validated = yield* Effect.try({
-      try: () => Schema.decodeUnknownSync(Schema.toType(definition.input))(input),
-      catch: () => new StudyError('invalid_input', 'Invalid agent input')
-    });
+    const validated = yield* decodeInput(definition, input);
     const outputSchema =
       definition.mode === 'object' ? Schema.toCodecJson(definition.output) : definition.output;
     const model = yield* service.model(definition.model, { definition, input: validated });
@@ -337,12 +315,13 @@ export function streamAgent<
     const baseSystem = customRules.length
       ? `${instructions}\n\nUser preferences (apply where compatible with the task, required output format and source fidelity):\n${customRules.join('\n\n')}`
       : instructions;
-    const hasFunctionTools = Object.values(definition.tools ?? {}).some(
-      (tool) => !('provider' in tool)
-    );
-    const availableTools = Object.entries(definition.tools ?? {}).filter(
-      ([, tool]) =>
-        !('provider' in tool) || adaptProviderTool(model, tool, hasFunctionTools) !== undefined
+    const tools = Object.entries(definition.tools ?? {});
+    const mixingBlocked =
+      model.supportsMixedTools === false && tools.some(([, tool]) => !('provider' in tool));
+    const nativeTool = (tool: ProviderTool) =>
+      mixingBlocked ? undefined : model.providerTools?.[tool.provider];
+    const availableTools = tools.filter(
+      ([, tool]) => !('provider' in tool) || nativeTool(tool) !== undefined
     );
     const wiki = availableTools.map(
       ([name, tool]) =>
@@ -377,9 +356,7 @@ export function streamAgent<
         ),
         service,
         emit,
-        availableTools.flatMap(([, tool]) =>
-          'provider' in tool ? [adaptProviderTool(model, tool, hasFunctionTools)!] : []
-        )
+        availableTools.flatMap(([, tool]) => ('provider' in tool ? [nativeTool(tool)!] : []))
       );
       const structured = yield* Effect.try({
         try: () =>

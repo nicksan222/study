@@ -33,7 +33,7 @@ const title = `${doc ? `${doc.data.title} · ` : ''}${s.docs.title} · Study`;
 
 const description = doc?.data.description ?? s.docs.lead;
 ---
-<Base lang={lang} title={title} description={description} path={path} immersive>
+<Base lang={lang} title={title} description={description} path={path}>
   <SiteNav lang={lang} path={path} />
   <div class="docs frame">
     <DocsMenu lang={lang} all={all} current={current} />

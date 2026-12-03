@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Coordinates note operations across persistence, evidence lookup, and               │
- * │ durable workflow requests.                                                               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Owns note, message, reply, title, and recording behavior across domain services.       │
- * │ - Coordinates typed failures and persistence effects for feature callers.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This is the notes feature boundary for RPC and workflow callers;                         │
- * │ store implementations stay private to the service.                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Merges notes and their linked content into a new note. */
 
 import { StudyError } from '@study/contracts';
 import type {
@@ -19,17 +6,18 @@ import type {
   copyNoteContentSchema,
   mergeNotesInputSchema
 } from '@study/contracts';
-import type { Transaction } from '@study/server';
-import { transaction } from '@study/server';
-import { Context, Effect, Layer, Option } from 'effect';
+import { optional, perCall } from '@study/server';
+import type { Transaction, Waiting } from '@study/server';
+import { Context, Effect, Layer } from 'effect';
 
 import { NoteBodyStore } from '#server/features/notes/store/body';
 import { NoteStore } from '#server/features/notes/store/index';
 import { NoteMergeStore } from '#server/features/notes/store/merge';
-import { TitleStore } from '#server/features/notes/store/title';
 import { Pages } from '#server/features/pages/index';
 import { Recordings } from '#server/features/recordings/index';
 import { Sources } from '#server/features/sources/index';
+
+import { requestTitleInTransaction } from './generation-events.ts';
 
 type AttachMaterial = (tx: Transaction, value: typeof attachInputSchema.Type) => void;
 
@@ -38,66 +26,63 @@ const NoteMergeMaterials = Context.Service<AttachMaterial>('study/NoteMergeMater
 export const mergeMaterialsLayer = (attach: AttachMaterial) =>
   Layer.succeed(NoteMergeMaterials, attach);
 
-export const mergeNotes = Effect.fnUntraced(function* (input: typeof mergeNotesInputSchema.Type) {
-  const materialAttachment = yield* Effect.serviceOption(NoteMergeMaterials);
+/** Material links come from the runtime's participant layer, read for each call. */
+export const mergeDependencies = {
+  materialLinks: perCall(Effect.map(optional(NoteMergeMaterials), (attach) => ({ attach })))
+};
 
-  return yield* transaction((tx) => {
-    const result = tx.store(NoteMergeStore).merge(input);
+export function noteMergeOperations(waiting: Waiting<typeof mergeDependencies>) {
+  return {
+    mergeNotes: waiting(
+      async ({ atomic, materialLinks }, input: typeof mergeNotesInputSchema.Type) =>
+        atomic((tx) => {
+          const result = tx.store(NoteMergeStore).merge(input);
 
-    if (result.created) {
-      const copying = { noteIds: input.noteIds, targetNoteId: result.id };
-      const recordingCopies = Recordings.copyNotesInTransaction(tx, copying);
+          if (result.created) {
+            const copying = { noteIds: input.noteIds, targetNoteId: result.id };
+            const recordingCopies = Recordings.copyNotesInTransaction(tx, copying);
 
-      tx.store(NoteMergeStore).copyMessages({ ...copying, recordingCopies });
-      copyNotebookBody(tx, copying);
-      const content = tx.store(NoteMergeStore).noteMerge(input.noteIds);
+            tx.store(NoteMergeStore).copyMessages({ ...copying, recordingCopies });
+            copyNotebookBody(tx, copying);
+            const content = tx.store(NoteMergeStore).noteMerge(input.noteIds);
 
-      for (const link of content.pages)
-        Pages.attachInTransaction(tx, { noteId: result.id, pageId: link.id });
+            for (const link of content.pages)
+              Pages.attachInTransaction(tx, { noteId: result.id, pageId: link.id });
 
-      for (const link of archivedLinks(content.pages)) {
-        Pages.archiveNoteInTransaction(tx, {
-          noteId: result.id,
-          pageId: link.id,
-          archivedAt: link.archivedAt
-        });
-      }
+            for (const link of archivedLinks(content.pages)) {
+              Pages.archiveNoteInTransaction(tx, {
+                noteId: result.id,
+                pageId: link.id,
+                archivedAt: link.archivedAt
+              });
+            }
 
-      for (const link of content.sources)
-        Sources.attachInTransaction(tx, { noteId: result.id, sourceId: link.id });
+            for (const link of content.sources)
+              Sources.attachInTransaction(tx, { noteId: result.id, sourceId: link.id });
 
-      for (const link of archivedLinks(content.sources)) {
-        Sources.archiveNoteInTransaction(tx, {
-          noteId: result.id,
-          sourceId: link.id,
-          archivedAt: link.archivedAt
-        });
-      }
+            for (const link of archivedLinks(content.sources)) {
+              Sources.archiveNoteInTransaction(tx, {
+                noteId: result.id,
+                sourceId: link.id,
+                archivedAt: link.archivedAt
+              });
+            }
 
-      for (const materialId of content.materials) {
-        if (Option.isNone(materialAttachment))
-          throw new StudyError('internal', 'Material link participant is unavailable');
+            for (const materialId of content.materials) {
+              if (!materialLinks.attach)
+                throw new StudyError('internal', 'Material link participant is unavailable');
 
-        materialAttachment.value(tx, { noteId: result.id, materialId });
-      }
+              materialLinks.attach(tx, { noteId: result.id, materialId });
+            }
 
-      const requestId = crypto.randomUUID();
-      const snapshot = tx.store(TitleStore).captureTitle({ noteId: result.id, requestId });
+            requestTitleInTransaction(tx, result.id);
+          }
 
-      tx.emit({
-        type: 'NoteTitleRequested',
-        eventId: crypto.randomUUID(),
-        causationId: null,
-        correlationId: requestId,
-        inputVersion: 1,
-        depth: 0,
-        ...snapshot
-      });
-    }
-
-    return tx.store(NoteStore).note(result.id);
-  });
-});
+          return tx.store(NoteStore).note(result.id);
+        })
+    )
+  };
+}
 
 function copyNotebookBody(
   tx: Transaction,

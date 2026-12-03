@@ -1,29 +1,28 @@
 /** @file Owns backups within this feature. */
 
 import type { BackupId, acceptRestoreSchema } from '@study/contracts';
-import { BackupStorage, normalizeError } from '@study/server';
-import type { ManagedBackups } from '@study/server';
-import { Effect } from 'effect';
+import type { BackupStorage, Waiting } from '@study/server';
 
-export function* systemBackupOperations() {
-  const storage = yield* BackupStorage;
-
-  const backups: ManagedBackups = storage.owner;
-
-  const backupOperation = <A>(tryOperation: () => Promise<A>) =>
-    Effect.tryPromise({ try: tryOperation, catch: normalizeError });
-
+export function systemBackupOperations(waiting: Waiting<{ storage: typeof BackupStorage }>) {
   return {
-    createBackup: () => backupOperation(() => backups.create()),
-    backups: () => backupOperation(() => backups.list()),
-    readBackup: (input: { id: BackupId }) => backupOperation(() => backups.read(input.id)),
-    importBackup: (input: { bytes: string }) => backupOperation(() => backups.import(input.bytes)),
-    deleteBackup: (input: { id: BackupId }) => backupOperation(() => backups.delete(input.id)),
-    previewRestore: (input: { id: BackupId }) =>
-      backupOperation(() => backups.previewRestore(input.id)),
-    acceptRestore: (input: typeof acceptRestoreSchema.Type) =>
-      backupOperation(() => backups.accept(input)),
-    restoreStatus: () => backupOperation(() => backups.status()),
-    discardRestoreRecovery: () => backupOperation(() => backups.discardRecovery())
+    createBackup: waiting(async ({ storage }) => storage.owner.create()),
+    backups: waiting(async ({ storage }) => storage.owner.list()),
+    readBackup: waiting(async ({ storage }, input: { id: BackupId }) =>
+      storage.owner.read(input.id)
+    ),
+    importBackup: waiting(async ({ storage }, input: { bytes: string }) =>
+      storage.owner.import(input.bytes)
+    ),
+    deleteBackup: waiting(async ({ storage }, input: { id: BackupId }) =>
+      storage.owner.delete(input.id)
+    ),
+    previewRestore: waiting(async ({ storage }, input: { id: BackupId }) =>
+      storage.owner.previewRestore(input.id)
+    ),
+    acceptRestore: waiting(async ({ storage }, input: typeof acceptRestoreSchema.Type) =>
+      storage.owner.accept(input)
+    ),
+    restoreStatus: waiting(async ({ storage }) => storage.owner.status()),
+    discardRestoreRecovery: waiting(async ({ storage }) => storage.owner.discardRecovery())
   };
 }

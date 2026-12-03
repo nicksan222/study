@@ -21,23 +21,9 @@ import { Effect, Schema } from 'effect';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { makeMaterialOutput } from '#testing/material-output';
+import { createPage, document, meta, paragraph, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
 
 type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
 
@@ -52,34 +38,8 @@ function state(f: Fixture) {
 }
 
 function publish(f: Fixture, value: Publication) {
-  return Effect.gen(function* () {
-    const chats = yield* Notes;
-
-    yield* withTestPublication(f.context, chats.publishPageTransform(value).pipe(Effect.asVoid));
-  }).pipe(Effect.provide(f.domain()));
-}
-
-function create(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  title: string,
-  blocks = [paragraph('alpha evidence')]
-) {
-  const assert: test.Assert = assertions;
-
-  return Effect.flatMap(Pages, (docs) =>
-    docs.create({
-      createKey: crypto.randomUUID(),
-      title,
-      document: { blocks, meta },
-      inputs: [],
-      citations: []
-    })
-  ).pipe(
-    Effect.map((value) => {
-      assert.ok(value.version);
-
-      return { ...value, version: value.version };
-    })
+  return Notes.use((chats) =>
+    withTestPublication(f.context, chats.publishPageTransform(value).pipe(Effect.asVoid))
   );
 }
 
@@ -93,7 +53,11 @@ function capture(
     const chats = yield* Notes;
     const block = paragraph('😀 echo :: echo');
     const unselected = paragraph('echo');
-    const original = yield* create({ assert }, 'Repeated phrases', [block, unselected]);
+    const original = yield* createPage(
+      { assert },
+      'Repeated phrases',
+      document([block, unselected])
+    );
     const note = yield* chats.createUntitledNote({});
 
     yield* (yield* Pages).attach({ noteId: note.id, pageId: original.id });
@@ -151,9 +115,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
-        capture({ assert }, false).pipe(Effect.provide(f.domain()))
-      );
+      const saved = await f.run(capture({ assert }, false));
       const cited = saved.publication.citations[0]!;
       const forged: (typeof citationSchema.Type)[] = [
         { ...cited, target: null },
@@ -174,15 +136,15 @@ test.server.stable(
 
       for (const citation of forged) {
         await expect(
-          Effect.runPromise(publish(f, { ...saved.publication, citations: [citation] }))
+          f.run(publish(f, { ...saved.publication, citations: [citation] }))
         ).rejects.toSatisfy(() => true);
         expect(state(f)).toStrictEqual(before);
       }
 
-      await Effect.runPromise(publish(f, saved.publication));
+      await f.run(publish(f, saved.publication));
       const after = state(f);
 
-      await Effect.runPromise(
+      await f.run(
         publish(f, {
           ...saved.publication,
           citations: [...saved.publication.citations].reverse().map((citation) => ({
@@ -208,7 +170,7 @@ test.server.stable(
           citations: [{ ...cited, target: { ...saved.target, start: 3, end: 7 } }]
         }
       ]) {
-        await expect(Effect.runPromise(publish(f, changed))).rejects.toSatisfy(() => true);
+        await expect(f.run(publish(f, changed))).rejects.toSatisfy(() => true);
         expect(state(f)).toStrictEqual(after);
       }
 
@@ -230,21 +192,15 @@ test.server.stable(
       }
 
       await f.reopen();
-      await Effect.runPromise(publish(f, saved.publication));
+      await f.run(publish(f, saved.publication));
       expect(state(f)).toStrictEqual(after);
-      await Effect.runPromise(
-        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)).pipe(
-          Effect.provide(f.domain())
-        )
-      );
+      await (await f.use(Notes)).deleteNote(saved.note.id);
       const retired = state(f);
 
-      await Effect.runPromise(publish(f, saved.publication));
+      await f.run(publish(f, saved.publication));
       expect(state(f)).toStrictEqual(retired);
-      const docs = await Effect.runPromise(Pages.pipe(Effect.provide(f.domain())));
-      const version = await Effect.runPromise(
-        docs.version({ id: versionId }).pipe(Effect.provide(f.domain()))
-      );
+      const docs = await f.run(Pages);
+      const version = await f.run(docs.version({ id: versionId }));
 
       expect(version.citations).toStrictEqual(saved.publication.citations);
       expect(version.inputs).toStrictEqual([saved.input]);
@@ -262,11 +218,11 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const block = paragraph('😀 echo');
-          const evidence = yield* create({ assert }, 'Evidence', [block]);
+          const evidence = yield* createPage({ assert }, 'Evidence', document([block]));
           const input = { kind: 'page' as const, versionId: evidence.version.id };
           const citation = {
             marker: 1,
@@ -277,9 +233,7 @@ test.server.stable(
           };
           const write = (value: typeof citationSchema.Type) =>
             docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Cited output',
-              document: { blocks: [paragraph('echo [1]')], meta },
+              ...standalonePage('Cited output', { blocks: [paragraph('echo [1]')], meta }),
               inputs: [input],
               citations: [value]
             });
@@ -317,7 +271,7 @@ test.server.stable(
             )).kind === 'not_found'
           );
           expect(state(f)).toStrictEqual(before);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();
@@ -333,7 +287,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const note = yield* chats.createUntitledNote({});
@@ -378,7 +332,7 @@ test.server.stable(
 
           assert.ok(failure.kind === 'invalid_input');
           expect(state(f)).toStrictEqual(before);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();
@@ -395,9 +349,7 @@ for (const table of ['page_proposals', 'page_transform_requests'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
-          capture({ assert }, true).pipe(Effect.provide(f.domain()))
-        );
+        const saved = await f.run(capture({ assert }, true));
         const before = state(f);
 
         f.context.db.exec(
@@ -405,12 +357,10 @@ for (const table of ['page_proposals', 'page_transform_requests'] as const)
             ? "CREATE TRIGGER reject_publication BEFORE INSERT ON page_proposals BEGIN SELECT RAISE(ABORT,'fixture rollback'); END"
             : "CREATE TRIGGER reject_publication BEFORE UPDATE OF result_version_id ON page_transform_requests WHEN NEW.result_version_id IS NOT NULL BEGIN SELECT RAISE(ABORT,'fixture rollback'); END"
         );
-        await expect(Effect.runPromise(publish(f, saved.publication))).rejects.toSatisfy(
-          () => true
-        );
+        await expect(f.run(publish(f, saved.publication))).rejects.toSatisfy(() => true);
         expect(state(f)).toStrictEqual(before);
         f.context.db.exec('DROP TRIGGER reject_publication');
-        await Effect.runPromise(publish(f, saved.publication));
+        await f.run(publish(f, saved.publication));
         const after = state(f);
         const versionId = after.transforms.find(
           (row) => row.id === saved.request.id
@@ -425,10 +375,10 @@ for (const table of ['page_proposals', 'page_transform_requests'] as const)
         assert.ok(
           after.pages.find((row) => row.id === saved.original.version.id)?.status === 'published'
         );
-        await Effect.runPromise(publish(f, saved.publication));
+        await f.run(publish(f, saved.publication));
         expect(state(f)).toStrictEqual(after);
         await f.reopen();
-        await Effect.runPromise(publish(f, saved.publication));
+        await f.run(publish(f, saved.publication));
         expect(state(f)).toStrictEqual(after);
         expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
       } finally {

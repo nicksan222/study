@@ -1,14 +1,23 @@
 /** @file Owns library within this feature. */
 
+import { isDelimitedSource } from '@study/contracts';
 import type {
+  ContentSnapshotId,
+  ProjectId,
+  SourceId,
+  SourcePreview,
+  currentExtractionInputSchema,
   exactExtractionInputSchema,
+  extractionHistoryInputSchema,
+  revisionExportInputSchema,
   setSourceProjectInputSchema,
   sourceLinkSchema,
   sourcePageInputSchema
 } from '@study/contracts';
-import { transaction, useStore, pageById } from '@study/server';
-import { Effect, Option } from 'effect';
+import { atomic, pageById, storeOperation } from '@study/server';
+import { Option } from 'effect';
 
+import { delimitedPreview } from '#server/features/sources/decoders/attachment-preview';
 import {
   CurrentExtractionStore,
   NoteSourcesStore,
@@ -24,106 +33,109 @@ import {
   SourceStore
 } from '#server/features/sources/store/index';
 
-import { previewSource } from './preview.ts';
-
 type SourcePageInput = typeof sourcePageInputSchema.Type;
 
-export function* sourceLibraryOperations() {
-  const sources = yield* useStore(SourceStore);
+const maxPreviewBytes = 2n * 1024n * 1024n;
 
-  const extractions = yield* useStore(SourceExtractionsStore);
+/** Reads a CSV or TSV original within the table preview budget. */
+const previewSource = atomic((tx, id: SourceId): SourcePreview => {
+  const source = tx.store(SourceStore).source(id);
 
-  const revisions = yield* useStore(SourceRevisionExportsStore);
+  if (!isDelimitedSource(source)) return { kind: 'unavailable', reason: 'unsupported' };
 
-  const currentExtraction = yield* useStore(CurrentExtractionStore);
+  if (source.sizeBytes > maxPreviewBytes) return { kind: 'unavailable', reason: 'size' };
 
-  const noteSources = yield* useStore(NoteSourcesStore);
+  const { bytes } = tx.store(SourceExportStore).sourceExport(id);
 
-  const exports = yield* useStore(SourceExportStore);
+  return delimitedPreview(bytes, source.mime);
+});
 
-  const processing = yield* useStore(SourceProcessingStore);
+const sourcePage = atomic((tx, input: SourcePageInput) => tx.store(SourceStore).sources(input));
 
-  const snapshots = yield* useStore(SourceSnapshotStore);
-
-  const documents = yield* useStore(SourceDocumentStore);
-
-  const historical = yield* useStore(HistoricalDocumentStore);
-
+export function sourceLibraryOperations() {
   return {
-    source: sources.source,
-    sourceExport: exports.sourceExport,
+    source: storeOperation(SourceStore, 'source'),
+    sourceExport: storeOperation(SourceExportStore, 'sourceExport'),
     previewSource,
-    findSource: sources.findSource,
-    sources: (input: SourcePageInput) => pageById(sources.sources, input),
-    count: sources.count,
-    sourceProcessing: processing.sourceProcessing,
-    sourceProcessingJob: processing.sourceProcessingJob,
-    extraction: (v: typeof exactExtractionInputSchema.Type) =>
-      sources.source(v.sourceId).pipe(Effect.andThen(extractions.extraction(v))),
-    currentExtraction: (v: Parameters<typeof currentExtraction.findCurrentExtraction>[0]) =>
-      sources
-        .source(v.id)
-        .pipe(
-          Effect.andThen(currentExtraction.findCurrentExtraction(v)),
-          Effect.map(Option.getOrNull)
-        ),
-    extractions: (v: Parameters<typeof extractions.extractions>[0]) =>
-      sources.source(v.sourceId).pipe(Effect.andThen(extractions.extractions(v))),
-    exportRevision: (v: Parameters<typeof revisions.revisionExport>[0]) =>
-      sources.source(v.sourceId).pipe(Effect.andThen(revisions.revisionExport(v))),
-    noteSources: noteSources.noteSources,
-    noteSourceExtraction: (v: typeof sourceLinkSchema.Type) =>
-      transaction((tx) => {
-        tx.store(NoteSourcesStore).noteSource(v);
+    findSource: storeOperation(SourceStore, 'findSource'),
+    sources: (input: SourcePageInput) => pageById(sourcePage, input),
+    count: storeOperation(SourceStore, 'count'),
+    sourceProcessing: storeOperation(SourceProcessingStore, 'sourceProcessing'),
+    sourceProcessingJob: storeOperation(SourceProcessingStore, 'sourceProcessingJob'),
+    extraction: atomic((tx, v: typeof exactExtractionInputSchema.Type) => {
+      tx.store(SourceStore).source(v.sourceId);
 
-        return Option.getOrNull(
-          tx.store(CurrentExtractionStore).findCurrentExtraction({ id: v.sourceId })
-        );
-      }),
-    sourceSnapshot: snapshots.sourceSnapshot,
-    sourceDocument: documents.sourceDocument,
-    document: historical.document,
-    setSourceProject: (input: typeof setSourceProjectInputSchema.Type) =>
-      transaction((tx) => {
-        const store = tx.store(SourceStore);
+      return tx.store(SourceExtractionsStore).extraction(v);
+    }),
+    currentExtraction: atomic((tx, v: typeof currentExtractionInputSchema.Type) => {
+      tx.store(SourceStore).source(v.id);
 
-        const before = store.source(input.id);
+      return Option.getOrNull(tx.store(CurrentExtractionStore).findCurrentExtraction(v));
+    }),
+    extractions: atomic((tx, v: typeof extractionHistoryInputSchema.Type) => {
+      tx.store(SourceStore).source(v.sourceId);
 
-        const source = store.setSourceProject(input);
+      return tx.store(SourceExtractionsStore).extractions(v);
+    }),
+    exportRevision: atomic((tx, v: typeof revisionExportInputSchema.Type) => {
+      tx.store(SourceStore).source(v.sourceId);
 
-        const state = tx.store(SourceProcessingStore).sourceProcessing(input.id);
+      return tx.store(SourceRevisionExportsStore).revisionExport(v);
+    }),
+    noteSources: storeOperation(NoteSourcesStore, 'noteSources'),
+    noteSourceExtraction: atomic((tx, v: typeof sourceLinkSchema.Type) => {
+      tx.store(NoteSourcesStore).noteSource(v);
 
-        if (before.projectId !== input.projectId) {
-          const eventId = crypto.randomUUID();
+      return Option.getOrNull(
+        tx.store(CurrentExtractionStore).findCurrentExtraction({ id: v.sourceId })
+      );
+    }),
+    sourceSnapshot: storeOperation(SourceSnapshotStore, 'sourceSnapshot'),
+    sourceDocument: storeOperation(SourceDocumentStore, 'sourceDocument'),
+    document: atomic(
+      (tx, input: { id: ContentSnapshotId; sourceId: SourceId; projectId: ProjectId | null }) =>
+        tx.store(HistoricalDocumentStore).document(input)
+    ),
+    setSourceProject: atomic((tx, input: typeof setSourceProjectInputSchema.Type) => {
+      const store = tx.store(SourceStore);
 
-          tx.emit({
-            type: 'SourceProjectChanged',
-            eventId,
-            causationId: null,
-            correlationId: eventId,
-            inputVersion: state.revision,
-            depth: 0,
-            sourceId: input.id
-          });
-        }
+      const before = store.source(input.id);
 
-        if (before.projectId !== input.projectId && state.documentId !== null) {
-          const eventId = crypto.randomUUID();
+      const source = store.setSourceProject(input);
 
-          tx.emit({
-            type: 'SourceIndexed',
-            eventId,
-            causationId: null,
-            correlationId: eventId,
-            inputVersion: state.revision,
-            depth: 0,
-            projectId: input.projectId,
-            sourceId: input.id,
-            documentId: state.documentId
-          });
-        }
+      const state = tx.store(SourceProcessingStore).sourceProcessing(input.id);
 
-        return source;
-      })
+      if (before.projectId !== input.projectId) {
+        const eventId = crypto.randomUUID();
+
+        tx.emit({
+          type: 'SourceProjectChanged',
+          eventId,
+          causationId: null,
+          correlationId: eventId,
+          inputVersion: state.revision,
+          depth: 0,
+          sourceId: input.id
+        });
+      }
+
+      if (before.projectId !== input.projectId && state.documentId !== null) {
+        const eventId = crypto.randomUUID();
+
+        tx.emit({
+          type: 'SourceIndexed',
+          eventId,
+          causationId: null,
+          correlationId: eventId,
+          inputVersion: state.revision,
+          depth: 0,
+          projectId: input.projectId,
+          sourceId: input.id,
+          documentId: state.documentId
+        });
+      }
+
+      return source;
+    })
   };
 }

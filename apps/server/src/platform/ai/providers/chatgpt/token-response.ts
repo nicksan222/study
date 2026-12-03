@@ -1,19 +1,24 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Maps unsuccessful OAuth token endpoint responses to typed StudyError kinds. Shared │
- * │ classification keeps sign-in and refresh failures in the same domain error boundary.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports assertTokenResponse. Shared classification keeps sign-in and refresh failures  │
- * │   in the same domain error boundary.                                                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ ChatGptSession and model construction consume this provider API; OAuth transport uses    │
- * │ platform/http and persisted credentials remain in Auth-owned storage.                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Shares the OAuth token endpoint request and its failure classification between sign-in and refresh. Both keep failures in the same typed StudyError boundary. */
 
 import { StudyError } from '@study/contracts';
+
+import { requestBytes } from '#server/platform/http/index';
+
+/** Resolves an issuer path regardless of a trailing slash on the configured issuer. */
+export const issuerUrl = (issuer: string, path: string) => `${issuer.replace(/\/$/, '')}${path}`;
+
+/** Posts a token grant with the shared time and size bounds. */
+export const requestToken = (
+  issuer: string,
+  form: Record<string, string>,
+  fetch?: (...args: Parameters<typeof globalThis.fetch>) => ReturnType<typeof globalThis.fetch>
+) =>
+  requestBytes(issuerUrl(issuer, '/api/accounts/oauth/token'), {
+    body: new URLSearchParams(form).toString(),
+    timeoutMs: 30_000,
+    maxBytes: 1024 * 1024,
+    fetch
+  });
 
 export function assertTokenResponse(status: number, message: string) {
   if (status < 200 || status >= 300)

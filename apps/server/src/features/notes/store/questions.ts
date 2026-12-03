@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists version bound classifications and unique question answer receipts.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Fences classifications against edits and explicit manual corrections.                  │
- * │ - Retains answer identities for deduplication and terminal recovery.                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private stores own SQLite access while note services coordinate domain behavior.         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists version bound classifications and unique question answer receipts. */
 
 import { StudyError } from '@study/contracts';
 import {
@@ -69,6 +58,43 @@ export const QuestionStore = defineStore({
                 )
                 .get()
             };
+          }
+        }),
+        findQuestionAnswer: storeQuery({
+          role: 'optional',
+          input: questionVersionInputSchema,
+          output: Schema.Option(replyRequestSchema),
+          run: (input) => {
+            const { row } = current(input);
+
+            if (
+              row.question_kind !== 'question' ||
+              row.question_version_id !== input.expectedActiveVersionId
+            )
+              throw new StudyError('invalid_input', 'Message is not a question');
+
+            const receipt = db.orm
+              .select()
+              .from(note_question_answers)
+              .where(eq(note_question_answers.version_id, input.expectedActiveVersionId))
+              .get();
+
+            if (!receipt) return Option.none();
+
+            const answer = db.orm
+              .select()
+              .from(messages)
+              .where(eq(messages.id, receipt.answer_message_id))
+              .get();
+
+            return answer?.active_version_id
+              ? Option.some({
+                  requestId: receipt.request_id,
+                  noteId: row.note_id,
+                  messageId: receipt.answer_message_id,
+                  versionId: receipt.answer_version_id
+                })
+              : Option.none();
           }
         })
       },
@@ -252,54 +278,3 @@ function makeCurrent({ db }: Pick<StoreResources, 'db'>) {
 
   return current;
 }
-
-export const QuestionAnswerStore = defineStore({
-  name: 'study/NoteQuestionAnswerStore',
-  entity: { singular: 'questionAnswer', plural: 'questionAnswers' },
-  make: ({ db }) => {
-    const current = makeCurrent({ db });
-
-    return {
-      queries: {
-        findQuestionAnswer: storeQuery({
-          role: 'optional',
-          input: questionVersionInputSchema,
-          output: Schema.Option(replyRequestSchema),
-          run: (input) => {
-            const { row } = current(input);
-
-            if (
-              row.question_kind !== 'question' ||
-              row.question_version_id !== input.expectedActiveVersionId
-            )
-              throw new StudyError('invalid_input', 'Message is not a question');
-
-            const receipt = db.orm
-              .select()
-              .from(note_question_answers)
-              .where(eq(note_question_answers.version_id, input.expectedActiveVersionId))
-              .get();
-
-            if (!receipt) return Option.none();
-
-            const answer = db.orm
-              .select()
-              .from(messages)
-              .where(eq(messages.id, receipt.answer_message_id))
-              .get();
-
-            return answer?.active_version_id
-              ? Option.some({
-                  requestId: receipt.request_id,
-                  noteId: row.note_id,
-                  messageId: receipt.answer_message_id,
-                  versionId: receipt.answer_version_id
-                })
-              : Option.none();
-          }
-        })
-      },
-      mutations: {}
-    };
-  }
-});

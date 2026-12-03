@@ -19,7 +19,9 @@ import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { assertScrubbed, cleanup, validPageTransformOutput } from '#testing/note-deletion';
+import { createPage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
+import { seedExecution } from '#testing/workflow-admission';
 
 for (const mode of ['history', 'delete'] as const)
   test.server.stable(
@@ -30,20 +32,16 @@ for (const mode of ['history', 'delete'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
             const chats = yield* Notes;
-            const input = yield* docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Evidence',
-              document: deletionDocument('Generation evidence'),
-              inputs: [],
-              citations: []
-            });
-
-            assert.ok(input.version);
+            const input = yield* createPage(
+              { assert },
+              'Evidence',
+              deletionDocument('Generation evidence')
+            );
             const note = yield* chats.createUntitledNote({});
 
             yield* docs.attach({ noteId: note.id, pageId: input.id });
@@ -71,7 +69,7 @@ for (const mode of ['history', 'delete'] as const)
             });
 
             return { input: { ...input, version: input.version }, note, capture, request };
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         const event = f.authoredEvent(saved.request.id);
 
@@ -95,10 +93,13 @@ for (const mode of ['history', 'delete'] as const)
           }
         });
 
-        f.context.db.orm.run(
-          sql`INSERT INTO workflow_executions(execution_id,workflow_tag,version,payload,status,created_at,updated_at) VALUES('independent-native','document-transform/v1',1,${independentPayload},'suspended',1,1)`
-        );
-        const retained = await Effect.runPromise(
+        seedExecution(f.context.db, 'independent-native', {
+          tag: 'document-transform/v1',
+          payload: independentPayload,
+          status: 'suspended',
+          at: 1n
+        });
+        const retained = await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -109,15 +110,12 @@ for (const mode of ['history', 'delete'] as const)
             expect(output.inputs).toStrictEqual([
               { kind: 'page', versionId: saved.input.version.id }
             ]);
-            const copy = yield* docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Independent intentional copy',
-              document: deletionDocument('Independent intentional copy'),
-              inputs: [],
-              citations: []
-            });
+            const copy = yield* createPage(
+              { assert },
+              'Independent intentional copy',
+              deletionDocument('Independent intentional copy')
+            );
 
-            assert.ok(copy.version);
             f.context.db.exec(
               "CREATE TRIGGER reject_private_retirement BEFORE DELETE ON blocks BEGIN SELECT RAISE(ABORT,'injected retirement rollback'); END"
             );
@@ -179,7 +177,7 @@ for (const mode of ['history', 'delete'] as const)
             );
 
             return { copy: copy.version, outputId: output.pageId };
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         // Reopen with the raw note retained: retiring its independent output is sufficient.
 
@@ -197,7 +195,7 @@ for (const mode of ['history', 'delete'] as const)
           f.executeAuthored(event, 'retired-body-note-retained-replay')
         ).rejects.toSatisfy(() => true);
         assert.strictEqual(f.bodies.length, callsBeforeReplay);
-        await Effect.runPromise(
+        await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -220,11 +218,11 @@ for (const mode of ['history', 'delete'] as const)
 
             expect(released.blockedVersionIds).toStrictEqual([]);
             yield* docs.delete({ pageId: saved.input.id, token: released.token });
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         await cleanup(f, saved.note.id, assert);
         await f.reopen();
-        await Effect.runPromise(
+        await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -242,7 +240,7 @@ for (const mode of ['history', 'delete'] as const)
             assert.strictEqual(request.instruction, '');
             assert.strictEqual(request.title, '-');
             assert.strictEqual(request.report, null);
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         const receipt = f.context.db.orm.select().from(s.page_generation_requests).get();
 

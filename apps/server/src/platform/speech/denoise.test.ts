@@ -1,3 +1,5 @@
+/** @file Tests RNNoise background-noise attenuation on PCM audio. */
+
 import { test } from '@study/testing';
 
 import { denoisePcm } from './denoise.ts';

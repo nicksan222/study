@@ -54,7 +54,7 @@ test.server.stable(
         key: 'exact-apply',
         expectedVersionId: saved.library.version.id
       };
-      const retained = await Effect.runPromise(
+      const retained = await f.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const keep = yield* chats.keepPageProposal(keepValue);
@@ -69,7 +69,7 @@ test.server.stable(
             apply,
             ids: [keep.resultVersionId, apply.resultVersionId, saved.library.version.id]
           };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
       const checkReplay = ({
         expect,
@@ -77,7 +77,7 @@ test.server.stable(
       }: Pick<test.server.Context, 'expect' | 'assert'>) => {
         const assert: test.Assert = assertions;
 
-        return Effect.runPromise(
+        return f.run(
           Effect.gen(function* () {
             const chats = yield* Notes;
 
@@ -100,7 +100,7 @@ test.server.stable(
               chats.applyPageProposal({ ...applyValue, key: keepValue.key })
             ])
               assert.ok((yield* Effect.flip(action)).kind === 'invalid_input');
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
       };
       const receipts = () => f.context.db.orm.select().from(s.page_proposal_receipts).all();
@@ -125,7 +125,7 @@ test.server.stable(
 
       await checkReplay({ expect, assert });
       rejectForged({ assert, expect });
-      await annotateLibrary(f, retained.ids, assert);
+      await annotateLibrary(f, retained.ids);
       const before = await libraryState(f, retained.ids);
       const after = before.map((state) => ({
         ...state,
@@ -135,11 +135,7 @@ test.server.stable(
         }
       }));
 
-      await Effect.runPromise(
-        Effect.flatMap(Notes, (chats) => chats.deleteNote(saved.note.id)).pipe(
-          Effect.provide(f.domain())
-        )
-      );
+      await (await f.use(Notes)).deleteNote(saved.note.id);
       await checkReplay({ expect, assert });
       rejectForged({ assert, expect });
       await cleanup(f, saved.note.id, assert);
@@ -152,7 +148,7 @@ test.server.stable(
       rejectForged({ assert, expect });
       expect(await libraryState(f, retained.ids)).toStrictEqual(after);
       assertScrubbed(f, assert, marker);
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
 
@@ -161,7 +157,7 @@ test.server.stable(
             chats.applyPageProposal({ ...applyValue, key: 'brand-new' })
           ])
             assert.ok((yield* Effect.flip(action)).kind === 'not_found');
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
       expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
     } finally {

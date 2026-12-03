@@ -2,14 +2,12 @@ import { LlmProvider } from '@study/contracts';
 import type { ModelTier } from '@study/contracts';
 
 import { useAiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
-import type { AiConfiguration } from '#client/lib/study-client/ai-settings.ts';
-
-type AiSettings = AiConfiguration;
+import type { AiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
 
 export type AiReadinessProvider = 'chatgpt' | 'configured-or-chatgpt';
 
 export function aiReadiness(
-  data: AiSettings,
+  data: AiConfiguration,
   tier: ModelTier,
   provider?: AiReadinessProvider
 ): boolean {
@@ -28,25 +26,25 @@ export function aiReadiness(
 
 export type AiReadiness = 'checking' | 'unavailable' | 'setup' | 'ready';
 
-function accountReadiness({ status }: ReturnType<typeof useAiConfiguration>): AiReadiness {
-  if (status.isPending) return 'checking';
+/** A pending read is checking; a failed, stale or missing one is unavailable. */
+function readiness<T>(
+  query: { isPending: boolean; isError: boolean; stale: boolean; data: T | undefined },
+  ready: (data: T) => boolean
+): AiReadiness {
+  if (query.isPending) return 'checking';
 
-  if (status.isError || status.stale || !status.data) return 'unavailable';
+  if (query.isError || query.stale || !query.data) return 'unavailable';
 
-  return status.data.signedIn && status.data.sharing ? 'ready' : 'setup';
+  return ready(query.data) ? 'ready' : 'setup';
 }
 
 export function useAiReadiness(tier: ModelTier, provider?: AiReadinessProvider): AiReadiness {
   const query = useAiConfiguration(provider !== 'chatgpt');
-  const account = accountReadiness(query);
+  const account = readiness(query.status, (status) => status.signedIn && status.sharing);
 
   if (provider === 'chatgpt') return account;
 
   if (provider === 'configured-or-chatgpt' && account === 'ready') return 'ready';
 
-  if (query.isPending) return 'checking' as const;
-
-  if (query.isError || query.stale || !query.data) return 'unavailable' as const;
-
-  return aiReadiness(query.data, tier, provider) ? ('ready' as const) : ('setup' as const);
+  return readiness(query, (data) => aiReadiness(data, tier, provider));
 }

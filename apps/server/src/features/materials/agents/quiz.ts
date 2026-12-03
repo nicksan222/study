@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines the agent that generates quiz questions from selected source evidence.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Produces typed quiz content that is checked against question specifications.           │
- * │ - Supplies localized instructions and structured input and output schemas.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The shared agent platform owns model execution; this definition provides task schemas,   │
- * │ prompts, and feature tools.                                                              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines the agent that generates quiz questions from selected source evidence. */
 
 import { promptInputSchema } from '@study/contracts';
 import { materialQuizContentInputSchema } from '@study/contracts';

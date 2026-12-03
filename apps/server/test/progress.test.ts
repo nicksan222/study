@@ -88,11 +88,11 @@ for (const mode of ['pass', 'fail', 'imported-fail']) {
 test.unit.stable(
   'phase diagnostics preserve operation results and failures',
   async ({ task: _task, expect }) => {
-    await expect(inTestPhase(undefined, 'success', async () => 42)).resolves.toBe(42);
+    await expect(inTestPhase('success', async () => 42)).resolves.toBe(42);
     const failure = new Error('operation failure');
 
     await expect(
-      inTestPhase(undefined, 'failure', () => {
+      inTestPhase('failure', () => {
         throw failure;
       })
     ).rejects.toBe(failure);

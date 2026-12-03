@@ -3,7 +3,7 @@ import { SelectedIcon, ScrollOptionsDownIcon, ScrollOptionsUpIcon } from '@study
 import type { FocusEvent } from 'react';
 import { useEffect, useRef } from 'react';
 
-export interface SelectControlProps {
+interface SelectControlProps {
   label: string;
   value: string;
   options: readonly { value: string; label: string; disabled?: boolean }[];

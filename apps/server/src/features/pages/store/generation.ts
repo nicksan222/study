@@ -1,31 +1,25 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Publishes generated authored alternatives with immutable idempotent request        │
- * │ receipts.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Publishes generated authored alternatives with immutable idempotent request receipts.  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Publishes generated authored alternatives with immutable idempotent request receipts. */
 
 import * as e from '@study/contracts';
 import { eq } from '@study/db';
 import * as s from '@study/db';
-import { unixSeconds } from '@study/server';
+import { invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 
 import { intentHash } from '#server/features/pages/decoders/intent';
 
-import { invalid, required } from './errors.ts';
-import { makePagePublication } from './publication.ts';
+import { makePageEditing } from './editing.ts';
+import { required } from './errors.ts';
+import { makePageEvidence } from './provenance.ts';
+import { makePageReads } from './reads.ts';
+import { makePageRevisions } from './revisions.ts';
 
 export function makePageGeneration(resources: StoreResources) {
   const { db, clock } = resources;
-  const { reads, revisions, evidence, editing } = makePagePublication(resources);
+  const reads = makePageReads(resources);
+  const revisions = makePageRevisions(resources);
+  const evidence = makePageEvidence(resources);
+  const editing = makePageEditing(resources);
 
   const orm = db.orm;
   const now = () => unixSeconds(clock);

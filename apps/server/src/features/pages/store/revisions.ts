@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists canonical authored version bodies, lineage and exact evidence roots.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists canonical authored version bodies, lineage and exact evidence roots.          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists canonical authored version bodies, lineage and exact evidence roots. */
 
 import type { PageId, PageVersionId } from '@study/contracts';
 import * as c from '@study/contracts';
@@ -18,11 +7,10 @@ import { encodeBlockContent } from '@study/contracts';
 import type { documentSchema } from '@study/contracts';
 import { and, desc, eq } from '@study/db';
 import * as s from '@study/db';
-import { unixSeconds } from '@study/server';
+import { invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
-import { invalid } from './errors.ts';
 import { makePageEvidence } from './provenance.ts';
 import { makePageReads } from './reads.ts';
 

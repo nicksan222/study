@@ -45,22 +45,25 @@ const factLabels = {
 /** Model status for settings, or the facts and inline action while recovering a transcript. */
 export function VoiceModelControls({ layout }: { layout: 'settings' | 'recovery' }) {
   const controls = useModelControls();
-  const { t } = useI18n();
+  const { t, number } = useI18n();
   const model = activeModel(controls.status.data);
-  const sizeLabel = useDownloadSize(controls);
+  const size = downloadSize(controls, number);
+  const sizeLabel = size && t('VoiceDownloadSize', { size });
   const stateLabel = controls.state && t(stateLabels[controls.state]);
   const feedback = <ModelFeedback controls={controls} />;
 
   if (layout === 'settings') {
     return (
       <>
-        <ModelSettingsRow
-          title={model?.name ?? t('VoiceModelTitle')}
-          description={sizeLabel ? [stateLabel, sizeLabel].join(' ') : stateLabel}
-          status={controls.status.data}
-        >
-          <ModelAction controls={controls} />
-        </ModelSettingsRow>
+        <Settings.Group>
+          <Settings.Row
+            title={model?.name ?? t('VoiceModelTitle')}
+            description={sizeLabel ? [stateLabel, sizeLabel].join(' ') : stateLabel}
+          >
+            <DownloadProgress status={controls.status.data} />
+            <ModelAction controls={controls} />
+          </Settings.Row>
+        </Settings.Group>
         {feedback}
       </>
     );
@@ -118,28 +121,6 @@ function ModelFacts({ controls }: { controls: ModelControls }) {
   return <Settings.Facts items={items} />;
 }
 
-/** The model row keeps its status and its install or removal action together. */
-function ModelSettingsRow({
-  title,
-  description,
-  status,
-  children
-}: {
-  title: string;
-  description: string | undefined;
-  status: VoiceStatus;
-  children: ReactNode;
-}) {
-  return (
-    <Settings.Group>
-      <Settings.Row title={title} description={description}>
-        {status?.state === 'downloading' && <DownloadProgress status={status} />}
-        {children}
-      </Settings.Row>
-    </Settings.Group>
-  );
-}
-
 type FormatNumber = ReturnType<typeof useI18n>['number'];
 
 function downloadSize({ state, status }: ModelControls, number: FormatNumber) {
@@ -150,13 +131,6 @@ function downloadSize({ state, status }: ModelControls, number: FormatNumber) {
     unit: 'megabyte',
     maximumFractionDigits: 0
   });
-}
-
-function useDownloadSize(controls: ModelControls) {
-  const { t, number } = useI18n();
-  const size = downloadSize(controls, number);
-
-  return size && t('VoiceDownloadSize', { size });
 }
 
 function ModelFeedback({ controls }: { controls: ModelControls }) {

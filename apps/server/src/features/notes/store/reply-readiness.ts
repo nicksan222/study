@@ -24,6 +24,12 @@ import { Schema } from 'effect';
 import { codec } from './reply-schemas.ts';
 import { makeReplySnapshots } from './reply-snapshots.ts';
 
+const replyWakesInputSchema = Schema.Struct({
+  sourceId: sourceIdSchema,
+  after: Schema.optional(Schema.String),
+  limit: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(100))
+});
+
 export const ReplyReadinessStore = defineStore({
   name: 'study/NoteReplyReadinessStore',
   entity: { singular: 'replyReadiness', plural: 'replyReadinesses' },
@@ -49,26 +55,10 @@ export const ReplyReadinessStore = defineStore({
               return !state?.document_id || state.published_request_id !== part.requestId;
             });
           }
-        })
-      },
-      mutations: {}
-    };
-  }
-});
-
-export const ReplyWakeStore = defineStore({
-  name: 'study/NoteReplyWakeStore',
-  entity: { singular: 'replyWake', plural: 'replyWakes' },
-  make: ({ db }) => {
-    return {
-      queries: {
+        }),
         replyWakes: storeQuery({
           role: 'collection',
-          input: Schema.Struct({
-            sourceId: sourceIdSchema,
-            after: Schema.optional(Schema.String),
-            limit: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(100))
-          }),
+          input: replyWakesInputSchema,
           output: Schema.Array(
             Schema.Struct({
               requestId: Schema.String,

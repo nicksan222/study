@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Decodes canonical stored block content and validates its anchored projection.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Decodes canonical stored block content and validates its anchored projection.          │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Exports mechanical types and operations; owning features retain lifecycle and            │
- * │ publication policy.                                                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Decodes canonical stored block content and validates its anchored projection. */
 
 import { decodeBlockContent } from '@study/contracts';
 import { blockSchema } from '@study/contracts';

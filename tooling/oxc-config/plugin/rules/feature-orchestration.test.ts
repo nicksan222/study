@@ -3,7 +3,7 @@ import { test } from '@study/testing';
 import { assertDiagnostics, lintRule } from '../test/utils.ts';
 
 const message =
-  'Use Effect for feature orchestration; native async, Promise construction and fetch belong at I/O boundaries.';
+  'Await platform dependencies in feature orchestration; Promise construction and fetch belong at I/O boundaries.';
 
 test.unit.stable(
   'checks canonical feature owners and respects shadowed globals and adapters',
@@ -22,15 +22,14 @@ function local(fetch: any, Promise: any) {
   fetch(url);
   new Promise();
 }`,
-        'src/features/sources/fetch.ts': 'globalThis.fetch(url);',
+        'src/features/sources/service/fetch.ts': 'globalThis.fetch(url);',
         'src/features/sources/adapter.ts': 'async function io() { return fetch(url); }',
         'src/features/sources/service.test.ts': 'async function io() { return fetch(url); }'
       }),
       [
         ['src/features/sources/service.ts', message],
         ['src/features/sources/service.ts', message],
-        ['src/features/sources/service.ts', message],
-        ['src/features/sources/fetch.ts', message]
+        ['src/features/sources/service/fetch.ts', message]
       ]
     );
   }

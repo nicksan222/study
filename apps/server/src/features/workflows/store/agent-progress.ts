@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads bounded durable agent progress snapshots through the workflow feature store. │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates progress scope and collection limits before reading persisted previews.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses platform workflow persistence; services expose typed streaming RPC snapshots.       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads bounded durable agent progress snapshots through the workflow feature store. */
 
 import {
   agentProgressInputSchema,

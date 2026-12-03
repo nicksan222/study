@@ -27,37 +27,26 @@ import {
 } from '#server/features/pages/workflows/transform';
 import { Sources } from '#server/features/sources/index';
 import { libraryState } from '#testing/note-deletion';
+import { document, paragraph, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
-import { withTestAdmission } from '#testing/workflow-admission';
+import { executeAdmitted } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
 
 const providerParagraph = (text: string) => ({
   type: 'paragraph' as const,
   inlines: [{ type: 'text' as const, text, marks: [] }]
 });
 
-const paragraph = (text: string) => createBlock(providerParagraph(text));
-
-const document = (blocks: Block[]) => ({
-  blocks,
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
-
 const notes = [
   { kind: 'limit' as const, explanation: 'Captured evidence only', blockOrdinals: [0] }
 ];
 
-function capture({ assert: assertions }: Pick<test.server.Context, 'assert'>, blocks: Block[]) {
+function capture(
+  { assert: assertions }: Pick<test.server.Context, 'assert'>,
+  blocks: Block[],
+  target = false
+) {
   const assert: test.Assert = assertions;
 
   return Effect.gen(function* () {
@@ -65,12 +54,8 @@ function capture({ assert: assertions }: Pick<test.server.Context, 'assert'>, bl
     const chats = yield* Notes;
     const note = yield* chats.createNote({ title: 'Transform' });
     const original = yield* materials.create({
-      noteId: note.id,
-      createKey: crypto.randomUUID(),
-      inputs: [],
-      citations: [],
-      title: 'Immutable original',
-      document: document(blocks)
+      ...standalonePage('Immutable original', document(blocks)),
+      noteId: note.id
     });
 
     assert.ok(original.version);
@@ -93,7 +78,8 @@ function capture({ assert: assertions }: Pick<test.server.Context, 'assert'>, bl
     const request = yield* chats.requestPageTransform({
       contextRequestId: snapshot.requestId,
       title: 'Derivative',
-      operations: ['clarity', 'translate']
+      operations: ['clarity', 'translate'],
+      ...(target ? { editTargetVersionId: original.version.id } : {})
     });
 
     return { original: { ...original, version: original.version }, note, snapshot, request };
@@ -108,7 +94,7 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
+      const setup = await fixture.run(
         Effect.gen(function* () {
           const image = yield* (yield* Sources).createSource({
             projectId: null,
@@ -127,7 +113,7 @@ test.server.stable(
             image,
             block
           };
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       const event = fixture.authoredEvent(setup.request.id);
 
@@ -156,7 +142,7 @@ test.server.stable(
       await fixture.reopen();
       assert.strictEqual(await fixture.executeAuthored(event, 'json-image-replay'), result);
       assert.strictEqual(fixture.bodies.length, 2);
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const materials = yield* Pages;
           const read = yield* materials.version({ id: result });
@@ -189,7 +175,7 @@ test.server.stable(
           expect(
             (yield* (yield* Sources).sourceSnapshot({ id: setup.image.id, revision: 1 })).bytes
           ).toStrictEqual(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       await expect(fixture.executeAuthored(event, 'image-after-note-delete')).rejects.toSatisfy(
         () => true
@@ -218,7 +204,7 @@ for (const mode of ['fake-id', 'fake-revision', 'alt-range'] as const) {
       const fixture = await pageTransformFixture(databases);
 
       try {
-        const setup = await Effect.runPromise(
+        const setup = await fixture.run(
           Effect.gen(function* () {
             const image = yield* (yield* Sources).createSource({
               projectId: null,
@@ -270,14 +256,10 @@ for (const mode of ['fake-id', 'fake-revision', 'alt-range'] as const) {
             });
 
             return { ...initial, snapshot, request, image };
-          }).pipe(Effect.provide(fixture.domain()))
+          })
         );
         const before = fixture.context.db.orm.select().from(s.page_versions).all();
-        const published = fixture.context.db.orm
-          .select()
-          .from(s.workflowEvents)
-          .all()
-          .filter((row) => row.type === 'PagePublished');
+        const published = decodedEvents(fixture.context, 'PagePublished');
 
         fixture.replies.push(
           { kind: 'sources', query: 'alpha' },
@@ -303,10 +285,8 @@ for (const mode of ['fake-id', 'fake-revision', 'alt-range'] as const) {
             fixture.authoredEvent(setup.request.id),
             mode
           );
-          const saved = await Effect.runPromise(
-            Effect.flatMap(Pages, (docs) => docs.version({ id: result })).pipe(
-              Effect.provide(fixture.domain())
-            )
+          const saved = await fixture.run(
+            Effect.flatMap(Pages, (docs) => docs.version({ id: result }))
           );
 
           assert.ok(
@@ -327,13 +307,7 @@ for (const mode of ['fake-id', 'fake-revision', 'alt-range'] as const) {
         assert.strictEqual(fixture.bodies.length, 2);
         assert.strictEqual(fixture.replies.length, 0);
         expect(fixture.context.db.orm.select().from(s.page_versions).all()).toStrictEqual(before);
-        expect(
-          fixture.context.db.orm
-            .select()
-            .from(s.workflowEvents)
-            .all()
-            .filter((row) => row.type === 'PagePublished')
-        ).toStrictEqual(published);
+        expect(decodedEvents(fixture.context, 'PagePublished')).toStrictEqual(published);
         assert.ok(
           fixture.context.db.orm
             .select()
@@ -357,12 +331,10 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
-        capture({ assert }, [paragraph('alpha captured')]).pipe(Effect.provide(fixture.domain()))
-      );
+      const setup = await fixture.run(capture({ assert }, [paragraph('alpha captured')]));
 
       fixture.beforeResponse(() =>
-        Effect.runPromise(
+        fixture.run(
           Effect.gen(function* () {
             yield* (yield* Pages).save({
               pageId: setup.original.id,
@@ -375,7 +347,7 @@ test.server.stable(
               expectedRevision: 1n,
               targets: []
             });
-          }).pipe(Effect.provide(fixture.domain()))
+          })
         )
       );
       fixture.replies.push(
@@ -396,7 +368,7 @@ test.server.stable(
         assert.ok(!body.includes('LATEST SECRET'));
       }
 
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const materials = yield* Pages;
           const read = yield* materials.version({ id: result });
@@ -410,7 +382,7 @@ test.server.stable(
           expect(read.inputs).toStrictEqual([
             { kind: 'page', versionId: setup.original.version.id }
           ]);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       await fixture.reopen();
       assert.strictEqual(
@@ -418,7 +390,7 @@ test.server.stable(
         result
       );
       assert.strictEqual(fixture.bodies.length, 3);
-      const regenerated = await Effect.runPromise(
+      const regenerated = await fixture.run(
         Effect.gen(function* () {
           const head = (yield* (yield* Pages).page({ id: setup.original.id })).version;
 
@@ -445,7 +417,7 @@ test.server.stable(
           assert.notStrictEqual(request.id, setup.request.id);
 
           return { request, head };
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
 
       fixture.replies.push(
@@ -461,7 +433,7 @@ test.server.stable(
       );
 
       assert.notStrictEqual(second, result);
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const read = yield* (yield* Pages).version({ id: second });
 
@@ -469,7 +441,7 @@ test.server.stable(
             { kind: 'page', versionId: regenerated.head.id },
             { kind: 'page', versionId: result }
           ]);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       assert.strictEqual(fixture.bodies.length, 5);
     } finally {
@@ -487,93 +459,78 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
-        capture({ assert }, [paragraph('alpha selected')]).pipe(Effect.provide(fixture.domain()))
-      );
+      const setup = await fixture.run(capture({ assert }, [paragraph('alpha selected')]));
       const event = fixture.authoredEvent(setup.request.id);
 
       fixture.replies.push(
         { kind: 'sources', query: 'alpha' },
         { kind: 'output', output: { blocks: [providerParagraph('alpha [1]')], notes } }
       );
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-            const received = yield* Deferred.make<void>();
-            const release = yield* Deferred.make<void>();
+      await fixture.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
+          const received = yield* Deferred.make<void>();
+          const release = yield* Deferred.make<void>();
 
-            yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
-            fixture.beforeOutput(() =>
-              Effect.runPromise(
-                Deferred.succeed(received, undefined).pipe(Effect.andThen(Deferred.await(release)))
-              )
-            );
-            yield* engine.register(pageTransformWorkflow, pageTransformHandler);
-            const fiber = yield* Effect.forkChild(
-              withTestAdmission(
-                fixture.context,
-                pageTransformWorkflow,
-                'cancel-before-publication',
-                { event },
-                engine.execute(pageTransformWorkflow, {
-                  executionId: 'cancel-before-publication',
-                  payload: { event }
-                })
-              )
-            );
+          yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+          fixture.beforeOutput(() =>
+            Effect.runPromise(
+              Deferred.succeed(received, undefined).pipe(Effect.andThen(Deferred.await(release)))
+            )
+          );
+          yield* engine.register(pageTransformWorkflow, pageTransformHandler);
+          const fiber = yield* Effect.forkChild(
+            executeAdmitted(pageTransformWorkflow, 'cancel-before-publication', { event })
+          );
 
-            yield* Deferred.await(received);
-            const cancelled = yield* (yield* Pages).cancelTransform({
-              requestId: setup.request.id
-            });
+          yield* Deferred.await(received);
+          const cancelled = yield* (yield* Pages).cancelTransform({
+            requestId: setup.request.id
+          });
 
-            assert.ok(cancelled.cancelled === true);
-            yield* Deferred.succeed(release, undefined);
-            const exit = yield* Fiber.await(fiber);
+          assert.ok(cancelled.cancelled === true);
+          yield* Deferred.succeed(release, undefined);
+          const exit = yield* Fiber.await(fiber);
 
-            assert.ok(Exit.isFailure(exit));
-            yield* reconcileCancellation(
-              fixture.context,
-              pageTransformWorkflow,
-              'cancel-before-publication',
-              'safe',
-              true
-            );
-            assert.ok(
-              workflowStore(fixture.context).execution('cancel-before-publication')?.status ===
-                'cancelled'
-            );
-            yield* engine.resume(pageTransformWorkflow, 'cancel-before-publication');
-            const error = yield* Effect.flip(
-              (yield* Notes).retryPageTransform({
-                requestId: setup.request.id,
-                retryId: 'cancelled-retry'
-              })
-            );
+          assert.ok(Exit.isFailure(exit));
+          yield* reconcileCancellation(
+            fixture.context,
+            pageTransformWorkflow,
+            'cancel-before-publication',
+            'safe',
+            true
+          );
+          assert.ok(
+            workflowStore(fixture.context).execution('cancel-before-publication')?.status ===
+              'cancelled'
+          );
+          yield* engine.resume(pageTransformWorkflow, 'cancel-before-publication');
+          const error = yield* Effect.flip(
+            (yield* Notes).retryPageTransform({
+              requestId: setup.request.id,
+              retryId: 'cancelled-retry'
+            })
+          );
 
-            assert.ok(error.kind === 'cancelled');
-          })
-        ).pipe(Effect.provide(fixture.services()), Effect.timeout('10 seconds'))
+          assert.ok(error.kind === 'cancelled');
+        }).pipe(Effect.timeout('10 seconds'))
       );
       assert.strictEqual(fixture.bodies.length, 2);
       assert.strictEqual(fixture.context.db.orm.select().from(s.pages).all().length, 1);
       await fixture.reopen();
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
+      await fixture.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-            yield* engine.register(pageTransformWorkflow, pageTransformHandler);
-            yield* engine.resume(pageTransformWorkflow, 'cancel-before-publication');
-            const read = yield* (yield* Pages).transform({
-              requestId: setup.request.id
-            });
+          yield* engine.register(pageTransformWorkflow, pageTransformHandler);
+          yield* engine.resume(pageTransformWorkflow, 'cancel-before-publication');
+          const read = yield* (yield* Pages).transform({
+            requestId: setup.request.id
+          });
 
-            assert.ok(read.cancelled === true);
-            assert.ok(read.resultVersionId === null);
-          })
-        ).pipe(Effect.provide(fixture.services()))
+          assert.ok(read.cancelled === true);
+          assert.ok(read.resultVersionId === null);
+        })
       );
       assert.strictEqual(fixture.bodies.length, 2);
     } finally {
@@ -591,94 +548,79 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
-        capture({ assert }, [paragraph('alpha selected')]).pipe(Effect.provide(fixture.domain()))
-      );
+      const setup = await fixture.run(capture({ assert }, [paragraph('alpha selected')]));
       const event = fixture.authoredEvent(setup.request.id);
 
       fixture.replies.push(
         { kind: 'sources', query: 'alpha' },
         { kind: 'output', output: { blocks: [providerParagraph('alpha [1]')], notes } }
       );
-      const result = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-            const published = yield* Deferred.make<void>();
-            const finish = yield* Deferred.make<void>();
+      const result = await fixture.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
+          const published = yield* Deferred.make<void>();
+          const finish = yield* Deferred.make<void>();
 
-            yield* Effect.addFinalizer(() => Deferred.succeed(finish, undefined));
-            yield* engine.register(pageTransformWorkflow, holdAfterPublication(published, finish));
-            const fiber = yield* Effect.forkChild(
-              withTestAdmission(
-                fixture.context,
-                pageTransformWorkflow,
-                'publication-wins',
-                { event },
-                engine.execute(pageTransformWorkflow, {
-                  executionId: 'publication-wins',
-                  payload: { event }
-                })
-              )
-            );
+          yield* Effect.addFinalizer(() => Deferred.succeed(finish, undefined));
+          yield* engine.register(pageTransformWorkflow, holdAfterPublication(published, finish));
+          const fiber = yield* Effect.forkChild(
+            executeAdmitted(pageTransformWorkflow, 'publication-wins', { event })
+          );
 
-            yield* Deferred.await(published);
-            workflowStore(fixture.context).requestCancellation('publication-wins', 'safe');
-            yield* engine.interrupt(pageTransformWorkflow, 'publication-wins');
-            assert.ok(
-              workflowStore(fixture.context).execution('publication-wins')?.cancellation_mode ===
-                'safe'
-            );
-            const materials = yield* Pages;
-            const pending = yield* materials.transform({
-              requestId: setup.request.id
-            });
+          yield* Deferred.await(published);
+          workflowStore(fixture.context).requestCancellation('publication-wins', 'safe');
+          yield* engine.interrupt(pageTransformWorkflow, 'publication-wins');
+          assert.ok(
+            workflowStore(fixture.context).execution('publication-wins')?.cancellation_mode ===
+              'safe'
+          );
+          const materials = yield* Pages;
+          const pending = yield* materials.transform({
+            requestId: setup.request.id
+          });
 
-            assert.ok(pending.resultVersionId);
-            assert.ok(pending.cancelled === false);
-            const cancellation = yield* reconcileCancellation(
-              fixture.context,
-              pageTransformWorkflow,
-              'publication-wins',
-              'unsafe',
-              true
-            ).pipe(Effect.forkChild);
+          assert.ok(pending.resultVersionId);
+          assert.ok(pending.cancelled === false);
+          const cancellation = yield* reconcileCancellation(
+            fixture.context,
+            pageTransformWorkflow,
+            'publication-wins',
+            'unsafe',
+            true
+          ).pipe(Effect.forkChild);
 
-            yield* Fiber.await(fiber);
-            // Unsafe interruption can resume receipt replay before its terminal checkpoint.
-            yield* Deferred.succeed(finish, undefined);
-            yield* Fiber.join(cancellation);
+          yield* Fiber.await(fiber);
+          // Unsafe interruption can resume receipt replay before its terminal checkpoint.
+          yield* Deferred.succeed(finish, undefined);
+          yield* Fiber.join(cancellation);
 
-            yield* pollUntil(
-              Effect.sync(
-                () => workflowStore(fixture.context).execution('publication-wins')?.status
-              ),
-              (status) => status === 'cancelled',
-              {
-                attempts: 500,
-                interval: '10 millis',
-                message: 'Publication-wins execution did not become cancelled'
-              }
-            );
+          yield* pollUntil(
+            Effect.sync(() => workflowStore(fixture.context).execution('publication-wins')?.status),
+            (status) => status === 'cancelled',
+            {
+              attempts: 500,
+              interval: '10 millis',
+              message: 'Publication-wins execution did not become cancelled'
+            }
+          );
 
-            assert.ok(
-              workflowStore(fixture.context).execution('publication-wins')?.status === 'cancelled'
-            );
-            const read = yield* materials.transform({
-              requestId: setup.request.id
-            });
-            const cancelled = yield* materials.cancelTransform({
-              requestId: setup.request.id
-            });
+          assert.ok(
+            workflowStore(fixture.context).execution('publication-wins')?.status === 'cancelled'
+          );
+          const read = yield* materials.transform({
+            requestId: setup.request.id
+          });
+          const cancelled = yield* materials.cancelTransform({
+            requestId: setup.request.id
+          });
 
-            assert.ok(read.cancelled === false);
-            assert.ok(cancelled.cancelled === false);
-            assert.strictEqual(read.resultVersionId, pending.resultVersionId);
-            assert.strictEqual(cancelled.resultVersionId, pending.resultVersionId);
+          assert.ok(read.cancelled === false);
+          assert.ok(cancelled.cancelled === false);
+          assert.strictEqual(read.resultVersionId, pending.resultVersionId);
+          assert.strictEqual(cancelled.resultVersionId, pending.resultVersionId);
 
-            return pending.resultVersionId;
-          })
-        ).pipe(Effect.provide(fixture.services()), Effect.timeout('10 seconds'))
+          return pending.resultVersionId;
+        }).pipe(Effect.timeout('10 seconds'))
       );
 
       await fixture.reopen();
@@ -699,7 +641,7 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
+      const setup = await fixture.run(
         Effect.gen(function* () {
           const block = paragraph('😀 echo :: echo');
           const duplicate = paragraph('echo');
@@ -739,7 +681,7 @@ test.server.stable(
           });
 
           return { ...initial, request, range, block, duplicate };
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
 
       fixture.replies.push(
@@ -751,13 +693,13 @@ test.server.stable(
       const retained = await libraryState(fixture, [result]);
       const outputCount = fixture.context.db.orm.select().from(s.page_versions).all().length;
 
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           yield* (yield* Notes).deleteNote(setup.note.id);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       await fixture.reopen();
-      await Effect.runPromise(
+      await fixture.run(
         Effect.gen(function* () {
           const materials = yield* Pages;
           const saved = (yield* materials.version({ id: result })).citations;
@@ -770,7 +712,7 @@ test.server.stable(
             setup.block.text,
             setup.duplicate.text
           ]);
-        }).pipe(Effect.provide(fixture.domain()))
+        })
       );
       await expect(fixture.executeAuthored(event, 'duplicate-ranges-replay')).rejects.toSatisfy(
         (error: unknown) => error instanceof StudyError && error.kind === 'cancelled'
@@ -795,9 +737,7 @@ test.server.stable(
     const fixture = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
-        capture({ assert }, [paragraph('alpha selected')]).pipe(Effect.provide(fixture.domain()))
-      );
+      const setup = await fixture.run(capture({ assert }, [paragraph('alpha selected')]));
 
       fixture.replies.push(
         { kind: 'sources', query: 'alpha' },
@@ -833,32 +773,39 @@ test.server.stable(
   }
 );
 
-for (const barrier of ['cancel', 'note-delete'] as const) {
+for (const [kind, barrier] of [
+  ['derivative', 'cancel'],
+  ['derivative', 'note-delete'],
+  ['target proposal', 'cancel'],
+  ['target proposal', 'note-delete']
+] as const) {
   test.server.stable(
-    `native ${barrier} preflight prevents provider dispatch`,
+    `native ${kind} ${barrier} preflight prevents provider dispatch and late publication`,
     async ({ databases, expect, assert: assertions }) => {
       const assert: test.Assert = assertions;
 
       const fixture = await pageTransformFixture(databases);
 
       try {
-        const setup = await Effect.runPromise(
-          capture({ assert }, [paragraph('alpha selected')]).pipe(Effect.provide(fixture.domain()))
+        const setup = await fixture.run(
+          capture({ assert }, [paragraph('alpha selected')], kind === 'target proposal')
         );
         const event = fixture.authoredEvent(setup.request.id);
 
-        await Effect.runPromise(
+        await fixture.run(
           Effect.gen(function* () {
             if (barrier === 'cancel')
               yield* (yield* Pages).cancelTransform({ requestId: setup.request.id });
             else yield* (yield* Notes).deleteNote(setup.note.id);
-          }).pipe(Effect.provide(fixture.domain()))
+          })
         );
-        await expect(fixture.executeAuthored(event, `preflight-${barrier}`)).rejects.toSatisfy(
-          () => true
-        );
+        await expect(
+          fixture.executeAuthored(event, `preflight-${kind}-${barrier}`)
+        ).rejects.toSatisfy(() => true);
         assert.strictEqual(fixture.bodies.length, 0);
         assert.strictEqual(fixture.context.db.orm.select().from(s.pages).all().length, 1);
+        assert.strictEqual(fixture.context.db.orm.select().from(s.page_proposals).all().length, 0);
+        assert.strictEqual(fixture.context.db.orm.select().from(s.materials).all().length, 0);
         assert.ok(
           fixture.context.db.orm
             .select()
@@ -884,54 +831,42 @@ function holdAfterPublication(published: Deferred.Deferred<void>, finish: Deferr
     );
 }
 
-for (const size of [90_000]) {
-  test.server.stable(
-    `oversized captured Page input (${size}) fails with typed admission error before dispatch`,
-    async ({ databases, assert: assertions }) => {
-      const assert: test.Assert = assertions;
+test.server.stable(
+  'oversized captured Page input fails with typed admission error before dispatch',
+  async ({ databases, assert: assertions }) => {
+    const assert: test.Assert = assertions;
 
-      const fixture = await pageTransformFixture(databases);
+    const fixture = await pageTransformFixture(databases);
 
-      try {
-        const setup = await Effect.runPromise(
-          capture({ assert }, [paragraph('\u0000'.repeat(size))]).pipe(
-            Effect.provide(fixture.domain())
-          )
-        );
-        const event = fixture.authoredEvent(setup.request.id);
-        const executionId = `oversized-${size}`;
-        const failure = await Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const engine = yield* WorkflowEngine.WorkflowEngine;
+    try {
+      const setup = await fixture.run(capture({ assert }, [paragraph('\u0000'.repeat(90_000))]));
+      const event = fixture.authoredEvent(setup.request.id);
+      const executionId = 'oversized';
+      const failure = await fixture.runEngine(
+        Effect.gen(function* () {
+          const engine = yield* WorkflowEngine.WorkflowEngine;
 
-              yield* engine.register(pageTransformWorkflow, pageTransformHandler);
+          yield* engine.register(pageTransformWorkflow, pageTransformHandler);
 
-              return yield* withTestAdmission(
-                fixture.context,
-                pageTransformWorkflow,
-                executionId,
-                { event },
-                engine.execute(pageTransformWorkflow, { executionId, payload: { event } })
-              ).pipe(Effect.catch((error) => Effect.succeed(error.kind)));
-            }).pipe(Effect.provide(fixture.services()))
-          )
-        );
+          return yield* executeAdmitted(pageTransformWorkflow, executionId, { event }).pipe(
+            Effect.catch((error) => Effect.succeed(error.kind))
+          );
+        })
+      );
 
-        assert.strictEqual(failure, 'not_enough');
-        assert.strictEqual(fixture.bodies.length, 0);
-        assert.strictEqual(fixture.context.db.orm.select().from(s.pages).all().length, 1);
-        assert.strictEqual(
-          fixture.context.db.orm
-            .select()
-            .from(s.page_transform_requests)
-            .where(eq(s.page_transform_requests.id, setup.request.id))
-            .get()?.result_version_id,
-          null
-        );
-      } finally {
-        await fixture.close();
-      }
+      assert.strictEqual(failure, 'not_enough');
+      assert.strictEqual(fixture.bodies.length, 0);
+      assert.strictEqual(fixture.context.db.orm.select().from(s.pages).all().length, 1);
+      assert.strictEqual(
+        fixture.context.db.orm
+          .select()
+          .from(s.page_transform_requests)
+          .where(eq(s.page_transform_requests.id, setup.request.id))
+          .get()?.result_version_id,
+        null
+      );
+    } finally {
+      await fixture.close();
     }
-  );
-}
+  }
+);

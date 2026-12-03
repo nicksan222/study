@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
 import { projectIdSchema } from '../ids.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import {
   backupInputSchema,
   backupManifestSchema,
@@ -11,7 +11,7 @@ import {
   restoreStatusSchema,
   acceptRestoreSchema
 } from './backups.ts';
-import { searchKindSchema, searchResultSchema, materialSearchResultSchema } from './schemas.ts';
+import { searchKindSchema, searchResultSchema } from './schemas.ts';
 
 export const searchInputSchema = Schema.Struct({
   query: Schema.String,
@@ -20,12 +20,6 @@ export const searchInputSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(30))
   ),
   project: Schema.optional(Schema.NullOr(projectIdSchema))
-});
-
-export const materialSearchInputSchema = Schema.Struct({
-  query: Schema.Trim.check(Schema.isBetweenLength(1, 1000)),
-  limit: searchInputSchema.fields.limit,
-  project: searchInputSchema.fields.project
 });
 
 export const healthSchema = Schema.Struct({
@@ -96,7 +90,7 @@ export const systemEndpoints = {
       success: restoreStatusSchema,
       error: failureSchema
     },
-    { changes: [dependency.system] }
+    { changes: ['system'] }
   ),
   restoreStatus: liveQuery(
     'system.restoreStatus',
@@ -119,15 +113,6 @@ export const systemEndpoints = {
   health: liveQuery(
     'system.health',
     { payload: Schema.Struct({}), success: healthSchema, error: failureSchema },
-    { dependencies: allDependencies, refresh: 'external' }
-  ),
-  materialSearch: liveQuery(
-    'system.materialSearch',
-    {
-      payload: materialSearchInputSchema,
-      success: materialSearchResultSchema,
-      error: failureSchema
-    },
     { dependencies: allDependencies, refresh: 'external' }
   ),
   search: liveQuery(

@@ -12,8 +12,7 @@ import type { ContentInput } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { sql } from '@study/db';
-import * as s from '@study/db';
-import { decodeEvent, workflowStore } from '@study/server';
+import { workflowStore } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Schema } from 'effect';
 import { Activity, DurableDeferred, WorkflowEngine } from 'effect/workflow';
@@ -29,31 +28,11 @@ import { Sources } from '#server/features/sources/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { processSource } from '#testing/material-history';
 import { assertScrubbed, awaitNativeStatus, deletionEvent } from '#testing/note-deletion';
+import { createPage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
-import { withTestAdmission } from '#testing/workflow-admission';
-
-type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
-
-function replyEvent(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  f: Fixture,
-  requestId: string
-) {
-  const assert: test.Assert = assertions;
-
-  const event = f.context.db.orm
-    .select()
-    .from(s.workflowEvents)
-    .all()
-    .filter((row) => row.payload !== '{}')
-    .map((row) => decodeEvent(row.payload))
-    .findLast((event) => event.type === 'NoteGenerationRequested' && event.requestId === requestId);
-
-  assert.ok(event?.type === 'NoteGenerationRequested');
-
-  return event;
-}
+import { executeAdmitted } from '#testing/workflow-admission';
+import { findEvent } from '#testing/workflow-engine';
 
 for (const kind of ['document', 'source'] as const)
   for (const second of [false, true])
@@ -67,60 +46,56 @@ for (const kind of ['document', 'source'] as const)
         try {
           const evidence =
             kind === 'document'
-              ? await Effect.runPromise(
-                  Effect.flatMap(Pages, (docs) =>
-                    docs.create({
-                      createKey: crypto.randomUUID(),
-                      title: 'Evidence',
-                      document: deletionDocument('Historical exact evidence'),
-                      inputs: [],
-                      citations: []
-                    })
-                  ).pipe(Effect.provide(f.domain()))
-                ).then((value) => {
-                  assert.ok(value.version);
-
-                  return {
-                    input: { kind: 'page' as const, versionId: value.version.id },
-                    document: value.version.document,
-                    documentId: value.id,
-                    snapshotId: value.version.snapshotId
-                  };
-                })
+              ? await f
+                  .run(
+                    createPage(
+                      { assert },
+                      'Evidence',
+                      deletionDocument('Historical exact evidence')
+                    )
+                  )
+                  .then(({ id, version }) => ({
+                    input: { kind: 'page' as const, versionId: version.id },
+                    document: version.document,
+                    documentId: id,
+                    snapshotId: version.snapshotId
+                  }))
               : await (async () => {
-                  const source = await Effect.runPromise(
+                  const source = await f.run(
                     Effect.flatMap(Sources, (sources) =>
                       sources.createSource({
                         name: 'attachment.txt',
                         bytes: new TextEncoder().encode('Historical exact evidence'),
                         projectId: null
                       })
-                    ).pipe(Effect.provide(f.domain()))
+                    )
                   );
                   const body = await processSource(f, assert);
 
-                  return Effect.runPromise(
-                    Effect.flatMap(Sources, (sources) =>
-                      sources.extraction({
+                  return f
+                    .run(
+                      Effect.flatMap(Sources, (sources) =>
+                        sources.extraction({
+                          sourceId: source.id,
+                          revision: 1n,
+                          snapshotId: body.documentId
+                        })
+                      )
+                    )
+                    .then((value) => ({
+                      input: {
+                        kind: 'source' as const,
                         sourceId: source.id,
                         revision: 1n,
-                        snapshotId: body.documentId
-                      })
-                    ).pipe(Effect.provide(f.domain()))
-                  ).then((value) => ({
-                    input: {
-                      kind: 'source' as const,
-                      sourceId: source.id,
-                      revision: 1n,
+                        snapshotId: value.snapshotId
+                      },
+                      document: value.document,
+                      documentId: undefined,
                       snapshotId: value.snapshotId
-                    },
-                    document: value.document,
-                    documentId: undefined,
-                    snapshotId: value.snapshotId
-                  }));
+                    }));
                 })();
           const input: ContentInput = evidence.input;
-          const saved = await Effect.runPromise(
+          const saved = await f.run(
             Effect.gen(function* () {
               const chats = yield* Notes;
               const note = yield* chats.createUntitledNote({});
@@ -217,10 +192,19 @@ for (const kind of ['document', 'source'] as const)
                 unrelatedSnapshot,
                 otherThread
               };
-            }).pipe(Effect.provide(f.domain()))
+            })
           );
-          const event = replyEvent({ assert }, f, saved.pending.requestId);
-          const otherEvent = replyEvent({ assert }, f, saved.unrelated.requestId);
+          const replyEvent = ({ requestId }: { requestId: string }) =>
+            findEvent(
+              assert,
+              f.context,
+              'NoteGenerationRequested',
+              (e) => e.requestId === requestId
+            );
+          const event = replyEvent(saved.pending);
+          const otherEvent = replyEvent(saved.unrelated);
+          const runReply = (id: string) =>
+            f.executeWorkflow(noteReplyWorkflow, noteReplyHandler, id, { event });
           const checkpoint = kind === 'source' && second;
 
           if (checkpoint) {
@@ -231,27 +215,7 @@ for (const kind of ['document', 'source'] as const)
               { kind: 'sources', query: 'Historical exact' },
               { kind: 'output', output: 'PRIVATE_REPLY_CHECKPOINT [1]' }
             );
-            await expect(
-              Effect.runPromise(
-                Effect.scoped(
-                  Effect.gen(function* () {
-                    const engine = yield* WorkflowEngine.WorkflowEngine;
-
-                    yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-                    yield* withTestAdmission(
-                      f.context,
-                      noteReplyWorkflow,
-                      'checkpoint-reply',
-                      { event },
-                      engine.execute(noteReplyWorkflow, {
-                        executionId: 'checkpoint-reply',
-                        payload: { event }
-                      })
-                    );
-                  })
-                ).pipe(Effect.provide(f.services()))
-              )
-            ).rejects.toSatisfy(() => true);
+            await expect(runReply('checkpoint-reply')).rejects.toSatisfy(() => true);
             assert.strictEqual(f.replies.length, 0);
             assert.ok(
               JSON.stringify(
@@ -263,7 +227,7 @@ for (const kind of ['document', 'source'] as const)
           }
 
           if (input.kind === 'page')
-            await Effect.runPromise(
+            await f.run(
               Effect.gen(function* () {
                 const docs = yield* Pages;
                 const old = yield* docs.version({ id: input.versionId });
@@ -280,10 +244,10 @@ for (const kind of ['document', 'source'] as const)
                 });
 
                 assert.ok(preview.blockedVersionIds.includes(old.id));
-              }).pipe(Effect.provide(f.domain()))
+              })
             );
           else {
-            await Effect.runPromise(
+            await f.run(
               Effect.flatMap(Sources, (sources) =>
                 sources.replaceSource({
                   id: input.sourceId,
@@ -291,10 +255,10 @@ for (const kind of ['document', 'source'] as const)
                   name: 'current.txt',
                   bytes: new TextEncoder().encode('Current exact evidence')
                 })
-              ).pipe(Effect.provide(f.domain()))
+              )
             );
             await processSource(f, assert);
-            await Effect.runPromise(
+            await f.run(
               Effect.gen(function* () {
                 const sources = yield* Sources;
                 const preview = yield* sources.previewHistory({
@@ -312,99 +276,78 @@ for (const kind of ['document', 'source'] as const)
                     })
                   )).kind === 'invalid_input'
                 );
-              }).pipe(Effect.provide(f.domain()))
+              })
             );
           }
 
-          await Effect.runPromise(
-            Effect.scoped(
-              Effect.gen(function* () {
-                const engine = yield* WorkflowEngine.WorkflowEngine;
-                const chats = yield* Notes;
-                const gate = DurableDeferred.make('retired-reply');
-                const otherGate = DurableDeferred.make('independent-reply');
+          await f.runEngine(
+            Effect.gen(function* () {
+              const engine = yield* WorkflowEngine.WorkflowEngine;
+              const chats = yield* Notes;
+              const gate = DurableDeferred.make('retired-reply');
+              const otherGate = DurableDeferred.make('independent-reply');
 
-                function suspendedReply({
-                  event: run
-                }: typeof noteReplyWorkflow.payloadSchema.Type) {
-                  return Effect.gen(function* () {
-                    if (run.requestId === saved.pending.requestId) {
-                      yield* Activity.make({
-                        name: 'private-pending-reply',
-                        success: Schema.String,
-                        execute: Effect.succeed('PRIVATE_SUSPENDED_REPLY')
-                      });
-                      yield* DurableDeferred.await(gate);
-                    } else yield* DurableDeferred.await(otherGate);
+              function suspendedReply({ event: run }: typeof noteReplyWorkflow.payloadSchema.Type) {
+                return Effect.gen(function* () {
+                  if (run.requestId === saved.pending.requestId) {
+                    yield* Activity.make({
+                      name: 'private-pending-reply',
+                      success: Schema.String,
+                      execute: Effect.succeed('PRIVATE_SUSPENDED_REPLY')
+                    });
+                    yield* DurableDeferred.await(gate);
+                  } else yield* DurableDeferred.await(otherGate);
 
-                    return run.versionId;
-                  });
-                }
-
-                yield* engine.register(noteReplyWorkflow, suspendedReply);
-                yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
-
-                if (!checkpoint)
-                  yield* withTestAdmission(
-                    f.context,
-                    noteReplyWorkflow,
-                    'pending-reply',
-                    { event },
-                    engine.execute(noteReplyWorkflow, {
-                      executionId: 'pending-reply',
-                      payload: { event },
-                      discard: true
-                    })
-                  );
-
-                yield* withTestAdmission(
-                  f.context,
-                  noteReplyWorkflow,
-                  'independent-reply',
-                  { event: otherEvent },
-                  engine.execute(noteReplyWorkflow, {
-                    executionId: 'independent-reply',
-                    payload: { event: otherEvent },
-                    discard: true
-                  })
-                );
-
-                if (!checkpoint) yield* awaitNativeStatus(f, 'pending-reply', 'suspended');
-
-                yield* awaitNativeStatus(f, 'independent-reply', 'suspended');
-                const before = yield* chats.messageVersionCitations({
-                  noteId: saved.note.id,
-                  messageId: saved.completed.messageId,
-                  versionId: saved.completed.versionId
+                  return run.versionId;
                 });
+              }
 
-                assert.ok(before.citations[0]?.evidence?.availability === 'available');
-                yield* chats.deleteNote(saved.note.id);
-                yield* withTestAdmission(
-                  f.context,
-                  noteDeletionWorkflow,
-                  'raw-input-cleanup',
-                  { event: deletionEvent(f, saved.note.id, assert) },
-                  engine.execute(noteDeletionWorkflow, {
-                    executionId: 'raw-input-cleanup',
-                    payload: { event: deletionEvent(f, saved.note.id, assert) }
-                  })
+              yield* engine.register(noteReplyWorkflow, suspendedReply);
+              yield* engine.register(noteDeletionWorkflow, noteDeletionHandler);
+
+              if (!checkpoint)
+                yield* executeAdmitted(
+                  noteReplyWorkflow,
+                  'pending-reply',
+                  { event },
+                  { discard: true }
                 );
 
-                if (!checkpoint)
-                  assert.ok(
-                    workflowStore(f.context).execution('pending-reply')?.status === 'cancelled'
-                  );
+              yield* executeAdmitted(
+                noteReplyWorkflow,
+                'independent-reply',
+                { event: otherEvent },
+                { discard: true }
+              );
 
+              if (!checkpoint) yield* awaitNativeStatus(f, 'pending-reply', 'suspended');
+
+              yield* awaitNativeStatus(f, 'independent-reply', 'suspended');
+              const before = yield* chats.messageVersionCitations({
+                noteId: saved.note.id,
+                messageId: saved.completed.messageId,
+                versionId: saved.completed.versionId
+              });
+
+              assert.ok(before.citations[0]?.evidence?.availability === 'available');
+              yield* chats.deleteNote(saved.note.id);
+              yield* executeAdmitted(noteDeletionWorkflow, 'raw-input-cleanup', {
+                event: deletionEvent(f, saved.note.id, assert)
+              });
+
+              if (!checkpoint)
                 assert.ok(
-                  workflowStore(f.context).execution('independent-reply')?.status === 'suspended'
+                  workflowStore(f.context).execution('pending-reply')?.status === 'cancelled'
                 );
-                assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
-              })
-            ).pipe(Effect.provide(f.services()))
+
+              assert.ok(
+                workflowStore(f.context).execution('independent-reply')?.status === 'suspended'
+              );
+              assert.ok((yield* chats.noteDeletion(saved.note.id)).status === 'completed');
+            })
           );
           await f.reopen();
-          await Effect.runPromise(
+          await f.run(
             Effect.gen(function* () {
               const chats = yield* Notes;
 
@@ -449,35 +392,20 @@ for (const kind of ['document', 'source'] as const)
                   (yield* sources.exportRevision({ sourceId: input.sourceId, revision: 1n })).bytes
                 ).toStrictEqual(new TextEncoder().encode('Historical exact evidence'));
               }
-            }).pipe(Effect.provide(f.domain()))
+            })
           );
-          assertScrubbed(f, assert, 'RAW_PRIVATE_QUESTION');
-          assertScrubbed(f, assert, 'PRIVATE_UNFINISHED_REPLY');
-          assertScrubbed(f, assert, 'PRIVATE_SUSPENDED_REPLY');
-          assertScrubbed(f, assert, 'PRIVATE_REPLY_CHECKPOINT');
+
+          for (const text of [
+            'RAW_PRIVATE_QUESTION',
+            'PRIVATE_UNFINISHED_REPLY',
+            'PRIVATE_SUSPENDED_REPLY',
+            'PRIVATE_REPLY_CHECKPOINT'
+          ])
+            assertScrubbed(f, assert, text);
+
           const calls = f.bodies.length;
 
-          await expect(
-            Effect.runPromise(
-              Effect.scoped(
-                Effect.gen(function* () {
-                  const engine = yield* WorkflowEngine.WorkflowEngine;
-
-                  yield* engine.register(noteReplyWorkflow, noteReplyHandler);
-                  yield* withTestAdmission(
-                    f.context,
-                    noteReplyWorkflow,
-                    'late-private-reply',
-                    { event },
-                    engine.execute(noteReplyWorkflow, {
-                      executionId: 'late-private-reply',
-                      payload: { event }
-                    })
-                  );
-                })
-              ).pipe(Effect.provide(f.services()))
-            )
-          ).rejects.toSatisfy(() => true);
+          await expect(runReply('late-private-reply')).rejects.toSatisfy(() => true);
           assert.strictEqual(f.bodies.length, calls);
           expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
         } finally {

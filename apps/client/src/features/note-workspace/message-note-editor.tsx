@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogTitle, Notebook, NotebookEditor } from '@study/ui';
+import { Button, Dialog, DialogTitle, Notebook, NotebookEditor, RichNoteSummary } from '@study/ui';
 import type { ReactNode } from 'react';
 
 import {
@@ -11,7 +11,7 @@ import { useWorkspacePreferences } from '#client/lib/study-client/workspace-pref
 
 import { useEditPosition } from './edit-position';
 import type { useMessageActions } from './message-actions.queries';
-import { NoteEditor, NoteSummary } from './note-editor';
+import { NoteEditor } from './note-editor';
 import { messageSectionTitle } from './section-title';
 
 type Model = ReturnType<typeof useMessageActions>;
@@ -81,7 +81,7 @@ export function MessageNoteEditor({ model, recovery }: { model: Model; recovery:
           <NotebookEditor.Subject
             title={
               messageSectionTitle(model.message, draft.targetVersionId) ?? (
-                <NoteSummary value={draft.targetText ?? ''} fallback={t('NoteEntryNote')} />
+                <RichNoteSummary value={draft.targetText ?? ''} fallback={t('NoteEntryNote')} />
               )
             }
           >

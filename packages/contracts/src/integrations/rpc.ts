@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import {
   integrationImportKeySchema,
   integrationImportSchema,
@@ -27,7 +27,7 @@ export const integrationsEndpoints = {
       success: integrationImportSchema,
       error: failureSchema
     },
-    { changes: [dependency.integrations] }
+    { changes: ['integrations'] }
   ),
   startImport: mutation(
     'integrations.startImport',
@@ -36,7 +36,7 @@ export const integrationsEndpoints = {
       success: integrationImportSchema,
       error: failureSchema
     },
-    { changes: [dependency.integrations] }
+    { changes: ['integrations'] }
   ),
   import: liveQuery(
     'integrations.import',
@@ -65,7 +65,7 @@ export const integrationsEndpoints = {
       success: integrationImportSchema,
       error: failureSchema
     },
-    { changes: [dependency.integrations] }
+    { changes: ['integrations'] }
   ),
   retryImport: mutation(
     'integrations.retryImport',
@@ -74,7 +74,7 @@ export const integrationsEndpoints = {
       success: integrationImportSchema,
       error: failureSchema
     },
-    { changes: [dependency.integrations] }
+    { changes: ['integrations'] }
   )
 };
 

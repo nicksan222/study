@@ -11,14 +11,15 @@ import {
   sourceProcessingRequestedSchema
 } from '@study/contracts';
 import {
-  generateAgent,
-  defineActivity,
-  resumableActivity,
+  agentGeneration,
+  agentRunner,
   defineWorkflow,
   defineWorkflowHandler,
-  fetchPage
+  fetchPage,
+  orStudyError
 } from '@study/server';
-import { Effect, Schema } from 'effect';
+import type { AsyncContext } from '@study/server';
+import { Schema } from 'effect';
 
 import { Settings } from '#server/features/settings/index';
 import { visionTranscriptionAgent } from '#server/features/sources/agents/vision-transcription';
@@ -42,209 +43,169 @@ export const sourceIngestionWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
+const ingestionUses = {
+  sources: Sources,
+  vision: agentGeneration(visionTranscriptionAgent),
+  agents: agentRunner(),
+  fetchPage
+};
+
 /** Decodes one retained source capture and checkpoints its guarded publication. */
-export const sourceIngestionHandler = ({
-  event
-}: typeof sourceIngestionWorkflow.payloadSchema.Type) =>
-  Effect.gen(function* () {
-    const sources = yield* Sources;
-    const currentRequest = sources
-      .sourceProcessing(event.sourceId)
-      .pipe(
-        Effect.flatMap((state) =>
-          state.revision === event.inputVersion && state.requestId === event.requestId
-            ? Effect.void
-            : Effect.fail(new StudyError('invalid_input', 'Source processing is stale'))
-        )
-      );
+export const sourceIngestionRegistration = defineWorkflowHandler(sourceIngestionWorkflow, {
+  workload: 'bulk',
+  uses: ingestionUses,
+  execute: async (context, { event }) => {
+    async function currentRequest({ sources }: AsyncContext<{ sources: typeof Sources }>) {
+      const state = await sources.sourceProcessing(event.sourceId);
 
-    yield* currentRequest;
-    const snapshot = yield* sources.sourceSnapshot({
-      id: event.sourceId,
-      revision: event.inputVersion
-    });
-    const fetched =
-      snapshot.kind === 'link'
-        ? yield* resumableActivity({
-            name: 'fetch-source',
-            success: Schema.Struct({
-              url: Schema.String,
-              bytes: Schema.Uint8Array,
-              mime: Schema.String,
-              name: Schema.String
-            }),
-
-            execute: function* () {
-              yield* currentRequest;
-
-              if (snapshot.uri === null)
-                return yield* Effect.fail(new StudyError('invalid_input', 'Link has no URI'));
-
-              return yield* fetchPage(snapshot.uri, { maxBytes: DEFAULT_MAX_BYTES });
-            }
-          })
-        : null;
-
-    /** Reconciles fetched MIME and sniffed content before choosing a decoder or PDF strategy. */
-    function decodingInput() {
-      if (!fetched) return snapshot;
-
-      const detected = sniff(fetched.name, fetched.bytes);
-      const declared = detectedMime(fetched.mime);
-
-      return {
-        ...snapshot,
-        bytes: fetched.bytes,
-        uri: fetched.url,
-        ...(detected.kind !== 'other' && (detected.kind !== 'text' || declared.kind === 'other')
-          ? detected
-          : declared),
-        ...(fetched.mime === 'text/html' && ['text', 'code', 'other'].includes(detected.kind)
-          ? { kind: 'web' as const, mime: 'text/html' }
-          : {})
-      };
+      if (state.revision !== event.inputVersion || state.requestId !== event.requestId)
+        throw new StudyError('invalid_input', 'Source processing is stale');
     }
 
-    const input = decodingInput();
-    const conversionStrategyId =
-      input.kind === 'pdf'
-        ? yield* defineActivity({
-            name: 'resolve-source-conversion-strategy',
-            success: conversionStrategyIdSchema,
+    try {
+      await currentRequest(context);
+      const snapshot = await context.sources.sourceSnapshot({
+        id: event.sourceId,
+        revision: event.inputVersion
+      });
+      const fetched =
+        snapshot.kind === 'link'
+          ? await context.step(
+              {
+                name: 'fetch-source',
+                success: Schema.Struct({
+                  url: Schema.String,
+                  bytes: Schema.Uint8Array,
+                  mime: Schema.String,
+                  name: Schema.String
+                }),
+                retry: 'resumable'
+              },
+              async (inner) => {
+                await currentRequest(inner);
 
-            execute: Settings.use((settings) => settings.workspacePreferences()).pipe(
-              Effect.flatMap((preferences) =>
-                Effect.try({
-                  try: () =>
-                    Sources.conversionStrategyForInput(preferences.textConversionStrategy, 'pdf')
-                      .id,
-                  catch: (cause) =>
-                    cause instanceof StudyError
-                      ? cause
-                      : new StudyError('internal', 'Invalid conversion strategy', { cause })
-                })
-              ),
-              Effect.provide(Settings.layer)
+                if (snapshot.uri === null) throw new StudyError('invalid_input', 'Link has no URI');
+
+                return inner.fetchPage(snapshot.uri, { maxBytes: DEFAULT_MAX_BYTES });
+              }
             )
-          })
-        : null;
-    const document = yield* resumableActivity({
-      name: 'decode-source',
-      success: documentSchema,
+          : null;
 
-      execute: function* () {
-        yield* currentRequest;
+      /** Reconciles fetched MIME and sniffed content before choosing a decoder or PDF strategy. */
+      function decodingInput() {
+        if (!fetched) return snapshot;
 
-        function isHtml() {
-          return decoderPath(input) === 'html';
-        }
+        const detected = sniff(fetched.name, fetched.bytes);
+        const declared = detectedMime(fetched.mime);
 
-        if (isHtml())
-          return yield* Effect.try({
-            try: () => {
+        return {
+          ...snapshot,
+          bytes: fetched.bytes,
+          uri: fetched.url,
+          ...(detected.kind !== 'other' && (detected.kind !== 'text' || declared.kind === 'other')
+            ? detected
+            : declared),
+          ...(fetched.mime === 'text/html' && ['text', 'code', 'other'].includes(detected.kind)
+            ? { kind: 'web' as const, mime: 'text/html' }
+            : {})
+        };
+      }
+
+      const input = decodingInput();
+      const conversionStrategyId =
+        input.kind === 'pdf'
+          ? await context.step(
+              { name: 'resolve-source-conversion-strategy', success: conversionStrategyIdSchema },
+              async ({ atomic }) => {
+                const preferences = atomic((tx) => Settings.workspacePreferencesInTransaction(tx));
+
+                try {
+                  return Sources.conversionStrategyForInput(
+                    preferences.textConversionStrategy,
+                    'pdf'
+                  ).id;
+                } catch (cause) {
+                  throw orStudyError('internal', 'Invalid conversion strategy')(cause);
+                }
+              }
+            )
+          : null;
+      const document = await context.step(
+        { name: 'decode-source', success: documentSchema, retry: 'resumable' },
+        async (inner) => {
+          await currentRequest(inner);
+
+          const path = decoderPath(input);
+
+          if (path === 'html')
+            return decodeLocally('HTML decoding failed', () => {
               checkInput(input.bytes, DEFAULT_MAX_BYTES);
 
               return decodeHtml({ bytes: input.bytes, url: input.uri ?? undefined });
-            },
-            catch: (cause) =>
-              cause instanceof StudyError
-                ? cause
-                : new StudyError('internal', 'HTML decoding failed', { cause })
-          });
+            });
 
-        function isText() {
-          return decoderPath(input) === 'text';
-        }
-
-        if (isText())
-          return yield* Effect.try({
-            try: () => {
+          if (path === 'text')
+            return decodeLocally('Text decoding failed', () => {
               checkInput(input.bytes, DEFAULT_MAX_BYTES);
 
               return decodeText(input);
-            },
-            catch: (cause) =>
-              cause instanceof StudyError
-                ? cause
-                : new StudyError('internal', 'Text decoding failed', { cause })
-          });
+            });
 
-        function isOffice() {
-          return decoderPath(input) === 'office';
-        }
+          if (path === 'office') {
+            const kind = input.kind as 'document' | 'slides' | 'spreadsheet';
 
-        if (isOffice()) {
-          const kind = input.kind as 'document' | 'slides' | 'spreadsheet';
+            return decodeLocally('Office decoding failed', () => {
+              checkInput(input.bytes, DEFAULT_MAX_BYTES, inner.signal);
 
-          return yield* Effect.tryPromise({
-            try: (signal) => {
-              checkInput(input.bytes, DEFAULT_MAX_BYTES, signal);
+              if (kind === 'spreadsheet') return decodeSpreadsheet(input.bytes, inner.signal);
 
-              if (kind === 'spreadsheet') return decodeSpreadsheet(input.bytes, signal);
+              return decodeOffice({ bytes: input.bytes, kind }, inner.signal);
+            });
+          }
 
-              return decodeOffice({ bytes: input.bytes, kind }, signal);
-            },
-            catch: (cause) =>
-              cause instanceof StudyError
-                ? cause
-                : new StudyError('internal', 'Office decoding failed', { cause })
-          });
-        }
+          if (path !== 'vision')
+            throw new StudyError('unsupported', 'Source type cannot be processed');
 
-        function isVision() {
-          return decoderPath(input) === 'vision';
-        }
+          if (input.kind === 'pdf') {
+            if (conversionStrategyId === null)
+              throw new StudyError('config', 'PDF conversion strategy is unavailable');
 
-        if (!isVision())
-          return yield* Effect.fail(
-            new StudyError('unsupported', 'Source type cannot be processed')
-          );
-
-        if (input.kind === 'pdf') {
-          if (conversionStrategyId === null)
-            return yield* Effect.fail(
-              new StudyError('config', 'PDF conversion strategy is unavailable')
+            return inner.sources.convertDocument(
+              conversionStrategyId,
+              { kind: 'pdf', bytes: input.bytes },
+              {
+                generate: (definition, data) =>
+                  inner.agents.generate(definition, data, {
+                    maxRetries: 0,
+                    preflight: () => currentRequest(inner)
+                  })
+              }
             );
+          }
 
-          return yield* sources.convertDocument(
-            conversionStrategyId,
-            { kind: 'pdf', bytes: input.bytes },
+          const pageCount = 1;
+
+          await currentRequest(inner);
+          const result = await inner.vision.generate(
             {
-              generate: (definition, data) =>
-                generateAgent(definition, data, { maxRetries: 0, preflight: currentRequest })
-            }
+              prompt: `Transcribe all ${pageCount} page(s) in order.`,
+              data: input.bytes,
+              mediaType: input.mime
+            },
+            { maxRetries: 0, preflight: () => currentRequest(inner) }
+          );
+
+          return decodeLocally('Vision decoding failed', () =>
+            visionDocument(result.pages, pageCount)
           );
         }
+      );
 
-        const pageCount = 1;
-
-        yield* currentRequest;
-        const result = yield* generateAgent(
-          visionTranscriptionAgent,
-          {
-            prompt: `Transcribe all ${pageCount} page(s) in order.`,
-            data: input.bytes,
-            mediaType: input.mime
-          },
-          { maxRetries: 0, preflight: currentRequest }
-        );
-
-        return yield* Effect.try({
-          try: () => visionDocument(result.pages, pageCount),
-          catch: (cause) =>
-            cause instanceof StudyError
-              ? cause
-              : new StudyError('internal', 'Vision decoding failed', { cause })
-        });
-      }
-    });
-
-    return yield* publishSource(event, document);
-  }).pipe(noticeSourceFailure(event));
-
-export const sourceIngestionRegistration = defineWorkflowHandler(sourceIngestionWorkflow, {
-  workload: 'bulk',
-  execute: sourceIngestionHandler,
+      return await publishSource(context, event, document);
+    } catch (error) {
+      return noticeSourceFailure(context, event, error);
+    }
+  },
   triggers: [
     {
       subscription: 'source-ingestion',
@@ -253,3 +214,14 @@ export const sourceIngestionRegistration = defineWorkflowHandler(sourceIngestion
     }
   ]
 });
+
+export const { handler: sourceIngestionHandler } = sourceIngestionRegistration;
+
+/** Run one local decoder, keeping domain failures and classifying anything else. */
+async function decodeLocally<T>(message: string, decode: () => T | Promise<T>) {
+  try {
+    return await decode();
+  } catch (cause) {
+    throw orStudyError('internal', message)(cause);
+  }
+}

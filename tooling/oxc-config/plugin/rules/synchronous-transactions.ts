@@ -5,7 +5,8 @@
  * │ Prevents:                                                                                │
  * │ Prevents async callbacks and returned Promise or Effect work from escaping the SQLite    │
  * │ transaction lifetime. Recognizes typed database owners and canonical transaction         │
- * │ helpers, including constant aliases and named callbacks.                                 │
+ * │ helpers, including constant aliases, named callbacks and `atomic` taken from an async    │
+ * │ context parameter.                                                                       │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import type { Db } from '@study/db';                                                   │
@@ -70,7 +71,6 @@ function importedResource(context: any, def: any, members: string[]): string | u
   const resources: Record<string, string> = {
     '@study/db': 'Db',
     effect: 'Clock',
-    'runtime/context': 'ServerContext',
     'platform/database/context': 'ServerContext',
     'platform/definitions/define-store': 'StoreResources'
   };
@@ -237,9 +237,44 @@ function transaction(context: any, node: any): boolean {
   return (
     node?.type === 'CallExpression' &&
     ((property(node.callee) === 'transaction' && typedOwner(context, node.callee.object)) ||
-      canonicalImport(context, node.callee, 'define-store', 'transaction') ||
-      canonicalImport(context, node.callee, 'define-store', 'publicationTransaction'))
+      ['transaction', 'atomic', 'publicationAtomic'].some((name) =>
+        canonicalImport(context, node.callee, 'define-store', name)
+      ) ||
+      contextAtomic(context, node.callee))
   );
+}
+
+/** `atomic` destructured from, or read on, an async context parameter. */
+function contextAtomic(context: any, callee: any): boolean {
+  if (callee?.type === 'MemberExpression') return memberAtomic(context, callee);
+
+  return callee?.type === 'Identifier' && destructuredAtomic(context, callee);
+}
+
+/** `context.atomic` where `context` is a function parameter. */
+function memberAtomic(context: any, callee: any): boolean {
+  const owner = parameterBinding(context, callee.object);
+
+  return property(callee) === 'atomic' && owner?.parent?.params?.includes(owner) === true;
+}
+
+/** `atomic` bound by an object pattern in a parameter list. */
+function destructuredAtomic(context: any, callee: any): boolean {
+  const pattern = parameterBinding(context, callee)?.parent;
+
+  return (
+    pattern?.type === 'Property' &&
+    (pattern.key.name ?? pattern.key.value) === 'atomic' &&
+    pattern.parent?.type === 'ObjectPattern'
+  );
+}
+
+/** The identifier that binds `node` when it is a function parameter. */
+function parameterBinding(context: any, node: any): any {
+  if (node?.type !== 'Identifier') return;
+
+  return binding(context, node)?.defs.find((definition: any) => definition.type === 'Parameter')
+    ?.name;
 }
 
 export function callbackTarget(context: any, node: any, seen = new Set<any>()): any {

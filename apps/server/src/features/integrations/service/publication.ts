@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Publishes imported notes and documents with atomic identity receipts.              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Reserves destinations and publishes original source content.                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Only public feature participants access note document and source persistence.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Publishes imported notes and documents with atomic identity receipts. */
 
 import { StudyError } from '@study/contracts';
 import type {
@@ -20,10 +10,7 @@ import type { Transaction } from '@study/server';
 import { CryptoHasher } from 'bun';
 import { Option } from 'effect';
 
-import {
-  IntegrationNotesStore,
-  IntegrationContentStore
-} from '#server/features/integrations/store/content';
+import { IntegrationContentStore } from '#server/features/integrations/store/content';
 import { IntegrationReceiptsStore } from '#server/features/integrations/store/receipts';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
@@ -109,7 +96,7 @@ export function reserveImport(tx: Transaction, input: State): State {
       if (item.status !== 'pending') return item;
 
       const { note, fingerprint } = tx
-        .store(IntegrationNotesStore)
+        .store(IntegrationContentStore)
         .integrationNote({ id: state.id, key: item.key });
       const previous = Option.getOrNull(receipts.findIntegrationReceipt(identity(state, item.key)));
 

@@ -1,18 +1,16 @@
 /** @file Composes notes application operations behind the feature boundary. */
 
-import type { createNoteInputSchema } from '@study/contracts';
 import { defineService } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { NoteBackupStore } from '#server/features/notes/store/backup';
-import { NoteStore } from '#server/features/notes/store/index';
 
 import { noteArchiveOperations } from './archive-operations.ts';
 import { noteBodyOperations } from './body.ts';
 import { noteContextOperations } from './context.ts';
 import { noteDeletionOperations } from './deletion.ts';
-import { noteLibraryOperations } from './library.ts';
-import { mergeMaterialsLayer } from './merge.ts';
+import { createNoteInTransaction, noteLibraryOperations } from './library.ts';
+import { mergeDependencies, mergeMaterialsLayer, noteMergeOperations } from './merge.ts';
 import { noteMessageOperations, postMessage } from './messages.ts';
 import { notePageProposalOperations } from './page-proposals.ts';
 import { noteQuestionOperations } from './questions.ts';
@@ -25,27 +23,26 @@ import { noteTitleOperations } from './titles.ts';
 
 export const Notes = defineService(
   'study/Notes',
-  function* () {
-    return {
-      captureStudyEvidence,
-      ...noteBodyOperations(),
-      ...studyNotesOperations,
-      ...noteQuestionOperations(),
-      ...notePageProposalOperations(),
-      ...noteArchiveOperations(),
-      ...(yield* noteContextOperations()),
-      ...(yield* noteTitleOperations()),
-      ...(yield* noteReplyOperations()),
-      ...(yield* noteRequestOperations()),
-      ...noteMessageOperations(),
-      ...noteSectionTitleOperations(),
-      ...(yield* noteLibraryOperations()),
-      ...noteDeletionOperations()
-    };
-  },
+  mergeDependencies,
+  (waiting) => ({
+    captureStudyEvidence,
+    ...noteBodyOperations,
+    ...studyNotesOperations,
+    ...noteQuestionOperations(waiting),
+    ...notePageProposalOperations,
+    ...noteArchiveOperations,
+    ...noteContextOperations,
+    ...noteTitleOperations,
+    ...noteReplyOperations,
+    ...noteRequestOperations(waiting),
+    ...noteMessageOperations,
+    ...noteSectionTitleOperations,
+    ...noteLibraryOperations,
+    ...noteMergeOperations(waiting),
+    ...noteDeletionOperations
+  }),
   {
-    createNoteInTransaction: (tx: Transaction, input: typeof createNoteInputSchema.Type) =>
-      tx.store(NoteStore).createNote({ ...input, titleSource: 'user' }),
+    createNoteInTransaction,
     mergeMaterialsLayer,
     postMessageInTransaction: postMessage,
     studyEvidenceInTransaction: readStudyEvidence,

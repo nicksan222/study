@@ -27,7 +27,7 @@ export const voiceInstallationIdSchema = Schema.String.check(Schema.isUUID(4)).p
 
 export type VoiceInstallationId = typeof voiceInstallationIdSchema.Type;
 
-export const voiceStatusSchema = Schema.Struct({
+const voiceStatusSchema = Schema.Struct({
   modelId: Schema.String,
   models: Schema.Array(voiceModelSchema),
   state: Schema.Literals(['missing', 'downloading', 'ready']),

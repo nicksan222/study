@@ -39,10 +39,8 @@ for (const action of ['apply', 'keep'] as const)
 
       const source = await pageTransformFixture(databases);
 
-      let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
-
       try {
-        const saved = await Effect.runPromise(
+        const saved = await source.run(
           Effect.gen(function* () {
             const m = yield* Pages;
 
@@ -87,7 +85,7 @@ for (const action of ['apply', 'keep'] as const)
             });
 
             return { document: { ...document, version: document.version }, capture, request };
-          }).pipe(Effect.provide(source.domain()))
+          })
         );
 
         source.replies.push(
@@ -110,10 +108,10 @@ for (const action of ['apply', 'keep'] as const)
           expectedVersionId: saved.document.version.id
         };
 
-        const outcome = await Effect.runPromise(
+        const outcome = await source.run(
           Effect.flatMap(Notes, (c) =>
             action === 'apply' ? c.applyPageProposal(input) : c.keepPageProposal(input)
-          ).pipe(Effect.provide(source.domain()))
+          )
         );
 
         assert.ok(outcome.resultVersionId !== null);
@@ -121,38 +119,33 @@ for (const action of ['apply', 'keep'] as const)
         const bytes = await exportSnapshot(source.context.db);
 
         await source.close();
-        target = await restoreSnapshot(bytes);
+        await using target = await restoreSnapshot(bytes);
 
         const app = target.app;
 
-        const c = await app.nativeRuntime.runPromise(Notes);
+        const c = await target.run(Notes);
 
-        const m = await app.nativeRuntime.runPromise(Pages);
+        const m = await target.run(Pages);
 
-        const replay = await app.nativeRuntime.runPromise(
+        const replay = await target.run(
           action === 'apply' ? c.applyPageProposal(input) : c.keepPageProposal(input)
         );
 
         expect(replay).toStrictEqual({ ...outcome, replayed: true });
         assert.strictEqual(
-          (await app.nativeRuntime.runPromise(m.version({ id: outcome.resultVersionId }))).id,
+          (await target.run(m.version({ id: outcome.resultVersionId }))).id,
           outcome.resultVersionId
         );
-        assert.strictEqual(
-          (await app.nativeRuntime.runPromise(m.version({ id: proposed }))).id,
-          proposed
-        );
+        assert.strictEqual((await target.run(m.version({ id: proposed }))).id, proposed);
         expect(
-          await app.nativeRuntime.runPromise(
-            c.inspectNoteContext({ requestId: saved.capture.requestId })
-          )
+          await target.run(c.inspectNoteContext({ requestId: saved.capture.requestId }))
         ).toStrictEqual(saved.capture);
 
         const late = { ...input, key: 'new-action' };
 
         assert.ok(
           (
-            await app.nativeRuntime.runPromise(
+            await target.run(
               Effect.flip(action === 'apply' ? c.applyPageProposal(late) : c.keepPageProposal(late))
             )
           ).kind === 'invalid_input'
@@ -164,7 +157,6 @@ for (const action of ['apply', 'keep'] as const)
         await app.workers.stop();
         expect(app.store.db.orm.select().from(s.page_versions).all()).toStrictEqual(before);
       } finally {
-        await target?.close();
         await source.close();
       }
     }
@@ -175,130 +167,118 @@ test.server.stable(
   async ({ assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const source = await backupFixture();
+    await using source = await backupFixture();
 
-    let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
+    const document = await createPage(source.app);
 
-    try {
-      const document = await createPage(source.app);
+    const saved = await source.run(
+      Effect.gen(function* () {
+        const projects = yield* Projects;
 
-      const saved = await source.app.nativeRuntime.runPromise(
-        Effect.gen(function* () {
-          const projects = yield* Projects;
+        const m = yield* Materials;
 
-          const m = yield* Materials;
+        const learning = yield* Learning;
 
-          const learning = yield* Learning;
+        const project = yield* projects.createProject({ name: 'Practice backup' });
 
-          const project = yield* projects.createProject({ name: 'Practice backup' });
+        yield* (yield* Pages).attachProject({
+          projectId: project.id,
+          pageId: document.id
+        });
 
-          yield* (yield* Pages).attachProject({
-            projectId: project.id,
-            pageId: document.id
-          });
-
-          const generation = yield* m.requestMaterialGeneration({
-            projectId: project.id,
-            kind: 'flashcards',
-            title: 'Pending aid',
-            inputs: [{ kind: 'page', versionId: document.version.id }]
-          });
-
-          const practice = yield* learning.startPractice({
-            projectId: project.id,
-            inputs: [{ kind: 'page', versionId: document.version.id }]
-          });
-
-          const quiz = yield* m.create({
-            title: 'Independent quiz',
-            publish: true,
-            content: {
-              kind: 'quiz',
-              questions: [
-                {
-                  kind: 'open',
-                  prompt: 'Why?',
-                  explanation: 'Retained explanation',
-                  referenceAnswer: 'Because'
-                }
-              ]
-            }
-          });
-
-          const attempt = yield* learning.startQuiz({ versionId: quiz.version.id });
-
-          const question = source.app.store.db.orm.select().from(s.material_quiz_questions).get();
-
-          assert.ok(question);
-          yield* learning.answerQuestion({
-            attemptId: attempt.id,
-            questionId: question.id,
-            answer: { type: 'open', answer: 'Retained user answer' }
-          });
-
-          return { generation, practice, project, quiz, attempt };
-        })
-      );
-
-      const attempts = source.app.store.db.orm.select().from(s.material_quiz_responses).all();
-
-      const bytes = await exportSnapshot(source.app.store.db);
-
-      await source.suspend();
-      target = await restoreSnapshot(bytes);
-
-      const app = target.app;
-
-      const m = await app.nativeRuntime.runPromise(Materials);
-
-      const generation = await app.nativeRuntime.runPromise(
-        m.materialGeneration({ requestId: saved.generation.id, verifyOnly: true })
-      );
-
-      assert.ok(generation.cancelled === false);
-      assert.ok(generation.resultVersionId === null);
-
-      const learning = await app.nativeRuntime.runPromise(Learning);
-
-      assert.ok(
-        (await app.nativeRuntime.runPromise(learning.practice({ projectId: saved.project.id })))
-          .enabled === true
-      );
-      assert.ok(
-        app.store.db.orm
-          .select()
-          .from(s.learning_practice_slots)
-          .all()
-          .some((slot) => slot.status === 'pending')
-      );
-      expect(app.store.db.orm.select().from(s.material_quiz_responses).all()).toStrictEqual(
-        attempts
-      );
-      assert.strictEqual(
-        (await app.nativeRuntime.runPromise(m.materialVersion({ id: saved.quiz.version.id }))).id,
-        saved.quiz.version.id
-      );
-      await app.workers.start();
-      await app.workers.stop();
-      assert.ok(app.store.db.orm.select().from(s.workflow_executions).all().length > 0);
-      expect(target.requests).toStrictEqual([]);
-      expect(app.store.db.orm.select().from(s.material_quiz_responses).all()).toStrictEqual(
-        attempts
-      );
-
-      const fresh = await app.nativeRuntime.runPromise(
-        learning.startPractice({
-          projectId: saved.project.id,
+        const generation = yield* m.requestMaterialGeneration({
+          projectId: project.id,
+          kind: 'flashcards',
+          title: 'Pending aid',
           inputs: [{ kind: 'page', versionId: document.version.id }]
-        })
-      );
+        });
 
-      assert.ok(fresh.enabled === true);
-      assert.strictEqual(fresh.epoch, saved.practice.epoch);
-    } finally {
-      await target?.close();
-      await source.close();
-    }
+        const practice = yield* learning.startPractice({
+          projectId: project.id,
+          inputs: [{ kind: 'page', versionId: document.version.id }]
+        });
+
+        const quiz = yield* m.create({
+          title: 'Independent quiz',
+          publish: true,
+          content: {
+            kind: 'quiz',
+            questions: [
+              {
+                kind: 'open',
+                prompt: 'Why?',
+                explanation: 'Retained explanation',
+                referenceAnswer: 'Because'
+              }
+            ]
+          }
+        });
+
+        const attempt = yield* learning.startQuiz({ versionId: quiz.version.id });
+
+        const question = source.app.store.db.orm.select().from(s.material_quiz_questions).get();
+
+        assert.ok(question);
+        yield* learning.answerQuestion({
+          attemptId: attempt.id,
+          questionId: question.id,
+          answer: { type: 'open', answer: 'Retained user answer' }
+        });
+
+        return { generation, practice, project, quiz, attempt };
+      })
+    );
+
+    const attempts = source.app.store.db.orm.select().from(s.material_quiz_responses).all();
+
+    const bytes = await exportSnapshot(source.app.store.db);
+
+    await source.suspend();
+    await using target = await restoreSnapshot(bytes);
+
+    const app = target.app;
+
+    const m = await target.run(Materials);
+
+    const generation = await target.run(
+      m.materialGeneration({ requestId: saved.generation.id, verifyOnly: true })
+    );
+
+    assert.ok(generation.cancelled === false);
+    assert.ok(generation.resultVersionId === null);
+
+    const learning = await target.run(Learning);
+
+    assert.ok(
+      (await target.run(learning.practice({ projectId: saved.project.id }))).enabled === true
+    );
+    assert.ok(
+      app.store.db.orm
+        .select()
+        .from(s.learning_practice_slots)
+        .all()
+        .some((slot) => slot.status === 'pending')
+    );
+    expect(app.store.db.orm.select().from(s.material_quiz_responses).all()).toStrictEqual(attempts);
+    assert.strictEqual(
+      (await target.run(m.materialVersion({ id: saved.quiz.version.id }))).id,
+      saved.quiz.version.id
+    );
+    await app.workers.start();
+    await app.workers.stop();
+    assert.ok(app.store.db.orm.select().from(s.workflow_executions).all().length > 0);
+    expect(target.requests).toStrictEqual([]);
+    expect(app.store.db.orm.select().from(s.material_quiz_responses).all()).toStrictEqual(attempts);
+
+    const fresh = await target.run(
+      learning.startPractice({
+        projectId: saved.project.id,
+        inputs: [{ kind: 'page', versionId: document.version.id }]
+      })
+    );
+
+    assert.ok(fresh.enabled === true);
+    assert.strictEqual(fresh.epoch, saved.practice.epoch);
   }
 );
 
@@ -309,22 +289,20 @@ test.server.stable(
 
     const source = await pageTransformFixture(databases);
 
-    let target: Awaited<ReturnType<typeof restoreSnapshot>> | undefined;
-
     try {
-      const original = await Effect.runPromise(
+      const original = await source.run(
         Effect.flatMap(Sources, (sources) =>
           sources.createSource({
             name: 'correct.txt',
             bytes: Buffer.from('Completed extraction'),
             projectId: null
           })
-        ).pipe(Effect.provide(source.domain()))
+        )
       );
 
       const completed = await processSource(source, assert);
 
-      await Effect.runPromise(
+      await source.run(
         Effect.gen(function* () {
           const sources = yield* Sources;
 
@@ -337,7 +315,7 @@ test.server.stable(
             before: before.document.blocks[0]!.text,
             after: 'Pending correction'
           });
-        }).pipe(Effect.provide(source.domain()))
+        })
       );
 
       const pending = source.context.db.orm
@@ -350,7 +328,7 @@ test.server.stable(
       const bytes = await exportSnapshot(source.context.db);
 
       await source.close();
-      target = await restoreSnapshot(bytes);
+      await using target = await restoreSnapshot(bytes);
 
       const app = target.app;
 
@@ -373,7 +351,6 @@ test.server.stable(
           .some((run) => run.workflow_tag === 'source-ingestion/v1')
       );
     } finally {
-      await target?.close();
       await source.close();
     }
   }

@@ -1,17 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines the agent that rewrites a note’s final message using the requested         │
- * │ instruction and available sources.                                                       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Adds the rewrite instruction while preserving note history and source lookup.          │
- * │ - Supplies localized instructions and structured input and output schemas.               │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ The shared agent platform owns model execution; this definition provides task schemas,   │
- * │ prompts, and feature tools.                                                              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines the agent that rewrites a note’s final message using the requested instruction and available sources. */
 
 import { replyOutputSchema } from '@study/contracts';
 import { rewriteAgentInputSchema } from '@study/contracts';

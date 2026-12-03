@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Groups read-side material store operations and their typed query definitions.      │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Collects read operations and schemas for the private material store.                   │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the materials service applies                   │
- * │ policy and composes these private operations.                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Groups read-side material store operations and their typed query definitions. */
 
 import { StudyError } from '@study/contracts';
 import { materialVersionIdSchema } from '@study/contracts';

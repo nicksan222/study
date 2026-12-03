@@ -5,29 +5,24 @@ import { storeMutation, storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Option, Schema } from 'effect';
 
-import { providerScope } from './scopes.ts';
-
 export const scope = 'private.chatgpt';
+
+export const providerScope = 'private.ai-providers';
 
 const key = 'account';
 
-export function makeHelpers({ db }: StoreResources) {
-  function replaceGeneration() {
-    const value = JSON.stringify(crypto.randomUUID());
+/** Rotates the durable fence that invalidates credentials read before an account change. */
+export function replaceGeneration(db: StoreResources['db']) {
+  const value = JSON.stringify(crypto.randomUUID());
 
-    db.orm
-      .insert(preferences)
-      .values({ scope, key: 'credential-generation', value })
-      .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value } })
-      .run();
-  }
-
-  return { replaceGeneration };
+  db.orm
+    .insert(preferences)
+    .values({ scope, key: 'credential-generation', value })
+    .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value } })
+    .run();
 }
 
-export function makeAuthStore({ db, clock, timestampClock }: StoreResources) {
-  const { replaceGeneration } = makeHelpers({ db, clock, timestampClock });
-
+export function makeAuthStore({ db }: StoreResources) {
   return {
     queries: {
       findAccount: storeQuery({
@@ -95,7 +90,7 @@ export function makeAuthStore({ db, clock, timestampClock }: StoreResources) {
               set: { value: JSON.stringify(value) }
             })
             .run();
-          replaceGeneration();
+          replaceGeneration(db);
         }
       }),
       deleteAccount: storeMutation({
@@ -107,7 +102,7 @@ export function makeAuthStore({ db, clock, timestampClock }: StoreResources) {
             .delete(preferences)
             .where(sql`${preferences.scope} = ${scope} AND ${preferences.key} = ${key}`)
             .run();
-          replaceGeneration();
+          replaceGeneration(db);
         }
       })
     }

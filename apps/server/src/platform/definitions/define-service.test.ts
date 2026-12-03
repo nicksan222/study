@@ -1,145 +1,147 @@
+/** @file Tests defineService construction, typed failures, thrown-error normalization and cancellation. */
+
 import { StudyError } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies defineService preserves operation types and typed failures while          │
- * │ normalizing thrown errors. Tests also cover lazy construction, dependency acquisition,   │
- * │ cancellation, and instrumentation behavior.                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: service acquires dependencies and runs operations; service preserves typed    │
- * │   failure identity and fields.                                                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Invokes #server/platform/definitions/define-service directly with Vitest   ; no          │
- * │ application or database fixture is involved.                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Cause, Context, Effect, Exit, Fiber, Layer } from 'effect';
 
-import { defineService } from '#server/platform/definitions/define-service';
+import { Database } from '#server/platform/database/database';
+import { perCall } from '#server/platform/definitions/async-bridge';
+import { asyncOperation, defineService } from '#server/platform/definitions/define-service';
+
+// Every service captures the database once and supplies it to its operations.
+const database = Effect.provideService(Database, { store: {} as Database['Service']['store'] });
 
 class Greeting extends Context.Service<Greeting, string>()('test/Greeting') {}
 
+class Publication extends Context.Service<Publication, string>()('test/Publication') {}
+
+/** Build the service with its database and greeting, then run `use` against the instance. */
+function using<I, S, E, A, X>(
+  service: Context.Key<I, S> & { readonly layer: Layer.Layer<I, E, Database | Greeting> },
+  use: (instance: S) => Effect.Effect<A, X>
+) {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* use(yield* service);
+    }).pipe(Effect.provide(service.layer), database, Effect.provideService(Greeting, 'Hello'))
+  );
+}
+
+/** Run the service's failing operation and return what it failed with. */
+function failure<I, E>(
+  service: Context.Key<I, { readonly fail: () => Effect.Effect<unknown, unknown> }> & {
+    readonly layer: Layer.Layer<I, E, Database | Greeting>;
+  }
+) {
+  return () => using(service, (instance) => Effect.flip(instance.fail()));
+}
+
 test.unit.stable(
-  'service acquires dependencies and runs operations',
+  'generator factories acquire dependencies once, lazily, and run plain and Effect operations',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const service = defineService(
-      'test/Greeter',
-      Effect.gen(function* () {
-        const greeting = yield* Greeting;
+    let acquisitions = 0;
+    const service = defineService('test/Greeter', function* () {
+      acquisitions++;
+      const greeting = yield* Greeting;
 
-        return { greet: (name: string) => Effect.succeed(`${greeting}, ${name}`) };
-      })
+      return {
+        greet: (name: string) => Effect.succeed(`${greeting}, ${name}`),
+        *plain(name: string) {
+          yield* Effect.yieldNow;
+
+          return `${greeting}, ${name}`;
+        }
+      };
+    });
+
+    assert.strictEqual(acquisitions, 0);
+    const result = await using(service, (instance) =>
+      Effect.all([instance.greet('Ada'), instance.plain('Bob')])
     );
-    const result = yieldService(service);
 
-    async function yieldService(definition: typeof service) {
-      return Effect.runPromise(
-        Effect.gen(function* () {
-          const greeter = yield* definition;
-
-          return yield* greeter.greet('Ada');
-        }).pipe(
-          Effect.provide(definition.layer.pipe(Layer.provide(Layer.succeed(Greeting, 'Hello'))))
-        )
-      );
-    }
-
-    assert.ok((await result) === 'Hello, Ada');
+    assert.deepStrictEqual(result, ['Hello, Ada', 'Hello, Bob']);
+    assert.strictEqual(acquisitions, 1);
   }
 );
 
 test.unit.stable(
-  'service preserves typed failure identity and fields',
-  async ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const failure = { _tag: 'Conflict' as const, revision: 42 };
-    const service = defineService(
-      'test/Failure',
-      Effect.succeed({ fail: () => Effect.fail(failure) })
-    );
-    const result = await Effect.runPromise(
-      Effect.gen(function* () {
-        const instance = yield* service;
-
-        return yield* Effect.flip(instance.fail());
-      }).pipe(Effect.provide(service.layer))
-    );
-
-    assert.strictEqual(result, failure);
-    expect(result).toStrictEqual({ _tag: 'Conflict', revision: 42 });
-  }
-);
-
-test.unit.stable('service preserves a StudyError and its cause', async ({ assert: assertions }) => {
-  const assert: test.Assert = assertions;
-
-  const cause = new Error('underlying');
-  const failure = new StudyError('transient', 'unavailable', { cause, retryAfterMs: 123 });
-  const service = defineService(
-    'test/StudyFailure',
-    Effect.succeed({ fail: () => Effect.fail(failure) })
-  );
-  const result = await Effect.runPromise(
-    Effect.flatMap(service, (instance) => Effect.flip(instance.fail())).pipe(
-      Effect.provide(service.layer)
-    )
-  );
-
-  assert.strictEqual(result, failure);
-  assert.strictEqual(result.cause, cause);
-  assert.strictEqual(result.retryAfterMs, 123);
-});
-
-test.unit.stable(
-  'service suspends and normalizes synchronous construction throws',
+  'operations keep expected failures and normalize thrown values at any step',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
     const cause = new Error('private');
-    const service = defineService(
-      'test/Throw',
-      Effect.succeed({
-        fail: (): Effect.Effect<void> => {
-          throw cause;
-        }
-      })
-    );
-    const result = await Effect.runPromise(
-      Effect.gen(function* () {
-        const instance = yield* service;
+    const conflict = { _tag: 'Conflict' as const, revision: 42 };
+    const domain = new StudyError('transient', 'unavailable', { cause, retryAfterMs: 123 });
+    const failures = [
+      [
+        'typed failure',
+        conflict,
+        failure(defineService('test/Typed', {}, () => ({ fail: () => Effect.fail(conflict) })))
+      ],
+      [
+        'StudyError',
+        domain,
+        failure(defineService('test/Domain', {}, () => ({ fail: () => Effect.fail(domain) })))
+      ],
+      [
+        'StudyError thrown by a plain generator',
+        domain,
+        failure(
+          defineService('test/PlainDomain', function* () {
+            yield* Greeting;
 
-        return yield* Effect.flip(instance.fail());
-      }).pipe(Effect.provide(service.layer))
-    );
+            return {
+              *fail() {
+                yield* Effect.yieldNow;
 
-    assert.strictEqual(result.cause, cause);
-    assert.ok(result instanceof StudyError);
+                throw domain;
+              }
+            };
+          })
+        )
+      ],
+      [
+        'synchronous construction throw',
+        cause,
+        failure(
+          defineService('test/Throw', {}, () => ({
+            fail: (): Effect.Effect<void> => {
+              throw cause;
+            }
+          }))
+        )
+      ],
+      [
+        'throw from a plain generator',
+        cause,
+        failure(
+          defineService('test/PlainThrow', function* () {
+            yield* Greeting;
+
+            return {
+              *fail() {
+                yield* Effect.yieldNow;
+
+                throw cause;
+              }
+            };
+          })
+        )
+      ]
+    ] as const;
+
+    for (const [name, expected, failing] of failures) {
+      const result = await failing();
+
+      if (expected === cause) {
+        assert.ok(result instanceof StudyError, name);
+        assert.strictEqual(result.cause, cause, name);
+      } else assert.strictEqual(result, expected, name);
+    }
   }
 );
-
-function serviceTypeAssertions() {
-  const service = defineService(
-    'test/Types',
-    Effect.succeed({ greet: (name: string) => Effect.succeed(name.length) })
-  );
-
-  return Effect.gen(function* () {
-    const instance = yield* service;
-    const output: Effect.Effect<number, StudyError> = instance.greet('Ada');
-
-    // @ts-expect-error method input is inferred
-    instance.greet(1);
-
-    return output;
-  });
-}
-
-void serviceTypeAssertions;
 
 test.unit.stable(
   'service operations remain lazy and cancellable',
@@ -149,29 +151,25 @@ test.unit.stable(
     let started = 0;
     let constructed = 0;
     let cancelled = 0;
-    const service = defineService(
-      'test/Cancel',
-      Effect.succeed({
-        wait: () => {
-          constructed++;
+    const service = defineService('test/Cancel', {}, () => ({
+      wait: () => {
+        constructed++;
 
-          return Effect.sync(() => {
-            started++;
-          }).pipe(
-            Effect.andThen(Effect.never),
-            Effect.ensuring(
-              Effect.sync(() => {
-                cancelled++;
-              })
-            )
-          );
-        }
-      })
-    );
+        return Effect.sync(() => {
+          started++;
+        }).pipe(
+          Effect.andThen(Effect.never),
+          Effect.ensuring(
+            Effect.sync(() => {
+              cancelled++;
+            })
+          )
+        );
+      }
+    }));
 
-    await Effect.runPromise(
+    await using(service, (instance) =>
       Effect.gen(function* () {
-        const instance = yield* service;
         const operation = instance.wait();
 
         assert.strictEqual(started, 0);
@@ -184,7 +182,7 @@ test.unit.stable(
 
         assert.ok(Exit.isFailure(exit));
         assert.ok(Cause.hasInterruptsOnly(exit.cause));
-      }).pipe(Effect.provide(service.layer))
+      })
     );
     assert.strictEqual(started, 1);
     assert.strictEqual(constructed, 1);
@@ -192,76 +190,17 @@ test.unit.stable(
   }
 );
 
-class Publication extends Context.Service<Publication, string>()('test/Publication') {}
-
-type Equal<A, B> =
-  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-
-type Assert<T extends true> = T;
-
-function errorAndLayerTypeAssertions() {
-  const acquisitionFailure = { _tag: 'Acquisition' as const };
-  const operationFailure = { _tag: 'Conflict' as const, revision: 42 };
-  const service = defineService(
-    'test/PreciseTypes',
-    Effect.flatMap(Greeting, () =>
-      Effect.succeed({
-        publish: () => Effect.flatMap(Publication, () => Effect.fail(operationFailure))
-      }).pipe(
-        Effect.flatMap((operations) => Effect.fail(acquisitionFailure).pipe(Effect.as(operations)))
-      )
-    )
-  );
-  const operation = Effect.flatMap(service, (instance) => instance.publish()).pipe(
-    Effect.provide(service.layer.pipe(Layer.provide(Layer.succeed(Greeting, 'hello'))))
-  );
-
-  type OperationError = Assert<
-    Equal<
-      Effect.Error<typeof operation>,
-      typeof acquisitionFailure | typeof operationFailure | StudyError
-    >
-  >;
-
-  type OperationServices = Assert<Equal<Effect.Services<typeof operation>, Publication>>;
-
-  type AcquisitionError = Assert<
-    Equal<Layer.Error<typeof service.layer>, typeof acquisitionFailure>
-  >;
-
-  type AcquisitionServices = Assert<Equal<Layer.Services<typeof service.layer>, Greeting>>;
-
-  type ConstructionError = Assert<
-    Equal<Effect.Error<typeof service.make>, typeof acquisitionFailure>
-  >;
-
-  type ConstructionServices = Assert<Equal<Effect.Services<typeof service.make>, Greeting>>;
-
-  const assertions: [
-    OperationError,
-    OperationServices,
-    AcquisitionError,
-    AcquisitionServices,
-    ConstructionError,
-    ConstructionServices
-  ] = [true, true, true, true, true, true];
-
-  return assertions;
-}
-
-void errorAndLayerTypeAssertions;
-
 test.unit.stable(
   'service methods retain their individual capability requirements',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const guarded = defineService(
-      'test/Guarded',
-      Effect.succeed({ publish: () => Effect.map(Publication, (owner) => `published:${owner}`) })
-    );
+    const guarded = defineService('test/Guarded', {}, () => ({
+      publish: () => Effect.map(Publication, (owner) => `published:${owner}`)
+    }));
     const action = Effect.flatMap(guarded, (service) => service.publish()).pipe(
-      Effect.provide(guarded.layer)
+      Effect.provide(guarded.layer),
+      database
     );
     const typed: Effect.Effect<string, StudyError, Publication> = action;
 
@@ -272,63 +211,118 @@ test.unit.stable(
   }
 );
 
-function publicationTypeAssertions() {
-  const guarded = defineService(
-    'test/GuardedTypes',
-    Effect.succeed({ publish: () => Effect.map(Publication, (owner) => owner.length) })
-  );
-  const action = Effect.flatMap(guarded, (service) => service.publish()).pipe(
-    Effect.provide(guarded.layer)
-  );
-
-  // @ts-expect-error publication capability must be provided by the caller
-  void Effect.runPromise(action);
-
-  return action;
-}
-
-void publicationTypeAssertions;
-
-function serviceIdentityTypeAssertions() {
-  const first = defineService('test/FirstIdentity', Effect.succeed({ read: () => Effect.void }));
-  const second = defineService('test/SecondIdentity', Effect.succeed({ read: () => Effect.void }));
-  const action = Effect.flatMap(first, (service) => service.read()).pipe(
-    Effect.provide(second.layer)
-  );
-
-  // @ts-expect-error identically shaped services with different names are distinct dependencies
-  void Effect.runPromise(action);
-
-  return action;
-}
-
-void serviceIdentityTypeAssertions;
-
 test.unit.stable(
-  'service harness accepts lazy generator factories and preserves dependency and failure types',
+  'async operations bind function uses and resolve perCall dependencies in each caller context',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    let acquisitions = 0;
-    const failure = new StudyError('invalid_input', 'rejected');
-    const service = defineService('test/Generator', function* () {
-      acquisitions++;
-      const greeting = yield* Greeting;
+    let resolutions = 0;
+    const greet = asyncOperation(
+      {
+        greeting: perCall(
+          Effect.map(Greeting, (greeting) => {
+            resolutions++;
 
-      return { greet: () => Effect.succeed(greeting), reject: () => Effect.fail(failure) };
-    });
+            return greeting;
+          })
+        ),
+        owner: (suffix: string) => Effect.map(Publication, (owner) => `${owner}${suffix}`),
+        reject: () => Effect.fail(new StudyError('not_found', 'Missing'))
+      },
+      async ({ greeting, owner, reject }, name: string) => {
+        const failure = await reject().then(
+          () => 'resolved',
+          (error: StudyError) => error.kind
+        );
 
-    assert.strictEqual(acquisitions, 0);
-    const result = await Effect.runPromise(
-      Effect.gen(function* () {
-        const instance = yield* service;
+        return `${greeting}, ${name} from ${await owner('!')} (${failure})`;
+      }
+    );
+    const call = (greeting: string, owner: string) =>
+      Effect.runPromise(
+        greet('Ada').pipe(
+          Effect.provideService(Greeting, greeting),
+          Effect.provideService(Publication, owner)
+        )
+      );
 
-        return [yield* instance.greet(), yield* Effect.flip(instance.reject())] as const;
-      }).pipe(Effect.provide(service.layer), Effect.provideService(Greeting, 'hello'))
+    assert.strictEqual(await call('Hello', 'first'), 'Hello, Ada from first! (not_found)');
+    assert.strictEqual(await call('Ciao', 'second'), 'Ciao, Ada from second! (not_found)');
+    assert.strictEqual(resolutions, 2);
+
+    const unavailable = new StudyError('unsupported', 'Unavailable here');
+    const failing = asyncOperation(
+      { control: perCall(Effect.fail(unavailable)) },
+      async () => 'ran'
     );
 
-    assert.strictEqual(acquisitions, 1);
-    assert.strictEqual(result[0], 'hello');
-    assert.strictEqual(result[1], failure);
+    assert.strictEqual(await Effect.runPromise(Effect.flip(failing())), unavailable);
   }
 );
+
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+type Assert<T extends true> = T;
+
+function typeAssertions() {
+  const acquisitionFailure = { _tag: 'Acquisition' as const };
+  const operationFailure = { _tag: 'Conflict' as const, revision: 42 };
+  const service = defineService('test/PreciseTypes', function* () {
+    yield* Greeting;
+    yield* Effect.fail(acquisitionFailure);
+
+    return { publish: () => Effect.flatMap(Publication, () => Effect.fail(operationFailure)) };
+  });
+  const operation = Effect.flatMap(service, (instance) => instance.publish()).pipe(
+    Effect.provide(service.layer.pipe(Layer.provide(Layer.succeed(Greeting, 'hello')))),
+    database
+  );
+  const inferred = defineService('test/Types', {}, () => ({
+    greet: (name: string) => Effect.succeed(name.length)
+  }));
+  const output = Effect.flatMap(inferred, (instance) => {
+    // @ts-expect-error method input is inferred
+    void instance.greet(1);
+
+    return instance.greet('Ada');
+  });
+  const first = defineService('test/FirstIdentity', {}, () => ({ read: () => Effect.void }));
+  const second = defineService('test/SecondIdentity', {}, () => ({ read: () => Effect.void }));
+  const misidentified = Effect.flatMap(first, (instance) => instance.read()).pipe(
+    Effect.provide(second.layer),
+    database
+  );
+  const guarded = defineService('test/GuardedTypes', {}, () => ({
+    publish: () => Effect.map(Publication, (owner) => owner.length)
+  }));
+  const unguarded = Effect.flatMap(guarded, (instance) => instance.publish()).pipe(
+    Effect.provide(guarded.layer),
+    database
+  );
+
+  // @ts-expect-error identically shaped services with different names are distinct dependencies
+  void Effect.runPromise(misidentified);
+  // @ts-expect-error publication capability must be provided by the caller
+  void Effect.runPromise(unguarded);
+
+  const assertions: [
+    Assert<Equal<Effect.Success<typeof output>, number>>,
+    Assert<Equal<Effect.Error<typeof output>, StudyError>>,
+    Assert<
+      Equal<
+        Effect.Error<typeof operation>,
+        typeof acquisitionFailure | typeof operationFailure | StudyError
+      >
+    >,
+    Assert<Equal<Effect.Services<typeof operation>, Publication>>,
+    Assert<Equal<Layer.Error<typeof service.layer>, typeof acquisitionFailure>>,
+    Assert<Equal<Layer.Services<typeof service.layer>, Greeting | Database>>,
+    Assert<Equal<Effect.Error<typeof service.make>, typeof acquisitionFailure>>,
+    Assert<Equal<Effect.Services<typeof service.make>, Greeting | Database>>
+  ] = [true, true, true, true, true, true, true, true];
+
+  return assertions;
+}
+
+void typeAssertions;

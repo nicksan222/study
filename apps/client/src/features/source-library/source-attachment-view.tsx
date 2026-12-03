@@ -58,11 +58,9 @@ export function SourceAttachmentView({
   if (!inMaterials)
     return source.kind === 'pdf' ? <SourcePdfPreview sourceId={source.id} /> : children;
 
-  const preview = previewKind(source);
-
   if (isFileOnlyMaterial(source, extraction)) return <FileOnlyMaterial source={source} />;
 
-  return <MaterialView {...props} preview={preview} />;
+  return <MaterialView {...props} preview={previewKind(source)} />;
 }
 
 /** A file Study cannot open says so and offers its original; its facts stay in the side card. */
@@ -105,8 +103,10 @@ function MaterialView({
         children
       ) : preview === 'data' ? (
         <DataAttachmentPreview source={source} />
+      ) : preview === 'pdf' ? (
+        <SourcePdfPreview sourceId={source.id} name={source.name} />
       ) : (
-        <OriginalAttachment source={source} kind={preview} />
+        <OriginalFile source={source} kind={preview} />
       )}
     </>
   );
@@ -118,12 +118,6 @@ function previewKind(source: Source): PreviewKind | undefined {
   if (isDelimitedSource(source)) return 'data';
 
   return attachmentReaderKind(source.kind);
-}
-
-function OriginalAttachment({ source, kind }: { source: Source; kind: OriginalKind }) {
-  if (kind === 'pdf') return <SourcePdfPreview sourceId={source.id} name={source.name} />;
-
-  return <OriginalFile source={source} kind={kind} />;
 }
 
 function OriginalFile({ source, kind }: { source: Source; kind: Exclude<OriginalKind, 'pdf'> }) {

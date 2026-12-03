@@ -1,28 +1,16 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Finalizes a quiz attempt and persists its completion state.                        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Commits quiz completion and derived attempt state through typed mutations.             │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the learning service applies policy and         │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Finalizes a quiz attempt and persists its completion state. */
 
 import type { attemptInputSchema } from '@study/contracts';
 import { orderingAnswerJsonSchema } from '@study/contracts';
 import { isTextQuestionKind } from '@study/contracts';
 import { and, eq } from '@study/db';
 import * as s from '@study/db';
-import { invalid } from '@study/server';
+import { invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
 import { decodeAssociations, matchingScore } from './matching.ts';
-import { now, makeQuiz } from './quiz.ts';
+import { makeQuiz } from './quiz.ts';
 
 type Input = typeof attemptInputSchema.Type;
 
@@ -99,7 +87,7 @@ export function makeFinishQuiz(resources: StoreResources) {
       .update(s.material_quiz_attempts)
       .set({
         status: 'completed',
-        finished_at: now(clock)
+        finished_at: unixSeconds(clock)
       })
       .where(eq(s.material_quiz_attempts.id, a.id))
       .run();

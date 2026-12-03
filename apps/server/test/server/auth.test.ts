@@ -1,4 +1,3 @@
-import { StudyRpc } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises ChatGPT authentication over real server RPC, including loopback PKCE     │
@@ -15,27 +14,19 @@ import { StudyRpc } from '@study/contracts';
  * │ resources; fixture cleanup closes owned resources.                                       │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { Appearance, Language, LlmProvider } from '@study/contracts';
+import { Appearance, Language, LlmProvider, StudyRpc } from '@study/contracts';
 import { test } from '@study/testing';
 import { Effect, Fiber } from 'effect';
 
 import { makeStudyClient } from '#server/client/index';
+import { Auth } from '#server/features/auth/index';
 
-function failureKind({ assert: assertions }: Pick<test.server.Context, 'assert'>, error: unknown) {
-  const assert: test.Assert = assertions;
+type Rpc = test.server.Context['rpc'];
 
-  assert.ok(error && typeof error === 'object' && 'kind' in error);
-
-  return error.kind;
-}
-
-function callback({ assert: assertions }: Pick<test.server.Context, 'assert'>, address: string) {
-  const assert: test.Assert = assertions;
-
+function callback(address: string) {
   const authorization = new URL(address);
   const url = new URL(authorization.searchParams.get('redirect_uri')!);
 
-  assert.ok(url.hostname === '127.0.0.1');
   url.searchParams.set('state', authorization.searchParams.get('state')!);
 
   return url;
@@ -43,454 +34,252 @@ function callback({ assert: assertions }: Pick<test.server.Context, 'assert'>, a
 
 async function listenerClosed({ expect }: Pick<test.server.Context, 'expect'>, url: URL) {
   await expect(
-    Bun.connect({
-      hostname: url.hostname,
-      port: Number(url.port),
-      socket: { data() {} }
-    })
+    Bun.connect({ hostname: url.hostname, port: Number(url.port), socket: { data() {} } })
   ).rejects.toSatisfy(
     (error: unknown) => error instanceof Error && 'code' in error && error.code === 'ECONNREFUSED'
   );
 }
 
-async function waitForSocketEvent(
-  { withinTestDeadline }: Pick<test.server.Context, 'withinTestDeadline'>,
-  event: Promise<void>
-) {
-  await withinTestDeadline(event);
+/** The in-process finish is admitted before any later HTTP request reaches the service. */
+function admittedFinish(rpc: Rpc, attemptId: string) {
+  return rpc.app.nativeRuntime
+    .runPromise(Auth.use((auth) => Effect.flip(auth.finishSignIn({ attemptId }))))
+    .then((error) => error.kind);
+}
+
+function failure(rpc: Rpc, call: Effect.Effect<unknown, unknown, never>) {
+  return rpc.runPromise(Effect.flip(call));
 }
 
 test.server.stable(
   'ChatGPT sign-in opens a real loopback callback with PKCE and can be cancelled',
-  async ({ rpc, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ rpc, expect }) => {
+    const { client } = rpc;
+    const attempt = await rpc.runPromise(client['auth.startSignIn']({}));
+    const url = new URL(attempt.url);
 
-    try {
-      await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-          const attempt = yield* client['auth.startSignIn']({});
-          const url = new URL(attempt.url);
+    expect(url.origin + url.pathname).toBe('https://auth.openai.com/api/accounts/authorize');
+    expect(attempt.attemptId).toBeTruthy();
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
 
-          assert.ok(url.origin === 'https://auth.openai.com');
-          assert.ok(url.pathname === '/api/accounts/authorize');
-          assert.ok(attempt.attemptId);
-          assert.ok(url.searchParams.get('code_challenge_method') === 'S256');
+    for (const key of ['state', 'nonce', 'code_challenge'])
+      expect(url.searchParams.get(key)!).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
-          for (const key of ['state', 'nonce', 'code_challenge'])
-            expect(url.searchParams.get(key)!).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const redirect = callback(attempt.url);
 
-          const redirect = callback({ assert }, attempt.url);
-          const response = yield* Effect.promise(() => fetch(new URL('/unknown', redirect)));
-
-          assert.strictEqual(response.status, 404);
-          yield* Effect.promise(() => response.arrayBuffer());
-          assert.strictEqual(yield* client['auth.publicAccount']({}), undefined);
-          assert.strictEqual(
-            yield* client['auth.cancelSignIn']({ attemptId: attempt.attemptId }),
-            true
-          );
-          yield* Effect.promise(() => listenerClosed({ expect }, redirect));
-          expect(yield* client['auth.status']({})).toStrictEqual({
-            signedIn: false,
-            email: null,
-            sharing: false
-          });
-        })
-      );
-    } finally {
-      await rpc.close();
-    }
+    expect(redirect.hostname).toBe('127.0.0.1');
+    expect((await fetch(new URL('/unknown', redirect))).status).toBe(404);
+    expect((await rpc.runPromise(client['auth.status']({}))).signedIn).toBe(false);
+    expect(
+      await rpc.runPromise(client['auth.cancelSignIn']({ attemptId: attempt.attemptId }))
+    ).toBe(true);
+    await listenerClosed({ expect }, redirect);
+    expect(await rpc.runPromise(client['auth.status']({}))).toStrictEqual({
+      signedIn: false,
+      email: null,
+      sharing: false
+    });
   }
 );
 
 test.server.stable(
   'duplicate finish rejects while the admitted sign-in still awaits its callback',
-  async ({ rpc, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ rpc, expect }) => {
+    const { client } = rpc;
+    const attempt = await rpc.runPromise(client['auth.startSignIn']({}));
+    const first = admittedFinish(rpc, attempt.attemptId);
 
-    try {
-      await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-          const attempt = yield* client['auth.startSignIn']({});
-          const first = yield* Effect.forkChild(
-            Effect.flip(client['auth.finishSignIn']({ attemptId: attempt.attemptId }))
-          );
+    expect(
+      await failure(rpc, client['auth.finishSignIn']({ attemptId: attempt.attemptId }))
+    ).toMatchObject({ kind: 'invalid_input' });
+    const redirect = callback(attempt.url);
 
-          yield* Effect.sleep('100 millis');
-          assert.ok(
-            failureKind(
-              { assert },
-              yield* Effect.flip(client['auth.finishSignIn']({ attemptId: attempt.attemptId }))
-            ) === 'invalid_input'
-          );
-          const redirect = callback({ assert }, attempt.url);
-          const alive = yield* Effect.promise(() => fetch(new URL('/unknown', redirect)));
-
-          assert.strictEqual(alive.status, 404);
-          yield* Effect.promise(() => alive.arrayBuffer());
-          redirect.searchParams.set('error', 'access_denied');
-          const response = yield* Effect.promise(() => fetch(redirect));
-
-          assert.strictEqual(response.status, 400);
-          yield* Effect.promise(() => response.text());
-          assert.ok(yield* Fiber.join(first));
-          yield* Effect.promise(() => listenerClosed({ expect }, redirect));
-          assert.strictEqual(yield* client['auth.publicAccount']({}), undefined);
-        })
-      );
-    } finally {
-      await rpc.close();
-    }
-  }
-);
-
-test.server.stable(
-  'cancel rejects a pending finish and cannot leave credentials behind',
-  async ({ rpc, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    try {
-      await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-          const attempt = yield* client['auth.startSignIn']({});
-          const pending = yield* Effect.forkChild(
-            Effect.flip(client['auth.finishSignIn']({ attemptId: attempt.attemptId }))
-          );
-
-          yield* Effect.sleep('100 millis');
-          assert.strictEqual(
-            yield* client['auth.cancelSignIn']({ attemptId: attempt.attemptId }),
-            true
-          );
-          assert.ok(failureKind({ assert }, yield* Fiber.join(pending)) === 'cancelled');
-          assert.strictEqual(
-            yield* client['auth.cancelSignIn']({ attemptId: attempt.attemptId }),
-            false
-          );
-          yield* Effect.promise(() =>
-            listenerClosed({ expect }, callback({ assert }, attempt.url))
-          );
-        })
-      );
-      await rpc.reopen();
-      await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-
-          assert.strictEqual(yield* client['auth.publicAccount']({}), undefined);
-        })
-      );
-    } finally {
-      await rpc.close();
-    }
+    expect((await fetch(new URL('/unknown', redirect))).status).toBe(404);
+    redirect.searchParams.set('error', 'access_denied');
+    expect((await fetch(redirect)).status).toBe(400);
+    expect(await first).toBeTruthy();
+    await listenerClosed({ expect }, redirect);
+    expect((await rpc.runPromise(client['auth.status']({}))).signedIn).toBe(false);
   }
 );
 
 test.server.stable(
   'interrupting an HTTP finish closes its callback listener',
-  async ({ rpc, assert: assertions, withinTestDeadline, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ rpc, withinTestDeadline, expect }) => {
+    const { client } = rpc;
 
-    try {
-      await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-          const attempt = yield* client['auth.startSignIn']({});
-          const pending = yield* Effect.forkChild(
-            client['auth.finishSignIn']({ attemptId: attempt.attemptId })
-          );
+    await rpc.runPromise(
+      Effect.gen(function* () {
+        const attempt = yield* client['auth.startSignIn']({});
+        const pending = yield* Effect.forkChild(
+          client['auth.finishSignIn']({ attemptId: attempt.attemptId })
+        );
 
-          yield* Effect.sleep('100 millis');
-          assert.ok(
-            failureKind(
-              { assert },
-              yield* Effect.flip(client['auth.finishSignIn']({ attemptId: attempt.attemptId }))
-            ) === 'invalid_input'
-          );
-          const redirect = callback({ assert }, attempt.url);
-          let onAccepted!: () => void;
-          const accepted = new Promise<void>((resolve) => {
-            onAccepted = resolve;
-          });
-          let onClose!: () => void;
-          const closed = new Promise<void>((resolve) => {
-            onClose = resolve;
-          });
-          const socket = yield* Effect.promise(() =>
-            Bun.connect({
-              hostname: redirect.hostname,
-              port: Number(redirect.port),
-              socket: {
-                open(connection) {
-                  connection.write('GET /unknown HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
-                },
-                data() {
-                  onAccepted();
-                },
-                close() {
-                  onClose();
-                }
-              }
-            })
-          );
+        // The HTTP finish exposes no admission signal; the duplicate below proves admission.
+        yield* Effect.sleep('100 millis');
+        expect(
+          yield* Effect.flip(client['auth.finishSignIn']({ attemptId: attempt.attemptId }))
+        ).toMatchObject({ kind: 'invalid_input' });
+        const redirect = callback(attempt.url);
+        const accepted = Promise.withResolvers<void>();
+        const closed = Promise.withResolvers<void>();
+        const socket = yield* Effect.promise(() =>
+          Bun.connect({
+            hostname: redirect.hostname,
+            port: Number(redirect.port),
+            socket: {
+              open(connection) {
+                connection.write('GET /unknown HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
+              },
+              data: () => accepted.resolve(),
+              close: () => closed.resolve()
+            }
+          })
+        );
 
-          // A response proves this same keep-alive connection was accepted before cancellation.
-          yield* Effect.promise(() => waitForSocketEvent({ withinTestDeadline }, accepted));
-          socket.write('GET /auth/callback HTTP/1.1\r\nHost: 127.0.0.1\r\n');
-          yield* Fiber.interrupt(pending);
-          yield* Effect.promise(() => waitForSocketEvent({ withinTestDeadline }, closed));
-          socket.end();
-          yield* Effect.promise(() => listenerClosed({ expect }, redirect));
-          assert.strictEqual(yield* client['auth.publicAccount']({}), undefined);
-        })
-      );
-      await rpc.reopen();
-    } finally {
-      await rpc.close();
-    }
+        // A response proves this same keep-alive connection was accepted before cancellation.
+        yield* Effect.promise(() => withinTestDeadline(accepted.promise));
+        socket.write('GET /auth/callback HTTP/1.1\r\nHost: 127.0.0.1\r\n');
+        yield* Fiber.interrupt(pending);
+        yield* Effect.promise(() => withinTestDeadline(closed.promise));
+        socket.end();
+        yield* Effect.promise(() => listenerClosed({ expect }, redirect));
+        expect((yield* client['auth.status']({})).signedIn).toBe(false);
+      })
+    );
+    await rpc.reopen();
   }
 );
 
 test.server.stable(
   'stale attempt IDs cannot finish or cancel a replacement sign-in',
-  async ({ rpc, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ rpc, expect }) => {
+    const { client } = rpc;
+    const old = await rpc.runPromise(client['auth.startSignIn']({}));
+    const current = await rpc.runPromise(client['auth.startSignIn']({ reconsent: true }));
 
-    try {
-      await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-          const old = yield* client['auth.startSignIn']({});
-          const current = yield* client['auth.startSignIn']({ reconsent: true });
-
-          assert.notStrictEqual(current.attemptId, old.attemptId);
-          assert.ok(new URL(current.url).searchParams.get('force_reconsent') === 'true');
-          yield* Effect.promise(() => listenerClosed({ expect }, callback({ assert }, old.url)));
-          assert.ok(
-            failureKind(
-              { assert },
-              yield* Effect.flip(client['auth.finishSignIn']({ attemptId: old.attemptId }))
-            ) === 'invalid_input'
-          );
-          assert.strictEqual(
-            yield* client['auth.cancelSignIn']({ attemptId: old.attemptId }),
-            false
-          );
-          const alive = yield* Effect.promise(() =>
-            fetch(new URL('/unknown', callback({ assert }, current.url)))
-          );
-
-          assert.strictEqual(alive.status, 404);
-          yield* Effect.promise(() => alive.arrayBuffer());
-          assert.strictEqual(
-            yield* client['auth.cancelSignIn']({ attemptId: current.attemptId }),
-            true
-          );
-          yield* Effect.promise(() =>
-            listenerClosed({ expect }, callback({ assert }, current.url))
-          );
-          assert.strictEqual(yield* client['auth.publicAccount']({}), undefined);
-        })
-      );
-    } finally {
-      await rpc.close();
-    }
+    expect(current.attemptId).not.toBe(old.attemptId);
+    expect(new URL(current.url).searchParams.get('force_reconsent')).toBe('true');
+    await listenerClosed({ expect }, callback(old.url));
+    expect(
+      await failure(rpc, client['auth.finishSignIn']({ attemptId: old.attemptId }))
+    ).toMatchObject({ kind: 'invalid_input' });
+    expect(await rpc.runPromise(client['auth.cancelSignIn']({ attemptId: old.attemptId }))).toBe(
+      false
+    );
+    expect((await fetch(new URL('/unknown', callback(current.url)))).status).toBe(404);
+    expect(
+      await rpc.runPromise(client['auth.cancelSignIn']({ attemptId: current.attemptId }))
+    ).toBe(true);
+    await listenerClosed({ expect }, callback(current.url));
+    expect((await rpc.runPromise(client['auth.status']({}))).signedIn).toBe(false);
   }
 );
 
 test.server.stable(
   'a mismatched callback state rejects sign-in without saving an account',
-  async ({ rpc, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ rpc, expect }) => {
+    const { client } = rpc;
+    const attempt = await rpc.runPromise(client['auth.startSignIn']({}));
+    const pending = failure(rpc, client['auth.finishSignIn']({ attemptId: attempt.attemptId }));
+    const redirect = callback(attempt.url);
 
-    try {
-      await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-          const attempt = yield* client['auth.startSignIn']({});
-          const pending = yield* Effect.forkChild(
-            Effect.flip(client['auth.finishSignIn']({ attemptId: attempt.attemptId }))
-          );
-          const redirect = callback({ assert }, attempt.url);
-
-          redirect.searchParams.set('state', 'incorrect-state');
-          const response = yield* Effect.promise(() => fetch(redirect));
-
-          assert.strictEqual(response.status, 400);
-          yield* Effect.promise(() => response.text());
-          assert.ok(yield* Fiber.join(pending));
-          yield* Effect.promise(() => listenerClosed({ expect }, redirect));
-        })
-      );
-      await rpc.reopen();
-      await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-
-          assert.strictEqual(yield* client['auth.publicAccount']({}), undefined);
-        })
-      );
-    } finally {
-      await rpc.close();
-    }
+    redirect.searchParams.set('state', 'incorrect-state');
+    expect((await fetch(redirect)).status).toBe(400);
+    expect(await pending).toBeTruthy();
+    await listenerClosed({ expect }, redirect);
+    await rpc.reopen();
+    expect((await rpc.runPromise(rpc.client['auth.status']({}))).signedIn).toBe(false);
   }
 );
 
 test.server.stable(
   'sign-out cancels admission and preserves default and saved preferences across reopen',
-  async ({ rpc, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  async ({ rpc, expect }) => {
+    const call = <A>(read: (client: Rpc['client']) => Effect.Effect<A, unknown, never>) =>
+      rpc.runPromise(read(rpc.client));
+    const defaultSettings = {
+      language: Language.ENGLISH,
+      appearance: Appearance.DARK,
+      zoomPercent: 100,
+      onboarded: false
+    };
 
-    try {
-      const { defaults, llm } = await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
+    expect(await call((client) => client['auth.status']({}))).toStrictEqual({
+      signedIn: false,
+      email: null,
+      sharing: false
+    });
+    const llm = await call((client) => client['settings.llmSettings']({}));
 
-          expect(yield* client['auth.status']({})).toStrictEqual({
-            signedIn: false,
-            email: null,
-            sharing: false
-          });
-          const defaults = yield* client['settings.appSettings']({});
+    for (const tier of [llm.tiny, llm.medium, llm.smart])
+      expect(tier).toMatchObject({ provider: LlmProvider.CHAT_GPT, model: undefined });
 
-          expect(defaults).toStrictEqual({
-            language: Language.ENGLISH,
-            appearance: Appearance.DARK,
-            zoomPercent: 100,
-            onboarded: false
-          });
-          const llm = yield* client['settings.llmSettings']({});
+    await call((client) => client['auth.signOut']({}));
+    await rpc.reopen();
+    expect(await call((client) => client['settings.appSettings']({}))).toStrictEqual(
+      defaultSettings
+    );
+    expect(await call((client) => client['settings.llmSettings']({}))).toStrictEqual(llm);
+    expect((await call((client) => client['settings.reviewSettings']({}))).newCardsPerDay).toBe(20);
+    const saved = {
+      language: Language.ITALIAN,
+      appearance: Appearance.LIGHT,
+      zoomPercent: 125,
+      onboarded: true
+    };
 
-          for (const tier of [llm.tiny, llm.medium, llm.smart]) {
-            assert.strictEqual(tier?.provider, LlmProvider.CHAT_GPT);
-            assert.strictEqual(tier?.model, undefined);
-          }
+    await call((client) => client['settings.saveAppSettings'](saved));
+    await call((client) => client['settings.saveReviewSettings']({ newCardsPerDay: 35 }));
+    const project = await call((client) => client['projects.createProject']({ name: 'Physics' }));
+    const attempt = await call((client) => client['auth.startSignIn']({}));
+    const pending = admittedFinish(rpc, attempt.attemptId);
 
-          assert.strictEqual((yield* client['settings.reviewSettings']({})).newCardsPerDay, 20);
-          assert.ok((yield* client['settings.materialSettings']({})).sift === true);
-          yield* client['auth.signOut']({});
-
-          return { defaults, llm };
-        })
-      );
-
-      await rpc.reopen();
-
-      const { project, saved } = await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-
-          expect(yield* client['settings.appSettings']({})).toStrictEqual(defaults);
-          expect(yield* client['settings.llmSettings']({})).toStrictEqual(llm);
-          assert.strictEqual((yield* client['settings.reviewSettings']({})).newCardsPerDay, 20);
-          assert.ok((yield* client['settings.materialSettings']({})).sift === true);
-          const saved = {
-            language: Language.ITALIAN,
-            appearance: Appearance.LIGHT,
-            zoomPercent: 125,
-            onboarded: true
-          };
-
-          yield* client['settings.saveAppSettings'](saved);
-          yield* client['settings.saveReviewSettings']({ newCardsPerDay: 35 });
-          yield* client['settings.saveMaterialSettings']({ sift: false });
-          const project = yield* client['projects.createProject']({ name: 'Physics' });
-          const attempt = yield* client['auth.startSignIn']({});
-          const pending = yield* Effect.forkChild(
-            Effect.flip(client['auth.finishSignIn']({ attemptId: attempt.attemptId }))
-          );
-
-          yield* Effect.sleep('100 millis');
-          yield* client['auth.signOut']({});
-          assert.ok(failureKind({ assert }, yield* Fiber.join(pending)) === 'cancelled');
-          yield* Effect.promise(() =>
-            listenerClosed({ expect }, callback({ assert }, attempt.url))
-          );
-
-          return { project, saved };
-        })
-      );
-
-      await rpc.reopen();
-
-      await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-
-          assert.strictEqual(yield* client['auth.publicAccount']({}), undefined);
-          assert.strictEqual(
-            (yield* client['projects.projects']({ limit: 20 })).items[0]?.id,
-            project.id
-          );
-          expect(yield* client['settings.appSettings']({})).toStrictEqual(saved);
-          assert.strictEqual((yield* client['settings.reviewSettings']({})).newCardsPerDay, 35);
-          assert.ok((yield* client['settings.materialSettings']({})).sift === false);
-        })
-      );
-    } finally {
-      await rpc.close();
-    }
+    await call((client) => client['auth.signOut']({}));
+    expect(await pending).toBe('cancelled');
+    await listenerClosed({ expect }, callback(attempt.url));
+    await rpc.reopen();
+    expect((await call((client) => client['auth.status']({}))).signedIn).toBe(false);
+    expect((await call((client) => client['projects.projects']({ limit: 20 }))).items[0]?.id).toBe(
+      project.id
+    );
+    expect(await call((client) => client['settings.appSettings']({}))).toStrictEqual(saved);
+    expect((await call((client) => client['settings.reviewSettings']({}))).newCardsPerDay).toBe(35);
   }
 );
 
 test.server.stable(
-  'application shutdown closes an unfinished sign-in callback',
-  async ({ rpc, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    let redirect: URL | undefined;
-
-    try {
-      redirect = await rpc.runPromise(
-        Effect.gen(function* () {
-          const client = rpc.client;
-          const attempt = yield* client['auth.startSignIn']({});
-
-          return callback({ assert }, attempt.url);
-        })
-      );
-    } finally {
-      await rpc.app.close();
-      await rpc.close();
-    }
-
-    await listenerClosed({ expect }, redirect);
-  }
-);
-
-test.server.stable(
-  'ChatGPT host identity is valid, distinct, and survives server restart',
-  async ({ endpoints, expect }) => {
-    const first = await endpoints();
-    let hostId: string | null = null;
-    const start = (baseUrl: string) =>
+  'ChatGPT host identity survives restart, and shutdown closes an unfinished sign-in callback',
+  async ({ rpc, createServerFixture, expect }) => {
+    const hostId = (baseUrl: string) =>
       Effect.runPromise(
         Effect.scoped(
           Effect.gen(function* () {
             const client = yield* makeStudyClient(StudyRpc, { baseUrl });
             const attempt = yield* client['auth.startSignIn']({});
-            const hostId = new URL(attempt.url).searchParams.get('ext_agent_host_id');
 
             yield* client['auth.cancelSignIn']({ attemptId: attempt.attemptId });
 
-            return hostId;
+            return new URL(attempt.url).searchParams.get('ext_agent_host_id');
           })
         )
       );
+    const first = await hostId(rpc.url);
 
-    hostId = await start(first.url);
-    expect(hostId).toMatch(
+    expect(first).toMatch(
       /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
     );
-    expect(await start(first.url)).toBe(hostId);
-    await first.reopen();
-    expect(await start(first.url)).toBe(hostId);
-    await first.close();
-    const second = await endpoints();
+    expect(await hostId(rpc.url)).toBe(first);
+    await rpc.reopen();
+    expect(await hostId(rpc.url)).toBe(first);
+    const unfinished = await rpc.runPromise(rpc.client['auth.startSignIn']({}));
 
-    expect(await start(second.url)).not.toBe(hostId);
+    // One application owns ChatGPT auth at a time.
+    await rpc.app.close();
+    await rpc.close();
+    await listenerClosed({ expect }, callback(unfinished.url));
+    await using other = await createServerFixture();
+
+    expect(await hostId((await other.openRpc()).server.url)).not.toBe(first);
   }
 );

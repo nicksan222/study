@@ -11,14 +11,8 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import type { TestContext } from 'vite-plus/test';
-
 /** Await the actual operation; diagnostics never race, cancel or detach owned cleanup. */
-export async function inTestPhase<A>(
-  _t: TestContext | undefined,
-  phase: string,
-  work: () => A | Promise<A>
-): Promise<A> {
+export async function inTestPhase<A>(phase: string, work: () => A | Promise<A>): Promise<A> {
   const started = performance.now();
 
   console.debug(`study-test-phase:${phase}:start`);

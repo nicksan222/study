@@ -33,13 +33,6 @@
   line-height: 1.75rem;
   text-wrap: balance;
 }
-.ui-subject-empty-description {
-  margin-top: 0.5rem;
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
-  line-height: 1.375rem;
-  text-wrap: pretty;
-}
 .ui-subject-workspace {
   display: grid;
   width: 100%;

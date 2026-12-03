@@ -22,12 +22,10 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'recognizes aliases without flagging unrelated or shadowed helpers',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
+test.unit.stable.for([
+  [
+    'recognizes aliases without flagging unrelated or shadowed helpers',
+    {
       'src/features/example/agents/a.ts': `import * as runtime from '#server/platform/definitions/define-agent';
 const make = runtime.defineAgent;
 export const a = make({ id: 'x' });
@@ -36,50 +34,32 @@ function f(make: any) { return make({});
 }`,
       'src/features/example/agents/b.ts':
         'const defineAgent = (x: any) => x; const a = defineAgent({});'
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'rejects inline schema shapes, constructed models and per-agent limits',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
+    },
+    1
+  ],
+  [
+    'rejects inline schema shapes, constructed models and per-agent limits',
+    {
       'src/features/example/agents/a.ts': `import { defineAgent as define } from '#server/platform/definitions/define-agent';
 import { Schema } from 'effect';
 export const a = define({ id: 'a', input: Schema.Struct({ id: Schema.String }), output: Schema.Struct({ id: Schema.String }), model: provider('x'), instructions: 'a', prompt: 'b' });`
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'checks wrapped aliased definitions, identity and canonical schemas',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
+    },
+    1
+  ],
+  [
+    'checks wrapped aliased definitions, identity and canonical schemas',
+    {
       'src/features/example/agents/grade.ts': `import { defineAgent } from '#server/platform/definitions/define-agent.ts';
 import { Input, Output } from '@study/contracts';
 const cfg = { id: 'wrong', input: Input, output: Output, model: 'tiny', instructions: '', prompt: '' } as const;
 export const grade = defineAgent(cfg satisfies object);`,
       'src/features/example/agents/other.ts': "export const otherAgent = { id: 'other' };"
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'accepts canonical schema transformations and rejects unrelated schemas',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
+    },
+    2
+  ],
+  [
+    'accepts canonical schema transformations and rejects unrelated schemas',
+    {
       'src/features/example/agents/good.ts': `import { defineAgent } from '#server/platform/definitions/define-agent';
 import { Input, Output } from '@study/contracts';
 import { Schema } from 'effect';
@@ -87,11 +67,31 @@ defineAgent({ id: 'good', input: Schema.Array(Input), output: Output.pipe(Schema
       'src/features/example/agents/bad.ts': `import { defineAgent } from '#server/platform/definitions/define-agent';
 import { z } from 'zod';
 defineAgent({ id: 'bad', input: z.string(), output: z.string(), model: 'tiny', instructions: '', prompt: '' });`
-    });
+    },
+    1
+  ],
+  [
+    'local export lists and default exports cannot publish raw agents',
+    {
+      'src/features/example/agents/rogue.ts': 'const agent = { id: 1 }; export { agent };',
+      'src/features/example/agents/other.ts': 'export default { id: 1 };'
+    },
+    2
+  ],
+  [
+    'agents in feature-owned folders also require canonical definitions',
+    {
+      'src/features/sources/agents/vision.ts': 'export const vision = { generate() {} };'
+    },
+    1
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-  }
-);
+  const diagnostics = await lintRule({ assert }, 'agent-definition', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'canonical schema composition permits codec options and rejects fake harness imports and raw exported agents',
@@ -116,44 +116,17 @@ export const grade = defineAgent({id:'grade', input: Schema.Union([requestSchema
 );
 
 test.unit.stable(
-  'local export lists and default exports cannot publish raw agents',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
-      'src/features/example/agents/rogue.ts': 'const agent = { id: 1 }; export { agent };',
-      'src/features/example/agents/other.ts': 'export default { id: 1 };'
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'agents in feature-owned folders also require canonical definitions',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'agent-definition', {
-      'src/features/sources/agents/vision.ts': 'export const vision = { generate() {} };'
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
   'context preparation declarations reuse canonical feature agents',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'agent-definition', {
       'src/features/example/agents/preparation.ts':
-        "import {defineContextPreparation as define} from '#server/platform/ai/context-preparation/index'; import {agent} from '#server/features/example/agents/notes'; const policy = define({map: {agent}, reduce: {agent}}); export {policy};",
+        "import {defineContextPreparation as define} from '#server/platform/ai/context-preparation/agent'; import {agent} from '#server/features/example/agents/notes'; const policy = define({map: {agent}, reduce: {agent}}); export {policy};",
       'src/features/example/agents/namespace.ts':
-        "import * as processing from '#server/platform/ai/context-preparation/index'; import {agent} from '#server/features/example/agents/notes'; export const policy = processing.defineContextPreparation({map: {agent}, reduce: {agent}});",
+        "import * as processing from '#server/platform/ai/context-preparation/agent'; import {agent} from '#server/features/example/agents/notes'; export const policy = processing.defineContextPreparation({map: {agent}, reduce: {agent}});",
       'src/features/example/agents/inline.ts':
-        "import {defineContextPreparation} from '#server/platform/ai/context-preparation/index'; import {Schema} from 'effect'; import {Input} from '@study/contracts'; export const policy = defineContextPreparation({referenceSchema: Input, mappedSchema: Schema.Struct({value: Schema.String})});",
+        "import {defineContextPreparation} from '#server/platform/ai/context-preparation/agent'; import {Schema} from 'effect'; import {Input} from '@study/contracts'; export const policy = defineContextPreparation({referenceSchema: Input, mappedSchema: Schema.Struct({value: Schema.String})});",
       'src/features/example/agents/fake-preparation.ts':
         "import {defineContextPreparation} from './fake'; export const policy = defineContextPreparation({});"
     });
@@ -173,7 +146,7 @@ test.unit.stable(
     for (const step of ['map', 'reduce']) {
       for (const properties of ['agent, ...overrides', '...overrides, agent']) {
         const diagnostics = await lintRule({ assert }, 'agent-definition', {
-          'src/features/example/agents/preparation.ts': `import {defineContextPreparation} from '#server/platform/ai/context-preparation/index';
+          'src/features/example/agents/preparation.ts': `import {defineContextPreparation} from '#server/platform/ai/context-preparation/agent';
 import {agent} from '#server/features/example/agents/notes';
 const overrides = {agent: {generate() {}}};
 export const policy = defineContextPreparation({${step}: {${properties}}, ${step === 'map' ? 'reduce' : 'map'}: {agent}});`

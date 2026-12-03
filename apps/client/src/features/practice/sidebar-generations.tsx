@@ -26,7 +26,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import type { Subjects } from '#client/lib/study-client/types.ts';
 
 import { AgentActivity, AgentActivityDetails } from '../agent-progress';
-import { useGenerationRetry } from './sidebar-generations.queries';
+import { useGenerationControls } from './sidebar-generations.queries';
 
 type Generation = typeof materialGenerationSnapshotSchema.Type;
 
@@ -89,16 +89,10 @@ function GenerationCard({
 }) {
   const { t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const stop = rpc.materials.cancelMaterialGeneration.useMutation();
-  const retry = useGenerationRetry(generation.id);
+  const { stop, retry, stopGeneration, retryGeneration } = useGenerationControls(generation.id);
   const failed = generation.errorKind !== null && !retry.isPending;
   const owner = subjects.find((subject) => subject.id === generation.projectId);
   const { Icon, label, kind } = generationKinds[generation.kind];
-  const stopGeneration = () => void stop.mutate({ requestId: generation.id }).catch(() => {});
-  const retryGeneration = () => {
-    stop.reset();
-    retry.retry();
-  };
   const activity = generationActivity({
     stopping: stop.isPending,
     failed,

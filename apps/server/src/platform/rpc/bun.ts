@@ -1,36 +1,29 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Serves native Effect RPC on a loopback Bun HTTP listener . The returned Effect     │
- * │ scope owns the server and active requests, with CORS origin checks applied before        │
- * │ dispatch.                                                                                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports serveRpc. The returned Effect scope owns the server and active requests, with  │
- * │   CORS origin checks applied before dispatch.                                            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Runtime/server mounts these routes using canonical RPC contracts; caller Effect scopes   │
- * │ own the listener and in-flight requests.                                                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Serves native Effect RPC with NDJSON serialization on a loopback Bun HTTP listener. The returned Effect scope owns the server and active requests, with allowed-origin checks applied before dispatch. */
 
 import { BunHttpServer } from '@effect/platform-bun';
 import { Context, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { NetAddress } from 'effect/net';
-import type { Rpc } from 'effect/rpc';
+import { RpcServer, RpcSerialization } from 'effect/rpc';
+import type { Rpc, RpcGroup } from 'effect/rpc';
 
-import { desktopOrigins, rpcRoutes } from './index.ts';
-import type { RpcServerOptions } from './index.ts';
+const desktopOrigins = [
+  'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+  'http://localhost:5173'
+] as const;
 
 /** The listener and every active request belong to the caller's Effect scope. */
-export function serveRpc<R extends Rpc.Any, E>(
-  options: RpcServerOptions<R, E> & {
-    port?: number;
-    routes?: Layer.Layer<never, never, HttpRouter.HttpRouter>;
-  }
-) {
-  const origins = new Set(options.allowedOrigins ?? desktopOrigins);
+export function serveRpc<R extends Rpc.Any, E>(options: {
+  group: RpcGroup.RpcGroup<R>;
+  handlers: Layer.Layer<Rpc.ToHandler<R> | Rpc.Middleware<R> | Rpc.ServicesServer<R>, E>;
+  allowedOrigins?: readonly string[];
+  port?: number;
+  routes?: Layer.Layer<never, never, HttpRouter.HttpRouter>;
+}) {
+  const allowedOrigins = options.allowedOrigins ?? desktopOrigins;
+  const origins = new Set(allowedOrigins);
   const policy = HttpRouter.middleware((request) =>
     Effect.gen(function* () {
       const incoming = yield* HttpServerRequest.HttpServerRequest;
@@ -41,9 +34,15 @@ export function serveRpc<R extends Rpc.Any, E>(
       return yield* request;
     })
   );
-  const routes = Layer.merge(rpcRoutes(options), options.routes ?? Layer.empty).pipe(
-    Layer.provide(policy.layer)
+  const rpc = Layer.merge(
+    RpcServer.layerHttp({ group: options.group, path: '/rpc', protocol: 'http' }),
+    RpcServer.layerHttp({ group: options.group, path: '/rpc/live', protocol: 'websocket' })
+  ).pipe(
+    Layer.provide(options.handlers),
+    Layer.provide(RpcSerialization.layerNdjson),
+    Layer.merge(HttpRouter.cors({ allowedOrigins }))
   );
+  const routes = Layer.merge(rpc, options.routes ?? Layer.empty).pipe(Layer.provide(policy.layer));
   const server = HttpRouter.serve(routes, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provideMerge(
       BunHttpServer.layer({

@@ -29,25 +29,8 @@ import {
   pageTransformWorkflow
 } from '#server/features/pages/workflows/transform';
 import { makeMaterialOutput } from '#testing/material-output';
+import { createPage, document, paragraph, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const document = (blocks: Block[]) => ({
-  blocks,
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
 
 const json = (value: unknown) =>
   JSON.stringify(value, (_, item: unknown) => (typeof item === 'bigint' ? String(item) : item));
@@ -196,13 +179,21 @@ function assertGeneratedIdentity(
 
       if (value.remintCode) assert.notStrictEqual(ids.at(-1), value.codeId);
 
-      const comparison = yield* (yield* Pages).compareProposal({
-        requestId: value.requestId
-      });
+      const proposal = yield* materials.proposal({ requestId: value.requestId });
 
-      const retainedIds = new Set(value.retained.slice(1).map((block) => block.id));
+      const base = (yield* materials.version({ id: proposal.baseVersionId })).document.blocks;
 
-      assert.ok(comparison.proposedChanges.every((change) => !retainedIds.has(change.blockId)));
+      const proposed = (yield* materials.version({ id: proposal.proposedVersionId })).document
+        .blocks;
+
+      const placed = (blocks: readonly Block[]) =>
+        value.retained.slice(1).map((retained) => {
+          const ordinal = blocks.findIndex((block) => block.id === retained.id);
+
+          return { ordinal, block: blocks[ordinal] };
+        });
+
+      expect(placed(proposed)).toStrictEqual(placed(base));
     } else assert.ok(ids.every((id) => !allInputIds.includes(id)));
 
     const generation = yield* materials.transform({
@@ -222,7 +213,7 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const setup = await Effect.runPromise(
+      const setup = await f.run(
         Effect.gen(function* () {
           const materials = yield* Pages;
 
@@ -230,36 +221,13 @@ test.server.stable(
 
           const note = yield* chats.createNote({ title: 'Discrimination' });
 
-          const a = yield* materials.create({
-            noteId: note.id,
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'A',
-            document: document(richBlocks('A'))
-          });
-
+          const create = (title: string, blocks: Block[]) =>
+            materials.create({ ...standalonePage(title, document(blocks)), noteId: note.id });
+          const a = yield* create('A', richBlocks('A'));
           const code = createBlock({ type: 'code', code: 'support_only()', language: 'ts' });
-
-          const b = yield* materials.create({
-            noteId: note.id,
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'B',
-            document: document([...richBlocks('B'), code])
-          });
-
+          const b = yield* create('B', [...richBlocks('B'), code]);
           const selected = paragraph('HIDDEN BEFORE alpha evidence HIDDEN AFTER');
-
-          const support = yield* materials.create({
-            noteId: note.id,
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'Range',
-            document: document([selected])
-          });
+          const support = yield* create('Range', [selected]);
 
           assert.ok(a.version);
           assert.ok(b.version);
@@ -364,7 +332,7 @@ test.server.stable(
           });
 
           return { a, b, code, selected, requests };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       assert.notStrictEqual(
@@ -431,7 +399,7 @@ test.server.stable(
           assert.ok(!body.includes('LATEST PRIVATE TARGET'));
         }
 
-        await Effect.runPromise(
+        await f.run(
           assertGeneratedIdentity(
             { assert, expect },
             {
@@ -444,7 +412,7 @@ test.server.stable(
               codeId: setup.code.id,
               remintCode: item.target === setup.a
             }
-          ).pipe(Effect.provide(f.domain()))
+          )
         );
       }
 
@@ -469,19 +437,15 @@ for (const barrier of ['cancel', 'delete'] as const) {
       const f = await pageTransformFixture(databases);
 
       try {
-        const setup = await Effect.runPromise(
+        const setup = await f.run(
           Effect.gen(function* () {
             const chats = yield* Notes;
 
-            const target = yield* (yield* Pages).create({
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              title: 'Target',
-              document: document([paragraph('alpha target')])
-            });
-
-            assert.ok(target.version);
+            const target = yield* createPage(
+              { assert },
+              'Target',
+              document([paragraph('alpha target')])
+            );
             const note = yield* chats.createNote({ title: 'In flight' });
 
             yield* (yield* Pages).attach({ noteId: note.id, pageId: target.id });
@@ -512,7 +476,7 @@ for (const barrier of ['cancel', 'delete'] as const) {
             });
 
             return { note, target: { ...target, version: target.version }, request };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         const output = makeMaterialOutput(f.context);
@@ -534,44 +498,40 @@ for (const barrier of ['cancel', 'delete'] as const) {
           }
         );
 
-        await Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const engine = yield* WorkflowEngine.WorkflowEngine;
+        await f.runEngine(
+          Effect.gen(function* () {
+            const engine = yield* WorkflowEngine.WorkflowEngine;
 
-              const received = yield* Deferred.make<void>();
+            const received = yield* Deferred.make<void>();
 
-              const release = yield* Deferred.make<void>();
+            const release = yield* Deferred.make<void>();
 
-              yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+            yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
 
-              f.beforeOutput(() =>
-                Effect.runPromise(
-                  Deferred.succeed(received, undefined).pipe(
-                    Effect.andThen(Deferred.await(release))
-                  )
-                )
-              );
+            f.beforeOutput(() =>
+              Effect.runPromise(
+                Deferred.succeed(received, undefined).pipe(Effect.andThen(Deferred.await(release)))
+              )
+            );
 
-              yield* engine.register(pageTransformWorkflow, pageTransformHandler);
+            yield* engine.register(pageTransformWorkflow, pageTransformHandler);
 
-              const fiber = yield* Effect.forkChild(
-                engine.execute(pageTransformWorkflow, {
-                  executionId: `target-in-flight-${barrier}`,
-                  payload: { event: f.authoredEvent(setup.request.id) }
-                })
-              );
+            const fiber = yield* Effect.forkChild(
+              engine.execute(pageTransformWorkflow, {
+                executionId: `target-in-flight-${barrier}`,
+                payload: { event: f.authoredEvent(setup.request.id) }
+              })
+            );
 
-              yield* Deferred.await(received);
+            yield* Deferred.await(received);
 
-              if (barrier === 'delete') yield* (yield* Notes).deleteNote(setup.note.id);
-              else yield* (yield* Pages).cancelTransform({ requestId: setup.request.id });
+            if (barrier === 'delete') yield* (yield* Notes).deleteNote(setup.note.id);
+            else yield* (yield* Pages).cancelTransform({ requestId: setup.request.id });
 
-              yield* Deferred.succeed(release, undefined);
+            yield* Deferred.succeed(release, undefined);
 
-              assert.ok(Exit.isFailure(yield* Fiber.await(fiber)));
-            })
-          ).pipe(Effect.provide(f.services()), Effect.timeout('10 seconds'))
+            assert.ok(Exit.isFailure(yield* Fiber.await(fiber)));
+          }).pipe(Effect.timeout('10 seconds'))
         );
 
         const after = output();
@@ -596,7 +556,7 @@ for (const barrier of ['cancel', 'delete'] as const) {
 
         assert.strictEqual(f.bodies.length, 2);
 
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const chats = yield* Notes;
 
@@ -620,7 +580,7 @@ for (const barrier of ['cancel', 'delete'] as const) {
               (yield* (yield* Pages).page({ id: setup.target.id })).version?.id,
               setup.target.version.id
             );
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);

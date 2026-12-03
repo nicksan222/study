@@ -1,15 +1,6 @@
+/** @file Verifies durable usage accounting against a real temporary SQLite database. */
+
 import { agentRunIdSchema } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies durable usage accounting against a real temporary SQLite database.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Checks deduplication, persistence, provider filtering and reporting time bounds.       │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Tests own their SQLite connection and remove only isolated temporary data.               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
 import { Clock, Effect } from 'effect';
 import { TestClock } from 'effect/testing';

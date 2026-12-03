@@ -19,25 +19,22 @@ import {
   assertQuizConfig
 } from '#server/features/materials/decoders/question-spec';
 
-import { makeCreateMaterial } from './create-material.ts';
-import { makeGenerationEvents } from './generation-events.ts';
 import { makeGenerationQueries } from './generation-queries.ts';
-import { makeGenerationScope } from './generation-scope.ts';
-import { makeGenerationValidation } from './generation-validation.ts';
+import { makeSetCitations } from './library.ts';
 import { required } from './reads.ts';
-import { makeSetCitations } from './set-citations.ts';
 import { makeWrites } from './writes.ts';
 
 export function makeGenerationPublication(resources: StoreResources) {
   const { db } = resources;
-  const { publish } = makeWrites(resources);
-  const { readGeneration } = makeGenerationQueries(resources);
-  const { assertNotCancelled, validateInputs } = makeGenerationValidation(resources);
-  const { assertActiveScope } = makeGenerationScope(resources);
-  const { assertGenerationEvent } = makeGenerationEvents(resources);
-  const { createMaterial } = makeCreateMaterial(resources);
-
-  const { setCitations } = makeSetCitations(resources);
+  const { createMaterial, publish } = makeWrites(resources);
+  const {
+    readGeneration,
+    assertActiveScope,
+    assertGenerationEvent,
+    assertNotCancelled,
+    validateInputs
+  } = makeGenerationQueries(resources);
+  const setCitations = makeSetCitations(resources);
 
   const publicationCodec = Schema.fromJsonString(
     Schema.toCodecJson(materialGenerationPublicationSchema)

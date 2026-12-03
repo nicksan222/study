@@ -57,5 +57,5 @@ export function SourcePdfPreview({ sourceId, name }: { sourceId: SourceId; name?
 export function MaterialOpening({ name }: { name: string }) {
   const { t } = useI18n();
 
-  return <LoadingSkeleton label={t('MaterialOpening', { name })} showLabel />;
+  return <LoadingSkeleton label={t('MaterialOpening', { name })} />;
 }

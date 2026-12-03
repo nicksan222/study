@@ -56,16 +56,6 @@ export const searchHitSchema = Schema.Struct({
   ])
 });
 
-const materialSearchHitSchema = Schema.Struct({
-  ...searchHitSchema.fields,
-  kind: Schema.Literal('material'),
-  target: materialSearchTargetSchema
-});
-
-export const materialSearchResultSchema = Schema.Struct({
-  hits: Schema.Array(materialSearchHitSchema)
-});
-
 export const searchResultSchema = Schema.Struct({
   hits: Schema.Array(searchHitSchema)
 });

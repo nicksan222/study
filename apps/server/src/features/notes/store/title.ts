@@ -1,29 +1,16 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists generated or user-edited note titles.                                     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Stores title request state and the accepted note title.                                │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the notes service applies policy and            │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists generated or user-edited note titles. */
 
-import { StudyError } from '@study/contracts';
-import { noteTitleRequestedSchema } from '@study/contracts';
 import {
+  StudyError,
+  noteTitleRequestedSchema,
   publishTitleInputSchema,
   titleRequestSchema,
   titleSnapshotInputSchema,
   titleSnapshotSchema
 } from '@study/contracts';
-import { and, desc, eq, sql } from '@study/db';
-import { notes, workflowEvents } from '@study/db';
-import { defineStore, storeMutation, storeQuery, unixSeconds, decodeEvent } from '@study/server';
+import { and, desc, eq, sql, notes, workflowEvents } from '@study/db';
 import type { StoreResources } from '@study/server';
+import { defineStore, storeMutation, storeQuery, unixSeconds, decodeEvent } from '@study/server';
 import { Option, Schema } from 'effect';
 
 import { makeHistory } from './history.ts';

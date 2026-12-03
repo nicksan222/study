@@ -1,31 +1,22 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Builds scoped native Effect RPC handlers from typed domain operations. It maps     │
- * │ StudyError values into the public failure schema and adapts streams and queues at the    │
- * │ RPC boundary.                                                                            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports defineRpc. It maps StudyError values into the public failure schema and adapts │
- * │   streams and queues at the RPC boundary.                                                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature modules use this typed declaration helper; it checks contracts but leaves domain │
- * │ data and business policy in the feature.                                                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Builds native Effect RPC handlers that forward to feature services by tag and map StudyError at the wire. */
 
 import { encodeFailure, StudyError } from '@study/contracts';
 import type { Failure } from '@study/contracts';
 import { EndpointPolicy } from '@study/contracts';
-import { Context, Effect, Stream, Queue } from 'effect';
+import { Context, Effect, Option, Stream, Queue } from 'effect';
 import type { Layer, Scope } from 'effect';
 import type { RpcGroup } from 'effect/rpc';
 import { Rpc, RpcSchema } from 'effect/rpc';
 
 import { LiveQueries } from '#server/platform/database/live-queries';
+import type { Dependencies } from '#server/platform/definitions/async-bridge';
+import { boundTo, checkDependencies } from '#server/platform/definitions/async-bridge';
+import { waiting } from '#server/platform/definitions/define-service';
+import type { Waiting } from '#server/platform/definitions/define-service';
 
-type LiveServices<R extends Rpc.Any> =
-  Extract<R['_tag'], `${string}.live`> extends never ? never : LiveQueries;
+type Live = `${string}.live`;
+
+type LiveServices<R extends Rpc.Any> = Extract<R['_tag'], Live> extends never ? never : LiveQueries;
 
 // Native RPC already accepts StudyError structurally as Failure. The only extra
 // result form is an effect that acquires a stream before native RPC consumes it.
@@ -34,10 +25,14 @@ type InitializedStream<A> =
     ? A | Effect.Effect<Stream.Stream<V, E, R>, E, R>
     : A;
 
+type Result<Current extends Rpc.Any> = Rpc.WrapperOr<
+  InitializedStream<Rpc.ResultFrom<Current, any>>
+>;
+
 type Handlers<R extends Rpc.Any> = {
-  readonly [Current in R as Current['_tag'] extends `${string}.live` ? never : Current['_tag']]: (
+  readonly [Current in R as Exclude<Current['_tag'], Live>]: (
     ...args: Parameters<Rpc.ToHandlerFn<Current>>
-  ) => Rpc.WrapperOr<InitializedStream<Rpc.ResultFrom<Current, any>>>;
+  ) => Result<Current>;
 };
 
 type NativeResult<A> =
@@ -76,39 +71,124 @@ function mapResult(
   return Effect.mapError(result, failure);
 }
 
-type Dependencies = Record<string, Effect.Effect<any, any, any>>;
+type Resolved<D extends Dependencies> = { readonly [K in keyof D]: Effect.Success<D[K]> };
 
-type Resolved<D extends Dependencies> = { [K in keyof D]: Effect.Success<D[K]> };
+/** The service member a tag `namespace.operation` names, when `namespace` is a dependency. */
+type Target<Name, D> = Name extends `${infer Namespace}.${infer Operation}`
+  ? Namespace extends keyof D
+    ? Operation extends keyof Effect.Success<D[Namespace]>
+      ? Effect.Success<D[Namespace]>[Operation]
+      : unknown
+    : unknown
+  : unknown;
 
-/** Bind typed RPC handlers to named, lazily acquired dependencies. */
-export function defineRpc<R extends Rpc.Any, D extends Dependencies, H extends Handlers<R>>(
+/** Tags whose operation takes at most the payload and returns the contract result as is. */
+type Forwarding<R extends Rpc.Any, D> = R extends { readonly _tag: Live }
+  ? never
+  : [Target<R['_tag'], D>] extends [(...args: infer A) => unknown]
+    ? A['length'] extends 0 | 1
+      ? [Target<R['_tag'], D>] extends [(payload: Rpc.Payload<R>) => Result<R>]
+        ? R['_tag']
+        : never
+      : never
+    : never;
+
+/** Handlers a dependency-bound RPC must still write: every tag that cannot forward. */
+type BoundHandlers<R extends Rpc.Any, D> = Omit<Handlers<R>, Forwarding<R, D>> &
+  Partial<Pick<Handlers<R>, Forwarding<R, D>>>;
+
+/** The written handlers plus the dependency operations the remaining tags forward to. */
+type Complete<R extends Rpc.Any, D, H> = H & {
+  readonly [Tag in Exclude<Forwarding<R, D>, keyof H>]: Target<Tag, D>;
+};
+
+/** Reported when a handler-less group has a tag that cannot forward to a dependency. */
+interface AllTagsForward {
+  readonly 'every tag must forward to a dependency operation': never;
+}
+
+type Exact<R extends Rpc.Any, H> = H & Record<Exclude<keyof H, R['_tag']>, never>;
+
+/** An optional dependency: the service when it is provided, otherwise `undefined`. */
+export function optional<I, S>(tag: Context.Key<I, S>): Effect.Effect<S | undefined> {
+  return Effect.map(Effect.serviceOption(tag), Option.getOrUndefined);
+}
+
+/**
+ * Bind RPC handlers to named dependencies acquired once, in declaration order. A tag
+ * `namespace.operation` without a handler forwards its payload to the `operation` of the
+ * `namespace` dependency; `waiting` turns plain async bodies into handlers.
+ */
+export function defineRpc<
+  R extends Rpc.Any,
+  const D extends Dependencies,
+  H extends BoundHandlers<R, D>
+>(
   group: RpcGroup.RpcGroup<R>,
-  dependencies: D,
-  handlers: (services: Resolved<D>) => H & Record<Exclude<keyof H, R['_tag']>, never>
-): ReturnType<typeof rpcLayer<R, H, Effect.Error<D[keyof D]>, Effect.Services<D[keyof D]>>>;
+  uses: D,
+  handlers: (services: Resolved<D>, waiting: Waiting<D>) => Exact<R, H>
+): ReturnType<
+  typeof rpcLayer<R, Complete<R, D, H>, Effect.Error<D[keyof D]>, Effect.Services<D[keyof D]>>
+>;
 
-export function defineRpc<R extends Rpc.Any, H extends Handlers<R>, E, Init>(
+/** Bind a group whose every tag forwards its payload to a dependency operation. */
+export function defineRpc<R extends Rpc.Any, const D extends Dependencies>(
   group: RpcGroup.RpcGroup<R>,
-  makeHandlers: Effect.Effect<H & Record<Exclude<keyof H, R['_tag']>, never>, E, Init>
-): ReturnType<typeof rpcLayer<R, H, E, Init>>;
+  uses: D &
+    ([Exclude<keyof Handlers<R>, Forwarding<R, D>>] extends [never] ? unknown : AllTagsForward)
+): ReturnType<
+  typeof rpcLayer<
+    R,
+    Complete<R, D, Record<never, never>>,
+    Effect.Error<D[keyof D]>,
+    Effect.Services<D[keyof D]>
+  >
+>;
 
 export function defineRpc(
   group: RpcGroup.RpcGroup<any>,
-  dependencies: Dependencies | Effect.Effect<any, any, any>,
-  handlers?: (services: any) => any
+  uses: Dependencies,
+  handlers?: (services: any, waiting: Waiting<Dependencies>) => any
 ) {
+  checkDependencies(uses);
+
   return rpcLayer(
     group,
-    handlers
-      ? Effect.map(Effect.all(dependencies as Dependencies), handlers)
-      : (dependencies as Effect.Effect<any, any, any>)
+    Effect.map(Effect.all(uses), (services: Record<string, unknown>) =>
+      forward(group, services, handlers?.(services, waiting(boundTo(services))) ?? {})
+    )
   );
 }
 
+/** Add a payload-forwarding handler for every tag the feature did not write. */
+function forward(
+  group: RpcGroup.RpcGroup<any>,
+  services: Record<string, unknown>,
+  handlers: Record<string, unknown>
+) {
+  const complete = { ...handlers };
+
+  for (const tag of group.requests.keys()) {
+    if (tag.endsWith('.live') || tag in complete) continue;
+
+    const separator = tag.indexOf('.');
+    const service = services[tag.slice(0, separator)] as Record<string, unknown> | undefined;
+    const operation = tag.slice(separator + 1);
+
+    if (separator < 0 || typeof service?.[operation] !== 'function')
+      throw new TypeError(`Missing RPC handler: ${tag}`);
+
+    complete[tag] = (payload: unknown) =>
+      (service[operation] as (payload: unknown) => unknown)(payload);
+  }
+
+  return complete;
+}
+
 /** Build scoped native RPC handlers and translate only StudyError at the wire boundary. */
-function rpcLayer<R extends Rpc.Any, H extends Handlers<R>, E, Init>(
+function rpcLayer<R extends Rpc.Any, H, E, Init>(
   group: RpcGroup.RpcGroup<R>,
-  makeHandlers: Effect.Effect<H & Record<Exclude<keyof H, R['_tag']>, never>, E, Init>
+  makeHandlers: Effect.Effect<H, E, Init>
 ): Layer.Layer<
   Rpc.ToHandler<R>,
   E,
@@ -116,7 +196,7 @@ function rpcLayer<R extends Rpc.Any, H extends Handlers<R>, E, Init>(
 > {
   const handlers = Effect.map(makeHandlers, (input) => {
     const mapped = Object.fromEntries(
-      Object.entries(input).map(([tag, handler]) => {
+      Object.entries(input as Record<string, unknown>).map(([tag, handler]) => {
         // The public mapped type checks each tag against its native payload and result.
         const invoke = handler as (
           ...args: readonly unknown[]

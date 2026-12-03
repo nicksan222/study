@@ -22,22 +22,15 @@ import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
+import {
+  createPage,
+  document,
+  meta,
+  paragraph,
+  projectPage,
+  standalonePage
+} from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
 
 test.server.stable(
   'a retained separator-only learning request cannot retry after reopen or emit new work',
@@ -47,17 +40,15 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const project = yield* (yield* Projects).createProject({ name: 'Historical request' });
-          const empty = yield* docs.create({
-            createKey: crypto.randomUUID(),
-            projectId: project.id,
-            title: 'Empty cells',
-            document: {
-              meta,
-              blocks: [
+          const empty = yield* docs.create(
+            projectPage(
+              project.id,
+              'Empty cells',
+              document([
                 createBlock({
                   type: 'table',
                   rows: [
@@ -69,16 +60,14 @@ test.server.stable(
                     }
                   ]
                 })
-              ]
-            },
-            inputs: [],
-            citations: []
-          });
+              ])
+            )
+          );
 
           assert.ok(empty.version);
 
           return { project, version: empty.version };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
       const payload = Schema.encodeSync(
         Schema.fromJsonString(Schema.toCodecJson(materialGenerationPayloadSchema))
@@ -106,7 +95,7 @@ test.server.stable(
       await f.reopen();
       const before = f.context.db.orm.select().from(s.workflowEvents).all();
 
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const materials = yield* Materials;
 
@@ -127,7 +116,7 @@ test.server.stable(
           assert.ok(
             (yield* (yield* Pages).version({ id: saved.version.id })).status === 'published'
           );
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
       expect(f.context.db.orm.select().from(s.workflowEvents).all()).toStrictEqual(before);
       assert.strictEqual(
@@ -149,44 +138,33 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
           const block = paragraph('Evidence');
 
           assert.ok(
             (yield* Effect.flip(
-              docs.create({
-                createKey: crypto.randomUUID(),
-                title: 'Invalid',
-                document: { blocks: [{ ...block, kind: 'heading' }], meta },
-                inputs: [],
-                citations: []
-              })
+              docs.create(
+                standalonePage('Invalid', { blocks: [{ ...block, kind: 'heading' }], meta })
+              )
             )).kind === 'invalid_input'
           );
           assert.strictEqual(f.context.db.orm.select().from(s.pages).all().length, 0);
           assert.strictEqual(f.context.db.orm.select().from(s.content_snapshots).all().length, 0);
-          const original = yield* docs.create({
-            createKey: crypto.randomUUID(),
-            title: 'Draft alternatives',
-            document: { blocks: [block], meta },
-            inputs: [],
-            citations: []
-          });
+          const original = yield* createPage({ assert }, 'Draft alternatives', document([block]));
 
-          assert.ok(original.version);
           yield* docs.save({
             pageId: original.id,
             expectedVersionId: original.version.id,
             key: 'first-save',
-            document: { blocks: [paragraph('Current')], meta }
+            document: document([paragraph('Current')])
           });
           const intent = {
             pageId: original.id,
             expectedVersionId: original.version.id,
             key: 'racing-save',
-            document: { blocks: [paragraph('Retained alternative')], meta }
+            document: document([paragraph('Retained alternative')])
           };
           const conflict = yield* docs.save(intent);
 
@@ -196,7 +174,7 @@ test.server.stable(
           assert.ok(draft.status === 'draft');
 
           return { draft, intent, conflict };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       await f.reopen();
@@ -211,7 +189,7 @@ test.server.stable(
       ])
         assert.throws(() => f.context.db.orm.run(mutation));
 
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
 
@@ -242,7 +220,7 @@ test.server.stable(
             (yield* docs.version({ id: restored.submittedVersionId })).document.blocks[0]?.text ===
               'Retained alternative'
           );
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
       assert.strictEqual(
         f.context.db.orm.select().from(s.workflowEvents).all().length,
@@ -263,7 +241,7 @@ test.server.stable(
     const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const sources = yield* Sources;
           const docs = yield* Pages;
@@ -272,13 +250,7 @@ test.server.stable(
           const image = (sourceId: typeof first.id) =>
             createBlock({ type: 'image', sourceId, revision: 1, alt: 'Image' });
           const create = (title: string) =>
-            docs.create({
-              createKey: crypto.randomUUID(),
-              title,
-              document: { blocks: [image(first.id)], meta },
-              inputs: [],
-              citations: []
-            });
+            docs.create(standalonePage(title, document([image(first.id)])));
           const original = yield* create('Original');
           const copy = yield* create('Independent copy');
 
@@ -290,7 +262,7 @@ test.server.stable(
             pageId: original.id,
             expectedVersionId: original.version.id,
             key: crypto.randomUUID(),
-            document: { blocks: [{ ...replacement, id: oldBlock.id }], meta }
+            document: document([{ ...replacement, id: oldBlock.id }])
           });
 
           assert.ok(edit.outcome === 'saved');
@@ -310,7 +282,7 @@ test.server.stable(
           ]);
 
           return { first, copy: copy.version };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       await f.reopen();
@@ -323,13 +295,13 @@ test.server.stable(
       ])
         assert.throws(() => f.context.db.orm.run(mutation));
 
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           expect(
             (yield* (yield* Sources).sourceSnapshot({ id: saved.first.id, revision: 1 })).bytes
           ).toStrictEqual(bytes);
           expect(yield* (yield* Pages).version({ id: saved.copy.id })).toStrictEqual(saved.copy);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
       expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
       expect(f.context.db.orm.all(sql`PRAGMA integrity_check`)).toStrictEqual([

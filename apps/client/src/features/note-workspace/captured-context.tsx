@@ -9,12 +9,11 @@ import {
   AssistantMessageIcon,
   MessageAuthorIcon
 } from '@study/icons';
-import { Loading, Notebook } from '@study/ui';
+import { Loading, Notebook, RichNoteContent } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CapturedInputLink } from '../source-library';
-import { NoteContent } from './note-editor';
 import { NoteReadError } from './status';
 
 export function CapturedContext({ requestId }: { requestId: string }) {
@@ -46,7 +45,7 @@ function ContextSnapshot({ context }: { context: typeof runSelectionContextSchem
             <ContextSettingsIcon aria-hidden="true" />
             <h4>{t('NoteContextInstructions')}</h4>
           </Notebook.ContextCardHeading>
-          <NoteContent value={context.instruction} />
+          <RichNoteContent value={context.instruction} />
         </Notebook.ContextCard>
       )}
       {context.inputs.length > 0 && (
@@ -99,7 +98,7 @@ function ContextSnapshot({ context }: { context: typeof runSelectionContextSchem
                   <Notebook.ContextCardHeading>
                     <h5>{t(message.role === 'user' ? 'NoteContextYou' : 'AnswerAuthor')}</h5>
                   </Notebook.ContextCardHeading>
-                  <NoteContent value={message.text} />
+                  <RichNoteContent value={message.text} />
                 </Notebook.ContextCard>
               </Notebook.ContextEvent>
             ))}

@@ -1,17 +1,15 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Keep server feature orchestration in Effect rather than native asynchronous        │
- * │ control flow.                                                                            │
+ * │ @file Keep native fetch and Promise construction out of server feature orchestration.    │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ In production feature service/store/workflow/agent/tool owners and sources/fetch.ts,     │
- * │ prevents async functions, native fetch and new Promise. I/O adapter modules are outside  │
- * │ this path check.                                                                         │
+ * │ In production feature service/store/workflow/agent/tool owners, prevents native fetch    │
+ * │ and new Promise. Async functions that await platform dependencies are allowed. I/O       │
+ * │ adapter modules are outside this path check.                                             │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import { Effect } from 'effect';                                                       │
  * │   // apps/server/src/features/sources/service.ts                                         │
- * │   const load = Effect.fnUntraced(function* () { return yield* read; });                  │
+ * │   async function load(sources) { return await sources.read(); }                          │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   // apps/server/src/features/sources/service.ts                                         │
@@ -25,7 +23,7 @@ import { effectBindings, serverProduction } from '../effect-bindings.ts';
 import { nativeGlobal } from './native-global.ts';
 
 const message =
-  'Use Effect for feature orchestration; native async, Promise construction and fetch belong at I/O boundaries.';
+  'Await platform dependencies in feature orchestration; Promise construction and fetch belong at I/O boundaries.';
 
 export default defineRule({
   meta: { type: 'problem' },
@@ -34,7 +32,7 @@ export default defineRule({
 
     if (
       !serverProduction(path) ||
-      !/\/apps\/server\/src\/features\/.*\/(?:[^/]+[.])?(?:service|store|workflow|agent|tool)\.ts$|\/apps\/server\/src\/features\/.*\/(?:service|store|workflow|agents?|tools?)\/[^/]+\.ts$|\/apps\/server\/src\/features\/sources\/fetch\.ts$/.test(
+      !/\/apps\/server\/src\/features\/.*\/(?:[^/]+[.])?(?:service|store|workflow|agent|tool)\.ts$|\/apps\/server\/src\/features\/.*\/(?:service|store|workflow|agents?|tools?)\/[^/]+\.ts$/.test(
         path
       )
     )
@@ -43,15 +41,6 @@ export default defineRule({
     const bindings = effectBindings(context);
 
     return {
-      FunctionDeclaration(node) {
-        if (node.async) context.report({ node, message });
-      },
-      FunctionExpression(node) {
-        if (node.async) context.report({ node, message });
-      },
-      ArrowFunctionExpression(node) {
-        if (node.async) context.report({ node, message });
-      },
       CallExpression(node) {
         if (nativeGlobal(bindings, node.callee) === 'fetch') context.report({ node, message });
       },

@@ -18,29 +18,14 @@ import { sql } from '@study/db';
 import { decodeEvent } from '@study/server';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
-import type { Context } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 import { makeMaterialOutput } from '#testing/material-output';
 import { cleanup } from '#testing/note-deletion';
+import { createPage, document, meta, paragraph } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
 
 type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
 
@@ -63,30 +48,6 @@ function generationEvent(
   return event;
 }
 
-function create(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  title: string,
-  blocks = [paragraph('alpha evidence')]
-) {
-  const assert: test.Assert = assertions;
-
-  return Effect.flatMap(Pages, (docs) =>
-    docs.create({
-      createKey: crypto.randomUUID(),
-      title,
-      document: { blocks, meta },
-      inputs: [],
-      citations: []
-    })
-  ).pipe(
-    Effect.map((value) => {
-      assert.ok(value.version);
-
-      return { ...value, version: value.version };
-    })
-  );
-}
-
 function assertIndependentImage(
   { assert: assertions, expect }: Pick<test.server.Context, 'assert' | 'expect'>,
   independent: PageVersion,
@@ -99,56 +60,6 @@ function assertIndependentImage(
     proposal.document.blocks[1]!.content
   );
   assert.notStrictEqual(independent.document.blocks[1]!.id, proposal.document.blocks[1]!.id);
-}
-
-function assessApplied(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  version: PageVersion
-) {
-  const assert: test.Assert = assertions;
-
-  return Effect.gen(function* () {
-    const docs = yield* Pages;
-    const cited = version.citations[0];
-
-    assert.ok(cited?.target);
-    const claimBlock = version.document.blocks[0]!;
-    const assessment = yield* docs.assessCitation({
-      claim: {
-        pageId: version.pageId,
-        range: {
-          versionId: version.id,
-          snapshotId: version.snapshotId,
-          blockId: claimBlock.id,
-          start: 0,
-          end: claimBlock.text.length
-        }
-      },
-      evidence: cited.input,
-      evidenceRange: cited.target,
-      marker: cited.marker,
-      judgment: 'uncertain',
-      note: 'Manual judgment'
-    });
-
-    assert.ok(assessment.assessment.suppliedBy === 'user');
-    assert.ok(assessment.assessment.independentVerification === false);
-
-    return assessment;
-  });
-}
-
-function assertSupport(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  docs: Context.Service.Shape<typeof Pages>,
-  versionId: PageVersion['id'],
-  state: 'assessed' | 'stale' | undefined
-) {
-  const assert: test.Assert = assertions;
-
-  return docs
-    .assessments({ versionId, marker: 1, limit: 10 })
-    .pipe(Effect.map((page) => assert.strictEqual(page.items[0]?.state, state)));
 }
 
 type Scenario =
@@ -210,7 +121,7 @@ for (const scenario of [
       const f = await pageTransformFixture(databases);
 
       try {
-        const setup = await Effect.runPromise(
+        const setup = await f.run(
           Effect.gen(function* () {
             const chats = yield* Notes;
             const sources = yield* Sources;
@@ -230,11 +141,12 @@ for (const scenario of [
               revision: 1,
               alt: ''
             });
-            const target = yield* create({ assert }, 'Target', [
-              paragraph('alpha target'),
-              imageBlock
-            ]);
-            const input = yield* create({ assert }, 'Evidence');
+            const target = yield* createPage(
+              { assert },
+              'Target',
+              document([paragraph('alpha target'), imageBlock])
+            );
+            const input = yield* createPage({ assert }, 'Evidence');
 
             for (const document of [target, input])
               yield* (yield* Pages).attach({ noteId: note.id, pageId: document.id });
@@ -261,7 +173,7 @@ for (const scenario of [
             });
 
             return { note, message, image, target, input, context, request, imageBlock };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         f.replies.push(
@@ -298,7 +210,7 @@ for (const scenario of [
         assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
         assert.ok(f.bodies[0]!.includes('editable_target'));
         assert.ok(f.bodies[0]!.includes('supporting_evidence'));
-        const outcomes = await Effect.runPromise(
+        const outcomes = await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -379,11 +291,10 @@ for (const scenario of [
                 })
               )).kind === 'invalid_input'
             );
-            const compare = yield* docs.compareProposal({ requestId: setup.request.id });
+            const pending = yield* docs.proposal({ requestId: setup.request.id });
 
-            assert.strictEqual(compare.beforeVersionId, setup.target.version.id);
-            assert.strictEqual(compare.proposedVersionId, proposalId);
-            assert.ok(compare.evidence === 'structural_only');
+            assert.strictEqual(pending.baseVersionId, setup.target.version.id);
+            assert.strictEqual(pending.proposedVersionId, proposalId);
 
             if (scenario === 'apply') {
               const beforeKeep = output();
@@ -426,7 +337,6 @@ for (const scenario of [
                 title: 'Independent'
               })).replayed === true
             );
-            yield* assertSupport({ assert }, docs, independent.id, undefined);
             assert.ok(
               (yield* Effect.flip(
                 chats.keepPageProposal({
@@ -454,8 +364,6 @@ for (const scenario of [
               assert.strictEqual(applied.document.blocks[1]!.id, setup.imageBlock.id);
               expect(applied.citations).toStrictEqual(proposal.citations);
               expect(applied.parents).toStrictEqual([setup.target.version.id]);
-              yield* assessApplied({ assert }, applied);
-              yield* assertSupport({ assert }, docs, applied.id, 'stale');
               const restore = {
                 pageId: setup.target.id,
                 expectedVersionId: applied.id,
@@ -465,17 +373,15 @@ for (const scenario of [
               const restored = yield* docs.restore(restore);
 
               assert.ok(restored.outcome === 'saved');
-              yield* assertSupport({ assert }, docs, restored.submittedVersionId, undefined);
-              yield* assertSupport({ assert }, docs, applied.id, 'stale');
               assert.ok((yield* docs.restore(restore)).replayed === true);
             }
 
             return { independentId: independent.id, resultVersionId: result.resultVersionId };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         await f.reopen();
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -488,90 +394,22 @@ for (const scenario of [
                 title: 'Independent'
               })).replayed === true
             );
-
-            if (outcomes.resultVersionId)
-              yield* assertSupport({ assert }, docs, outcomes.resultVersionId, 'stale');
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
-        await Effect.runPromise(
-          Effect.flatMap(Notes, (chats) => chats.deleteNote(setup.note.id)).pipe(
-            Effect.provide(f.domain())
-          )
-        );
+        await (await f.use(Notes)).deleteNote(setup.note.id);
         await cleanup(f, setup.note.id, assert);
         const calls = f.bodies.length;
 
         await expect(f.executeAuthored(event, `retired-${scenario}`)).rejects.toSatisfy(() => true);
         assert.strictEqual(f.bodies.length, calls);
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
             assert.ok((yield* docs.version({ id: outcomes.independentId })).status === 'published');
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-      } finally {
-        await f.close();
-      }
-    }
-  );
-
-for (const barrier of ['cancel', 'delete'] as const)
-  test.server.stable(
-    `authored proposal ${barrier} before native execution fences late publication`,
-    async ({ databases, expect, assert: assertions }) => {
-      const assert: test.Assert = assertions;
-
-      const f = await pageTransformFixture(databases);
-
-      try {
-        const request = await Effect.runPromise(
-          Effect.gen(function* () {
-            const chats = yield* Notes;
-            const docs = yield* Pages;
-            const note = yield* chats.createNote({ title: 'Fence' });
-            const target = yield* create({ assert }, 'Target');
-
-            yield* docs.attach({ noteId: note.id, pageId: target.id });
-
-            yield* chats.updateNoteSelection({
-              noteId: note.id,
-              expectedRevision: 0n,
-              targets: [
-                {
-                  input: { kind: 'page', versionId: target.version.id },
-                  scope: { kind: 'document' }
-                }
-              ]
-            });
-            const context = yield* chats.captureNoteContext({
-              noteId: note.id,
-              intentKey: barrier,
-              instruction: '',
-              preferences: {}
-            });
-            const request = yield* chats.requestPageTransform({
-              title: 'Proposal',
-              contextRequestId: context.requestId,
-              operations: ['structure'],
-              editTargetVersionId: target.version.id
-            });
-
-            if (barrier === 'delete') yield* chats.deleteNote(note.id);
-            else yield* docs.cancelTransform({ requestId: request.id });
-
-            return request;
-          }).pipe(Effect.provide(f.domain()))
-        );
-
-        await expect(
-          f.executeAuthored(generationEvent({ assert }, f, request.id), `barrier-${barrier}`)
-        ).rejects.toSatisfy(() => true);
-        assert.strictEqual(f.bodies.length, 0);
-        assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM page_proposals`)?.n, 0n);
-        assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 1n);
-        assert.strictEqual(f.context.db.orm.get(sql`SELECT count(*) n FROM materials`)?.n, 0n);
       } finally {
         await f.close();
       }
@@ -586,12 +424,12 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      await Effect.runPromise(
+      await f.run(
         Effect.gen(function* () {
           const chats = yield* Notes;
           const note = yield* chats.createUntitledNote({});
           const block = paragraph('alpha selected omega');
-          const target = yield* create({ assert }, 'Target', [block]);
+          const target = yield* createPage({ assert }, 'Target', document([block]));
 
           yield* (yield* Pages).attach({ noteId: note.id, pageId: target.id });
           const input = { kind: 'page' as const, versionId: target.version.id };
@@ -636,7 +474,7 @@ test.server.stable(
             2n
           );
           assert.strictEqual(f.bodies.length, 0);
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
     } finally {
       await f.close();

@@ -127,9 +127,6 @@ test.browser.stable(
         await expect(outline.getByRole('button', { name: 'DNA before division' })).toBeVisible();
       }
     });
-    await expect(page.getByRole('button', { name: copy.NoteTransform, exact: true })).toHaveCount(
-      0
-    );
     await page.goto(`/projects/${fixture.project.id}/uploads`);
     await page.locator('input[type="file"]').setInputFiles({
       name: 'lab-results.txt',

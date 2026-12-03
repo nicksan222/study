@@ -50,12 +50,10 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'rich block persistence uses the canonical codec instead of a public type assertion',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'decode-persisted-json', {
+test.unit.stable.for([
+  [
+    'rich block persistence uses the canonical codec instead of a public type assertion',
+    {
       'src/features/materials/store/content.ts': `
       import { decodeBlockContent } from '@study/contracts';
       import type { BlockContent } from '@study/contracts';
@@ -63,18 +61,12 @@ test.unit.stable(
       const asserted = JSON.parse(row.content) as BlockContent;
       const assigned: BlockContent = JSON.parse(row.content);
     `
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'captured preferences and context use canonical schema codecs at persistence reads',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'decode-persisted-json', {
+    },
+    2
+  ],
+  [
+    'captured preferences and context use canonical schema codecs at persistence reads',
+    {
       'src/features/notes/store/capture.ts': `
       import { runSelectionContextSchema } from '@study/contracts';
       import { Schema } from 'effect';
@@ -83,18 +75,12 @@ test.unit.stable(
       const asserted = JSON.parse(row.snapshot) as typeof runSelectionContextSchema.Type;
       const preferences: typeof runPreferencesSchema.Type = JSON.parse(row.preferences);
     `
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'durable citation targets and transform reports use canonical codecs instead of unchecked casts',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'decode-persisted-json', {
+    },
+    2
+  ],
+  [
+    'durable citation targets and transform reports use canonical codecs instead of unchecked casts',
+    {
       'src/features/materials/store/citations.ts': `
       import { Schema } from 'effect';
       import { documentTextRangeSchema } from '@study/contracts';
@@ -109,18 +95,12 @@ test.unit.stable(
       const report = Schema.decodeUnknownSync(codec)(row.result_metadata);
       const unsafe: typeof transformReportSchema.Type = JSON.parse(row.result_metadata);
     `
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'annotation history and assessment payloads require canonical schema decoding',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'decode-persisted-json', {
+    },
+    2
+  ],
+  [
+    'annotation history and assessment payloads require canonical schema decoding',
+    {
       'src/features/materials/store/annotations.ts': `
       import { Schema } from 'effect';
       import { annotationRevisionSchema } from '@study/contracts';
@@ -135,18 +115,12 @@ test.unit.stable(
       const assessment = Schema.decodeUnknownSync(codec)(row.payload);
       const unchecked: typeof citationAssessmentSchema.Type = JSON.parse(row.payload);
     `
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'retired intents and native attempt metadata require codecs at typed read boundaries',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'decode-persisted-json', {
+    },
+    2
+  ],
+  [
+    'retired intents and native attempt metadata require codecs at typed read boundaries',
+    {
       'src/features/materials/store/note-retirement.ts': `
       import { Schema } from 'effect';
       import { keepProposalSchema } from '@study/contracts';
@@ -155,8 +129,13 @@ test.unit.stable(
       const unsafe = JSON.parse(row.intent) as typeof keepProposalSchema.Type;
     `,
       'src/features/workflows/store/index.ts': `const unsafe: ExecutionMetadata = JSON.parse(row.payload);`
-    });
+    },
+    2
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
+  const diagnostics = await lintRule({ assert }, 'decode-persisted-json', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});

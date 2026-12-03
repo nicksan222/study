@@ -12,13 +12,7 @@ import { createBlock, plainBlock } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { sql } from '@study/db';
-import {
-  ServerContext,
-  Database,
-  transaction,
-  WorkflowControl,
-  workflowStore
-} from '@study/server';
+import { transaction, WorkflowControl, workflowStore } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 
@@ -26,21 +20,19 @@ import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { withTestPublication } from '#testing/publication';
+import { seedExecution } from '#testing/workflow-admission';
 
 import { Sources } from './index.ts';
 
 test.server.stable(
   'source deletion scrubs native captures before interrupting a retired provider execution',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
     const cancelled: string[] = [];
-    const layer = Sources.layer.pipe(
-      Layer.provideMerge(
-        Layer.merge(
-          Layer.succeed(Database, { store: context }),
+    const { context, run } = await feature(
+      Sources.layer.pipe(
+        Layer.provideMerge(
           Layer.succeed(WorkflowControl, {
             cancel: ({ id }) =>
               Effect.sync(() => {
@@ -59,256 +51,235 @@ test.server.stable(
       )
     );
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const sources = yield* Sources;
-          const source = yield* sources.createSource({
-            name: 'private.txt',
-            bytes: new TextEncoder().encode('Original private bytes'),
-            projectId: null
-          });
-          const request = yield* sources.sourceProcessing(source.id);
-          const event = JSON.parse(
-            String(
-              context.db.orm.get(
-                sql`SELECT payload FROM workflow_events WHERE correlation_id=${request.requestId}`
-              )?.payload
-            )
-          );
-
-          context.db.orm
-            .run(sql`INSERT INTO workflow_executions(execution_id,workflow_tag,version,payload,status,created_at,updated_at)
-        VALUES('source-run','SourceIngestionWorkflow',1,${JSON.stringify({ event })},'running',1,1)`);
-          assert.strictEqual(yield* sources.deleteSource({ id: source.id }), true);
-          expect(cancelled).toStrictEqual(['source-run']);
-          assert.strictEqual(context.db.orm.get(sql`SELECT 1 FROM source_snapshots`), undefined);
-
-          assert.ok(
+    await run(
+      Effect.gen(function* () {
+        const sources = yield* Sources;
+        const source = yield* sources.createSource({
+          name: 'private.txt',
+          bytes: new TextEncoder().encode('Original private bytes'),
+          projectId: null
+        });
+        const request = yield* sources.sourceProcessing(source.id);
+        const event = JSON.parse(
+          String(
             context.db.orm.get(
               sql`SELECT payload FROM workflow_events WHERE correlation_id=${request.requestId}`
-            )?.payload === '{}'
-          );
-          assert.ok(
-            context.db.orm.get(
-              sql`SELECT status FROM workflow_executions WHERE execution_id='source-run'`
-            )?.status === 'cancelled'
-          );
-          assert.strictEqual(
-            context.db.orm.get(
-              sql`SELECT correlation_id FROM workflow_retired_executions WHERE execution_id='source-run'`
-            )?.correlation_id,
-            request.requestId
-          );
-          expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-        }).pipe(Effect.provide(layer))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+            )?.payload
+          )
+        );
+
+        seedExecution(context.db, 'source-run', {
+          tag: 'SourceIngestionWorkflow',
+          payload: JSON.stringify({ event }),
+          at: 1n
+        });
+        assert.strictEqual(yield* sources.deleteSource({ id: source.id }), true);
+        expect(cancelled).toStrictEqual(['source-run']);
+        assert.strictEqual(context.db.orm.get(sql`SELECT 1 FROM source_snapshots`), undefined);
+
+        assert.ok(
+          context.db.orm.get(
+            sql`SELECT payload FROM workflow_events WHERE correlation_id=${request.requestId}`
+          )?.payload === '{}'
+        );
+        assert.ok(
+          context.db.orm.get(
+            sql`SELECT status FROM workflow_executions WHERE execution_id='source-run'`
+          )?.status === 'cancelled'
+        );
+        assert.strictEqual(
+          context.db.orm.get(
+            sql`SELECT correlation_id FROM workflow_retired_executions WHERE execution_id='source-run'`
+          )?.correlation_id,
+          request.requestId
+        );
+        expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+      })
+    );
   }
 );
 
 test.server.stable(
   'raw reply captures pin pending and ready source revisions until their note is deleted',
-  async ({ databases, assert: assertions, expect }) => {
+  async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const layer = Layer.merge(Sources.layer, Notes.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
-    );
+    const { context, run } = await feature(Layer.merge(Sources.layer, Notes.layer));
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const sources = yield* Sources;
-          const notes = yield* Notes;
-          const source = yield* sources.createSource({
-            name: 'input.txt',
-            bytes: new TextEncoder().encode('Input body'),
-            projectId: null
-          });
-          const processing = yield* sources.sourceProcessing(source.id);
-          const note = yield* notes.createNote({ title: 'Exact attachments' });
+    await run(
+      Effect.gen(function* () {
+        const sources = yield* Sources;
+        const notes = yield* Notes;
+        const source = yield* sources.createSource({
+          name: 'input.txt',
+          bytes: new TextEncoder().encode('Input body'),
+          projectId: null
+        });
+        const processing = yield* sources.sourceProcessing(source.id);
+        const note = yield* notes.createNote({ title: 'Exact attachments' });
 
-          yield* notes.postMessage({
-            noteId: note.id,
-            sourceIds: [source.id],
-            text: 'Explain',
-            requestReply: false
-          });
-          const request = yield* notes.requestReply({ noteId: note.id });
+        yield* notes.postMessage({
+          noteId: note.id,
+          sourceIds: [source.id],
+          text: 'Explain',
+          requestReply: false
+        });
+        const request = yield* notes.requestReply({ noteId: note.id });
 
-          assert.ok(
-            (yield* Effect.flip(sources.deleteSource({ id: source.id }))).kind === 'invalid_input'
-          );
-          assert.ok(
-            context.db.orm.get(
-              sql`SELECT snapshot_id FROM note_reply_sources WHERE request_id=${request.requestId}`
-            )?.snapshot_id === null
-          );
-          const published = yield* transaction((tx) =>
-            tx.store(SourceStore).publishSourceDocument({
-              id: source.id,
-              expectedRevision: 1,
-              requestId: processing.requestId!,
-              document: {
-                blocks: [
-                  plainBlock('paragraph', 'Exact captured extraction', {
-                    type: 'paragraph',
-                    index: 1
-                  })
-                ],
-                meta: {
-                  extractor: null,
-                  extractorVersion: 1,
-                  provider: null,
-                  durationMs: null,
-                  pageCount: null,
-                  refiners: [],
-                  waitingFor: [],
-                  corrected: false,
-                  omissions: []
-                }
-              }
-            })
-          );
-
-          yield* withTestPublication(
-            context,
-            notes.sealReplyAttachments({ requestId: request.requestId }).pipe(
-              Effect.tap((sealed) => {
-                assert.strictEqual(sealed.messages[0].attachments[0].revision, 1n);
-                assert.strictEqual(
-                  sealed.messages[0].attachments[0].snapshotId,
-                  published.documentId
-                );
-
-                return Effect.void;
-              })
-            )
-          );
-          yield* sources.replaceSource({
+        assert.ok(
+          (yield* Effect.flip(sources.deleteSource({ id: source.id }))).kind === 'invalid_input'
+        );
+        assert.ok(
+          context.db.orm.get(
+            sql`SELECT snapshot_id FROM note_reply_sources WHERE request_id=${request.requestId}`
+          )?.snapshot_id === null
+        );
+        const published = yield* transaction((tx) =>
+          tx.store(SourceStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 1,
-            name: 'replacement.txt',
-            bytes: new TextEncoder().encode('Replacement')
-          });
-          assert.strictEqual(
-            (yield* notes.replySnapshot({ requestId: request.requestId })).messages[0]
-              .attachments[0].snapshotId,
-            published.documentId
-          );
-          assert.ok(
-            (yield* Effect.flip(sources.deleteSource({ id: source.id }))).kind === 'invalid_input'
-          );
-          assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 0n);
-          yield* notes.deleteNote(note.id);
-          assert.strictEqual(yield* sources.deleteSource({ id: source.id }), true);
-          expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-        }).pipe(Effect.provide(layer))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+            requestId: processing.requestId!,
+            document: {
+              blocks: [
+                plainBlock('paragraph', 'Exact captured extraction', {
+                  type: 'paragraph',
+                  index: 1
+                })
+              ],
+              meta: {
+                extractor: null,
+                extractorVersion: 1,
+                provider: null,
+                durationMs: null,
+                pageCount: null,
+                refiners: [],
+                waitingFor: [],
+                corrected: false,
+                omissions: []
+              }
+            }
+          })
+        );
+
+        yield* withTestPublication(
+          context,
+          notes.sealReplyAttachments({ requestId: request.requestId }).pipe(
+            Effect.tap((sealed) => {
+              assert.strictEqual(sealed.messages[0].attachments[0].revision, 1n);
+              assert.strictEqual(
+                sealed.messages[0].attachments[0].snapshotId,
+                published.documentId
+              );
+
+              return Effect.void;
+            })
+          )
+        );
+        yield* sources.replaceSource({
+          id: source.id,
+          expectedRevision: 1,
+          name: 'replacement.txt',
+          bytes: new TextEncoder().encode('Replacement')
+        });
+        assert.strictEqual(
+          (yield* notes.replySnapshot({ requestId: request.requestId })).messages[0].attachments[0]
+            .snapshotId,
+          published.documentId
+        );
+        assert.ok(
+          (yield* Effect.flip(sources.deleteSource({ id: source.id }))).kind === 'invalid_input'
+        );
+        assert.strictEqual(context.db.orm.get(sql`SELECT count(*) n FROM pages`)?.n, 0n);
+        yield* notes.deleteNote(note.id);
+        assert.strictEqual(yield* sources.deleteSource({ id: source.id }), true);
+        expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+      })
+    );
   }
 );
 
 test.server.stable(
   'source preview protects external authored images while allowing deletion of its own canonical image extraction',
-  async ({ databases, expect, assert: assertions }) => {
+  async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const layer = Layer.merge(Sources.layer, Pages.layer).pipe(
-      Layer.provideMerge(Layer.succeed(Database, { store: context }))
-    );
+    const { context, run } = await feature(Layer.merge(Sources.layer, Pages.layer));
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const sources = yield* Sources;
-          const documents = yield* Pages;
-          const source = yield* sources.createSource({
-            name: 'image.png',
-            bytes: Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'),
-            projectId: null
-          });
-          const processing = yield* sources.sourceProcessing(source.id);
-          const body = {
+    await run(
+      Effect.gen(function* () {
+        const sources = yield* Sources;
+        const documents = yield* Pages;
+        const source = yield* sources.createSource({
+          name: 'image.png',
+          bytes: Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'),
+          projectId: null
+        });
+        const processing = yield* sources.sourceProcessing(source.id);
+        const body = {
+          blocks: [
+            createBlock({ type: 'image', sourceId: source.id, revision: 1, alt: 'Original' })
+          ],
+          meta: {
+            extractor: null,
+            extractorVersion: 0,
+            provider: null,
+            durationMs: null,
+            pageCount: null,
+            refiners: [],
+            waitingFor: [],
+            corrected: false,
+            omissions: []
+          }
+        };
+
+        yield* transaction((tx) =>
+          tx.store(SourceStore).publishSourceDocument({
+            id: source.id,
+            expectedRevision: 1,
+            requestId: processing.requestId!,
+            document: body
+          })
+        );
+        const own = yield* sources.previewDeletion({ id: source.id });
+
+        expect(own.blockedBy).toStrictEqual([]);
+        assert.strictEqual(own.revisionCount, 1n);
+        assert.strictEqual(own.extractionCount, 1n);
+        const authored = yield* documents.create({
+          createKey: 'external-image',
+          title: 'External image',
+          document: {
+            ...body,
             blocks: [
-              createBlock({ type: 'image', sourceId: source.id, revision: 1, alt: 'Original' })
-            ],
-            meta: {
-              extractor: null,
-              extractorVersion: 0,
-              provider: null,
-              durationMs: null,
-              pageCount: null,
-              refiners: [],
-              waitingFor: [],
-              corrected: false,
-              omissions: []
-            }
-          };
+              createBlock({
+                type: 'image',
+                sourceId: source.id,
+                revision: 1,
+                alt: 'Authored copy'
+              })
+            ]
+          },
+          inputs: [],
+          citations: []
+        });
 
-          yield* transaction((tx) =>
-            tx.store(SourceStore).publishSourceDocument({
-              id: source.id,
-              expectedRevision: 1,
-              requestId: processing.requestId!,
-              document: body
-            })
-          );
-          const own = yield* sources.previewDeletion({ id: source.id });
+        expect((yield* sources.previewDeletion({ id: source.id })).blockedBy).toStrictEqual([
+          'image_assets'
+        ]);
+        assert.ok(
+          (yield* Effect.flip(sources.deleteSource({ id: source.id }))).kind === 'invalid_input'
+        );
+        const preview = yield* documents.previewDeletion({ id: authored.id });
 
-          expect(own.blockedBy).toStrictEqual([]);
-          assert.strictEqual(own.revisionCount, 1n);
-          assert.strictEqual(own.extractionCount, 1n);
-          const authored = yield* documents.create({
-            createKey: 'external-image',
-            title: 'External image',
-            document: {
-              ...body,
-              blocks: [
-                createBlock({
-                  type: 'image',
-                  sourceId: source.id,
-                  revision: 1,
-                  alt: 'Authored copy'
-                })
-              ]
-            },
-            inputs: [],
-            citations: []
-          });
-
-          expect((yield* sources.previewDeletion({ id: source.id })).blockedBy).toStrictEqual([
-            'image_assets'
-          ]);
-          assert.ok(
-            (yield* Effect.flip(sources.deleteSource({ id: source.id }))).kind === 'invalid_input'
-          );
-          const preview = yield* documents.previewDeletion({ id: authored.id });
-
-          yield* documents.delete({ pageId: authored.id, token: preview.token });
-          expect((yield* sources.previewDeletion({ id: source.id })).blockedBy).toStrictEqual([]);
-          assert.strictEqual(yield* sources.deleteSource({ id: source.id }), true);
-          assert.strictEqual(
-            context.db.orm.get(sql`SELECT 1 FROM document_assets WHERE source_id=${source.id}`),
-            undefined
-          );
-          expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-        }).pipe(Effect.provide(layer))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+        yield* documents.delete({ pageId: authored.id, token: preview.token });
+        expect((yield* sources.previewDeletion({ id: source.id })).blockedBy).toStrictEqual([]);
+        assert.strictEqual(yield* sources.deleteSource({ id: source.id }), true);
+        assert.strictEqual(
+          context.db.orm.get(sql`SELECT 1 FROM document_assets WHERE source_id=${source.id}`),
+          undefined
+        );
+        expect(context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+      })
+    );
   }
 );

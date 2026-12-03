@@ -1,18 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Composes feature services, RPC handlers, AI capabilities, and durable workflow     │
- * │ layers for one application. This runtime wiring injects shared SQLite and authentication │
- * │ owners while feature behavior remains in feature services.                               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports nativeLayers. This runtime wiring injects shared SQLite and authentication     │
- * │   owners while feature behavior remains in feature services.                             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Receives feature-owned layers, ServerContext, AuthManager, and lifecycle controls; this  │
- * │ composition supplies dependencies without moving feature policy.                         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Composes feature services, RPC handlers, AI capabilities, and durable workflow layers for one application. This runtime wiring injects shared SQLite and authentication owners while feature behavior remains in feature services. */
 
 import { StudyError } from '@study/contracts';
 import {
@@ -86,83 +72,80 @@ export type NativeOptions = {
   modelUpdateNotices?: boolean;
 };
 
-export function nativeLayers(
-  store: ServerContext,
-  manager: AuthManager,
-  issuer: string,
-  hostId: string | undefined,
-  lifecycle: WorkerLifecycle['Service'],
-  control: WorkflowControl['Service'],
-  { fetch: request, ai, voice = {}, modelUpdateNotices = true }: NativeOptions
-) {
+export function nativeLayers({
+  store,
+  manager,
+  issuer,
+  hostId,
+  lifecycle,
+  control,
+  fetch: request,
+  ai,
+  voice = {},
+  modelUpdateNotices = true
+}: NativeOptions & {
+  store: ServerContext;
+  manager: AuthManager;
+  issuer: string;
+  hostId?: string;
+  lifecycle: WorkerLifecycle['Service'];
+  control: WorkflowControl['Service'];
+}) {
   const admission = admissionLayer(makeAdmission());
 
   const database = Layer.succeed(Database, { store });
 
-  const backupOwner = new ManagedBackups(store.db, backupPolicy, store.timestampClock);
-
-  const backups = Layer.succeed(BackupStorage, { owner: backupOwner });
-
-  const lifecycleLayer = Layer.succeed(WorkerLifecycle, lifecycle);
+  const backups = new ManagedBackups(store.db, backupPolicy, store.timestampClock);
 
   const session = Layer.succeed(ChatGptSession, { manager, issuer, hostId, request });
 
+  /** Settings and Materials sit below the features so Voice and Learning share their single instances. */
   const services = Layer.mergeAll(
     Voice.layer.pipe(
       Layer.provide(
-        Layer.mergeAll(
-          Settings.layer,
-          Layer.succeed(VoiceRuntime, {
-            ...voice,
-            directory: store.db.path === ':memory:' ? undefined : `${store.db.path}.voice`
-          })
-        )
+        Layer.succeed(VoiceRuntime, {
+          ...voice,
+          directory: store.db.path === ':memory:' ? undefined : `${store.db.path}.voice`
+        })
       )
     ),
     Sources.layer,
     Workflows.layer,
     Recordings.layer,
-    Materials.layer,
     Pages.layer,
     Integrations.layer,
     Materials.deletionParticipantsLayer({ Learning }),
     Notes.mergeMaterialsLayer(Materials.attachInTransaction),
     Notes.layer,
-    Learning.layer.pipe(Layer.provide(Layer.mergeAll(Settings.layer, Materials.layer))),
+    Learning.layer,
     Projects.layer,
-    Settings.layer,
     Themes.layer,
-    System.layer
+    System.layer,
+    Auth.layer
   ).pipe(
+    Layer.provideMerge(Layer.mergeAll(Settings.layer, Materials.layer)),
     Layer.provideMerge(
       Layer.mergeAll(
         database,
-        backups,
+        Layer.succeed(BackupStorage, { owner: backups }),
         session,
         Layer.succeed(ModelUpdateNotices, modelUpdateNotices),
-        lifecycleLayer,
+        Layer.succeed(WorkerLifecycle, lifecycle),
         Layer.succeed(WorkflowControl, control)
       )
     )
   );
 
-  const auth = Auth.layer.pipe(Layer.provide(Layer.mergeAll(database, session)));
-
-  const allServices = Layer.mergeAll(services, auth);
-
   const configuration = Layer.effect(
     WorkflowConfiguration,
     Effect.gen(function* () {
       const settings = yield* Settings;
-
       const account = yield* Auth;
 
       return {
         revision: Effect.gen(function* () {
           const llm = yield* settings.llmSettings();
-
           const publicAccount = yield* account.publicAccount();
-
           const credentialGeneration = yield* account.credentialGeneration();
 
           return new CryptoHasher('sha256')
@@ -171,14 +154,13 @@ export function nativeLayers(
         })
       };
     })
-  ).pipe(Layer.provide(allServices));
+  ).pipe(Layer.provide(services));
 
   const agents = Layer.effect(
     Agents,
     Effect.gen(function* () {
       const settings = yield* Settings;
       const auth = yield* Auth;
-
       const aiAdmission = yield* AiAdmission;
 
       return {
@@ -223,30 +205,29 @@ export function nativeLayers(
           Effect.fail(new StudyError('unsupported', 'Source search is not configured'))
       };
     })
-  ).pipe(Layer.provide(Layer.mergeAll(allServices, admission)));
+  ).pipe(Layer.provide(Layer.mergeAll(services, admission)));
 
-  const shared = Layer.mergeAll(allServices, session, agents, configuration, admission).pipe(
-    Layer.provideMerge(Layer.succeed(Logger.LogToStderr, true))
-  );
-
-  const handlers = Layer.mergeAll(
-    VoiceRpcLive,
-    SourcesRpcLive,
-    WorkflowsRpcLive,
-    RecordingsRpcLive,
-    MaterialsRpcLive,
-    PagesRpcLive,
-    IntegrationsRpcLive,
-    NotesRpcLive,
-    LearningRpcLive,
-    ProjectsRpcLive,
-    SettingsRpcLive,
-    AuthRpcLive,
-    ThemesRpcLive,
-    SystemRpcLive
-  ).pipe(Layer.provide(liveQueriesLayer().pipe(Layer.provide(database))));
-
-  const workflows = workflowHandlers.pipe(Layer.provideMerge(workflowEngineLayer(store)));
-
-  return { handlers, services: shared, workflows, backups: backupOwner };
+  return {
+    handlers: Layer.mergeAll(
+      VoiceRpcLive,
+      SourcesRpcLive,
+      WorkflowsRpcLive,
+      RecordingsRpcLive,
+      MaterialsRpcLive,
+      PagesRpcLive,
+      IntegrationsRpcLive,
+      NotesRpcLive,
+      LearningRpcLive,
+      ProjectsRpcLive,
+      SettingsRpcLive,
+      AuthRpcLive,
+      ThemesRpcLive,
+      SystemRpcLive
+    ).pipe(Layer.provide(liveQueriesLayer().pipe(Layer.provide(database)))),
+    services: Layer.mergeAll(services, agents, configuration, admission).pipe(
+      Layer.provideMerge(Layer.succeed(Logger.LogToStderr, true))
+    ),
+    workflows: workflowHandlers.pipe(Layer.provideMerge(workflowEngineLayer(store))),
+    backups
+  };
 }

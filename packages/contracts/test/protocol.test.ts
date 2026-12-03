@@ -4,7 +4,6 @@ import { Context, Result, Schema } from 'effect';
 import { failureSchema } from '../src/errors.ts';
 import { sourceIdSchema } from '../src/ids.ts';
 import {
-  dependency,
   EndpointPolicy,
   endpointGroup,
   liveFrameSchema,
@@ -18,10 +17,10 @@ test.unit.stable(
   'query and mutation constructors preserve native schemas and required policies',
   ({ expect }) => {
     const read = liveQuery('test.read', schemas, {
-      dependencies: [dependency.sources],
+      dependencies: ['sources'],
       refresh: 'database'
     });
-    const write = mutation('test.write', schemas, { changes: [dependency.sources] });
+    const write = mutation('test.write', schemas, { changes: ['sources'] });
     const group = endpointGroup({ read, write });
 
     expect([...group.requests.keys()]).toEqual(['test.read', 'test.read.live', 'test.write']);
@@ -34,7 +33,7 @@ test.unit.stable(
       kind: 'mutation',
       changes: ['sources']
     });
-    expect(read.successSchema).toBe(Schema.String);
+    expect(read.rpc.successSchema).toBe(Schema.String);
     expect(write.rpc.errorSchema).toBe(failureSchema);
   }
 );
@@ -60,7 +59,7 @@ test.unit.stable(
   'live queries derive a separate native stream without changing one-shot schemas',
   ({ expect }) => {
     const read = liveQuery('test.read', schemas, {
-      dependencies: [dependency.sources],
+      dependencies: ['sources'],
       refresh: 'database'
     });
 

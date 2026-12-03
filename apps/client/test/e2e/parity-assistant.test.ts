@@ -1,7 +1,7 @@
 import { plainBlock, replyInputSchema, replyOutputSchema, StudyError } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Stream } from 'effect';
+import { Effect, Stream } from 'effect';
 import type { Schema } from 'effect';
 
 import { biologyLibrary, studyPage } from './fixtures/biology.ts';
@@ -45,7 +45,9 @@ const asked = (content: string) => ({ messages: [{ role: 'user' as const, conten
 /** Resolves once the reply workflow of an Assistant request has committed its result. */
 function replied(rpc: Context['rpc'], requestId: string) {
   return rpc.runPromise(
-    rpc.client['workflows.subscribeAgentProgress']({ correlationId: requestId }).pipe(
+    rpc.client['workflows.agentProgress.live']({ correlationId: requestId }).pipe(
+      Stream.filter((frame) => frame._tag === 'Snapshot'),
+      Stream.mapEffect((frame) => Effect.fromResult(frame.result)),
       Stream.filter((runs) => runs.some((run) => run.executionStatus === 'completed')),
       Stream.runHead
     )

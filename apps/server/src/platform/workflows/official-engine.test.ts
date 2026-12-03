@@ -1,26 +1,13 @@
-import { BunCrypto } from '@effect/platform-bun';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises official SQLite acceptance, recovery, durable waits and explicit         │
- * │ interruption.                                                                            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies official persistence and scoped lifecycle boundaries.                         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses real SQLite files and official runtime layers without a substitute execution        │
- * │ engine.                                                                                  │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Exercises official SQLite acceptance, recovery, durable waits and explicit interruption. */
+
 import { SqliteClient } from '@effect/sql-sqlite-bun';
 import { sql } from '@study/db';
 import { test } from '@study/testing';
 import { Deferred, Effect, Fiber, Layer, ManagedRuntime, Option, Schedule, Schema } from 'effect';
-import { ClusterWorkflowEngine, SingleRunner } from 'effect/cluster';
 import { SqlClient } from 'effect/sql';
 import { Activity, DurableClock, DurableDeferred, Workflow } from 'effect/workflow';
 
-import { crashLayer, crashWorkflow } from '#testing/official-crash-runner';
+import { crashLayer, crashWorkflow, officialEngine } from '#testing/official-crash-runner';
 
 test.server.stable(
   'official SQL engine preserves accepted work, activity replies and durable waits across restart',
@@ -37,20 +24,10 @@ test.server.stable(
       success: Schema.Number,
       idempotencyKey: ({ id }) => id
     });
-    const base = ClusterWorkflowEngine.layer.pipe(
-      Layer.provide(
-        SingleRunner.layer({
-          runnerStorage: 'memory',
-          shardingConfig: {
-            shardsPerGroup: 1,
-            entityMessagePollInterval: '10 millis',
-            entityReplyPollInterval: '10 millis'
-          }
-        })
-      ),
-      Layer.provide(SqliteClient.layer({ filename: location.path })),
-      Layer.provide(BunCrypto.layer)
-    );
+    const base = officialEngine(SqliteClient.layer({ filename: location.path }), {
+      entityMessagePollInterval: '10 millis',
+      entityReplyPollInterval: '10 millis'
+    });
     const gate = DurableDeferred.make('wait');
     const layer = workflow
       .toLayer(() =>
@@ -135,13 +112,7 @@ test.server.stable(
       success: Schema.Number,
       idempotencyKey: ({ id }) => id
     });
-    const base = ClusterWorkflowEngine.layer.pipe(
-      Layer.provide(
-        SingleRunner.layer({ runnerStorage: 'memory', shardingConfig: { shardsPerGroup: 1 } })
-      ),
-      Layer.provide(SqliteClient.layer({ filename: location.path })),
-      Layer.provide(BunCrypto.layer)
-    );
+    const base = officialEngine(SqliteClient.layer({ filename: location.path }), {});
     const layer = workflow
       .toLayer(() =>
         Effect.gen(function* () {

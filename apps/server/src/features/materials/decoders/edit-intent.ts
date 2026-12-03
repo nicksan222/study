@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Canonicalizes schema-encoded idempotency intents for durable replay.               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Preserves meaningful array order and bigint codec values.                              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Pure ordering policy; feature stores retain typed intent codecs.                         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Canonicalizes schema-encoded idempotency intents for durable replay. */
 
 export function canonicalJson(encoded: string): string {
   return JSON.stringify(JSON.parse(encoded), (_, value: unknown) => {

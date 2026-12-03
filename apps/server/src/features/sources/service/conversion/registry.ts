@@ -1,24 +1,14 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines typed conversion strategies and validates their canonical document         │
- * │ outputs.                                                                                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Discovers registered conversion methods and dispatches typed inputs.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Callers own workflow activities, model execution and all persistent publication.         │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines typed conversion strategies and validates their canonical document outputs. */
 
 import { StudyError } from '@study/contracts';
 import { conversionStrategyIdSchema, textConversionInputSchema } from '@study/contracts';
-import type { Document } from '@study/contracts';
+import type { Document, ErrorKind } from '@study/contracts';
 import { documentSchema } from '@study/contracts';
 import { text } from '@study/localization';
 import type { Locale, StaticMessageKey } from '@study/localization';
-import type { Agents, AgentDefinition } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { fromAsync, orStudyError } from '@study/server';
+import type { AgentDefinition } from '@study/server';
+import { Schema } from 'effect';
 
 import { checkInput, DEFAULT_MAX_BYTES } from '#server/features/sources/decoders/common';
 
@@ -31,21 +21,47 @@ export interface ConversionContext {
   >(
     definition: AgentDefinition<I, O> & { context?: undefined },
     input: I['Type']
-  ) => Effect.Effect<O['Type'], StudyError, Agents>;
+  ) => Promise<O['Type']>;
 }
 
-export interface ConversionStrategy<R = Agents> {
+export interface ConversionStrategy {
   readonly id: string;
   readonly label: StaticMessageKey;
   readonly supportedInputs: readonly ConversionInput['kind'][];
-  readonly convert: (
-    input: ConversionInput,
-    context: ConversionContext
-  ) => Effect.Effect<Document, StudyError, R>;
+  readonly convert: (input: ConversionInput, context: ConversionContext) => Promise<Document>;
+}
+
+/** Runs `work`, keeping a `StudyError` it throws and wrapping anything else as `kind`. */
+function studyFailure<T>(kind: ErrorKind, message: string, work: () => T): T {
+  try {
+    return work();
+  } catch (cause) {
+    throw orStudyError(kind, message)(cause);
+  }
+}
+
+/** Bounds PDF bytes and decodes text input before any strategy sees them. */
+function checkConversionInput(input: ConversionInput) {
+  if (input.kind === 'pdf') checkInput(input.bytes, DEFAULT_MAX_BYTES);
+  else Schema.decodeUnknownSync(textConversionInputSchema)(input);
+}
+
+/** Decodes a strategy result, rejecting documents without text or text conversions too long. */
+function checkConversionOutput(input: ConversionInput, result: unknown): Document {
+  const document = Schema.decodeUnknownSync(documentSchema)(result);
+
+  if (
+    !document.blocks.some((block) => block.text.trim()) ||
+    (input.kind === 'text' &&
+      document.blocks.reduce((size, block) => size + block.text.length, 0) > 100_000)
+  )
+    throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
+
+  return document;
 }
 
 /** Validates registrations and dispatches bounded inputs to canonical Document converters. */
-export function makeConversionRegistry<R>(strategies: readonly ConversionStrategy<R>[]) {
+export function makeConversionRegistry(strategies: readonly ConversionStrategy[]) {
   const entries = new Map(strategies.map((strategy) => [strategy.id, strategy]));
 
   if (
@@ -76,18 +92,14 @@ export function makeConversionRegistry<R>(strategies: readonly ConversionStrateg
 
   return {
     describe,
+    /** Unknown or unsuitable methods fail explicitly; never silently switch a document's provider. */
     forInput: (preferredId: string, kind: ConversionInput['kind']) => {
-      // Unknown methods are explicit failures; never silently switch a document's provider.
-      const preferred = requireStrategy(preferredId);
+      const preferred = describe(preferredId);
 
-      if (preferred.supportedInputs.includes(kind)) return describe(preferred.id);
-
-      const fallback = strategies.find((strategy) => strategy.supportedInputs.includes(kind));
-
-      if (!fallback)
+      if (!preferred.supportedInputs.includes(kind))
         throw new StudyError('unsupported', 'No conversion strategy supports this input');
 
-      return describe(fallback.id);
+      return preferred;
     },
     list: (locale: Locale) =>
       strategies.map((strategy) => ({
@@ -95,53 +107,24 @@ export function makeConversionRegistry<R>(strategies: readonly ConversionStrateg
         name: text(locale, strategy.label),
         supportedInputs: [...strategy.supportedInputs]
       })),
-    convert: Effect.fnUntraced(function* (
-      id: string,
-      input: ConversionInput,
-      context: ConversionContext
-    ) {
-      const strategy = yield* Effect.try({
-        try: () => requireStrategy(id),
-        catch: (error) =>
-          error instanceof StudyError
-            ? error
-            : new StudyError('internal', 'Invalid conversion strategy', { cause: error })
-      });
+    convert: (id: string, input: ConversionInput, context: ConversionContext) =>
+      fromAsync(async () => {
+        const strategy = studyFailure('internal', 'Invalid conversion strategy', () =>
+          requireStrategy(id)
+        );
 
-      if (!strategy.supportedInputs.includes(input.kind))
-        return yield* Effect.fail(new StudyError('unsupported', 'Conversion input is unsupported'));
+        if (!strategy.supportedInputs.includes(input.kind))
+          throw new StudyError('unsupported', 'Conversion input is unsupported');
 
-      yield* Effect.try({
-        try: () => {
-          if (input.kind === 'pdf') checkInput(input.bytes, DEFAULT_MAX_BYTES);
-          else Schema.decodeUnknownSync(textConversionInputSchema)(input);
-        },
-        catch: (cause) =>
-          cause instanceof StudyError
-            ? cause
-            : new StudyError('invalid_input', 'Invalid conversion input', { cause })
-      });
+        studyFailure('invalid_input', 'Invalid conversion input', () =>
+          checkConversionInput(input)
+        );
 
-      const result = yield* strategy.convert(input, context);
+        const result = await strategy.convert(input, context);
 
-      return yield* Effect.try({
-        try: () => {
-          const document = Schema.decodeUnknownSync(documentSchema)(result);
-
-          if (
-            !document.blocks.some((block) => block.text.trim()) ||
-            (input.kind === 'text' &&
-              document.blocks.reduce((size, block) => size + block.text.length, 0) > 100_000)
-          )
-            throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
-
-          return document;
-        },
-        catch: (cause) =>
-          cause instanceof StudyError
-            ? cause
-            : new StudyError('invalid_input', 'Invalid conversion output', { cause })
-      });
-    })
+        return studyFailure('invalid_input', 'Invalid conversion output', () =>
+          checkConversionOutput(input, result)
+        );
+      })
   };
 }

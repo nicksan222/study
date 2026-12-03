@@ -1,71 +1,54 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Classifies database and system exceptions into public Failure kinds and normalizes │
- * │ them to StudyError at synchronous boundaries. Unknown exception messages stay private    │
- * │ while the original cause is retained.                                                    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports classifyError, normalizeError. Unknown exception messages stay private while   │
- * │   the original cause is retained.                                                        │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Server service boundaries normalize failures here; callers expose ErrorKind while        │
- * │ preserving raw exceptions only as private causes.                                        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Classifies database and system exceptions into public Failure kinds and normalizes them to StudyError at synchronous boundaries. Unknown exception messages stay private while the original cause is retained. */
 
 import { encodeFailure, StudyError } from '@study/contracts';
-import type { Failure } from '@study/contracts';
+import type { ErrorKind, Failure } from '@study/contracts';
 import { DrizzleQueryError } from '@study/db';
+
+const messages = {
+  not_found: 'Requested resource was not found',
+  config: 'Required resource is not accessible',
+  transient: 'Operation temporarily unavailable',
+  invalid_input: 'Invalid operation input',
+  internal: 'Operation failed'
+} as const;
+
+type ClassifiedKind = keyof typeof messages;
+
+const kindByCode = new Map<string, ClassifiedKind>([
+  ['ENOENT', 'not_found'],
+  ['EACCES', 'config'],
+  ['EPERM', 'config'],
+  ['ETIMEDOUT', 'transient'],
+  ['EINTR', 'transient'],
+  ['ECONNRESET', 'transient'],
+  ['ECONNABORTED', 'transient'],
+  ['EINVAL', 'invalid_input'],
+  ['ERR_INVALID_ARG_TYPE', 'invalid_input'],
+  ['ERR_OUT_OF_RANGE', 'invalid_input']
+]);
+
+/** Bun SQLite extended result codes; anything else falls back to its primary code. */
+const kindBySqliteErrno = new Map<number, ClassifiedKind>([
+  [5, 'transient'], // SQLITE_BUSY
+  [6, 'transient'], // SQLITE_LOCKED
+  [275, 'invalid_input'], // SQLITE_CONSTRAINT_CHECK
+  [787, 'not_found'], // SQLITE_CONSTRAINT_FOREIGNKEY
+  [1555, 'invalid_input'], // SQLITE_CONSTRAINT_PRIMARYKEY
+  [2067, 'invalid_input'] // SQLITE_CONSTRAINT_UNIQUE
+]);
 
 export function classifyError(error: unknown): Failure {
   if (error instanceof DrizzleQueryError) return classifyError(error.cause);
 
   if (error instanceof StudyError) return encodeFailure(error);
 
-  const e = error as {
-    code?: string;
-    errcode?: number;
-    errno?: number;
-    message?: string;
-  } | null;
-  const code = e?.code;
-  const kind = errorKind(code?.startsWith('SQLITE_') ? e?.errno : e?.errcode, code);
+  const { code, errno } = (error ?? {}) as { code?: string; errno?: number };
+  const kind =
+    (code?.startsWith('SQLITE_') && errno !== undefined
+      ? (kindBySqliteErrno.get(errno) ?? kindBySqliteErrno.get(errno & 0xff))
+      : kindByCode.get(code ?? '')) ?? 'internal';
 
-  const message = {
-    not_found: 'Requested resource was not found',
-    config: 'Required resource is not accessible',
-    transient: 'Operation temporarily unavailable',
-    invalid_input: 'Invalid operation input',
-    internal: 'Operation failed'
-  }[kind];
-
-  return { kind, message, retryAfterMs: null };
-}
-
-function errorKind(errcode: number | undefined, code = '') {
-  if (errcode === 787 || code === 'ENOENT') return 'not_found';
-
-  if (['EACCES', 'EPERM'].includes(code)) return 'config';
-
-  if (isTransient(errcode, code)) return 'transient';
-
-  if (
-    [275, 1555, 2067].includes(errcode ?? 0) ||
-    ['EINVAL', 'ERR_INVALID_ARG_TYPE', 'ERR_OUT_OF_RANGE'].includes(code)
-  )
-    return 'invalid_input';
-
-  return 'internal';
-}
-
-function isTransient(errcode: number | undefined, code: string) {
-  return (
-    (errcode !== undefined && [5, 6].includes(errcode & 0xff)) ||
-    ['ETIMEDOUT', 'EINTR', 'ECONNRESET', 'ECONNABORTED', 'SQLITE_BUSY', 'SQLITE_LOCKED'].includes(
-      code
-    )
-  );
+  return { kind, message: messages[kind], retryAfterMs: null };
 }
 
 /** Preserve domain failures and normalize unknown exceptions at synchronous boundaries. */
@@ -78,4 +61,20 @@ export function normalizeError(error: unknown): StudyError {
     cause: error,
     retryAfterMs: classified.retryAfterMs
   });
+}
+
+/** The `StudyError` for a typed failure: an instance is kept, a decoded plain `Failure` is rebuilt. */
+export function asStudyError(failure: Failure): StudyError {
+  if (failure instanceof StudyError) return failure;
+
+  return new StudyError(failure.kind, failure.message, {
+    retryAfterMs: failure.retryAfterMs,
+    resource: failure.resource
+  });
+}
+
+/** A `catch` handler that keeps a thrown `StudyError` and wraps any other cause as `kind`. */
+export function orStudyError(kind: ErrorKind, message: string) {
+  return (cause: unknown): StudyError =>
+    cause instanceof StudyError ? cause : new StudyError(kind, message, { cause });
 }

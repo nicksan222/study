@@ -1,20 +1,10 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks scoped domain authorization within publication transactions.                │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Captures generation and rejects cancelled or obsolete publication.                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Domain transactions validate authorization independently of upstream execution           │
- * │ ownership.                                                                               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Checks scoped domain authorization within publication transactions. */
 
 import { StudyError } from '@study/contracts';
 import { Context, Effect } from 'effect';
 
 import type { ServerContext, ServerTransactionContext } from '#server/platform/database/context';
+import { orStudyError } from '#server/platform/errors/classify-error';
 import { recordPublicationRejection } from '#server/platform/observability/index';
 import { currentWorkflowActivityOwner } from '#server/platform/workflows/ownership';
 import { workflowStore } from '#server/platform/workflows/store';
@@ -35,52 +25,44 @@ export function withPublicationGuard<A, E, R>(
   context: ServerContext,
   effect: Effect.Effect<A, E, R>
 ): Effect.Effect<A, E | StudyError, Exclude<R, PublicationGuard>> {
-  return currentWorkflowActivityOwner.pipe(
-    Effect.flatMap((owner) =>
-      Effect.gen(function* () {
-        const executionId = owner.executionId;
-        const generation = yield* Effect.try({
-          try: () => workflowStore(context).capturePublication(executionId),
-          catch: (cause) =>
-            cause instanceof StudyError
-              ? cause
-              : new StudyError('internal', 'Workflow publication state is unavailable', { cause })
-        });
-        let active = true;
-        let rejected = 0;
-        const guard = {
-          assert(transactionContext: ServerContext | ServerTransactionContext) {
-            try {
-              if (
-                !('assertTransactionActive' in transactionContext) ||
-                transactionContext.transactionOwner !== context.transactionOwner
-              )
-                throw new StudyError('cancelled', 'Workflow publication owner was fenced', {
-                  cause: new Error('Publication transaction belongs to a different database')
-                });
+  return Effect.gen(function* () {
+    const { executionId } = yield* currentWorkflowActivityOwner;
+    const generation = yield* Effect.try({
+      try: () => workflowStore(context).capturePublication(executionId),
+      catch: orStudyError('internal', 'Workflow publication state is unavailable')
+    });
+    let active = true;
+    let rejected = 0;
+    const guard = {
+      assert(transactionContext: ServerContext | ServerTransactionContext) {
+        try {
+          if (
+            !('assertTransactionActive' in transactionContext) ||
+            transactionContext.transactionOwner !== context.transactionOwner
+          )
+            throw new StudyError('cancelled', 'Workflow publication owner was fenced', {
+              cause: new Error('Publication transaction belongs to a different database')
+            });
 
-              transactionContext.assertTransactionActive();
+          transactionContext.assertTransactionActive();
 
-              if (!active)
-                throw new StudyError('cancelled', 'Workflow publication scope has closed');
+          if (!active) throw new StudyError('cancelled', 'Workflow publication scope has closed');
 
-              workflowStore(transactionContext).assertPublication(executionId, generation);
-            } catch (cause) {
-              rejected++;
+          workflowStore(transactionContext).assertPublication(executionId, generation);
+        } catch (cause) {
+          rejected++;
 
-              throw cause;
-            }
-          }
-        } as PublicationGuard['Service'];
+          throw cause;
+        }
+      }
+    } as PublicationGuard['Service'];
 
-        return yield* Effect.provideService(effect, PublicationGuard, guard).pipe(
-          Effect.onExit(() => {
-            active = false;
+    return yield* Effect.provideService(effect, PublicationGuard, guard).pipe(
+      Effect.onExit(() => {
+        active = false;
 
-            return rejected > 0 ? recordPublicationRejection(rejected) : Effect.void;
-          })
-        );
+        return rejected > 0 ? recordPublicationRejection(rejected) : Effect.void;
       })
-    )
-  );
+    );
+  });
 }

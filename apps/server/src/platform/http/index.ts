@@ -1,32 +1,22 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Provides scoped HTTP fetching helpers for server integrations. It validates URLs   │
- * │ and redirects, bounds response size and time, supports streaming bytes, and maps         │
- * │ transport failures to StudyError.                                                        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports FetchOptions, validateLink, fetchPage, requestBytes, runHttpPromise, and       │
- * │   related typed APIs. It validates URLs and redirects, bounds response size and time,    │
- * │   supports streaming bytes, and maps transport failures to StudyError.                   │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ AI provider and source ingestion callers use this transport; request scope handles       │
- * │ cancellation and errors are returned as StudyError.                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Provides scoped HTTP fetching helpers for server integrations. It validates URLs and redirects, bounds response size and time, supports streaming bytes, and maps transport failures to StudyError. */
 
 import { StudyError } from '@study/contracts';
 import { Clock, Effect, Stream } from 'effect';
 import type { HttpClientResponse } from 'effect/http';
 import { FetchHttpClient, HttpBody, HttpClient, HttpClientRequest } from 'effect/http';
 
+import { orStudyError } from '#server/platform/errors/classify-error';
 import { liveClock } from '#server/platform/time/index';
+
+const responseTooLarge = () => new StudyError('transient', 'HTTP response exceeds the size limit');
+
+type Fetch = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
 
 export interface FetchOptions {
   timeoutMs?: number;
   maxBytes?: number;
   maxRedirects?: number;
-  fetch?: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
+  fetch?: Fetch;
 }
 
 export function validateLink(address: string): string {
@@ -49,18 +39,10 @@ export function validateLink(address: string): string {
 export function fetchPage(address: string, options: FetchOptions = {}) {
   const limit = options.maxBytes ?? 32 * 1024 * 1024;
   const redirects = options.maxRedirects ?? 5;
-  const timeout = options.timeoutMs ?? 15_000;
 
   return Effect.gen(function* () {
-    if (
-      !Number.isSafeInteger(limit) ||
-      limit <= 0 ||
-      !Number.isSafeInteger(redirects) ||
-      redirects < 0 ||
-      !Number.isSafeInteger(timeout) ||
-      timeout <= 0
-    )
-      return yield* Effect.fail(new StudyError('invalid_input', 'Invalid fetch limits'));
+    if (!Number.isSafeInteger(redirects) || redirects < 0)
+      return yield* Effect.fail(new StudyError('invalid_input', 'Invalid HTTP limits'));
 
     let url = yield* Effect.try({
       try: () => new URL(validateLink(address)),
@@ -120,36 +102,22 @@ export function fetchPage(address: string, options: FetchOptions = {}) {
       url = result.next;
     }
   }).pipe(
-    Effect.mapError((error) =>
-      error instanceof StudyError
-        ? error
-        : new StudyError('transient', 'Page request failed', { cause: error })
-    ),
-    Effect.timeoutOrElse({
-      duration: timeout,
-      orElse: () => Effect.fail(new StudyError('transient', 'Page request timed out'))
-    }),
-    Effect.provide(FetchHttpClient.layer),
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: 'manual' }),
-    Effect.provideService(FetchHttpClient.Fetch, options.fetch ?? globalThis.fetch)
+    withHttpTransport({
+      timeoutMs: options.timeoutMs ?? 15_000,
+      maxBytes: limit,
+      fetch: options.fetch,
+      redirect: 'manual'
+    })
   );
 }
 
 /** Send a form request and consume its response inside the request scope. */
 export function requestBytes(
   address: string,
-  options: {
-    body: string;
-    timeoutMs: number;
-    maxBytes: number;
-    fetch?: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
-  }
+  options: { body: string; timeoutMs: number; maxBytes: number; fetch?: Fetch }
 ) {
   return Effect.scoped(
     Effect.gen(function* () {
-      if (!validHttpLimits(options))
-        return yield* Effect.fail(new StudyError('invalid_input', 'Invalid HTTP limits'));
-
       const client = HttpClient.withScope(yield* HttpClient.HttpClient);
       const request = HttpClientRequest.post(address).pipe(
         HttpClientRequest.setBody(
@@ -157,11 +125,7 @@ export function requestBytes(
         )
       );
       const response = yield* client.execute(request);
-      const bytes = yield* readResponseBytes(
-        response,
-        options.maxBytes,
-        new StudyError('transient', 'HTTP response exceeds the size limit')
-      );
+      const bytes = yield* readResponseBytes(response, options.maxBytes, responseTooLarge());
 
       return { status: response.status, bytes };
     })
@@ -180,12 +144,7 @@ export function runHttpPromise<A, E>(
 export function streamingFetch(
   input: string | URL | Request,
   init: RequestInit | undefined,
-  options: {
-    timeoutMs: number;
-    maxBytes: number;
-    fetch?: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
-    clock?: Clock.Clock;
-  }
+  options: { timeoutMs: number; maxBytes: number; fetch?: Fetch; clock?: Clock.Clock }
 ): Promise<Response> {
   const cancellation = new AbortController();
   const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
@@ -206,9 +165,6 @@ export function streamingFetch(
     });
     const program = Effect.scoped(
       Effect.gen(function* () {
-        if (!validHttpLimits(options))
-          return yield* Effect.fail(new StudyError('invalid_input', 'Invalid HTTP limits'));
-
         const webRequest = yield* Effect.try({
           try: () => new Request(input, init),
           catch: () => new StudyError('invalid_input', 'Invalid HTTP request')
@@ -216,11 +172,9 @@ export function streamingFetch(
         const client = HttpClient.withScope(yield* HttpClient.HttpClient);
         const response = yield* client.execute(HttpClientRequest.fromWeb(webRequest));
 
-        yield* checkResponseSize(
-          response,
-          options.maxBytes,
-          new StudyError('transient', 'HTTP response exceeds the size limit')
-        );
+        const tooLarge = responseTooLarge();
+
+        yield* checkResponseSize(response, options.maxBytes, tooLarge);
 
         const noBody = [204, 205, 304].includes(response.status);
 
@@ -234,11 +188,7 @@ export function streamingFetch(
 
         if (!noBody) {
           yield* Stream.runForEach(
-            limitResponseBytes(
-              response.stream,
-              options.maxBytes,
-              new StudyError('transient', 'HTTP response exceeds the size limit')
-            ),
+            limitResponseBytes(response.stream, options.maxBytes, tooLarge),
             (chunk) => Effect.sync(() => output?.enqueue(chunk))
           );
           output?.close();
@@ -257,32 +207,28 @@ export function streamingFetch(
   });
 }
 
-function validHttpLimits(options: { timeoutMs: number; maxBytes: number }) {
-  return (
-    Number.isSafeInteger(options.timeoutMs) &&
-    options.timeoutMs > 0 &&
-    Number.isSafeInteger(options.maxBytes) &&
-    options.maxBytes > 0
-  );
-}
-
+/** Validates limits, then bounds time, types failures and provides the fetch transport. */
 function withHttpTransport(options: {
   timeoutMs: number;
-  fetch?: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
+  maxBytes: number;
+  fetch?: Fetch;
+  redirect?: 'manual';
 }) {
+  const limits = [options.timeoutMs, options.maxBytes].every(
+    (value) => Number.isSafeInteger(value) && value > 0
+  )
+    ? Effect.void
+    : Effect.fail(new StudyError('invalid_input', 'Invalid HTTP limits'));
+
   return <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(
-      Effect.mapError((error) =>
-        error instanceof StudyError
-          ? error
-          : new StudyError('transient', 'HTTP request failed', { cause: error })
-      ),
+    Effect.andThen(limits, effect).pipe(
+      Effect.mapError(orStudyError('transient', 'HTTP request failed')),
       Effect.timeoutOrElse({
         duration: options.timeoutMs,
         orElse: () => Effect.fail(new StudyError('transient', 'HTTP request timed out'))
       }),
       Effect.provide(FetchHttpClient.layer),
-      Effect.provideService(FetchHttpClient.RequestInit, { redirect: 'error' }),
+      Effect.provideService(FetchHttpClient.RequestInit, { redirect: options.redirect ?? 'error' }),
       Effect.provideService(FetchHttpClient.Fetch, options.fetch ?? globalThis.fetch)
     );
 }
@@ -304,23 +250,9 @@ function readResponseBytes(
 ) {
   return Effect.gen(function* () {
     yield* checkResponseSize(response, limit, error);
-    const chunks: Uint8Array[] = [];
+    const chunks = yield* Stream.runCollect(limitResponseBytes(response.stream, limit, error));
 
-    yield* Stream.runForEach(limitResponseBytes(response.stream, limit, error), (chunk) => {
-      chunks.push(chunk);
-
-      return Effect.void;
-    });
-    const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-
-    return bytes;
+    return new Uint8Array(Bun.concatArrayBuffers(chunks));
   });
 }
 

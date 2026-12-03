@@ -16,8 +16,6 @@ test.unit.stable.for(['english', 'italian'] as const)(
     expect(input).toHaveAttribute('contenteditable', 'true');
     expect(input).toHaveAttribute('data-placeholder', copy.NotePagePlaceholder);
     expect(surface.getByRole('heading', { name: copy.NewNote, level: 1 })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: copy.NoteStartTitle })).not.toBeInTheDocument();
-    expect(main.queryByRole('heading', { name: copy.NoteAttachments })).not.toBeInTheDocument();
     expect(main.queryByRole('button', { name: copy.NoteActions })).not.toBeInTheDocument();
     expect(main.queryByRole('button', { name: copy.NoteSaveNote })).not.toBeInTheDocument();
     expect(router.state.location.search.project).toBe('9007199254740993');

@@ -19,6 +19,7 @@ import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { setup, cleanup, validPageTransformOutput } from '#testing/note-deletion';
+import { createPage, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 
 for (const apply of [false, true])
@@ -30,16 +31,15 @@ for (const apply of [false, true])
       const f = await pageTransformFixture(databases);
 
       try {
-        const additional = await Effect.runPromise(
+        const additional = await f.runEngine(
           Effect.flatMap(Pages, (docs) =>
-            docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Supporting evidence',
-              document: deletionDocument('Additional proposal evidence'),
-              inputs: [],
-              citations: []
-            })
-          ).pipe(Effect.provide(f.services()))
+            docs.create(
+              standalonePage(
+                'Supporting evidence',
+                deletionDocument('Additional proposal evidence')
+              )
+            )
+          )
         );
 
         assert.ok(additional.version);
@@ -60,7 +60,7 @@ for (const apply of [false, true])
           }
         );
         const proposedId = await f.executeAuthored(event, 'history-proposal-generation');
-        const retained = await Effect.runPromise(
+        const retained = await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -126,15 +126,11 @@ for (const apply of [false, true])
                 keepLatest: 1
               })).blockedVersionIds.includes(additional.version!.id)
             );
-            const independent = yield* docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Intentional independent text',
-              document: deletionDocument('PUBLISHED_PROPOSAL_HISTORY_COPY'),
-              inputs: [],
-              citations: []
-            });
-
-            assert.ok(independent.version);
+            const independent = yield* createPage(
+              { assert },
+              'Intentional independent text',
+              deletionDocument('PUBLISHED_PROPOSAL_HISTORY_COPY')
+            );
             const removeCopy = yield* docs.previewDeletion({ id: copy.pageId });
 
             yield* docs.delete({ pageId: copy.pageId, token: removeCopy.token });
@@ -155,12 +151,12 @@ for (const apply of [false, true])
             });
 
             return { keepInput, applyInput, keep, applied, copy, independent: independent.version };
-          }).pipe(Effect.provide(f.services()))
+          })
         );
 
         await cleanup(f, saved.note.id, assert);
         await f.reopen();
-        await Effect.runPromise(
+        await f.runEngine(
           Effect.gen(function* () {
             const docs = yield* Pages;
             const chats = yield* Notes;
@@ -196,7 +192,7 @@ for (const apply of [false, true])
               (yield* Effect.flip(chats.noteContext({ requestId: saved.capture.requestId })))
                 .kind === 'not_found'
             );
-          }).pipe(Effect.provide(f.services()))
+          })
         );
         assert.strictEqual(
           f.context.db.orm.select().from(s.page_proposals).get()?.proposed_version_id,

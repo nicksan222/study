@@ -1,21 +1,11 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Resolves complete active note material for immutable context capture.              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Uses published page and source identities from public feature services.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ All material resolution runs within the caller owned synchronous transaction.            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Resolves complete active note material for immutable context capture. */
 
 import { StudyError } from '@study/contracts';
 import type { NoteId } from '@study/contracts';
 import type { noteContextIntentSchema, noteSelectionTargetSchema } from '@study/contracts';
 import type { Transaction } from '@study/server';
 
-import { NoteMaterialMembershipStore } from '#server/features/notes/store/archive';
+import { NoteArchiveStore } from '#server/features/notes/store/archive';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 
@@ -27,7 +17,7 @@ export function activeNoteTargets(
     deferPendingAttachments?: boolean;
   } = {}
 ): (typeof noteSelectionTargetSchema.Type)[] {
-  const ids = tx.store(NoteMaterialMembershipStore).noteMaterialMembership({
+  const ids = tx.store(NoteArchiveStore).noteMaterialMembership({
     noteId,
     throughMessageId: scope.throughMessageId,
     threadRoot: scope.threadRoot

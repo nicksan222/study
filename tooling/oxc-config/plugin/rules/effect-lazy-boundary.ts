@@ -4,9 +4,8 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ In production server modules, prevents recognized eager I/O, fallible sync callbacks,    │
- * │ promise callbacks in sync/try, async mapped Promise batches and database execution in    │
- * │ store construction. Uninterruptible work is restricted to                                │
- * │ platform/ai/runtime/resource.ts and its immediate modules.                               │
+ * │ promise callbacks in sync/try, async mapped Promise batches, database execution in store │
+ * │ construction and direct Effect.uninterruptible calls.                                    │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import { Effect } from 'effect';                                                       │
@@ -203,16 +202,6 @@ export default defineRule({
       return false;
     }
 
-    function uninterruptibleOutsideOwner(name: string | null): boolean {
-      if (
-        name === 'Effect.uninterruptible' &&
-        !/\/src\/platform\/ai\/runtime\/resource(?:\.ts|\/[^/]+\.ts)$/.test(context.filename)
-      )
-        return true;
-
-      return false;
-    }
-
     return {
       ImportDeclaration: effects.imports,
       CallExpression(node) {
@@ -227,7 +216,7 @@ export default defineRule({
 
         if (name === 'Effect.succeed' && knownIo(arg)) bad = true;
 
-        if (uninterruptibleOutsideOwner(name)) bad = true;
+        if (name === 'Effect.uninterruptible') bad = true;
 
         if (mappedPromise(node, arg)) bad = true;
 

@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates retained note payloads and note cleanup readiness for managed            │
- * │ backup snapshots.                                                                        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Decodes selections, captures, replies and citation anchors without resuming work.      │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Notes owns these read checks; runtime invokes only its public transaction                │
- * │ participant.                                                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates retained note payloads and note cleanup readiness for managed backup snapshots. */
 
 import { StudyError } from '@study/contracts';
 import {

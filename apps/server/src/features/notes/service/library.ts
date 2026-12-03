@@ -5,12 +5,11 @@ import type {
   createNoteInputSchema,
   createUntitledNoteInputSchema,
   notePageInputSchema,
-  noteWorkInputSchema,
-  renameNoteInputSchema
+  noteWorkInputSchema
 } from '@study/contracts';
 import { text } from '@study/localization';
-import { transaction, useStore } from '@study/server';
-import { Effect } from 'effect';
+import { atomic, storeOperation } from '@study/server';
+import type { Transaction } from '@study/server';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
 import { NoteStore } from '#server/features/notes/store/index';
@@ -23,106 +22,94 @@ import { requireAvailableNote } from './availability.ts';
 import { saveBodyInTransaction } from './body.ts';
 import { ensureNote, notebookNote } from './ensure-note.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
-import { mergeNotes } from './merge.ts';
 import { postMessage } from './messages.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 import { scheduleAutomaticConversion } from './request-targets.ts';
 
-export function* noteLibraryOperations() {
-  const store = yield* useStore(NoteStore);
+/** Notes created by name carry a user title that automatic titling never replaces. */
+export const createNoteInTransaction = (
+  tx: Transaction,
+  input: typeof createNoteInputSchema.Type
+) => tx.store(NoteStore).createNote({ ...input, titleSource: 'user' });
 
-  const modes = yield* useStore(NoteModeStore);
-  const summaries = yield* useStore(NoteSummaryStore);
+export const noteLibraryOperations = {
+  noteMode: storeOperation(NoteModeStore, 'noteMode'),
+  createUntitledNote: atomic((tx, input: typeof createUntitledNoteInputSchema.Type) => {
+    const language = Settings.appLanguage(tx);
+    const preferences = Settings.workspacePreferencesInTransaction(tx);
 
-  return {
-    noteMode: modes.noteMode,
-    mergeNotes,
-    createUntitledNote: Effect.fnUntraced(function* (
-      input: typeof createUntitledNoteInputSchema.Type
-    ) {
-      const settings = yield* Settings;
-      const language = yield* settings.language();
-      const preferences = yield* readWorkspacePreferences();
+    const note = tx.store(NoteStore).createNote({
+      project: input.project,
+      title: text(language, 'NewNote'),
+      titleSource: 'provisional'
+    });
 
-      return yield* transaction((tx) => {
-        const note = tx.store(NoteStore).createNote({
-          project: input.project,
-          title: text(language, 'NewNote'),
-          titleSource: 'provisional'
+    if (input.initialMessage) {
+      const { notebookBody, sourceIds, text } = input.initialMessage;
+
+      if (notebookBody) {
+        if (!text.trim() || sourceIds?.length)
+          throw new StudyError('invalid_input', 'An initial notebook body requires text only');
+
+        saveBodyInTransaction(tx, { noteId: note.id, text, expectedVersionId: null });
+      } else {
+        const message = postMessage(tx, {
+          noteId: note.id,
+          text,
+          sourceIds,
+          requestReply: false
         });
 
-        if (input.initialMessage) {
-          const { notebookBody, sourceIds, text } = input.initialMessage;
+        if (preferences.textConversionMode === 'automatic')
+          scheduleAutomaticConversion(tx, message, preferences.textConversionStrategy);
+      }
 
-          if (notebookBody) {
-            if (!text.trim() || sourceIds?.length)
-              throw new StudyError('invalid_input', 'An initial notebook body requires text only');
+      if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, note.id);
+    }
 
-            saveBodyInTransaction(tx, { noteId: note.id, text, expectedVersionId: null });
-          } else {
-            const message = postMessage(tx, {
-              noteId: note.id,
-              text,
-              sourceIds,
-              requestReply: false
-            });
+    return note;
+  }),
+  ensureNote,
+  notebookNote,
+  renameNote: storeOperation(NoteStore, 'renameNote'),
+  noteWork: atomic((tx, input: typeof noteWorkInputSchema.Type) => {
+    requireAvailableNote(tx, input.noteId);
 
-            if (preferences.textConversionMode === 'automatic')
-              scheduleAutomaticConversion(tx, message, preferences.textConversionStrategy);
-          }
+    const rows = tx.store(NoteWorkStore).noteWorkItems(input);
+    const items = rows.map(({ executionId, createdAtMs: _, ...item }) => ({
+      ...item,
+      execution: Workflows.executionInTransaction(tx, executionId)
+    }));
+    const last = items.at(-1)?.execution;
+    const cursor = last ? { id: last.id, createdAtMs: last.createdAtMs } : null;
+    const more =
+      cursor && rows.length === input.limit
+        ? tx.store(NoteWorkStore).noteWorkItems({ ...input, before: cursor, limit: 1 })
+        : [];
 
-          if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, note.id);
-        }
+    return { items, next: more.length ? cursor : null };
+  }),
+  noteSummaries: storeOperation(NoteSummaryStore, 'noteSummary'),
+  count: storeOperation(NoteStore, 'count'),
+  note: storeOperation(NoteStore, 'note'),
+  notes: atomic((tx, input: typeof notePageInputSchema.Type) => {
+    const store = tx.store(NoteStore);
+    const items = store.notes(input);
 
-        return note;
-      });
-    }),
-    ensureNote,
-    notebookNote,
-    renameNote: (input: typeof renameNoteInputSchema.Type) =>
-      transaction((tx) => tx.store(NoteStore).renameNote(input)),
-    noteWork: (input: typeof noteWorkInputSchema.Type) =>
-      transaction((tx) => {
-        requireAvailableNote(tx, input.noteId);
+    const last = items.at(-1);
 
-        const rows = tx.store(NoteWorkStore).noteWorkItems(input);
-        const items = rows.map(({ executionId, createdAtMs: _, ...item }) => ({
-          ...item,
-          execution: Workflows.executionInTransaction(tx, executionId)
-        }));
-        const last = items.at(-1)?.execution;
-        const cursor = last ? { id: last.id, createdAtMs: last.createdAtMs } : null;
-        const more =
-          cursor && rows.length === input.limit
-            ? tx.store(NoteWorkStore).noteWorkItems({ ...input, before: cursor, limit: 1 })
-            : [];
+    const more =
+      last && items.length === input.limit
+        ? store.notes({
+            project: input.project,
+            limit: 1,
+            before: { updatedAt: last.updatedAt, id: last.id }
+          })
+        : [];
 
-        return { items, next: more.length ? cursor : null };
-      }),
-    noteSummaries: summaries.noteSummary,
-    count: store.count,
-    note: store.note,
-    findNote: store.findNote,
-    notes: Effect.fnUntraced(function* (input: typeof notePageInputSchema.Type) {
-      const items = yield* store.notes(input);
-
-      const last = items.at(-1);
-
-      const more =
-        last && items.length === input.limit
-          ? yield* store.notes({
-              project: input.project,
-              limit: 1,
-              before: { updatedAt: last.updatedAt, id: last.id }
-            })
-          : [];
-
-      return {
-        items,
-        next: more.length && last ? { updatedAt: last.updatedAt, id: last.id } : null
-      };
-    }),
-    createNote: (input: typeof createNoteInputSchema.Type) =>
-      transaction((tx) => tx.store(NoteStore).createNote({ ...input, titleSource: 'user' }))
-  };
-}
+    return {
+      items,
+      next: more.length && last ? { updatedAt: last.updatedAt, id: last.id } : null
+    };
+  }),
+  createNote: atomic(createNoteInTransaction)
+};

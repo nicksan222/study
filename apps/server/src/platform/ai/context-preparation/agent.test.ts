@@ -1,41 +1,28 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises automatic document preparation with reusable typed agent policies.       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies bounded generation, source isolation and original passage provenance.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native workflows own checkpoints and provider fixtures replace only model responses.     │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Tests context preparation for typed agents: bounded generation, source isolation and original provenance. */
 
 import type { agentObservationSchema } from '@study/contracts';
 import { promptInputSchema } from '@study/contracts';
-import { failureSchema, StudyError } from '@study/contracts';
+import { StudyError } from '@study/contracts';
 import { AgentRule } from '@study/contracts';
 import { defaultAgentRules } from '@study/contracts';
-import type { createTestDatabase } from '@study/db/testing';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema, Stream } from 'effect';
 import type { Response } from 'effect/ai';
 import { LanguageModel, Model } from 'effect/ai';
-import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { Agents, generateAgent, streamAgent } from '#server/platform/ai/agents';
 import type { AgentsConfig } from '#server/platform/ai/agents';
 import { layer as agentsLayer } from '#server/platform/ai/agents';
 import { sourcesTool } from '#server/platform/ai/captured-sources-tool';
 import type { AiModel } from '#server/platform/ai/model';
-import { ServerContext } from '#server/platform/database/context';
-import { Database } from '#server/platform/database/database';
+import { agentRunner } from '#server/platform/definitions/agent-generation';
 import { defineAgent } from '#server/platform/definitions/define-agent';
 import type { AgentDefinition } from '#server/platform/definitions/define-agent';
-import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
+import { asyncOperation } from '#server/platform/definitions/define-service';
 
 import { defineContextPreparation } from './agent.ts';
-import type { processSourcePassages } from './runner.ts';
-import { document } from './test-helpers.ts';
+import type { ContextServices } from './agent.ts';
+import { document, inWorkflow, sources } from './test-support.ts';
 
 const notesSchema = Schema.Struct({
   notes: Schema.Array(Schema.Struct({ text: Schema.String, markers: Schema.Array(Schema.Number) }))
@@ -95,13 +82,18 @@ const preparationDefinition = {
 
 const preparation = defineContextPreparation(preparationDefinition);
 
-function contextTypeContracts({ expectTypeOf }: Pick<test.server.Context, 'expectTypeOf'>) {
-  const definition = { ...replyAgent, context: preparation };
+const contextReply = { ...replyAgent, context: preparation };
 
+/** Invocation options for one pre-approved run over captured `source` documents. */
+function captured<S>(scope: string, source: S) {
+  return { scope, preflight: Effect.void, sources: source };
+}
+
+function contextTypeContracts({ expectTypeOf }: Pick<test.server.Context, 'expectTypeOf'>) {
   // @ts-expect-error A context-consuming agent cannot omit its captured inputs and ownership checks.
-  generateAgent(definition, { request: 'Study cells' });
+  generateAgent(contextReply, { request: 'Study cells' });
   // @ts-expect-error Preflight alone cannot substitute for captured inputs and a durable identity.
-  generateAgent(definition, { request: 'Study cells' }, { preflight: Effect.void });
+  generateAgent(contextReply, { request: 'Study cells' }, { preflight: Effect.void });
 
   const plain = generateAgent(replyAgent, { request: 'Study cells' });
 
@@ -116,28 +108,16 @@ test.server.stable(
     const assert: test.Assert = assertions;
 
     const execute = generateAgent(
-      { ...replyAgent, context: preparation },
+      contextReply,
       { request: 'Learn' },
       {
-        scope: 'invalid-limits',
-        maxSteps: 0,
-        preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'original',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document([
-                  'First section '.padEnd(1000, 'a'),
-                  'Second section '.padEnd(1000, 'b')
-                ])
-              })
-            }
-          ]
-        }
+        ...captured(
+          'invalid-limits',
+          sources(
+            document(['First section '.padEnd(1000, 'a'), 'Second section '.padEnd(1000, 'b')])
+          )
+        ),
+        maxSteps: 0
       }
     ).pipe(
       Effect.flip,
@@ -151,31 +131,69 @@ test.server.stable(
 );
 
 test.server.stable(
+  'agent runner awaits context loaders and preflight and resolves original citations',
+  async ({ databases, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const steps: string[] = [];
+    const generate = asyncOperation({ runner: agentRunner() }, async ({ runner }) => {
+      const result = await runner.generate(
+        contextReply,
+        { request: 'Learn' },
+        {
+          scope: 'awaited-context',
+          maxRetries: 0,
+          preflight: async () => {
+            steps.push('preflight');
+          },
+          sources: {
+            referenceSchema: Schema.String,
+            documents: [
+              {
+                key: 'one',
+                reference: 'original',
+                load: async () => {
+                  steps.push('load');
+
+                  return { name: 'Original', document: document(['Original exact evidence']) };
+                }
+              }
+            ]
+          }
+        }
+      );
+      const [citation] = await result.evidence.citations(result.output);
+
+      return `${result.output}|${result.coverage.mode}|${citation?.reference}|${citation?.quote}`;
+    });
+    const prompts: string[] = [];
+
+    assert.equal(
+      await run(databases, generate(), Schema.String, prompts),
+      'Final [1]|complete|original|Original exact evidence'
+    );
+    assert.include(steps, 'load');
+    assert.equal(steps[0], 'preflight');
+    assert.include(prompts.at(-1)!, 'Original agent prompt: Learn');
+  }
+);
+
+test.server.stable(
   'prepared context can recover an omitted original through scoped search',
   async ({ databases, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
     const execute = Effect.gen(function* () {
-      const prepared = yield* preparation.prepare('Learn', {
-        scope: 'recover-original',
-        preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'original-version',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document([
-                  'Front concept '.padEnd(1000, 'a'),
-                  'Rare-tail concept '.padEnd(1000, 'b')
-                ])
-              })
-            }
-          ]
-        }
-      });
+      const prepared = yield* preparation.prepare(
+        'Learn',
+        captured(
+          'recover-original',
+          sources(
+            document(['Front concept '.padEnd(1000, 'a'), 'Rare-tail concept '.padEnd(1000, 'b')]),
+            'original-version'
+          )
+        )
+      );
 
       assert.equal((yield* Effect.flip(prepared.evidence.citations('[2]'))).kind, 'invalid_input');
       assert.equal(prepared.search('Rare-tail')[0]?.id, '2');
@@ -251,67 +269,33 @@ function fixtureModel(prompts: string[]): AiModel {
   );
 }
 
-async function run<A, E>(
-  databases: (folder?: string) => Promise<Awaited<ReturnType<typeof createTestDatabase>>>,
-  effect: Effect.Effect<
-    A,
-    E,
-    Effect.Services<ReturnType<typeof processSourcePassages<string, string, never>>> | Agents
-  >,
+function run<A, E>(
+  databases: Parameters<typeof inWorkflow>[0],
+  effect: Effect.Effect<A, E, ContextServices | Agents>,
   schema: Schema.Codec<A, unknown>,
   prompts: string[],
   observations: (typeof agentObservationSchema.Type)[] = [],
   provider?: AgentsConfig['model']
 ) {
-  const location = await databases();
-  const context = new ServerContext(await location.open());
-  const workflow = Workflow.make('PreparedDocumentAgentFixture', {
-    payload: {},
-    success: schema,
-    error: failureSchema,
-    idempotencyKey: () => 'one'
-  });
   const model = fixtureModel(prompts);
 
-  try {
-    return await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(workflow, () =>
-            effect.pipe(
-              Effect.mapError((error) =>
-                error instanceof StudyError
-                  ? error
-                  : new StudyError('internal', 'Fixture execution failed')
-              )
-            )
-          );
-
-          return yield* engine.execute(workflow, { executionId: 'one', payload: {} });
-        }).pipe(
-          Effect.provideService(Database, { store: context }),
-          Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('fixed') }),
-          Effect.provide(
-            agentsLayer({
-              model: provider ?? (() => Effect.succeed(model)),
-              observe: (observation) =>
-                Effect.sync(() => {
-                  observations.push(observation);
-                }),
-              language: 'en',
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.die('Global evidence must remain isolated')
-            })
-          ),
-          Effect.provide(WorkflowEngine.layerMemory)
-        )
-      )
-    );
-  } finally {
-    context.close();
-  }
+  return Effect.runPromise(
+    inWorkflow(
+      databases,
+      effect,
+      schema,
+      agentsLayer({
+        model: provider ?? (() => Effect.succeed(model)),
+        observe: (observation) =>
+          Effect.sync(() => {
+            observations.push(observation);
+          }),
+        language: 'en',
+        rules: Effect.succeed(defaultAgentRules),
+        searchSources: () => Effect.die('Global evidence must remain isolated')
+      })
+    )
+  );
 }
 
 test.server.stable(
@@ -328,23 +312,7 @@ test.server.stable(
     const execute = generateAgent(
       definition,
       { request: 3n },
-      {
-        scope: 'codec-input',
-        preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'version-one',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document(['Original exact evidence'])
-              })
-            }
-          ]
-        }
-      }
+      captured('codec-input', sources(document(['Original exact evidence']), 'version-one'))
     ).pipe(Effect.map(({ output }) => output));
     const prompts: string[] = [];
 
@@ -361,45 +329,18 @@ test.server.stable(
     const prompts: string[] = [];
     const original = document(['Original exact evidence']);
     const execute = Effect.gen(function* () {
-      const options = {
-        scope: 'first-invocation',
-        preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'version-one',
-              load: Effect.succeed({ name: 'Original', document: original })
-            }
-          ]
-        }
-      };
       const first = yield* generateAgent(
-        { ...replyAgent, context: preparation },
+        contextReply,
         { request: 'one' },
-        options
+        captured('first-invocation', sources(original, 'version-one'))
       );
       const second = yield* generateAgent(
         { ...alternateAgent, context: preparation },
         { request: 'two' },
-        {
-          ...options,
-          scope: 'second-invocation',
-          sources: {
-            referenceSchema: Schema.String,
-            documents: [
-              {
-                key: 'two',
-                reference: 'version-two',
-                load: Effect.succeed({
-                  name: 'Another',
-                  document: document(['Another original evidence'])
-                })
-              }
-            ]
-          }
-        }
+        captured(
+          'second-invocation',
+          sources(document(['Another original evidence']), 'version-two', 'two', 'Another')
+        )
       );
       const secondCitations = yield* second.evidence.citations(second.output);
 
@@ -434,22 +375,9 @@ test.server.stable(
 
     const prompts: string[] = [];
     const execute = generateAgent(
-      { ...replyAgent, context: preparation },
+      contextReply,
       { request: 'x'.repeat(30000) },
-      {
-        scope: 'one',
-        preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'v1',
-              load: Effect.succeed({ name: 'Original', document: document(['exact']) })
-            }
-          ]
-        }
-      }
+      captured('one', sources(document(['exact']), 'v1'))
     ).pipe(
       Effect.flip,
       Effect.map((error) => error.kind)
@@ -478,20 +406,7 @@ test.server.stable(
         const generated = yield* generateAgent(
           { ...searchingAgent, context: preparation },
           { request: 'Search isolated sources' },
-          {
-            scope: 'one',
-            preflight: Effect.void,
-            sources: {
-              referenceSchema: Schema.String,
-              documents: [
-                {
-                  key: label,
-                  reference: label,
-                  load: Effect.succeed({ name: label, document: document([`shared ${label}`]) })
-                }
-              ]
-            }
-          }
+          captured('one', sources(document([`shared ${label}`]), label, label, label))
         );
 
         assert.strictEqual((yield* Agents).searchSources, parent.searchSources);
@@ -524,26 +439,15 @@ test.server.stable(
     const original = document(['prefix selected suffix']);
     const execute = Effect.gen(function* () {
       const result = yield* generateAgent(
-        { ...replyAgent, context: preparation },
+        contextReply,
         { request: 'Select' },
-        {
-          scope: 'one',
-          preflight: Effect.void,
-          sources: {
-            referenceSchema: Schema.String,
-            selection: {
-              mode: 'selected',
-              ranges: [{ documentKey: 'one', blockId: original.blocks[0]!.id, start: 7, end: 15 }]
-            },
-            documents: [
-              {
-                key: 'one',
-                reference: 'exact',
-                load: Effect.succeed({ name: 'Original', document: original })
-              }
-            ]
+        captured('one', {
+          ...sources(original, 'exact'),
+          selection: {
+            mode: 'selected' as const,
+            ranges: [{ documentKey: 'one', blockId: original.blocks[0]!.id, start: 7, end: 15 }]
           }
-        }
+        })
       );
 
       assert.equal(result.coverage.mode, 'selected');
@@ -590,26 +494,18 @@ test.server.stable(
         })
       },
       { request: 'Final synthesis' },
-      {
-        scope: 'scoped-preparation',
-        preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'originals',
-              reference: 'original-version',
-              load: Effect.succeed({
-                name: 'Originals',
-                document: document([
-                  'shared first-piece '.padEnd(1000, 'a'),
-                  'shared second-piece '.padEnd(1000, 'b')
-                ])
-              })
-            }
-          ]
-        }
-      }
+      captured(
+        'scoped-preparation',
+        sources(
+          document([
+            'shared first-piece '.padEnd(1000, 'a'),
+            'shared second-piece '.padEnd(1000, 'b')
+          ]),
+          'original-version',
+          'originals',
+          'Originals'
+        )
+      )
     ).pipe(Effect.map(({ output }) => output));
 
     assert.equal(await run(databases, execute, Schema.String, prompts, observations), 'Final [1]');
@@ -652,25 +548,9 @@ test.server.stable(
 
     const prompts: string[] = [];
     const execute = generateAgent(
-      { ...replyAgent, context: preparation },
+      contextReply,
       { request: 42 as unknown as string },
-      {
-        scope: 'invalid-input',
-        preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'original',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document(['a'.repeat(600), 'b'.repeat(600)])
-              })
-            }
-          ]
-        }
-      }
+      captured('invalid-input', sources(document(['a'.repeat(600), 'b'.repeat(600)])))
     ).pipe(
       Effect.flip,
       Effect.map((error) => error.kind)
@@ -700,23 +580,7 @@ test.server.stable(
         })
       },
       { request: 'x'.repeat(10_000) },
-      {
-        scope: 'single-piece-fallback',
-        preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'exact',
-              load: Effect.succeed({
-                name: 'Original',
-                document: document(['original '.repeat(375)])
-              })
-            }
-          ]
-        }
-      }
+      captured('single-piece-fallback', sources(document(['original '.repeat(375)]), 'exact'))
     ).pipe(Effect.map(({ output }) => output));
 
     assert.equal(await run(databases, execute, Schema.String, prompts), 'Final [1]');
@@ -731,7 +595,7 @@ test.server.stable(
   async ({ databases, expectTypeOf, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const definition = defineAgent({ ...replyAgent, context: preparation });
+    const definition = defineAgent(contextReply);
     const widened: AgentDefinition<typeof replyAgent.input, typeof replyAgent.output> = definition;
 
     expectTypeOf(definition).not.toExtend<Parameters<typeof generateAgent>[0]>();
@@ -794,20 +658,7 @@ test.server.stable(
       limits: { plan: preparationDefinition.limits.plan }
     });
     const execute = policy
-      .prepare('Learn', {
-        scope: 'escaped-reduction',
-        preflight: Effect.void,
-        sources: {
-          referenceSchema: Schema.String,
-          documents: [
-            {
-              key: 'one',
-              reference: 'original',
-              load: Effect.succeed({ name: 'Original', document: document(source) })
-            }
-          ]
-        }
-      })
+      .prepare('Learn', captured('escaped-reduction', sources(document(source))))
       .pipe(Effect.map((prepared) => prepared.coverage.mode));
 
     assert.equal(

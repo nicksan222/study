@@ -178,13 +178,12 @@ function mount(
 }
 
 test.unit.stable(
-  'puts Answer inside the message toolbar instead of a separate action row',
+  'puts Answer inside the message toolbar',
   ({ within, screen, expect, rpcTestTransport, render }) => {
     mount({ rpcTestTransport, render });
     const toolbar = within(screen.getByRole('group', { name: 'NoteItemActions' }));
 
     expect(toolbar.getByRole('button', { name: 'NoteAnswerQuestion' })).toBeVisible();
-    expect(screen.queryByLabelText('NoteQuestionActions')).toBeNull();
   }
 );
 

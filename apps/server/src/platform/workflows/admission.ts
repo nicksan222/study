@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Serializes domain cancellation intent against official durable dispatch            │
- * │ acceptance.                                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exposes a scoped local permit for the acceptance boundary.                             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This serializes admission; official Effect services own execution and recovery.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Serializes domain cancellation intent against official durable dispatch acceptance. */
 
 import type { Effect } from 'effect';
 import { Semaphore } from 'effect';

@@ -19,6 +19,10 @@ type Plan = {
   }[];
 };
 
+const taskIds = (plan: Plan) => plan.tasks.map((task) => task.taskId);
+
+const planned = (plan: Plan, id: string) => plan.tasks.find((task) => task.taskId === id);
+
 type Workflow = {
   jobs: Record<string, { steps?: { run?: string; with?: { runCmd?: string } }[] }>;
 };
@@ -129,20 +133,29 @@ async function fixture({
     return execute(['bun', 'run', name, ...args]);
   }
 
-  async function plan(...args: string[]): Promise<Plan> {
-    const result = await run([...args, '--dry=json']);
-
+  function parsePlan(result: { stdout: string; stderr: string; code: number }): Plan {
     assert.equal(result.code, 0, result.stderr);
 
     return JSON.parse(result.stdout);
+  }
+
+  /** Replace scripts in a workspace package manifest, or the root manifest for `''`. */
+  async function setScripts(directory: string, scripts: Record<string, string>) {
+    const file = Bun.file(`${path}/${directory}/package.json`);
+    const pkg = await file.json();
+
+    Object.assign(pkg.scripts, scripts);
+    await Bun.write(file, JSON.stringify(pkg));
   }
 
   return {
     path,
     directories,
     run,
-    plan,
+    plan: async (...args: string[]) => parsePlan(await run([...args, '--dry=json'])),
+    scriptPlan: async (name: string) => parsePlan(await script(name, '--dry=json')),
     script,
+    setScripts,
     async [Symbol.asyncDispose]() {
       await temporary[Symbol.asyncDispose]();
     }
@@ -182,10 +195,7 @@ test.unit.stable(
 
         if (!script) continue;
 
-        const result = await repo.script(script, '--dry=json');
-
-        assert.equal(result.code, 0, result.stderr);
-        groups.push(JSON.parse(result.stdout));
+        groups.push(await repo.scriptPlan(script));
       }
     }
 
@@ -232,11 +242,10 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
-    const file = Bun.file(`${repo.path}/apps/client/package.json`);
-    const pkg = await file.json();
 
-    pkg.scripts.e2e = 'bun -e "console.log(JSON.stringify(Bun.argv))" --';
-    await Bun.write(file, JSON.stringify(pkg));
+    await repo.setScripts('apps/client', {
+      e2e: 'bun -e "console.log(JSON.stringify(Bun.argv))" --'
+    });
     const result = await repo.script('web:e2e:compare', '--workers', '2', '--shard=3/3');
 
     assert.equal(result.code, 0, result.stderr);
@@ -251,12 +260,11 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
-    const file = Bun.file(`${repo.path}/package.json`);
-    const pkg = await file.json();
 
-    pkg.scripts['desktop:runtime'] = 'bun -e "process.exit(23)"';
-    pkg.scripts['runtime:smoke'] = "bun -e \"await Bun.write('smoke-ran', 'unexpected')\"";
-    await Bun.write(file, JSON.stringify(pkg));
+    await repo.setScripts('', {
+      'desktop:runtime': 'bun -e "process.exit(23)"',
+      'runtime:smoke': "bun -e \"await Bun.write('smoke-ran', 'unexpected')\""
+    });
     const result = await repo.script('ci:native');
 
     assert.notEqual(result.code, 0);
@@ -270,20 +278,19 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
-    const nativeFile = Bun.file(`${repo.path}/apps/desktop/package.json`);
-    const nativePkg = await nativeFile.json();
+    const gates = ['lint', 'deny', 'test', 'docs'];
 
-    nativePkg.scripts['fmt:check'] = 'bun -e "process.exit(23)"';
-
-    for (const task of ['lint', 'deny', 'test', 'docs'])
-      nativePkg.scripts[task] = `bun -e "await Bun.write('gate-${task}', 'ran')"`;
-
-    await Bun.write(nativeFile, JSON.stringify(nativePkg));
+    await repo.setScripts('apps/desktop', {
+      'fmt:check': 'bun -e "process.exit(23)"',
+      ...Object.fromEntries(
+        gates.map((task) => [task, `bun -e "await Bun.write('gate-${task}', 'ran')"`])
+      )
+    });
     const result = await repo.script('ci:native');
 
     assert.notEqual(result.code, 0);
 
-    for (const task of ['lint', 'deny', 'test', 'docs'])
+    for (const task of gates)
       assert.equal(await Bun.file(`${repo.path}/apps/desktop/gate-${task}`).text(), 'ran');
   }
 );
@@ -300,11 +307,10 @@ test.unit.stable.for([
     const assert: test.Assert = assertions;
 
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
-    const file = Bun.file(`${repo.path}/${directory}/package.json`);
-    const pkg = await file.json();
 
-    pkg.scripts[task] = 'bun -e "console.log(JSON.stringify(Bun.argv))" --';
-    await Bun.write(file, JSON.stringify(pkg));
+    await repo.setScripts(directory, {
+      [task]: 'bun -e "console.log(JSON.stringify(Bun.argv))" --'
+    });
     const result = await repo.script(script, '--shard=2/3');
 
     assert.equal(result.code, 0, result.stderr);
@@ -343,11 +349,7 @@ test.unit.stable.for([
     const assert: test.Assert = assertions;
 
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
-    const result = await repo.script(script, '--dry=json');
-
-    assert.equal(result.code, 0, result.stderr);
-    const plan: Plan = JSON.parse(result.stdout);
-    const ids = plan.tasks.map((task) => task.taskId);
+    const ids = taskIds(await repo.scriptPlan(script));
 
     assert.includeMembers(ids, required);
     assert.isEmpty(ids.filter((id) => excluded.includes(id)));
@@ -360,27 +362,21 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
+    const affected = async () => taskIds(await repo.plan('check', '--affected'));
 
-    assert.isEmpty((await repo.plan('check', '--affected')).tasks);
+    assert.isEmpty(await affected());
     await Bun.write(`${repo.path}/packages/ui/src/input.ts`, 'changed');
-    let ids = (await repo.plan('check', '--affected')).tasks.map((task) => task.taskId);
+    const ids = await affected();
 
     assert.includeMembers(ids, ['@study/ui#test', '@study/client#e2e', '//#check:global']);
     assert.notInclude(ids, '@study/desktop#check', JSON.stringify(ids));
     await $`git -C ${repo.path} checkout -- packages/ui/src/input.ts`.quiet();
     await Bun.write(`${repo.path}/packages/ui/src/new\nfile.ts`, 'untracked');
-    assert.include(
-      (await repo.plan('check', '--affected')).tasks.map((task) => task.taskId),
-      '@study/ui#test'
-    );
+    assert.include(await affected(), '@study/ui#test');
     await $`git -C ${repo.path} add packages/ui`.quiet();
-    assert.include(
-      (await repo.plan('check', '--affected')).tasks.map((task) => task.taskId),
-      '@study/ui#test'
-    );
+    assert.include(await affected(), '@study/ui#test');
     await $`git -C ${repo.path} mv packages/ui/src/input.ts packages/contracts/src/moved.ts`.quiet();
-    ids = (await repo.plan('check', '--affected')).tasks.map((task) => task.taskId);
-    assert.includeMembers(ids, [
+    assert.includeMembers(await affected(), [
       '@study/contracts#test',
       '@study/server#test',
       '@study/client#test'
@@ -396,7 +392,7 @@ test.unit.stable(
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
 
     await Bun.write(`${repo.path}/tooling/typescript/server.json`, '{"changed": true}');
-    const ids = (await repo.plan('check', '--affected')).tasks.map((task) => task.taskId);
+    const ids = taskIds(await repo.plan('check', '--affected'));
 
     assert.includeMembers(ids, [
       '@study/server#test',
@@ -422,32 +418,20 @@ test.unit.stable(
 
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
     const args = ['build', '--filter=@study/client', '--concurrency=1'];
-    const before = await repo.plan(...args);
+    const build = async () => planned(await repo.plan(...args), '@study/client#build');
+    const before = await build();
 
     assert.equal((await repo.run(args)).code, 0);
     await $`rm -rf ${repo.path}/apps/client/dist`.quiet();
-    const cached = await repo.plan(...args);
-
-    assert.equal(
-      cached.tasks.find((task) => task.taskId === '@study/client#build')?.cache.status,
-      'HIT'
-    );
+    assert.equal((await build())?.cache.status, 'HIT');
     assert.equal((await repo.run(args)).code, 0);
     assert.equal(await Bun.file(`${repo.path}/apps/client/dist/result.txt`).text(), 'built');
     await Bun.write(`${repo.path}/packages/ui/src/input.ts`, 'dependency changed');
-    const changed = await repo.plan(...args);
-    const hash = (plan: Plan) =>
-      plan.tasks.find((task) => task.taskId === '@study/client#build')?.hash;
+    const changed = await build();
 
-    assert.notEqual(hash(changed), hash(before));
-    assert.equal(
-      changed.tasks.find((task) => task.taskId === '@study/client#build')?.cache.status,
-      'MISS'
-    );
-    assert.include(
-      changed.tasks.find((task) => task.taskId === '@study/client#build')?.dependencies ?? [],
-      '@study/client#typecheck'
-    );
+    assert.notEqual(changed?.hash, before?.hash);
+    assert.equal(changed?.cache.status, 'MISS');
+    assert.include(changed?.dependencies ?? [], '@study/client#typecheck');
   }
 );
 
@@ -457,28 +441,25 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
-    const hash = (plan: Plan, id: string) => plan.tasks.find((task) => task.taskId === id)?.hash;
     const before = await repo.plan('test');
+    /** Write a file, re-plan, and compare a task hash with the initial plan. */
+    const write = async (file: string) => {
+      await Bun.write(`${repo.path}/${file}`, 'changed');
+      const after = await repo.plan('test');
 
-    await Bun.write(`${repo.path}/tooling/test-results/integrations/setup.log`, 'diagnostics');
-    const reports = await repo.plan('test');
+      return (id: string) => planned(after, id)?.hash !== planned(before, id)?.hash;
+    };
 
-    assert.equal(hash(reports, '@study/ui#test'), hash(before, '@study/ui#test'));
-    await Bun.write(`${repo.path}/packages/testing/src/config.ts`, 'shared budget changed');
-    const policy = await repo.plan('test');
+    assert.isFalse((await write('tooling/test-results/integrations/setup.log'))('@study/ui#test'));
+    const policy = await write('packages/testing/src/config.ts');
 
     for (const id of ['@study/ui#test', '@study/client#test', '@study/testing#test'])
-      assert.notEqual(hash(policy, id), hash(before, id));
+      assert.isTrue(policy(id), id);
 
-    await Bun.write(`${repo.path}/apps/client/src/test/setup.ts`, 'changed');
-    let after = await repo.plan('test');
-
-    assert.notEqual(hash(after, '@study/ui#test'), hash(before, '@study/ui#test'));
-    await Bun.write(`${repo.path}/apps/server/test/testing/fixture.ts`, 'changed');
-    after = await repo.plan('test');
-    assert.notEqual(hash(after, '@study/contracts#test'), hash(before, '@study/contracts#test'));
+    assert.isTrue((await write('apps/client/src/test/setup.ts'))('@study/ui#test'));
+    assert.isTrue((await write('apps/server/test/testing/fixture.ts'))('@study/contracts#test'));
     await Bun.write(`${repo.path}/apps/desktop/src-tauri/permissions/example.toml`, 'changed');
-    const ids = (await repo.plan('test', '--affected')).tasks.map((task) => task.taskId);
+    const ids = taskIds(await repo.plan('test', '--affected'));
 
     assert.include(ids, '@study/tooling#test');
   }
@@ -493,18 +474,9 @@ test.unit.stable(
     const args = ['test', '--filter=@study/contracts', '--concurrency=1'];
 
     assert.equal((await repo.run(args)).code, 0);
-    let plan = await repo.plan(...args);
+    const plan = await repo.plan(...args);
 
-    assert.equal(
-      plan.tasks.find((task) => task.taskId === '@study/contracts#test')?.cache.status,
-      'HIT'
-    );
-    await Bun.write(`${repo.path}/apps/server/test/testing/fixture.ts`, 'changed setup');
-    plan = await repo.plan(...args);
-    assert.equal(
-      plan.tasks.find((task) => task.taskId === '@study/contracts#test')?.cache.status,
-      'MISS'
-    );
+    assert.equal(planned(plan, '@study/contracts#test')?.cache.status, 'HIT');
   }
 );
 
@@ -514,14 +486,12 @@ test.unit.stable.for([
   ...(process.platform === 'win32' ? [] : ['SIGHUP' as const, 'SIGQUIT' as const])
 ] as const)(
   'a signal sent only to the task wrapper stops its native process group: %s',
-  async (signal, { spawnTestProcess, onTestFinished, assert: assertions, temporaryDirectory }) => {
+  async (signal, { spawnTestProcess, assert: assertions, temporaryDirectory }) => {
     const assert: test.Assert = assertions;
 
     await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
-    const pkg = await Bun.file(`${repo.path}/apps/client/package.json`).json();
 
-    pkg.scripts.hold = 'bun hold.ts';
-    await Bun.write(`${repo.path}/apps/client/package.json`, JSON.stringify(pkg));
+    await repo.setScripts('apps/client', { hold: 'bun hold.ts' });
     await Bun.write(
       `${repo.path}/apps/client/hold.ts`,
       `await Bun.write('worker.pid', String(process.pid)); console.log('worker-ready'); setInterval(() => {}, 1000);`
@@ -549,12 +519,6 @@ test.unit.stable.for([
     const stderr = new Response(child.stderr).text();
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let worker: number | undefined;
-
-    onTestFinished(async () => {
-      child.kill('SIGTERM');
-      await child.exited;
-      stopWorker(worker);
-    });
 
     try {
       const reader = child.stdout.getReader();

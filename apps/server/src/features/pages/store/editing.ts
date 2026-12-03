@@ -1,33 +1,21 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists independent authored Pages with immutable versions and guarded heads.     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Persists independent authored Pages with immutable versions and guarded heads.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Private synchronous persistence stays inside Pages ownership; callers own                │
- * │ transaction scope.                                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists independent authored Pages with immutable versions and guarded heads. */
 
 import type { PageId } from '@study/contracts';
 import * as e from '@study/contracts';
 import type * as r from '@study/contracts';
-import * as c from '@study/contracts';
 import type { Page, PageVersion } from '@study/contracts';
-import { documentDifferences } from '@study/contracts';
 import { blockIdSchema } from '@study/contracts';
+import type { documentSchema } from '@study/contracts';
 import { and, desc, eq } from '@study/db';
 import * as s from '@study/db';
-import { unixSeconds } from '@study/server';
+import { invalid, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { CryptoHasher } from 'bun';
 import { Schema } from 'effect';
 
 import { intentHash } from '#server/features/pages/decoders/intent';
 
-import { invalid, required } from './errors.ts';
+import { required } from './errors.ts';
 import { makePageEvidence } from './provenance.ts';
 import { makePageReads } from './reads.ts';
 import { makePageRevisions } from './revisions.ts';
@@ -43,6 +31,19 @@ function creationMetadata(
   if (generated) return { ...generated, creator: 'agent' };
 
   return { operation: 'original', creator: 'user', instruction: null, language: null };
+}
+
+/** Derive stable block identities from a key so idempotent copies stay deterministic. */
+export function rekeyBlocks(document: typeof documentSchema.Type, key: string) {
+  return {
+    ...document,
+    blocks: document.blocks.map((b) => ({
+      ...b,
+      id: Schema.decodeUnknownSync(blockIdSchema)(
+        new CryptoHasher('sha256').update(key + ':' + b.id).digest('hex')
+      )
+    }))
+  };
 }
 
 export function makePageEditing(resources: StoreResources) {
@@ -250,25 +251,6 @@ export function makePageEditing(resources: StoreResources) {
     );
   }
 
-  function compare(v: typeof e.compareSchema.Type) {
-    const before = version(v.beforeVersionId),
-      proposed = version(v.proposedVersionId),
-      current = version(v.currentVersionId);
-
-    if (new Set([before.pageId, proposed.pageId, current.pageId]).size !== 1)
-      invalid('Comparison requires one page');
-
-    return {
-      ...v,
-      before,
-      proposed,
-      current,
-      proposedChanges: documentDifferences(before.document, proposed.document),
-      currentChanges: documentDifferences(before.document, current.document),
-      evidence: 'structural_only' as const
-    };
-  }
-
   function copySource(v: typeof r.sourceCopySchema.Type) {
     required(
       orm
@@ -283,22 +265,11 @@ export function makePageEditing(resources: StoreResources) {
         )
         .get()
     );
-    // Stable copied block identities make idempotent retries deterministic without a second body copy.
-    const body = content(v.snapshotId);
-    const copied = {
-      ...body,
-      blocks: body.blocks.map((b) => ({
-        ...b,
-        id: Schema.decodeUnknownSync(blockIdSchema)(
-          new CryptoHasher('sha256').update(v.createKey + ':' + b.id).digest('hex')
-        )
-      }))
-    };
 
     return createResult({
       createKey: v.createKey,
       title: v.title,
-      document: copied,
+      document: rekeyBlocks(content(v.snapshotId), v.createKey),
       inputs: [
         { kind: 'source', sourceId: v.sourceId, revision: v.revision, snapshotId: v.snapshotId }
       ],
@@ -326,16 +297,6 @@ export function makePageEditing(resources: StoreResources) {
     return { project_id: v.projectId, page_id: v.pageId };
   }
 
-  function exportVersion(v: typeof r.versionKeySchema.Type) {
-    const result = version(v.id);
-
-    return {
-      version: result,
-      format: 'canonical_json' as const,
-      content: Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(c.versionSchema)))(result)
-    };
-  }
-
   return {
     attach,
     attachProject: (v: typeof r.projectLinkSchema.Type) => {
@@ -361,7 +322,6 @@ export function makePageEditing(resources: StoreResources) {
     replayEdit,
     save,
     restore,
-    compare,
     copySource,
     archive,
     updateMetadata: (v: typeof r.metadataSchema.Type) => {
@@ -382,7 +342,6 @@ export function makePageEditing(resources: StoreResources) {
 
       return page(v.id);
     },
-    exportVersion,
     detach: (v: typeof r.linkSchema.Type) => {
       aggregate(v.pageId);
       orm

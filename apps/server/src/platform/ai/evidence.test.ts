@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Tests complete admission and bounded exposure of captured selected evidence.       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Verifies original references, passage bounds, stable markers and atomic admission.     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Pure catalog tests use captured text without providers, documents or persistence.        │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Tests complete admission and bounded exposure of captured selected evidence. */
 
 import { test } from '@study/testing';
 
@@ -158,16 +148,17 @@ test.unit.stable(
     const reference = { version: 'original', range: { start: 12, end: 17 } };
     const catalog = createPassageEvidenceCatalog([
       { marker: 400, reference, blockOrdinal: 27, name: 'Original', quote: 'Alpha beta' },
-      { marker: 7, reference, blockOrdinal: 31, name: 'Original', quote: 'alpha BETA' }
+      { marker: 7, reference, blockOrdinal: 31, name: 'Original', quote: 'alpha BETA' },
+      { marker: 1, reference, blockOrdinal: 40, name: 'Original', quote: 'ALPHA' }
     ]);
 
     assert.throws(() => catalog.citations('[400]'));
-    expect(catalog.search('alpha beta').map((hit) => hit.id)).toStrictEqual(['7', '400']);
+    expect(catalog.search(' alpha beta ').map((hit) => hit.id)).toStrictEqual(['7', '400', '1']);
     expect(catalog.citations('[400] [400]')).toStrictEqual([
       { marker: 400, reference, blockOrdinal: 27, quote: 'Alpha beta' }
     ]);
     assert.strictEqual(catalog.citations('[400]')[0]!.reference, reference);
-    assert.throws(() => catalog.citations('[1]'));
+    assert.throws(() => catalog.citations('[2]'));
   }
 );
 

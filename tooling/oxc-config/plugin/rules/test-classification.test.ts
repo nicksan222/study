@@ -56,7 +56,7 @@ test.unit.stable(
         'packages/sample/flat.test.ts': `import {test} from '@study/testing'; test.stable('case', () => {});`,
         'packages/sample/flat-hook.test.ts': `import {test} from '@study/testing'; test.describe('suite', () => {});`,
         'packages/sample/hooks.test.ts': `import {test} from '@study/testing'; test.unit.describe('suite', () => {}); test.server.beforeEach(() => {});`,
-        'packages/sample/server.test.ts': `import {test} from '@study/testing'; test.server.regression({regression:'evidence_integrity'})('case', () => {});`,
+        'packages/sample/server.test.ts': `import {test} from '@study/testing'; test.server.stable('case', () => {});`,
         'packages/sample/browser.test.ts': `import {test} from '@study/testing'; test.browser.stable('case', () => {});`
       },
       true
@@ -162,7 +162,6 @@ test.unit.stable(
         'packages/sample/fake.test.ts': `import {test} from './fake.ts'; test.unit.stable('case', () => {});`,
         'packages/sample/fake-alias.test.ts': `import {test as check} from './fake.ts'; check.stable('case', () => {});`,
         'packages/sample/fake-namespace.test.ts': `import * as api from './fake.ts'; api.test.unit.stable('case', () => {});`,
-        'packages/sample/old.test.ts': `import {testStable} from '@study/testing/vitest'; testStable('case', () => {});`,
         'apps/client/src/wrong-owner.test.ts': `import {test} from '@study/testing/vitest'; test.unit.stable('case', () => {});`,
         'apps/server/test/wrong-owner.test.ts': `import {test} from '@study/testing'; test.unit.stable('case', () => {});`,
         'packages/sample/namespace.test.ts': `import * as api from '@study/testing/vitest'; api.test.unit.stable('case', () => {});`,
@@ -184,7 +183,6 @@ test.unit.stable(
       'helper-import.test.mts',
       'helper-import.test.ts',
       'namespace.test.ts',
-      'old.test.ts',
       'raw-assert.test.ts',
       'reexport.ts',
       'wrong-owner.test.ts'
@@ -211,30 +209,5 @@ test.unit.stable(
     );
 
     expect(diagnostics.length).toBeGreaterThanOrEqual(4);
-  }
-);
-
-test.unit.stable(
-  'requires explicit metadata and meaningful removal conditions',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'test-classification',
-      {
-        'packages/sample/a.test.ts': `import {test} from '@study/testing'; test.unit.migration(metadata)('case', () => {});`,
-        'packages/sample/b.test.ts': `import {test} from '@study/testing'; test.unit.regression({...metadata})('case', () => {});`,
-        'packages/sample/c.test.ts': `import {test} from '@study/testing'; test.unit.migration({migration:'source_upgrade',retention:'temporary',removeWhen:'  '})('case', () => {});`,
-        'packages/sample/d.test.ts': `import {test} from '@study/testing'; test.unit.regression({regression:'evidence_integrity'})('case', () => {});`
-      },
-      true
-    );
-
-    expect(diagnostics.map(({ filename }) => filename.split('/').at(-1)).sort()).toEqual([
-      'a.test.ts',
-      'b.test.ts',
-      'c.test.ts'
-    ]);
   }
 );

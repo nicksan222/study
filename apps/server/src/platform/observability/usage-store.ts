@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists provider call accounting and aggregates bounded usage reports.            │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Records idempotent calls and groups counts by provider, model and task.                │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Uses the server database and synchronous transactions without accessing provider         │
- * │ credentials.                                                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists provider call accounting and aggregates bounded usage reports. */
 
 import { usageQuerySchema, usageRecordSchema, usageReportSchema } from '@study/contracts';
 import { sql } from '@study/db';

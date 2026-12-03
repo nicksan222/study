@@ -1,17 +1,6 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Converts PDF pages and pasted text with the configured AI model provider.          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Prepares faithful transcription inputs and validates ordered page outputs.             │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Workflow activities supply model execution and own retries and publication.              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Converts PDF pages and pasted text with the configured AI model provider and registers the available conversions. */
 
-import { StudyError } from '@study/contracts';
-import { Effect } from 'effect';
+import { orStudyError } from '@study/server';
 
 import { pdfConversionAgent } from '#server/features/sources/agents/pdf-text-conversion';
 import { textConversionAgent } from '#server/features/sources/agents/text-conversion';
@@ -20,14 +9,15 @@ import { decodeText } from '#server/features/sources/decoders/text';
 import { visionDocument } from '#server/features/sources/decoders/vision';
 
 import type { ConversionStrategy } from './registry.ts';
+import { makeConversionRegistry } from './registry.ts';
 
-export const chatGptConversion: ConversionStrategy = {
+const chatGptConversion: ConversionStrategy = {
   id: 'chatgpt',
   label: 'ConversionChatGpt',
   supportedInputs: ['text', 'pdf'],
-  convert: Effect.fnUntraced(function* (input, context) {
+  convert: async (input, context) => {
     if (input.kind === 'text') {
-      const output = yield* context.generate(textConversionAgent, { text: input.text });
+      const output = await context.generate(textConversionAgent, { text: input.text });
 
       return decodeText({
         bytes: new TextEncoder().encode(output),
@@ -36,25 +26,26 @@ export const chatGptConversion: ConversionStrategy = {
       });
     }
 
-    const pageCount = yield* Effect.tryPromise({
-      try: () => decodePdf(input.bytes),
-      catch: (cause) =>
-        cause instanceof StudyError
-          ? cause
-          : new StudyError('invalid_input', 'Cannot read PDF', { cause })
-    });
-    const output = yield* context.generate(pdfConversionAgent, {
+    let pageCount: number;
+
+    try {
+      pageCount = await decodePdf(input.bytes);
+    } catch (cause) {
+      throw orStudyError('invalid_input', 'Cannot read PDF')(cause);
+    }
+
+    const output = await context.generate(pdfConversionAgent, {
       prompt: `Transcribe all ${pageCount} page(s) in order.`,
       data: input.bytes,
       mediaType: 'application/pdf'
     });
 
-    return yield* Effect.try({
-      try: () => visionDocument(output.pages, pageCount),
-      catch: (cause) =>
-        cause instanceof StudyError
-          ? cause
-          : new StudyError('invalid_input', 'Invalid PDF transcription', { cause })
-    });
-  })
+    try {
+      return visionDocument(output.pages, pageCount);
+    } catch (cause) {
+      throw orStudyError('invalid_input', 'Invalid PDF transcription')(cause);
+    }
+  }
 };
+
+export const conversions = makeConversionRegistry([chatGptConversion]);

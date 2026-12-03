@@ -2,14 +2,12 @@ import { Effect, Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
 import {
-  contentSnapshotIdSchema,
   materialIdSchema,
   materialVersionIdSchema,
   projectIdSchema,
   noteIdSchema
 } from '../ids.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
-import { blockIdSchema } from '../sources/schemas.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import {
   materialDeletionKeySchema,
   materialDeletionPreviewSchema,
@@ -53,18 +51,9 @@ export const materialInputSchema = materialKey;
 
 export const materialVersionInputSchema = versionKey;
 
-/** Exact retained Document block ownership; no current Source lookup is implied. */
-export const materialVersionImageInputSchema = Schema.Struct({
-  id: materialVersionIdSchema,
-  documentId: contentSnapshotIdSchema,
-  blockId: blockIdSchema
-});
-
 export const archiveInputSchema = materialKey;
 
 export const unarchiveInputSchema = materialKey;
-
-export const deleteDraftInputSchema = versionKey;
 
 export const publishVersionInputSchema = versionKey;
 
@@ -81,13 +70,6 @@ export const materialVersionsInputSchema = Schema.Struct({
   materialId: materialIdSchema
 });
 
-export const inputsInputSchema = Schema.Struct({
-  ...versionPageFields,
-  id: materialVersionIdSchema
-});
-
-export const dependentsInputSchema = inputsInputSchema;
-
 export const citationsInputSchema = Schema.Struct({
   id: materialVersionIdSchema,
   limit,
@@ -97,30 +79,6 @@ export const citationsInputSchema = Schema.Struct({
 export const attachInputSchema = Schema.Struct({
   noteId: noteIdSchema,
   materialId: materialIdSchema
-});
-
-export const detachInputSchema = attachInputSchema;
-
-export const renameInputSchema = Schema.Struct({
-  id: materialIdSchema,
-  title: Schema.Trim.check(Schema.isBetweenLength(1, 200))
-});
-
-export const updateDescriptionInputSchema = Schema.Struct({
-  id: materialIdSchema,
-  description: Schema.NullOr(Schema.String.check(Schema.isMaxLength(240))),
-  expectedDescription: Schema.NullOr(Schema.String.check(Schema.isMaxLength(240)))
-});
-
-export const reorderInputSchema = Schema.Struct({
-  noteId: noteIdSchema,
-  materialIds: Schema.mutable(Schema.Array(materialIdSchema)).check(Schema.isMaxLength(10000))
-});
-
-export const replaceDraftInputSchema = Schema.Struct({
-  ...createMaterialVersionInputSchema.fields,
-  id: materialVersionIdSchema,
-  publish: Schema.optional(Schema.Never)
 });
 
 export const setCitationsInputSchema = Schema.Struct({
@@ -142,8 +100,6 @@ export const citationPageSchema = Schema.Struct({
   items: Schema.Array(materialCitationSchema),
   nextCursor: Schema.NullOr(materialCitationSchema.fields.marker)
 });
-
-const linked = attachInputSchema;
 
 export const requestMaterialGenerationInputSchema = materialGenerationInputSchema;
 
@@ -193,7 +149,7 @@ export const materialsEndpoints = {
       success: history.historyPruneSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   historyPrune: liveQuery(
     'materials.historyPrune',
@@ -211,7 +167,7 @@ export const materialsEndpoints = {
       success: history.historyPruneSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   previewDeletion: liveQuery(
     'materials.previewDeletion',
@@ -229,7 +185,7 @@ export const materialsEndpoints = {
       success: materialDeletionSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   deletion: liveQuery(
     'materials.deletion',
@@ -247,7 +203,7 @@ export const materialsEndpoints = {
       success: materialDeletionSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   activeMaterialGenerations: liveQuery(
     'materials.activeMaterialGenerations',
@@ -274,7 +230,7 @@ export const materialsEndpoints = {
       success: materialGenerationSnapshotSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   retryMaterialGeneration: mutation(
     'materials.retryMaterialGeneration',
@@ -283,7 +239,7 @@ export const materialsEndpoints = {
       success: materialGenerationSnapshotSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   writtenExam: mutation(
     'materials.writtenExam',
@@ -297,7 +253,7 @@ export const materialsEndpoints = {
       success: materialGenerationSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   archive: mutation(
     'materials.archive',
@@ -306,7 +262,7 @@ export const materialsEndpoints = {
       success: materialDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   unarchive: mutation(
     'materials.unarchive',
@@ -315,7 +271,7 @@ export const materialsEndpoints = {
       success: materialDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   create: mutation(
     'materials.create',
@@ -324,16 +280,7 @@ export const materialsEndpoints = {
       success: materialDetailSchema,
       error: failureSchema
     },
-    { changes: [dependency.materials] }
-  ),
-  createVersion: mutation(
-    'materials.createVersion',
-    {
-      payload: createVersionInputSchema,
-      success: materialVersionDetailSchema,
-      error: failureSchema
-    },
-    { changes: [dependency.materials] }
+    { changes: ['materials'] }
   ),
   get: liveQuery(
     'materials.material',
@@ -370,88 +317,6 @@ export const materialsEndpoints = {
       error: failureSchema
     },
     { dependencies: allDependencies, refresh: 'database' }
-  ),
-  citations: liveQuery(
-    'materials.citations',
-    {
-      payload: citationsInputSchema,
-      success: citationPageSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  attach: mutation(
-    'materials.attach',
-    { payload: attachInputSchema, success: linked, error: failureSchema },
-    { changes: [dependency.materials] }
-  ),
-  detach: mutation(
-    'materials.detach',
-    { payload: detachInputSchema, success: linked, error: failureSchema },
-    { changes: [dependency.materials] }
-  ),
-  updateDescription: mutation(
-    'materials.updateDescription',
-    {
-      payload: updateDescriptionInputSchema,
-      success: materialDetailSchema,
-      error: failureSchema
-    },
-    { changes: [dependency.materials] }
-  ),
-  rename: mutation(
-    'materials.rename',
-    {
-      payload: renameInputSchema,
-      success: materialDetailSchema,
-      error: failureSchema
-    },
-    { changes: [dependency.materials] }
-  ),
-  reorder: mutation(
-    'materials.reorder',
-    {
-      payload: reorderInputSchema,
-      success: Schema.Struct({ materialIds: Schema.Array(materialIdSchema) }),
-      error: failureSchema
-    },
-    { changes: [dependency.materials] }
-  ),
-  replaceDraft: mutation(
-    'materials.replaceDraft',
-    {
-      payload: replaceDraftInputSchema,
-      success: materialVersionDetailSchema,
-      error: failureSchema
-    },
-    { changes: [dependency.materials] }
-  ),
-  deleteDraft: mutation(
-    'materials.deleteDraft',
-    {
-      payload: deleteDraftInputSchema,
-      success: versionKey,
-      error: failureSchema
-    },
-    { changes: [dependency.materials] }
-  ),
-  publishVersion: mutation(
-    'materials.publishVersion',
-    {
-      payload: publishVersionInputSchema,
-      success: materialVersionDetailSchema,
-      error: failureSchema
-    },
-    { changes: [dependency.materials] }
-  ),
-  setCitations: mutation(
-    'materials.setCitations',
-    {
-      payload: setCitationsInputSchema,
-      success: Schema.Array(materialCitationSchema),
-      error: failureSchema
-    },
-    { changes: [dependency.materials] }
   )
 };
 

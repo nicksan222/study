@@ -1,3 +1,5 @@
+/** @file Tests validated agent generation, streaming, tools, provider failures and the awaited agent runner. */
+
 import {
   agentRunIdSchema,
   failureSchema,
@@ -6,48 +8,48 @@ import {
   defaultAgentRules,
   titledFlashcardsGenerationOutputSchema
 } from '@study/contracts';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Exercises validated agent generation and streaming against a local Responses API   │
- * │ peer. Coverage includes structured output, tool calls, provider failures, and            │
- * │ cancellation behavior.                                                                   │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Asserts: generates validated output through the Responses provider; rejects malformed  │
- * │   structured output.                                                                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Starts #server/platform/ai/agents, #server/platform/ai/providers/chatgpt/model,          │
- * │ #server/platform/ai/providers/chatgpt/session against a local HTTP peer; the test owns   │
- * │ and closes that peer.                                                                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { workflow_agent_progress } from '@study/db';
 import { test } from '@study/testing';
-import { Effect, Fiber, Schema, Stream } from 'effect';
+import { Effect, Fiber, Result, Schema, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 import { Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { makeAdmission } from '#server/platform/ai/admission';
-import { Agents, generateAgent, layer, streamAgent } from '#server/platform/ai/agents';
+import { Agents, generateAgent, streamAgent } from '#server/platform/ai/agents';
 import type { AgentProgress, AgentsConfig } from '#server/platform/ai/agents';
-import { createChatGptModel } from '#server/platform/ai/providers/chatgpt/model';
-import { AuthManager } from '#server/platform/ai/providers/chatgpt/session';
-import { deepseek } from '#server/platform/ai/providers/deepseek';
+import type { AiModel } from '#server/platform/ai/model';
+import { getApiKeyProvider } from '#server/platform/ai/providers/registry';
 import { ProcedureTraceScope } from '#server/platform/ai/trace';
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
+import { agentRunner } from '#server/platform/definitions/agent-generation';
 import { defineAgent, defineTool } from '#server/platform/definitions/define-agent';
 import {
   defineProcedure,
   procedureTool,
   runProcedure
 } from '#server/platform/definitions/define-procedure';
+import { asyncOperation } from '#server/platform/definitions/define-service';
 import { normalizeError } from '#server/platform/errors/classify-error';
 import { observeAgentProgress } from '#server/platform/workflows/agent-progress';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
 import { workflowEngineLayer } from '#server/platform/workflows/engine';
+import { neutralAgents } from '#testing/agent-environment';
+import {
+  chatGptPeer,
+  completed,
+  eventsResponse,
+  functionCall,
+  messageAdded,
+  openResponse,
+  outputItem,
+  send,
+  sse,
+  sseHeaders,
+  textDelta
+} from '#testing/responses';
 import { admitTestExecution } from '#testing/workflow-admission';
+import { mockModel } from '#testing/workflow-engine';
 
 const definition = defineAgent({
   id: 'reply',
@@ -60,118 +62,94 @@ const definition = defineAgent({
 });
 
 const objectDefinition = defineAgent({
+  ...definition,
   id: 'object',
-  customRules: [AgentRule.Replies],
-  input: Schema.String,
   output: Schema.Struct({ count: Schema.Number }),
-  model: 'tiny',
   instructions: 'Count',
-  prompt: (input) => input,
   mode: 'object'
 });
 
-/** Supply the required Responses wire envelope while cases focus on the event under test. */
-function eventJson(value: unknown): string {
-  const event = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Unknown))(value);
+type OpenResponse = ReturnType<typeof openResponse>;
 
-  if (event.type === 'response.output_text.delta')
-    return JSON.stringify({ output_index: 0, content_index: 0, ...event });
+type AgentsLayer = ReturnType<typeof neutralAgents>;
 
-  if (event.response && typeof event.response === 'object')
-    return JSON.stringify({
-      ...event,
-      response: { id: 'response', model: 'test', created_at: 1, output: [], ...event.response }
+const fixedModel = (model: AiModel, config: Partial<AgentsConfig> = {}) =>
+  neutralAgents({ model: () => Effect.succeed(model), ...config });
+
+const mockAgents = (mock: ReturnType<test.server.Context['createAiMock']>) =>
+  neutralAgents({ model: mockModel(mock) });
+
+function usageRecorder() {
+  const records: Parameters<NonNullable<AgentsConfig['recordUsage']>>[0][] = [];
+  const recordUsage: NonNullable<AgentsConfig['recordUsage']> = (record) =>
+    Effect.sync(() => {
+      records.push(record);
     });
 
-  if (
-    event.item &&
-    typeof event.item === 'object' &&
-    'type' in event.item &&
-    event.item.type === 'message'
-  )
-    return JSON.stringify({
-      ...event,
-      item: { role: 'assistant', content: [], status: 'completed', ...event.item }
+  return { records, recordUsage };
+}
+
+/** Records the event types an agent publishes. */
+function eventLog() {
+  const types: string[] = [];
+  const observe: NonNullable<AgentsConfig['observe']> = (observation) =>
+    Effect.sync(() => {
+      types.push(observation.event.type);
     });
 
-  return JSON.stringify(event);
+  return { types, observe };
 }
 
-function eventsResponse(events: unknown[]): Response {
-  return new Response(events.map((event) => `data: ${eventJson(event)}\n\n`).join(''), {
-    headers: { 'content-type': 'text/event-stream' }
-  });
-}
+/**
+ * Serves `handler` as the ChatGPT Responses peer of a signed-in model for one case. The handler
+ * gets the 1-based request number; `run` sees every request body received so far.
+ */
+const peer = async (
+  handler: (req: Request, body: string, request: number) => Response | Promise<Response>,
+  run: (
+    serve: (config?: Partial<AgentsConfig>) => AgentsLayer,
+    bodies: readonly string[]
+  ) => Promise<unknown>
+) => {
+  const bodies: string[] = [];
+  await using chatGpt = await chatGptPeer((req, body) => {
+    bodies.push(body);
 
-function send(text: string, finish = true): Response {
-  return eventsResponse([
-    { type: 'response.output_item.added', output_index: 0, item: { type: 'message', id: 'm' } },
-    { type: 'response.output_text.delta', item_id: 'm', delta: text },
-    ...(finish ? [{ type: 'response.completed', response: {} }] : [])
-  ]);
-}
-
-async function peer(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  handler: (req: Request, body: string) => Response | Promise<Response>,
-  run: (base: string, auth: AuthManager) => Promise<void>
-) {
-  const assert: test.Assert = assertions;
-
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: async (req) => handler(req, await req.text())
+    return handler(req, body, bodies.length);
   });
 
-  assert.ok(server.port, 'missing address');
-  const base = server.url.origin;
-  const auth = new AuthManager({ issuer: base, saveRefresh: async () => {} });
+  await run((config) => fixedModel(chatGpt.model, config), bodies);
+};
 
-  try {
-    await auth.replace(
-      { subject: 'u', clientId: 'c', sharing: true, refreshToken: 'r' },
-      { accessToken: 'a', expiresIn: 3600 }
-    );
-    await run(base, auth);
-  } finally {
-    await auth.dispose();
-    await server.stop(true);
-  }
-}
+/**
+ * Registers `execute` as `workflow` on a real engine and workflow revision over `context`,
+ * admits execution `one` and runs `body` with a function that executes it.
+ */
+const onEngine = <S extends Schema.Top, F extends Schema.Top, A, E, R, R2>(
+  context: ServerContext,
+  workflow: Workflow.Workflow<string, Schema.Struct<{}>, S, F>,
+  execute: () => Effect.Effect<S['Type'], F['Type'], R>,
+  body: (
+    run: () => Effect.Effect<S['Type'], F['Type'], S['DecodingServices'] | F['DecodingServices']>
+  ) => Effect.Effect<A, E, R2>
+) =>
+  Effect.gen(function* () {
+    const engine = yield* WorkflowEngine.WorkflowEngine;
 
-function service(
-  base: string,
-  auth: AuthManager,
-  observe?: AgentsConfig['observe'],
-  recordUsage?: AgentsConfig['recordUsage']
-) {
-  const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
+    yield* engine.register(workflow, execute);
+    admitTestExecution(context, workflow, 'one', {});
 
-  return layer({
-    observe,
-    recordUsage,
-    model: () => Effect.succeed(model),
-    language: 'en',
-    rules: Effect.succeed(defaultAgentRules),
-    searchSources: () => Effect.succeed([])
-  });
-}
-
-function mockService(mock: ReturnType<test.server.Context['createAiMock']>) {
-  return layer({
-    model: (tier, call) => mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError)),
-    language: 'en',
-    rules: Effect.succeed(defaultAgentRules),
-    searchSources: () => Effect.succeed([])
-  });
-}
+    return yield* body(() => engine.execute(workflow, { executionId: 'one', payload: {} }));
+  }).pipe(
+    Effect.provideService(Database, { store: context }),
+    Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
+    Effect.provide(workflowEngineLayer(context)),
+    Effect.scoped
+  );
 
 test.server.stable(
   'generates validated output through the Responses provider',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ expect }) => {
     const observe: NonNullable<AgentsConfig['observe']> = (observation) =>
       Effect.sync(() => {
         expect(observation.phase).toBe('generating');
@@ -190,11 +168,10 @@ test.server.stable(
       });
 
     await peer(
-      { assert },
-      (_req) => send('Biology'),
-      async (base, auth) => {
-        assert.ok(
-          (await Effect.runPromise(
+      () => send('Biology'),
+      async (serve) => {
+        expect(
+          await Effect.runPromise(
             generateAgent(definition, 'cells').pipe(
               Effect.provideService(ProcedureTraceScope, {
                 parentRunId: agentRunIdSchema.make('parent'),
@@ -202,10 +179,10 @@ test.server.stable(
                 depth: 1,
                 path: '/parent'
               }),
-              Effect.provide(service(base, auth, observe))
+              Effect.provide(serve({ observe }))
             )
-          )) === 'Biology'
-        );
+          )
+        ).toBe('Biology');
       }
     );
   }
@@ -213,56 +190,23 @@ test.server.stable(
 
 test.server.stable(
   'the harness publishes partial output before generation completes',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    let finish!: () => void;
-    let sawDelta!: () => void;
-    const partial = new Promise<void>((resolve) => {
-      sawDelta = resolve;
-    });
+  async ({ expect }) => {
+    const sawDelta = Promise.withResolvers<void>();
     const observed: string[] = [];
+    let stream!: OpenResponse;
     const observe: NonNullable<AgentsConfig['observe']> = (observation) =>
       Effect.sync(() => {
         observed.push(observation.event.type);
 
-        if (observation.event.type === 'text-delta') sawDelta();
+        if (observation.event.type === 'text-delta') sawDelta.resolve();
       });
 
     await peer(
-      { assert },
-      () =>
-        new Response(
-          new ReadableStream({
-            start(controller) {
-              const encoder = new TextEncoder();
-
-              controller.enqueue(
-                encoder.encode(
-                  `data: ${eventJson({ type: 'response.output_item.added', output_index: 0, item: { type: 'message', id: 'm' } })}\n\n`
-                )
-              );
-              controller.enqueue(
-                encoder.encode(
-                  `data: ${eventJson({ type: 'response.output_text.delta', item_id: 'm', delta: 'First' })}\n\n`
-                )
-              );
-              finish = () => {
-                controller.enqueue(
-                  encoder.encode(
-                    `data: ${eventJson({ type: 'response.completed', response: {} })}\n\n`
-                  )
-                );
-                controller.close();
-              };
-            }
-          }),
-          { headers: { 'content-type': 'text/event-stream' } }
-        ),
-      async (base, auth) => {
+      () => (stream = openResponse(messageAdded, textDelta('First'))).response,
+      async (serve) => {
         let complete = false;
         const running = Effect.runPromise(
-          generateAgent(definition, 'x').pipe(Effect.provide(service(base, auth, observe)))
+          generateAgent(definition, 'x').pipe(Effect.provide(serve({ observe })))
         ).then((text) => {
           complete = true;
 
@@ -270,11 +214,11 @@ test.server.stable(
         });
 
         try {
-          await partial;
+          await sawDelta.promise;
           expect(complete).toBe(false);
           expect(observed).toStrictEqual(['start', 'text-delta']);
         } finally {
-          finish();
+          stream.finish(completed);
         }
 
         expect(await running).toBe('First');
@@ -284,55 +228,46 @@ test.server.stable(
   }
 );
 
-test.server.stable(
-  'rejects malformed structured output',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+for (const output of ['{"count":"wrong"}', 'not valid JSON'])
+  test.server.stable(
+    `rejects malformed structured output ${output} and still records provider usage`,
+    async ({ expect }) => {
+      const { records, recordUsage } = usageRecorder();
 
-    await peer(
-      { assert },
-      (_req) => send('{"count":"wrong"}'),
-      async (base, auth) => {
-        await expect(
-          Effect.runPromise(
-            generateAgent(objectDefinition, 'x').pipe(Effect.provide(service(base, auth)))
-          )
-        ).rejects.toThrow();
-      }
-    );
-  }
-);
+      await peer(
+        () => send(output),
+        async (serve) => {
+          const exit = await Effect.runPromise(
+            Effect.exit(
+              generateAgent(objectDefinition, 'count').pipe(Effect.provide(serve({ recordUsage })))
+            )
+          );
+
+          expect(exit._tag).toBe('Failure');
+          expect(records).toEqual([
+            expect.objectContaining({ input: 0, output: 0, incomplete: true })
+          ]);
+        }
+      );
+    }
+  );
 
 test.server.stable(
   'batches preview writes without delaying direct deltas or losing the final text',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    let response!: ReadableStreamDefaultController<Uint8Array>;
-    let sawFirst!: () => void;
-    let sawDirectBurst!: () => void;
-    const first = new Promise<void>((resolve) => {
-      sawFirst = resolve;
-    });
-    const directBurst = new Promise<void>((resolve) => {
-      sawDirectBurst = resolve;
-    });
+  async ({ expect }) => {
+    let stream!: OpenResponse;
+    const first = Promise.withResolvers<void>();
+    const directBurst = Promise.withResolvers<void>();
     const previews: string[] = [];
     const direct: string[] = [];
     const expected = `First${'x'.repeat(50)}`;
-    const delta = (text: string) =>
-      response.enqueue(
-        new TextEncoder().encode(
-          `data: ${eventJson({ type: 'response.output_text.delta', item_id: 'm', delta: text })}\n\n`
-        )
-      );
     const receive = (event: AgentProgress<string>) =>
       Effect.sync(() => {
         if (event.type !== 'text-delta') return;
 
         direct.push(event.text);
 
-        if (direct.join('') === expected) sawDirectBurst();
+        if (direct.join('') === expected) directBurst.resolve();
       });
     const observe: NonNullable<AgentsConfig['observe']> = (observation) =>
       Effect.sync(() => {
@@ -340,7 +275,7 @@ test.server.stable(
 
         previews.push(observation.event.text);
 
-        if (previews.join('') === 'First') sawFirst();
+        if (previews.join('') === 'First') first.resolve();
       });
     const verify = Effect.gen(function* () {
       const running = yield* streamAgent(definition, 'x').pipe(
@@ -350,25 +285,18 @@ test.server.stable(
       );
 
       try {
-        yield* Effect.promise(() => first);
-
-        for (let i = 0; i < 50; i++) delta('x');
+        yield* Effect.promise(() => first.promise);
+        stream.push(...Array.from({ length: 50 }, () => textDelta('x')));
 
         // Synchronize with real SSE delivery before advancing the preview clock.
-        yield* Effect.promise(() => directBurst);
+        yield* Effect.promise(() => directBurst.promise);
         expect(previews).toEqual(['First']);
         expect(direct).toHaveLength(51);
 
         yield* TestClock.adjust('100 millis');
         expect(previews).toEqual(['First', 'x'.repeat(50)]);
       } finally {
-        delta('tail');
-        response.enqueue(
-          new TextEncoder().encode(
-            `data: ${eventJson({ type: 'response.completed', response: {} })}\n\n`
-          )
-        );
-        response.close();
+        stream.finish(textDelta('tail'), completed);
         yield* Fiber.join(running);
       }
 
@@ -376,135 +304,80 @@ test.server.stable(
     });
 
     await peer(
-      { assert },
-      () =>
-        new Response(
-          new ReadableStream({
-            start(controller) {
-              response = controller;
-              controller.enqueue(
-                new TextEncoder().encode(
-                  `data: ${eventJson({ type: 'response.output_item.added', output_index: 0, item: { type: 'message', id: 'm' } })}\n\n`
-                )
-              );
-              delta('First');
-            }
-          }),
-          { headers: { 'content-type': 'text/event-stream' } }
-        ),
-      (base, auth) =>
+      () => (stream = openResponse(messageAdded, textDelta('First'))).response,
+      (serve) =>
         Effect.runPromise(
-          verify.pipe(
-            Effect.provide(service(base, auth, observe)),
-            Effect.provide(TestClock.layer())
-          )
+          verify.pipe(Effect.provide(serve({ observe })), Effect.provide(TestClock.layer()))
         )
     );
   }
 );
 
+const sourcesAgent = defineAgent({
+  ...definition,
+  tools: {
+    sources: defineTool({
+      description: 'Find sources',
+      wiki: { when: 'Find evidence.', examples: ['Find cells.'], limits: 'Captured sources only.' },
+      output: Schema.Array(
+        Schema.Struct({ id: Schema.String, name: Schema.String, text: Schema.String })
+      ),
+      mutates: false,
+      input: Schema.Struct({ query: Schema.String }),
+      execute: (input, environment) =>
+        environment.searchSources(
+          Schema.decodeUnknownSync(Schema.Struct({ query: Schema.String }))(input).query
+        )
+    })
+  }
+});
+
 for (const intercepted of [false, true])
   test.server.stable(
     `executes a validated source tool with runtime adapter ${intercepted}`,
-    async ({ createAiMock, assert: assertions, expect }) => {
-      const assert: test.Assert = assertions;
-
+    async ({ createAiMock, expect }) => {
       using mock = createAiMock();
-      const bodies: string[] = [];
+      const source = { id: '1', name: 'notes', text: 'Cells use energy' };
+      const queries: string[] = [];
+      const log = eventLog();
+
+      if (intercepted)
+        mock.next(sourcesAgent.tools.sources, { input: { query: 'cell' }, output: [source] });
 
       await peer(
-        { assert },
-        (_req, body) => {
-          bodies.push(body);
-
-          if (bodies.length !== 1) return send('Cells use energy.');
-
-          const call = {
-            type: 'function_call',
-            id: 'item1',
-            call_id: 'call1',
-            name: 'sources',
-            arguments: '{"query":"cell"}'
-          };
-
-          let events = '';
-
-          for (const event of [
-            { type: 'response.output_item.added', output_index: 0, item: call },
-            {
-              type: 'response.output_item.done',
-              output_index: 0,
-              item: { ...call, status: 'completed' }
-            },
-            { type: 'response.completed', response: {} }
-          ])
-            events += `data: ${eventJson(event)}\n\n`;
-
-          return new Response(events, { headers: { 'content-type': 'text/event-stream' } });
-        },
-        async (base, auth) => {
-          const queries: string[] = [];
-          const observed: string[] = [];
-          const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
-          const withTool = defineAgent({
-            ...definition,
-            tools: {
-              sources: defineTool({
-                description: 'Find sources',
-                wiki: {
-                  when: 'Find evidence.',
-                  examples: ['Find cells.'],
-                  limits: 'Captured sources only.'
-                },
-                output: Schema.Array(
-                  Schema.Struct({ id: Schema.String, name: Schema.String, text: Schema.String })
-                ),
-                mutates: false,
-                input: Schema.Struct({ query: Schema.String }),
-                execute: (input, environment) =>
-                  environment.searchSources(
-                    Schema.decodeUnknownSync(Schema.Struct({ query: Schema.String }))(input).query
-                  )
-              })
-            }
-          });
-
-          if (intercepted)
-            mock.next(withTool.tools.sources, {
-              input: { query: 'cell' },
-              output: [{ id: '1', name: 'notes', text: 'Cells use energy' }]
-            });
-
-          const executeTool: AgentsConfig['executeTool'] = intercepted
-            ? (call, execute) =>
-                mock.runtime.executeTool(call, execute).pipe(Effect.mapError(normalizeError))
-            : undefined;
+        (_req, _body, request) =>
+          request === 1
+            ? eventsResponse([
+                ...outputItem(functionCall('sources', { query: 'cell' }, 'call1', 'item1')),
+                completed
+              ])
+            : send('Cells use energy.'),
+        async (serve, bodies) => {
           const output = await Effect.runPromise(
-            generateAgent(withTool, 'x').pipe(
+            generateAgent(sourcesAgent, 'x').pipe(
               Effect.provide(
-                layer({
-                  observe: (observation) =>
-                    Effect.sync(() => {
-                      observed.push(observation.event.type);
-                    }),
-                  model: () => Effect.succeed(model),
-                  executeTool,
-                  language: 'en',
-                  rules: Effect.succeed(defaultAgentRules),
+                serve({
+                  observe: log.observe,
+                  executeTool: intercepted
+                    ? (call, execute) =>
+                        mock.runtime
+                          .executeTool(call, execute)
+                          .pipe(Effect.mapError(normalizeError))
+                    : undefined,
                   searchSources: (query) => {
                     queries.push(query);
 
-                    return Effect.succeed([{ id: '1', name: 'notes', text: 'Cells use energy' }]);
+                    return Effect.succeed([source]);
                   }
                 })
               )
             )
           );
 
-          assert.ok(output === 'Cells use energy.');
+          expect(output).toBe('Cells use energy.');
           expect(queries).toStrictEqual(intercepted ? [] : ['cell']);
           expect(bodies[1]).toMatch(/Cells use energy/);
-          expect(observed).toStrictEqual([
+          expect(log.types).toStrictEqual([
             'start',
             'tool-start',
             'tool-finish',
@@ -517,215 +390,111 @@ for (const intercepted of [false, true])
   );
 
 test.server.stable(
-  'streams text before the provider completes and never completes a truncated response',
-  async ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const { Stream } = await import('effect');
-    const { streamAgent } = await import('#server/platform/ai/agents');
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const server = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch() {
-        return new Response(
-          new ReadableStream({
-            async start(controller) {
-              const encoder = new TextEncoder();
-
-              for (const event of [
-                {
-                  type: 'response.output_item.added',
-                  output_index: 0,
-                  item: { type: 'message', id: 'm' }
-                },
-                { type: 'response.output_text.delta', item_id: 'm', delta: 'partial' }
-              ])
-                controller.enqueue(encoder.encode(`data: ${eventJson(event)}\n\n`));
-
-              await gate;
-              controller.close();
-            }
-          }),
-          { headers: { 'content-type': 'text/event-stream' } }
-        );
-      }
-    });
-
-    assert.ok(server.port, 'missing address');
-    const base = server.url.origin;
-    const auth = new AuthManager({ issuer: base, saveRefresh: async () => {} });
-
-    try {
-      await auth.replace(
-        { subject: 'u', clientId: 'c', sharing: true, refreshToken: 'r' },
-        { accessToken: 'a', expiresIn: 3600 }
-      );
-      const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
-      const definition = defineAgent({
-        id: 'reply',
-        customRules: [AgentRule.Replies],
-        input: Schema.String,
-        output: Schema.String,
-        model: 'tiny',
-        instructions: 'Reply',
-        prompt: (input) => input
+  'streams a delta before the provider completes, then fails a truncated response without retrying',
+  async ({ expect }) => {
+    let stream!: OpenResponse;
+    const seen: AgentProgress<string>[] = [];
+    // End the response without completion only once the delta reached the consumer.
+    const receive = (event: AgentProgress<string>) =>
+      Effect.sync(() => {
+        seen.push(event);
+        stream.finish();
       });
-      const seen: unknown[] = [];
-      let received!: () => void;
-      const first = new Promise<void>((resolve) => {
-        received = resolve;
-      });
-      const running = Effect.runPromise(
-        streamAgent(definition, 'x').pipe(
-          Stream.tap((event) =>
-            Effect.sync(() => {
-              seen.push(event);
-              received();
-            })
-          ),
-          Stream.runDrain,
-          Effect.provide(
-            layer({
-              model: () => Effect.succeed(model),
-              language: 'en',
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.succeed([])
-            })
-          )
-        )
-      );
-      const rejected = (async () => {
-        await expect(running).rejects.toThrow();
-      })();
-
-      try {
-        await Promise.race([
-          first,
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(Error('delta was buffered')), 500)
-          )
-        ]);
-        expect(seen).toStrictEqual([{ type: 'text-delta', text: 'partial' }]);
-      } finally {
-        release();
-      }
-
-      await rejected;
-      expect(seen).toStrictEqual([{ type: 'text-delta', text: 'partial' }]);
-    } finally {
-      release();
-      await auth.dispose();
-      await server.stop(true);
-    }
-  }
-);
-
-test.server.stable(
-  'retries rate-limited requests up to the configured limit',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    let calls = 0;
 
     await peer(
-      { assert },
-      (_req) => {
-        calls++;
-
-        return calls === 1 ? new Response(null, { status: 429 }) : send('ok');
-      },
-      async (base, auth) => {
-        assert.ok(
-          (await Effect.runPromise(
-            generateAgent(definition, 'x', { maxRetries: 1 }).pipe(
-              Effect.provide(service(base, auth))
+      () => (stream = openResponse(messageAdded, textDelta('partial'))).response,
+      async (serve, bodies) => {
+        await expect(
+          Effect.runPromise(
+            streamAgent(definition, 'x', { maxRetries: 3 }).pipe(
+              Stream.tap(receive),
+              Stream.runDrain,
+              Effect.provide(serve())
             )
-          )) === 'ok'
-        );
-        assert.strictEqual(calls, 2);
+          )
+        ).rejects.toThrow();
+        expect(seen).toStrictEqual([{ type: 'text-delta', text: 'partial' }]);
+        expect(bodies).toHaveLength(1);
       }
     );
   }
 );
 
 test.server.stable(
-  'cancellation after a delta never publishes completion',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const seen: unknown[] = [];
-
-    try {
-      await peer(
-        { assert },
-        () =>
-          new Response(
-            new ReadableStream({
-              async start(controller) {
-                const encoder = new TextEncoder();
-
-                for (const event of [
-                  {
-                    type: 'response.output_item.added',
-                    output_index: 0,
-                    item: { type: 'message', id: 'm' }
-                  },
-                  { type: 'response.output_text.delta', item_id: 'm', delta: 'partial' }
-                ])
-                  controller.enqueue(encoder.encode(`data: ${eventJson(event)}\n\n`));
-
-                await gate;
-
-                try {
-                  controller.enqueue(
-                    encoder.encode(
-                      `data: ${eventJson({ type: 'response.completed', response: {} })}\n\n`
-                    )
-                  );
-                  controller.close();
-                } catch {
-                  /* cancelled by client */
-                }
-              }
-            }),
-            { headers: { 'content-type': 'text/event-stream' } }
-          ),
-        async (base, auth) => {
-          const controller = new AbortController();
-          const running = Effect.runPromise(
-            streamAgent(definition, 'x').pipe(
-              Stream.tap((event) => {
-                function recordAndAbort() {
-                  seen.push(event);
-                  controller.abort();
-                  release();
-                }
-
-                return Effect.sync(recordAndAbort);
-              }),
-              Stream.runDrain,
-              Effect.provide(service(base, auth))
-            ),
-            { signal: controller.signal }
-          );
-
-          await expect(running).rejects.toThrow();
-          expect(seen).toStrictEqual([{ type: 'text-delta', text: 'partial' }]);
-        }
-      );
-    } finally {
-      release();
-    }
+  'retries rate-limited requests up to the configured limit',
+  async ({ expect }) => {
+    await peer(
+      (_req, _body, request) => (request === 1 ? new Response(null, { status: 429 }) : send('ok')),
+      async (serve, bodies) => {
+        expect(
+          await Effect.runPromise(
+            generateAgent(definition, 'x', { maxRetries: 1 }).pipe(Effect.provide(serve()))
+          )
+        ).toBe('ok');
+        expect(bodies).toHaveLength(2);
+      }
+    );
   }
 );
+
+for (const [status, body, kind] of [
+  [429, null, 'rate_limited'],
+  [400, { error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 'rate_limited'],
+  [400, { error: { code: 'subscription_sharing_unsupported_capability' } }, 'unsupported'],
+  [400, { error: { code: 'subscription_sharing_invalid_user' } }, 'auth'],
+  [500, 'not json', 'transient']
+] as const) {
+  test.server.stable(
+    `classifies ChatGPT HTTP ${status} ${JSON.stringify(body)} as ${kind} with no implicit retry`,
+    async ({ expect }) => {
+      await peer(
+        () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }),
+        async (serve, bodies) => {
+          const error = await Effect.runPromise(
+            Effect.flip(generateAgent(definition, 'x')).pipe(Effect.provide(serve()))
+          );
+
+          expect(error).toMatchObject({ kind, name: 'ChatGptRequestError' });
+          expect(bodies).toHaveLength(1);
+        }
+      );
+    }
+  );
+}
+
+test.server.stable('cancellation after a delta never publishes completion', async ({ expect }) => {
+  let stream!: OpenResponse;
+  const seen: AgentProgress<string>[] = [];
+  const controller = new AbortController();
+  const receiveAndCancel = (event: AgentProgress<string>) =>
+    Effect.sync(() => {
+      seen.push(event);
+      controller.abort();
+
+      try {
+        stream.finish(completed);
+      } catch {
+        /* cancelled by client */
+      }
+    });
+
+  await peer(
+    () => (stream = openResponse(messageAdded, textDelta('partial'))).response,
+    async (serve) => {
+      const running = Effect.runPromise(
+        streamAgent(definition, 'x').pipe(
+          Stream.tap(receiveAndCancel),
+          Stream.runDrain,
+          Effect.provide(serve())
+        ),
+        { signal: controller.signal }
+      );
+
+      await expect(running).rejects.toThrow();
+      expect(seen).toStrictEqual([{ type: 'text-delta', text: 'partial' }]);
+    }
+  );
+});
 
 test.server.stable(
   'rejects empty model output without publishing completion',
@@ -740,7 +509,7 @@ test.server.stable(
         streamAgent(definition, 'x').pipe(
           Stream.tap((event) => Effect.sync(() => seen.push(event))),
           Stream.runDrain,
-          Effect.provide(mockService(mock))
+          Effect.provide(mockAgents(mock))
         )
       )
     ).rejects.toThrow();
@@ -748,74 +517,54 @@ test.server.stable(
   }
 );
 
-test.server.stable(
-  'preserves note history in the native reply request',
-  async ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+test.server.stable('preserves note history in the native reply request', async ({ expect }) => {
+  const { replyAgent } = await import('#server/features/notes/agents/reply');
 
-    const { replyAgent } = await import('#server/features/notes/agents/reply');
-    let body = '';
+  await peer(
+    () => send('read'),
+    async (serve, bodies) => {
+      const messages = [
+        { role: 'user' as const, content: 'Earlier request' },
+        { role: 'assistant' as const, content: 'Earlier answer' },
+        { role: 'user' as const, content: 'Read these' }
+      ];
 
-    await peer(
-      { assert },
-      (_req, request) => {
-        body = request;
+      expect(
+        await Effect.runPromise(
+          generateAgent(replyAgent, { messages }).pipe(Effect.provide(serve()))
+        )
+      ).toBe('read');
 
-        return send('read');
-      },
-      async (base, auth) => {
-        const messages = [
-          { role: 'user' as const, content: 'Earlier request' },
-          { role: 'assistant' as const, content: 'Earlier answer' },
-          { role: 'user' as const, content: 'Read these' }
-        ];
+      const [body = ''] = bodies;
 
-        assert.ok(
-          (await Effect.runPromise(
-            generateAgent(replyAgent, { messages }).pipe(Effect.provide(service(base, auth)))
-          )) === 'read'
-        );
+      for (const value of ['Earlier request', 'Earlier answer', 'Read these'])
+        expect(body).toContain(value);
 
-        for (const value of ['Earlier request', 'Earlier answer', 'Read these'])
-          assert.ok(body.includes(value));
+      const request = JSON.parse(body);
 
-        const request = JSON.parse(body);
-
-        expect(request.tools).toContainEqual({ type: 'web_search' });
-        expect(request.tools).toContainEqual(
-          expect.objectContaining({ type: 'function', name: 'sources' })
-        );
-      }
-    );
-  }
-);
+      expect(request.tools).toContainEqual({ type: 'web_search' });
+      expect(request.tools).toContainEqual(
+        expect.objectContaining({ type: 'function', name: 'sources' })
+      );
+    }
+  );
+});
 
 test.server.stable(
   'the Assistant keeps its local tools without gaining web search',
-  async ({ resources: resourcesFixture, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ db, expect }) => {
     const { assistantAgent } = await import('#server/features/notes/agents/assistant');
-    const fixture = resourcesFixture;
-    const store = new ServerContext(await fixture.openDb());
-
-    fixture.dispose(() => store.close());
-    let body = '';
+    const store = new ServerContext(db);
 
     await peer(
-      { assert },
-      (_req, request) => {
-        body = request;
-
-        return send('Local answer');
-      },
-      async (base, auth) => {
+      () => send('Local answer'),
+      async (serve, bodies) => {
         await Effect.runPromise(
           generateAgent(assistantAgent, {
             messages: [{ role: 'user', content: 'Search online' }]
-          }).pipe(Effect.provide(service(base, auth)), Effect.provideService(Database, { store }))
+          }).pipe(Effect.provide(serve()), Effect.provideService(Database, { store }))
         );
-        const tools = JSON.parse(body).tools;
+        const tools = JSON.parse(bodies[0]!).tools;
 
         expect(tools.length).toBeGreaterThan(0);
         expect(tools.every((tool: { type: string }) => tool.type === 'function')).toBe(true);
@@ -826,53 +575,36 @@ test.server.stable(
 
 test.server.stable(
   'native web search completes inside the reply request without a local search executor',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ expect }) => {
     const { replyAgent } = await import('#server/features/notes/agents/reply');
     const answer = 'Verified with [OpenAI](https://openai.com/).';
-    let requests = 0;
 
     await peer(
-      { assert },
-      (_req) => {
-        requests++;
-        let events = '';
-        const item = {
-          type: 'web_search_call',
-          id: 'search-1',
-          status: 'completed',
-          action: {
-            type: 'search',
-            query: 'OpenAI',
-            sources: [{ type: 'url', url: 'https://openai.com/' }]
-          }
-        };
-
-        for (const event of [
-          { type: 'response.output_item.added', output_index: 0, item },
-          { type: 'response.output_item.done', output_index: 0, item },
-          {
-            type: 'response.output_item.added',
-            output_index: 1,
-            item: { type: 'message', id: 'm' }
-          },
-          { type: 'response.output_text.delta', item_id: 'm', delta: answer },
-          { type: 'response.completed', response: {} }
-        ])
-          events += `data: ${eventJson(event)}\n\n`;
-
-        return new Response(events, { headers: { 'content-type': 'text/event-stream' } });
-      },
-      async (base, auth) => {
+      () =>
+        eventsResponse([
+          ...outputItem({
+            type: 'web_search_call',
+            id: 'search-1',
+            status: 'completed',
+            action: {
+              type: 'search',
+              query: 'OpenAI',
+              sources: [{ type: 'url', url: 'https://openai.com/' }]
+            }
+          }),
+          { ...messageAdded, output_index: 1 },
+          textDelta(answer),
+          completed
+        ]),
+      async (serve, bodies) => {
         expect(
           await Effect.runPromise(
             generateAgent(replyAgent, {
               messages: [{ role: 'user', content: 'Check online' }]
-            }).pipe(Effect.provide(service(base, auth)))
+            }).pipe(Effect.provide(serve()))
           )
         ).toBe(answer);
-        expect(requests).toBe(1);
+        expect(bodies).toHaveLength(1);
       }
     );
   }
@@ -880,23 +612,14 @@ test.server.stable(
 
 test.server.stable(
   'agents without a web search declaration never receive native web search',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    let body = '';
-
+  async ({ expect }) => {
     await peer(
-      { assert },
-      (_req, request) => {
-        body = request;
-
-        return send('Local answer');
-      },
-      async (base, auth) => {
+      () => send('Local answer'),
+      async (serve, bodies) => {
         await Effect.runPromise(
-          generateAgent(definition, 'Search online').pipe(Effect.provide(service(base, auth)))
+          generateAgent(definition, 'Search online').pipe(Effect.provide(serve()))
         );
-        expect(JSON.parse(body).tools ?? []).not.toContainEqual(
+        expect(JSON.parse(bodies[0]!).tools ?? []).not.toContainEqual(
           expect.objectContaining({ type: 'web_search' })
         );
       }
@@ -906,110 +629,86 @@ test.server.stable(
 
 test.server.stable(
   'transcribes image and PDF bytes through the native vision API',
-  async ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ expect }) => {
     const { visionTranscriptionAgent } =
       await import('#server/features/sources/agents/vision-transcription');
 
-    for (const [_kind, mime, expected] of [
-      ['image', 'image/png', 'input_image'],
-      ['pdf', 'application/pdf', 'input_file']
-    ] as const) {
-      let body = '';
-
+    for (const [mime, expected] of [
+      ['image/png', 'input_image'],
+      ['application/pdf', 'input_file']
+    ] as const)
       await peer(
-        { assert },
-        (_req, request) => {
-          body = request;
-
-          return send(
+        () =>
+          send(
             JSON.stringify({ pages: [{ page: 1, blocks: [{ kind: 'paragraph', text: 'read' }] }] })
-          );
-        },
-        async (base, auth) => {
+          ),
+        async (serve, bodies) => {
           const result = await Effect.runPromise(
             generateAgent(visionTranscriptionAgent, {
               prompt: 'Transcribe page 1',
               data: new Uint8Array([1, 2, 3]),
               mediaType: mime
-            }).pipe(Effect.provide(service(base, auth)))
+            }).pipe(Effect.provide(serve()))
           );
 
-          assert.ok(result.pages[0].blocks[0].text === 'read');
-          expect(body).toMatch(new RegExp(expected));
+          expect(result.pages[0].blocks[0].text).toBe('read');
+          expect(bodies[0]).toMatch(new RegExp(expected));
         }
       );
-    }
   }
 );
 
 test.server.stable(
-  'rejects invalid request limits before making a provider request',
+  'rejects invalid input and request limits before making a provider request',
   async ({ createAiMock, expect }) => {
     using mock = createAiMock();
+    const flip = <A>(request: Effect.Effect<A, StudyError, Agents>) =>
+      Effect.runPromise(Effect.flip(request).pipe(Effect.provide(mockAgents(mock))));
 
     for (const options of [
       { maxSteps: 0 },
       { maxSteps: 21 },
       { maxRetries: -1 },
       { maxRetries: 6 }
-    ]) {
-      const error = await Effect.runPromise(
-        Effect.flip(generateAgent(definition, 'x', options)).pipe(Effect.provide(mockService(mock)))
-      );
+    ])
+      expect((await flip(generateAgent(definition, 'x', options))).kind).toBe('invalid_input');
 
-      expect(error.kind).toBe('invalid_input');
-    }
-
-    const nesting = await Effect.runPromise(
-      Effect.flip(generateAgent(definition, 'x')).pipe(
-        Effect.provideService(ProcedureTraceScope, { parentRunId: null, path: '/full', depth: 16 }),
-        Effect.provide(mockService(mock))
+    const nesting = await flip(
+      generateAgent(definition, 'x').pipe(
+        Effect.provideService(ProcedureTraceScope, { parentRunId: null, path: '/full', depth: 16 })
       )
     );
 
     expect(nesting.kind).toBe('invalid_input');
-  }
-);
 
-test.server.stable(
-  'preserves the typed provider error after retries are exhausted',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    await peer(
-      { assert },
-      (_req) => {
-        return new Response(null, { status: 429 });
-      },
-      async (base, auth) => {
-        const error = await Effect.runPromise(
-          Effect.flip(generateAgent(definition, 'x')).pipe(Effect.provide(service(base, auth)))
-        );
-
-        assert.ok(error.kind === 'rate_limited');
-        assert.strictEqual(error.name, 'ChatGptRequestError');
+    // Decoder exceptions stay typed input failures without leaking their private message.
+    const guarded = defineAgent({
+      ...definition,
+      input: Schema.Struct({ prompt: Schema.String }),
+      prompt: (input) => input.prompt
+    });
+    const throwing = {
+      get prompt(): string {
+        throw new Error('private decoder failure');
       }
-    );
+    };
+
+    expect(await flip(generateAgent(guarded, throwing))).toMatchObject({
+      kind: 'invalid_input',
+      message: 'Invalid agent input'
+    });
   }
 );
 
 test.server.stable(
   'canonical quiz agent accepts exactly one correct choice and rejects inconsistent answers',
-  async ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ expect }) => {
     const { quizAgent } = await import('#server/features/materials/agents/quiz');
     let validAnswer = true;
-    let requests = 0;
 
     await peer(
-      { assert },
-      (_req) => {
-        requests++;
-
-        return send(
+      () =>
+        send(
           JSON.stringify({
             kind: 'quiz',
             questions: [
@@ -1024,20 +723,19 @@ test.server.stable(
               }
             ]
           })
-        );
-      },
-      async (base, auth) => {
+        ),
+      async (serve, bodies) => {
         const run = () =>
           Effect.runPromise(
             generateAgent({ ...quizAgent, context: undefined }, { prompt: 'Ask a question' }).pipe(
-              Effect.provide(service(base, auth))
+              Effect.provide(serve())
             )
           );
 
-        assert.ok((await run()).questions[0]?.kind === 'single_choice');
+        expect((await run()).questions[0]?.kind).toBe('single_choice');
         validAnswer = false;
         await expect(run()).rejects.toThrow();
-        assert.strictEqual(requests, 2);
+        expect(bodies).toHaveLength(2);
       }
     );
   }
@@ -1045,43 +743,20 @@ test.server.stable(
 
 test.server.stable(
   'generic model request checks fail in the typed lane before provider work',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    let calls = 0;
-
+  async ({ expect }) => {
     await peer(
-      { assert },
-      (_req) => {
-        calls++;
-
-        return send('unexpected');
-      },
-      async (base, auth) => {
-        const model = createChatGptModel({
-          auth,
-          modelId: 'test',
-          baseUrl: base
-        });
+      () => send('unexpected'),
+      async (serve, bodies) => {
         const failure = await Effect.runPromise(
           Effect.flip(
             generateAgent(definition, 'question', {
               preflight: Effect.fail(new StudyError('cancelled', 'Ownership lost'))
             })
-          ).pipe(
-            Effect.provide(
-              layer({
-                model: () => Effect.succeed(model),
-                language: 'en',
-                rules: Effect.succeed(defaultAgentRules),
-                searchSources: () => Effect.succeed([])
-              })
-            )
-          )
+          ).pipe(Effect.provide(serve()))
         );
 
-        assert.ok(failure.kind === 'cancelled');
-        assert.strictEqual(calls, 0);
+        expect(failure.kind).toBe('cancelled');
+        expect(bodies).toHaveLength(0);
       }
     );
   }
@@ -1089,27 +764,16 @@ test.server.stable(
 
 test.server.stable(
   'slow consumers receive all large deltas and the validated completion',
-  async ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ expect }) => {
     const delta = 'x'.repeat(4096);
     const count = 80;
 
     await peer(
-      { assert },
-      (_req) => {
+      () => {
         const events = [
-          {
-            type: 'response.output_item.added',
-            output_index: 0,
-            item: { type: 'message', id: 'm' }
-          },
-          ...Array.from({ length: count }, () => ({
-            type: 'response.output_text.delta',
-            item_id: 'm',
-            delta
-          })),
-          { type: 'response.completed', response: {} }
+          messageAdded,
+          ...Array.from({ length: count }, () => textDelta(delta)),
+          completed
         ];
         let index = 0;
 
@@ -1117,26 +781,23 @@ test.server.stable(
           new ReadableStream({
             pull(controller) {
               if (index === events.length) controller.close();
-              else
-                controller.enqueue(
-                  new TextEncoder().encode(`data: ${eventJson(events[index++])}\n\n`)
-                );
+              else controller.enqueue(new TextEncoder().encode(sse(events[index++])));
             }
           }),
-          { headers: { 'content-type': 'text/event-stream' } }
+          sseHeaders
         );
       },
-      async (base, auth) => {
+      async (serve) => {
         const events = await Effect.runPromise(
           streamAgent(definition, 'x').pipe(
             Stream.tap(() => Effect.sleep('1 millis')),
             Stream.runCollect,
-            Effect.provide(service(base, auth))
+            Effect.provide(serve())
           )
         );
         const deltas = events.filter((event) => event.type === 'text-delta');
 
-        assert.strictEqual(deltas.map((event) => event.text).join(''), delta.repeat(count));
+        expect(deltas.map((event) => event.text).join('')).toBe(delta.repeat(count));
         expect(events.at(-1)).toStrictEqual({ type: 'complete', output: delta.repeat(count) });
       }
     );
@@ -1144,173 +805,59 @@ test.server.stable(
 );
 
 test.server.stable(
-  'never retries a failed response after publishing a delta',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    let calls = 0;
-    let finish!: () => void;
-
-    await peer(
-      { assert },
-      (_req) => {
-        calls++;
-
-        return new Response(
-          new ReadableStream({
-            start(controller) {
-              const events = [
-                {
-                  type: 'response.output_item.added',
-                  output_index: 0,
-                  item: { type: 'message', id: 'm' }
-                },
-                { type: 'response.output_text.delta', item_id: 'm', delta: 'partial' }
-              ];
-
-              for (const event of events)
-                controller.enqueue(new TextEncoder().encode(`data: ${eventJson(event)}\n\n`));
-
-              finish = () => controller.close();
-            }
-          }),
-          { headers: { 'content-type': 'text/event-stream' } }
-        );
-      },
-      async (base, auth) => {
-        const seen: string[] = [];
-
-        await expect(
-          Effect.runPromise(
-            streamAgent(definition, 'x', { maxRetries: 3 }).pipe(
-              Stream.tap((event) => {
-                function recordEventType() {
-                  seen.push(event.type);
-                  finish();
-                }
-
-                return Effect.sync(recordEventType);
-              }),
-              Stream.runDrain,
-              Effect.provide(service(base, auth))
-            )
-          )
-        ).rejects.toThrow();
-        expect(seen).toStrictEqual(['text-delta']);
-        assert.strictEqual(calls, 1);
-      }
-    );
-  }
-);
-
-test.server.stable(
   'local interruption closes the request without retries or durable cancellation',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    let calls = 0;
-    const observed: string[] = [];
-    let closed!: () => void;
-    const requestClosed = new Promise<void>((resolve) => {
-      closed = resolve;
-    });
-
-    const observe: NonNullable<AgentsConfig['observe']> = (observation) =>
-      Effect.sync(() => {
-        observed.push(observation.event.type);
-      });
+  async ({ expect }) => {
+    const requested = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    const { types, observe } = eventLog();
 
     await peer(
-      { assert },
-      (_req) => {
-        calls++;
-        _req.signal.addEventListener('abort', closed, { once: true });
+      (req) => {
+        req.signal.addEventListener('abort', () => closed.resolve(), { once: true });
+        requested.resolve();
 
-        return new Response(new ReadableStream({ start() {} }), {
-          headers: { 'content-type': 'text/event-stream' }
-        });
+        return openResponse().response;
       },
-      async (base, auth) => {
+      async (serve, bodies) => {
         const controller = new AbortController();
         const running = Effect.runPromise(
           streamAgent(definition, 'x', { maxRetries: 3 }).pipe(
             Stream.runDrain,
-            Effect.provide(service(base, auth, observe))
+            Effect.provide(serve({ observe }))
           ),
           { signal: controller.signal }
         );
 
-        while (calls === 0) await new Promise((resolve) => setTimeout(resolve, 5));
-
+        await requested.promise;
         controller.abort();
         await expect(running).rejects.toThrow();
-        await requestClosed;
-        assert.strictEqual(calls, 1);
-        expect(observed).toStrictEqual(['start']);
+        await closed.promise;
+        expect(bodies).toHaveLength(1);
+        expect(types).toStrictEqual(['start']);
       }
     );
-  }
-);
-
-test.server.stable(
-  'decoder exceptions remain typed input failures before provider work',
-  async ({ createAiMock, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    using mock = createAiMock();
-
-    const guarded = defineAgent({
-      ...definition,
-      input: Schema.Struct({ prompt: Schema.String }),
-      prompt: (input) => input.prompt
-    });
-    const input = {
-      get prompt(): string {
-        throw new Error('private decoder failure');
-      }
-    };
-    const failure = await Effect.runPromise(
-      Effect.flip(generateAgent(guarded, input)).pipe(Effect.provide(mockService(mock)))
-    );
-
-    assert.ok(failure.kind === 'invalid_input');
-    assert.ok(failure.message === 'Invalid agent input');
   }
 );
 
 test.server.stable(
   'injects only selected rules, composes title rules and reloads preferences for each run',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ expect }) => {
     let rules = {
       ...defaultAgentRules,
       quizzes: 'Use application questions.',
       titles: 'Use descriptive titles.',
       pages: 'UNRELATED DOCUMENT RULE'
     };
-    const bodies: string[] = [];
+    const agent = defineAgent({
+      ...definition,
+      customRules: [AgentRule.Quizzes, AgentRule.Titles],
+      instructions: (language) => `Base instructions in ${language}`
+    });
 
     await peer(
-      { assert },
-      (_req, body) => {
-        bodies.push(body);
-
-        return send('ok');
-      },
-      async (base, auth) => {
-        const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
-        const configured = layer({
-          model: () => Effect.succeed(model),
-          language: 'en',
-          searchSources: () => Effect.succeed([]),
-          rules: Effect.sync(() => rules)
-        });
-        const agent = defineAgent({
-          ...definition,
-          customRules: [AgentRule.Quizzes, AgentRule.Titles],
-          instructions: (language) => `Base instructions in ${language}`
-        });
+      () => send('ok'),
+      async (serve, bodies) => {
+        const configured = serve({ rules: Effect.sync(() => rules) });
         const run = () =>
           Effect.runPromise(generateAgent(agent, 'question').pipe(Effect.provide(configured)));
 
@@ -1334,59 +881,15 @@ test.server.stable(
 );
 
 test.server.stable(
-  'records provider usage even when an agent rejects the generated output',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const records: { input: number; output: number; incomplete: boolean }[] = [];
-    const recordUsage: NonNullable<AgentsConfig['recordUsage']> = (record) =>
-      Effect.sync(() => {
-        records.push(record);
-      });
-
-    await peer(
-      { assert },
-      (_req) => send('not valid JSON'),
-      async (base, auth) => {
-        const exit = await Effect.runPromise(
-          Effect.exit(
-            generateAgent(objectDefinition, 'count').pipe(
-              Effect.provide(service(base, auth, undefined, recordUsage))
-            )
-          )
-        );
-
-        expect(exit._tag).toBe('Failure');
-        expect(records).toHaveLength(1);
-        expect(records[0]).toMatchObject({ input: 0, output: 0, incomplete: true });
-      }
-    );
-  }
-);
-
-test.server.stable(
   'retains provider-reported tokens when ChatGPT truncates a response',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const records: { input: number; output: number }[] = [];
-    const recordUsage: NonNullable<AgentsConfig['recordUsage']> = (record) =>
-      Effect.sync(() => {
-        records.push(record);
-      });
+  async ({ expect }) => {
+    const { records, recordUsage } = usageRecorder();
 
     await peer(
-      { assert },
-      (_req) => {
-        let events = '';
-
-        for (const event of [
-          {
-            type: 'response.output_item.added',
-            output_index: 0,
-            item: { type: 'message', id: 'm' }
-          },
-          { type: 'response.output_text.delta', item_id: 'm', delta: 'Partial answer' },
+      () =>
+        eventsResponse([
+          messageAdded,
+          textDelta('Partial answer'),
           {
             type: 'response.incomplete',
             response: {
@@ -1400,29 +903,24 @@ test.server.stable(
               }
             }
           }
-        ])
-          events += `data: ${eventJson(event)}\n\n`;
-
-        return new Response(events, { headers: { 'content-type': 'text/event-stream' } });
-      },
-      async (base, auth) => {
+        ]),
+      async (serve) => {
         const exit = await Effect.runPromise(
           Effect.exit(
-            generateAgent(definition, 'cells').pipe(
-              Effect.provide(service(base, auth, undefined, recordUsage))
-            )
+            generateAgent(definition, 'cells').pipe(Effect.provide(serve({ recordUsage })))
           )
         );
 
         expect(exit._tag).toBe('Failure');
-        expect(records).toHaveLength(1);
-        expect(records[0]).toMatchObject({
-          input: 100,
-          output: 20,
-          cacheRead: 80,
-          reasoning: 5,
-          incomplete: false
-        });
+        expect(records).toEqual([
+          expect.objectContaining({
+            input: 100,
+            output: 20,
+            cacheRead: 80,
+            reasoning: 5,
+            incomplete: false
+          })
+        ]);
       }
     );
   }
@@ -1430,9 +928,7 @@ test.server.stable(
 
 test.server.stable(
   'decodes JSON optional identifiers in structured agent output before publication',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
+  async ({ expect }) => {
     const generated = {
       title: 'Cells',
       content: {
@@ -1445,14 +941,13 @@ test.server.stable(
     };
 
     await peer(
-      { assert },
-      (_req) => send(JSON.stringify(generated)),
-      async (base, auth) => {
+      () => send(JSON.stringify(generated)),
+      async (serve) => {
         const result = await Effect.runPromise(
           generateAgent(
             { ...objectDefinition, output: titledFlashcardsGenerationOutputSchema },
             'Cells'
-          ).pipe(Effect.provide(service(base, auth)))
+          ).pipe(Effect.provide(serve()))
         );
 
         expect(result).toStrictEqual({
@@ -1475,26 +970,22 @@ test.server.stable(
   async ({ createAiMock, expect }) => {
     using mock = createAiMock();
 
-    const expected = mock.next(definition, { input: 'cells', output: 'Biology' });
+    mock.next(definition, { input: 'cells', output: 'Biology' });
     const output = await Effect.runPromise(
       generateAgent(definition, 'cells').pipe(
         Effect.provide(
-          layer({
+          neutralAgents({
             model: (tier, call) => {
               expect(call.definition).toBe(definition);
               expect(call.input).toBe('cells');
 
-              return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
-            },
-            language: 'en',
-            rules: Effect.succeed(defaultAgentRules),
-            searchSources: () => Effect.succeed([])
+              return mockModel(mock)(tier, call);
+            }
           })
         )
       )
     );
 
-    expect((await expected.called).input).toBe('cells');
     expect(output).toBe('Biology');
   }
 );
@@ -1503,16 +994,13 @@ test.server.stable(
   'internal provider retries cannot consume the next agent invocation expectation',
   async ({ createAiMock, expect }) => {
     using mock = createAiMock();
-    const unavailable = new StudyError('transient', 'Try this logical call again later');
+    const services = mockAgents(mock);
 
-    mock.failNext(definition, { input: 'cells', error: unavailable });
-    mock.next(definition, { input: 'cells', output: 'The next logical call' });
-    const services = layer({
-      model: (tier, call) => mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError)),
-      language: 'en',
-      rules: Effect.succeed(defaultAgentRules),
-      searchSources: () => Effect.succeed([])
+    mock.failNext(definition, {
+      input: 'cells',
+      error: new StudyError('transient', 'Try this logical call again later')
     });
+    mock.next(definition, { input: 'cells', output: 'The next logical call' });
 
     const failed = await Effect.runPromise(
       generateAgent(definition, 'cells', { maxRetries: 1 }).pipe(
@@ -1530,10 +1018,9 @@ test.server.stable(
 
 test.server.stable(
   'material source preparation omits copied history input from durable traces',
-  async ({ expect, assert: assertions }) => {
+  async ({ expect }) => {
     const { studyNotesAgent } = await import('#server/features/materials/agents/study-notes');
     const notes = { notes: [{ text: 'ATP carries energy', markers: [1] }] };
-    const assert: test.Assert = assertions;
     const observations: Parameters<NonNullable<AgentsConfig['observe']>>[0][] = [];
     const observe: NonNullable<AgentsConfig['observe']> = (observation) =>
       Effect.sync(() => {
@@ -1541,13 +1028,12 @@ test.server.stable(
       });
 
     await peer(
-      { assert },
       () => send(JSON.stringify(notes)),
-      async (base, auth) => {
+      async (serve) => {
         const output = await Effect.runPromise(
           generateAgent(studyNotesAgent, {
             prompt: 'Request containing private history and original passages [1]'
-          }).pipe(Effect.provide(service(base, auth, observe)))
+          }).pipe(Effect.provide(serve({ observe })))
         );
 
         expect(output).toEqual(notes);
@@ -1561,12 +1047,9 @@ test.server.stable(
 
 test.server.stable(
   'repeated agent calls keep distinct native child checkpoints when provider tool IDs repeat',
-  async ({ databases, expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ db, expect }) => {
+    const context = new ServerContext(db);
     const inputs: number[] = [];
-    let requests = 0;
     const child = defineProcedure({
       id: 'remember',
       purpose: 'operation',
@@ -1607,59 +1090,25 @@ test.server.stable(
 
     const executeParent = () => runProcedure(parent, undefined, { key: 'root', retry: false });
 
-    try {
-      await peer(
-        { assert },
-        () => {
-          requests++;
+    await peer(
+      (_req, _body, request) =>
+        request % 2 === 0
+          ? send('Remembered')
+          : eventsResponse([
+              ...outputItem(functionCall('remember', { value: (request + 1) / 2 })),
+              completed
+            ]),
+      async (serve) => {
+        const results = await Effect.runPromise(
+          onEngine(context, workflow, executeParent, (run) => run()).pipe(
+            Effect.provide(serve({ observe: observeAgentProgress(context) }))
+          )
+        );
 
-          if (requests % 2 === 0) return send('Remembered');
-
-          const item = {
-            type: 'function_call',
-            id: 'item',
-            call_id: 'call1',
-            name: 'remember',
-            arguments: JSON.stringify({ value: (requests + 1) / 2 })
-          };
-
-          return eventsResponse([
-            { type: 'response.output_item.added', output_index: 0, item },
-            {
-              type: 'response.output_item.done',
-              output_index: 0,
-              item: { ...item, status: 'completed' }
-            },
-            { type: 'response.completed', response: {} }
-          ]);
-        },
-        async (base, auth) => {
-          const results = await Effect.runPromise(
-            Effect.scoped(
-              Effect.gen(function* () {
-                const engine = yield* WorkflowEngine.WorkflowEngine;
-
-                yield* engine.register(workflow, executeParent);
-                admitTestExecution(context, workflow, 'one', {});
-
-                return yield* engine.execute(workflow, { executionId: 'one', payload: {} });
-              }).pipe(
-                Effect.provide(service(base, auth, observeAgentProgress(context))),
-                Effect.provideService(Database, { store: context }),
-                Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-                Effect.provide(workflowEngineLayer(context))
-              )
-            )
-          );
-
-          expect(results).toEqual(['Remembered', 'Remembered']);
-          expect(inputs).toEqual([1, 2]);
-        }
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+        expect(results).toEqual(['Remembered', 'Remembered']);
+        expect(inputs).toEqual([1, 2]);
+      }
+    );
   }
 );
 
@@ -1670,10 +1119,8 @@ for (const { transient, parallel } of [
 ]) {
   test.server.stable(
     `a tool-delegated child agent completes with one shared provider permit (transient ${transient}, tools ${parallel})`,
-    async ({ databases, expect, assert: assertions }) => {
-      const assert: test.Assert = assertions;
-      const location = await databases();
-      const context = new ServerContext(await location.open());
+    async ({ db, expect }) => {
+      const context = new ServerContext(db);
       const admission = makeAdmission({ concurrency: 1 });
       let requests = 0;
       let childRequests = 0;
@@ -1723,99 +1170,77 @@ for (const { transient, parallel } of [
         error: failureSchema,
         idempotencyKey: () => 'one'
       });
+      /** A second execution replays the stored result without new provider requests. */
+      const executeTwice = (run: () => Effect.Effect<string, unknown>) =>
+        Effect.gen(function* () {
+          const first = yield* run();
+          const count = requests;
 
-      try {
-        await peer(
-          { assert },
-          (_, body) => {
-            requests++;
+          expect(yield* run()).toBe(first);
+          expect(requests).toBe(count);
 
-            if (body.includes('function_call_output')) return send('Parent answer');
+          return first;
+        });
 
-            if (!JSON.stringify(JSON.parse(body)).includes('"parent"')) {
-              childRequests++;
+      await peer(
+        (_, body) => {
+          requests++;
 
-              return transient && childRequests === 1
-                ? new Response('unavailable', { status: 503 })
-                : send('Child answer');
-            }
+          if (body.includes('function_call_output')) return send('Parent answer');
 
-            parentRequests++;
-            const items = Array.from({ length: parallel }, (_, index) => ({
-              type: 'function_call',
-              id: `item-${index}`,
-              call_id: `delegate-call-${parentRequests}-${index}`,
-              name: 'delegate',
-              arguments: JSON.stringify({ prompt: `child-${index}` })
-            }));
+          if (!JSON.stringify(JSON.parse(body)).includes('"parent"')) {
+            childRequests++;
 
-            return eventsResponse([
-              ...items.flatMap((item, index) => [
-                { type: 'response.output_item.added', output_index: index, item },
-                {
-                  type: 'response.output_item.done',
-                  output_index: index,
-                  item: { ...item, status: 'completed' }
-                }
-              ]),
-              { type: 'response.completed', response: {} }
-            ]);
-          },
-          async (base, auth) => {
-            const result = await Effect.runPromise(
-              Effect.scoped(
-                Effect.gen(function* () {
-                  const engine = yield* WorkflowEngine.WorkflowEngine;
-
-                  yield* engine.register(workflow, executeParent);
-                  admitTestExecution(context, workflow, 'one', {});
-
-                  const first = yield* engine.execute(workflow, {
-                    executionId: 'one',
-                    payload: {}
-                  });
-                  const count = requests;
-
-                  expect(yield* engine.execute(workflow, { executionId: 'one', payload: {} })).toBe(
-                    first
-                  );
-                  expect(requests).toBe(count);
-
-                  return first;
-                }).pipe(
-                  Effect.timeout('5 seconds'),
-                  Effect.updateService(Agents, (agents) => ({ ...agents, admission })),
-                  Effect.provide(service(base, auth, observeAgentProgress(context))),
-                  Effect.provideService(Database, { store: context }),
-                  Effect.provideService(WorkflowConfiguration, { revision: Effect.succeed('one') }),
-                  Effect.provide(workflowEngineLayer(context))
-                )
-              )
-            );
-
-            expect(result).toBe('Parent answer');
-            expect(childRequests).toBe(transient ? 2 : parallel);
-            expect(peakChildren).toBe(1);
-            expect(activeChildren).toBe(0);
-            expect(requests).toBe(transient ? 5 : parallel + 2);
-            const childAttempts = context.db.orm
-              .select()
-              .from(workflow_agent_progress)
-              .all()
-              .filter((row) => row.agent_id === 'delegate-child')
-              .map((row) => row.attempt);
-
-            expect(childAttempts).toEqual(
-              transient ? [1n, 2n] : Array.from({ length: parallel }, () => 1n)
-            );
-
-            if (transient) expect(parentRequests).toBe(2);
+            return transient && childRequests === 1
+              ? new Response('unavailable', { status: 503 })
+              : send('Child answer');
           }
-        );
-      } finally {
-        context.close();
-        await location.cleanup();
-      }
+
+          parentRequests++;
+
+          return eventsResponse([
+            ...Array.from({ length: parallel }, (_, index) =>
+              outputItem(
+                functionCall(
+                  'delegate',
+                  { prompt: `child-${index}` },
+                  `delegate-call-${parentRequests}-${index}`,
+                  `item-${index}`
+                ),
+                index
+              )
+            ).flat(),
+            completed
+          ]);
+        },
+        async (serve) => {
+          const result = await Effect.runPromise(
+            onEngine(context, workflow, executeParent, executeTwice).pipe(
+              Effect.timeout('5 seconds'),
+              Effect.updateService(Agents, (agents) => ({ ...agents, admission })),
+              Effect.provide(serve({ observe: observeAgentProgress(context) }))
+            )
+          );
+
+          expect(result).toBe('Parent answer');
+          expect(childRequests).toBe(transient ? 2 : parallel);
+          expect(peakChildren).toBe(1);
+          expect(activeChildren).toBe(0);
+          expect(requests).toBe(transient ? 5 : parallel + 2);
+          const childAttempts = context.db.orm
+            .select()
+            .from(workflow_agent_progress)
+            .all()
+            .filter((row) => row.agent_id === 'delegate-child')
+            .map((row) => row.attempt);
+
+          expect(childAttempts).toEqual(
+            transient ? [1n, 2n] : Array.from({ length: parallel }, () => 1n)
+          );
+
+          if (transient) expect(parentRequests).toBe(2);
+        }
+      );
     }
   );
 }
@@ -1828,22 +1253,13 @@ for (const [status, kind] of [
   test.server.stable(
     `preserves native provider HTTP ${status} classification`,
     async ({ expect }) => {
-      const model = deepseek.createModel({
+      const model = getApiKeyProvider('deepseek').createModel({
         apiKey: 'test',
         modelId: 'test',
         fetch: async () => new Response(null, { status })
       });
       const error = await Effect.runPromise(
-        Effect.flip(generateAgent(definition, 'question')).pipe(
-          Effect.provide(
-            layer({
-              model: () => Effect.succeed(model),
-              language: 'en',
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.succeed([])
-            })
-          )
-        )
+        Effect.flip(generateAgent(definition, 'question')).pipe(Effect.provide(fixedModel(model)))
       );
 
       expect(error.kind).toBe(kind);
@@ -1856,7 +1272,7 @@ for (const phase of ['prompt', 'schema'] as const) {
     `synchronous ${phase} builder failures stay typed and sanitize private details`,
     async ({ expect }) => {
       let requests = 0;
-      const model = deepseek.createModel({
+      const model = getApiKeyProvider('deepseek').createModel({
         apiKey: 'test',
         modelId: 'test',
         fetch: async () => {
@@ -1885,14 +1301,7 @@ for (const phase of ['prompt', 'schema'] as const) {
       };
       const error = await Effect.runPromise(
         Effect.flip(generateAgent(target, 'question', { maxRetries: 0 })).pipe(
-          Effect.provide(
-            layer({
-              model: () => Effect.succeed(model),
-              language: 'en',
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.succeed([])
-            })
-          )
+          Effect.provide(fixedModel(model))
         )
       );
 
@@ -1903,3 +1312,51 @@ for (const phase of ['prompt', 'schema'] as const) {
     }
   );
 }
+
+test.server.stable(
+  'agent runner awaits preflight before one provider request and stops when it rejects',
+  async ({ expect }) => {
+    const steps: string[] = [];
+    const reply = asyncOperation(
+      { runner: agentRunner() },
+      async ({ runner }, input: string, admitted: boolean) =>
+        runner.generate(definition, input, {
+          maxRetries: 0,
+          preflight: async () => {
+            steps.push(`preflight:${input}`);
+
+            if (!admitted) throw new StudyError('cancelled', 'Ownership lost');
+          }
+        })
+    );
+
+    await peer(
+      () => {
+        steps.push('request');
+
+        return send('Cells divide');
+      },
+      async (serve) => {
+        const generate = (input: string, admitted: boolean) =>
+          Effect.runPromise(
+            Effect.result(reply(input, admitted)).pipe(
+              Effect.provide(serve()),
+              Effect.provideService(Database, { store: {} as Database['Service']['store'] })
+            )
+          );
+
+        const admitted = await generate('cells', true);
+        const rejected = await generate('atoms', false);
+
+        expect(Result.isSuccess(admitted) && admitted.success).toBe('Cells divide');
+        expect(Result.isFailure(rejected) && rejected.failure.kind).toBe('cancelled');
+        const request = steps.indexOf('request');
+
+        // Every check before the one request admitted it; the rejected call never reached the peer.
+        expect(request).toBeGreaterThan(0);
+        expect(steps.slice(0, request).every((step) => step === 'preflight:cells')).toBe(true);
+        expect(steps.slice(request)).toEqual(['request', 'preflight:atoms']);
+      }
+    );
+  }
+);

@@ -77,13 +77,11 @@ function f(E) { db.transaction(() => E.succeed(1));
   }
 );
 
-test.unit.stable(
-  'named block callbacks and constant database aliases stay synchronous',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
-      'src/bad.ts': `import type { ServerContext } from '#server/runtime/context';
+test.unit.stable.for([
+  [
+    'named block callbacks and constant database aliases stay synchronous',
+    {
+      'src/bad.ts': `import type { ServerContext } from '#server/platform/database/context';
 function operation(ctx: ServerContext) { const db = ctx.db;
 const work = () => { return Promise.resolve(1);
 };
@@ -93,24 +91,67 @@ function next() { return Promise.resolve(2);
 }`,
       'src/good.ts':
         'const db = { transaction: f => f() }; const work = () => Promise.resolve(1); db.transaction(work);'
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'factory-owned database callbacks cannot start asynchronous transactions',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
+    },
+    2
+  ],
+  [
+    'factory-owned database callbacks cannot start asynchronous transactions',
+    {
       'src/features/items/store/index.ts': `import { defineStore, storeMutation as command } from '#server/platform/definitions/define-store';
  defineStore({ make: ({db}) => ({queries: {}, mutations: {save: command({ run(input) { db.transaction(async () => 1);
  } })}}) });
 `
+    },
+    1
+  ],
+  [
+    'operation transaction helpers reject asynchronous and deferred callbacks',
+    {
+      'src/features/items/service/index.ts': `import { Effect } from 'effect';
+import { atomic, publicationAtomic } from '@study/server';
+export const read = atomic((tx, id) => id);
+export const publish = publicationAtomic((tx, id) => id);
+export const late = atomic(async (tx, id) => id);
+export const deferred = publicationAtomic((tx, id) => Effect.succeed(id));
+`
+    },
+    2
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
+
+  const diagnostics = await lintRule({ assert }, 'synchronous-transactions', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
+
+test.unit.stable(
+  'async context atomic callbacks must stay synchronous when destructured or accessed',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
+      'src/features/items/service/rejected.ts': `export const ops = (protect) => ({
+  late: protect(async ({ atomic }) => atomic(async (tx) => tx.write())),
+  renamed: protect(async ({ atomic: inside }) => inside(async (tx) => tx.write())),
+  member: protect(async (ctx) => ctx.atomic(async (tx) => tx.write())),
+  deferred: protect(async (ctx) => ctx.atomic((tx) => Promise.resolve(tx)))
+});
+`,
+      'src/features/items/service/allowed.ts': `const saved = (tx) => tx.read();
+export const ops = (protect) => ({
+  read: protect(async ({ atomic }) => atomic(saved)),
+  write: protect(async (ctx) => ctx.atomic((tx) => tx.write())),
+  unrelated: protect(async ({ other }) => other.atomic(async () => 1))
+});
+const local = { atomic: (fn) => fn() };
+local.atomic(async () => 1);
+function atomic(fn) { return fn(); }
+atomic(async () => 1);
+`
     });
 
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
+    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
+    assert.ok(diagnostics.every(({ filename }) => filename.endsWith('/rejected.ts')));
   }
 );

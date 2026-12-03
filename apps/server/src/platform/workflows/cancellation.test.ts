@@ -1,17 +1,8 @@
+/** @file Reconciles durable cancellation against official persisted execution state. */
+
 import { workflow_executions, workflow_retired_executions } from '@study/db';
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reconciles durable cancellation against official persisted execution state.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Completes native interruption before retiring private messages and replies.            │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ This serializes admission; official Effect services own execution and recovery.          │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
 import { test } from '@study/testing';
-import { Effect, ManagedRuntime, Schema, Option, Context, Scope, Exit } from 'effect';
+import { Effect, Schema, Option, Context, Scope, Exit } from 'effect';
 import {
   ClusterSchema,
   EntityAddress,
@@ -22,11 +13,10 @@ import {
 } from 'effect/cluster';
 import { DurableDeferred, Workflow, WorkflowEngine } from 'effect/workflow';
 
-import { ServerContext } from '#server/platform/database/context';
 import { reconcileCancellation } from '#server/platform/workflows/cancellation';
-import { workflowEngineLayer } from '#server/platform/workflows/engine';
 import { workflowStore, scrubRetiredExecution } from '#server/platform/workflows/store';
 import { admitTestExecution } from '#testing/workflow-admission';
+import { testWorkflowEngine } from '#testing/workflow-engine';
 
 const workflow = Workflow.make('cancel-recovery-test', {
   payload: { id: Schema.String },
@@ -36,18 +26,16 @@ const workflow = Workflow.make('cancel-recovery-test', {
 for (const accepted of [false, true, 'completed'] as const)
   test.server.stable(
     `cancel intent survives restart with accepted=${accepted} and retirement clears official messages`,
-    async ({ databases, expect }) => {
-      const location = await databases();
-      const context = new ServerContext(await location.open());
-      let runtime = ManagedRuntime.make(workflowEngineLayer(context));
+    async ({ feature, expect }) => {
+      const app = await feature(testWorkflowEngine);
       const id = 'cancel-recovery';
       let scope = Scope.makeUnsafe();
 
-      admitTestExecution(context, workflow, id, { id });
+      admitTestExecution(app.context, workflow, id, { id });
 
       try {
         if (accepted)
-          await runtime.runPromise(
+          await app.run(
             Effect.gen(function* () {
               const engine = yield* WorkflowEngine.WorkflowEngine;
 
@@ -65,18 +53,19 @@ for (const accepted of [false, true, 'completed'] as const)
           );
 
         if (accepted === 'completed')
-          context.db.orm.update(workflow_executions).set({ status: 'completed' }).run();
+          app.context.db.orm.update(workflow_executions).set({ status: 'completed' }).run();
 
-        workflowStore(context).requestCancellation(id, 'unsafe');
-        context.db.orm
+        workflowStore(app.context).requestCancellation(id, 'unsafe');
+        app.context.db.orm
           .insert(workflow_retired_executions)
           .values({ execution_id: id, correlation_id: 'deleted' })
           .run();
         await Effect.runPromise(Scope.close(scope, Exit.void));
-        await runtime.dispose();
         scope = Scope.makeUnsafe();
-        runtime = ManagedRuntime.make(workflowEngineLayer(context));
-        await runtime.runPromise(
+        await app.reopen();
+        const { context } = app;
+
+        await app.run(
           Effect.gen(function* () {
             const engine = yield* WorkflowEngine.WorkflowEngine;
 
@@ -117,9 +106,6 @@ for (const accepted of [false, true, 'completed'] as const)
         );
       } finally {
         await Effect.runPromise(Scope.close(scope, Exit.void));
-        await runtime.dispose();
-        context.close();
-        await location.cleanup();
       }
     }
   );

@@ -1,21 +1,8 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Creates, reads, updates, and removes note threads.                                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Scopes thread reads and writes to their owning note and attachments.                   │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the notes service applies policy and            │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Creates, reads, updates, and removes note threads. */
 
-import { StudyError } from '@study/contracts';
 import type { PartId, NoteId } from '@study/contracts';
-import { eq, sql } from '@study/db';
-import { message_parts, messages } from '@study/db';
+import { StudyError } from '@study/contracts';
+import { eq, sql, message_parts, messages } from '@study/db';
 import type { StoreResources } from '@study/server';
 
 export function makeThread({ db }: StoreResources) {

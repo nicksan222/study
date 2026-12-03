@@ -1,5 +1,4 @@
-import { workflowEvents, workflow_executions } from '@study/db';
-import { ServerContext, Database, decodeEvent } from '@study/server';
+import { workflowEvents } from '@study/db';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises persisted question classification and targeted answer request behavior.  │
@@ -14,663 +13,403 @@ import { ServerContext, Database, decodeEvent } from '@study/server';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Effect, Layer } from 'effect';
+import { Layer } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { withTestPublication } from '#testing/publication';
+import { seedExecution } from '#testing/workflow-admission';
+import { decodedEvents } from '#testing/workflow-engine';
+
+type Publication = Parameters<typeof withTestPublication>[1];
+
+/** Notes, settings and sources over one database, with guarded publication. */
+async function questionsHost(feature: test.server.Context['feature'], autoAnswer = false) {
+  const host = await feature(Layer.mergeAll(Notes.layer, Settings.layer, Sources.layer));
+  const settings = await host.use(Settings);
+  const events = () => host.context.db.orm.select().from(workflowEvents).all();
+
+  if (autoAnswer)
+    await settings.saveWorkspacePreferences({
+      ...(await settings.workspacePreferences()),
+      autoAnswerQuestions: true
+    });
+
+  return {
+    host,
+    notes: await host.use(Notes),
+    settings,
+    sources: await host.use(Sources),
+    events,
+    /** Run one publication through real guarded Workflow ownership. */
+    publish: (action: (notes: typeof Notes.Service) => Publication) =>
+      host.run(Notes.use((notes) => withTestPublication(host.context, action(notes))))
+  };
+}
+
+/** Post one plain message and return it with its current-version input. */
+async function posted(
+  notes: Awaited<ReturnType<typeof questionsHost>>['notes'],
+  noteId: Parameters<typeof notes.postMessage>[0]['noteId'],
+  text: string
+) {
+  const message = await notes.postMessage({ noteId, text, requestReply: false });
+
+  return {
+    message,
+    input: { messageId: message.id, expectedActiveVersionId: message.activeVersionId! }
+  };
+}
 
 test.server.stable.for([1, 2] as const)(
   'marking a question starts one answer version and publishes question and answer in place in language %s',
-  async (language, { databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async (language, { feature, expect }) => {
+    const { notes, settings, publish } = await questionsHost(feature);
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const settings = yield* Settings;
+    await settings.saveAppSettings({ ...(await settings.appSettings()), language });
+    const note = await notes.createNote({ title: 'Question and answer' });
+    const { message: original, input } = await posted(notes, note.id, 'Why does ice float?');
+    const marked = await notes.setMessageKind({ ...input, kind: 'question' });
 
-          yield* settings.saveAppSettings({ ...(yield* settings.appSettings()), language });
-          const note = yield* c.createNote({ title: 'Question and answer' });
-          const original = yield* c.postMessage({
-            noteId: note.id,
-            text: 'Why does ice float?',
-            requestReply: false
-          });
-          const input = {
-            messageId: original.id,
-            expectedActiveVersionId: original.activeVersionId!
-          };
-          const marked = yield* c.setMessageKind({ ...input, kind: 'question' });
+    expect(marked.versions).toHaveLength(2);
+    expect(marked.question?.answerMessageId).toBe(original.id);
+    const answer = await notes.answerQuestion(input);
 
-          expect(marked.versions).toHaveLength(2);
-          expect(marked.question?.answerMessageId).toBe(original.id);
-          const answer = yield* c.answerQuestion(input);
+    expect(answer.messageId).toBe(original.id);
+    expect(answer.versionId).not.toBe(original.activeVersionId);
+    expect(marked.versions.at(-1)).toMatchObject({
+      id: answer.versionId,
+      origin: 'answer',
+      status: 'pending',
+      basedOn: original.activeVersionId,
+      text: ''
+    });
+    expect(await notes.answerQuestion(input)).toEqual(answer);
+    const publication = {
+      requestId: answer.requestId,
+      text: 'Ice is less dense than liquid water.',
+      citations: []
+    };
 
-          expect(answer.messageId).toBe(original.id);
-          expect(answer.versionId).not.toBe(original.activeVersionId);
-          expect(marked.versions.at(-1)).toMatchObject({
-            id: answer.versionId,
-            origin: 'answer',
-            status: 'pending',
-            basedOn: original.activeVersionId,
-            text: ''
-          });
-          expect(yield* c.answerQuestion(input)).toEqual(answer);
-          const publication = {
-            requestId: answer.requestId,
-            text: 'Ice is less dense than liquid water.',
-            citations: []
-          };
+    await publish((c) => c.publishReply(publication));
+    await settings.saveAppSettings({
+      ...(await settings.appSettings()),
+      language: language === 1 ? 2 : 1
+    });
+    await publish((c) => c.publishReply(publication));
+    const completed = await notes.message(original.id);
 
-          yield* withTestPublication(context, c.publishReply(publication));
-          yield* settings.saveAppSettings({
-            ...(yield* settings.appSettings()),
-            language: language === 1 ? 2 : 1
-          });
-          yield* withTestPublication(context, c.publishReply(publication));
-          const completed = yield* c.message(original.id);
-
-          expect(completed.activeVersionId).toBe(answer.versionId);
-          expect(completed.versions).toHaveLength(2);
-          expect(completed.versions[0]?.text).toBe('Why does ice float?');
-          expect(completed.versions.at(-1)?.text).toBe(
-            language === 1
-              ? '**Question**\n\nWhy does ice float?\n\n**Answer**\n\nIce is less dense than liquid water.'
-              : '**Domanda**\n\nWhy does ice float?\n\n**Risposta**\n\nIce is less dense than liquid water.'
-          );
-          expect((yield* c.thread({ noteId: note.id, limit: 30 })).items).toHaveLength(1);
-          expect(yield* c.answerQuestion(input)).toEqual(answer);
-          yield* c.setActiveVersion({
-            messageId: original.id,
-            versionId: original.activeVersionId!
-          });
-          yield* c.setActiveVersion({ messageId: original.id, versionId: answer.versionId });
-          expect((yield* c.message(original.id)).question?.answerVersionId).toBe(answer.versionId);
-        }).pipe(
-          Effect.provide(Layer.merge(Notes.layer, Settings.layer)),
-          Effect.provide(Layer.succeed(Database, { store: context }))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(completed.activeVersionId).toBe(answer.versionId);
+    expect(completed.versions.map((version) => version.text)).toStrictEqual([
+      'Why does ice float?',
+      language === 1
+        ? '**Question**\n\nWhy does ice float?\n\n**Answer**\n\nIce is less dense than liquid water.'
+        : '**Domanda**\n\nWhy does ice float?\n\n**Risposta**\n\nIce is less dense than liquid water.'
+    ]);
+    expect((await notes.thread({ noteId: note.id, limit: 30 })).items).toHaveLength(1);
+    expect(await notes.answerQuestion(input)).toEqual(answer);
+    await notes.setActiveVersion({ messageId: original.id, versionId: original.activeVersionId! });
+    await notes.setActiveVersion({ messageId: original.id, versionId: answer.versionId });
+    expect((await notes.message(original.id)).question?.answerVersionId).toBe(answer.versionId);
   }
 );
 
 test.server.stable(
   'abandoning an in-place answer preserves the question and permits a fresh answer',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ feature, expect }) => {
+    const { notes, publish } = await questionsHost(feature);
+    const note = await notes.createNote({ title: 'Recovery' });
+    const { message, input } = await posted(notes, note.id, 'Why?');
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const note = yield* c.createNote({ title: 'Recovery' });
-          const noteMessage = yield* c.postMessage({
-            noteId: note.id,
-            text: 'Why?',
-            requestReply: false
-          });
-          const input = {
-            messageId: noteMessage.id,
-            expectedActiveVersionId: noteMessage.activeVersionId!
-          };
+    await notes.setMessageKind({ ...input, kind: 'question' });
+    const answer = await notes.answerQuestion(input);
 
-          yield* c.setMessageKind({ ...input, kind: 'question' });
-          const answer = yield* c.answerQuestion(input);
+    await publish((c) => c.abandonReply(answer));
+    const restored = await notes.message(message.id);
 
-          yield* withTestPublication(context, c.abandonReply(answer));
-          const restored = yield* c.message(noteMessage.id);
+    expect(restored.versions).toHaveLength(1);
+    expect(restored.activeVersionId).toBe(message.activeVersionId);
+    expect(restored.question?.answerVersionId).toBeUndefined();
+    const retried = await notes.answerQuestion(input);
 
-          expect(restored.versions).toHaveLength(1);
-          expect(restored.activeVersionId).toBe(noteMessage.activeVersionId);
-          expect(restored.question?.answerVersionId).toBeUndefined();
-          const retried = yield* c.answerQuestion(input);
-
-          expect(retried.messageId).toBe(noteMessage.id);
-          expect(retried.requestId).not.toBe(answer.requestId);
-          expect((yield* c.message(noteMessage.id)).versions).toHaveLength(2);
-        }).pipe(
-          Effect.provide(Notes.layer),
-          Effect.provide(Layer.succeed(Database, { store: context }))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(retried.messageId).toBe(message.id);
+    expect(retried.requestId).not.toBe(answer.requestId);
+    expect((await notes.message(message.id)).versions).toHaveLength(2);
   }
 );
 
 test.server.stable(
   'question answers capture their exact target and deduplicate per version',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ feature, expect }) => {
+    const { host, notes } = await questionsHost(feature);
+    const note = await notes.createNote({ title: 'Questions' });
+    const { message: question, input } = await posted(notes, note.id, 'Why does ice float?');
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const note = yield* c.createNote({ title: 'Questions' });
-          const question = yield* c.postMessage({
-            noteId: note.id,
-            text: 'Why does ice float?',
-            requestReply: false
-          });
-          const input = {
-            messageId: question.id,
-            expectedActiveVersionId: question.activeVersionId!
-          };
+    await notes.setMessageKind({ ...input, kind: 'question' });
+    const { message: later } = await posted(notes, note.id, 'Later unrelated note');
+    const answer = await notes.answerQuestion(input);
 
-          yield* c.setMessageKind({ ...input, kind: 'question' });
-          const later = yield* c.postMessage({
-            noteId: note.id,
-            text: 'Later unrelated note',
-            requestReply: false
-          });
-          const answer = yield* c.answerQuestion(input);
+    expect(await notes.answerQuestion(input)).toEqual(answer);
+    expect(answer.messageId).toBe(question.id);
+    const snapshot = await notes.replySnapshot({ requestId: answer.requestId });
 
-          expect(yield* c.answerQuestion(input)).toEqual(answer);
-          expect(answer.messageId).toBe(question.id);
-          const snapshot = yield* c.replySnapshot({ requestId: answer.requestId });
+    expect(snapshot.messages.at(-1)?.messageId).toBe(question.id);
+    expect(snapshot.messages.some((m) => m.messageId === later.id)).toBe(false);
+    seedExecution(host.context.db, 'cancelled-answer', {
+      tag: 'conversation-reply',
+      status: 'cancelled',
+      at: 1n,
+      correlationId: answer.requestId
+    });
+    const retried = await notes.answerQuestion(input);
 
-          expect(snapshot.messages.at(-1)?.messageId).toBe(question.id);
-          expect(snapshot.messages.some((m) => m.messageId === later.id)).toBe(false);
+    expect(retried.requestId).not.toBe(answer.requestId);
+    expect(retried.messageId).toBe(question.id);
+    expect((await notes.message(question.id)).question?.answerRequestId).toBe(retried.requestId);
+    expect(await notes.answerQuestion(input)).toEqual(retried);
+    const edited = await notes.editMessage({ ...input, text: 'Why does wood float?' });
 
-          context.db.orm
-            .insert(workflow_executions)
-            .values({
-              execution_id: 'cancelled-answer',
-              workflow_tag: 'conversation-reply',
-              version: 1,
-              payload: JSON.stringify({ event: { correlationId: answer.requestId } }),
-              status: 'cancelled',
-              created_at: 1n,
-              updated_at: 1n
-            })
-            .run();
-          const retried = yield* c.answerQuestion(input);
-
-          expect(retried.requestId).not.toBe(answer.requestId);
-          expect(retried.messageId).toBe(question.id);
-          expect((yield* c.message(question.id)).question?.answerRequestId).toBe(retried.requestId);
-          expect(yield* c.answerQuestion(input)).toEqual(retried);
-          const edited = yield* c.editMessage({ ...input, text: 'Why does wood float?' });
-
-          expect(edited.question?.origin).toBe('manual');
-          expect(edited.question?.versionId).toBe(edited.activeVersionId);
-          expect((yield* Effect.result(c.answerQuestion(input)))._tag).toBe('Failure');
-        }).pipe(
-          Effect.provide(Notes.layer),
-          Effect.provide(Layer.succeed(Database, { store: context }))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(edited.question?.origin).toBe('manual');
+    expect(edited.question?.versionId).toBe(edited.activeVersionId);
+    await expect(notes.answerQuestion(input)).rejects.toBeDefined();
   }
 );
 
 test.server.stable(
   'classification persists, fences stale work and preserves manual overrides',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    let context = new ServerContext(await location.open());
+  async ({ feature, expect }) => {
+    const { host, notes, settings, publish, events } = await questionsHost(feature);
 
-    const run = <A, E>(effect: Effect.Effect<A, E, Database>) =>
-      Effect.runPromise(effect.pipe(Effect.provide(Layer.succeed(Database, { store: context }))));
+    expect((await settings.workspacePreferences()).autoAnswerQuestions).toBe(false);
+    const note = await notes.createNote({ title: 'Classification' });
+    const { message, input } = await posted(notes, note.id, 'I wonder how gravity works');
+    const classify = (target: typeof input) =>
+      publish((c) => c.publishQuestion({ ...target, kind: 'question' }));
 
-    try {
-      const saved = await run(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const settings = yield* Settings;
+    await classify(input);
+    expect((await notes.message(message.id)).question).toEqual({
+      kind: 'question',
+      origin: 'automatic',
+      versionId: message.activeVersionId,
+      answerMessageId: undefined,
+      answerArchived: false
+    });
+    const selectedAgain = await notes.setActiveVersion({
+      messageId: message.id,
+      versionId: message.activeVersionId!
+    });
 
-          expect((yield* settings.workspacePreferences()).autoAnswerQuestions).toBe(false);
-          const note = yield* c.createNote({ title: 'Classification' });
-          const noteMessage = yield* c.postMessage({
-            noteId: note.id,
-            text: 'I wonder how gravity works',
-            requestReply: false
-          });
-          const input = {
-            messageId: noteMessage.id,
-            expectedActiveVersionId: noteMessage.activeVersionId!
-          };
+    expect(selectedAgain.question?.kind).toBe('question');
+    const edited = await notes.editMessage({ ...input, text: 'A statement' });
 
-          yield* withTestPublication(context, c.publishQuestion({ ...input, kind: 'question' }));
-          expect((yield* c.message(noteMessage.id)).question).toEqual({
-            kind: 'question',
-            origin: 'automatic',
-            versionId: noteMessage.activeVersionId,
-            answerMessageId: undefined,
-            answerArchived: false
-          });
-          const selectedAgain = yield* c.setActiveVersion({
-            messageId: noteMessage.id,
-            versionId: noteMessage.activeVersionId!
-          });
+    expect(edited.question).toBeUndefined();
+    const beforeRestore = events().length;
 
-          expect(selectedAgain.question?.kind).toBe('question');
-          const edited = yield* c.editMessage({ ...input, text: 'A statement' });
+    await notes.setActiveVersion({ messageId: message.id, versionId: message.activeVersionId! });
+    expect(events()).toHaveLength(beforeRestore + 1);
+    await classify(input);
+    expect((await notes.message(message.id)).question?.kind).toBe('question');
+    await notes.setActiveVersion({ messageId: message.id, versionId: edited.activeVersionId! });
+    await expect(classify(input)).rejects.toBeDefined();
+    const next = { messageId: message.id, expectedActiveVersionId: edited.activeVersionId! };
 
-          expect(edited.question).toBeUndefined();
-          const beforeRestore = context.db.orm.select().from(workflowEvents).all().length;
-
-          yield* c.setActiveVersion({
-            messageId: noteMessage.id,
-            versionId: noteMessage.activeVersionId!
-          });
-          expect(context.db.orm.select().from(workflowEvents).all().length).toBe(beforeRestore + 1);
-          yield* withTestPublication(context, c.publishQuestion({ ...input, kind: 'question' }));
-          expect((yield* c.message(noteMessage.id)).question?.kind).toBe('question');
-          yield* c.setActiveVersion({
-            messageId: noteMessage.id,
-            versionId: edited.activeVersionId!
-          });
-
-          expect(
-            (yield* Effect.result(
-              withTestPublication(context, c.publishQuestion({ ...input, kind: 'question' }))
-            ))._tag
-          ).toBe('Failure');
-          const next = {
-            messageId: noteMessage.id,
-            expectedActiveVersionId: edited.activeVersionId!
-          };
-
-          yield* c.setMessageKind({ ...next, kind: 'note' });
-          yield* withTestPublication(context, c.publishQuestion({ ...next, kind: 'question' }));
-          expect((yield* c.message(noteMessage.id)).question?.kind).toBe('note');
-          yield* c.setItemArchived({
-            noteId: note.id,
-            target: { kind: 'message', id: noteMessage.id },
-            archived: true
-          });
-          expect((yield* Effect.result(c.answerQuestion(next)))._tag).toBe('Failure');
-          expect((yield* Effect.result(c.questionSnapshot(next)))._tag).toBe('Failure');
-
-          return { id: noteMessage.id };
-        }).pipe(Effect.provide(Layer.merge(Notes.layer, Settings.layer)))
-      );
-
-      context.close();
-      context = new ServerContext(await location.open());
-      const read = await run(
-        Effect.flatMap(Notes, (c) => c.message(saved.id)).pipe(Effect.provide(Notes.layer))
-      );
-
-      expect(read.question?.origin).toBe('manual');
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    await notes.setMessageKind({ ...next, kind: 'note' });
+    await classify(next);
+    expect((await notes.message(message.id)).question?.kind).toBe('note');
+    await notes.setItemArchived({
+      noteId: note.id,
+      target: { kind: 'message', id: message.id },
+      archived: true
+    });
+    await expect(notes.answerQuestion(next)).rejects.toBeDefined();
+    await expect(notes.questionSnapshot(next)).rejects.toBeDefined();
+    await host.reopen();
+    expect((await (await host.use(Notes)).message(message.id)).question?.origin).toBe('manual');
   }
 );
 
 test.server.stable(
   'automatic and manual answers share one durable receipt; archive and override fence generation',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ feature, expect }) => {
+    const { notes, publish } = await questionsHost(feature, true);
+    const note = await notes.createNote({ title: 'Automatic' });
+    const { message, input } = await posted(notes, note.id, 'Explain buoyancy');
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const settings = yield* Settings;
-          const defaults = yield* settings.workspacePreferences();
+    await publish((c) => c.publishQuestion({ ...input, kind: 'question' }));
+    const answers = await Promise.all([notes.answerQuestion(input), notes.answerQuestion(input)]);
 
-          yield* settings.saveWorkspacePreferences({ ...defaults, autoAnswerQuestions: true });
-          const note = yield* c.createNote({ title: 'Automatic' });
-          const noteMessage = yield* c.postMessage({
-            noteId: note.id,
-            text: 'Explain buoyancy',
-            requestReply: false
-          });
-          const input = {
-            messageId: noteMessage.id,
-            expectedActiveVersionId: noteMessage.activeVersionId!
-          };
+    expect(answers[0]).toEqual(answers[1]);
+    expect((await notes.message(message.id)).question?.answerMessageId).toBe(answers[0].messageId);
+    const another = await posted(notes, note.id, 'Why do boats float?');
 
-          yield* withTestPublication(context, c.publishQuestion({ ...input, kind: 'question' }));
-          const answers = yield* Effect.all([c.answerQuestion(input), c.answerQuestion(input)], {
-            concurrency: 'unbounded'
-          });
+    await publish((c) => c.publishQuestion({ ...another.input, kind: 'question' }));
+    expect((await notes.message(another.message.id)).question?.answerMessageId).toBeDefined();
+    expect((await notes.message(message.id)).question?.answerMessageId).toBe(answers[0].messageId);
+    await notes.setMessageKind({ ...input, kind: 'note' });
+    await expect(notes.replySnapshot({ requestId: answers[0].requestId })).rejects.toBeDefined();
+    const document = await notes.postMessage({
+      noteId: note.id,
+      text: 'Why?',
+      format: 'document',
+      requestReply: false
+    });
 
-          expect(answers[0]).toEqual(answers[1]);
-          expect((yield* c.message(noteMessage.id)).question?.answerMessageId).toBe(
-            answers[0]!.messageId
-          );
-
-          const another = yield* c.postMessage({
-            noteId: note.id,
-            text: 'Why do boats float?',
-            requestReply: false
-          });
-
-          yield* withTestPublication(
-            context,
-            c.publishQuestion({
-              messageId: another.id,
-              expectedActiveVersionId: another.activeVersionId!,
-              kind: 'question'
-            })
-          );
-          expect((yield* c.message(another.id)).question?.answerMessageId).toBeDefined();
-          expect((yield* c.message(noteMessage.id)).question?.answerMessageId).toBe(
-            answers[0]!.messageId
-          );
-          yield* c.setMessageKind({ ...input, kind: 'note' });
-          expect(
-            (yield* Effect.result(c.replySnapshot({ requestId: answers[0]!.requestId })))._tag
-          ).toBe('Failure');
-          const document = yield* c.postMessage({
-            noteId: note.id,
-            text: 'Why?',
-            format: 'document',
-            requestReply: false
-          });
-
-          expect(
-            (yield* Effect.result(
-              c.questionSnapshot({
-                messageId: document.id,
-                expectedActiveVersionId: document.activeVersionId!
-              })
-            ))._tag
-          ).toBe('Failure');
-          yield* c.deleteMessage(noteMessage.id);
-          expect((yield* Effect.result(c.questionSnapshot(input)))._tag).toBe('Failure');
-        }).pipe(
-          Effect.provide(Layer.merge(Notes.layer, Settings.layer)),
-          Effect.provide(Layer.succeed(Database, { store: context }))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    await expect(
+      notes.questionSnapshot({
+        messageId: document.id,
+        expectedActiveVersionId: document.activeVersionId!
+      })
+    ).rejects.toBeDefined();
+    await notes.deleteMessage(message.id);
+    await expect(notes.questionSnapshot(input)).rejects.toBeDefined();
   }
 );
 
 test.server.stable(
   'explicit Ask and requested replies are reused by automatic answering',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ feature, expect }) => {
+    const { host, notes, publish } = await questionsHost(feature, true);
+    const answersWith = async (input: Parameters<typeof notes.answerQuestion>[0]) => {
+      await publish((c) => c.publishQuestion({ ...input, kind: 'question' }));
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const settings = yield* Settings;
+      return (await notes.answerQuestion(input)).requestId;
+    };
+    const note = await notes.createNote({ title: 'Explicit' });
+    const asked = await notes.ask({
+      noteId: note.id,
+      intentKey: 'explicit-ask',
+      expectedSelectionRevision: 0n,
+      text: 'Why does ice float?'
+    });
 
-          yield* settings.saveWorkspacePreferences({
-            ...(yield* settings.workspacePreferences()),
-            autoAnswerQuestions: true
-          });
-          const note = yield* c.createNote({ title: 'Explicit' });
-          const asked = yield* c.ask({
-            noteId: note.id,
-            intentKey: 'explicit-ask',
-            expectedSelectionRevision: 0n,
-            text: 'Why does ice float?'
-          });
+    await notes.replySnapshot({ requestId: asked.requestId });
+    expect(
+      await answersWith({
+        messageId: asked.userMessageId,
+        expectedActiveVersionId: asked.userVersionId
+      })
+    ).toBe(asked.requestId);
+    const secondNote = await notes.createNote({ title: 'Requested' });
+    const requested = await notes.postMessage({
+      noteId: secondNote.id,
+      text: 'Why is the sky blue?',
+      requestReply: true
+    });
+    const latest = decodedEvents(host.context, 'NoteGenerationRequested').at(-1)!;
 
-          yield* c.replySnapshot({ requestId: asked.requestId });
-          const input = {
-            messageId: asked.userMessageId,
-            expectedActiveVersionId: asked.userVersionId
-          };
+    await notes.replySnapshot({ requestId: latest.requestId });
+    expect(
+      await answersWith({
+        messageId: requested.id,
+        expectedActiveVersionId: requested.activeVersionId!
+      })
+    ).toBe(latest.requestId);
+    const thirdNote = await notes.createNote({ title: 'Separate request' });
+    const saved = await posted(notes, thirdNote.id, 'Why is water wet?');
+    const direct = await notes.requestReply({ noteId: thirdNote.id });
 
-          yield* withTestPublication(context, c.publishQuestion({ ...input, kind: 'question' }));
-          expect((yield* c.answerQuestion(input)).requestId).toBe(asked.requestId);
-          const secondNote = yield* c.createNote({ title: 'Requested' });
-          const requested = yield* c.postMessage({
-            noteId: secondNote.id,
-            text: 'Why is the sky blue?',
-            requestReply: true
-          });
-          const latest = context.db.orm
-            .select()
-            .from(workflowEvents)
-            .all()
-            .map((e) => decodeEvent(e.payload))
-            .filter((e) => e.type === 'NoteGenerationRequested')
-            .at(-1)!;
-
-          if (latest.type !== 'NoteGenerationRequested') throw Error('missing generation');
-
-          yield* c.replySnapshot({ requestId: latest.requestId });
-          const next = {
-            messageId: requested.id,
-            expectedActiveVersionId: requested.activeVersionId!
-          };
-
-          yield* withTestPublication(context, c.publishQuestion({ ...next, kind: 'question' }));
-          expect((yield* c.answerQuestion(next)).requestId).toBe(latest.requestId);
-          const thirdNote = yield* c.createNote({ title: 'Separate request' });
-          const saved = yield* c.postMessage({
-            noteId: thirdNote.id,
-            text: 'Why is water wet?',
-            requestReply: false
-          });
-          const direct = yield* c.requestReply({ noteId: thirdNote.id });
-          const savedInput = {
-            messageId: saved.id,
-            expectedActiveVersionId: saved.activeVersionId!
-          };
-
-          yield* withTestPublication(
-            context,
-            c.publishQuestion({ ...savedInput, kind: 'question' })
-          );
-          expect((yield* c.answerQuestion(savedInput)).requestId).toBe(direct.requestId);
-        }).pipe(
-          Effect.provide(Layer.merge(Notes.layer, Settings.layer)),
-          Effect.provide(Layer.succeed(Database, { store: context }))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(await answersWith(saved.input)).toBe(direct.requestId);
   }
 );
 
 test.server.stable(
   'empty attachment captures and inactive-version deletion do not schedule classification',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ feature, expect }) => {
+    const { notes, sources, publish, events } = await questionsHost(feature);
+    const note = await notes.createNote({ title: 'Scheduling' });
+    const source = await sources.createSource({
+      name: 'Notes.txt',
+      bytes: new TextEncoder().encode('Material'),
+      projectId: null
+    });
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const sources = yield* Sources;
-          const note = yield* c.createNote({ title: 'Scheduling' });
-          const source = yield* sources.createSource({
-            name: 'Notes.txt',
-            bytes: new TextEncoder().encode('Material'),
-            projectId: null
-          });
+    await notes.postMessage({
+      noteId: note.id,
+      text: '  ',
+      sourceIds: [source.id],
+      requestReply: false
+    });
+    expect(events().filter((e) => e.type === 'NoteQuestionRequested')).toHaveLength(0);
+    const { message: first } = await posted(notes, note.id, 'First note');
+    const edited = await notes.editMessage({ messageId: first.id, text: 'Why does this happen?' });
+    const input = { messageId: first.id, expectedActiveVersionId: edited.activeVersionId! };
 
-          yield* c.postMessage({
-            noteId: note.id,
-            text: '  ',
-            sourceIds: [source.id],
-            requestReply: false
-          });
-          expect(
-            context.db.orm
-              .select()
-              .from(workflowEvents)
-              .all()
-              .filter((e) => e.type === 'NoteQuestionRequested')
-          ).toHaveLength(0);
-          const first = yield* c.postMessage({
-            noteId: note.id,
-            text: 'First note',
-            requestReply: false
-          });
-          const edited = yield* c.editMessage({
-            messageId: first.id,
-            text: 'Why does this happen?'
-          });
-          const input = { messageId: first.id, expectedActiveVersionId: edited.activeVersionId! };
+    await publish((c) => c.publishQuestion({ ...input, kind: 'question' }));
+    const before = events().length;
+    const remaining = await notes.deleteMessageVersion({
+      messageId: first.id,
+      versionId: first.activeVersionId!
+    });
 
-          yield* withTestPublication(context, c.publishQuestion({ ...input, kind: 'question' }));
-          const before = context.db.orm.select().from(workflowEvents).all().length;
-          const remaining = yield* c.deleteMessageVersion({
-            messageId: first.id,
-            versionId: first.activeVersionId!
-          });
-
-          expect(remaining.question?.kind).toBe('question');
-          expect(context.db.orm.select().from(workflowEvents).all()).toHaveLength(before);
-        }).pipe(
-          Effect.provide(Layer.merge(Notes.layer, Sources.layer)),
-          Effect.provide(Layer.succeed(Database, { store: context }))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(remaining.question?.kind).toBe('question');
+    expect(events()).toHaveLength(before);
   }
 );
 
 test.server.stable(
   'deleting a question cascades its pending answer and fences late publication',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ feature, expect }) => {
+    const { notes, publish } = await questionsHost(feature);
+    const note = await notes.createNote({ title: 'Deletion' });
+    const { message: question, input } = await posted(notes, note.id, 'Why does ice float?');
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const note = yield* c.createNote({ title: 'Deletion' });
-          const question = yield* c.postMessage({
-            noteId: note.id,
-            text: 'Why does ice float?',
-            requestReply: false
-          });
-          const input = {
-            messageId: question.id,
-            expectedActiveVersionId: question.activeVersionId!
-          };
+    await notes.setMessageKind({ ...input, kind: 'question' });
+    const answer = await notes.answerQuestion(input);
 
-          yield* c.setMessageKind({ ...input, kind: 'question' });
-          const answer = yield* c.answerQuestion(input);
-
-          yield* c.replySnapshot({ requestId: answer.requestId });
-          yield* c.deleteMessage(question.id);
-          expect((yield* Effect.result(c.message(answer.messageId)))._tag).toBe('Failure');
-          expect(
-            (yield* Effect.result(c.replySnapshot({ requestId: answer.requestId })))._tag
-          ).toBe('Failure');
-          expect(
-            (yield* Effect.result(
-              withTestPublication(
-                context,
-                c.publishReply({
-                  requestId: answer.requestId,
-                  text: 'Late answer',
-                  citations: []
-                })
-              )
-            ))._tag
-          ).toBe('Failure');
-          expect((yield* c.thread({ noteId: note.id, limit: 30 })).items).toHaveLength(0);
-        }).pipe(
-          Effect.provide(Notes.layer),
-          Effect.provide(Layer.succeed(Database, { store: context }))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    await notes.replySnapshot({ requestId: answer.requestId });
+    await notes.deleteMessage(question.id);
+    await expect(notes.message(answer.messageId)).rejects.toBeDefined();
+    await expect(notes.replySnapshot({ requestId: answer.requestId })).rejects.toBeDefined();
+    await expect(
+      publish((c) =>
+        c.publishReply({ requestId: answer.requestId, text: 'Late answer', citations: [] })
+      )
+    ).rejects.toBeDefined();
+    expect((await notes.thread({ noteId: note.id, limit: 30 })).items).toHaveLength(0);
   }
 );
 
 test.server.stable(
   'unavailable evidence preserves automatic classification and rejects a manual answer atomically',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const context = new ServerContext(await location.open());
+  async ({ feature, expect }) => {
+    const { notes, sources, publish } = await questionsHost(feature, true);
+    const note = await notes.createNote({ title: 'Unavailable context' });
+    const withDeletedEvidence = async () => {
+      const source = await sources.createSource({
+        name: 'Evidence.txt',
+        bytes: new TextEncoder().encode('Evidence'),
+        projectId: null
+      });
+      const message = await notes.postMessage({
+        noteId: note.id,
+        text: 'What does the evidence show?',
+        sourceIds: [source.id],
+        requestReply: false
+      });
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const c = yield* Notes;
-          const sources = yield* Sources;
-          const settings = yield* Settings;
+      await sources.deleteSource({ id: source.id });
 
-          yield* settings.saveWorkspacePreferences({
-            ...(yield* settings.workspacePreferences()),
-            autoAnswerQuestions: true
-          });
-          const note = yield* c.createNote({ title: 'Unavailable context' });
+      return {
+        message,
+        input: { messageId: message.id, expectedActiveVersionId: message.activeVersionId! }
+      };
+    };
+    const automatic = await withDeletedEvidence();
 
-          for (const manual of [false, true]) {
-            const source = yield* sources.createSource({
-              name: 'Evidence.txt',
-              bytes: new TextEncoder().encode('Evidence'),
-              projectId: null
-            });
-            const noteMessage = yield* c.postMessage({
-              noteId: note.id,
-              text: 'What does the evidence show?',
-              sourceIds: [source.id],
-              requestReply: false
-            });
-            const input = {
-              messageId: noteMessage.id,
-              expectedActiveVersionId: noteMessage.activeVersionId!
-            };
+    await expect(
+      publish((c) => c.publishQuestion({ ...automatic.input, kind: 'question' }))
+    ).rejects.toBeDefined();
+    expect((await notes.message(automatic.message.id)).question).toMatchObject({
+      kind: 'question',
+      origin: 'automatic'
+    });
+    const manual = await withDeletedEvidence();
 
-            yield* sources.deleteSource({ id: source.id });
+    await expect(notes.setMessageKind({ ...manual.input, kind: 'question' })).rejects.toBeDefined();
+    const unchanged = await notes.message(manual.message.id);
 
-            if (manual) {
-              expect(
-                (yield* Effect.result(c.setMessageKind({ ...input, kind: 'question' })))._tag
-              ).toBe('Failure');
-              const unchanged = yield* c.message(noteMessage.id);
-
-              expect(unchanged.question).toBeUndefined();
-              expect(unchanged.versions).toHaveLength(1);
-              continue;
-            }
-
-            const attempted = yield* Effect.result(
-              withTestPublication(context, c.publishQuestion({ ...input, kind: 'question' }))
-            );
-
-            expect(attempted._tag).toBe('Failure');
-            expect((yield* c.message(noteMessage.id)).question?.kind).toBe('question');
-            expect((yield* c.message(noteMessage.id)).question?.origin).toBe('automatic');
-          }
-        }).pipe(
-          Effect.provide(Layer.mergeAll(Notes.layer, Sources.layer, Settings.layer)),
-          Effect.provide(Layer.succeed(Database, { store: context }))
-        )
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    expect(unchanged.question).toBeUndefined();
+    expect(unchanged.versions).toHaveLength(1);
   }
 );

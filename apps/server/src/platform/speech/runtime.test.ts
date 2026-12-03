@@ -1,3 +1,5 @@
+/** @file Tests the voice runtime worker protocol and its classification of invalid responses. */
+
 import { test } from '@study/testing';
 
 import { transcribeInProcess } from './runtime.ts';

@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads and updates quiz definitions and active quiz state.                          │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Provides quiz reads and attempt-level state mutations to learning services.            │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the learning service applies policy and         │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads and updates quiz definitions and active quiz state. */
 
 import { StudyError } from '@study/contracts';
 import type { QuizOrderingItemId } from '@study/contracts';
@@ -26,8 +14,6 @@ import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
 import { matchingView } from './matching.ts';
-
-export { unixSeconds as now } from '@study/server';
 
 /** Reads attempt snapshots while keeping canonical answers private until completion. */
 export function makeQuiz(resources: StoreResources) {
@@ -390,6 +376,7 @@ export function makeQuiz(resources: StoreResources) {
       };
 
     const graded = results.filter((q) => q.score !== null);
+    const earned = graded.reduce((sum, q) => sum + q.score!, 0);
 
     return {
       ...base,
@@ -400,11 +387,9 @@ export function makeQuiz(resources: StoreResources) {
         complete: graded.length === results.length,
         gradedCount: graded.length,
         questionCount: results.length,
-        earned: graded.reduce((sum, q) => sum + q.score!, 0),
+        earned,
         score:
-          graded.length === results.length && results.length > 0
-            ? graded.reduce((sum, q) => sum + q.score!, 0) / results.length
-            : null
+          graded.length === results.length && results.length > 0 ? earned / results.length : null
       }
     };
   }

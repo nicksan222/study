@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Records a learner’s answer to an active question.                                  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates active attempt ownership before recording the learner response.              │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the learning service applies policy and         │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Records a learner’s answer to an active question. */
 
 import type { answerQuestionInputSchema } from '@study/contracts';
 import { orderingAnswerJsonSchema } from '@study/contracts';

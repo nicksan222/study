@@ -2,68 +2,45 @@
 import { Context, Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
-export const dependency = {
-  sources: 'sources',
-  materials: 'materials',
-  pages: 'pages',
-  projects: 'projects',
-  notes: 'notes',
-  learning: 'learning',
-  recordings: 'recordings',
-  settings: 'settings',
-  auth: 'auth',
-  themes: 'themes',
-  system: 'system',
-  integrations: 'integrations',
-  workflows: 'workflows'
-} as const;
-
 export const allDependencies = [
-  dependency.sources,
-  dependency.materials,
-  dependency.pages,
-  dependency.projects,
-  dependency.notes,
-  dependency.learning,
-  dependency.recordings,
-  dependency.settings,
-  dependency.auth,
-  dependency.themes,
-  dependency.system,
-  dependency.integrations,
-  dependency.workflows
+  'sources',
+  'materials',
+  'pages',
+  'projects',
+  'notes',
+  'learning',
+  'recordings',
+  'settings',
+  'auth',
+  'themes',
+  'system',
+  'integrations',
+  'workflows'
 ] as const;
 
-export type DependencyScope = (typeof dependency)[keyof typeof dependency];
+export type DependencyScope = (typeof allDependencies)[number];
 
 const endpointBrand = Symbol('EndpointDefinition');
 
-const dependencyScopeSchema = Schema.Literals(allDependencies);
-
-const dependencySetSchema = Schema.NonEmptyArray(dependencyScopeSchema);
+const dependencySetSchema = Schema.NonEmptyArray(Schema.Literals(allDependencies));
 
 const queryPolicySchema = Schema.Struct({
   dependencies: dependencySetSchema,
   refresh: Schema.Literals(['database', 'external'])
 });
 
-const mutationPolicySchema = Schema.Union([
-  Schema.Struct({ changes: dependencySetSchema }),
-  Schema.Struct({ changes: Schema.Literal('external') })
-]);
+const mutationPolicySchema = Schema.Struct({
+  changes: Schema.Union([dependencySetSchema, Schema.Literal('external')])
+});
 
 const policySchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('query'), ...queryPolicySchema.fields }),
-  Schema.Struct({
-    kind: Schema.Literal('mutation'),
-    changes: Schema.Union([dependencySetSchema, Schema.Literal('external')])
-  }),
-  Schema.Struct({ kind: Schema.Literal('event') })
+  Schema.Struct({ kind: Schema.Literal('mutation'), ...mutationPolicySchema.fields })
 ]);
 
-export type QueryPolicy = typeof queryPolicySchema.Type;
+type QueryPolicy = typeof queryPolicySchema.Type;
 
-export type MutationPolicy = typeof mutationPolicySchema.Type;
+type MutationPolicy = typeof mutationPolicySchema.Type;
 
 export type Policy = typeof policySchema.Type;
 
@@ -98,29 +75,22 @@ export function liveQuery<
   S extends Schema.Top,
   E extends Schema.Top
 >(tag: T, schemas: EndpointSchemas<P, S, E>, policy: QueryPolicy) {
-  const rpc = Rpc.make(tag, {
-    payload: schemas.payload,
-    success: schemas.success,
-    error: schemas.error
-  }).annotate(EndpointPolicy, { kind: 'query', ...policy });
-  const liveRpc = Rpc.make(`${tag}.live`, {
-    payload: schemas.payload,
-    success: liveFrameSchema(schemas.success, schemas.error),
-    error: schemas.error,
-    stream: true
-  }).annotate(EndpointPolicy, {
-    kind: 'query',
-    ...policy
-  });
+  const annotation = { kind: 'query' as const, ...policy };
 
   return {
     [endpointBrand]: true as const,
     kind: 'query' as const,
-    rpc,
-    liveRpc,
-    successSchema: schemas.success,
-    errorSchema: schemas.error,
-    policy
+    rpc: Rpc.make(tag, {
+      payload: schemas.payload,
+      success: schemas.success,
+      error: schemas.error
+    }).annotate(EndpointPolicy, annotation),
+    liveRpc: Rpc.make(`${tag}.live`, {
+      payload: schemas.payload,
+      success: liveFrameSchema(schemas.success, schemas.error),
+      error: schemas.error,
+      stream: true
+    }).annotate(EndpointPolicy, annotation)
   };
 }
 
@@ -130,43 +100,17 @@ export function mutation<
   S extends Schema.Top,
   E extends Schema.Top
 >(tag: T, schemas: EndpointSchemas<P, S, E>, policy: MutationPolicy) {
-  const rpc = Rpc.make(tag, {
-    payload: schemas.payload,
-    success: schemas.success,
-    error: schemas.error
-  }).annotate(EndpointPolicy, { kind: 'mutation', ...policy });
-
   return {
     [endpointBrand]: true as const,
     kind: 'mutation' as const,
-    rpc,
-    successSchema: schemas.success,
-    errorSchema: schemas.error,
-    policy
-  };
-}
-
-export function eventStream<
-  const T extends string,
-  P extends Schema.Top | Schema.Struct.Fields,
-  S extends Schema.Top,
-  E extends Schema.Top
->(tag: T, schemas: EndpointSchemas<P, S, E>) {
-  const rpc = Rpc.make(tag, {
-    payload: schemas.payload,
-    success: schemas.success,
-    error: schemas.error,
-    stream: true
-  }).annotate(EndpointPolicy, {
-    kind: 'event'
-  });
-
-  return {
-    [endpointBrand]: true as const,
-    kind: 'event' as const,
-    rpc,
-    successSchema: schemas.success,
-    errorSchema: schemas.error
+    rpc: Rpc.make(tag, {
+      payload: schemas.payload,
+      success: schemas.success,
+      error: schemas.error
+    }).annotate(EndpointPolicy, {
+      kind: 'mutation',
+      ...policy
+    })
   };
 }
 

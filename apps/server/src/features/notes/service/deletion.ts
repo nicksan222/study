@@ -1,21 +1,17 @@
 /** @file Owns deletion within this feature. */
 
-import type { ErrorKind, NoteId, noteDeletionSchema } from '@study/contracts';
-import { publicationTransaction, transaction } from '@study/server';
+import type { NoteId, noteDeletionSchema } from '@study/contracts';
+import { publicationAtomic, atomic, storeOperation } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Option } from 'effect';
 
-import { NoteAssistantStore } from '#server/features/notes/store/assistant';
-import {
-  NoteDeletionCorrelationStore,
-  NoteDeletionOwnershipStore,
-  NoteDeletionStore
-} from '#server/features/notes/store/deletion';
+import { NoteModeStore } from '#server/features/notes/store/assistant';
+import { NoteDeletionStore } from '#server/features/notes/store/deletion';
 import { Pages } from '#server/features/pages/index';
 import { Workflows } from '#server/features/workflows/index';
 
 function deletionCorrelations(tx: Transaction, id: NoteId) {
-  return tx.store(NoteDeletionCorrelationStore).deletionCorrelation(id).correlations;
+  return tx.store(NoteDeletionStore).deletionCorrelation(id).correlations;
 }
 
 function emitDeletion(tx: Transaction, value: typeof noteDeletionSchema.Type) {
@@ -47,84 +43,66 @@ const deletionEventTypes = [
   'MaterialGenerationFailed'
 ] as const;
 
-export function noteDeletionOperations() {
-  return {
-    noteDeletionExecutions: (id: NoteId) =>
-      transaction((tx) =>
-        Workflows.retireCorrelations(tx, deletionCorrelations(tx, id), deletionEventTypes)
-      ),
-    noteDeletion: (id: NoteId) => transaction((tx) => tx.store(NoteDeletionStore).noteDeletion(id)),
-    retryNoteDeletion: (id: NoteId) =>
-      transaction((tx) => {
-        const previous = tx.store(NoteDeletionStore).noteDeletion(id);
+export const noteDeletionOperations = {
+  noteDeletionExecutions: atomic((tx, id: NoteId) =>
+    Workflows.retireCorrelations(tx, deletionCorrelations(tx, id), deletionEventTypes)
+  ),
+  noteDeletion: storeOperation(NoteDeletionStore, 'noteDeletion'),
+  retryNoteDeletion: atomic((tx, id: NoteId) => {
+    const previous = tx.store(NoteDeletionStore).noteDeletion(id);
 
-        const runs = Workflows.correlatedExecutions(
-          tx,
-          previous.operationId,
-          `${previous.operationId}/${previous.attempt}`
-        );
+    const result = tx.store(NoteDeletionStore).retry({
+      noteId: id,
+      pendingTerminal: Workflows.attemptTerminal(tx, previous.operationId, previous.attempt)
+    });
 
-        const pendingTerminal =
-          runs.length > 0 &&
-          runs.every((run) => run.status === 'completed' || run.status === 'cancelled');
+    if (result.attempt !== previous.attempt) emitDeletion(tx, result);
 
-        const result = tx.store(NoteDeletionStore).retry({ noteId: id, pendingTerminal });
+    return result;
+  }),
+  finishNoteDeletion: publicationAtomic((tx, value: { noteId: NoteId; attempt: number }) => {
+    const status = tx.store(NoteDeletionStore).noteDeletion(value.noteId);
 
-        if (result.attempt !== previous.attempt) emitDeletion(tx, result);
+    if (status.status === 'completed' || status.attempt !== value.attempt) return status;
 
-        return result;
-      }),
-    finishNoteDeletion: (value: { noteId: NoteId; attempt: number }) =>
-      publicationTransaction((tx) => {
-        const status = tx.store(NoteDeletionStore).noteDeletion(value.noteId);
+    Workflows.scrubRetiredCorrelations(tx, deletionCorrelations(tx, value.noteId));
 
-        if (status.status === 'completed' || status.attempt !== value.attempt) return status;
+    return tx.store(NoteDeletionStore).settle({ ...value, errorKind: null });
+  }),
+  failNoteDeletion: storeOperation(NoteDeletionStore, 'settle'),
+  deleteNote: atomic((tx, id: NoteId) => {
+    const existing = tx.store(NoteDeletionStore).findNoteDeletion(id);
 
-        Workflows.scrubRetiredCorrelations(tx, deletionCorrelations(tx, value.noteId));
+    if (Option.isSome(existing)) return existing.value;
 
-        return tx.store(NoteDeletionStore).settle({ ...value, errorKind: null });
-      }),
-    failNoteDeletion: (value: { noteId: NoteId; errorKind: ErrorKind; attempt: number }) =>
-      transaction((tx) => tx.store(NoteDeletionStore).settle(value)),
-    deleteNote: (id: NoteId) =>
-      transaction((tx) => {
-        const existing = tx.store(NoteDeletionStore).findNoteDeletion(id);
+    const child = tx.store(NoteModeStore).findNoteAssistant(id);
+    const ownership = (Option.isSome(child) ? [id, child.value] : [id]).map((noteId) =>
+      tx.store(NoteDeletionStore).deletionOwnership(noteId)
+    );
+    const owned = {
+      contextIds: ownership.flatMap((value) => value.contextIds),
+      correlations: ownership.flatMap((value) => value.correlations)
+    };
 
-        if (Option.isSome(existing)) return existing.value;
+    const status = tx
+      .store(NoteDeletionStore)
+      .accept({ noteId: id, operationId: crypto.randomUUID() });
 
-        const child = tx.store(NoteAssistantStore).findNoteAssistant(id);
-        const ownership = (Option.isSome(child) ? [id, child.value] : [id]).map((noteId) =>
-          tx.store(NoteDeletionOwnershipStore).deletionOwnership(noteId)
-        );
-        const owned = {
-          contextIds: ownership.flatMap((value) => value.contextIds),
-          correlations: ownership.flatMap((value) => value.correlations)
-        };
+    const generations = Pages.prepareNoteRetirement(tx, {
+      noteId: id,
+      contextIds: owned.contextIds
+    });
 
-        const status = tx
-          .store(NoteDeletionStore)
-          .accept({ noteId: id, operationId: crypto.randomUUID() });
+    tx.store(NoteDeletionStore).retainCorrelations({
+      noteId: id,
+      correlations: [...owned.correlations, ...generations]
+    });
 
-        const generations = Pages.prepareNoteRetirement(tx, {
-          noteId: id,
-          contextIds: owned.contextIds
-        });
+    Workflows.retireCorrelations(tx, [...owned.correlations, ...generations], deletionEventTypes);
+    tx.store(NoteDeletionStore).retireCaptures(owned.contextIds);
+    tx.store(NoteDeletionStore).removeNote(id);
+    emitDeletion(tx, status);
 
-        tx.store(NoteDeletionStore).retainCorrelations({
-          noteId: id,
-          correlations: [...owned.correlations, ...generations]
-        });
-
-        Workflows.retireCorrelations(
-          tx,
-          [...owned.correlations, ...generations],
-          deletionEventTypes
-        );
-        tx.store(NoteDeletionStore).retireCaptures(owned.contextIds);
-        tx.store(NoteDeletionStore).removeNote(id);
-        emitDeletion(tx, status);
-
-        return status;
-      })
-  };
-}
+    return status;
+  })
+};

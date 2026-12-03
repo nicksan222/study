@@ -1,20 +1,10 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Runs retryable Material cleanup using native cancellation and guarded Activity.    │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retains durable ownership and content-free retirement state.                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy uses public participants; native Workflow owns execution.                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Runs retryable Material cleanup using native cancellation and guarded Activity. */
 
 import { failureSchema } from '@study/contracts';
 import { materialDeletionRequestedSchema } from '@study/contracts';
 import { materialDeletionSchema } from '@study/contracts';
-import { Database, defineWorkflow, defineWorkflowHandler, cleanupActivity } from '@study/server';
-import { Effect, Schema } from 'effect';
+import { defineWorkflow, defineWorkflowHandler } from '@study/server';
+import { Schema } from 'effect';
 
 import { Materials } from '#server/features/materials/index';
 
@@ -27,34 +17,29 @@ export const materialDeletionWorkflow = defineWorkflow({
   idempotencyKey: ({ event }) => event.eventId
 });
 
-export const materialDeletionHandler = Effect.fnUntraced(function* ({
-  event
-}: typeof materialDeletionWorkflow.payloadSchema.Type) {
-  const materials = yield* Materials;
-  const { store } = yield* Database;
-  const previous = yield* materials.deletion({ materialId: event.materialId });
-
-  if (previous.status === 'completed' || previous.attempt !== event.attempt) return previous;
-
-  return yield* cleanupActivity(store, {
-    name: 'retire-material-content',
-    success: materialDeletionSchema,
-    executions: materials.materialDeletionExecutions(event.materialId),
-    publish: materials.finishMaterialDeletion({
-      materialId: event.materialId,
-      attempt: event.attempt
-    }),
-    settle: (errorKind) =>
-      materials.failMaterialDeletion({
-        materialId: event.materialId,
-        errorKind,
-        attempt: event.attempt
-      }),
-    failureMessage: 'Material cleanup failed'
-  });
-});
-
 export const materialDeletionRegistration = defineWorkflowHandler(materialDeletionWorkflow, {
-  execute: materialDeletionHandler,
+  uses: { materials: Materials },
+  execute: async (context, { event }) => {
+    const previous = await context.materials.deletion({ materialId: event.materialId });
+
+    if (previous.status === 'completed' || previous.attempt !== event.attempt) return previous;
+
+    return context.cleanup({
+      name: 'retire-material-content',
+      success: materialDeletionSchema,
+      executions: ({ materials }) => materials.materialDeletionExecutions(event.materialId),
+      publish: ({ materials }) =>
+        materials.finishMaterialDeletion({ materialId: event.materialId, attempt: event.attempt }),
+      settle: ({ materials }, errorKind) =>
+        materials.failMaterialDeletion({
+          materialId: event.materialId,
+          errorKind,
+          attempt: event.attempt
+        }),
+      failureMessage: 'Material cleanup failed'
+    });
+  },
   triggers: [{ subscription: 'material-deletion', event: 'MaterialDeletionRequested', emits: [] }]
 });
+
+export const { handler: materialDeletionHandler } = materialDeletionRegistration;

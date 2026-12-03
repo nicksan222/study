@@ -1,14 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists note note archives and reads active material memberships.                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps notebook visibility and archive ordering consistent within transactions.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Page and source membership mutations remain inside their owning features.                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists note note archives and reads active material memberships. */
 
 import { StudyError } from '@study/contracts';
 import { sourceIdSchema, pageIdSchema, messageIdSchema, partIdSchema } from '@study/contracts';
@@ -172,29 +162,7 @@ export const NoteArchiveStore = defineStore({
               )
               .slice(offset, offset + limit);
           }
-        })
-      },
-      mutations: {
-        setItemArchived: storeMutation({
-          changes: ['notes'],
-          input: setNoteItemArchivedSchema,
-          output: Schema.NullOr(Schema.BigInt),
-          run: setArchived
-        })
-      }
-    };
-  }
-});
-
-export const NoteMaterialMembershipStore = defineStore({
-  name: 'study/NoteMaterialMembershipStore',
-  entity: { singular: 'noteMaterialMembership', plural: 'noteMaterialMemberships' },
-  make: (resources) => {
-    const { db } = resources;
-    const reads = makeArchiveReads(resources);
-
-    return {
-      queries: {
+        }),
         noteMaterialMembership: storeQuery({
           role: 'required',
           input: Schema.Struct({
@@ -251,7 +219,14 @@ export const NoteMaterialMembershipStore = defineStore({
           }
         })
       },
-      mutations: {}
+      mutations: {
+        setItemArchived: storeMutation({
+          changes: ['notes'],
+          input: setNoteItemArchivedSchema,
+          output: Schema.NullOr(Schema.BigInt),
+          run: setArchived
+        })
+      }
     };
   }
 });

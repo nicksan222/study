@@ -13,6 +13,7 @@ import {
 } from '#client/features/note-workspace/index.ts';
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import type { SidebarModel } from './use-sidebar';
 
@@ -55,7 +56,7 @@ function DraftRow({ scope, subjects }: { scope: string; subjects: Props['subject
         description={t('SidebarDraft')}
         aria-current={active ? 'page' : undefined}
         title={label}
-        render={<Link to="/notes" search={project ? { project } : {}} />}
+        render={<Link to="/notes" search={projectSearch(project)} />}
       />
       <Sidebar.NoteRowActions>
         <IconButton
@@ -66,7 +67,7 @@ function DraftRow({ scope, subjects }: { scope: string; subjects: Props['subject
           onClick={() => {
             dismissStartDraft(cache, project);
 
-            if (active) void navigate({ to: '/notes', search: project ? { project } : {} });
+            if (active) void navigate({ to: '/notes', search: projectSearch(project) });
           }}
         >
           <CloseIcon aria-hidden="true" />

@@ -21,8 +21,15 @@
 import { defineRule } from 'vite-plus/lint/plugins';
 
 import { importedValue, moduleEdges } from '../architecture-imports.ts';
-import { binding, imported, memberName, nestedRegistration } from '../lexical-bindings.ts';
+import {
+  binding,
+  imported,
+  memberName,
+  nestedRegistration,
+  stringLiteral
+} from '../lexical-bindings.ts';
 import { bunOperation, namespaceImport } from '../process-operations.ts';
+import { fixtureOwnerPath, testApiOwnerPath, testFile } from '../test-owners.ts';
 import { resolveValue } from './module-factories.ts';
 
 function importedCall(context: any, node: any, source: RegExp, name: string): boolean {
@@ -106,9 +113,7 @@ function temporaryStorage(context: any, node: any): boolean {
 function canonicalTestBody(registration: any): boolean {
   return (
     registration?.source === '@study/testing' &&
-    /^test\.(?:unit|server|browser)\.(?:stable|regression|migration|characterization)(?:\.|$)/.test(
-      registration.name
-    )
+    /^test\.(?:unit|server|browser)\.stable(?:\.|$)/.test(registration.name)
   );
 }
 
@@ -150,7 +155,7 @@ function disposableFixture(context: any, node: any): boolean {
 
   return Boolean(
     value?.name === 'createTestDatabase' ||
-    ['createServerFixture', 'createRpcFixture', 'createServerTest'].includes(value?.name ?? '') ||
+    ['createServerFixture', 'createServerTest'].includes(value?.name ?? '') ||
     (value?.source === '@study/db' && value.name === 'Db.open') ||
     (value?.source?.includes('server') && value.name === 'App.open')
   );
@@ -161,100 +166,64 @@ function directTestFixtureApi(context: any, node: any): boolean {
 
   return (
     value?.source === '@study/testing' &&
-    ['test.createTestDatabase', 'test.createServerFixture', 'test.createRpcFixture'].includes(
-      value.name
-    )
+    ['test.createTestDatabase', 'test.createServerFixture'].includes(value.name)
   );
 }
 
-function fixtureOwnerPath(path: string): boolean {
-  return (
-    /\/(?:packages\/db\/src\/testing\.ts|packages\/testing\/src\/vitest\.ts|apps\/server\/test\/testing\/(?:fixture|scenarios|fixture\.test|automatic-fixture-scenario)\.ts|tooling\/testing\/(?:resources|process)\.ts)$/.test(
-      path
-    ) ||
-    path.endsWith('/packages/db/test/scenarios.ts') ||
-    path.endsWith('/packages/db/test/setup.ts')
+function testModulePath(path: string): boolean {
+  return /\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:test|tests)\/(?:testing|support|fixtures)(?:\/|[.])|\/src\/(?:test|testing)\/|\/test\/e2e\/harness\/|test-(?:support|utils|helper)s?/.test(
+    path
   );
 }
 
-function fixtureSubjectPath(path: string): boolean {
+function privateTestFacet(source: string): boolean {
   return (
-    path.endsWith('/packages/db/test/testing.test.ts') ||
-    path.endsWith('/packages/db/test/db.test.ts') ||
-    path.endsWith('/packages/db/test/snapshot-reference.test.ts') ||
-    path.endsWith('/packages/db/test/pages.test.ts') ||
-    path.endsWith('/apps/server/test/server/database-ownership.test.ts') ||
-    path.endsWith('/packages/testing/test/resources.test.ts') ||
-    path.endsWith('/packages/testing/test/process.test.ts') ||
-    path.endsWith('/packages/testing/test/react.test.ts') ||
-    path.endsWith('/packages/testing/test/vitest.test.ts')
+    source.startsWith('@testing-library/') ||
+    /^@study\/[^/]+\/(?:[^/]+\/)*testing(?:\/|$)/.test(source) ||
+    source.startsWith('@study/testing/')
   );
 }
 
-function testApiOwnerPath(path: string): boolean {
-  return (
-    path.includes('/packages/testing/src/') ||
-    (path.includes('/tooling/testing/') && !actualTestFile(path)) ||
-    path.endsWith('/packages/db/test/scenarios.ts') ||
-    path.endsWith('/packages/db/test/setup.ts') ||
-    path.endsWith('/apps/client/src/test/scenarios.tsx') ||
-    path.endsWith('/apps/client/src/test/setup.ts') ||
-    /\/apps\/client\/test\/e2e\/harness\/(?:index|testing)\.ts$/.test(path) ||
-    /\/apps\/server\/test\/testing\/(?:fixture|scenarios|fixture\.test|automatic-fixture-scenario|setup)\.ts$/.test(
-      path
-    ) ||
-    fixtureSubjectPath(path)
-  );
-}
+type Edge = {
+  path: string;
+  test: boolean;
+  actualTest: boolean;
+  apiOwner: boolean;
+  source: string | null;
+  typeOnly: boolean;
+};
 
-function actualTestFile(path: string): boolean {
-  return /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path);
-}
+function checkEdge(context: any, node: any, edge: Edge): void {
+  const { path, test, source, typeOnly } = edge;
 
-function privateTestFacet(source: string | null): boolean {
-  return (
-    source !== null &&
-    (source.startsWith('@testing-library/') ||
-      /^@study\/[^/]+\/(?:[^/]+\/)*testing(?:\/|$)/.test(source) ||
-      source.startsWith('@study/testing/'))
-  );
-}
+  if (source === null) return;
 
-function appSourceFixtureFacet(path: string, isTest: boolean, source: string | null): boolean {
-  return (
-    source !== null &&
-    !isTest &&
+  if (
+    !test &&
     path.includes('/src/') &&
     /^@study\/(?:contracts\/(?:react\/)?testing|server\/testing|db\/testing)$/.test(source)
-  );
+  )
+    context.report({ node, messageId: 'fixtureImport' });
+
+  checkTestFixtureEdge(context, node, edge, source);
+
+  if (!typeOnly && /^(?:vite-plus\/test\/node|vitest\/node)$/.test(source))
+    context.report({ node, messageId: 'runner' });
 }
 
-function forbiddenTestHelperImport(
-  isTest: boolean,
-  fixtureOwner: boolean,
-  source: string | null
-): boolean {
-  return (
-    source !== null &&
-    isTest &&
-    !fixtureOwner &&
-    /^(?:@testing-library\/(?:react|dom|user-event)|#client\/test\/(?:render-page|render-in-router)(?:\.[jt]sx?)?)$/.test(
+/** Tests outside the API owners reach rendering and private fixtures through callback fixtures. */
+function checkTestFixtureEdge(context: any, node: any, edge: Edge, source: string): void {
+  if (!edge.actualTest || edge.apiOwner) return;
+
+  if (
+    /^(?:@testing-library\/(?:react|dom|user-event)|#client\/test\/render-in-router(?:\.[jt]sx?)?)$/.test(
       source
     )
-  );
-}
+  )
+    context.report({ node, messageId: 'fixtureImport' });
 
-function forbiddenTestFacetImport(
-  isTest: boolean,
-  owner: boolean,
-  typeOnly: boolean,
-  source: string | null
-): boolean {
-  return isTest && !owner && !typeOnly && privateTestFacet(source);
-}
-
-function runnerConfigurationImport(typeOnly: boolean, source: string | null): boolean {
-  return !typeOnly && source !== null && /^(?:vite-plus\/test\/node|vitest\/node)$/.test(source);
+  if (!edge.typeOnly && privateTestFacet(source))
+    context.report({ node, messageId: 'fixtureImport' });
 }
 
 function checkFixtureOwnership(context: any, node: any): void {
@@ -309,9 +278,7 @@ function checkNestedRegistration(context: any, node: any): void {
     context.report({ node, messageId: 'registration' });
 }
 
-function checkTestCall(context: any, node: any, isTest: boolean, fixtureOwner: boolean): void {
-  if (!isTest) return;
-
+function checkTestCall(context: any, node: any, fixtureOwner: boolean): void {
   const operation = importedValue(context, node.callee);
 
   if (
@@ -332,27 +299,27 @@ function checkTestCall(context: any, node: any, isTest: boolean, fixtureOwner: b
   if (localPolicy(context, node.callee)) context.report({ node, messageId: 'policy' });
 }
 
-function mockFixtureParameter(context: any, callback: any): any | undefined {
-  const registration = importedValue(context, registrationCallee(callback));
-  const index = registration?.name.endsWith('.for') ? 1 : 0;
+const testHook = /^test\.(?:unit|server|browser)\.(?:beforeEach|afterEach)$/;
 
-  return callback.params?.[index];
+/** A test body or hook callback receives its fixtures as the first parameter, after case data for `.for`. */
+function testCallbackFixtures(
+  context: any,
+  callback: any
+): { name: string; parameter: any } | undefined {
+  const registration = importedValue(context, registrationCallee(callback));
+  const name: string = registration?.name ?? '';
+
+  if (!canonicalTestBody(registration) && !testHook.test(name)) return undefined;
+
+  return { name, parameter: callback.params?.[name.endsWith('.for') ? 1 : 0] };
 }
 
-function callbackForTest(context: any, node: any): any | undefined {
-  for (let owner = node.parent; owner; owner = owner.parent) {
-    if (
-      !['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(owner.type)
-    )
-      continue;
+/** The fixture parameter of the nearest enclosing test body or hook. */
+function enclosingFixtureParameter(context: any, node: any): any | undefined {
+  for (let owner = callbackOwner(node); owner; owner = callbackOwner(owner)) {
+    const fixtures = testCallbackFixtures(context, owner);
 
-    const registration = importedValue(context, registrationCallee(owner));
-
-    if (
-      canonicalTestBody(registration) ||
-      /^test\.(?:unit|server|browser)\.(?:beforeEach|afterEach)$/.test(registration?.name ?? '')
-    )
-      return owner;
+    if (fixtures) return fixtures.parameter;
   }
 
   return undefined;
@@ -441,11 +408,9 @@ function bindingProvidesFixture(
 }
 
 function isFixtureHelperCall(context: any, node: any, name: string): boolean {
-  const callback = callbackForTest(context, node);
+  const parameter = enclosingFixtureParameter(context, node);
 
-  if (!callback) return false;
-
-  const parameter = mockFixtureParameter(context, callback);
+  if (!parameter) return false;
 
   if (node.callee.type === 'Identifier')
     return bindingProvidesFixture(context, node.callee, parameter, name);
@@ -467,15 +432,28 @@ function runtimeImport(node: any): boolean {
   );
 }
 
-function mockTarget(node: any): string | undefined {
-  const argument = node.arguments[0];
+/** Report each runtime import of a subject that a test callback registers with its mock fixture. */
+function staticMockSubjects(context: any): (node: any) => void {
+  const reported = new Set<any>();
 
-  if (argument?.type === 'Literal' && typeof argument.value === 'string') return argument.value;
+  return (node) => {
+    if (!isFixtureHelperCall(context, node, 'mock')) return;
 
-  if (argument?.type === 'TemplateLiteral' && argument.expressions.length === 0)
-    return argument.quasis[0]?.value.cooked;
+    const source = stringLiteral(node.arguments[0]);
 
-  return undefined;
+    for (const statement of context.sourceCode.ast.body) {
+      if (
+        statement.type !== 'ImportDeclaration' ||
+        statement.source.value !== source ||
+        !runtimeImport(statement) ||
+        reported.has(statement)
+      )
+        continue;
+
+      reported.add(statement);
+      context.report({ node: statement, messageId: 'staticMockSubject' });
+    }
+  };
 }
 
 const testNamespaceMembers = new Set([
@@ -483,9 +461,6 @@ const testNamespaceMembers = new Set([
   'server',
   'browser',
   'stable',
-  'regression',
-  'migration',
-  'characterization',
   'beforeEach',
   'afterEach',
   'beforeAll',
@@ -499,65 +474,57 @@ function testNamespace(context: any, node: any): boolean {
   return value?.source === '@study/testing' && value.name === 'test';
 }
 
-function checkTestNamespaceMember(context: any, node: any): void {
-  if (!testNamespace(context, node.object)) return;
-
-  const member = memberName(node);
-
-  if (member && !testNamespaceMembers.has(member))
+function checkNamespaceMember(context: any, node: any, member: unknown): void {
+  if (typeof member === 'string' && member && !testNamespaceMembers.has(member))
     context.report({ node, messageId: 'testHelperFixture' });
+}
+
+function opaqueFixtures(context: any, node: any): void {
+  context.report({ node, messageId: 'opaqueTestFixtures' });
 }
 
 function checkTestNamespaceDestructure(context: any, node: any): void {
   if (node.id?.type !== 'ObjectPattern' || !testNamespace(context, node.init)) return;
 
   for (const property of node.id.properties) {
-    if (property.type === 'RestElement') {
-      context.report({ node: property, messageId: 'opaqueTestFixtures' });
-
-      continue;
-    }
-
-    if (property.type !== 'Property') continue;
-
-    const member = property.key.name ?? property.key.value;
-
-    if (typeof member === 'string' && !testNamespaceMembers.has(member))
-      context.report({ node: property, messageId: 'testHelperFixture' });
+    if (property.type === 'RestElement') opaqueFixtures(context, property);
+    else if (property.type === 'Property')
+      checkNamespaceMember(context, property, property.key.name ?? property.key.value);
   }
 }
 
-function hasRestProperty(pattern: any): boolean {
-  return (
-    pattern?.type === 'ObjectPattern' &&
-    pattern.properties.some((property: any) => property.type === 'RestElement')
-  );
-}
-
 function checkOpaqueFixtureParameter(context: any, node: any): void {
-  const registration = importedValue(context, registrationCallee(node));
-
-  if (
-    !canonicalTestBody(registration) &&
-    !/^test\.(?:unit|server|browser)\.(?:beforeEach|afterEach)$/.test(registration?.name ?? '')
-  )
-    return;
+  const fixtures = testCallbackFixtures(context, node);
 
   // Native each callbacks receive case data, not the test fixture object.
-  if (registration?.name.endsWith('.each')) return;
+  if (!fixtures || fixtures.name.endsWith('.each')) return;
 
-  const parameter = mockFixtureParameter(context, node);
+  const { parameter } = fixtures;
 
-  if (parameter && parameter.type !== 'ObjectPattern')
-    context.report({ node: parameter, messageId: 'opaqueTestFixtures' });
-
-  if (hasRestProperty(parameter))
-    context.report({ node: parameter, messageId: 'opaqueTestFixtures' });
+  if (
+    parameter &&
+    (parameter.type !== 'ObjectPattern' ||
+      parameter.properties.some((property: any) => property.type === 'RestElement'))
+  )
+    opaqueFixtures(context, parameter);
 }
 
-function checkOpaqueFixtureSpread(context: any, node: any): void {
-  if (testNamespace(context, node.argument))
-    context.report({ node, messageId: 'opaqueTestFixtures' });
+/** Test-body helpers come from callback fixtures, outside the files that own the test API. */
+function testHelperFixtureVisitors(context: any) {
+  const opaqueParameter = (node: any) => checkOpaqueFixtureParameter(context, node);
+
+  return {
+    MemberExpression(node: any) {
+      if (testNamespace(context, node.object))
+        checkNamespaceMember(context, node, memberName(node));
+    },
+    ArrowFunctionExpression: opaqueParameter,
+    FunctionExpression: opaqueParameter,
+    SpreadElement(node: any) {
+      if (testNamespace(context, node.argument)) opaqueFixtures(context, node);
+    },
+    VariableDeclarator: (node: any) => checkTestNamespaceDestructure(context, node)
+  };
 }
 
 export default defineRule({
@@ -593,93 +560,33 @@ export default defineRule({
   },
   create(context) {
     const path = context.filename.replaceAll('\\', '/');
-    const actualTest = actualTestFile(path);
-    const owner =
-      /\/packages\/testing\/src\//.test(path) || (/\/tooling\/testing\//.test(path) && !actualTest);
-    const fixtureOwner = fixtureOwnerPath(path);
-    const test =
-      /\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:test|tests)\/(?:testing|support|fixtures)(?:\/|[.])|\/src\/(?:test|testing)\/|\/test\/e2e\/harness\/|test-(?:support|utils|helper)s?/.test(
-        path
-      );
-    const enforceTestHelperFixture = test && !testApiOwnerPath(path) && !fixtureSubjectPath(path);
-    const staticImports = new Map<string, any[]>();
+    const actualTest = testFile(path);
 
-    for (const statement of context.sourceCode.ast.body) {
-      if (statement.type !== 'ImportDeclaration' || !runtimeImport(statement)) continue;
+    if (
+      path.includes('/packages/testing/src/') ||
+      (path.includes('/tooling/testing/') && !actualTest)
+    )
+      return {};
 
-      const source = statement.source.value;
-      const imports = staticImports.get(source) ?? [];
-
-      imports.push(statement);
-      staticImports.set(source, imports);
-    }
-
-    const reportedStaticImports = new Set<any>();
-
-    if (owner) return {};
-
-    const edges = moduleEdges(context, (node, source, typeOnly) => {
-      if (appSourceFixtureFacet(path, test, source))
-        context.report({ node, messageId: 'fixtureImport' });
-
-      if (
-        forbiddenTestHelperImport(
-          actualTest,
-          fixtureOwner || testApiOwnerPath(path) || fixtureSubjectPath(path),
-          source
-        )
-      )
-        context.report({ node, messageId: 'fixtureImport' });
-
-      if (
-        forbiddenTestFacetImport(
-          actualTest,
-          testApiOwnerPath(path) || fixtureSubjectPath(path),
-          typeOnly,
-          source
-        )
-      )
-        context.report({ node, messageId: 'fixtureImport' });
-
-      if (runnerConfigurationImport(typeOnly, source))
-        context.report({ node, messageId: 'runner' });
-    });
+    const apiOwner = testApiOwnerPath(path) || fixtureOwnerPath(path);
+    const test = testModulePath(path);
+    const edges = moduleEdges(context, (node, source, typeOnly) =>
+      checkEdge(context, node, { path, test, actualTest, apiOwner, source, typeOnly })
+    );
+    const mockSubjects = staticMockSubjects(context);
 
     return {
       ...edges,
-      MemberExpression(node) {
-        if (enforceTestHelperFixture) checkTestNamespaceMember(context, node);
-      },
-      ArrowFunctionExpression(node) {
-        if (enforceTestHelperFixture) checkOpaqueFixtureParameter(context, node);
-      },
-      FunctionExpression(node) {
-        if (enforceTestHelperFixture) checkOpaqueFixtureParameter(context, node);
-      },
-      SpreadElement(node) {
-        if (enforceTestHelperFixture) checkOpaqueFixtureSpread(context, node);
-      },
-      VariableDeclarator(node) {
-        if (enforceTestHelperFixture) checkTestNamespaceDestructure(context, node);
-      },
+      ...(test && !apiOwner ? testHelperFixtureVisitors(context) : {}),
       CallExpression(node) {
         edges.CallExpression(node);
         checkPublicExpectation(context, node);
         checkNestedRegistration(context, node);
-        checkTestCall(context, node, actualTest, fixtureOwner || fixtureSubjectPath(path));
 
-        if (!actualTest || !isFixtureHelperCall(context, node, 'mock')) return;
+        if (!actualTest) return;
 
-        const source = mockTarget(node);
-
-        if (!source) return;
-
-        for (const statement of staticImports.get(source) ?? []) {
-          if (reportedStaticImports.has(statement)) continue;
-
-          reportedStaticImports.add(statement);
-          context.report({ node: statement, messageId: 'staticMockSubject' });
-        }
+        checkTestCall(context, node, apiOwner);
+        mockSubjects(node);
       },
       TaggedTemplateExpression(node) {
         if (

@@ -64,34 +64,6 @@ export async function createServerFixture() {
   };
 }
 
-/** A real HTTP endpoint whose reopen operation preserves the same owned database. */
-export async function createRpcFixture() {
-  await using setup = createTestResources();
-  const location = setup.manage(await createServerFixture());
-  let endpoint = await location.openRpc();
-  const owner = setup.move();
-
-  return {
-    location,
-    get app() {
-      return endpoint.app;
-    },
-    get server() {
-      return endpoint.server;
-    },
-    get url() {
-      return endpoint.server.url;
-    },
-    async reopen() {
-      await endpoint.server.close();
-      await endpoint.app.close();
-      endpoint = await location.openRpc();
-    },
-    close: owner.close,
-    [Symbol.asyncDispose]: owner[Symbol.asyncDispose]
-  };
-}
-
 /** Type-only bridge for runner configurations; loading a fixture never imports a runner. */
 export type ServerTestApi = typeof serverTestApi;
 

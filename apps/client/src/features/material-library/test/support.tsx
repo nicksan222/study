@@ -109,14 +109,6 @@ export function materialRpc({ vi }: Pick<test.unit.Context, 'vi'>) {
       .fn<StudyClient['pages.versions']>()
       .mockReturnValue(Effect.succeed({ items: [], nextCursor: null })),
     'pages.updateMetadata': vi.fn<StudyClient['pages.updateMetadata']>(),
-    'pages.annotations': vi
-      .fn<StudyClient['pages.annotations']>()
-      .mockReturnValue(Effect.succeed({ items: [], nextCursor: null })),
-    'pages.assessments': vi
-      .fn<StudyClient['pages.assessments']>()
-      .mockReturnValue(Effect.succeed({ items: [], nextCursor: null })),
-    'pages.exportFile': vi.fn<StudyClient['pages.exportFile']>(),
-    'pages.exportVersion': vi.fn<StudyClient['pages.exportVersion']>(),
     'materials.activeMaterialGenerations': vi
       .fn<StudyClient['materials.activeMaterialGenerations']>()
       .mockReturnValue(Effect.succeed([])),

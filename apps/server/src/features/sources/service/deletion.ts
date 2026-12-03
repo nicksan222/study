@@ -1,8 +1,8 @@
 /** @file Owns deletion within this feature. */
 
 import type { SourceId } from '@study/contracts';
-import { transaction } from '@study/server';
-import { Effect } from 'effect';
+import { atomic } from '@study/server';
+import type { Waiting } from '@study/server';
 
 import { SourceStore } from '#server/features/sources/store/index';
 import {
@@ -11,27 +11,35 @@ import {
 } from '#server/features/sources/store/retirement';
 import { Workflows } from '#server/features/workflows/index';
 
-export function sourceDeletionOperations() {
+/** Interrupts the executions a committed retirement released. */
+export const retiredExecutions = {
+  interruptRetiredExecutions: Workflows.interruptRetiredExecutions
+};
+
+export type RetirementWaiting = Waiting<typeof retiredExecutions>;
+
+export function sourceDeletionOperations(waiting: RetirementWaiting) {
   return {
-    previewDeletion: ({ id }: { id: SourceId }) =>
-      transaction((tx) => tx.store(SourceDeletionPreviewStore).sourceDeletion(id)),
-    deleteSource: (input: { id: SourceId }) =>
-      transaction((tx) => {
-        const { ids } = tx.store(SourceRetirementStore).sourceRetirement(input.id);
-        const deleted = tx.store(SourceStore).deleteSource(input.id);
-        const executions = deleted
-          ? Workflows.retireCorrelations(tx, ids, [
-              'SourceProcessingRequested',
-              'SourceCorrectionRequested',
-              'SourceProcessingFailed',
-              'SourceIndexed',
-              'SourceProjectChanged'
-            ])
-          : [];
+    previewDeletion: atomic((tx, { id }: { id: SourceId }) =>
+      tx.store(SourceDeletionPreviewStore).sourceDeletion(id)
+    ),
+    deleteSource: waiting(
+      async ({ atomic, interruptRetiredExecutions }, input: { id: SourceId }) => {
+        const { deleted, executions } = atomic((tx) => {
+          const { ids } = tx.store(SourceRetirementStore).sourceRetirement(input.id);
+          const deleted = tx.store(SourceStore).deleteSource(input.id);
 
-        if (deleted) Workflows.scrubRetiredCorrelations(tx, ids);
+          if (!deleted) return { deleted, executions: [] };
 
-        if (deleted) {
+          const executions = Workflows.retireCorrelations(tx, ids, [
+            'SourceProcessingRequested',
+            'SourceCorrectionRequested',
+            'SourceProcessingFailed',
+            'SourceIndexed',
+            'SourceProjectChanged'
+          ]);
+
+          Workflows.scrubRetiredCorrelations(tx, ids);
           const eventId = crypto.randomUUID();
 
           tx.emit({
@@ -43,12 +51,14 @@ export function sourceDeletionOperations() {
             depth: 0,
             sourceId: input.id
           });
-        }
 
-        return { deleted, executions };
-      }).pipe(
-        Effect.tap(({ executions }) => Workflows.interruptRetiredExecutions(executions)),
-        Effect.map(({ deleted }) => deleted)
-      )
+          return { deleted, executions };
+        });
+
+        await interruptRetiredExecutions(executions);
+
+        return deleted;
+      }
+    )
   };
 }

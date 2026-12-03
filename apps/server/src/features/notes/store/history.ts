@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Reads a note’s ordered message history and associated source references.           │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Keeps message ordering and source references in the persistence read model.            │
- * │ - Keeps persistence inputs and results typed for service-layer composition.              │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Typed store helpers own database access; the notes service applies policy and            │
- * │ composes these private operations.                                                       │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Reads a note’s ordered message history and associated source references. */
 
 import { notebookBodyCaptureKey, StudyError } from '@study/contracts';
 import type { MessageId, PartId, NoteId } from '@study/contracts';

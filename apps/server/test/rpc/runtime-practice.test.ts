@@ -1,12 +1,8 @@
-import { StudyRpc, defaultQuizSettings } from '@study/contracts';
-import { plainBlock } from '@study/contracts';
-import { encodeAccount, ServerContext, Database, transaction } from '@study/server';
+import { defaultQuizSettings, plainBlock } from '@study/contracts';
 import { test } from '@study/testing';
-import { Effect, Option, Result, Stream } from 'effect';
+import { Effect } from 'effect';
 
-import { makeStudyClient } from '#server/client/index';
-import { AuthStore } from '#server/features/auth/store/index';
-import { serve } from '#server/runtime/index';
+import { seedAccount } from '#testing/accounts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises HTTP practice generation across normal, invalid-model, archived-request, │
@@ -18,12 +14,17 @@ import { serve } from '#server/runtime/index';
  * │   work.                                                                                  │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Uses #server/client/index, #server/features/auth/store/index,                            │
- * │ #server/platform/ai/auth/persistence with real SQLite and application resources; fixture │
- * │ cleanup closes owned resources.                                                          │
+ * │ Uses the rpc fixture with a seeded account and a local ChatGPT peer, real SQLite and     │
+ * │ application resources; fixture cleanup closes owned resources.                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { textResponseEvents, toolResponseEvents } from '#testing/responses';
+import { document, projectPage } from '#testing/page-document';
+import {
+  eventsResponse,
+  functionCall,
+  textResponseEvents,
+  toolResponseEvents
+} from '#testing/responses';
 
 const isReady = (slot: { status: string }) => slot.status === 'ready';
 
@@ -41,19 +42,23 @@ function auxiliaryGeneration(body: string) {
   return undefined;
 }
 
-for (const mode of [
-  'normal',
-  'invalid-model',
-  'archived-before-request',
-  'transient-exhausted'
-] as const)
+/** What each mode settles to: its feedback timing, failed initial slots and total generations. */
+const modes = {
+  normal: { feedbackTiming: 'immediate', failed: 0, generations: 2 },
+  'invalid-model': { feedbackTiming: 'end', failed: 1, generations: 3 },
+  'archived-before-request': { feedbackTiming: 'end', failed: 2, generations: 2 },
+  'transient-exhausted': { feedbackTiming: 'end', failed: 2, generations: 10 }
+} as const;
+
+for (const [mode, expected] of Object.entries(modes) as [
+  keyof typeof modes,
+  (typeof modes)[keyof typeof modes]
+][])
   test.server.stable(
     `HTTP practice ${mode} recovers, replenishes and stops without further provider work`,
     { timeout: 20000 },
-    async ({ resources: resourcesFixture, assert: assertions, expect, pollUntil }) => {
+    async ({ rpc, resources, observeUntil, snapshotValues, assert: assertions, expect }) => {
       const assert: test.Assert = assertions;
-
-      const resources = resourcesFixture;
       let generations = 0;
       let providerCalls = 0;
       let catalogCalls = 0;
@@ -136,43 +141,28 @@ for (const mode of [
           }
 
           const content = practiceContent(open, toolResult ? ++outputs : outputs);
-          const events = providerEvents();
+
+          return eventsResponse(providerEvents());
 
           function providerEvents() {
-            const call = {
-              type: 'function_call',
-              id: 'tool-item',
-              call_id: 'source-call',
-              name: 'sources',
-              arguments: '{"query":"alpha"}'
-            };
+            if (!toolResult && !auxiliary)
+              return toolResponseEvents(
+                functionCall('sources', { query: 'alpha' }, 'source-call', 'tool-item')
+              );
+
             const invalid = toolResult && invalidResponse;
 
             if (invalid) invalidResponse = false;
 
-            const events =
-              toolResult || auxiliary
-                ? textResponseEvents(
-                    JSON.stringify(
-                      auxiliary ??
-                        (invalid
-                          ? {
-                              ...content,
-                              questions: [content.questions[0], content.questions[0]]
-                            }
-                          : content)
-                    )
-                  )
-                : toolResponseEvents(call);
-
-            return events;
+            return textResponseEvents(
+              JSON.stringify(
+                auxiliary ??
+                  (invalid
+                    ? { ...content, questions: [content.questions[0], content.questions[0]] }
+                    : content)
+              )
+            );
           }
-
-          return new Response(
-            events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') +
-              'data: [DONE]\n\n',
-            { headers: { 'content-type': 'text/event-stream' } }
-          );
         }
       });
 
@@ -182,22 +172,15 @@ for (const mode of [
       });
       assert.ok(peer.port, 'missing peer address');
       const base = peer.url.origin;
-      const context = new ServerContext(await resources.openDb());
 
-      await Effect.runPromise(
-        transaction((tx) =>
-          tx.store(AuthStore).saveAccount(
-            encodeAccount({
-              subject: 'practice-user',
-              clientId: 'client',
-              refreshToken: 'refresh',
-              sharing: true
-            })
-          )
-        ).pipe(Effect.provideService(Database, { store: context }))
-      );
-      context.close();
-      const app = await resources.openApp({
+      await seedAccount(rpc.app.store, {
+        subject: 'practice-user',
+        clientId: 'client',
+        refreshToken: 'refresh',
+        sharing: true
+      });
+      // Authentication restores its account when the application opens.
+      await rpc.reopen({
         issuer: base,
         fetch: (input, init) => {
           const url = input instanceof Request ? new URL(input.url) : new URL(input);
@@ -206,212 +189,181 @@ for (const mode of [
           return fetch(input instanceof Request ? new Request(target, input) : target, init);
         }
       });
-      const server = resources.manage(await serve(app));
+      const { app, client } = rpc;
 
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* makeStudyClient(StudyRpc, { baseUrl: server.url });
-            const project = yield* client['projects.createProject']({ name: 'Practice' });
-            const document = yield* client['pages.create']({
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              projectId: project.id,
-              title: 'Evidence',
-              document: {
-                blocks: [plainBlock('paragraph', 'alpha evidence', { type: 'authored' })],
-                meta: {
-                  extractor: null,
-                  extractorVersion: 1,
-                  provider: null,
-                  durationMs: null,
-                  pageCount: null,
-                  refiners: [],
-                  waitingFor: [],
-                  corrected: false,
-                  omissions: []
-                }
-              }
-            });
+      await rpc.runPromise(
+        Effect.gen(function* () {
+          const project = yield* client['projects.createProject']({ name: 'Practice' });
+          const page = yield* client['pages.create'](
+            projectPage(
+              project.id,
+              'Evidence',
+              document([plainBlock('paragraph', 'alpha evidence', { type: 'authored' })])
+            )
+          );
 
-            yield* client['settings.saveLlmSettings']({
-              tiny: { provider: 1, model: 1 },
-              medium: { provider: 1, model: 1 },
-              smart: { provider: 1, model: 1 }
-            });
-            yield* client['settings.saveQuizSettings']({
-              ...defaultQuizSettings,
-              feedbackTiming: mode === 'normal' ? 'immediate' : 'end',
-              questionKind: 'open',
-              questionCount: 1
-            });
-            const initial = yield* client['learning.startPractice']({
-              projectId: project.id,
-              inputs: [{ kind: 'page', versionId: document.version!.id }]
-            });
+          yield* client['settings.saveLlmSettings']({
+            tiny: { provider: 1, model: 1 },
+            medium: { provider: 1, model: 1 },
+            smart: { provider: 1, model: 1 }
+          });
+          yield* client['settings.saveQuizSettings']({
+            ...defaultQuizSettings,
+            feedbackTiming: expected.feedbackTiming,
+            questionKind: 'open',
+            questionCount: 1
+          });
+          const initial = yield* client['learning.startPractice']({
+            projectId: project.id,
+            inputs: [{ kind: 'page', versionId: page.version!.id }]
+          });
 
-            assert.strictEqual(initial.slots.length, 2);
-            expect(initial.slots.map((slot) => slot.kind)).toStrictEqual(['choice', 'choice']);
+          assert.strictEqual(initial.slots.length, 2);
+          expect(initial.slots.map((slot) => slot.kind)).toStrictEqual(['choice', 'choice']);
 
-            if (mode === 'archived-before-request')
-              yield* client['pages.archive']({ id: document.id, archived: true });
+          if (mode === 'archived-before-request')
+            yield* client['pages.archive']({ id: page.id, archived: true });
 
-            yield* client['system.startWorkers']({});
-            const settledPractice = client['learning.practice.live']({
-              projectId: project.id
-            }).pipe(
-              Stream.filter((frame) => frame._tag === 'Snapshot'),
-              Stream.map((frame) => Result.getOrThrow(frame.result)),
-              Stream.filter((value) => value.slots.every(isSettled)),
-              Stream.runHead,
-              Effect.map(Option.getOrThrow)
-            );
-            let ready = yield* settledPractice;
+          yield* client['system.startWorkers']({});
+          const settledPractice = observeUntil(
+            snapshotValues(client['learning.practice.live']({ projectId: project.id })),
+            (value) => value.slots.every(isSettled)
+          );
+          let ready = yield* settledPractice;
 
-            if (mode === 'archived-before-request')
-              yield* client['pages.archive']({ id: document.id, archived: false });
+          if (mode === 'archived-before-request')
+            yield* client['pages.archive']({ id: page.id, archived: false });
 
-            yield* recoverFailedPractice({ assert });
+          if (mode !== 'normal') ready = yield* recover(ready.slots);
 
-            function* recoverFailedPractice({
-              assert: assertions
-            }: Pick<test.server.Context, 'assert'>) {
-              const assert: test.Assert = assertions;
+          function* recover(slots: typeof ready.slots) {
+            mark('recovery');
+            transient = false;
+            const failed = slots.filter((slot) => slot.status === 'failed');
 
-              if (mode !== 'normal') {
-                mark('recovery');
-                transient = false;
-                const failed = ready.slots.filter((slot) => slot.status === 'failed');
-
-                assert.strictEqual(failed.length, mode === 'invalid-model' ? 1 : 2);
-
-                if (mode === 'transient-exhausted')
-                  assert.strictEqual(failedCalls, 8, JSON.stringify({ healthyStarts, trace }));
-
-                if (mode === 'invalid-model') {
-                  const settings = yield* client['settings.appSettings']({});
-
-                  yield* client['settings.saveAppSettings']({ ...settings, language: 2 });
-                }
-
-                for (const slot of failed) {
-                  mark('manual-retry');
-                  const retried = yield* client['learning.retryPracticeQuestion']({
-                    slotId: slot.slotId
-                  });
-
-                  assert.strictEqual(retried.slotId, slot.slotId);
-                  assert.strictEqual(retried.kind, slot.kind);
-                  mark('duplicate-manual-retry');
-                  yield* client['learning.retryPracticeQuestion']({ slotId: slot.slotId });
-                }
-
-                ready = yield* settledPractice;
-              }
-            }
-
-            assert.ok(
-              ready.slots.every(isReady),
-              JSON.stringify(
-                {
-                  ready,
-                  generations,
-                  trace,
-                  executions: app.store.db.orm.all(
-                    'SELECT workflow_tag,status,result FROM workflow_executions'
-                  )
-                },
-                (_, value) => (typeof value === 'bigint' ? String(value) : value)
-              )
-            );
-
-            for (const slot of ready.slots) {
-              const attempt = yield* client['learning.attempt']({ attemptId: slot.attemptId! });
-
-              assert.strictEqual(attempt.status, 'in_progress');
-
-              if (attempt.status === 'in_progress') {
-                assert.strictEqual(attempt.feedbackTiming, mode === 'normal' ? 'immediate' : 'end');
-                assert.strictEqual(attempt.questions.length, 1);
-                assert.ok(
-                  ['single_choice', 'multiple_choice'].includes(attempt.questions[0]!.kind)
-                );
-              }
-            }
-
-            assert.strictEqual(
-              generations,
-              mode === 'invalid-model' ? 3 : mode === 'transient-exhausted' ? 10 : 2,
-              JSON.stringify({ failedCalls, healthyStarts, trace })
-            );
+            assert.strictEqual(failed.length, expected.failed);
 
             if (mode === 'transient-exhausted')
-              assert.strictEqual(healthyStarts, 2, JSON.stringify({ failedCalls, trace }));
+              assert.strictEqual(failedCalls, 8, JSON.stringify({ healthyStarts, trace }));
 
-            const first = ready.slots[0]!;
+            if (mode === 'invalid-model') {
+              const settings = yield* client['settings.appSettings']({});
 
-            assert.ok(first.attemptId);
-            const attempt = yield* client['learning.attempt']({ attemptId: first.attemptId });
-            const question = attempt.questions[0]!;
-
-            assert.ok('choices' in question, 'expected choice');
-
-            const input = {
-              slotId: first.slotId,
-              answer: { type: 'choice' as const, choiceIds: [question.choices[0]!.id] }
-            };
-
-            refilling = true;
-            yield* client['learning.answerPracticeQuestion'](input);
-            yield* client['learning.answerPracticeQuestion'](input);
-            const rejected = yield* Effect.flip(
-              client['learning.answerQuestion']({
-                attemptId: first.attemptId,
-                questionId: question.id,
-                answer: { type: 'choice', choiceIds: [question.choices[1]!.id] }
-              })
-            );
-
-            assert.ok('kind' in rejected);
-            assert.ok(rejected.kind === 'invalid_input');
-            yield* client['learning.answerPracticeQuestion'](input);
-            const refill = yield* client['learning.practice']({ projectId: project.id });
-
-            expect(refill.slots.map((slot) => slot.kind)).toStrictEqual(['choice', 'open']);
-            // Stop with a provider response in flight, before the next generation stage can start.
-            yield* Effect.promise(() => refillPlanning.promise);
-            const stopped = yield* client['learning.stopPractice']({ projectId: project.id });
-
-            assert.ok(stopped.enabled === false);
-            assert.strictEqual(stopped.slots.length, 0);
-            const count = generations;
-            const callsAtStop = providerCalls;
-            const catalogCallsAtStop = catalogCalls;
-
-            releaseRefillPlan.resolve();
-
-            yield* client['system.stopWorkers']({});
-            yield* client['system.startWorkers']({});
-            yield* assertRefillDrained({ pollUntil });
-
-            function* assertRefillDrained({ pollUntil }: Pick<test.server.Context, 'pollUntil'>) {
-              const refillSlot = refill.slots.find((slot) => slot.kind === 'open')!;
-
-              yield* pollUntil(
-                client['workflows.executions']({ limit: 100, correlationId: refillSlot.slotId }),
-                (value) => value.items.length > 0 && value.items.every(isDrained),
-                { attempts: 100, interval: '25 millis', message: 'Practice refill did not drain' }
-              );
+              yield* client['settings.saveAppSettings']({ ...settings, language: 2 });
             }
 
-            assert.strictEqual(generations, count);
-            assert.strictEqual(providerCalls, callsAtStop);
-            assert.strictEqual(catalogCalls, catalogCallsAtStop);
-            assert.strictEqual(yield* client['projects.deleteProject']({ id: project.id }), true);
-            expect(app.store.db.orm.all('PRAGMA foreign_key_check')).toStrictEqual([]);
-          })
-        )
+            for (const slot of failed) {
+              mark('manual-retry');
+              const retried = yield* client['learning.retryPracticeQuestion']({
+                slotId: slot.slotId
+              });
+
+              assert.strictEqual(retried.slotId, slot.slotId);
+              assert.strictEqual(retried.kind, slot.kind);
+              mark('duplicate-manual-retry');
+              yield* client['learning.retryPracticeQuestion']({ slotId: slot.slotId });
+            }
+
+            return yield* settledPractice;
+          }
+
+          assert.ok(
+            ready.slots.every(isReady),
+            JSON.stringify(
+              {
+                ready,
+                generations,
+                trace,
+                executions: app.store.db.orm.all(
+                  'SELECT workflow_tag,status,result FROM workflow_executions'
+                )
+              },
+              (_, value) => (typeof value === 'bigint' ? String(value) : value)
+            )
+          );
+
+          for (const slot of ready.slots) {
+            const attempt = yield* client['learning.attempt']({ attemptId: slot.attemptId! });
+
+            assert.strictEqual(attempt.status, 'in_progress');
+
+            if (attempt.status === 'in_progress') {
+              assert.strictEqual(attempt.feedbackTiming, expected.feedbackTiming);
+              assert.strictEqual(attempt.questions.length, 1);
+              assert.ok(['single_choice', 'multiple_choice'].includes(attempt.questions[0]!.kind));
+            }
+          }
+
+          assert.strictEqual(
+            generations,
+            expected.generations,
+            JSON.stringify({ failedCalls, healthyStarts, trace })
+          );
+
+          if (mode === 'transient-exhausted')
+            assert.strictEqual(healthyStarts, 2, JSON.stringify({ failedCalls, trace }));
+
+          const first = ready.slots[0]!;
+
+          assert.ok(first.attemptId);
+          const attempt = yield* client['learning.attempt']({ attemptId: first.attemptId });
+          const question = attempt.questions[0]!;
+
+          assert.ok('choices' in question, 'expected choice');
+
+          const input = {
+            slotId: first.slotId,
+            answer: { type: 'choice' as const, choiceIds: [question.choices[0]!.id] }
+          };
+
+          refilling = true;
+          yield* client['learning.answerPracticeQuestion'](input);
+          yield* client['learning.answerPracticeQuestion'](input);
+          const rejected = yield* Effect.flip(
+            client['learning.answerQuestion']({
+              attemptId: first.attemptId,
+              questionId: question.id,
+              answer: { type: 'choice', choiceIds: [question.choices[1]!.id] }
+            })
+          );
+
+          assert.ok('kind' in rejected);
+          assert.ok(rejected.kind === 'invalid_input');
+          yield* client['learning.answerPracticeQuestion'](input);
+          const refill = yield* client['learning.practice']({ projectId: project.id });
+
+          expect(refill.slots.map((slot) => slot.kind)).toStrictEqual(['choice', 'open']);
+          // Stop with a provider response in flight, before the next generation stage can start.
+          yield* Effect.promise(() => refillPlanning.promise);
+          const stopped = yield* client['learning.stopPractice']({ projectId: project.id });
+
+          assert.ok(stopped.enabled === false);
+          assert.strictEqual(stopped.slots.length, 0);
+          const count = generations;
+          const callsAtStop = providerCalls;
+          const catalogCallsAtStop = catalogCalls;
+
+          releaseRefillPlan.resolve();
+
+          yield* client['system.stopWorkers']({});
+          yield* client['system.startWorkers']({});
+          // The practice refill drains.
+          yield* observeUntil(
+            snapshotValues(
+              client['workflows.executions.live']({
+                limit: 100,
+                correlationId: refill.slots.find((slot) => slot.kind === 'open')!.slotId
+              })
+            ),
+            ({ items }) => items.length > 0 && items.every(isDrained)
+          );
+
+          assert.strictEqual(generations, count);
+          assert.strictEqual(providerCalls, callsAtStop);
+          assert.strictEqual(catalogCalls, catalogCallsAtStop);
+          assert.strictEqual(yield* client['projects.deleteProject']({ id: project.id }), true);
+          expect(app.store.db.orm.all('PRAGMA foreign_key_check')).toStrictEqual([]);
+        })
       );
     }
   );

@@ -12,8 +12,6 @@ import {
 import type { TestAPI, TestContext, TestFunction, TestOptions } from 'vite-plus/test';
 
 import { createAiMock } from './ai-mock.ts';
-import { assertTestDefinition, classificationLabel } from './classification.ts';
-import type { Characterization, Migration, Regression } from './classification.ts';
 import { testPolicy } from './config.ts';
 import { runTestEffect, pollUntil, observeUntil } from './effect.ts';
 import { createMockScope } from './mock.ts';
@@ -117,8 +115,23 @@ const publicVi = new Proxy(vi, {
 
 const nativeRegistration = Symbol('native classified registration');
 
+const forbiddenOptions = ['only', 'skip', 'todo', 'fails', 'expectFailure'];
+
 function callable(value: unknown): value is Callable {
   return typeof value === 'function';
+}
+
+/** Enforce executable coverage even when JavaScript or indirect options bypass types. */
+export function assertTestDefinition(name: unknown, options: unknown): void {
+  if (typeof name !== 'string' || !name.trim())
+    throw new TypeError('Classified tests require a nonempty name');
+
+  if (
+    typeof options === 'object' &&
+    options !== null &&
+    forbiddenOptions.some((key) => key in options)
+  )
+    throw new TypeError('Classified tests cannot be focused, skipped, pending or inverted');
 }
 
 /** Preserve native parameter inference while classifying every expanded test name. */
@@ -129,17 +142,14 @@ type FixturesOf<T> =
       ? Fixtures
       : object;
 
-function registration<T extends Callable>(
-  runner: T,
-  category: string
-): Registration<FixturesOf<T>> {
+function registration<T extends Callable>(runner: T): Registration<FixturesOf<T>> {
   const classified = function (this: unknown, ...args: unknown[]) {
     assertTestDefinition(args[0], args[1]);
 
     if (!callable(args[1]) && !callable(args[2]))
       throw new TypeError('Classified tests require a callback');
 
-    return Reflect.apply(runner, this, [`[${category}] ${args[0]}`, ...args.slice(1)]);
+    return Reflect.apply(runner, this, [`[stable] ${args[0]}`, ...args.slice(1)]);
   };
 
   Object.defineProperty(classified, nativeRegistration, { value: runner });
@@ -164,7 +174,7 @@ function registration<T extends Callable>(
         if (!callable(expanded))
           throw new TypeError('Fixture and parameterized APIs must return a registration function');
 
-        return registration(expanded, category);
+        return registration(expanded);
       }
     });
 
@@ -174,7 +184,7 @@ function registration<T extends Callable>(
 
       if (!callable(concurrent)) throw new TypeError('Concurrent test registration is unavailable');
 
-      return registration(concurrent, category);
+      return registration(concurrent);
     }
   });
 
@@ -183,9 +193,6 @@ function registration<T extends Callable>(
 
 type TestApi<Fixtures> = {
   readonly stable: Registration<Fixtures>;
-  readonly regression: (metadata: Regression) => Registration<Fixtures>;
-  readonly migration: (metadata: Migration) => Registration<Fixtures>;
-  readonly characterization: (metadata: Characterization) => Registration<Fixtures>;
   readonly describe: typeof describe;
   readonly beforeAll: typeof beforeAll;
   readonly afterAll: typeof afterAll;
@@ -193,7 +200,7 @@ type TestApi<Fixtures> = {
   readonly afterEach: TestAPI<Fixtures>['afterEach'];
 };
 
-/** Classification and lazy fixture setup share one native runner for every test kind. */
+/** Stable registration and lazy fixture setup share one native runner. */
 export function createTestApi<T extends Callable>(runner: T): TestApi<FixturesOf<T>> {
   const underlying = Reflect.get(runner, nativeRegistration) as T | undefined;
   const native = underlying ?? runner;
@@ -208,13 +215,7 @@ export function createTestApi<T extends Callable>(runner: T): TestApi<FixturesOf
     afterEach: (Reflect.get(native, 'afterEach') as TestAPI<FixturesOf<T>>['afterEach']).bind(
       native
     ) as TestAPI<FixturesOf<T>>['afterEach'],
-    stable: registration(native, 'stable'),
-    regression: (metadata: Regression) =>
-      registration(native, classificationLabel('regression', metadata)),
-    migration: (metadata: Migration) =>
-      registration(native, classificationLabel('migration', metadata)),
-    characterization: (metadata: Characterization) =>
-      registration(native, classificationLabel('characterization', metadata))
+    stable: registration(native)
   };
 }
 

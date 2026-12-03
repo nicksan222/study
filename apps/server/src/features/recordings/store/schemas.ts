@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines internal request, post-completion, and post-snapshot schemas shared by     │
- * │ recording store operations.                                                              │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Feature stores own SQLite access and map rows to typed contracts.                      │
- * │ - Queries or mutates feature-owned database records.                                     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Keeps SQL and schema mapping behind typed store operations.                              │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines internal request, post-completion, and post-snapshot schemas shared by recording store operations. */
 
 import { messageIdSchema, projectIdSchema, sourceIdSchema } from '@study/contracts';
 import { recordingPostSchema } from '@study/contracts';

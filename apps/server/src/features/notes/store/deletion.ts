@@ -1,31 +1,52 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists idempotent note deletion barriers and content-free cleanup status.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Retains durable ownership and content-free retirement state.                           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy uses public participants; native Workflow owns execution.                 │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists idempotent note deletion barriers and content-free cleanup status. */
 
-import { StudyError, errorKindSchema } from '@study/contracts';
-import { noteIdSchema } from '@study/contracts';
-import { noteDeletionSchema } from '@study/contracts';
+import { StudyError, errorKindSchema, noteDeletionSchema, noteIdSchema } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
 import { defineStore, storeMutation, storeQuery, unixSeconds } from '@study/server';
 import { Option, Schema } from 'effect';
 
-import { makeContextRetirement } from './context-retirement.ts';
+import { makeDiscardPending } from './pending.ts';
 
 export const NoteDeletionStore = defineStore({
   name: 'study/NoteDeletionStore',
   entity: { singular: 'noteDeletion', plural: 'noteDeletions' },
   make: (resources) => {
     const { db, clock } = resources;
-    const retirement = makeContextRetirement(resources);
+    const discardPending = makeDiscardPending(resources);
+
+    /** Removes explicitly retired private note captures without deleting note messages. */
+    function scrubRequest(requestId: string) {
+      const reply = db.orm
+        .select({ message: s.messages, version: s.message_versions })
+        .from(s.note_reply_requests)
+        .innerJoin(s.message_versions, eq(s.message_versions.id, s.note_reply_requests.version_id))
+        .innerJoin(s.messages, eq(s.messages.id, s.message_versions.message_id))
+        .where(eq(s.note_reply_requests.request_id, requestId))
+        .get();
+
+      // Older generated versions obtain their content-free identity before payload removal.
+      if (
+        reply &&
+        reply.version.status === 'complete' &&
+        reply.version.generation_request_id === null
+      )
+        db.orm
+          .update(s.message_versions)
+          .set({ generation_request_id: requestId })
+          .where(eq(s.message_versions.id, reply.version.id))
+          .run();
+
+      if (reply && reply.version.status !== 'complete')
+        discardPending(reply.message, reply.version);
+
+      db.orm
+        .delete(s.note_reply_requests)
+        .where(eq(s.note_reply_requests.request_id, requestId))
+        .run();
+
+      db.orm.delete(s.note_run_contexts).where(eq(s.note_run_contexts.request_id, requestId)).run();
+    }
 
     function read(id: typeof noteIdSchema.Type) {
       const row = db.orm
@@ -87,6 +108,49 @@ export const NoteDeletionStore = defineStore({
           input: noteIdSchema,
           output: Schema.Option(noteDeletionSchema),
           run: (id) => Option.fromNullishOr(read(id))
+        }),
+        /** Aggregate owned request identities, separate from deletion status queries. */
+        deletionOwnership: storeQuery({
+          role: 'required',
+          input: noteIdSchema,
+          output: Schema.Struct({
+            contextIds: Schema.Array(Schema.String),
+            correlations: Schema.Array(Schema.String)
+          }),
+          run: (id) => {
+            const contextIds = db.orm
+              .select()
+              .from(s.note_run_contexts)
+              .where(
+                sql`${s.note_run_contexts.note_id}=${id} OR EXISTS(SELECT 1 FROM json_each(${s.note_run_contexts.snapshot}, '$.additionalNoteIds') included WHERE CAST(included.value AS TEXT)=${String(id)})`
+              )
+              .all()
+              .map((row) => row.request_id);
+            const events = db.orm
+              .select()
+              .from(s.workflowEvents)
+              .where(sql`json_extract(${s.workflowEvents.payload}, '$.noteId') = ${String(id)}`)
+              .all();
+
+            return {
+              contextIds,
+              correlations: [...new Set([...contextIds, ...events.map((row) => row.correlationId)])]
+            };
+          }
+        }),
+        /** Read the retained correlation set as one aggregate, not an unbounded page. */
+        deletionCorrelation: storeQuery({
+          role: 'required',
+          input: noteIdSchema,
+          output: Schema.Struct({ correlations: Schema.Array(Schema.String) }),
+          run: (id) => ({
+            correlations: db.orm
+              .select()
+              .from(s.note_deletion_correlations)
+              .where(eq(s.note_deletion_correlations.note_id, id))
+              .all()
+              .map((row) => row.correlation_id)
+          })
         })
       },
       mutations: {
@@ -152,7 +216,7 @@ export const NoteDeletionStore = defineStore({
                   .onConflictDoNothing()
                   .run();
 
-              retirement.scrubRequest(id);
+              scrubRequest(id);
             }
           }
         }),
@@ -214,67 +278,4 @@ export const NoteDeletionStore = defineStore({
       }
     };
   }
-});
-
-/** Aggregate owned request identities, separate from deletion status queries. */
-export const NoteDeletionOwnershipStore = defineStore({
-  name: 'study/NoteDeletionOwnershipStore',
-  entity: { singular: 'deletionOwnership', plural: 'deletionOwnerships' },
-  make: ({ db }) => ({
-    queries: {
-      deletionOwnership: storeQuery({
-        role: 'required',
-        input: noteIdSchema,
-        output: Schema.Struct({
-          contextIds: Schema.Array(Schema.String),
-          correlations: Schema.Array(Schema.String)
-        }),
-        run: (id) => {
-          const contextIds = db.orm
-            .select()
-            .from(s.note_run_contexts)
-            .where(
-              sql`${s.note_run_contexts.note_id}=${id} OR EXISTS(SELECT 1 FROM json_each(${s.note_run_contexts.snapshot}, '$.additionalNoteIds') included WHERE CAST(included.value AS TEXT)=${String(id)})`
-            )
-            .all()
-            .map((row) => row.request_id);
-          const events = db.orm
-            .select()
-            .from(s.workflowEvents)
-            .where(sql`json_extract(${s.workflowEvents.payload}, '$.noteId') = ${String(id)}`)
-            .all();
-
-          return {
-            contextIds,
-            correlations: [...new Set([...contextIds, ...events.map((row) => row.correlationId)])]
-          };
-        }
-      })
-    },
-    mutations: {}
-  })
-});
-
-/** Read the retained correlation set as one aggregate, not an unbounded page. */
-export const NoteDeletionCorrelationStore = defineStore({
-  name: 'study/NoteDeletionCorrelationStore',
-  entity: { singular: 'deletionCorrelation', plural: 'deletionCorrelations' },
-  make: ({ db }) => ({
-    queries: {
-      deletionCorrelation: storeQuery({
-        role: 'required',
-        input: noteIdSchema,
-        output: Schema.Struct({ correlations: Schema.Array(Schema.String) }),
-        run: (id) => ({
-          correlations: db.orm
-            .select()
-            .from(s.note_deletion_correlations)
-            .where(eq(s.note_deletion_correlations.note_id, id))
-            .all()
-            .map((row) => row.correlation_id)
-        })
-      })
-    },
-    mutations: {}
-  })
 });

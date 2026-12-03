@@ -1,36 +1,23 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Persists bounded history intents, version barriers and exact publication           │
- * │ ownership.                                                                               │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Selects retained candidates and protects current, source and proposal roots.           │
- * │ - Removes accepted bodies while retaining immutable version identities.                  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Materials owns its proof tables and content; feature participants own their private      │
- * │ rows.                                                                                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Persists bounded history intents, version barriers and exact publication ownership. */
 
 import { StudyError, errorKindSchema } from '@study/contracts';
 import * as h from '@study/contracts';
 import { eq, and, desc, inArray } from '@study/db';
 import * as s from '@study/db';
-import { defineStore, storeQuery, storeMutation, unixSeconds, decodeEvent } from '@study/server';
+import {
+  defineStore,
+  storeQuery,
+  storeMutation,
+  unixSeconds,
+  decodeEvent,
+  impactToken
+} from '@study/server';
 import type { StoreResources } from '@study/server';
-import { CryptoHasher } from 'bun';
 import { Schema, Option } from 'effect';
 
 import { makeContent } from './content.ts';
 import { makeHistoryBodyBytes } from './history-bytes.ts';
 import { makeReads, required } from './reads.ts';
-
-export function historyHash(value: unknown) {
-  return new CryptoHasher('sha256')
-    .update(JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? String(v) : v)))
-    .digest('hex');
-}
 
 function historyPublications(db: StoreResources['db'], ids: typeof h.historyVersionIdsSchema.Type) {
   return db.orm
@@ -163,7 +150,7 @@ function makeHistory(resources: StoreResources) {
 
     return {
       ...value,
-      token: historyHash({
+      token: impactToken({
         value,
         versions,
         bodies,

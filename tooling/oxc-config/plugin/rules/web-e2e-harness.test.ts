@@ -27,16 +27,11 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'journeys use the public test API and await explicit screenshot readiness',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-e2e-harness',
-      {
-        'apps/client/test/e2e/good.test.ts': `
+test.unit.stable.for([
+  [
+    'journeys use the public test API and await explicit screenshot readiness',
+    {
+      'apps/client/test/e2e/good.test.ts': `
         import { test } from '@study/testing';
         test.browser.stable('Notes retain edits', async ({ page, expectScreenshot, expect }) => {
           await page.goto('/notes');
@@ -46,9 +41,9 @@ test.unit.stable(
           });
         });
           `,
-        'apps/client/test/e2e/bad.test.ts':
-          "import { test } from '@study/testing'; test.browser.stable('Notes retain edits', async ({ page }) => { await page.goto('/notes'); });",
-        'apps/client/test/e2e/old.test.ts': `
+      'apps/client/test/e2e/bad.test.ts':
+        "import { test } from '@study/testing'; test.browser.stable('Notes retain edits', async ({ page }) => { await page.goto('/notes'); });",
+      'apps/client/test/e2e/old.test.ts': `
         import { test } from '@study/testing';
         test.browser.stable('Notes retain edits', async ({ checkpoint }) => {
           await checkpoint('ready', {
@@ -57,83 +52,39 @@ test.unit.stable(
           });
         });
           `
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'browser specs cannot own resources, mock requests or use fixed waits',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-e2e-harness',
-      {
-        'apps/client/test/e2e/bad.test.ts':
-          "import { chromium } from 'playwright'; import { createTestDatabase } from '@study/db/testing'; import { serve } from '@study/server/runtime'; page.route('**/*', handler); page.waitForTimeout(50);",
-        'apps/client/test/e2e/harness/index.ts':
-          "import { chromium } from 'playwright'; chromium.launch();"
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'aliases cannot conceal interception or global timers',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-e2e-harness',
-      {
-        'apps/client/test/e2e/helper.ts':
-          'const delay = setTimeout; const intercept = page.routeWebSocket; globalThis.setTimeout(fn, 10); const { routeFromHAR } = page;'
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'opaque, concurrent and parameterized registrations cannot bypass fixture checks',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-e2e-harness',
-      {
-        'apps/client/test/e2e/bad.test.ts':
-          "import { test } from '@study/testing'; test.browser.stable('opaque', callback); test.browser.stable.concurrent('parallel', async () => {}); test.browser.stable.each([1])('parameterized', async () => {});"
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 6, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'unawaited captures, missing readiness and anonymous titles fail conventions',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-e2e-harness',
-      {
-        'apps/client/test/e2e/bad.test.ts': `
+    },
+    2
+  ],
+  [
+    'browser specs cannot own resources, mock requests or use fixed waits',
+    {
+      'apps/client/test/e2e/bad.test.ts':
+        "import { chromium } from 'playwright'; import { createTestDatabase } from '@study/db/testing'; import { serve } from '@study/server/runtime'; page.route('**/*', handler); page.waitForTimeout(50);",
+      'apps/client/test/e2e/harness/index.ts':
+        "import { chromium } from 'playwright'; chromium.launch();"
+    },
+    5
+  ],
+  [
+    'aliases cannot conceal interception or global timers',
+    {
+      'apps/client/test/e2e/helper.ts':
+        'const delay = setTimeout; const intercept = page.routeWebSocket; globalThis.setTimeout(fn, 10); const { routeFromHAR } = page;'
+    },
+    4
+  ],
+  [
+    'opaque, concurrent and parameterized registrations cannot bypass fixture checks',
+    {
+      'apps/client/test/e2e/bad.test.ts':
+        "import { test } from '@study/testing'; test.browser.stable('opaque', callback); test.browser.stable.concurrent('parallel', async () => {}); test.browser.stable.each([1])('parameterized', async () => {});"
+    },
+    6
+  ],
+  [
+    'unawaited captures, missing readiness and anonymous titles fail conventions',
+    {
+      'apps/client/test/e2e/bad.test.ts': `
         import { test } from '@study/testing';
         test.browser.stable('W001', async ({ expectScreenshot }) => {
           await expectScreenshot('ready', { target: 'viewport' });
@@ -145,24 +96,13 @@ test.unit.stable(
           });
         });
           `
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'empty readiness callbacks and internal fixture imports cannot bypass conventions',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-e2e-harness',
-      {
-        'apps/client/test/e2e/bad.test.ts': `
+    },
+    3
+  ],
+  [
+    'empty readiness callbacks and internal fixture imports cannot bypass conventions',
+    {
+      'apps/client/test/e2e/bad.test.ts': `
         import { test } from '@study/testing';
         import { testWeb } from './harness/worker.ts';
         test.browser.stable('Notes retain edits', async ({ expectScreenshot }) => {
@@ -170,39 +110,31 @@ test.unit.stable(
         });
         Bun.sleep(10);
           `
-      },
-      true
-    );
+    },
+    3
+  ],
+  [
+    'only direct public runtime imports are accepted',
+    {
+      'apps/client/test/e2e/bad.test.ts':
+        "import { test as hidden } from '@study/testing'; hidden.stable('Notes retain edits', async () => {});",
+      'apps/client/test/e2e/aliased.test.ts': "import { test as hidden } from '@study/testing';",
+      'apps/client/test/e2e/removed.test.ts': "import { expect } from './harness/assertions.ts';",
+      'apps/client/test/e2e/reexport.test.ts': "export { test as run } from '@study/testing';",
+      'apps/client/test/e2e/export-all.test.ts': "export * from '@study/testing';",
+      'apps/client/test/e2e/dynamic.test.ts': "const harness = await import('@study/testing');",
+      'apps/client/test/e2e/types.test.ts':
+        "import type { test } from '@study/testing'; export type { test } from '@study/testing';"
+    },
+    6
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-  }
-);
+  const diagnostics = await lintRule({ assert }, 'web-e2e-harness', files, true);
 
-test.unit.stable(
-  'only direct public runtime imports are accepted',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule(
-      { assert },
-      'web-e2e-harness',
-      {
-        'apps/client/test/e2e/bad.test.ts':
-          "import { test as hidden } from '@study/testing'; hidden.stable('Notes retain edits', async () => {});",
-        'apps/client/test/e2e/aliased.test.ts': "import { test as hidden } from '@study/testing';",
-        'apps/client/test/e2e/removed.test.ts': "import { expect } from './harness/assertions.ts';",
-        'apps/client/test/e2e/reexport.test.ts': "export { test as run } from '@study/testing';",
-        'apps/client/test/e2e/export-all.test.ts': "export * from '@study/testing';",
-        'apps/client/test/e2e/dynamic.test.ts': "const harness = await import('@study/testing');",
-        'apps/client/test/e2e/types.test.ts':
-          "import type { test } from '@study/testing'; export type { test } from '@study/testing';"
-      },
-      true
-    );
-
-    assert.strictEqual(diagnostics.length, 6, JSON.stringify(diagnostics));
-  }
-);
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'browser interactions use locators while keyboard input and navigation remain valid',

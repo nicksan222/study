@@ -1,12 +1,10 @@
-import type { PageVersion } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Body retirement preserves honest annotation metadata and protects exact retained   │
  * │ evidence.                                                                                │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Verifies history retirement hides annotations on removed bodies before pagination      │
- * │   while retaining explicit note revision metadata.                                       │
+ * │ - Verifies deletion and retirement scrub retained annotation and judgment rows atomically│
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses isolated SQLite fixtures and real service dependencies; never opens live user data. │
@@ -19,31 +17,9 @@ import { Effect } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
 import { deletionDocument } from '#testing/material-deletion';
+import { createPage, standalonePage } from '#testing/page-document';
+import { seedAnnotation, seedAssessment } from '#testing/page-evidence';
 import { pageTransformFixture } from '#testing/page-transform';
-
-function create(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
-  title: string,
-  text: string
-) {
-  const assert: test.Assert = assertions;
-
-  return Effect.flatMap(Pages, (docs) =>
-    docs.create({
-      createKey: crypto.randomUUID(),
-      title,
-      document: deletionDocument(text),
-      inputs: [],
-      citations: []
-    })
-  ).pipe(
-    Effect.map((value) => {
-      assert.ok(value.version);
-
-      return { ...value, version: value.version };
-    })
-  );
-}
 
 test.server.stable(
   'entity deletion scrubs owned metadata and annotation history atomically across reopen',
@@ -53,10 +29,14 @@ test.server.stable(
     const f = await pageTransformFixture(databases);
 
     try {
-      const saved = await Effect.runPromise(
+      const saved = await f.run(
         Effect.gen(function* () {
           const docs = yield* Pages;
-          const page = yield* create({ assert }, 'PRIVATE_TITLE', 'First body');
+          const page = yield* createPage(
+            { assert },
+            'PRIVATE_TITLE',
+            deletionDocument('First body')
+          );
 
           assert.ok(page.version);
           yield* docs.updateMetadata({
@@ -66,11 +46,7 @@ test.server.stable(
             description: 'PRIVATE_DESCRIPTION',
             expectedDescription: null
           });
-          const annotation = yield* docs.createAnnotation({
-            target: target(page.version),
-            kind: 'note',
-            note: 'PRIVATE_ANNOTATION'
-          });
+          const annotationId = seedAnnotation(f.context.db, page.version, 'PRIVATE_ANNOTATION');
 
           yield* docs.save({
             pageId: page.id,
@@ -103,9 +79,9 @@ test.server.stable(
           return {
             pageId: page.id,
             versionId: page.version.id,
-            annotationId: annotation.annotation.id
+            annotationId
           };
-        }).pipe(Effect.provide(f.domain()))
+        })
       );
 
       await f.reopen();
@@ -132,163 +108,6 @@ test.server.stable(
   }
 );
 
-function target(version: PageVersion) {
-  return {
-    pageId: version.pageId,
-    range: {
-      versionId: version.id,
-      snapshotId: version.snapshotId,
-      blockId: version.document.blocks[0]!.id,
-      start: 0,
-      end: 8
-    }
-  };
-}
-
-test.server.stable(
-  'history retirement hides annotations on removed bodies before pagination while retaining explicit note revision metadata',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const f = await pageTransformFixture(databases);
-
-    try {
-      const saved = await Effect.runPromise(
-        Effect.gen(function* () {
-          const docs = yield* Pages;
-          const document = yield* create({ assert }, 'Annotations', 'Retained annotated content');
-          const oldTarget = target(document.version);
-          const hidden = yield* docs.createAnnotation({
-            target: oldTarget,
-            kind: 'note',
-            note: 'Retained note on retired body'
-          });
-          const moved = yield* docs.createAnnotation({
-            target: oldTarget,
-            kind: 'note',
-            note: 'Retained original note'
-          });
-
-          yield* docs.reviseAnnotation({
-            id: moved.annotation.id,
-            expectedRevision: 1n,
-            target: oldTarget,
-            kind: 'note',
-            note: 'Revised note',
-            deleted: false
-          });
-          const edit = yield* docs.save({
-            pageId: document.id,
-            expectedVersionId: document.version.id,
-            key: 'new-head',
-            document: document.version.document
-          });
-          const current = yield* docs.version({ id: edit.submittedVersionId });
-          const currentTarget = target(current);
-
-          yield* docs.reviseAnnotation({
-            id: moved.annotation.id,
-            expectedRevision: 2n,
-            target: currentTarget,
-            kind: 'note',
-            note: 'Revised note',
-            deleted: false
-          });
-          const sibling = yield* docs.createAnnotation({
-            target: currentTarget,
-            kind: 'note',
-            note: 'Sibling note'
-          });
-          const scope = { pageId: document.id, keepLatest: 1 };
-          const preview = yield* docs.previewHistory(scope);
-
-          f.context.db.exec(
-            "CREATE TRIGGER reject_retirement BEFORE DELETE ON blocks BEGIN SELECT RAISE(ABORT,'injected'); END"
-          );
-          yield* Effect.flip(docs.retireHistory({ ...scope, token: preview.token }));
-          assert.ok(
-            (yield* docs.annotation({ id: hidden.annotation.id })).note ===
-              'Retained note on retired body'
-          );
-          assert.strictEqual(
-            (yield* docs.annotations({ pageId: document.id, includeDeleted: false, limit: 10 }))
-              .items.length,
-            3
-          );
-          f.context.db.exec('DROP TRIGGER reject_retirement');
-          yield* docs.retireHistory({ ...scope, token: preview.token });
-
-          return {
-            pageId: document.id,
-            hidden: hidden.annotation.id,
-            moved: moved.annotation.id,
-            sibling: sibling.annotation.id
-          };
-        }).pipe(Effect.provide(f.domain()))
-      );
-      const visible = ({
-        assert: assertions,
-        expect
-      }: Pick<test.server.Context, 'assert' | 'expect'>) => {
-        const assert: test.Assert = assertions;
-
-        return Effect.runPromise(
-          Effect.gen(function* () {
-            const docs = yield* Pages;
-
-            assert.ok(
-              (yield* Effect.flip(docs.annotation({ id: saved.hidden }))).kind === 'not_found'
-            );
-            const first = yield* docs.annotations({
-              pageId: saved.pageId,
-              includeDeleted: false,
-              limit: 1
-            });
-
-            expect(first.items.map((item) => item.id)).toStrictEqual([saved.sibling]);
-            assert.strictEqual(first.nextCursor, saved.sibling);
-            const second = yield* docs.annotations({
-              pageId: saved.pageId,
-              includeDeleted: false,
-              limit: 1,
-              cursor: first.nextCursor!
-            });
-
-            expect(second.items.map((item) => item.id)).toStrictEqual([saved.moved]);
-            assert.ok(second.nextCursor === null);
-            const history = yield* docs.annotationHistory({ id: saved.moved, limit: 1 });
-
-            assert.strictEqual(history.items[0]?.revision, 3n);
-            assert.strictEqual(history.nextCursor, 3n);
-            const prior = yield* docs.annotationHistory({
-              id: saved.moved,
-              limit: 10,
-              cursor: history.nextCursor!
-            });
-
-            expect(prior.items.map((item) => [item.revision, item.note])).toStrictEqual([
-              [2n, 'Revised note'],
-              [1n, 'Retained original note']
-            ]);
-            assert.ok(prior.nextCursor === null);
-          }).pipe(Effect.provide(f.domain()))
-        );
-      };
-
-      await visible({ assert, expect });
-      await f.reopen();
-      await visible({ assert, expect });
-      assert.strictEqual(
-        f.context.db.orm.select().from(s.page_annotation_revisions).all().length,
-        5
-      );
-      expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-    } finally {
-      await f.close();
-    }
-  }
-);
-
 for (const mode of ['delete', 'prune'] as const)
   test.server.stable(
     `${mode} removes claim-owned judgments atomically while unrelated exact assessments remain`,
@@ -298,10 +117,14 @@ for (const mode of ['delete', 'prune'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
-            const evidence = yield* create({ assert }, 'Evidence', 'Evidence passage');
+            const evidence = yield* createPage(
+              { assert },
+              'Evidence',
+              deletionDocument('Evidence passage')
+            );
             const input = { kind: 'page' as const, versionId: evidence.version.id };
             const evidenceRange = {
               blockId: evidence.version.document.blocks[0]!.id,
@@ -312,9 +135,7 @@ for (const mode of ['delete', 'prune'] as const)
 
             for (const note of ['Removed judgment', 'Retained judgment']) {
               const claim = yield* docs.create({
-                createKey: crypto.randomUUID(),
-                title: 'Claim',
-                document: deletionDocument('Claim text [1]'),
+                ...standalonePage('Claim', deletionDocument('Claim text [1]')),
                 inputs: [input],
                 citations: [
                   {
@@ -328,14 +149,7 @@ for (const mode of ['delete', 'prune'] as const)
               });
 
               assert.ok(claim.version);
-              yield* docs.assessCitation({
-                claim: target(claim.version),
-                marker: 1,
-                evidence: input,
-                evidenceRange,
-                judgment: 'supports',
-                note
-              });
+              seedAssessment(f.context.db, claim.version, note);
               claims.push({ ...claim, version: claim.version });
             }
 
@@ -350,59 +164,48 @@ for (const mode of ['delete', 'prune'] as const)
               });
 
             return { removed, kept: claims[1]! };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         const retire = () =>
-          Effect.gen(function* () {
-            const docs = yield* Pages;
+          f.run(
+            Effect.gen(function* () {
+              const docs = yield* Pages;
 
-            if (mode === 'delete') {
-              const preview = yield* docs.previewDeletion({ id: saved.removed.id });
+              if (mode === 'delete') {
+                const preview = yield* docs.previewDeletion({ id: saved.removed.id });
 
-              yield* docs.delete({ pageId: saved.removed.id, token: preview.token });
-            } else {
-              const scope = { pageId: saved.removed.id, keepLatest: 1 };
-              const preview = yield* docs.previewHistory(scope);
+                yield* docs.delete({ pageId: saved.removed.id, token: preview.token });
+              } else {
+                const scope = { pageId: saved.removed.id, keepLatest: 1 };
+                const preview = yield* docs.previewHistory(scope);
 
-              yield* docs.retireHistory({ ...scope, token: preview.token });
-            }
-          }).pipe(Effect.provide(f.domain()));
+                yield* docs.retireHistory({ ...scope, token: preview.token });
+              }
+            })
+          );
 
         f.context.db.exec(
           "CREATE TRIGGER reject_retirement BEFORE DELETE ON blocks BEGIN SELECT RAISE(ABORT,'injected'); END"
         );
-        await expect(Effect.runPromise(retire())).rejects.toSatisfy(() => true);
+        await expect(retire()).rejects.toSatisfy(() => true);
         assert.strictEqual(
           f.context.db.orm.select().from(s.page_citation_assessments).all().length,
           2
         );
         await f.reopen();
         f.context.db.exec('DROP TRIGGER reject_retirement');
-        await Effect.runPromise(retire());
+        await retire();
         await f.reopen();
-        await Effect.runPromise(
-          Effect.gen(function* () {
-            const docs = yield* Pages;
-
-            assert.ok(
-              (yield* Effect.flip(
-                docs.assessments({ versionId: saved.removed.version.id, marker: 1, limit: 10 })
-              )).kind === 'not_found'
-            );
-            const kept = yield* docs.assessments({
-              versionId: saved.kept.version.id,
-              marker: 1,
-              limit: 10
-            });
-
-            assert.ok(kept.items[0]?.state === 'assessed');
-            assert.ok(kept.items[0]?.assessment.note === 'Retained judgment');
-          }).pipe(Effect.provide(f.domain()))
-        );
-        assert.strictEqual(
-          f.context.db.orm.select().from(s.page_citation_assessments).all().length,
-          1
-        );
+        expect(
+          f.context.db.orm.all(
+            sql`SELECT version_id, json_extract(payload, '$.note') AS note FROM page_citation_assessments`
+          )
+        ).toStrictEqual([
+          {
+            version_id: saved.kept.version.id,
+            note: 'Retained judgment'
+          }
+        ]);
       } finally {
         await f.close();
       }
@@ -418,10 +221,14 @@ for (const mode of ['delete', 'prune'] as const)
       const f = await pageTransformFixture(databases);
 
       try {
-        const saved = await Effect.runPromise(
+        const saved = await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
-            const evidence = yield* create({ assert }, 'Evidence', 'Evidence passage');
+            const evidence = yield* createPage(
+              { assert },
+              'Evidence',
+              deletionDocument('Evidence passage')
+            );
             const input = { kind: 'page' as const, versionId: evidence.version.id };
             const range = { blockId: evidence.version.document.blocks[0]!.id, start: 0, end: 8 };
             const citation = {
@@ -432,9 +239,7 @@ for (const mode of ['delete', 'prune'] as const)
               quote: 'Evidence'
             };
             const claim = yield* docs.create({
-              createKey: crypto.randomUUID(),
-              title: 'Claim',
-              document: deletionDocument('Claim [1]'),
+              ...standalonePage('Claim', deletionDocument('Claim [1]')),
               inputs: [input],
               citations: [citation]
             });
@@ -515,11 +320,11 @@ for (const mode of ['delete', 'prune'] as const)
               });
 
             return { evidence, input, citation };
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
 
         await f.reopen();
-        await Effect.runPromise(
+        await f.run(
           Effect.gen(function* () {
             const docs = yield* Pages;
 
@@ -530,9 +335,7 @@ for (const mode of ['delete', 'prune'] as const)
             assert.ok(
               (yield* Effect.flip(
                 docs.create({
-                  createKey: crypto.randomUUID(),
-                  title: 'No resurrection',
-                  document: deletionDocument('Claim'),
+                  ...standalonePage('No resurrection', deletionDocument('Claim')),
                   inputs: [saved.input],
                   citations: [saved.citation]
                 })
@@ -554,7 +357,7 @@ for (const mode of ['delete', 'prune'] as const)
                 )).kind === 'not_found'
               );
             }
-          }).pipe(Effect.provide(f.domain()))
+          })
         );
         expect(f.context.db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
       } finally {

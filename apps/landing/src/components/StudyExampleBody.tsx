@@ -22,26 +22,21 @@ const serverSnapshot = () => false;
 const examples = {
   note: NoteExample,
   answer: AnswerExample,
-  page: PageExample
+  page: PageExample,
+  flashcards: StudyFlashcardExample,
+  quiz: StudyQuizExample
 };
 
 /** Local, authored examples use the app's presentation primitives without its account or RPC services. */
 export function StudyExampleBody({ lang, kind, phase }: StudyExampleProps) {
   const c = landingCopy[lang].examples;
   const ready = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
-  const Example =
-    kind === 'note' || kind === 'answer' || kind === 'page' ? examples[kind] : examples.page;
+  const Example = examples[kind];
 
   return (
     <div className="study-example" data-kind={kind}>
       <div className="example-body">
-        {kind === 'quiz' ? (
-          <StudyQuizExample lang={lang} ready={ready} phase={phase} />
-        ) : kind === 'flashcards' ? (
-          <StudyFlashcardExample lang={lang} ready={ready} phase={phase} />
-        ) : (
-          <Example lang={lang} ready={ready} phase={phase} />
-        )}
+        <Example lang={lang} ready={ready} phase={phase} />
       </div>
       <p className="example-disclosure">{c.label}</p>
     </div>

@@ -1,16 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Provides shared input-size, cancellation, and anchored-document helpers used by    │
- * │ source decoders.                                                                         │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Source decoders convert bounded input bytes into canonical document data.              │
- * │ - Validates format input and constructs decoded content.                                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Does not choose ingestion policy or persist source state.                                │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Provides shared input-size, cancellation, and anchored-document helpers used by source decoders. */
 
 import { StudyError } from '@study/contracts';
 import type { Block, Document } from '@study/contracts';
@@ -31,11 +19,16 @@ export function checkAbort(signal?: AbortSignal): void {
     });
 }
 
+type Meta = Document['meta'];
+
 export function document(
   blocks: Block[],
   extractor: string,
-  pageCount: number | null = null,
-  provider: string | null = null
+  {
+    pageCount = null,
+    provider = null,
+    omissions = []
+  }: Partial<Pick<Meta, 'pageCount' | 'provider' | 'omissions'>> = {}
 ): Document {
   return {
     blocks,
@@ -48,7 +41,7 @@ export function document(
       refiners: [],
       waitingFor: [],
       corrected: false,
-      omissions: []
+      omissions
     }
   };
 }

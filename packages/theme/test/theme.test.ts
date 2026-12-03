@@ -1,12 +1,7 @@
+import { themeColorKeys } from '@study/contracts';
 import { test } from '@study/testing';
 
-import {
-  parseTheme,
-  serializeTheme,
-  ThemeFileError,
-  themeColorKeys,
-  renderThemeCss
-} from '../src/index.ts';
+import { parseTheme, serializeTheme, ThemeFileError, renderThemeCss } from '../src/index.ts';
 
 test.unit.stable(
   'portable themes round trip and reject unsafe or unknown data',
@@ -89,6 +84,8 @@ test.unit.stable(
       { ...base, name: ' ' },
       { ...base, name: 'a'.repeat(129) },
       { ...base, name: 'bad\nname' },
+      { ...base, name: 'trailing control\n' },
+      { ...base, name: ` ${'a'.repeat(128)}` },
       { ...base, name: 1 },
       { ...base, colors: null },
       { ...base, light: [] },

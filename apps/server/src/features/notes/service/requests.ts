@@ -4,31 +4,29 @@ import type {
   NoteId,
   askInputSchema,
   assistantAskInputSchema,
-  convertMessageInputSchema,
   reanswerInputSchema,
   replyRequestInputSchema,
   rewriteMessageInputSchema,
   runSelectionContextSchema
 } from '@study/contracts';
 import { NoteMode, StudyError } from '@study/contracts';
-import { transaction, impactToken } from '@study/server';
-import type { Transaction } from '@study/server';
-import { Effect, Option } from 'effect';
+import { atomic, impactToken } from '@study/server';
+import type { Transaction, Waiting } from '@study/server';
+import { Option } from 'effect';
 
 import { NoteModeStore } from '#server/features/notes/store/assistant';
-import { NoteContextIntentStore } from '#server/features/notes/store/context-intents';
+import { NoteContextStore } from '#server/features/notes/store/context';
 import { NoteStore } from '#server/features/notes/store/index';
 import { MessageStore } from '#server/features/notes/store/message';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { ReplyRequestStore } from '#server/features/notes/store/reply-requests';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
 import { NoteSelectionStore } from '#server/features/notes/store/selection';
+import { Settings } from '#server/features/settings/index';
 
-import { makeAssistantNotes } from './assistant.ts';
+import { assistantNoteInTransaction, assistantNoteOperations } from './assistant.ts';
 import { assertCapturedTarget, captureContext } from './context.ts';
 import { emitReplyRequest } from './generation-events.ts';
 import { postMessage } from './messages.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 import { questionAnswerRetryable, retainExplicitQuestionAnswer } from './questions.ts';
 import {
   requestConversion,
@@ -80,91 +78,80 @@ function askUserTarget(
   return context.messages.find((message) => message.messageId === context.throughMessageId);
 }
 
-export function* noteRequestOperations() {
-  const assistant = yield* makeAssistantNotes;
+function askInTransaction(tx: Transaction, input: typeof askInputSchema.Type) {
+  const preferences = Settings.workspacePreferencesInTransaction(tx);
+  const normalized = normalizeAsk(input);
+  const askDigest = impactToken(normalized);
+  const intent = {
+    noteId: input.noteId,
+    threadRoot: input.threadRoot,
+    intentKey: input.intentKey,
+    instruction: normalized.instruction,
+    preferences: normalized.preferences,
+    askDigest
+  };
+  const existing = tx.store(NoteContextStore).findNoteContextIntent(intent);
 
-  const { assistantNote } = assistant;
+  if (Option.isSome(existing)) {
+    const context = existing.value;
+    const previous = tx.store(ReplyStore).findReplyRequest({ requestId: context.requestId });
+    const note = askUserTarget(context);
 
-  const ask = Effect.fnUntraced(function* (input: typeof askInputSchema.Type) {
-    const preferences = yield* readWorkspacePreferences();
+    if (Option.isNone(previous) || !note || note.role !== 'user')
+      throw new StudyError('not_found', 'Captured Ask is unavailable');
 
-    return yield* transaction((tx) => {
-      const normalized = normalizeAsk(input);
-      const askDigest = impactToken(normalized);
-      const intent = {
-        noteId: input.noteId,
-        threadRoot: input.threadRoot,
-        intentKey: input.intentKey,
-        instruction: normalized.instruction,
-        preferences: normalized.preferences,
-        askDigest
-      };
-      const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(intent);
+    for (const target of context.inputs) assertCapturedTarget(tx, target);
 
-      if (Option.isSome(existing)) {
-        const context = existing.value;
-        const previous = tx
-          .store(ReplyRequestStore)
-          .findReplyRequest({ requestId: context.requestId });
-        const note = askUserTarget(context);
+    return {
+      ...previous.value,
+      userMessageId: note.messageId,
+      userVersionId: note.versionId
+    };
+  }
 
-        if (Option.isNone(previous) || !note || note.role !== 'user')
-          throw new StudyError('not_found', 'Captured Ask is unavailable');
+  const selection = tx.store(NoteSelectionStore).noteSelection({ noteId: input.noteId });
 
-        for (const target of context.inputs) assertCapturedTarget(tx, target);
+  if (selection.revision !== input.expectedSelectionRevision)
+    throw new StudyError('invalid_input', 'Note selection changed');
 
-        return {
-          ...previous.value,
-          userMessageId: note.messageId,
-          userVersionId: note.versionId
-        };
-      }
+  if (tx.store(NoteModeStore).noteMode(input.noteId) === NoteMode.Assistant)
+    retireAssistantReplies(tx, input.noteId);
 
-      const selection = tx.store(NoteSelectionStore).noteSelection({ noteId: input.noteId });
+  tx.store(ReplyStore).prepareReply(input);
+  const note = postMessage(tx, input);
+  const context = captureContext(
+    tx,
+    { ...intent, throughMessageId: note.id },
+    crypto.randomUUID(),
+    true
+  );
+  const result = tx
+    .store(ReplyStore)
+    .requestReply({ ...input, requestId: context.requestId, context });
 
-      if (selection.revision !== input.expectedSelectionRevision)
-        throw new StudyError('invalid_input', 'Note selection changed');
+  emitReplyRequest(tx, result, 'reply');
 
-      if (tx.store(NoteModeStore).noteMode(input.noteId) === NoteMode.Assistant)
-        retireAssistantReplies(tx, input.noteId);
+  retainExplicitQuestionAnswer(tx, note, result);
 
-      tx.store(ReplyStore).prepareReply(input);
-      const note = postMessage(tx, input);
-      const context = captureContext(
-        tx,
-        { ...intent, throughMessageId: note.id },
-        crypto.randomUUID(),
-        true
-      );
-      const result = tx
-        .store(ReplyStore)
-        .requestReply({ ...input, requestId: context.requestId, context });
+  if (preferences.textConversionMode === 'automatic')
+    scheduleAutomaticConversion(tx, note, preferences.textConversionStrategy);
 
-      emitReplyRequest(tx, result, 'reply');
+  return { ...result, userMessageId: note.id, userVersionId: note.activeVersionId! };
+}
 
-      retainExplicitQuestionAnswer(tx, note, result);
-
-      if (preferences.textConversionMode === 'automatic')
-        scheduleAutomaticConversion(tx, note, preferences.textConversionStrategy);
-
-      return { ...result, userMessageId: note.id, userVersionId: note.activeVersionId! };
-    });
-  });
-
+export function noteRequestOperations(waiting: Waiting<Record<never, never>>) {
   return {
-    ...assistant,
-    ask,
-    assistantAsk: Effect.fnUntraced(function* (input: typeof assistantAskInputSchema.Type) {
-      const note = yield* assistantNote({ id: input.noteId });
+    ...assistantNoteOperations,
+    ask: atomic(askInTransaction),
+    assistantAsk: waiting(async ({ atomic }, input: typeof assistantAskInputSchema.Type) => {
+      const note = atomic((tx) => assistantNoteInTransaction(tx, { id: input.noteId }));
 
-      const result = yield* ask({
-        ...input,
-        noteId: note.id,
-        expectedSelectionRevision: 0n
-      });
+      const result = atomic((tx) =>
+        askInTransaction(tx, { ...input, noteId: note.id, expectedSelectionRevision: 0n })
+      );
 
       if (note.titleSource !== 'user')
-        yield* transaction((tx) =>
+        atomic((tx) =>
           tx.store(NoteStore).renameNote({
             id: note.id,
             title: [...input.text.trim()].slice(0, 80).join('')
@@ -173,62 +160,58 @@ export function* noteRequestOperations() {
 
       return result;
     }),
-    requestReply: (input: typeof replyRequestInputSchema.Type) =>
-      transaction((tx) => {
-        const intent = {
-          noteId: input.noteId,
-          threadRoot: input.threadRoot,
-          intentKey: input.intentKey ?? crypto.randomUUID(),
-          instruction: input.instruction ?? '',
-          preferences: input.preferences ?? {}
-        };
+    requestReply: atomic((tx, input: typeof replyRequestInputSchema.Type) => {
+      const intent = {
+        noteId: input.noteId,
+        threadRoot: input.threadRoot,
+        intentKey: input.intentKey ?? crypto.randomUUID(),
+        instruction: input.instruction ?? '',
+        preferences: input.preferences ?? {}
+      };
 
-        const existing = tx.store(NoteContextIntentStore).findNoteContextIntent(intent);
+      const existing = tx.store(NoteContextStore).findNoteContextIntent(intent);
 
-        if (Option.isSome(existing)) {
-          const previous = tx
-            .store(ReplyRequestStore)
-            .findReplyRequest({ requestId: existing.value.requestId });
+      if (Option.isSome(existing)) {
+        const previous = tx
+          .store(ReplyStore)
+          .findReplyRequest({ requestId: existing.value.requestId });
 
-          if (Option.isSome(previous)) {
-            for (const target of existing.value.inputs) assertCapturedTarget(tx, target);
+        if (Option.isSome(previous)) {
+          for (const target of existing.value.inputs) assertCapturedTarget(tx, target);
 
-            return previous.value;
-          }
-
-          throw new StudyError('not_found', 'Captured reply request is unavailable');
+          return previous.value;
         }
 
-        tx.store(ReplyStore).prepareReply(input);
+        throw new StudyError('not_found', 'Captured reply request is unavailable');
+      }
 
-        const context = captureContext(tx, intent, crypto.randomUUID(), true);
+      tx.store(ReplyStore).prepareReply(input);
 
-        const requestId = context.requestId;
+      const context = captureContext(tx, intent, crypto.randomUUID(), true);
 
-        const previous = tx.store(ReplyRequestStore).findReplyRequest({ requestId });
+      const requestId = context.requestId;
 
-        if (Option.isSome(previous)) return previous.value;
+      const previous = tx.store(ReplyStore).findReplyRequest({ requestId });
 
-        const result = tx.store(ReplyStore).requestReply({ ...input, requestId, context });
+      if (Option.isSome(previous)) return previous.value;
 
-        const target = context.messages.at(-1);
+      const result = tx.store(ReplyStore).requestReply({ ...input, requestId, context });
 
-        if (target?.role === 'user')
-          retainExplicitQuestionAnswer(
-            tx,
-            tx.store(MessageStore).message(target.messageId),
-            result
-          );
+      const target = context.messages.at(-1);
 
-        emitReplyRequest(tx, result, 'reply');
+      if (target?.role === 'user')
+        retainExplicitQuestionAnswer(tx, tx.store(MessageStore).message(target.messageId), result);
 
-        return result;
-      }),
-    reanswer: (input: typeof reanswerInputSchema.Type) =>
-      transaction((tx) => requestTarget(tx, { ...input, origin: 'answer' })),
-    convertMessage: (input: typeof convertMessageInputSchema.Type) =>
-      transaction((tx) => requestConversion(tx, input)),
-    rewriteMessage: (input: typeof rewriteMessageInputSchema.Type) =>
-      transaction((tx) => requestTarget(tx, input))
+      emitReplyRequest(tx, result, 'reply');
+
+      return result;
+    }),
+    reanswer: atomic((tx, input: typeof reanswerInputSchema.Type) =>
+      requestTarget(tx, { ...input, origin: 'answer' })
+    ),
+    convertMessage: atomic(requestConversion),
+    rewriteMessage: atomic((tx, input: typeof rewriteMessageInputSchema.Type) =>
+      requestTarget(tx, input)
+    )
   };
 }

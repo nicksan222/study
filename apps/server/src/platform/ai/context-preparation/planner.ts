@@ -1,20 +1,12 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Plans bounded ordered views retaining canonical document text and identity.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Validates scope, references, Unicode ranges and explicit processing budgets.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Native workflow Activities persist accepted plans; features supply exact input versions. │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Plans bounded ordered views retaining canonical document text and identity. */
 
 import { StudyError } from '@study/contracts';
 import { validBlockTextRange } from '@study/contracts';
 import type { Block, Document } from '@study/contracts';
 import { anchorSchema, blockIdSchema, documentSchema } from '@study/contracts';
 import { Effect, Schema } from 'effect';
+
+import { orStudyError } from '#server/platform/errors/classify-error';
 
 const positive = Schema.Int.check(
   Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })
@@ -229,10 +221,7 @@ export function planSourcePassages<Ref>(options: {
         Schema.toType(sourcePassagePlanSchema(options.referenceSchema))
       )(plan);
     },
-    catch: (cause) =>
-      cause instanceof StudyError
-        ? cause
-        : new StudyError('invalid_input', 'Context preparation plan is invalid', { cause })
+    catch: orStudyError('invalid_input', 'Context preparation plan is invalid')
   });
 }
 

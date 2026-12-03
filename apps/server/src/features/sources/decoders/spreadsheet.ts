@@ -2,6 +2,7 @@
 
 import { StudyError, createBlock, plainBlock } from '@study/contracts';
 import type { Block, Document, Inline } from '@study/contracts';
+import { orStudyError } from '@study/server';
 import { load } from 'cheerio';
 import { zipSync } from 'fflate';
 import { read, utils } from 'xlsx';
@@ -247,14 +248,10 @@ export async function decodeSpreadsheet(
     if (workbook.bookType !== 'xlsx' || !workbook.SheetNames.length)
       throw new StudyError('invalid_input', 'Excel workbook has no worksheets');
 
-    const result = document(workbookBlocks(workbook, signal), 'office');
-
-    result.meta.omissions = ['formatting', 'embedded_media', 'layout'];
-
-    return result;
+    return document(workbookBlocks(workbook, signal), 'office', {
+      omissions: ['formatting', 'embedded_media', 'layout']
+    });
   } catch (cause) {
-    if (cause instanceof StudyError) throw cause;
-
-    throw new StudyError('invalid_input', 'Invalid Excel workbook', { cause });
+    throw orStudyError('invalid_input', 'Invalid Excel workbook')(cause);
   }
 }

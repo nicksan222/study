@@ -1,18 +1,7 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Checks exact capture retirement barriers before snapshot decoding.                 │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Preserves history and whole-deletion failures for context and reply readers.           │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Notes reads proof rows; owning services retain publication authority.                    │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Checks exact capture retirement barriers before snapshot decoding. */
 
 import { StudyError } from '@study/contracts';
-import { and, eq } from '@study/db';
-import { note_retired_intents, workflow_retired_correlations } from '@study/db';
+import { and, eq, note_retired_intents, workflow_retired_correlations } from '@study/db';
 import type { StoreResources } from '@study/server';
 
 export function makeAssertContextAvailable({ db }: StoreResources) {

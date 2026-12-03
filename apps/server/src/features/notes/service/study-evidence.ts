@@ -1,7 +1,7 @@
 /** @file Reads the authored text of an exact, retained notebook capture for study. */
 import { blockIdSchema, createBlock, StudyError } from '@study/contracts';
 import type { ContentInput, NoteId, ProjectId } from '@study/contracts';
-import { transaction } from '@study/server';
+import { atomic } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
@@ -9,14 +9,8 @@ import { NoteStore } from '#server/features/notes/store/index';
 
 import { readCapturedContext } from './context.ts';
 
-export function captureStudyEvidence({
-  noteId,
-  projectId
-}: {
-  noteId: NoteId;
-  projectId: ProjectId;
-}) {
-  return transaction((tx) => {
+export const captureStudyEvidence = atomic(
+  (tx, { noteId, projectId }: { noteId: NoteId; projectId: ProjectId }) => {
     const contextId = crypto.randomUUID();
 
     const note = tx.store(NoteStore).note(noteId);
@@ -39,8 +33,8 @@ export function captureStudyEvidence({
       throw new StudyError('invalid_input', 'The notebook has no authored text');
 
     return input;
-  });
-}
+  }
+);
 
 export function studyContext(
   tx: Transaction,

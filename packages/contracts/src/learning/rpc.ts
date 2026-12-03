@@ -10,7 +10,7 @@ import {
   quizQuestionIdSchema
 } from '../ids.ts';
 import { contentInputSchema } from '../inputs.ts';
-import { allDependencies, dependency, endpointGroup, liveQuery, mutation } from '../protocol.ts';
+import { allDependencies, endpointGroup, liveQuery, mutation } from '../protocol.ts';
 import { quizSettingsSchema } from '../settings/schemas.ts';
 import {
   cardReviewSchema,
@@ -39,13 +39,6 @@ export const answerQuestionInputSchema = Schema.Struct({
   ...attemptInputSchema.fields,
   questionId: quizQuestionIdSchema,
   answer: quizAnswerSchema
-});
-
-export const gradeResponseInputSchema = Schema.Struct({
-  ...attemptInputSchema.fields,
-  questionId: quizQuestionIdSchema,
-  score: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
-  feedback: Schema.NullOr(Schema.String.check(Schema.isMaxLength(100000)))
 });
 
 export const startQuizInputSchema = Schema.Struct({
@@ -87,18 +80,17 @@ export const reviewHistoryInputSchema = Schema.Struct({
   limit
 });
 
-export const cardSchema = Schema.Struct({
-  snapshot: flashcardSnapshotSchema,
-  schedule: Schema.NullOr(cardScheduleSchema)
-});
-
 export const reviewedCardSchema = Schema.Struct({
   snapshot: flashcardSnapshotSchema,
   schedule: cardScheduleSchema,
   review: cardReviewSchema
 });
 
-export const dueCardSchema = Schema.Struct({ ...cardSchema.fields, due: Schema.BigInt });
+export const dueCardSchema = Schema.Struct({
+  snapshot: flashcardSnapshotSchema,
+  schedule: Schema.NullOr(cardScheduleSchema),
+  due: Schema.BigInt
+});
 
 const dueCardsPageSchema = Schema.Struct({
   items: Schema.Array(dueCardSchema),
@@ -148,7 +140,10 @@ export const gradingSnapshotSchema = Schema.Struct({
 });
 
 export const publishGradeInputSchema = Schema.Struct({
-  ...gradeResponseInputSchema.fields,
+  ...attemptInputSchema.fields,
+  questionId: quizQuestionIdSchema,
+  score: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  feedback: Schema.NullOr(Schema.String.check(Schema.isMaxLength(100000))),
   expectedAnswerHash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
 });
 
@@ -211,7 +206,7 @@ export const learningEndpoints = {
       success: practiceSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   stopPractice: mutation(
     'learning.stopPractice',
@@ -220,7 +215,7 @@ export const learningEndpoints = {
       success: practiceSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   answerPracticeQuestion: mutation(
     'learning.answerPracticeQuestion',
@@ -229,7 +224,7 @@ export const learningEndpoints = {
       success: quizAttemptSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   retryPracticeQuestion: mutation(
     'learning.retryPracticeQuestion',
@@ -238,36 +233,13 @@ export const learningEndpoints = {
       success: practiceSlotSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   attempt: liveQuery(
     'learning.attempt',
     {
       payload: attemptInputSchema,
       success: quizAttemptSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  findAttempt: liveQuery(
-    'learning.findAttempt',
-    {
-      payload: attemptInputSchema,
-      success: Schema.Option(quizAttemptSchema),
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  card: liveQuery(
-    'learning.card',
-    { payload: cardInputSchema, success: cardSchema, error: failureSchema },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  findCard: liveQuery(
-    'learning.findCard',
-    {
-      payload: cardInputSchema,
-      success: Schema.Option(cardSchema),
       error: failureSchema
     },
     { dependencies: allDependencies, refresh: 'database' }
@@ -279,7 +251,7 @@ export const learningEndpoints = {
       success: quizAttemptInProgressSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   finishQuiz: mutation(
     'learning.finishQuiz',
@@ -288,16 +260,7 @@ export const learningEndpoints = {
       success: quizAttemptCompletedSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
-  ),
-  gradeResponse: mutation(
-    'learning.gradeResponse',
-    {
-      payload: gradeResponseInputSchema,
-      success: quizAttemptInProgressSchema,
-      error: failureSchema
-    },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   startQuiz: mutation(
     'learning.startQuiz',
@@ -306,7 +269,7 @@ export const learningEndpoints = {
       success: quizAttemptInProgressSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   reviewCard: mutation(
     'learning.reviewCard',
@@ -315,7 +278,7 @@ export const learningEndpoints = {
       success: reviewedCardSchema,
       error: failureSchema
     },
-    { changes: [dependency.learning] }
+    { changes: ['learning'] }
   ),
   dueCards: liveQuery(
     'learning.dueCards',

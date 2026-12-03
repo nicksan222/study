@@ -62,7 +62,7 @@ export function SourceHistoryRetirement({
 }: {
   source: Source;
   onRetired: () => void;
-  renderTrigger?: (show: () => void) => ReactNode;
+  renderTrigger: (show: () => void) => ReactNode;
 }) {
   const { t } = useI18n();
   const view = useSourceHistoryRetirement(source.id, onRetired);
@@ -71,13 +71,7 @@ export function SourceHistoryRetirement({
 
   return (
     <>
-      {renderTrigger ? (
-        renderTrigger(view.show)
-      ) : (
-        <Button variant="ghost" onClick={view.show}>
-          {t('SourceHistoryPrune')}
-        </Button>
-      )}
+      {renderTrigger(view.show)}
       {view.state.notice && (
         <StatusMessage>
           {t(view.state.notice === 'removed' ? 'SourceHistoryRemoved' : 'SourceHistoryReconciled')}

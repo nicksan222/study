@@ -1,5 +1,6 @@
+import { themeColorKeys } from '@study/contracts';
 import { test } from '@study/testing';
-import { parseTheme, themeColorKeys } from '@study/theme';
+import { parseTheme } from '@study/theme';
 
 import { themes } from '../src/schema.ts';
 

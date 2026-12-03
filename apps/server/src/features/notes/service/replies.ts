@@ -1,165 +1,104 @@
 /** @file Owns replies within this feature. */
 
 import type {
-  noteGenerationPageInputSchema,
   publishReplyInputSchema,
   replyRequestSchema,
   replyVersionInputSchema
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { publicationTransaction, transaction, useStore } from '@study/server';
-import { Effect, Option } from 'effect';
+import { publicationAtomic, atomic, storeOperation } from '@study/server';
+import type { Transaction } from '@study/server';
+import { Option } from 'effect';
 
 import { NoteContextStore } from '#server/features/notes/store/context';
 import { NoteDeletionStore } from '#server/features/notes/store/deletion';
 import { MessageVersionCitationsStore } from '#server/features/notes/store/message-citations';
 import { QuestionStore } from '#server/features/notes/store/questions';
 import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { ReplyReadinessStore, ReplyWakeStore } from '#server/features/notes/store/reply-readiness';
-import { ReplyRequestStore } from '#server/features/notes/store/reply-requests';
-import { RetainedReplySnapshotStore } from '#server/features/notes/store/reply-retention';
+import { ReplyReadinessStore } from '#server/features/notes/store/reply-readiness';
 import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
-import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 
-import { requireAvailableNote } from './availability.ts';
 import { resolveVersionCitations } from './citations.ts';
 import { assertCapturedTarget, readCapturedContext } from './context.ts';
 import { scheduleAutomaticTitle } from './generation-events.ts';
-import { readWorkspacePreferences } from './preferences.ts';
 
-export function* noteReplyOperations() {
-  const readReplyReadinessStore = yield* useStore(ReplyReadinessStore);
+export const noteReplyOperations = {
+  replySnapshot: atomic((tx, input: { requestId: string }) => {
+    tx.store(QuestionStore).assertQuestionAnswer(input);
+    const snapshot = tx.store(ReplyStore).replySnapshot(input);
 
-  const readReplyWakeStore = yield* useStore(ReplyWakeStore);
+    if (snapshot.context) {
+      tx.store(NoteContextStore).noteContext(input);
 
-  return {
-    replySnapshot: (input: { requestId: string }) =>
-      transaction((tx) => {
-        tx.store(QuestionStore).assertQuestionAnswer(input);
-        const snapshot = tx.store(ReplyStore).replySnapshot(input);
+      for (const target of snapshot.context.inputs) assertCapturedTarget(tx, target);
+    }
 
-        if (snapshot.context) {
-          tx.store(NoteContextStore).noteContext(input);
+    return snapshot;
+  }),
+  inspectReplySnapshot: storeOperation(ReplyStore, 'retainedReplySnapshot'),
+  replyReadiness: storeOperation(ReplyReadinessStore, 'replyReadiness'),
+  replyWakes: storeOperation(ReplyReadinessStore, 'replyWakes'),
+  sealReplyAttachments: publicationAtomic((tx, input: { requestId: string }) => {
+    return tx.store(ReplyStore).sealReplyAttachments(input);
+  }),
+  failConversion: publicationAtomic((tx, input: typeof replyRequestSchema.Type) =>
+    tx.store(ReplyStore).failConversion(input)
+  ),
+  abandonReply: publicationAtomic((tx, input: typeof replyRequestSchema.Type) => {
+    return tx.store(ReplyStore).abandonReply(input);
+  }),
+  publishReply: publicationAtomic((tx, input: typeof publishReplyInputSchema.Type) => {
+    const preferences = Settings.workspacePreferencesInTransaction(tx);
+    const language = Settings.appLanguage(tx);
 
-          for (const target of snapshot.context.inputs) assertCapturedTarget(tx, target);
-        }
+    const context = tx.store(NoteContextStore).findNoteContext({ requestId: input.requestId });
 
-        return snapshot;
-      }),
-    inspectReplySnapshot: (input: { requestId: string }) =>
-      transaction((tx) => tx.store(RetainedReplySnapshotStore).retainedReplySnapshot(input)),
-    replyReadiness: readReplyReadinessStore.replyReadiness,
-    replyWakes: readReplyWakeStore.replyWakes,
-    sealReplyAttachments: (input: { requestId: string }) =>
-      publicationTransaction((tx) => {
-        return tx.store(ReplyStore).sealReplyAttachments(input);
-      }),
-    failConversion: (input: typeof replyRequestSchema.Type) =>
-      publicationTransaction((tx) => tx.store(ReplyStore).failConversion(input)),
-    abandonReply: (input: typeof replyRequestSchema.Type) =>
-      publicationTransaction((tx) => {
-        return tx.store(ReplyStore).abandonReply(input);
-      }),
-    publishReply: Effect.fnUntraced(function* (input: typeof publishReplyInputSchema.Type) {
-      const preferences = yield* readWorkspacePreferences();
-      const language = yield* Settings.use((settings) => settings.language()).pipe(
-        Effect.provide(Settings.layer)
-      );
+    if (Option.isSome(context))
+      for (const target of context.value.inputs) assertCapturedTarget(tx, target);
 
-      return yield* publicationTransaction((tx) => {
-        const context = tx.store(NoteContextStore).findNoteContext({ requestId: input.requestId });
+    tx.store(QuestionStore).assertQuestionAnswer(input);
+    const versionId = tx.store(ReplyStore).publishReply({ ...input, language });
 
-        if (Option.isSome(context))
-          for (const target of context.value.inputs) assertCapturedTarget(tx, target);
+    if (preferences.autoTitleNotes) {
+      const reply = tx.store(ReplyStore).findReplyRequest({ requestId: input.requestId });
 
-        tx.store(QuestionStore).assertQuestionAnswer(input);
-        const versionId = tx.store(ReplyStore).publishReply({ ...input, language });
+      if (Option.isSome(reply)) scheduleAutomaticTitle(tx, reply.value.noteId);
+    }
 
-        if (preferences.autoTitleNotes) {
-          const reply = tx
-            .store(ReplyRequestStore)
-            .findReplyRequest({ requestId: input.requestId });
+    return versionId;
+  }),
+  messageVersionCitations: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
+    if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
+      throw new StudyError('not_found', 'Note is unavailable');
 
-          if (Option.isSome(reply)) scheduleAutomaticTitle(tx, reply.value.noteId);
-        }
+    const value = tx.store(MessageVersionCitationsStore).messageVersionCitations(input);
 
-        return versionId;
-      });
-    }),
-    messageVersionCitations: (input: typeof replyVersionInputSchema.Type) =>
-      transaction((tx) => {
-        if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
-          throw new StudyError('not_found', 'Note is unavailable');
+    return { ...value, citations: resolveVersionCitations(tx, value.citations) };
+  }),
+  replyVersion: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
+    const provenance = tx.store(ReplyVersionStore).replyVersion(input);
 
-        const value = tx.store(MessageVersionCitationsStore).messageVersionCitations(input);
+    if (provenance.state !== 'available' || capturedContextAvailable(tx, provenance.requestId))
+      return provenance;
 
-        return { ...value, citations: resolveVersionCitations(tx, value.citations) };
-      }),
-    noteGenerations: (input: typeof noteGenerationPageInputSchema.Type) =>
-      transaction((tx) => {
-        requireAvailableNote(tx, input.noteId);
+    return { state: 'unavailable' as const, requestId: provenance.requestId };
+  })
+};
 
-        const items = Pages.transformsInTransaction(tx, input)
-          .map((request) => ({
-            requestId: request.id,
-            contextRequestId: request.contextRequestId,
-            state: 'available' as 'available' | 'unavailable' | 'retired',
-            cancelled: request.cancelled,
-            resultVersionId:
-              request.editTargetVersionId === undefined ? request.resultVersionId : null,
-            proposedVersionId:
-              request.editTargetVersionId === undefined ? null : request.resultVersionId,
-            baseVersionId: request.editTargetVersionId ?? null
-          }))
-          .map((item) => {
-            if (item.state !== 'available' || item.contextRequestId === null) return item;
+/** A captured context that was deleted or no longer matches its note makes its result unavailable. */
+function capturedContextAvailable(tx: Transaction, requestId: string) {
+  try {
+    readCapturedContext(tx, requestId);
 
-            try {
-              readCapturedContext(tx, item.contextRequestId);
+    return true;
+  } catch (error) {
+    if (
+      error instanceof StudyError &&
+      (error.kind === 'not_found' || error.kind === 'invalid_input')
+    )
+      return false;
 
-              return item;
-            } catch (error) {
-              if (
-                error instanceof StudyError &&
-                (error.kind === 'not_found' || error.kind === 'invalid_input')
-              )
-                return { ...item, state: 'unavailable' as const };
-
-              throw error;
-            }
-          });
-        const last = items.at(-1);
-        const more =
-          last && items.length === input.limit
-            ? Pages.transformsInTransaction(tx, {
-                ...input,
-                limit: 1,
-                before: last.requestId
-              })
-            : [];
-
-        return { items, next: more.length && last ? last.requestId : null };
-      }),
-    replyVersion: (input: typeof replyVersionInputSchema.Type) =>
-      transaction((tx) => {
-        const provenance = tx.store(ReplyVersionStore).replyVersion(input);
-
-        if (provenance.state !== 'available') return provenance;
-
-        try {
-          readCapturedContext(tx, provenance.requestId);
-
-          return provenance;
-        } catch (error) {
-          if (
-            error instanceof StudyError &&
-            (error.kind === 'not_found' || error.kind === 'invalid_input')
-          )
-            return { state: 'unavailable' as const, requestId: provenance.requestId };
-
-          throw error;
-        }
-      })
-  };
+    throw error;
+  }
 }

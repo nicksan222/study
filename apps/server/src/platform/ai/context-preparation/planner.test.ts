@@ -1,24 +1,13 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Verifies exact bounded document views preserve original canonical input identity.  │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exercises complete reconstruction, Unicode safety and explicit selected scope.         │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Tests use canonical documents without provider calls or substitute checkpoint            │
- * │ persistence.                                                                             │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Verifies exact bounded document views preserve original canonical input identity. */
 
 import { contentInputSchema } from '@study/contracts';
 import type { Document } from '@study/contracts';
 import { test } from '@study/testing';
 import { Effect, Schema } from 'effect';
 
-import { planSourcePassages, splitTextRanges, sourcePassagePlanSchema } from './index.ts';
-import type { SourcePlanLimits, SourceInput, SourceSelection } from './index.ts';
-import { document } from './test-helpers.ts';
+import { planSourcePassages, splitTextRanges, sourcePassagePlanSchema } from './planner.ts';
+import type { SourcePlanLimits, SourceInput, SourceSelection } from './planner.ts';
+import { document } from './test-support.ts';
 
 const limits: SourcePlanLimits = {
   maxPieceChars: 16000,

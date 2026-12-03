@@ -1,28 +1,10 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Validates event-trigger subscription graphs and dispatches pending workflow events │
- * │ transactionally. Each dispatch creates a deterministic execution and receipt so          │
- * │ committed events are retried safely.                                                     │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports EventType, Trigger, validateTriggerGraph, dispatchPending. Each dispatch       │
- * │   creates a deterministic execution and receipt so committed events are retried safely.  │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature registrations and canonical WorkflowEvent schemas define dispatch inputs;        │
- * │ workers consume rows only after transaction commit.                                      │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Validates event-trigger subscription graphs and dispatches pending workflow events transactionally. Each dispatch creates a deterministic execution and receipt so committed events are retried safely. */
 
 import { workflowEventSchema } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
+import type { Db, DbTransaction } from '@study/db';
 import { and, eq, lt, sql } from '@study/db';
-import {
-  workflowEvents,
-  workflowReceipts,
-  workflow_executions,
-  workflow_retired_executions
-} from '@study/db';
+import { workflowEvents, workflowReceipts, workflow_executions } from '@study/db';
 import { CryptoHasher } from 'bun';
 import { Effect, Option, Schema } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
@@ -67,10 +49,12 @@ export function triggeredExecutionId(
     .digest('hex');
 }
 
+const maxFanout = 16;
+
+const maxDepth = 8;
+
 export function validateTriggerGraph(
-  edges: readonly { event: EventType; emits: readonly EventType[] }[],
-  maxFanout = 16,
-  maxDepth = 8
+  edges: readonly { event: EventType; emits: readonly EventType[] }[]
 ): void {
   const childrenByEvent = new Map<EventType, EventType[]>();
 
@@ -98,6 +82,29 @@ export function validateTriggerGraph(
   for (const edge of edges) visit(edge.event, []);
 }
 
+/** Undelivered, unfenced events for one trigger; admission also requires a receipt per input version. */
+function pendingEvents(
+  db: Db | DbTransaction,
+  trigger: Trigger,
+  batchSize: number,
+  perInputVersion: boolean
+) {
+  return db.orm
+    .select()
+    .from(workflowEvents)
+    .where(
+      and(
+        eq(workflowEvents.type, trigger.event),
+        eligibleEvent(trigger),
+        lt(workflowEvents.depth, maxDepth),
+        sql`NOT EXISTS (SELECT 1 FROM ${workflowReceipts} WHERE ${workflowReceipts.eventId} = ${workflowEvents.eventId} AND ${workflowReceipts.subscription} = ${trigger.subscription} AND ${workflowReceipts.workflowVersion} = ${trigger.workflowVersion}${perInputVersion ? sql` AND ${workflowReceipts.inputVersion} = ${workflowEvents.inputVersion}` : sql``})`
+      )
+    )
+    .orderBy(workflowEvents.createdAt, workflowEvents.eventId)
+    .limit(batchSize)
+    .all();
+}
+
 function eligibleEvent(trigger: Trigger) {
   return sql`NOT EXISTS (SELECT 1 FROM ${workflow_executions} e WHERE json_extract(e.payload, '$.event.eventId') = ${workflowEvents.eventId} AND e.workflow_tag = ${trigger.workflow._tag} AND (e.cancellation_mode IS NOT NULL OR e.status IN ('cancelled','blocked') OR EXISTS (SELECT 1 FROM workflow_retired_executions r WHERE r.execution_id=e.execution_id))) AND NOT EXISTS (SELECT 1 FROM workflow_retired_correlations r WHERE r.correlation_id=${workflowEvents.correlationId} AND r.event_type=${workflowEvents.type})`;
 }
@@ -110,9 +117,6 @@ export function admitPending(
   batchSize = 100
 ): number {
   validateTriggerGraph(triggers);
-
-  if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 1000)
-    throw new TypeError('invalid workflow batch size');
 
   const identities = new Set<string>();
 
@@ -130,7 +134,6 @@ export function admitPending(
   }
 
   return context.transaction(['workflows'], (context) => {
-    const db = context.db.orm;
     let scheduled = 0;
 
     for (const trigger of triggers) {
@@ -141,29 +144,14 @@ export function admitPending(
 
       if (!enabled) continue;
 
-      const rows = db
-        .select()
-        .from(workflowEvents)
-        .where(
-          and(
-            eq(workflowEvents.type, trigger.event),
-            eligibleEvent(trigger),
-            sql`NOT EXISTS (SELECT 1 FROM workflow_retired_correlations r WHERE r.correlation_id = ${workflowEvents.correlationId} AND r.event_type = ${workflowEvents.type})`,
-            lt(workflowEvents.depth, 8),
-            sql`NOT EXISTS (SELECT 1 FROM ${workflowReceipts} WHERE ${workflowReceipts.eventId} = ${workflowEvents.eventId} AND ${workflowReceipts.subscription} = ${trigger.subscription} AND ${workflowReceipts.workflowVersion} = ${trigger.workflowVersion} AND ${workflowReceipts.inputVersion} = ${workflowEvents.inputVersion})`
-          )
-        )
-        .orderBy(workflowEvents.createdAt, workflowEvents.eventId)
-        .limit(batchSize)
-        .all();
-
-      for (const row of rows) {
+      for (const row of pendingEvents(context.db, trigger, batchSize, true)) {
         const event = decodeEvent(row.payload);
         const executionId = triggeredExecutionId(event, trigger);
         const payload = JSON.stringify(Schema.encodeSync(payloadCodec)({ event }));
 
         // A caller may have started the committed request before the consumer tick.
-        db.insert(workflow_executions)
+        context.db.orm
+          .insert(workflow_executions)
           .values({
             execution_id: executionId,
             workflow_tag: trigger.workflow._tag,
@@ -198,42 +186,20 @@ export function dispatchPending(
       let delivered = 0;
 
       for (const trigger of triggers) {
-        const rows = yield* Effect.sync(() =>
-          context.db.orm
-            .select()
-            .from(workflowEvents)
-            .where(
-              and(
-                eq(workflowEvents.type, trigger.event),
-                eligibleEvent(trigger),
-                lt(workflowEvents.depth, 8),
-                sql`NOT EXISTS (SELECT 1 FROM ${workflowReceipts} WHERE ${workflowReceipts.eventId} = ${workflowEvents.eventId} AND ${workflowReceipts.subscription} = ${trigger.subscription} AND ${workflowReceipts.workflowVersion} = ${trigger.workflowVersion})`
-              )
-            )
-            .orderBy(workflowEvents.createdAt, workflowEvents.eventId)
-            .limit(batchSize)
-            .all()
-        );
+        const rows = yield* Effect.sync(() => pendingEvents(context.db, trigger, batchSize, false));
 
         for (const row of rows) {
           const event = decodeEvent(row.payload);
           const executionId = triggeredExecutionId(event, trigger);
-          const admitted = context.db.orm
-            .select()
-            .from(workflow_executions)
-            .where(eq(workflow_executions.execution_id, executionId))
-            .get();
+          const store = workflowStore(context);
+          const admitted = store.execution(executionId);
 
           if (
             !admitted ||
             admitted.status === 'blocked' ||
             admitted.cancellation_mode ||
             admitted.status === 'cancelled' ||
-            context.db.orm
-              .select()
-              .from(workflow_retired_executions)
-              .where(eq(workflow_retired_executions.execution_id, executionId))
-              .get()
+            store.retired(executionId)
           )
             continue;
 
@@ -327,11 +293,7 @@ export function refreshExecutionSnapshots(
         continue;
       }
 
-      const retired = !!context.db.orm
-        .select()
-        .from(workflow_retired_executions)
-        .where(eq(workflow_retired_executions.execution_id, row.execution_id))
-        .get();
+      const retired = workflowStore(context).retired(row.execution_id);
 
       if (row.cancellation_mode || retired) {
         yield* reconcileCancellation(
@@ -348,17 +310,10 @@ export function refreshExecutionSnapshots(
 
       yield* Effect.sync(() =>
         context.transaction(['workflows'], (tx) => {
-          const current = tx.db.orm
-            .select()
-            .from(workflow_executions)
-            .where(eq(workflow_executions.execution_id, row.execution_id))
-            .get();
+          const store = workflowStore(tx);
+          const current = store.execution(row.execution_id);
 
-          if (
-            !current ||
-            current.generation !== row.generation ||
-            workflowStore(tx).retired(row.execution_id)
-          )
+          if (!current || current.generation !== row.generation || store.retired(row.execution_id))
             return;
 
           if (Option.isNone(reply)) return;

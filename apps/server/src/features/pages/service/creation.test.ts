@@ -1,5 +1,4 @@
 import { plainBlock } from '@study/contracts';
-import { ServerContext, Database } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Tests durable document creation and guarded material description updates.          │
@@ -12,108 +11,84 @@ import { ServerContext, Database } from '@study/server';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Effect, Layer } from 'effect';
 
 import { Pages } from '#server/features/pages/index';
+import { meta } from '#testing/page-document';
 
 const document = {
   blocks: [plainBlock('paragraph', '', { type: 'authored' })],
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
+  meta
 };
 
 test.server.stable(
   'empty document creation replays its exact key and descriptions use guarded independent metadata',
-  async ({ databases, assert: assertions }) => {
+  async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const location = await databases();
-    const context = new ServerContext(await location.open());
-    const layer = Pages.layer.pipe(Layer.provideMerge(Layer.succeed(Database, { store: context })));
+    const pages = await (await feature(Pages.layer)).use(Pages);
+    const input = {
+      title: 'Untitled document',
+      document,
+      createKey: 'empty-document-create',
+      inputs: [],
+      citations: []
+    };
+    const original = await pages.create(input);
+    const replay = await pages.create(input);
 
-    try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const pages = yield* Pages;
-          const input = {
-            title: 'Untitled document',
-            document,
-            createKey: 'empty-document-create',
-            inputs: [],
-            citations: []
-          };
-          const original = yield* pages.create(input);
-          const replay = yield* pages.create(input);
+    assert.strictEqual(replay.id, original.id);
+    assert.ok(original.version);
+    assert.ok(replay.version);
+    assert.strictEqual(replay.version.id, original.version.id);
+    assert.strictEqual(original.version.pageId, original.id);
+    assert.strictEqual(original.sections, 0);
+    const sectioned = await pages.create({
+      ...input,
+      title: 'Cell division',
+      createKey: 'sectioned-document-create',
+      document: {
+        ...document,
+        blocks: [
+          plainBlock('heading', 'Phases', { type: 'authored' }),
+          plainBlock('paragraph', 'Mitosis has four phases.', { type: 'authored' }),
+          plainBlock('heading', 'Checkpoints', { type: 'authored' })
+        ]
+      }
+    });
 
-          assert.strictEqual(replay.id, original.id);
-          assert.ok(original.version);
-          assert.ok(replay.version);
-          assert.strictEqual(replay.version.id, original.version.id);
-          assert.strictEqual(original.version.pageId, original.id);
-          assert.strictEqual(original.sections, 0);
-          const sectioned = yield* pages.create({
-            ...input,
-            title: 'Cell division',
-            createKey: 'sectioned-document-create',
-            document: {
-              ...document,
-              blocks: [
-                plainBlock('heading', 'Phases', { type: 'authored' }),
-                plainBlock('paragraph', 'Mitosis has four phases.', { type: 'authored' }),
-                plainBlock('heading', 'Checkpoints', { type: 'authored' })
-              ]
-            }
-          });
+    assert.strictEqual(sectioned.sections, 2);
+    await expect(pages.create({ ...input, title: 'Different intent' })).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    const description = await pages.updateMetadata({
+      id: original.id,
+      title: original.title,
+      expectedTitle: original.title,
+      description: 'A short summary',
+      expectedDescription: null
+    });
 
-          assert.strictEqual(sectioned.sections, 2);
-          assert.ok(
-            (yield* Effect.flip(pages.create({ ...input, title: 'Different intent' }))).kind ===
-              'invalid_input'
-          );
-          const description = yield* pages.updateMetadata({
-            id: original.id,
-            title: original.title,
-            expectedTitle: original.title,
-            description: 'A short summary',
-            expectedDescription: null
-          });
-
-          assert.ok(description.description === 'A short summary');
-          assert.strictEqual(description.headVersionId, original.version.id);
-          assert.ok(
-            (yield* Effect.flip(
-              pages.updateMetadata({
-                id: original.id,
-                title: original.title,
-                expectedTitle: original.title,
-                description: 'Stale overwrite',
-                expectedDescription: null
-              })
-            )).kind === 'invalid_input'
-          );
-          assert.ok(
-            (yield* pages.updateMetadata({
-              id: original.id,
-              title: original.title,
-              expectedTitle: original.title,
-              description: null,
-              expectedDescription: 'A short summary'
-            })).description === null
-          );
-        }).pipe(Effect.provide(layer))
-      );
-    } finally {
-      context.close();
-      await location.cleanup();
-    }
+    assert.ok(description.description === 'A short summary');
+    assert.strictEqual(description.headVersionId, original.version.id);
+    await expect(
+      pages.updateMetadata({
+        id: original.id,
+        title: original.title,
+        expectedTitle: original.title,
+        description: 'Stale overwrite',
+        expectedDescription: null
+      })
+    ).rejects.toMatchObject({ kind: 'invalid_input' });
+    assert.ok(
+      (
+        await pages.updateMetadata({
+          id: original.id,
+          title: original.title,
+          expectedTitle: original.title,
+          description: null,
+          expectedDescription: 'A short summary'
+        })
+      ).description === null
+    );
   }
 );

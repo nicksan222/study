@@ -1,19 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Defines the shared AI admission service and bounded concurrency gate. The owner    │
- * │ limits active and waiting work while releasing permits across failure, cancellation, and │
- * │ stream completion.                                                                       │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Exports Admission, AiAdmission, makeAdmission, admissionLayer. makeAdmission applies a │
- * │   hard concurrency limit and a separate bounded waiting capacity; callers reuse the      │
- * │   Admission owner across runtime scopes.                                                 │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ nativeLayers creates one Admission for the App; admissionLayer exposes that same owner   │
- * │ to service and worker layers.                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Defines the shared AI admission service and bounded concurrency gate. The owner limits active and waiting work while releasing permits across failure, cancellation, and stream completion. */
 
 import { StudyError } from '@study/contracts';
 import type { ConcurrencySettings } from '@study/contracts';
@@ -37,43 +22,53 @@ export class AiAdmission extends Context.Service<AiAdmission, ConfigurableAdmiss
   'study/AiAdmission'
 ) {}
 
+const validCapacity = (concurrency: number, waiting: number) =>
+  Number.isInteger(concurrency) &&
+  concurrency >= 1 &&
+  concurrency <= 8 &&
+  Number.isInteger(waiting) &&
+  waiting >= 0 &&
+  waiting <= 64;
+
+const admitOrReject =
+  (gate: Semaphore.Semaphore, message: string) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    gate
+      .withPermitsIfAvailable(1)(effect)
+      .pipe(
+        Effect.flatMap(
+          Option.match({
+            onNone: () =>
+              Effect.fail(new StudyError('rate_limited', message, { resource: 'ai_capacity' })),
+            onSome: Effect.succeed
+          })
+        )
+      );
+
 /** Construct once per application, and reuse across runtime and worker restarts. */
 export function makeAdmission(
   options: { concurrency?: number; maxWaiting?: number } = {}
 ): ConfigurableAdmission {
-  const concurrency = options.concurrency ?? 2;
-  const maxWaiting = options.maxWaiting ?? 16;
+  let currentConcurrency = options.concurrency ?? 2;
+  let currentWaiting = options.maxWaiting ?? 16;
 
-  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8)
-    throw new RangeError('AI concurrency must be between 1 and 8');
-
-  if (!Number.isInteger(maxWaiting) || maxWaiting < 0 || maxWaiting > 64)
-    throw new RangeError('AI waiting capacity must be between 0 and 64');
+  if (!validCapacity(currentConcurrency, currentWaiting))
+    throw new RangeError('AI concurrency must be 1-8 and waiting capacity 0-64');
 
   // Only this semaphore owns scarce provider execution capacity.
-  const permits = Semaphore.makeUnsafe(concurrency);
+  const permits = Semaphore.makeUnsafe(currentConcurrency);
   // Admission permits bound queued ownership; acquiring them never waits.
-  const capacity = Semaphore.makeUnsafe(concurrency + maxWaiting);
-  const bulkCapacity = Semaphore.makeUnsafe(Math.max(1, concurrency + maxWaiting - 1));
-
+  const capacity = Semaphore.makeUnsafe(currentConcurrency + currentWaiting);
+  const bulkCapacity = Semaphore.makeUnsafe(Math.max(1, currentConcurrency + currentWaiting - 1));
   const configuration = Semaphore.makeUnsafe(1);
-  let currentConcurrency = concurrency;
-  let currentWaiting = maxWaiting;
+  const admit = admitOrReject(capacity, 'AI capacity is full');
+  const admitBulk = admitOrReject(bulkCapacity, 'Bulk AI capacity is full');
 
   return {
-    configure: (settings) =>
+    configure: ({ maxConcurrentAi, maxQueuedAi }) =>
       configuration.withPermit(
         Effect.gen(function* () {
-          const { maxConcurrentAi, maxQueuedAi } = settings;
-
-          if (
-            !Number.isInteger(maxConcurrentAi) ||
-            maxConcurrentAi < 1 ||
-            maxConcurrentAi > 8 ||
-            !Number.isInteger(maxQueuedAi) ||
-            maxQueuedAi < 0 ||
-            maxQueuedAi > 64
-          )
+          if (!validCapacity(maxConcurrentAi, maxQueuedAi))
             return yield* Effect.fail(new StudyError('invalid_input', 'Invalid AI capacity'));
 
           if (maxConcurrentAi === currentConcurrency && maxQueuedAi === currentWaiting) return;
@@ -88,40 +83,9 @@ export function makeAdmission(
       ),
     run: (effect) =>
       Effect.gen(function* () {
-        const workload = yield* AiWorkload;
-        const admitted = capacity
-          .withPermitsIfAvailable(1)(permits.withPermit(observeActiveAi(effect)))
-          .pipe(
-            Effect.flatMap(
-              Option.match({
-                onNone: () =>
-                  Effect.fail(
-                    new StudyError('rate_limited', 'AI capacity is full', {
-                      resource: 'ai_capacity'
-                    })
-                  ),
-                onSome: Effect.succeed
-              })
-            )
-          );
+        const admitted = admit(permits.withPermit(observeActiveAi(effect)));
 
-        if (workload === 'interactive') return yield* admitted;
-
-        return yield* bulkCapacity
-          .withPermitsIfAvailable(1)(admitted)
-          .pipe(
-            Effect.flatMap(
-              Option.match({
-                onNone: () =>
-                  Effect.fail(
-                    new StudyError('rate_limited', 'Bulk AI capacity is full', {
-                      resource: 'ai_capacity'
-                    })
-                  ),
-                onSome: Effect.succeed
-              })
-            )
-          );
+        return yield* (yield* AiWorkload) === 'interactive' ? admitted : admitBulk(admitted);
       })
   };
 }

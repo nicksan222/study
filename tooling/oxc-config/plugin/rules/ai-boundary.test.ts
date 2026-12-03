@@ -15,12 +15,10 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'platform AI runtime owns generation and respects lexical shadowing',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'ai-boundary', {
+test.unit.stable.for([
+  [
+    'platform AI runtime owns generation and respects lexical shadowing',
+    {
       'src/platform/ai/schema.ts': `import { LanguageModel as Model } from 'effect/ai';
  const run = Model.generateText;
  run({});
@@ -28,18 +26,12 @@ test.unit.stable(
  }`,
       'src/platform/ai/agents.ts':
         "import { LanguageModel } from 'effect/ai'; LanguageModel.generateText({});"
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'feature agents and tools use narrow capabilities and reject retired SDKs',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'ai-boundary', {
+    },
+    1
+  ],
+  [
+    'feature agents and tools use narrow capabilities and reject retired SDKs',
+    {
       'src/features/source/source.agent.ts': `import { generateText } from 'ai';
  import '@ai-sdk/openai';
  import '@study/db';
@@ -48,18 +40,12 @@ test.unit.stable(
       'src/features/source/source.tool.ts': "import './source.service'; import './source.store';",
       'src/platform/ai/agents.ts':
         "import { LanguageModel } from 'effect/ai'; LanguageModel.generateText({});"
-    });
-
-    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'model work stays in checkpointed workflow activities',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'ai-boundary', {
+    },
+    5
+  ],
+  [
+    'model work stays in checkpointed workflow activities',
+    {
       'src/features/sources/service.ts': `import {generateAgent as generate} from '#server/platform/ai/agents';
  const run = generate;
  run(agent,input);
@@ -71,18 +57,12 @@ generateAgent(agent,input);
 Activity.make({execute:Effect.gen(function*(){return yield* generateAgent(agent,input,{maxRetries:0,preflight:Effect.void});})});`,
       'src/platform/ai/agents.ts':
         "import {LanguageModel} from 'effect/ai'; LanguageModel.streamText({});"
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'destructured generation aliases cannot bypass checkpoint ownership',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'ai-boundary', {
+    },
+    2
+  ],
+  [
+    'destructured generation aliases cannot bypass checkpoint ownership',
+    {
       'src/features/sources/service.ts': `import * as api from '#server/platform/ai/agents';
 const ns = api;
 const {generateAgent: run} = ns;
@@ -91,34 +71,22 @@ alias(agent,input);
 function f(alias) {alias(agent,input);}`,
       'src/features/sources/workflow.ts':
         "import * as api from '#server/platform/ai/agents'; const ns = api; ns.streamAgent(agent,input);"
-    });
-
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'feature declarations and prompts may use native AI without executing models',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'ai-boundary', {
+    },
+    2
+  ],
+  [
+    'feature declarations and prompts may use native AI without executing models',
+    {
       'src/platform/definitions/define-agent.ts':
         "import type {Prompt} from 'effect/ai'; import {LanguageModel} from 'effect/ai'; LanguageModel.generateText({});",
       'src/features/sources/agents/transcribe.ts':
         "import {Prompt} from 'effect/ai'; const input = Prompt.make('hello');"
-    });
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-  }
-);
-
-test.unit.stable(
-  'workflow model calls declare a last-boundary preflight and leave retries to activities',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'ai-boundary', {
+    },
+    1
+  ],
+  [
+    'workflow model calls declare a last-boundary preflight and leave retries to activities',
+    {
       'src/features/source/workflow.ts': `import {Effect} from 'effect';
 import {Activity} from 'effect/workflow';
 import {generateAgent} from '#server/platform/ai/agents';
@@ -126,11 +94,32 @@ Activity.make({execute:Effect.gen(function*(){yield* generateAgent(agent,input);
 yield* generateAgent(agent,input,{maxRetries:1,preflight:Effect.void});
 const options={maxRetries:0,preflight:check};
 yield* generateAgent(agent,input,options);})});`
-    });
+    },
+    2
+  ],
+  [
+    'shared context preparation owns agent plumbing while callers retain checkpoint and preflight fences',
+    {
+      'src/platform/ai/context-preparation/agent.ts':
+        "import {generateAgent} from '#server/platform/ai/agents'; generateAgent(agent, input, {maxRetries:0, preflight:check}); generateAgent(agent, input);",
+      'src/platform/ai/context-preparation/unrelated.ts':
+        "import {generateAgent} from '#server/platform/ai/agents'; generateAgent(agent, input, {maxRetries:0, preflight:check});",
+      'src/features/example/workflows/document.ts':
+        "import {defineActivity} from '#server/platform/definitions/define-activity'; import * as api from '#server/platform/ai/agents'; const generate = api.generateAgent; generate(agent,input,{maxRetries:0,preflight}); defineActivity({execute:function*(){ yield* generate(agent,input,{maxRetries:0,preflight}); yield* generate(agent,input,{}); }});",
+      'src/features/example/service/direct.ts':
+        "import {generateAgent} from '#server/platform/ai/agents'; generateAgent(agent,input,{preflight});",
+      'src/features/example/service/index.ts':
+        "import * as api from '#server/platform/ai/agents'; const {generateAgent: run} = api; run(agent,input,{preflight}); function shadow(run) {run(agent,input);}"
+    },
+    6
+  ]
+] as const)('%s', async ([, files, count], { assert: assertions }) => {
+  const assert: test.Assert = assertions;
 
-    assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
-  }
-);
+  const diagnostics = await lintRule({ assert }, 'ai-boundary', files);
+
+  assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
+});
 
 test.unit.stable(
   'extracted transform workflows retain explicit Activity ownership and provider preflight',
@@ -176,28 +165,6 @@ checkpoint({name: 'bad', execute: function* () { return yield* generateAgent(age
 
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
     assert.ok(diagnostics[0]!.message.includes('preflight'));
-  }
-);
-
-test.unit.stable(
-  'shared context preparation owns agent plumbing while callers retain checkpoint and preflight fences',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintRule({ assert }, 'ai-boundary', {
-      'src/platform/ai/context-preparation/agent.ts':
-        "import {generateAgent} from '#server/platform/ai/agents'; generateAgent(agent, input, {maxRetries:0, preflight:check}); generateAgent(agent, input);",
-      'src/platform/ai/context-preparation/unrelated.ts':
-        "import {generateAgent} from '#server/platform/ai/agents'; generateAgent(agent, input, {maxRetries:0, preflight:check});",
-      'src/features/example/workflows/document.ts':
-        "import {defineActivity} from '#server/platform/definitions/define-activity'; import * as api from '#server/platform/ai/agents'; const generate = api.generateAgent; generate(agent,input,{maxRetries:0,preflight}); defineActivity({execute:function*(){ yield* generate(agent,input,{maxRetries:0,preflight}); yield* generate(agent,input,{}); }});",
-      'src/features/example/service/direct.ts':
-        "import {generateAgent} from '#server/platform/ai/agents'; generateAgent(agent,input,{preflight});",
-      'src/features/example/service/index.ts':
-        "import * as api from '#server/platform/ai/agents'; const {generateAgent: run} = api; run(agent,input,{preflight}); function shadow(run) {run(agent,input);}"
-    });
-
-    assert.strictEqual(diagnostics.length, 6, JSON.stringify(diagnostics));
   }
 );
 
@@ -266,5 +233,77 @@ test.unit.stable(
     });
 
     assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
+  }
+);
+
+test.unit.stable(
+  'awaited generation dependencies stay in workflows and procedures with request fences',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+    const diagnostics = await lintRule({ assert }, 'ai-boundary', {
+      'src/features/notes/workflows/title.ts': `import { agentGeneration, agentRunner } from '@study/server';
+const uses = { titles: agentGeneration(titleAgent), agents: agentRunner() };
+const options = { maxRetries: 0, preflight };
+const handler = defineWorkflowHandler(workflow, uses, {
+  execute: async ({ step, publish, titles }) => {
+    await step(o, async ({ titles, agents }) => {
+      await titles.generate(input, { maxRetries: 0, preflight: () => check() });
+      await agents.generate(definition, input, options);
+      await titles.generate(input, { preflight });
+      await agents.generate(definition, input, { maxRetries: 0, preflight: undefined });
+      await titles.generate(input);
+    });
+    await step(o, (inner) => helper(inner));
+    await context.publish(o, (inner) => helper(inner));
+    await titles.generate(input, options);
+    await replayed({ titles });
+  }
+});
+async function helper({ titles }) {
+  return titles.generate(input, options);
+}
+const replayed = async ({ titles }) => titles.generate(input, options);
+replayed;
+async function unused({ titles }) {
+  return titles.generate(input, options);
+}`,
+      'src/features/materials/procedures/generation.ts': `import { agentRunner } from '#server/platform/definitions/agent-generation';
+const uses = { agents: agentRunner() };
+import { defineProcedure } from '@study/server';
+const run = (ctx) => ctx.agents.generate(definition, input, { scope, sources, maxRetries: 1, preflight });
+const procedure = defineProcedure({ uses, execute: async (ctx) => {
+  const nested = () => ctx.agents.generate(definition, input, { scope, sources, maxRetries: 0, preflight });
+  return nested();
+} });
+run;`,
+      'src/features/notes/service/title.ts': `import { agentGeneration } from '@study/server';
+import { generateAgent } from '#server/platform/ai/agents';
+const uses = { titles: agentGeneration(titleAgent) };
+const run = ({ titles }) => titles.generate(input);
+const cast = generateAgent as typeof generate;
+cast(agent, input);`
+    });
+
+    const placement =
+      'Awaited generation belongs in a workflow step or publish callback or a procedure execute body.';
+    const fence =
+      'Workflow generation requires a request preflight and maxRetries: 0; activities own retries.';
+
+    assert.deepStrictEqual(
+      diagnostics
+        .map(({ filename, message }) => `${filename.slice(filename.indexOf('src/'))}: ${message}`)
+        .sort(),
+      [
+        `src/features/materials/procedures/generation.ts: ${placement}`,
+        'src/features/notes/service/title.ts: Agent generation belongs in a native workflow activity execute effect.',
+        'src/features/notes/service/title.ts: Agent generation dependencies belong in workflow and procedure modules.',
+        `src/features/notes/workflows/title.ts: ${placement}`,
+        `src/features/notes/workflows/title.ts: ${placement}`,
+        `src/features/notes/workflows/title.ts: ${placement}`,
+        `src/features/notes/workflows/title.ts: ${fence}`,
+        `src/features/notes/workflows/title.ts: ${fence}`,
+        `src/features/notes/workflows/title.ts: ${fence}`
+      ]
+    );
   }
 );

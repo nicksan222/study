@@ -29,8 +29,7 @@ const agent = defineAgent({
 
 test.server.stable(
   'shared one-shot mocks use the real application agent and tool adapters',
-  async ({ resources: resourcesFixture, createAiMock, expect }) => {
-    const resources = resourcesFixture;
+  async ({ resources, createAiMock, expect }) => {
     using mock = createAiMock();
     const input = { topic: 'Cell division', revision: 2n };
     const output = { summary: 'Mitosis preserves the chromosome count.', revision: 2n };

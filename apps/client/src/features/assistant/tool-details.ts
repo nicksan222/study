@@ -70,6 +70,22 @@ function settingsChange(
   return changes.length ? changes.join(' · ') : undefined;
 }
 
+/** Presents a bounded tool payload as `key: value` lines plus a one-line summary of its values. */
+export function toolSummary(text: string) {
+  const fields = record(text);
+
+  if (!fields) return { inline: text || undefined, lines: text || undefined };
+
+  const entries = Object.entries(fields);
+
+  if (!entries.length) return { inline: undefined, lines: text };
+
+  return {
+    inline: entries.map(([, value]) => display(value)).join(' · '),
+    lines: entries.map(([key, value]) => `${key}: ${display(value)}`).join('\n')
+  };
+}
+
 /** A completed change ends its result with the saved confirmation. */
 export function toolResult(tool: Tool, lines: string | undefined, { t }: Pick<Localization, 't'>) {
   if (tool.status !== 'completed' || !mutating.test(tool.toolName)) return lines;

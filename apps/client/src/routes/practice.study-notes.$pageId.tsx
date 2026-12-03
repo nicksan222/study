@@ -1,9 +1,9 @@
 import { pageIdSchema, pageVersionIdSchema } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
 import { createFileRoute } from '@tanstack/react-router';
-import { Schema } from 'effect';
 
 import { PageReaderPage } from '../features/pages';
+import { routeId } from '../lib/navigation/route-contract';
 import { sidebarOwner } from '../lib/study-client/sidebar-owner.queries';
 
 export const Route = createFileRoute('/practice/study-notes/$pageId')({
@@ -16,15 +16,15 @@ export const Route = createFileRoute('/practice/study-notes/$pageId')({
     }
   },
   beforeLoad: ({ params }) => {
-    Schema.decodeUnknownSync(pageIdSchema)(BigInt(params.pageId));
+    routeId(pageIdSchema, params.pageId);
   },
   loaderDeps: ({ search }) => ({ pageVersion: search.pageVersion }),
   loader: ({ params, deps }) =>
     Promise.all([
-      rpc.pages.get.read({ id: pageIdSchema.make(BigInt(params.pageId)) }).catch(() => undefined),
+      rpc.pages.get.read({ id: routeId(pageIdSchema, params.pageId) }).catch(() => undefined),
       deps.pageVersion
         ? rpc.pages.version
-            .read({ id: pageVersionIdSchema.make(BigInt(deps.pageVersion)) })
+            .read({ id: routeId(pageVersionIdSchema, deps.pageVersion) })
             .catch(() => undefined)
         : undefined
     ]),

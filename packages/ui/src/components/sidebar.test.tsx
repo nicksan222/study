@@ -109,24 +109,6 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'places trailing footer actions in a dedicated slot and respects utility variants',
-  ({ render, screen, expect }) => {
-    render(
-      <Sidebar.Footer trailing={<Sidebar.Utility title="Settings" variant="secondary" />}>
-        <Sidebar.Utility title="Notes" />
-      </Sidebar.Footer>
-    );
-    const settings = screen.getByRole('button', { name: 'Settings' });
-
-    expect(settings.parentElement).toHaveClass('study-sidebar-footer-trailing');
-    expect(settings).toHaveClass('bg-secondary');
-    expect(screen.getByRole('button', { name: 'Notes' }).parentElement).toHaveClass(
-      'study-sidebar-footer'
-    );
-  }
-);
-
-test.unit.stable(
   'searches subject identities while preserving their metadata and current selection',
   async ({ userEvent, vi, render, expect, screen }) => {
     const user = userEvent.setup();

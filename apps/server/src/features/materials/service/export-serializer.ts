@@ -1,15 +1,4 @@
-/**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Serializes exact learning versions using bounded canonical export representations. │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Serializes exact learning versions using bounded canonical export representations.     │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Feature policy coordinates public services and private stores within caller-owned        │
- * │ transactions.                                                                            │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
- */
+/** @file Serializes exact learning versions using bounded canonical export representations. */
 
 import { StudyError } from '@study/contracts';
 import { materialAidExportSchema, MAX_EXPORT_BYTES } from '@study/contracts';
