@@ -55,22 +55,6 @@
   overflow-wrap: anywhere;
   line-height: 1.6;
 }
-.workspace-desk-board .chat-message-content > .chat-message-text {
-  width: 100%;
-  max-width: 72ch;
-  margin-inline: 0;
-  padding: 0;
-  background: transparent;
-}
-.workspace-desk-board .note-history > .workspace-desk-page {
-  width: min(100%, 40rem);
-  max-width: 100%;
-  align-self: flex-start;
-}
-.workspace-desk-board .chat-message .chat-message-actions {
-  margin-inline: 0 auto;
-  justify-content: flex-start;
-}
 .chat-message-actions {
   transition: opacity 120ms ease;
 }
@@ -87,16 +71,6 @@
   max-width: none;
   margin-inline: 0;
 }
-.workspace-desk-board .chat-message .chat-message-actions {
-  order: 10;
-  align-self: flex-end;
-  justify-content: flex-end;
-  margin-block: 1rem 0;
-  margin-inline: auto 0;
-  opacity: 1;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
 .workspace-desk-board .chat-message-actions .note-action-label {
   position: absolute;
   width: 1px;
@@ -108,21 +82,11 @@
   white-space: nowrap;
 }
 .workspace-desk-board .chat-message-actions button {
-  width: 2rem;
-  height: 2rem;
-  min-width: 2rem;
-  padding: 0;
-}
-
-.workspace-desk-board .chat-message .chat-message-actions {
-  margin-block: 0.5rem 0;
-  gap: 0.125rem;
-}
-.workspace-desk-board .chat-message-actions button {
   width: 1.75rem;
   height: 1.75rem;
   min-width: 1.75rem;
   min-height: 1.75rem;
+  padding: 0;
 }
 @media not (any-pointer: coarse) {
   .workspace-desk-board .chat-message-actions .note-version-stepper button {
@@ -283,17 +247,10 @@
 .workspace-desk-board .note-index-target:is(:hover, :focus-within) > .chat-message {
   border-color: var(--ring);
 }
-.workspace-desk-board .note-index-target > .chat-message:hover {
-  background: var(--card);
-}
-.workspace-desk-board .chat-message[data-role='user'] .chat-message-content > .chat-message-text,
-.workspace-desk-board
-  .chat-message[data-role='assistant']
-  .chat-message-content
-  > .chat-message-text {
+.workspace-desk-board .chat-message-content > .chat-message-text {
   width: 100%;
   max-width: var(--desk-reading-width, 90ch);
-  margin-block: 0;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -347,10 +304,6 @@
 .workspace-desk-board .chat-message-content > .rich-note-content li + li {
   margin-block-start: 0.25rem;
 }
-.workspace-desk-board .chat-message .chat-message-actions {
-  align-items: center;
-  margin-block-start: 0.75rem;
-}
 .note-version-stepper {
   display: inline-flex;
   align-items: center;
@@ -374,6 +327,9 @@
   inset-block-start: -1.125rem;
   inset-inline-end: 0.75rem;
   z-index: 2;
+  order: 10;
+  align-self: flex-end;
+  align-items: center;
   width: fit-content;
   max-width: calc(100% - 5rem);
   justify-content: flex-start;
@@ -438,29 +394,6 @@
   line-height: 1.5;
 }
 
-/* Assistant notes share the notebook canvas while keeping each speaker's side clear. */
-.ui-workspace[data-note='assistant'] .chat-message[data-role='user'] {
-  align-self: flex-end;
-  width: min(85%, 40rem);
-  max-width: 100%;
-}
-.ui-workspace[data-note='assistant'] .chat-message[data-role='assistant'] {
-  align-self: flex-start;
-  width: 100%;
-}
-.ui-workspace[data-note='assistant'] .chat-message[data-role='assistant'] > .rich-note-content {
-  max-width: 72ch;
-  margin-inline: 0 auto;
-}
-
-.ui-workspace[data-note='assistant'] .chat-message[data-role='user'] > .chat-entry-label {
-  align-self: flex-end;
-}
-.ui-workspace[data-note='assistant'] .chat-message[data-role='user'] > .workspace-desk-quick-text {
-  max-width: 100%;
-  margin-inline: auto 0;
-}
-
 .chat-message-actions-toggle {
   display: none;
 }
@@ -483,13 +416,6 @@
   }
   .workspace-desk-board .note-index-target {
     padding: 0.75rem 0;
-  }
-  .workspace-desk-board .note-index-target > .chat-message {
-    padding: 1.25rem 1.5rem;
-  }
-  .workspace-desk-board .chat-message[data-role] .chat-message-content > .chat-message-text {
-    font-size: 0.9375rem;
-    line-height: 1.625rem;
   }
   .workspace-desk-board .chat-message-actions button {
     width: 2rem;

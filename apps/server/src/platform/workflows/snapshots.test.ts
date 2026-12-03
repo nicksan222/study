@@ -10,7 +10,7 @@ import { DurableDeferred, WorkflowEngine } from 'effect/workflow';
 import { defineWorkflow } from '#server/platform/definitions/define-workflow';
 import { scrubRetiredExecution } from '#server/platform/workflows/store';
 import { refreshExecutionSnapshots } from '#server/platform/workflows/triggers';
-import { admitTestExecution } from '#testing/workflow-admission';
+import { admitTestExecution, seedExecution } from '#testing/workflow-admission';
 import { awaitReply, testWorkflowEngine } from '#testing/workflow-engine';
 
 /** A committed timestamp clock held apart from the live clock that runs the engine. */
@@ -28,15 +28,6 @@ test.server.stable(
   async ({ feature, expect }) => {
     const app = await feature(testWorkflowEngine, { timestampClock: await timestamps() });
     const { context } = app;
-    const unsupported = (execution_id: string, status: 'running' | 'completed') => ({
-      execution_id,
-      workflow_tag: 'removed/v99',
-      version: 99,
-      payload: '{}',
-      status,
-      created_at: 1n,
-      updated_at: 1n
-    });
     const row = (id: string) =>
       app.context.db.orm
         .select()
@@ -44,13 +35,12 @@ test.server.stable(
         .where(eq(workflow_executions.execution_id, id))
         .get();
 
-    context.db.orm
-      .insert(workflow_executions)
-      .values([
-        unsupported('unsupported', 'running'),
-        unsupported('unsupported-retired', 'completed')
-      ])
-      .run();
+    for (const [id, status] of [
+      ['unsupported', 'running'],
+      ['unsupported-retired', 'completed']
+    ] as const)
+      seedExecution(context.db, id, { tag: 'removed/v99', version: 99, status, at: 1n });
+
     context.db.orm
       .insert(workflow_retired_executions)
       .values({ execution_id: 'unsupported-retired', correlation_id: 'retired' })

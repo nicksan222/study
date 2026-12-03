@@ -9,6 +9,7 @@ import { makeStudyClient } from '#server/client/index';
 import { writtenExamAgent } from '#server/features/materials/agents/written-exam';
 import { writtenExamWorkflow } from '#server/features/materials/service/written-exam';
 import { deletionDocument } from '#testing/material-deletion';
+import { projectPage } from '#testing/page-document';
 
 test.server.stable(
   'a written exam keeps its concept, probes an incomplete explanation and returns a recap',
@@ -26,14 +27,9 @@ test.server.stable(
         Effect.gen(function* () {
           const client = yield* makeStudyClient(StudyRpc, { baseUrl: server.url });
           const { id: projectId } = yield* client['projects.createProject']({ name: 'Biology' });
-          const page = yield* client['pages.create']({
-            createKey: crypto.randomUUID(),
-            projectId,
-            title: 'Cell division',
-            inputs: [],
-            citations: [],
-            document: deletionDocument(text)
-          });
+          const page = yield* client['pages.create'](
+            projectPage(projectId, 'Cell division', deletionDocument(text))
+          );
           const request = {
             projectId,
             inputs: [{ kind: 'page', versionId: page.version!.id }] as const
@@ -290,17 +286,12 @@ const examFixture = Effect.fnUntraced(function* (baseUrl: string) {
   const client = yield* makeStudyClient(StudyRpc, { baseUrl });
   const { id: projectId } = yield* client['projects.createProject']({ name: 'Biology' });
   const document = deletionDocument(preview);
-  const page = yield* client['pages.create']({
-    createKey: crypto.randomUUID(),
-    projectId,
-    title,
-    inputs: [],
-    citations: [],
-    document: {
+  const page = yield* client['pages.create'](
+    projectPage(projectId, title, {
       ...document,
       blocks: [...document.blocks, plainBlock('paragraph', laterPassage, { type: 'authored' })]
-    }
-  });
+    })
+  );
   const inputs = [{ kind: 'page', versionId: page.version!.id }] as const;
 
   return (step: WrittenExamInput['step']) =>

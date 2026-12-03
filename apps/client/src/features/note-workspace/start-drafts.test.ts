@@ -4,7 +4,6 @@ import { AtomRegistry } from 'effect/reactivity';
 import {
   openStartDraft,
   dismissStartDraft,
-  finishStartDraft,
   startDraftKey,
   startDrafts,
   startDraft
@@ -31,22 +30,3 @@ test.unit.stable(
     cache.dispose();
   }
 );
-
-test.unit.stable('confirmation clears only submitted text, preserving newer work', ({ expect }) => {
-  const cache = AtomRegistry.make();
-
-  openStartDraft(cache, '1');
-  cache.set(startDraft(startDraftKey('1')), 'Newer notes');
-  finishStartDraft(cache, {
-    draftKey: startDraftKey('1'),
-    text: 'Original notes'
-  });
-  expect(cache.get(startDraft(startDraftKey('1')))).toBe('Newer notes');
-  expect(cache.get(startDrafts)).toEqual(['1']);
-  finishStartDraft(cache, {
-    draftKey: startDraftKey('1'),
-    text: 'Newer notes'
-  });
-  expect(cache.get(startDrafts)).toEqual([]);
-  cache.dispose();
-});

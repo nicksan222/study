@@ -5,7 +5,7 @@
 import { MaterialsRpc } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { workflowStore } from '@study/server';
+import { transaction, workflowStore } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema, Exit } from 'effect';
 import { RpcTest } from 'effect/rpc';
@@ -31,6 +31,12 @@ import {
 } from '#testing/material-deletion';
 import { assertScrubbed, awaitNativeStatus } from '#testing/note-deletion';
 import { pageTransformFixture } from '#testing/page-transform';
+import type { PageTransformFixture } from '#testing/page-transform';
+
+const attach = (
+  f: PageTransformFixture,
+  value: Parameters<typeof Materials.attachInTransaction>[1]
+) => f.run(transaction((tx) => Materials.attachInTransaction(tx, value)));
 
 const content = (text: string) => ({
   kind: 'flashcards' as const,
@@ -67,11 +73,11 @@ test.server.stable(
       publish: true
     });
 
-    await m.updateDescription({
-      id: root.id,
-      description: 'PRIVATE_DESCRIPTION_DELETE_ONLY',
-      expectedDescription: null
-    });
+    f.context.db.orm
+      .update(s.materials)
+      .set({ description: 'PRIVATE_DESCRIPTION_DELETE_ONLY' })
+      .where(s.eq(s.materials.id, root.id))
+      .run();
     const kept = await m.create({
       title: 'Kept',
       content: content('Intentional independent output'),
@@ -93,7 +99,7 @@ test.server.stable(
       preferences: {}
     });
 
-    await m.attach({ materialId: root.id, noteId: note.id });
+    await attach(f, { materialId: root.id, noteId: note.id });
     const input = await f.run(
       Effect.gen(function* () {
         const rpc = yield* RpcTest.makeClient(MaterialsRpc);
@@ -168,7 +174,7 @@ test.server.stable(
     const second = await m.previewDeletion({ materialId: root.id });
     const note = await (await f.use(Notes)).createUntitledNote({});
 
-    await m.attach({ materialId: root.id, noteId: note.id });
+    await attach(f, { materialId: root.id, noteId: note.id });
     await expect(
       m.requestDeletion({ materialId: root.id, token: second.token })
     ).rejects.toMatchObject({ kind: 'invalid_input' });

@@ -3,7 +3,8 @@
  * logical persistence marker scans over the controlled provider fixture.
  */
 import type { NoteId, PageVersionId, pageTransformOutputSchema } from '@study/contracts';
-import { sql } from '@study/db';
+import { eq, sql } from '@study/db';
+import * as s from '@study/db';
 import { workflowStore } from '@study/server';
 import type { test } from '@study/testing';
 import { pollUntil } from '@study/testing/effect';
@@ -18,6 +19,7 @@ import {
 import { Pages } from '#server/features/pages/index';
 import { workflowDefinitions } from '#server/runtime/workflows';
 import { deletionDocument } from '#testing/material-deletion';
+import { seedAnnotation } from '#testing/page-evidence';
 import type { PageTransformFixture } from '#testing/page-transform';
 import { refreshTestExecution } from '#testing/workflow-admission';
 import { decodedEvents } from '#testing/workflow-engine';
@@ -156,35 +158,11 @@ export function assertScrubbed(
 }
 
 /** Keep exact historic annotations on independently published versions through cleanup. */
-export async function annotateLibrary(
-  f: PageTransformFixture,
-  ids: readonly PageVersionId[],
-  assert: TestAssertion
-) {
+export async function annotateLibrary(f: PageTransformFixture, ids: readonly PageVersionId[]) {
   const pages = await f.use(Pages);
 
-  for (const id of ids) {
-    const version = await pages.version({ id });
-    const block = version.document.blocks[0];
-
-    assert.ok(block);
-    const created = await pages.createAnnotation({
-      target: {
-        pageId: version.pageId,
-        range: {
-          versionId: id,
-          snapshotId: version.snapshotId,
-          blockId: block.id,
-          start: 0,
-          end: 1
-        }
-      },
-      kind: 'note',
-      note: 'Independent retained annotation'
-    });
-
-    assert.ok(created.outcome === 'saved');
-  }
+  for (const id of ids)
+    seedAnnotation(f.context.db, await pages.version({ id }), 'Independent retained annotation');
 }
 
 export async function libraryState(f: PageTransformFixture, ids: readonly PageVersionId[]) {
@@ -193,17 +171,14 @@ export async function libraryState(f: PageTransformFixture, ids: readonly PageVe
 
   for (const id of ids) {
     const version = await pages.version({ id });
-    const annotations = await pages.annotations({
-      pageId: version.pageId,
-      includeDeleted: true,
-      limit: 100
-    });
-    const histories = [];
+    const annotations = f.context.db.orm
+      .select()
+      .from(s.page_annotation_revisions)
+      .where(eq(s.page_annotation_revisions.page_id, version.pageId))
+      .orderBy(s.page_annotation_revisions.annotation_id, s.page_annotation_revisions.revision)
+      .all();
 
-    for (const annotation of annotations.items)
-      histories.push(await pages.annotationHistory({ id: annotation.id, limit: 100 }));
-
-    results.push({ version, citations: version.citations, annotations, histories });
+    results.push({ version, citations: version.citations, annotations });
   }
 
   return results;

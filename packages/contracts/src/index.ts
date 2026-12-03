@@ -148,10 +148,8 @@ export {
   materialProgressInputSchema,
   materialProgressSchema,
   cardInputSchema,
-  cardSchema,
   dueCardSchema,
   dueCardsInputSchema,
-  gradeResponseInputSchema,
   gradingSnapshotSchema,
   LearningRpc,
   practiceInputSchema,
@@ -197,7 +195,6 @@ export {
   historyVersionIdsSchema,
   requestHistoryPruneSchema
 } from './materials/history.ts';
-export { learningCitationSchema } from './materials/inputs.ts';
 export {
   archiveInputSchema,
   attachInputSchema,
@@ -205,8 +202,6 @@ export {
   citationsInputSchema,
   createInputSchema,
   createVersionInputSchema,
-  deleteDraftInputSchema,
-  detachInputSchema,
   countInputSchema as materialCountInputSchema,
   materialInputSchema,
   materialPageSchema as materialListPageSchema,
@@ -216,13 +211,9 @@ export {
   versionPageSchema as materialVersionPageSchema,
   materialVersionsInputSchema,
   publishVersionInputSchema,
-  renameInputSchema,
-  reorderInputSchema,
-  replaceDraftInputSchema,
   requestMaterialGenerationInputSchema,
   setCitationsInputSchema,
-  unarchiveInputSchema,
-  updateDescriptionInputSchema
+  unarchiveInputSchema
 } from './materials/rpc.ts';
 export {
   writtenExamAnswerLimit,
@@ -322,7 +313,6 @@ export {
   editMessageInputSchema,
   mergeNotesInputSchema,
   messageVersionCitationsSchema,
-  noteGenerationPageInputSchema,
   noteIdInputSchema,
   notePageInputSchema,
   notePageSchema,
@@ -379,8 +369,6 @@ export {
 export {
   applyProposalSchema,
   authoredPageInputLimit,
-  compareSchema,
-  comparisonSchema,
   createGeneratedOutcomeSchema,
   createGeneratedSchema,
   createSchema,
@@ -394,29 +382,10 @@ export {
   restoreSchema,
   saveSchema
 } from './pages/editing.ts';
-export {
-  annotationHistorySchema,
-  annotationKeySchema,
-  annotationOutcomeSchema,
-  annotationPageSchema,
-  annotationSchema,
-  annotationsPageSchema,
-  annotationsSchema,
-  annotationTargetSchema,
-  assessCitationSchema,
-  assessmentRecordSchema,
-  assessmentSchema,
-  assessmentsInputSchema,
-  assessmentViewSchema,
-  createAnnotationSchema,
-  rangeSchema,
-  reviseAnnotationSchema
-} from './pages/evidence.ts';
-export { exportPageInputSchema } from './pages/export.ts';
+export { annotationSchema, assessmentSchema } from './pages/evidence.ts';
 export {
   archiveSchema,
   deleteSchema,
-  exportSchema,
   historySchema,
   linkSchema,
   listSchema,
@@ -463,7 +432,6 @@ export type {
 export {
   createProjectInputSchema,
   projectIdInputSchema,
-  projectMaterialInputSchema,
   projectNoteInputSchema,
   projectPageInputSchema,
   projectPageSchema,
@@ -558,7 +526,6 @@ export {
   correctBlockText,
   createBlock,
   decodeBlockContent,
-  documentDifferences,
   encodeBlockContent,
   plainBlock,
   validBlockTextRange
@@ -623,12 +590,7 @@ export {
   restoreStatusSchema,
   restoreTokenSchema
 } from './system/backups.ts';
-export {
-  healthSchema,
-  materialSearchInputSchema,
-  searchInputSchema,
-  SystemRpc
-} from './system/rpc.ts';
+export { healthSchema, searchInputSchema, SystemRpc } from './system/rpc.ts';
 export { searchHitSchema, searchResultSchema } from './system/schemas.ts';
 export type { ThemeColorKey } from './themes/keys.ts';
 export { themeColorKeys } from './themes/keys.ts';
@@ -639,7 +601,7 @@ export {
   themePageSchema,
   ThemesRpc
 } from './themes/rpc.ts';
-export { themeCatalogEntrySchema, themeFileSchema } from './themes/schemas.ts';
+export { themeFileSchema } from './themes/schemas.ts';
 export { WorkflowsRpc } from './workflows/rpc.ts';
 export {
   cancelExecutionInputSchema,

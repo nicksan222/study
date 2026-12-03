@@ -1,9 +1,8 @@
 /** @file Creates, reads, updates, and removes note threads. */
 
-import { StudyError } from '@study/contracts';
 import type { PartId, NoteId } from '@study/contracts';
-import { eq, sql } from '@study/db';
-import { message_parts, messages } from '@study/db';
+import { StudyError } from '@study/contracts';
+import { eq, sql, message_parts, messages } from '@study/db';
 import type { StoreResources } from '@study/server';
 
 export function makeThread({ db }: StoreResources) {

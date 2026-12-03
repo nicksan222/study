@@ -13,6 +13,8 @@ let LanguageProvider: typeof __MockType0.LanguageProvider;
 
 let QuizQuestion: typeof __MockType1.QuizQuestion;
 
+let readiness: { value: AiReadiness };
+
 const attempt = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
   id: 1n,
   versionId: 2n,
@@ -34,16 +36,8 @@ const attempt = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
   ]
 });
 
-function createMockState() {
-  return {
-    readiness: (() => ({ value: 'ready' as AiReadiness }))()
-  };
-}
-
 test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState();
-
-  readiness = __mockState.readiness;
+  readiness = { value: 'ready' };
 
   mock('#client/features/voice/button.tsx', () => ({ DictationButton: () => null }));
   mock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => readiness.value }));
@@ -319,12 +313,6 @@ test.unit.stable(
     expect(submit).toHaveBeenCalledExactlyOnceWith({ type: 'ordering', itemIds: [7n, 8n, 9n] });
   }
 );
-
-let readiness: ReturnType<typeof createMockState>['readiness'];
-
-test.unit.afterEach(() => {
-  readiness.value = 'ready';
-});
 
 test.unit.stable(
   'preserves typed answers but blocks AI grading until setup is ready',

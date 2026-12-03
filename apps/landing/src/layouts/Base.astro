@@ -1,12 +1,11 @@
 ---
-// Every page's frame: the head, the slim bar (wordmark, Docs, GitHub, language, Download)
-// and the footer. `path` is the page's address without its language, for the switch.
+// Every page's frame: the head and the footer. Pages own their navigation and keep the
+// approved dark app palette. `path` is the page's address without its language, for the switch.
 import '@study/ui/theme.css';
 import '@fontsource-variable/inter';
 import appPreflight from 'tailwindcss/preflight.css?raw';
 import '../styles/global.css';
 import Logo from '../components/Logo.astro';
-import Icon from '../components/Icon.astro';
 import { href, repo, releases, t } from '../i18n/strings';
 import type { Lang } from '../i18n/strings';
 
@@ -15,16 +14,13 @@ interface Props {
   title: string;
   description: string;
   path: string;
-  /** The landing owns its navigation and keeps the approved dark app palette. */
-  immersive?: boolean;
 }
 
-const { lang, title, description, path, immersive = false } = Astro.props;
+const { lang, title, description, path } = Astro.props;
 
 const s = t(lang);
 
 const other: Lang = lang === 'en' ? 'it' : 'en';
-
 
 const canonical = new URL(href(lang, path), Astro.site);
 
@@ -32,7 +28,7 @@ const ogImage = new URL(href(lang, 'og.png'), Astro.site);
 ---
 
 <!doctype html>
-<html lang={lang} class:list={{ dark: immersive }} data-immersive={immersive || undefined}>
+<html lang={lang} class="dark" data-immersive="true">
   <head>
     <meta charset="utf-8" />
     <script is:inline>
@@ -54,10 +50,7 @@ const ogImage = new URL(href(lang, 'og.png'), Astro.site);
     <link rel="icon" href={href('en', 'favicon.svg')} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={href('en', 'apple-touch-icon.png')} />
     <!-- The page's --canvas in each theme (global.css), which a meta tag cannot read. -->
-    {immersive ? <meta name="theme-color" content="#16161f" /> : <>
-      <meta name="theme-color" content="#fcfcfc" media="(prefers-color-scheme: light)" />
-      <meta name="theme-color" content="#16161f" media="(prefers-color-scheme: dark)" />
-    </>}
+    <meta name="theme-color" content="#16161f" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -69,27 +62,8 @@ const ogImage = new URL(href(lang, 'og.png'), Astro.site);
   </head>
   <body>
     <a class="skip button button-quiet" href="#main">{s.skip}</a>
-    {!immersive && <header class="bar">
-      <div class="bar-inner frame">
-        <a class="wordmark" href={href(lang)}>
-          <Logo size={24} />
-          <span>Study</span>
-        </a>
-        <nav class="bar-nav" aria-label="Study">
-          <a href={href(lang, 'docs/')} aria-current={path.startsWith('docs') ? 'page' : undefined}>{s.nav.docs}</a>
-          <a href={repo}>{s.nav.github}</a>
-          <a href={href(other, path)} hreflang={other} lang={other}>
-            <Icon name="languages" />
-            <span>{s.otherLang}</span>
-          </a>
-        </nav>
-        <a class="button button-highlighter bar-download" href={releases}>
-          {s.nav.download}
-        </a>
-      </div>
-    </header>}
     <slot />
-    <footer class:list={["footer", { "footer-immersive": immersive, "footer-home": immersive && path === '' }]}>
+    <footer class:list={['footer', 'footer-immersive', { 'footer-home': path === '' }]}>
       <div class="frame footer-inner">
         <a class="wordmark" href={href(lang)}>
           <Logo size={24} />
@@ -121,20 +95,6 @@ const ogImage = new URL(href(lang, 'og.png'), Astro.site);
     transform: none;
   }
 
-  .bar {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: color-mix(in oklab, var(--canvas) 88%, transparent);
-    backdrop-filter: saturate(1.4) blur(14px);
-    -webkit-backdrop-filter: saturate(1.4) blur(14px);
-  }
-  .bar-inner {
-    display: flex;
-    align-items: center;
-    gap: var(--s-5);
-    height: 64px;
-  }
   .wordmark {
     display: inline-flex;
     align-items: center;
@@ -144,50 +104,6 @@ const ogImage = new URL(href(lang, 'og.png'), Astro.site);
     letter-spacing: -0.01em;
     text-decoration: none;
   }
-  .bar-nav {
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
-    margin-left: auto;
-  }
-  .bar-nav a {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 36px;
-    padding: 0 var(--s-3);
-    border-radius: var(--r-md);
-    color: var(--ink-2);
-    font-size: 15px;
-    text-decoration: none;
-    transition: background-color 100ms, color 100ms;
-  }
-  .bar-nav a:hover,
-  .bar-nav a[aria-current='page'] {
-    background: var(--hover);
-    color: var(--ink);
-  }
-  .bar-download {
-    min-height: 36px;
-  }
-
-  @media (max-width: 640px) {
-    .bar-inner {
-      gap: var(--s-2);
-    }
-    .bar-nav a:nth-child(2) {
-      display: none;
-    }
-    .bar-nav a {
-      padding: 0 var(--s-2);
-    }
-  }
-  @media (max-width: 400px) {
-    .bar-nav a span {
-      display: none;
-    }
-  }
-
   .footer {
     margin-top: var(--s-10);
     background: var(--sidebar);

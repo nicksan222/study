@@ -67,12 +67,12 @@ export function AssistantThread({
           <MessageScrollerViewport data-notebook-scroll-host aria-label={t('Assistant')}>
             <MessageScrollerContent aria-label={t('Assistant')}>
               <ThreadLoad model={model} />
-              {model.history.hasNextPage && (
+              {!!model.history.data?.next && (
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={model.history.isFetchingNextPage}
-                  onClick={() => void model.history.fetchNextPage()}
+                  disabled={model.history.isFetching}
+                  onClick={model.history.fetchNextPage}
                 >
                   {t('AssistantEarlier')}
                 </Button>

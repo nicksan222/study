@@ -1,21 +1,15 @@
-import type { NoteId } from '@study/contracts';
+import type { ChatMessage, NoteId } from '@study/contracts';
 import { AnswerQuestionIcon, ComposeIcon, PageIcon, ReplyIcon } from '@study/icons';
-import { Button, Loading, WorkspaceAttachments, WorkspaceCard } from '@study/ui';
+import { Button, Loading, WorkspaceAttachments, WorkspaceCard, RichNoteSummary } from '@study/ui';
 import { useLayoutEffect, useState } from 'react';
 
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { NoteSummary } from './note-editor';
 import type { useLinkedPages } from './note-page.queries';
 import type { useThreadPage } from './note-reads';
-import {
-  jumpToNotebookTarget,
-  notebookMessages,
-  notebookTargetId,
-  notebookTimeline
-} from './notebook-index';
-import { messageSectionTitle } from './section-title';
+import { jumpToNotebookTarget, notebookMessages, notebookTargetId } from './notebook-index';
+import { messageFallbackKey, messageSectionTitle } from './section-title';
 import { NoteReadError } from './status';
 import { usePhoneLayout } from './use-phone-layout';
 
@@ -39,24 +33,20 @@ export function NotebookOutline({
   useLayoutEffect(() => {
     if (navigation) jumpToNotebookTarget(navigation.target);
   }, [navigation]);
-  const entries = notebookTimeline(notebookMessages(id, thread.data?.items ?? []), []);
+  const messages = notebookMessages(id, thread.data?.items ?? []);
 
   return (
     <WorkspaceAttachments.Outline aria-label={t('NoteOutline')}>
       <WorkspaceCard.SectionHeading>{t('NoteOutline')}</WorkspaceCard.SectionHeading>
       <OutlineScope thread={thread} />
       <WorkspaceAttachments.OutlineList>
-        {entries.map((entry) => {
-          const target = notebookTargetId(
-            id,
-            entry.kind,
-            entry.kind === 'page' ? entry.page.id : entry.message.id
-          );
+        {messages.map((message) => {
+          const target = notebookTargetId(id, 'message', message.id);
 
           return (
             <li key={target}>
               <WorkspaceAttachments.OutlineItem
-                icon={<OutlineIcon entry={entry} />}
+                icon={<OutlineIcon message={message} />}
                 aria-current={active === target ? 'location' : undefined}
                 onClick={() => {
                   setActive(target);
@@ -66,24 +56,23 @@ export function NotebookOutline({
                   setNavigation({ target });
                 }}
               >
-                <OutlineLabel entry={entry} />
+                <OutlineLabel message={message} />
               </WorkspaceAttachments.OutlineItem>
             </li>
           );
         })}
       </WorkspaceAttachments.OutlineList>
-      <OutlineFeedback thread={thread} pages={pages} empty={entries.length === 0} />
+      <OutlineFeedback thread={thread} pages={pages} empty={messages.length === 0} />
     </WorkspaceAttachments.Outline>
   );
 }
 
-function OutlineIcon({ entry }: { entry: ReturnType<typeof notebookTimeline>[number] }) {
-  if (entry.kind === 'page' || entry.message.format === 'document')
-    return <PageIcon aria-hidden="true" />;
+function OutlineIcon({ message }: { message: ChatMessage }) {
+  if (message.format === 'document') return <PageIcon aria-hidden="true" />;
 
-  if (entry.message.role === 'assistant') return <ReplyIcon aria-hidden="true" />;
+  if (message.role === 'assistant') return <ReplyIcon aria-hidden="true" />;
 
-  if (entry.message.question?.kind === 'question') return <AnswerQuestionIcon aria-hidden="true" />;
+  if (message.question?.kind === 'question') return <AnswerQuestionIcon aria-hidden="true" />;
 
   return <ComposeIcon aria-hidden="true" />;
 }
@@ -97,23 +86,15 @@ function OutlineScope({ thread }: { thread: ReturnType<typeof useThreadPage> }) 
   ) : null;
 }
 
-function OutlineLabel({ entry }: { entry: ReturnType<typeof notebookTimeline>[number] }) {
+function OutlineLabel({ message }: { message: ChatMessage }) {
   const { t } = useI18n();
-
-  if (entry.kind === 'page') return entry.page.title || t('NoteNewPage');
-
-  const message = entry.message;
   const version = message.versions.find((item) => item.id === message.activeVersionId);
-  const title = messageSectionTitle(message);
-  const fallback = t(
-    message.format === 'document'
-      ? 'NoteNewPage'
-      : message.role === 'assistant'
-        ? 'NoteReply'
-        : 'NoteNote'
-  );
 
-  return title ?? <NoteSummary value={version?.text ?? ''} fallback={fallback} />;
+  return (
+    messageSectionTitle(message) ?? (
+      <RichNoteSummary value={version?.text ?? ''} fallback={t(messageFallbackKey(message))} />
+    )
+  );
 }
 
 function OutlineFeedback({

@@ -4,8 +4,7 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Prevents raw, aliased, hidden or conditionally disabled test registrations outside the   │
- * │ canonical adapters. Classified factories require valid literal catalog metadata and      │
- * │ temporary coverage needs a meaningful removal condition.                                 │
+ * │ canonical adapters.                                                                      │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import { test } from '@study/testing';                                                 │
@@ -18,7 +17,6 @@
  */
 
 import { BunPath } from '@effect/platform-bun';
-import { classificationLabel } from '@study/testing';
 import { Effect, Path } from 'effect';
 import { defineRule } from 'vite-plus/lint/plugins';
 
@@ -28,8 +26,19 @@ import {
   constantDeclarator,
   enterNode,
   memberName,
-  nestedRegistration
+  nestedRegistration,
+  stringLiteral
 } from '../lexical-bindings.ts';
+import {
+  browserTestOwnerPath,
+  coreTestOwnerPath,
+  databaseScenarioOwnerPath,
+  scenarioOwnerSource,
+  testApiOwnerPath,
+  testFile,
+  workspaceFile,
+  workspaceRoot
+} from '../test-owners.ts';
 
 const { dirname, resolve } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 
@@ -38,13 +47,24 @@ const runners =
 
 const rawNames = new Set(['test', 'it', 'fit', 'xit', 'xtest', 'ftest']);
 
-const classifications = new Set(['stable', 'regression', 'migration', 'characterization']);
+const environments = new Set(['unit', 'server', 'browser']);
+
+/** Hooks and modifiers that belong under an environment namespace, not on `test` itself. */
+const hookMembers = new Set([
+  'describe',
+  'suite',
+  'beforeEach',
+  'afterEach',
+  'beforeAll',
+  'afterAll',
+  'each',
+  'for',
+  'concurrent',
+  'skip',
+  'only'
+]);
 
 const scenarioModules = new Set(['#client/test/scenarios.tsx', '#testing/scenarios']);
-
-function scenarioEdgeRelevant(source: string): boolean {
-  return scenarioModules.has(source);
-}
 
 const forbidden = new Set([
   'only',
@@ -58,139 +78,228 @@ const forbidden = new Set([
   'fixme'
 ]);
 
-function workspaceRoot(filename: string): string {
-  const marker = /\/(?:apps|packages|tooling)\//.exec(filename);
+const adapterFiles = [
+  'packages/testing/src/vitest.ts',
+  'packages/testing/src/mock.ts',
+  'packages/testing/src/playwright.ts',
+  'packages/testing/src/react/setup.ts',
+  'apps/client/test/e2e/harness/index.ts',
+  'vite.config.ts',
+  'apps/client/playwright.config.ts'
+];
 
-  return marker ? filename.slice(0, marker.index) : dirname(filename);
+const messages = {
+  registration: 'Register tests with the canonical test namespace and classification.',
+  loadedRegistration:
+    'Import classified tests directly through their public alias; do not reexport or dynamically load registrations.',
+  namedImport:
+    'Import classified test functions by their explicit names; aliases and namespaces hide their intent.',
+  scenarioImport:
+    'Import test registrations from the public @study/testing facade, not scenario modules.',
+  relativeImport:
+    'Import the public test API through @study/testing; relative paths are forbidden.',
+  facade: 'Import test registrations and helpers from the public @study/testing facade.',
+  staticNamespace: 'Import the test namespace statically from @study/testing.',
+  canonicalOwner: 'Import the test namespace from the canonical owner for this test file.',
+  canonicalName: 'Import the test namespace by its canonical name from @study/testing.',
+  namespaceAlias: 'Use the test namespace directly; do not alias or pass it around.',
+  environment: 'Classified tests must use test.unit, test.server or test.browser.',
+  hookEnvironment: 'Test hooks and modifiers must use an explicit environment namespace.',
+  modifierAlias: 'Do not alias test modifiers; keep their classification visible.',
+  disabled: 'Classified tests cannot be focused, skipped, pending or inverted.',
+  runtimeSubtest:
+    'Declare classified tests during suite collection instead of registering runtime subtests.',
+  runtimeExtraction:
+    'Declare classified tests during suite collection instead of extracting runtime test methods.',
+  scenarioStarter:
+    'Register scenario tests through their exact named starter import; namespaces and aliases are forbidden.',
+  hiddenWrapper: 'Register tests directly; do not hide them in local wrapper functions.',
+  storedWrapper:
+    'Register tests directly with the canonical starter; do not store named scenario wrappers.',
+  calledWrapper:
+    'Register tests directly with the canonical starter; do not call a stored scenario wrapper.'
+};
+
+type Scope = {
+  context: any;
+  filename: string;
+  report(node: any, id?: keyof typeof messages): void;
+};
+
+function importName(node: any): string | undefined {
+  return node.imported?.name ?? node.imported?.value ?? node.local?.name;
 }
 
-function adapterPath(filename: string): boolean {
-  return [
-    'packages/testing/src/vitest.ts',
-    'packages/testing/src/mock.ts',
-    'packages/testing/src/playwright.ts',
-    'packages/testing/src/react/setup.ts',
-    'apps/client/test/e2e/harness/index.ts',
-    'vite.config.ts',
-    'apps/client/playwright.config.ts'
-  ].some((path) => filename === resolve(workspaceRoot(filename), path));
+function root(node: any): any {
+  return node?.type === 'MemberExpression' ? root(node.object) : node;
 }
 
-function testApiOwnerPath(filename: string): boolean {
-  return (
-    filename.includes('/packages/testing/src/') ||
-    filename === resolve(workspaceRoot(filename), 'packages/testing/test/vitest.test.ts') ||
-    databaseScenarioOwnerPath(filename) ||
-    scenarioOwnerSource(filename) !== undefined ||
-    browserTestOwnerPath(filename) ||
-    filename === resolve(workspaceRoot(filename), 'apps/client/src/test/setup.ts') ||
-    filename === resolve(workspaceRoot(filename), 'apps/server/test/testing/setup.ts')
-  );
+function definitionOf(context: any, node: any): any {
+  return binding(context, node)?.defs[0]?.node;
 }
 
-function browserTestOwnerPath(filename: string): boolean {
-  return /\/apps\/client\/test\/e2e\/harness\/(?:index|testing|screenshots)\.ts$/.test(filename);
-}
-
-function databaseScenarioOwnerPath(filename: string): boolean {
-  return (
-    filename === resolve(workspaceRoot(filename), 'packages/db/test/scenarios.ts') ||
-    filename === resolve(workspaceRoot(filename), 'packages/db/test/setup.ts')
-  );
-}
-
-function typeContractPath(filename: string): boolean {
-  return /\/packages\/testing\/test\/(?:api|vitest)\.types\.ts$/.test(filename);
-}
-
-function scenarioOwnerSource(filename: string): string | undefined {
-  if (filename === resolve(workspaceRoot(filename), 'apps/client/src/test/scenarios.tsx'))
-    return '#client/test/scenarios.tsx';
-
-  if (filename === resolve(workspaceRoot(filename), 'apps/server/test/testing/scenarios.ts'))
-    return '#testing/scenarios';
-
-  return undefined;
-}
-
+// Owners may import the private `baseTest`; core and database owners may also take `test`.
 function ownerPrivateTestImport(filename: string, source: string, localName: string): boolean {
-  const scenarioOwner = scenarioOwnerSource(filename) !== undefined;
-  const browserOwner = browserTestOwnerPath(filename);
-  const coreTestOwner =
-    filename === resolve(workspaceRoot(filename), 'packages/testing/test/vitest.test.ts');
-  const databaseTestOwner = databaseScenarioOwnerPath(filename);
+  const privateTest = coreTestOwnerPath(filename) || databaseScenarioOwnerPath(filename);
+  const owner =
+    privateTest || scenarioOwnerSource(filename) !== undefined || browserTestOwnerPath(filename);
 
   return (
-    (scenarioOwner || browserOwner || coreTestOwner || databaseTestOwner) &&
+    owner &&
     source === '@study/testing/vitest' &&
-    (localName === 'baseTest' || ((coreTestOwner || databaseTestOwner) && localName === 'test'))
+    (localName === 'baseTest' || (privateTest && localName === 'test'))
   );
 }
 
-function publicTestImport(source: string): boolean {
-  return source === '@study/testing';
-}
-
-const retiredNames = new Set([
-  'testStable',
-  'testReact',
-  'testPage',
-  'testServer',
-  'testRpc',
-  'testE2e',
-  'testHarness',
-  'testRegression',
-  'testMigration',
-  'testCharacterization'
-]);
-
-function invalidTestImport(source: string, filename: string, part: any): boolean {
+function adapterRegistration(filename: string, source: string, specifier: any): boolean {
   return (
-    !allowedPrivateImport(source, filename, part) &&
-    (isAliasedOrNonNamedImport(part) ||
-      isExtraPublicFacadeImport(source, filename, part) ||
-      isRetiredApi(part))
+    importName(specifier) === 'test' &&
+    (ownerPrivateTestImport(filename, source, specifier.local.name) || source === '@study/testing')
   );
 }
 
-function allowedPrivateImport(source: string, filename: string, part: any): boolean {
+/** The `test` binding is an import from the canonical owner for this file. */
+function approved({ context, filename }: Scope, node: any): boolean {
+  const definition = definitionOf(context, node);
+
+  if (definition?.type !== 'ImportSpecifier' || definition.parent?.type !== 'ImportDeclaration')
+    return false;
+
+  return adapterRegistration(filename, definition.parent.source.value, definition);
+}
+
+/** The dotted path of an imported value, such as `['test', 'unit', 'stable']`. */
+function importedPath(context: any, node: any): (string | undefined)[] {
+  return importedValue(context, node)?.name.split('.') ?? [];
+}
+
+/** `test.<environment>.stable` from the canonical import. */
+function classification(scope: Scope, node: any): boolean {
+  if (!node) return false;
+
+  const [rootName, environment, method, ...rest] = importedPath(scope.context, node);
+
   return (
+    rest.length === 0 &&
+    rootName === 'test' &&
+    environments.has(environment!) &&
+    method === 'stable' &&
+    approved(scope, root(node))
+  );
+}
+
+function testContext(scope: Scope, node: any, seen = new Set<any>()): boolean {
+  if (!enterNode(node, seen) || node.type !== 'Identifier') return false;
+
+  const definition = binding(scope.context, node)?.defs[0];
+  const declaration = definition?.node;
+
+  if (constantDeclarator(declaration)) return testContext(scope, declaration.init, seen);
+
+  if (definition?.type !== 'Parameter') return false;
+
+  if (runnerContextAnnotation(scope.context, definition)) return true;
+
+  const parent = declaration.parent;
+
+  return parent?.type === 'CallExpression' && classification(scope, parent.callee);
+}
+
+/** A parameter annotated with a runner's own `TestContext` type. */
+function runnerContextAnnotation(context: any, definition: any): boolean {
+  const annotation = definition.name?.typeAnnotation?.typeAnnotation;
+
+  if (annotation?.type !== 'TSTypeReference') return false;
+
+  const specifier = definitionOf(context, annotation.typeName);
+
+  return (
+    /^(?:node:test|vitest|vite-plus\/test)$/.test(specifier?.parent?.source?.value ?? '') &&
+    importName(specifier) === 'TestContext'
+  );
+}
+
+function invalidTestImport(filename: string, source: string, part: any): boolean {
+  const name = importName(part);
+
+  if (
     source === '@study/testing/vitest' &&
-    importName(part) === 'test' &&
+    name === 'test' &&
     ownerPrivateTestImport(filename, source, part.local?.name)
-  );
-}
+  )
+    return false;
 
-function isAliasedOrNonNamedImport(part: any): boolean {
-  return part.type !== 'ImportSpecifier' || part.local.name !== importName(part);
-}
-
-function isExtraPublicFacadeImport(source: string, filename: string, part: any): boolean {
   return (
-    source === '@study/testing' &&
-    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(filename) &&
-    !testApiOwnerPath(filename) &&
-    importName(part) !== 'test'
+    part.type !== 'ImportSpecifier' ||
+    part.local.name !== name ||
+    (source === '@study/testing' &&
+      testFile(filename) &&
+      !testApiOwnerPath(filename) &&
+      name !== 'test')
   );
 }
 
-function isRetiredApi(part: any): boolean {
-  return retiredNames.has(importName(part) ?? '');
+function rawImport(node: any): boolean {
+  return node.specifiers.some(
+    (specifier: any) =>
+      specifier.importKind !== 'type' &&
+      (specifier.type !== 'ImportSpecifier' || rawNames.has(importName(specifier)!))
+  );
 }
 
-function ownsScenarioExtension(filename: string, node: any): boolean {
-  return isScenarioOwner(filename) && scenarioExtensionName(node);
+function runnerEdge({ report }: Scope, node: any): void {
+  const safe =
+    node.type === 'ImportDeclaration'
+      ? !rawImport(node)
+      : node.type === 'ExportNamedDeclaration' &&
+        node.specifiers.every((part: any) => !rawNames.has(part.local.name));
+
+  if (!safe) report(node);
+
+  if (
+    node.type === 'ImportDeclaration' &&
+    node.specifiers.some((part: any) => part.importKind !== 'type')
+  )
+    report(node, 'facade');
 }
 
-function isScenarioOwner(filename: string): boolean {
-  return scenarioOwnerSource(filename) !== undefined || databaseScenarioOwnerPath(filename);
+/** Imports from `@study/testing` or its private `vitest` facet. */
+function adapterEdge(scope: Scope, node: any, source: string): void {
+  const { filename, report } = scope;
+
+  if (node.type !== 'ImportDeclaration') {
+    report(node, 'loadedRegistration');
+    report(node, 'staticNamespace');
+  } else {
+    for (const part of node.specifiers)
+      if (invalidTestImport(filename, source, part)) report(part, 'namedImport');
+
+    const specifier = node.specifiers.find(
+      (part: any) => part.type === 'ImportSpecifier' && importName(part) === 'test'
+    );
+
+    if (specifier && !adapterRegistration(filename, source, specifier))
+      report(node, 'canonicalOwner');
+  }
+
+  if (source === '@study/testing/vitest' && !testApiOwnerPath(filename)) report(node, 'facade');
 }
 
-function scenarioExtensionName(node: any): boolean {
-  const declaration = node.parent?.type === 'VariableDeclarator' ? node.parent.id : undefined;
-  const name = declaration?.type === 'Identifier' ? declaration.name : undefined;
+function checkEdge(scope: Scope, node: any, source: string): void {
+  const { filename, report } = scope;
 
-  return name === 'runner' || name === 'test' || (name !== undefined && /^test[A-Z]/.test(name));
+  if (scenarioModules.has(source)) {
+    if (scenarioOwnerSource(filename) === undefined) report(node, 'scenarioImport');
+  } else if (
+    source.startsWith('.') &&
+    resolve(dirname(filename), source) ===
+      resolve(workspaceRoot(filename), 'packages/testing/src/index.ts')
+  )
+    report(node, 'relativeImport');
+  else if (source === '@study/testing/playwright') {
+    if (!browserTestOwnerPath(filename)) report(node, 'facade');
+  } else if (runners.test(source)) runnerEdge(scope, node);
+  else if (/^@study\/testing(?:\/vitest)?$/.test(source)) adapterEdge(scope, node, source);
 }
 
 function scenarioExtensionBase(context: any, node: any): boolean {
@@ -204,101 +313,33 @@ function scenarioExtensionBase(context: any, node: any): boolean {
   );
 }
 
-function storedScenarioExtension(context: any, filename: string, node: any): boolean {
-  if (!scenarioExtensionBase(context, node)) return false;
-
+/** Scenario owners name their own extensions; everyone else may not store a named one. */
+function storedScenarioExtension({ context, filename }: Scope, node: any): boolean {
   const declaration = node.parent?.type === 'VariableDeclarator' ? node.parent : undefined;
 
-  if (!declaration || ownsScenarioExtension(filename, node)) return false;
+  if (!declaration || !scenarioExtensionBase(context, node)) return false;
 
   const name = declaration.id.type === 'Identifier' ? declaration.id.name : undefined;
-  const isExported = declaration.parent?.parent?.type === 'ExportNamedDeclaration';
-  const isNamedStarter = name !== undefined && /^test[A-Z]/.test(name);
+  const starter = name !== undefined && /^test[A-Z]/.test(name);
 
-  return isExported || isNamedStarter;
+  if (ownedScenarioName(filename, name, starter)) return false;
+
+  return declaration.parent?.parent?.type === 'ExportNamedDeclaration' || starter;
+}
+
+function ownedScenarioName(filename: string, name: string | undefined, starter: boolean): boolean {
+  const scenarioOwner =
+    scenarioOwnerSource(filename) !== undefined || databaseScenarioOwnerPath(filename);
+
+  return scenarioOwner && (name === 'runner' || name === 'test' || starter);
 }
 
 function localScenarioExtension(context: any, node: any): boolean {
   if (node?.type !== 'Identifier') return false;
 
-  const declaration = binding(context, node)?.defs[0]?.node;
+  const declaration = definitionOf(context, node);
 
   return constantDeclarator(declaration) && scenarioExtensionBase(context, declaration.init);
-}
-
-function importName(node: any): string | undefined {
-  return node.imported?.name ?? node.imported?.value ?? node.local?.name;
-}
-
-function rawImport(node: any): boolean {
-  return node.specifiers.some(
-    (specifier: any) =>
-      specifier.importKind !== 'type' &&
-      (specifier.type !== 'ImportSpecifier' || rawNames.has(importName(specifier)!))
-  );
-}
-
-function immediateUse(node: any): boolean {
-  const parent = node.parent;
-
-  return (
-    (parent?.type === 'CallExpression' && parent.callee === node) ||
-    (parent?.type === 'MemberExpression' && parent.object === node)
-  );
-}
-
-function stringLiteral(node: any): string | undefined {
-  switch (node?.type) {
-    case 'Literal':
-      return typeof node.value === 'string' ? node.value : undefined;
-    case 'TemplateLiteral':
-      return node.expressions.length === 0 ? node.quasis[0]?.value.cooked : undefined;
-    default:
-      return undefined;
-  }
-}
-
-function dynamicImportExpression(node: any): any {
-  const expression = node?.type === 'AwaitExpression' ? node.argument : node;
-
-  return expression?.type === 'ImportExpression' ? expression : undefined;
-}
-
-function dynamicImportSource(context: any, node: any): string | undefined {
-  if (node?.type !== 'Identifier') return undefined;
-
-  const declaration = binding(context, node)?.defs[0]?.node;
-  const initializer = constantDeclarator(declaration) ? declaration.init : undefined;
-  const expression = dynamicImportExpression(initializer);
-
-  return stringLiteral(expression?.source);
-}
-
-function metadataValid(name: string, node: any): boolean {
-  if (
-    node?.type !== 'ObjectExpression' ||
-    node.properties.some((part: any) => part.type !== 'Property' || part.computed)
-  )
-    return false;
-
-  const fields = Object.fromEntries(
-    node.properties.map((part: any) => [
-      part.key.name ?? part.key.value,
-      part.value.type === 'Literal' ? part.value.value : undefined
-    ])
-  );
-  const kind: 'regression' | 'migration' | 'characterization' | undefined =
-    name === 'regression' || name === 'migration' || name === 'characterization' ? name : undefined;
-
-  if (!kind) return false;
-
-  try {
-    classificationLabel(kind, fields);
-
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function forbiddenOptions(node: any): boolean {
@@ -310,455 +351,184 @@ function forbiddenOptions(node: any): boolean {
   );
 }
 
+/** A bare runner global, or a `test` import that is not the canonical one. */
+function rawRegistration(scope: Scope, owner: any): boolean {
+  if (owner?.type !== 'Identifier') return false;
+
+  if (rawNames.has(owner.name) && !binding(scope.context, owner)) return true;
+
+  const definition = definitionOf(scope.context, owner);
+
+  return (
+    owner.name === 'test' &&
+    definition?.type === 'ImportSpecifier' &&
+    importName(definition) === 'test' &&
+    !approved(scope, owner)
+  );
+}
+
+/** Registrations must use the canonical environment-qualified `test` API. */
+function checkRegistrationName(scope: Scope, node: any, owner: any): void {
+  const { context, filename, report } = scope;
+  const [rootName, member, method] = importedPath(context, node.callee);
+
+  if (rootName !== 'test') return;
+
+  if (member === 'stable') report(node, 'environment');
+
+  if (hookMembers.has(member!)) report(node, 'hookEnvironment');
+
+  if (environments.has(member!) && method === 'stable') {
+    if (!approved(scope, owner)) report(node, 'canonicalName');
+
+    if (nestedRegistration(node) && !testApiOwnerPath(filename)) report(node, 'hiddenWrapper');
+  }
+}
+
+function checkCall(scope: Scope, node: any): void {
+  const { context, filename, report } = scope;
+  const owner = root(node.callee);
+
+  checkRegistrationName(scope, node, owner);
+
+  if (rawRegistration(scope, owner)) report(node);
+
+  if (storedScenarioExtension(scope, node)) report(node, 'storedWrapper');
+
+  if (!filename.includes('/packages/testing/') && localScenarioExtension(context, node.callee))
+    report(node, 'calledWrapper');
+
+  if (classification(scope, node.callee) && forbiddenOptions(node.arguments[1]))
+    report(node, 'disabled');
+}
+
+function insideTypeReference(node: any): boolean {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (['TSTypeQuery', 'TSTypeReference'].includes(parent.type)) return true;
+
+    if (['Program', 'BlockStatement', 'ExpressionStatement'].includes(parent.type)) return false;
+  }
+
+  return false;
+}
+
+/** The canonical `test` namespace may only be used through direct member access. */
+function checkIdentifier(scope: Scope, node: any): void {
+  if (node.parent?.type === 'VariableDeclarator' && node.parent.id === node) return;
+
+  if (node.name !== 'test' || !approved(scope, node) || insideTypeReference(node)) return;
+
+  if (indirectReference(scope.context, node)) scope.report(node, 'namespaceAlias');
+}
+
+function indirectReference(context: any, node: any): boolean {
+  const referenced = (binding(context, node)?.references ?? []).some(
+    (part: any) => part.identifier === node
+  );
+  const directMember = node.parent?.type === 'MemberExpression' && node.parent.object === node;
+
+  return referenced && !directMember;
+}
+
+function immediateUse(node: any): boolean {
+  const parent = node.parent;
+
+  return (
+    (parent?.type === 'CallExpression' && parent.callee === node) ||
+    (parent?.type === 'MemberExpression' && parent.object === node)
+  );
+}
+
+function dynamicImportSource(context: any, node: any): string | undefined {
+  if (node?.type !== 'Identifier') return undefined;
+
+  const declaration = definitionOf(context, node);
+  const initializer = constantDeclarator(declaration) ? declaration.init : undefined;
+  const expression = initializer?.type === 'AwaitExpression' ? initializer.argument : initializer;
+
+  return expression?.type === 'ImportExpression' ? stringLiteral(expression.source) : undefined;
+}
+
+/** A runner global read through `globalThis`, `window` or `global`. */
+function globalRunner(context: any, node: any, name: string | undefined): boolean {
+  return (
+    rawNames.has(name!) &&
+    ['globalThis', 'window', 'global'].includes(node.object.name) &&
+    !binding(context, node.object)?.defs.length
+  );
+}
+
+function checkMember(scope: Scope, node: any): void {
+  const { context, report } = scope;
+  const name = memberName(node);
+
+  const [rootName, member] = importedPath(context, node);
+
+  if (rootName === 'test' && member === 'stable') report(node, 'environment');
+
+  if (classification(scope, node) && !immediateUse(node)) report(node, 'modifierAlias');
+
+  if (globalRunner(context, node, name)) report(node);
+
+  checkMemberUse(scope, node, name);
+}
+
+function checkMemberUse(scope: Scope, node: any, name: string | undefined): void {
+  const { context, report } = scope;
+
+  if (name === 'test' && testContext(scope, node.object)) report(node, 'runtimeSubtest');
+
+  if (forbidden.has(name!) && classification(scope, node.object)) report(node, 'disabled');
+
+  const source = dynamicImportSource(context, root(node.object));
+
+  if (name === 'stable' && source !== undefined && !scenarioModules.has(source))
+    report(node, 'scenarioStarter');
+}
+
+function checkDestructure(scope: Scope, node: any): void {
+  if (
+    node.id.type !== 'ObjectPattern' ||
+    !node.id.properties.some((part: any) => part.key?.name === 'test')
+  )
+    return;
+
+  const initializer = node.init?.type === 'AwaitExpression' ? node.init.argument : node.init;
+
+  if (initializer?.type === 'ImportExpression') scope.report(node, 'scenarioStarter');
+
+  if (testContext(scope, node.init)) scope.report(node, 'runtimeExtraction');
+}
+
 export default defineRule({
-  meta: { type: 'problem' },
+  meta: { type: 'problem', messages },
   create(context) {
     const filename = context.filename.replaceAll('\\', '/');
 
-    if (adapterPath(filename) || typeContractPath(filename)) return {};
+    if (
+      workspaceFile(filename, adapterFiles) ||
+      /\/packages\/testing\/test\/(?:api|vitest)\.types\.ts$/.test(filename)
+    )
+      return {};
 
-    function report(
-      node: any,
-      message = 'Register tests with the canonical test namespace and classification.'
-    ) {
-      context.report({ node, message });
-    }
-
-    function adapterSource(source: string): boolean {
-      return /^@study\/testing(?:\/vitest)?$/.test(source);
-    }
-
-    function adapterRegistration(source: string, name: string | undefined, definition: any) {
-      if (name !== 'test' || importName(definition) !== 'test') return false;
-
-      return (
-        ownerPrivateTestImport(filename, source, definition.local.name) || publicTestImport(source)
-      );
-    }
-
-    function approved(node: any, name?: string): boolean {
-      const definition = binding(context, node)?.defs[0]?.node;
-
-      if (definition?.type !== 'ImportSpecifier') return false;
-
-      const declaration = definition.parent;
-
-      if (declaration?.type !== 'ImportDeclaration') return false;
-
-      const source = declaration.source.value;
-
-      return adapterRegistration(source, name, definition);
-    }
-
-    function classification(node: any): boolean {
-      if (!node) return false;
-
-      const value = importedValue(context, node);
-
-      if (!value || value.name.split('.').length !== 3) return false;
-
-      const [rootName, environment, method] = value.name.split('.');
-
-      return (
-        rootName === 'test' &&
-        ['unit', 'server', 'browser'].includes(environment!) &&
-        classifications.has(method!) &&
-        approved(root(node), 'test')
-      );
-    }
-
-    function contextAnnotation(definition: any): boolean {
-      const annotation = definition.name?.typeAnnotation?.typeAnnotation;
-
-      if (annotation?.type !== 'TSTypeReference') return false;
-
-      const specifier = binding(context, annotation.typeName)?.defs[0]?.node;
-
-      return (
-        /^(?:node:test|vitest|vite-plus\/test)$/.test(specifier?.parent?.source?.value ?? '') &&
-        importName(specifier) === 'TestContext'
-      );
-    }
-
-    function testContext(node: any, seen = new Set<any>()): boolean {
-      if (!enterNode(node, seen) || node.type !== 'Identifier') return false;
-
-      const definition = binding(context, node)?.defs[0];
-      const declaration = definition?.node;
-
-      if (constantDeclarator(declaration)) return testContext(declaration.init, seen);
-
-      if (definition?.type !== 'Parameter') return false;
-
-      if (contextAnnotation(definition)) return true;
-
-      const parent = declaration.parent;
-
-      return parent?.type === 'CallExpression' && classification(parent.callee);
-    }
-
-    function root(node: any): any {
-      return node?.type === 'MemberExpression' ? root(node.object) : node;
-    }
-
-    function safeRunnerEdge(node: any): boolean {
-      if (node.type === 'ImportDeclaration') return !rawImport(node);
-
-      return (
-        node.type === 'ExportNamedDeclaration' &&
-        node.specifiers.every((part: any) => !rawNames.has(part.local.name))
-      );
-    }
-
-    function adapterEdge(node: any, source: string): void {
-      if (node.type !== 'ImportDeclaration') {
-        report(
-          node,
-          'Import classified tests directly through their public alias; do not reexport or dynamically load registrations.'
-        );
-
-        return;
-      }
-
-      for (const part of node.specifiers) {
-        if (invalidTestImport(source, filename, part))
-          report(
-            part,
-            'Import classified test functions by their explicit names; aliases and namespaces hide their intent.'
-          );
-      }
-    }
-
-    function scenarioSourceEdge(node: any, source: string): boolean {
-      if (!scenarioEdgeRelevant(source)) return false;
-
-      if (scenarioOwnerSource(filename) !== undefined) return true;
-
-      report(
-        node,
-        'Import test registrations from the public @study/testing facade, not scenario modules.'
-      );
-
-      return true;
-    }
-
-    function relativeAdapterEdge(node: any, source: string): boolean {
-      const target = resolve(dirname(filename), source);
-      const adapter = resolve(workspaceRoot(filename), 'packages/testing/src/index.ts');
-
-      if (!source.startsWith('.') || target !== adapter) return false;
-
-      report(
-        node,
-        'Import the public test API through @study/testing; relative paths are forbidden.'
-      );
-
-      return true;
-    }
-
-    function browserSourceEdge(node: any, source: string): boolean {
-      if (source === '@study/testing/playwright') {
-        if (browserTestOwnerPath(filename)) return false;
-
-        report(
-          node,
-          'Import test registrations and helpers from the public @study/testing facade.'
-        );
-
-        return true;
-      }
-
-      return false;
-    }
-
-    function runnerSourceEdge(node: any, source: string): boolean {
-      if (!runners.test(source)) return false;
-
-      if (!safeRunnerEdge(node)) report(node);
-
-      if (
-        node.type === 'ImportDeclaration' &&
-        node.specifiers.some((part: any) => part.importKind !== 'type')
-      )
-        report(
-          node,
-          'Import test registrations and helpers from the public @study/testing facade.'
-        );
-
-      return true;
-    }
-
-    function canonicalTestEdge(node: any, source: string): void {
-      if (!adapterSource(source)) return;
-
-      if (node.type !== 'ImportDeclaration') {
-        report(node, 'Import the test namespace statically from @study/testing.');
-
-        return;
-      }
-
-      if (
-        !node.specifiers.some(
-          (part: any) => part.type === 'ImportSpecifier' && importName(part) === 'test'
-        )
-      )
-        return;
-
-      const specifier = node.specifiers.find(
-        (part: any) => part.type === 'ImportSpecifier' && importName(part) === 'test'
-      );
-
-      if (!adapterRegistration(source, 'test', specifier))
-        report(node, 'Import the test namespace from the canonical owner for this test file.');
-    }
-
-    function privateApiEdge(node: any, source: string): void {
-      if (source !== '@study/testing/vitest' || testApiOwnerPath(filename)) return;
-
-      report(node, 'Import test registrations and helpers from the public @study/testing facade.');
-    }
-
+    const scope: Scope = {
+      context,
+      filename,
+      report: (node, messageId = 'registration') => context.report({ node, messageId })
+    };
     const edges = moduleEdges(context, (node, source, typeOnly) => {
-      if (!source || typeOnly) return;
-
-      if (scenarioSourceEdge(node, source)) return;
-
-      if (relativeAdapterEdge(node, source)) return;
-
-      if (browserSourceEdge(node, source)) return;
-
-      if (runnerSourceEdge(node, source)) return;
-
-      if (adapterSource(source)) adapterEdge(node, source);
-
-      canonicalTestEdge(node, source);
-      privateApiEdge(node, source);
+      if (source && !typeOnly) checkEdge(scope, node, source);
     });
-
-    function factoryCall(node: any): void {
-      if (node.callee.type !== 'MemberExpression') return;
-
-      const value = importedValue(context, node.callee);
-      const parts = value?.name.split('.');
-      const kind = parts?.length === 3 ? parts[2] : undefined;
-
-      if (
-        !kind ||
-        !classifications.has(kind) ||
-        kind === 'stable' ||
-        !approved(root(node.callee), 'test')
-      )
-        return;
-
-      if (!immediateUse(node))
-        report(
-          node,
-          'Apply classified factories directly at the test definition; do not hide registrations behind aliases.'
-        );
-
-      if (!metadataValid(kind, node.arguments[0]))
-        report(
-          node,
-          'Use explicit literal metadata with a known catalog identifier, valid retention and a nonempty removal condition for temporary coverage.'
-        );
-    }
-
-    function rawRegistration(owner: any): boolean {
-      return owner?.type === 'Identifier' && rawNames.has(owner.name) && !binding(context, owner);
-    }
-
-    function invalidTestRegistration(owner: any): boolean {
-      if (owner?.type !== 'Identifier' || owner.name !== 'test') return false;
-
-      const definition = binding(context, owner)?.defs[0]?.node;
-
-      return (
-        definition?.type === 'ImportSpecifier' &&
-        importName(definition) === 'test' &&
-        !approved(owner, 'test')
-      );
-    }
-
-    function ordinaryRegistrationCall(node: any, owner: any): void {
-      if (rawRegistration(owner) || invalidTestRegistration(owner)) report(node);
-    }
-
-    function aliasedTestReference(node: any): boolean {
-      if (insideTypeReference(node)) return false;
-
-      const references = binding(context, node)?.references ?? [];
-      const reference = references.some((part: any) => part.identifier === node);
-      const directMember = node.parent?.type === 'MemberExpression' && node.parent.object === node;
-
-      return reference && !directMember;
-    }
-
-    function insideTypeReference(node: any): boolean {
-      for (let parent = node.parent; parent; parent = parent.parent) {
-        if (['TSTypeQuery', 'TSTypeReference'].includes(parent.type)) return true;
-
-        if (['Program', 'BlockStatement', 'ExpressionStatement'].includes(parent.type))
-          return false;
-      }
-
-      return false;
-    }
-
-    function checkTestIdentifier(node: any): void {
-      if (node.parent?.type === 'VariableDeclarator' && node.parent.id === node) return;
-
-      if (node.name !== 'test' || !approved(node, 'test')) return;
-
-      if (aliasedTestReference(node))
-        report(node, 'Use the test namespace directly; do not alias or pass it around.');
-    }
-
-    function checkClassifiedMember(node: any): void {
-      const value = importedValue(context, node);
-
-      if (/^test\.(?:stable|regression|migration|characterization)(?:\.|$)/.test(value?.name ?? ''))
-        report(node, 'Classified tests must use test.unit, test.server or test.browser.');
-
-      if (classification(node) && !immediateUse(node))
-        report(node, 'Do not alias test modifiers; keep their classification visible.');
-    }
-
-    function checkGlobalTestMember(node: any): void {
-      if (
-        rawNames.has(memberName(node)!) &&
-        ['globalThis', 'window', 'global'].includes(node.object.name) &&
-        !binding(context, node.object)?.defs.length
-      )
-        report(node);
-    }
-
-    function checkRuntimeTestMember(node: any): void {
-      if (memberName(node) === 'test' && testContext(node.object))
-        report(
-          node,
-          'Declare classified tests during suite collection instead of registering runtime subtests.'
-        );
-    }
-
-    function checkForbiddenMember(node: any): void {
-      if (forbidden.has(memberName(node)!) && classification(node.object))
-        report(node, 'Classified tests cannot be focused, skipped, pending or inverted.');
-    }
-
-    function checkDynamicScenarioMember(node: any): void {
-      const name = memberName(node);
-      const source = dynamicImportSource(context, root(node.object));
-
-      if (
-        ['stable', 'regression', 'migration', 'characterization'].includes(name ?? '') &&
-        source !== undefined &&
-        !scenarioModules.has(source)
-      )
-        report(
-          node,
-          'Register scenario tests through their exact named starter import; namespaces and aliases are forbidden.'
-        );
-    }
-
-    function registrationCall(node: any): void {
-      const owner = root(node.callee);
-      const value = importedValue(context, node.callee);
-      const name = value?.name ?? '';
-
-      reportFlatRegistration(node, name);
-      reportFlatHook(node, name);
-      reportHiddenRegistration(node, owner, name);
-
-      ordinaryRegistrationCall(node, owner);
-    }
-
-    function reportFlatRegistration(node: any, name: string): void {
-      if (/^test\.(?:stable|regression|migration|characterization)(?:\.|$)/.test(name))
-        report(node, 'Classified tests must use test.unit, test.server or test.browser.');
-    }
-
-    function reportFlatHook(node: any, name: string): void {
-      if (
-        /^test\.(?:describe|suite|beforeEach|afterEach|beforeAll|afterAll|each|for|concurrent|skip|only)(?:\.|$)/.test(
-          name
-        )
-      )
-        report(node, 'Test hooks and modifiers must use an explicit environment namespace.');
-    }
-
-    function reportHiddenRegistration(node: any, owner: any, name: string): void {
-      if (
-        !/^test\.(?:unit|server|browser)\.(?:stable|regression|migration|characterization)(?:\.|$)/.test(
-          name
-        )
-      )
-        return;
-
-      if (!approved(owner, 'test'))
-        report(node, 'Import the test namespace by its canonical name from @study/testing.');
-
-      if (nestedRegistration(node) && !testApiOwnerPath(filename))
-        report(node, 'Register tests directly; do not hide them in local wrapper functions.');
-    }
 
     return {
       ...edges,
       CallExpression(node: any) {
         edges.CallExpression(node);
-        factoryCall(node);
-        registrationCall(node);
-
-        if (storedScenarioExtension(context, filename, node))
-          report(
-            node,
-            'Register tests directly with the canonical starter; do not store named scenario wrappers.'
-          );
-
-        if (
-          !filename.includes('/packages/testing/') &&
-          localScenarioExtension(context, node.callee)
-        )
-          report(
-            node,
-            'Register tests directly with the canonical starter; do not call a stored scenario wrapper.'
-          );
-
-        if (classification(node.callee) && forbiddenOptions(node.arguments[1]))
-          report(node, 'Classified tests cannot be focused, skipped, pending or inverted.');
+        checkCall(scope, node);
       },
-      Identifier(node: any) {
-        checkTestIdentifier(node);
-      },
-      MemberExpression(node: any) {
-        checkClassifiedMember(node);
-        checkGlobalTestMember(node);
-        checkRuntimeTestMember(node);
-        checkForbiddenMember(node);
-        checkDynamicScenarioMember(node);
-      },
-      VariableDeclarator(node: any) {
-        const initializer = node.init?.type === 'AwaitExpression' ? node.init.argument : node.init;
-
-        if (
-          node.id.type === 'ObjectPattern' &&
-          initializer?.type === 'ImportExpression' &&
-          node.id.properties.some((part: any) => part.key?.name === 'test')
-        )
-          report(
-            node,
-            'Register scenario tests through their exact named starter import; namespaces and aliases are forbidden.'
-          );
-
-        if (
-          node.id.type === 'ObjectPattern' &&
-          testContext(node.init) &&
-          node.id.properties.some((part: any) => part.key?.name === 'test')
-        )
-          report(
-            node,
-            'Declare classified tests during suite collection instead of extracting runtime test methods.'
-          );
-      }
+      Identifier: (node: any) => checkIdentifier(scope, node),
+      MemberExpression: (node: any) => checkMember(scope, node),
+      VariableDeclarator: (node: any) => checkDestructure(scope, node)
     };
   }
 });

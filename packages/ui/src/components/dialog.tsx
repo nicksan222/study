@@ -7,8 +7,6 @@ import { cn } from '../utils.ts';
 import { Button } from './button.tsx';
 import {
   DIALOG_BACKDROP_CLASS,
-  DIALOG_MEDIA_BACKDROP_CLASS,
-  DIALOG_MEDIA_POPUP_CLASS,
   DIALOG_MOBILE_SHEET_CLASS,
   DIALOG_POPUP_CLASS
 } from './dialog-styles.ts';
@@ -44,45 +42,9 @@ function Dialog<Payload>(props: DialogPrimitive.Root.Props<Payload>) {
   );
 }
 
-const DialogPortal = DialogPrimitive.Portal;
-
 const DialogClose = DialogPrimitive.Close;
 
 const DialogTrigger = DialogPrimitive.Trigger;
-
-function DialogBackdrop({
-  className,
-  variant = 'default',
-  ...props
-}: DialogPrimitive.Backdrop.Props & { variant?: 'default' | 'media' }) {
-  return (
-    <DialogPrimitive.Backdrop
-      forceRender
-      className={cn(
-        variant === 'media' ? DIALOG_MEDIA_BACKDROP_CLASS : DIALOG_BACKDROP_CLASS,
-        className
-      )}
-      data-slot="dialog-backdrop"
-      {...props}
-    />
-  );
-}
-
-function DialogViewport({
-  className,
-  ...props
-}: DialogPrimitive.Viewport.Props & { ref?: React.Ref<HTMLDivElement> }) {
-  return (
-    <DialogPrimitive.Viewport
-      className={cn(
-        'fixed inset-0 z-50 grid grid-rows-[1fr_auto_1fr] justify-items-center p-4',
-        className
-      )}
-      data-slot="dialog-viewport"
-      {...props}
-    />
-  );
-}
 
 /** Desktop widths of the designed dialogs; phones present every size as a full-width sheet. */
 const popupSizes = {
@@ -94,7 +56,6 @@ const popupSizes = {
 
 const popupClasses = {
   default: '',
-  media: '',
   identity: 'ui-identity-dialog',
   'notebook-editor': 'notebook-editor-dialog',
   'workspace-context': 'note-context-dialog',
@@ -113,23 +74,6 @@ function fitVisibleViewport(element: HTMLDivElement | null): (() => void) | unde
     element.style.setProperty('--practice-viewport-left', `${viewport.offsetLeft / zoom}px`);
   });
 }
-
-const practiceViewport = {
-  className: 'study-practice-dialog-viewport',
-  ref: fitVisibleViewport
-};
-
-const defaultViewport = { className: undefined, ref: undefined };
-
-const viewports = {
-  default: defaultViewport,
-  media: defaultViewport,
-  identity: defaultViewport,
-  'notebook-editor': defaultViewport,
-  'workspace-context': defaultViewport,
-  'practice-generation': practiceViewport,
-  'practice-details': defaultViewport
-} satisfies Record<keyof typeof popupClasses, unknown>;
 
 /** The corner close button; phone sheets pull it toward the edge, or beside a grab handle's title. */
 function DialogCornerClose({ label, sheet }: { label: string; sheet: boolean }) {
@@ -169,42 +113,37 @@ function DialogPopup({
   closeLabel: string;
   bottomStickOnMobile?: boolean;
   size?: keyof typeof popupSizes;
-  variant?:
-    | 'default'
-    | 'media'
-    | 'identity'
-    | 'workspace-context'
-    | 'practice-generation'
-    | 'practice-details'
-    | 'notebook-editor';
+  variant?: keyof typeof popupClasses;
 }) {
+  const practiceViewport = variant === 'practice-generation';
+
   return (
-    <DialogPortal keepMounted={keepMounted}>
-      {/* Media opens from inside other overlays (a composer chip, a popover), so it sits above them. */}
-      <DialogBackdrop
+    <DialogPrimitive.Portal keepMounted={keepMounted}>
+      <DialogPrimitive.Backdrop
+        forceRender
         className={cn(
-          variant === 'media' && 'z-[60]',
+          DIALOG_BACKDROP_CLASS,
           variant === 'notebook-editor' && 'notebook-editor-backdrop',
           backdropClassName
         )}
-        variant={variant === 'media' ? 'media' : 'default'}
+        data-slot="dialog-backdrop"
       />
-      <DialogViewport
-        ref={viewports[variant].ref}
+      <DialogPrimitive.Viewport
+        ref={practiceViewport ? fitVisibleViewport : undefined}
         className={cn(
+          'fixed inset-0 z-50 grid grid-rows-[1fr_auto_1fr] justify-items-center p-4',
           bottomStickOnMobile && 'max-sm:grid-rows-[1fr_auto] max-sm:p-0 max-sm:pt-12',
-          variant === 'media' &&
-            'z-[60] grid-rows-1 place-items-center px-4 pb-6 pt-[calc(var(--native-titlebar-height,0px)+1.5rem)] [-webkit-app-region:no-drag]',
-          viewports[variant].className,
+          practiceViewport && 'study-practice-dialog-viewport',
           viewportClassName
         )}
+        data-slot="dialog-viewport"
       >
         <DialogPrimitive.Popup
           data-study-ui-portal=""
           className={cn(
-            variant === 'media' ? DIALOG_MEDIA_POPUP_CLASS : DIALOG_POPUP_CLASS,
-            'group/dialog row-start-2 text-popover-foreground',
-            variant !== 'media' && ['max-h-full', popupSizes[size]],
+            DIALOG_POPUP_CLASS,
+            'group/dialog row-start-2 max-h-full text-popover-foreground',
+            popupSizes[size],
             popupClasses[variant],
             bottomStickOnMobile && DIALOG_MOBILE_SHEET_CLASS,
             className
@@ -216,8 +155,8 @@ function DialogPopup({
           {children}
           {showCloseButton && <DialogCornerClose label={closeLabel} sheet={bottomStickOnMobile} />}
         </DialogPrimitive.Popup>
-      </DialogViewport>
-    </DialogPortal>
+      </DialogPrimitive.Viewport>
+    </DialogPrimitive.Portal>
   );
 }
 

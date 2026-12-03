@@ -23,21 +23,7 @@ import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { Sources } from '#server/features/sources/index';
 import { SourcesRpcLive } from '#server/features/sources/rpc/index';
 import { testLiveQueries } from '#testing/live-queries';
-
-const body = (blocks: ReturnType<typeof createBlock>[]) => ({
-  blocks,
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
+import { document as body, standalonePage } from '#testing/page-document';
 
 const readerHost = (feature: test.server.Context['feature']) =>
   feature(
@@ -79,25 +65,15 @@ test.server.stable(
           });
           const empty = createBlock({ type: 'paragraph', inlines: [] });
           const document = body([imageBlock, empty]);
-          const authored = yield* rpc['pages.create']({
-            createKey: crypto.randomUUID(),
-            title: 'Reader',
-            document,
-            inputs: [],
-            citations: []
-          });
+          const authored = yield* rpc['pages.create'](standalonePage('Reader', document));
 
           assert.ok(authored.version);
           const original = yield* rpc['pages.version']({ id: authored.version.id });
 
           expect(original.document).toStrictEqual(document);
-          const another = yield* rpc['pages.create']({
-            createKey: crypto.randomUUID(),
-            title: 'Other',
-            document: body([createBlock({ type: 'paragraph', inlines: [] })]),
-            inputs: [],
-            citations: []
-          });
+          const another = yield* rpc['pages.create'](
+            standalonePage('Other', body([createBlock({ type: 'paragraph', inlines: [] })]))
+          );
 
           assert.ok(another.version);
           assert.notStrictEqual(original.snapshotId, another.version.snapshotId);
@@ -168,13 +144,7 @@ test.server.stable(
             alt: 'History'
           });
           const document = body([block]);
-          const authored = yield* rpc['pages.create']({
-            createKey: crypto.randomUUID(),
-            title: 'History reader',
-            document,
-            inputs: [],
-            citations: []
-          });
+          const authored = yield* rpc['pages.create'](standalonePage('History reader', document));
 
           assert.ok(authored.version);
           const next = yield* rpc['pages.save']({

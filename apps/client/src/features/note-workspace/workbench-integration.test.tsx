@@ -57,7 +57,6 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
       document: material(41n, 'Current extraction 41').version!.document
     }),
     'sources.sources': async () => ({ items: [], next: null }),
-    'sources.noteSources': async () => [],
     'pages.page': rpc.material,
     'pages.pages': rpc.materials,
     'notes.thread': rpc.thread,
@@ -71,7 +70,6 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
       lastCompactedAtMs: null
     }),
     'notes.postMessage': rpc.post,
-    'notes.noteGenerations': async () => ({ items: [], next: null }),
     'notes.noteSelection': async () => ({ revision: 0n, targets: [] }),
     'notes.note': async () => ({
       id: noteIdSchema.make(12n),
@@ -231,7 +229,7 @@ test.unit.stable(
 
 test.unit.stable(
   'keeps vertical note actions in the context card and changes editor docking without creating another document',
-  async ({ screen, expect, waitFor, within, fireEvent, render, rpcHandlersTransport }) => {
+  async ({ screen, expect, waitFor, fireEvent, render, rpcHandlersTransport }) => {
     const view = mount(
       { render, rpcHandlersTransport },
       <>
@@ -249,7 +247,6 @@ test.unit.stable(
     expect(notebook).toHaveTextContent('Notebook body');
     expect(scrollHost).toContainElement(card);
     await waitFor(() => expect(card).toBeVisible());
-    expect(within(card).queryByRole('button', { name: 'NoteTransform' })).toBeNull();
     expect(screen.getByRole('button', { name: 'NoteDockBelow' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'NoteDockBeside' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'NoteActions' }));

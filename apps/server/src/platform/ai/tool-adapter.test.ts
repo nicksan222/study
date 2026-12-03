@@ -6,11 +6,35 @@ import { test } from '@study/testing';
 import { Context, Effect, Fiber, Schema, Stream } from 'effect';
 
 import { defineTool } from '#server/platform/definitions/define-agent';
+import { toolEnvironment } from '#testing/agent-environment';
 
 import { makeAgentToolkit } from './tool-adapter.ts';
 import { ProcedureTraceScope } from './trace.ts';
 
 const previewInput = Schema.Struct({ query: Schema.String });
+
+/** Toolkit requirements are erased at the adapter boundary, so tests run them in an empty context. */
+const withoutServices = Effect.provideContext(Context.makeUnsafe<unknown>(new Map()));
+
+/** A mutating lookup tool whose feature code only counts calls, for mock and receipt replays. */
+function lookupTool<Input extends Schema.Codec<object, Schema.Json>>(input: Input) {
+  const calls = { count: 0 };
+  const definition = defineTool({
+    description: 'Resolve identifiers',
+    wiki: { when: 'Lookup', examples: ['Resolve an identifier'], limits: 'None' },
+    input,
+    output: Schema.Struct({ id: Schema.BigIntFromString }),
+    mutates: true,
+    execute: () =>
+      Effect.sync(() => {
+        calls.count++;
+
+        return { id: 99n };
+      })
+  });
+
+  return { calls, definition };
+}
 
 async function executeWithProgress(
   input: unknown,
@@ -39,7 +63,7 @@ async function executeWithProgress(
               })
             ]
           ],
-          { language: 'en', searchSources: () => Effect.succeed([]) },
+          toolEnvironment,
           (event) =>
             Effect.sync(() => {
               events.push(event);
@@ -49,11 +73,7 @@ async function executeWithProgress(
         const outputs = yield* Stream.runCollect(stream);
 
         return outputs.at(-1)?.result;
-      }).pipe(
-        Effect.scoped,
-        Effect.withSpan('tool-progress'),
-        Effect.provideContext(Context.makeUnsafe<unknown>(new Map()))
-      ),
+      }).pipe(Effect.scoped, Effect.withSpan('tool-progress'), withoutServices),
       { signal }
     );
   } catch (cause) {
@@ -231,20 +251,7 @@ test.unit.stable(
   async ({ createAiMock, expect }) => {
     using mock = createAiMock();
     const receipts: { name: string; ordinal: number; input: Schema.Json; mutates: boolean }[] = [];
-    let actualCalls = 0;
-    const definition = defineTool({
-      description: 'Resolve identifiers',
-      wiki: { when: 'Lookup', examples: ['Resolve an identifier'], limits: 'None' },
-      input: Schema.Struct({ id: Schema.BigIntFromString }),
-      output: Schema.Struct({ id: Schema.BigIntFromString }),
-      mutates: true,
-      execute: () =>
-        Effect.sync(() => {
-          actualCalls++;
-
-          return { id: 99n };
-        })
-    });
+    const { calls, definition } = lookupTool(Schema.Struct({ id: Schema.BigIntFromString }));
 
     mock.next(definition, { input: { id: 1n }, output: { id: 2n } });
     mock.next(definition, { input: { id: 3n }, output: { id: 4n } });
@@ -253,8 +260,7 @@ test.unit.stable(
         const toolkit = yield* makeAgentToolkit(
           [['lookup', definition]],
           {
-            language: 'en',
-            searchSources: () => Effect.succeed([]),
+            ...toolEnvironment,
             executeTool: mock.runtime.executeTool,
             runTool: (call, execute) => {
               receipts.push(call);
@@ -272,10 +278,10 @@ test.unit.stable(
           .pipe(Effect.flatMap(Stream.runCollect));
 
         return [first.at(-1), second.at(-1)];
-      }).pipe(Effect.scoped, Effect.provideContext(Context.makeUnsafe<unknown>(new Map())))
+      }).pipe(Effect.scoped, withoutServices)
     );
 
-    expect(actualCalls).toBe(0);
+    expect(calls.count).toBe(0);
     expect(receipts).toEqual([
       { name: 'lookup', ordinal: 1, input: { id: '1' }, mutates: true },
       { name: 'lookup', ordinal: 2, input: { id: '3' }, mutates: true }
@@ -290,27 +296,13 @@ test.unit.stable(
 test.unit.stable(
   'durable tool receipts replay without executing feature code',
   async ({ expect }) => {
-    let actualCalls = 0;
-    const definition = defineTool({
-      description: 'Resolve identifiers',
-      wiki: { when: 'Lookup', examples: ['Resolve an identifier'], limits: 'None' },
-      input: Schema.Struct({ id: Schema.Int }),
-      output: Schema.Struct({ id: Schema.BigIntFromString }),
-      mutates: true,
-      execute: () =>
-        Effect.sync(() => {
-          actualCalls++;
-
-          return { id: 99n };
-        })
-    });
+    const { calls, definition } = lookupTool(Schema.Struct({ id: Schema.Int }));
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         const toolkit = yield* makeAgentToolkit(
           [['lookup', definition]],
           {
-            language: 'en',
-            searchSources: () => Effect.succeed([]),
+            ...toolEnvironment,
             runTool: () => Effect.succeed({ id: '5' })
           },
           () => Effect.void
@@ -320,10 +312,10 @@ test.unit.stable(
           .pipe(Effect.flatMap(Stream.runCollect));
 
         return values.at(-1);
-      }).pipe(Effect.scoped, Effect.provideContext(Context.makeUnsafe<unknown>(new Map())))
+      }).pipe(Effect.scoped, withoutServices)
     );
 
-    expect(actualCalls).toBe(0);
+    expect(calls.count).toBe(0);
     expect(result).toMatchObject({ result: { id: 5n }, encodedResult: { id: '5' } });
   }
 );
@@ -345,8 +337,7 @@ test.unit.stable(
       makeAgentToolkit(
         [['feature', definition]],
         {
-          language: 'en',
-          searchSources: () => Effect.succeed([]),
+          ...toolEnvironment,
           executeTool: (_call, execute) => execute(),
           runTool: (_call, execute) => execute
         },
@@ -356,11 +347,7 @@ test.unit.stable(
     const result = await Effect.runPromise(
       toolkit
         .handle('feature', {}, 'feature-call')
-        .pipe(
-          Effect.flatMap(Stream.runCollect),
-          Effect.scoped,
-          Effect.provideContext(Context.makeUnsafe<unknown>(new Map()))
-        )
+        .pipe(Effect.flatMap(Stream.runCollect), Effect.scoped, withoutServices)
     );
 
     expect(result.at(-1)?.result).toBe('feature state');

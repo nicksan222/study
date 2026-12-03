@@ -14,7 +14,7 @@ import {
   messageAdded,
   send,
   textDelta
-} from '#server/platform/ai/test-support';
+} from '#testing/responses';
 
 test.unit.stable(
   'Responses adapter preserves the configured Sol model across a 401 retry',
@@ -24,60 +24,57 @@ test.unit.stable(
     const bodies: Record<string, unknown>[] = [];
     const headers: string[] = [];
 
-    await chatGptPeer(
-      (req, body) => {
-        if (new URL(req.url).pathname === '/api/accounts/oauth/token')
-          return Response.json({
-            access_token: 'renewed',
-            refresh_token: 'rotated',
-            expires_in: 3600
-          });
+    await using chatGpt = await chatGptPeer((req, body) => {
+      if (new URL(req.url).pathname === '/api/accounts/oauth/token')
+        return Response.json({
+          access_token: 'renewed',
+          refresh_token: 'rotated',
+          expires_in: 3600
+        });
 
-        headers.push(req.headers.get('authorization') ?? '');
-        bodies.push(JSON.parse(body));
+      headers.push(req.headers.get('authorization') ?? '');
+      bodies.push(JSON.parse(body));
 
-        // generateText reads the completed response's output, not the streamed deltas.
-        return headers.length === 1
-          ? new Response(null, { status: 401 })
-          : eventsResponse([
-              messageAdded,
-              textDelta('Biology'),
-              {
-                ...completed,
-                response: {
-                  output: [
-                    {
-                      type: 'message',
-                      id: 'm',
-                      role: 'assistant',
-                      status: 'completed',
-                      content: [{ type: 'output_text', text: 'Biology', annotations: [] }]
-                    }
-                  ]
-                }
+      // generateText reads the completed response's output, not the streamed deltas.
+      return headers.length === 1
+        ? new Response(null, { status: 401 })
+        : eventsResponse([
+            messageAdded,
+            textDelta('Biology'),
+            {
+              ...completed,
+              response: {
+                output: [
+                  {
+                    type: 'message',
+                    id: 'm',
+                    role: 'assistant',
+                    status: 'completed',
+                    content: [{ type: 'output_text', text: 'Biology', annotations: [] }]
+                  }
+                ]
               }
-            ]);
-      },
-      async (model) => {
-        const result = await Effect.runPromise(
-          LanguageModel.generateText({
-            prompt: [
-              { role: 'system', content: 'Write a study note title.' },
-              { role: 'user', content: 'Cells' }
-            ]
-          }).pipe(Effect.provide(model))
-        );
+            }
+          ]);
+    }, 'gpt-6.2-sol');
+    const { model } = chatGpt;
 
-        assert.ok(result.text === 'Biology');
-        expect(headers).toStrictEqual(['Bearer a', 'Bearer renewed']);
-        expect(bodies.map((body) => body.model)).toEqual(['gpt-6.2-sol', 'gpt-6.2-sol']);
-        assert.ok(bodies[1].stream === true);
-        assert.ok(bodies[1].store === false);
-        expect(String(bodies[1].instructions)).toMatch(/study note/i);
-        assert.ok(Array.isArray(bodies[1].input));
-      },
-      'gpt-6.2-sol'
+    const result = await Effect.runPromise(
+      LanguageModel.generateText({
+        prompt: [
+          { role: 'system', content: 'Write a study note title.' },
+          { role: 'user', content: 'Cells' }
+        ]
+      }).pipe(Effect.provide(model))
     );
+
+    assert.ok(result.text === 'Biology');
+    expect(headers).toStrictEqual(['Bearer a', 'Bearer renewed']);
+    expect(bodies.map((body) => body.model)).toEqual(['gpt-6.2-sol', 'gpt-6.2-sol']);
+    assert.ok(bodies[1].stream === true);
+    assert.ok(bodies[1].store === false);
+    expect(String(bodies[1].instructions)).toMatch(/study note/i);
+    assert.ok(Array.isArray(bodies[1].input));
   }
 );
 
@@ -96,38 +93,34 @@ test.unit.stable(
       notes: [{ kind: 'limit', explanation: 'Captured material only', blockOrdinals: [] }]
     };
 
-    await chatGptPeer(
-      (_req, requestBody) => {
-        body = JSON.parse(requestBody);
+    await using chatGpt = await chatGptPeer((_req, requestBody) => {
+      body = JSON.parse(requestBody);
 
-        return send(JSON.stringify(output));
-      },
-      async (model) => {
-        const prepared = model.withOutputSchema?.(pageTransformOutputSchema);
+      return send(JSON.stringify(output));
+    });
+    const { model } = chatGpt;
 
-        assert.ok(prepared);
+    const prepared = model.withOutputSchema?.(pageTransformOutputSchema);
 
-        const parts = await Effect.runPromise(
-          LanguageModel.streamText({ prompt: 'Write a page.' }).pipe(
-            Stream.runCollect,
-            Effect.provide(prepared.model)
-          )
-        );
-        const text = parts
-          .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
-          .join('');
+    assert.ok(prepared);
 
-        expect(Schema.decodeUnknownSync(prepared.codec)(JSON.parse(text))).toStrictEqual({
-          ...output,
-          blocks: [
-            {
-              type: 'paragraph',
-              inlines: [{ type: 'link', text: 'Cells', href: 'https://example.com' }]
-            }
-          ]
-        });
-      }
+    const parts = await Effect.runPromise(
+      LanguageModel.streamText({ prompt: 'Write a page.' }).pipe(
+        Stream.runCollect,
+        Effect.provide(prepared.model)
+      )
     );
+    const text = parts.flatMap((part) => (part.type === 'text-delta' ? [part.delta] : [])).join('');
+
+    expect(Schema.decodeUnknownSync(prepared.codec)(JSON.parse(text))).toStrictEqual({
+      ...output,
+      blocks: [
+        {
+          type: 'paragraph',
+          inlines: [{ type: 'link', text: 'Cells', href: 'https://example.com' }]
+        }
+      ]
+    });
 
     expect(body?.text.format.type).toBe('json_schema');
     expect(body?.text.format.strict).toBe(true);

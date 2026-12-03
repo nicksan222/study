@@ -13,20 +13,11 @@ import { plainBlock } from '@study/contracts';
 import { test } from '@study/testing';
 
 import { Pages } from '#server/features/pages/index';
+import { meta } from '#testing/page-document';
 
 const document = {
   blocks: [plainBlock('paragraph', '', { type: 'authored' })],
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
+  meta
 };
 
 test.server.stable(

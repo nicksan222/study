@@ -2,6 +2,7 @@ import { defaultQuizSettings, plainBlock } from '@study/contracts';
 import { test } from '@study/testing';
 import { Effect } from 'effect';
 
+import { seedAccount } from '#testing/accounts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises HTTP practice generation across normal, invalid-model, archived-request, │
@@ -17,9 +18,13 @@ import { Effect } from 'effect';
  * │ application resources; fixture cleanup closes owned resources.                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { textResponseEvents, toolResponseEvents } from '#testing/responses';
-
-import { seedAccount } from './accounts.ts';
+import { document, projectPage } from '#testing/page-document';
+import {
+  eventsResponse,
+  functionCall,
+  textResponseEvents,
+  toolResponseEvents
+} from '#testing/responses';
 
 const isReady = (slot: { status: string }) => slot.status === 'ready';
 
@@ -136,43 +141,28 @@ for (const [mode, expected] of Object.entries(modes) as [
           }
 
           const content = practiceContent(open, toolResult ? ++outputs : outputs);
-          const events = providerEvents();
+
+          return eventsResponse(providerEvents());
 
           function providerEvents() {
-            const call = {
-              type: 'function_call',
-              id: 'tool-item',
-              call_id: 'source-call',
-              name: 'sources',
-              arguments: '{"query":"alpha"}'
-            };
+            if (!toolResult && !auxiliary)
+              return toolResponseEvents(
+                functionCall('sources', { query: 'alpha' }, 'source-call', 'tool-item')
+              );
+
             const invalid = toolResult && invalidResponse;
 
             if (invalid) invalidResponse = false;
 
-            const events =
-              toolResult || auxiliary
-                ? textResponseEvents(
-                    JSON.stringify(
-                      auxiliary ??
-                        (invalid
-                          ? {
-                              ...content,
-                              questions: [content.questions[0], content.questions[0]]
-                            }
-                          : content)
-                    )
-                  )
-                : toolResponseEvents(call);
-
-            return events;
+            return textResponseEvents(
+              JSON.stringify(
+                auxiliary ??
+                  (invalid
+                    ? { ...content, questions: [content.questions[0], content.questions[0]] }
+                    : content)
+              )
+            );
           }
-
-          return new Response(
-            events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') +
-              'data: [DONE]\n\n',
-            { headers: { 'content-type': 'text/event-stream' } }
-          );
         }
       });
 
@@ -204,27 +194,13 @@ for (const [mode, expected] of Object.entries(modes) as [
       await rpc.runPromise(
         Effect.gen(function* () {
           const project = yield* client['projects.createProject']({ name: 'Practice' });
-          const document = yield* client['pages.create']({
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            projectId: project.id,
-            title: 'Evidence',
-            document: {
-              blocks: [plainBlock('paragraph', 'alpha evidence', { type: 'authored' })],
-              meta: {
-                extractor: null,
-                extractorVersion: 1,
-                provider: null,
-                durationMs: null,
-                pageCount: null,
-                refiners: [],
-                waitingFor: [],
-                corrected: false,
-                omissions: []
-              }
-            }
-          });
+          const page = yield* client['pages.create'](
+            projectPage(
+              project.id,
+              'Evidence',
+              document([plainBlock('paragraph', 'alpha evidence', { type: 'authored' })])
+            )
+          );
 
           yield* client['settings.saveLlmSettings']({
             tiny: { provider: 1, model: 1 },
@@ -239,14 +215,14 @@ for (const [mode, expected] of Object.entries(modes) as [
           });
           const initial = yield* client['learning.startPractice']({
             projectId: project.id,
-            inputs: [{ kind: 'page', versionId: document.version!.id }]
+            inputs: [{ kind: 'page', versionId: page.version!.id }]
           });
 
           assert.strictEqual(initial.slots.length, 2);
           expect(initial.slots.map((slot) => slot.kind)).toStrictEqual(['choice', 'choice']);
 
           if (mode === 'archived-before-request')
-            yield* client['pages.archive']({ id: document.id, archived: true });
+            yield* client['pages.archive']({ id: page.id, archived: true });
 
           yield* client['system.startWorkers']({});
           const settledPractice = observeUntil(
@@ -256,7 +232,7 @@ for (const [mode, expected] of Object.entries(modes) as [
           let ready = yield* settledPractice;
 
           if (mode === 'archived-before-request')
-            yield* client['pages.archive']({ id: document.id, archived: false });
+            yield* client['pages.archive']({ id: page.id, archived: false });
 
           if (mode !== 'normal') ready = yield* recover(ready.slots);
 

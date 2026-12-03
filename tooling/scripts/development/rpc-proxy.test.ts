@@ -142,7 +142,6 @@ test.server.stable(
 
             assert.strictEqual(result.signedIn, true);
             assert.strictEqual(exchanges, 1);
-            assert.strictEqual((yield* client['auth.publicAccount']({}))?.subject, 'test-subject');
           })
         )
       );

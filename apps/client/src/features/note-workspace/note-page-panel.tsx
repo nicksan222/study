@@ -1,6 +1,5 @@
 import type { PageId, PageVersionId, Page, PageVersion } from '@study/contracts';
 import { rpc } from '@study/contracts/react';
-import { SavedIcon, UnsavedIcon, SaveErrorIcon } from '@study/icons';
 import { Loading, WorkspaceDeskSurface as Desk } from '@study/ui';
 import type { ReactNode } from 'react';
 
@@ -9,7 +8,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { CanonicalDocumentEditor } from './canonical-document-editor';
 import { PageMetadata } from './note-page-metadata';
 import { useNotePageAutosave } from './note-page.queries';
-import { SaveRecoveryNotice } from './save-recovery';
+import { SaveRecoveryNotice, SaveStatus } from './save-recovery';
 import { NoteReadError } from './status';
 
 type EditorActions = {
@@ -54,7 +53,7 @@ function PageEditor({ page, actions, versionId }: { page: Page } & EditorActions
             onChange={model.change}
             toolbarEnd={
               <>
-                <PageSaveStatus model={model} />
+                <SaveStatus pending={model.pending} dirty={model.dirty} failed={!!model.error} />
                 <PageMetadata page={page} />
                 {actions?.(page, version, blocked || exact.isFetching)}
               </>
@@ -73,23 +72,6 @@ function useViewedPage(page: Page, versionId?: PageVersionId) {
   const version = candidate?.pageId === page.id ? candidate : undefined;
 
   return { historical, exact, version, unavailable: historical && exact.isSuccess && !version };
-}
-
-function PageSaveStatus({ model }: { model: ReturnType<typeof useNotePageAutosave> }) {
-  const { t } = useI18n();
-  const Icon = model.error ? SaveErrorIcon : model.dirty ? UnsavedIcon : SavedIcon;
-  const label = model.pending
-    ? 'NoteAutosaving'
-    : model.dirty
-      ? 'NoteAutosavePending'
-      : 'NoteAutosaved';
-
-  return (
-    <Desk.SaveStatus role="status">
-      <Icon size={14} />
-      {t(label)}
-    </Desk.SaveStatus>
-  );
 }
 
 function PageRecovery({

@@ -1,7 +1,6 @@
 import { Schema } from 'effect';
 
 import { pageIdSchema, pageVersionIdSchema, projectIdSchema, noteIdSchema } from '../ids.ts';
-import { documentBlockDifferenceSchema } from '../sources/schemas.ts';
 import {
   authoredContentSchema,
   exactInputSchema,
@@ -43,22 +42,6 @@ export const editOutcomeSchema = Schema.Struct({
   expectedVersionId: pageVersionIdSchema,
   currentVersionId: pageVersionIdSchema,
   submittedVersionId: pageVersionIdSchema
-});
-
-export const compareSchema = Schema.Struct({
-  beforeVersionId: pageVersionIdSchema,
-  proposedVersionId: pageVersionIdSchema,
-  currentVersionId: pageVersionIdSchema
-});
-
-export const comparisonSchema = Schema.Struct({
-  ...compareSchema.fields,
-  before: versionSchema,
-  proposed: versionSchema,
-  current: versionSchema,
-  proposedChanges: Schema.Array(documentBlockDifferenceSchema),
-  currentChanges: Schema.Array(documentBlockDifferenceSchema),
-  evidence: Schema.Literal('structural_only')
 });
 
 export const publishSchema = Schema.Struct({

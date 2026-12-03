@@ -1,5 +1,4 @@
 import type { Locale } from './catalog.ts';
-import { joined } from './formatting.ts';
 import { timestamp } from './time.ts';
 
 export type Anchor =
@@ -30,9 +29,6 @@ export function anchorLabel(l: Locale, a: Anchor): string | undefined {
       return a.fragment == null ? undefined : `#${a.fragment}`;
   }
 }
-
-export const citationLabel = (l: Locale, n: number, source: string, a: Anchor) =>
-  `[${n}] ${joined([source, anchorLabel(l, a) ?? ''])}`;
 
 function textAnchorLabel(l: Locale, a: Extract<Anchor, { kind: 'text' }>) {
   const words = l === 'english' ? ['line', 'lines'] : ['riga', 'righe'];

@@ -1,21 +1,13 @@
 import { sql } from '@study/db';
-import {
-  ChatGptSession,
-  Database,
-  ServerContext,
-  decodeAccount,
-  encodeAccount,
-  transaction,
-  useStore
-} from '@study/server';
+import { ChatGptSession, ServerContext, decodeAccount, useStore } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Checks application close is idempotent and orders worker stop/start with shutdown. │
  * │ Resource and SQLite ownership remain valid through lifecycle transitions.                │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Asserts: application close is safe to call repeatedly; worker stop and start are       │
- * │   ordered, and application close rejects new starts.                                     │
+ * │ - Asserts: application close is safe to call repeatedly; shutdown persists or retries an │
+ * │   in-flight credential rotation before releasing Auth and SQLite.                        │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses #server/platform/database/database, #server/platform/definitions/define-store,      │
@@ -28,12 +20,11 @@ import { Effect, Option } from 'effect';
 
 import { AuthStore } from '#server/features/auth/store/index';
 import { App } from '#server/runtime/service';
+import { seedAccount } from '#testing/accounts';
 
 test.server.stable(
   'application close is safe to call repeatedly',
-  async ({ resources: resourcesFixture, expect }) => {
-    const resources = resourcesFixture;
-
+  async ({ resources, expect }) => {
     const app = await resources.openApp();
 
     await app.close();
@@ -42,36 +33,9 @@ test.server.stable(
 );
 
 test.server.stable(
-  'worker stop and start are ordered, and application close rejects new starts',
-  async ({ resources: resourcesFixture, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const resources = resourcesFixture;
-
-    const app = await resources.openApp();
-
-    await app.workers.start();
-
-    const stop = app.workers.stop();
-
-    const restart = Promise.resolve(app.workers.start());
-
-    await Promise.all([stop, restart]);
-    assert.ok(app.workers.started === true);
-
-    const closing = app.close();
-
-    await expect(Promise.resolve().then(() => app.workers.start())).rejects.toSatisfy(() => true);
-    await closing;
-  }
-);
-
-test.server.stable(
   'a rejected second application open never acquires another database',
-  async ({ resources: resourcesFixture, assert: assertions, expect }) => {
+  async ({ resources, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-
-    const resources = resourcesFixture;
 
     const app = await resources.openApp();
 
@@ -87,7 +51,7 @@ test.server.stable(
 for (const failPersistence of [false, true])
   test.server.stable(
     `shutdown ${failPersistence ? 'can retry' : 'persists'} an in-flight credential rotation before releasing Auth and SQLite`,
-    async ({ resources: resourcesFixture, onTestFinished, expect, assert: assertions }) => {
+    async ({ resources, onTestFinished, expect, assert: assertions }) => {
       const assert: test.Assert = assertions;
 
       let entered!: () => void;
@@ -123,22 +87,14 @@ for (const failPersistence of [false, true])
         await peer.stop(true);
       });
 
-      const resources = resourcesFixture;
-
       const context = new ServerContext(await resources.openDb());
 
-      await Effect.runPromise(
-        transaction((tx) =>
-          tx.store(AuthStore).saveAccount(
-            encodeAccount({
-              subject: 'user',
-              clientId: 'client',
-              refreshToken: 'original',
-              sharing: true
-            })
-          )
-        ).pipe(Effect.provideService(Database, { store: context }))
-      );
+      await seedAccount(context, {
+        subject: 'user',
+        clientId: 'client',
+        refreshToken: 'original',
+        sharing: true
+      });
       context.close();
 
       const options = { path: resources.path, issuer: `http://127.0.0.1:${peer.port}` };
@@ -198,18 +154,3 @@ for (const failPersistence of [false, true])
       }
     }
   );
-
-test.server.stable(
-  'failed database acquisition releases the process-wide auth owner',
-  async ({ resources: resourcesFixture, expect }) => {
-    const resources = resourcesFixture;
-
-    await expect(
-      resources.openApp({ path: `${resources.dir}/missing/database.sqlite` })
-    ).rejects.toSatisfy(() => true);
-
-    const app = await resources.openApp();
-
-    await app.close();
-  }
-);

@@ -10,7 +10,7 @@ import { noteExcerpt } from './excerpt.ts';
 
 const excerptSourceLength = 2000;
 
-export const noteSummaryInputSchema = Schema.Struct({});
+const noteSummaryInputSchema = Schema.Struct({});
 
 /** Aggregate the canonical memberships and workflow receipts in a single database read. */
 export const NoteSummaryStore = defineStore({

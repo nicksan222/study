@@ -1,11 +1,14 @@
+import type { ProjectId } from '@study/contracts';
+
 import type { SearchResults } from '../study-client/types';
+import { projectSearch } from './search-project';
 
 type Hit = SearchResults['hits'][number];
 
 /** Search results navigate to their owning domain; learning hits preserve exact versions. */
 
-export function searchResultLocation(hit: Hit, project?: string) {
-  const search = project ? { project } : {};
+export function searchResultLocation(hit: Hit, project?: ProjectId) {
+  const search = projectSearch(project);
   const target = hit.target;
 
   switch (target.type) {

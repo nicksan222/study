@@ -12,11 +12,11 @@ import {
   previewIntegrationInputSchema
 } from '@study/contracts';
 import { integrationProvider, integrationProviders } from '@study/integrations';
-import { atomic, orStudyError, publicationAtomic } from '@study/server';
+import { atomic, orStudyError, publicationAtomic, storeOperation } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 import { Schema } from 'effect';
 
-import { IntegrationImportsStore } from '#server/features/integrations/store/index';
+import { IntegrationImportsStore } from '#server/features/integrations/store/imports';
 
 import { importFingerprints, publishImportItem, reserveImport } from './publication.ts';
 
@@ -140,9 +140,7 @@ export function integrationImportOperations(waiting: Waiting<Record<never, never
     import: atomic((tx, input: Key) =>
       tx.store(IntegrationImportsStore).integrationImport(input.id)
     ),
-    imports: atomic((tx, input: { readonly limit: number }) =>
-      tx.store(IntegrationImportsStore).integrationImports(input)
-    ),
+    imports: storeOperation(IntegrationImportsStore, 'integrationImports'),
     startImport: atomic(beginImport),
     cancelImport: atomic((tx, input: Key) => {
       const state = tx.store(IntegrationImportsStore).integrationImport(input.id);

@@ -1,8 +1,7 @@
 /** @file Copies independent notebook histories and records atomic manual merge receipts. */
 
-import { StudyError } from '@study/contracts';
 import type { MessageId, PartId, VersionId } from '@study/contracts';
-import { copyNoteContentSchema, recordingCopySchema } from '@study/contracts';
+import { StudyError, copyNoteContentSchema, recordingCopySchema } from '@study/contracts';
 import { asc, eq, inArray } from '@study/db';
 import * as s from '@study/db';
 import type { StoreResources } from '@study/server';

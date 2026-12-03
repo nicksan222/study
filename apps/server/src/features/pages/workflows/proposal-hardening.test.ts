@@ -29,25 +29,8 @@ import {
   pageTransformWorkflow
 } from '#server/features/pages/workflows/transform';
 import { makeMaterialOutput } from '#testing/material-output';
+import { createPage, document, paragraph, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
-
-const document = (blocks: Block[]) => ({
-  blocks,
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
 
 const json = (value: unknown) =>
   JSON.stringify(value, (_, item: unknown) => (typeof item === 'bigint' ? String(item) : item));
@@ -196,13 +179,21 @@ function assertGeneratedIdentity(
 
       if (value.remintCode) assert.notStrictEqual(ids.at(-1), value.codeId);
 
-      const comparison = yield* (yield* Pages).compareProposal({
-        requestId: value.requestId
-      });
+      const proposal = yield* materials.proposal({ requestId: value.requestId });
 
-      const retainedIds = new Set(value.retained.slice(1).map((block) => block.id));
+      const base = (yield* materials.version({ id: proposal.baseVersionId })).document.blocks;
 
-      assert.ok(comparison.proposedChanges.every((change) => !retainedIds.has(change.blockId)));
+      const proposed = (yield* materials.version({ id: proposal.proposedVersionId })).document
+        .blocks;
+
+      const placed = (blocks: readonly Block[]) =>
+        value.retained.slice(1).map((retained) => {
+          const ordinal = blocks.findIndex((block) => block.id === retained.id);
+
+          return { ordinal, block: blocks[ordinal] };
+        });
+
+      expect(placed(proposed)).toStrictEqual(placed(base));
     } else assert.ok(ids.every((id) => !allInputIds.includes(id)));
 
     const generation = yield* materials.transform({
@@ -230,36 +221,13 @@ test.server.stable(
 
           const note = yield* chats.createNote({ title: 'Discrimination' });
 
-          const a = yield* materials.create({
-            noteId: note.id,
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'A',
-            document: document(richBlocks('A'))
-          });
-
+          const create = (title: string, blocks: Block[]) =>
+            materials.create({ ...standalonePage(title, document(blocks)), noteId: note.id });
+          const a = yield* create('A', richBlocks('A'));
           const code = createBlock({ type: 'code', code: 'support_only()', language: 'ts' });
-
-          const b = yield* materials.create({
-            noteId: note.id,
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'B',
-            document: document([...richBlocks('B'), code])
-          });
-
+          const b = yield* create('B', [...richBlocks('B'), code]);
           const selected = paragraph('HIDDEN BEFORE alpha evidence HIDDEN AFTER');
-
-          const support = yield* materials.create({
-            noteId: note.id,
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            title: 'Range',
-            document: document([selected])
-          });
+          const support = yield* create('Range', [selected]);
 
           assert.ok(a.version);
           assert.ok(b.version);
@@ -473,15 +441,11 @@ for (const barrier of ['cancel', 'delete'] as const) {
           Effect.gen(function* () {
             const chats = yield* Notes;
 
-            const target = yield* (yield* Pages).create({
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              title: 'Target',
-              document: document([paragraph('alpha target')])
-            });
-
-            assert.ok(target.version);
+            const target = yield* createPage(
+              { assert },
+              'Target',
+              document([paragraph('alpha target')])
+            );
             const note = yield* chats.createNote({ title: 'In flight' });
 
             yield* (yield* Pages).attach({ noteId: note.id, pageId: target.id });

@@ -1,4 +1,4 @@
-import { createBlock, plainBlock } from '@study/contracts';
+import { plainBlock } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
@@ -26,29 +26,12 @@ import {
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
 import { SourceStore } from '#server/features/sources/store/index';
+import { document, paragraph, projectPage, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents } from '#testing/workflow-engine';
 
-const content = () => ({
-  blocks: [
-    createBlock({
-      type: 'paragraph',
-      inlines: [{ type: 'text', text: 'alpha selected', marks: [] }]
-    })
-  ],
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
+const content = () => document([paragraph('alpha selected')]);
 
 type Fixture = Awaited<ReturnType<typeof pageTransformFixture>>;
 
@@ -57,15 +40,7 @@ function setup(fixture: Fixture) {
     Effect.gen(function* () {
       const service = yield* Pages;
       const docs = yield* Effect.all(
-        ['First', 'Second'].map((title) =>
-          service.create({
-            title,
-            createKey: crypto.randomUUID(),
-            document: content(),
-            inputs: [],
-            citations: []
-          })
-        )
+        ['First', 'Second'].map((title) => service.create(standalonePage(title, content())))
       );
       const input = {
         key: crypto.randomUUID(),
@@ -398,14 +373,9 @@ test.server.stable(
             noteId: note.id,
             projectId: project.id
           });
-          const document = yield* docs.create({
-            projectId: project.id,
-            title: 'Field measurements',
-            createKey: crypto.randomUUID(),
-            document: content(),
-            inputs: [],
-            citations: []
-          });
+          const document = yield* docs.create(
+            projectPage(project.id, 'Field measurements', content())
+          );
 
           assert.ok(document.version);
 

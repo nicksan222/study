@@ -10,9 +10,7 @@ import { defaultAgentRules } from '@study/contracts';
 import type { createTestDatabase } from '@study/db/testing';
 import {
   agentsLayer,
-  AuthManager,
   cancelExecution,
-  createChatGptModel,
   Database,
   WorkflowConfiguration,
   WorkflowControl
@@ -47,7 +45,13 @@ import {
   sourceIngestionWorkflow
 } from '#server/features/sources/workflows/index';
 import { openFeature } from '#testing/feature-host';
-import { textResponseEvents, toolResponseEvents } from '#testing/responses';
+import {
+  chatGptPeer,
+  eventsResponse,
+  functionCall,
+  textResponseEvents,
+  toolResponseEvents
+} from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
 import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
 
@@ -95,21 +99,14 @@ function respond(reply: Reply | undefined, ordinal: number) {
 
   const events =
     reply.kind === 'sources'
-      ? toolResponseEvents({
-          type: 'function_call',
-          id: `item${ordinal}`,
-          call_id: `call${ordinal}`,
-          name: 'sources',
-          arguments: JSON.stringify({ query: reply.query })
-        })
+      ? toolResponseEvents(
+          functionCall('sources', { query: reply.query }, `call${ordinal}`, `item${ordinal}`)
+        )
       : textResponseEvents(
           typeof reply.output === 'string' ? reply.output : JSON.stringify(reply.output)
         );
-  const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
 
-  return new Response(`${body}data: [DONE]\n\n`, {
-    headers: { 'content-type': 'text/event-stream' }
-  });
+  return eventsResponse(events);
 }
 
 export type PageTransformFixture = Awaited<ReturnType<typeof pageTransformFixture>>;
@@ -134,11 +131,9 @@ async function openFixture(
   const bodies: string[] = [];
   const replies: Reply[] = [];
   let beforeResponse: (() => Promise<void>) | undefined;
-  const peer = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    async fetch(req) {
-      bodies.push(await req.text());
+  const { model } = await resources.acquire(() =>
+    chatGptPeer(async (_req, body) => {
+      bodies.push(body);
       const reply = replies.shift();
       const action = beforeResponse;
 
@@ -146,19 +141,8 @@ async function openFixture(
       await action?.();
 
       return respond(reply, bodies.length);
-    }
-  });
-
-  resources.defer(() => peer.stop(true));
-  const base = `http://127.0.0.1:${peer.port}`;
-  const auth = new AuthManager({ issuer: base, saveRefresh: async () => {} });
-
-  resources.defer(() => auth.dispose());
-  await auth.replace(
-    { subject: 'fixture', clientId: 'fixture', sharing: true, refreshToken: 'fixture' },
-    { accessToken: 'fixture', expiresIn: 3600 }
+    }, 'fixture')
   );
-  const model = createChatGptModel({ auth, modelId: 'fixture', baseUrl: base });
   const control = Layer.effect(
     WorkflowControl,
     Effect.gen(function* () {

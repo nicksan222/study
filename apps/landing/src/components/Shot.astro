@@ -17,12 +17,9 @@ interface Props {
   alt: string;
   /** The width it is shown at on a wide screen, for the browser to pick a source. */
   sizes?: string;
-  class?: string;
-  loading?: 'eager' | 'lazy';
-  theme?: Theme;
 }
 
-const { name, lang, alt, sizes = '(min-width: 1200px) 1100px, 100vw', class: className, loading = 'lazy', theme }  = Astro.props;
+const { name, lang, alt, sizes = '(min-width: 1200px) 1100px, 100vw' } = Astro.props;
 
 const capture = (theme: Theme) => pick(name, lang, theme, (file) => files[`../assets/shots/${file}.webp`]?.default);
 
@@ -40,9 +37,9 @@ const srcset = async (src: ImageMetadata) => {
   return sets.join(', ');
 };
 
-const light = capture(theme ?? 'light');
+const light = capture('light');
 
-const dark = capture(theme ?? 'dark');
+const dark = capture('dark');
 
 // The `<img>` itself is the light capture, for a browser that reads no `<source>`.
 const fallback = await getImage({ src: light, width: Math.min(1440, light.width), format: 'webp', quality: 82 });
@@ -57,10 +54,10 @@ const fallback = await getImage({ src: light, width: Math.min(1440, light.width)
   aria-label={`${landingCopy[lang].docsScreenshotOpen}: ${alt}`}
   title={landingCopy[lang].docsScreenshotOpen}
 >
-  <picture class={className}>
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset={await srcset(dark)} sizes={sizes} />
     <source srcset={await srcset(light)} sizes={sizes} />
-    <img src={fallback.src} width={light.width} height={light.height} alt={alt} loading={loading} decoding="async" />
+    <img src={fallback.src} width={light.width} height={light.height} alt={alt} loading="lazy" decoding="async" />
   </picture>
 </a>
 

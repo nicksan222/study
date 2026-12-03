@@ -32,7 +32,6 @@ export function NoteLayoutControls({ id }: { id: NoteId }) {
           size="icon-sm"
           variant={model.visible && model.dock === 'bottom' ? 'secondary' : 'ghost-muted'}
           label={t('NoteDockBelow')}
-
           aria-pressed={model.visible && model.dock === 'bottom'}
           disabled={unavailable}
           onClick={() => model.showEditor('bottom')}
@@ -45,7 +44,6 @@ export function NoteLayoutControls({ id }: { id: NoteId }) {
           size="icon-sm"
           variant={model.visible && model.dock === 'side' ? 'secondary' : 'ghost-muted'}
           label={t('NoteDockBeside')}
-
           aria-pressed={model.visible && model.dock === 'side'}
           disabled={unavailable}
           onClick={() => model.showEditor('side')}

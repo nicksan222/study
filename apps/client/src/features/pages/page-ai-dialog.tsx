@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { ContentReadError } from '../document-presentation';
@@ -29,7 +30,7 @@ export function PageAiDialog({
     await navigate({
       to: '/notes/$noteId',
       params: { noteId: input.noteId },
-      search: project ? { project: String(project) } : {}
+      search: projectSearch(project)
     });
     onClose();
   });

@@ -1063,7 +1063,6 @@ test.unit.stable.for(['', '?project=9007199254740997'])(
     const context = await screen.findByRole('complementary', { name: 'NoteContextPanel' });
 
     expect(within(context).queryByRole('combobox')).toBeNull();
-    expect(within(context).queryByRole('link', { name: 'SidebarLibrary' })).toBeNull();
   }
 );
 
@@ -1085,8 +1084,6 @@ test.unit.stable(
 
     expect(within(panel).getByRole('button', { name: 'NoteArchived' })).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'DeleteNote' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'NoteSelection' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'NoteTransform' })).toBeNull();
     expect(view.container.querySelector('.ui-workspace-dock .note-context-actions')).toBeNull();
   }
 );

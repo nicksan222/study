@@ -13,11 +13,7 @@ import { SettingsRpc } from '@study/contracts';
  * │ fixtures stay local to these tests.                                                      │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import {
-  defaultAgentRules,
-  defaultWorkspacePreferences,
-  defaultQuizSettings
-} from '@study/contracts';
+import { defaultAgentRules } from '@study/contracts';
 import { sql } from '@study/db';
 import { admissionLayer, AuthManager, ChatGptSession, makeAdmission } from '@study/server';
 import { test } from '@study/testing';
@@ -90,40 +86,6 @@ test.server.stable(
             )
           ).toBe(true);
           expect(yield* client('settings.agentRules', {})).toStrictEqual(rules);
-          expect(yield* client('settings.workspacePreferences', {})).toStrictEqual(
-            defaultWorkspacePreferences
-          );
-          yield* client('settings.saveWorkspacePreferences', {
-            ...defaultWorkspacePreferences,
-            autosaveIntervalSeconds: 7
-          });
-          assert.strictEqual(
-            (yield* client('settings.workspacePreferences', {})).autosaveIntervalSeconds,
-            7
-          );
-          expect(yield* client('settings.concurrencySettings', {})).toStrictEqual({
-            maxConcurrentAi: 2,
-            maxQueuedAi: 16
-          });
-          yield* client('settings.saveConcurrencySettings', {
-            maxConcurrentAi: 4,
-            maxQueuedAi: 8
-          });
-          expect(yield* client('settings.concurrencySettings', {})).toStrictEqual({
-            maxConcurrentAi: 4,
-            maxQueuedAi: 8
-          });
-          const quiz = {
-            ...defaultQuizSettings,
-            questionCount: 4,
-            questionOrder: 'source' as const,
-            shuffleChoices: true,
-            questionKind: 'choice' as const
-          };
-
-          yield* client('settings.saveQuizSettings', quiz);
-          expect(yield* client('settings.quizSettings', {})).toStrictEqual(quiz);
-          assert.strictEqual((yield* client('settings.appSettings', {})).zoomPercent, 100);
           yield* client('settings.saveReviewSettings', { newCardsPerDay: 33 });
           assert.strictEqual((yield* client('settings.reviewSettings', {})).newCardsPerDay, 33);
           orm.run(

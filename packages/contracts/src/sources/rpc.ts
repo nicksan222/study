@@ -216,15 +216,6 @@ export const sourcesEndpoints = {
     },
     { dependencies: allDependencies, refresh: 'database' }
   ),
-  noteSources: liveQuery(
-    'sources.noteSources',
-    {
-      payload: noteSourcesInputSchema,
-      success: Schema.Array(noteSourceSchema),
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
   importCapability: liveQuery(
     'sources.importCapability',
     {
@@ -329,15 +320,6 @@ export const sourcesEndpoints = {
         bytes: Schema.Uint8Array
       },
       success: sourceProcessingSchema,
-      error: failureSchema
-    },
-    { changes: ['sources'] }
-  ),
-  setProject: mutation(
-    'sources.setSourceProject',
-    {
-      payload: setSourceProjectInputSchema,
-      success: sourceSchema,
       error: failureSchema
     },
     { changes: ['sources'] }

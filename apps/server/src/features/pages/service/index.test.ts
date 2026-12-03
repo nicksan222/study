@@ -22,7 +22,7 @@ import { RpcTest } from 'effect/rpc';
 
 import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
-import { PageProposalsStore, PagesStore } from '#server/features/pages/store/index';
+import { PagesStore } from '#server/features/pages/store/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { testLiveQueries } from '#testing/live-queries';
 
@@ -108,14 +108,6 @@ test.server.stable(
           (yield* rpc['pages.page']({ id: a.id })).headVersionId,
           saved.submittedVersionId
         );
-        const comparison = yield* rpc['pages.compare']({
-          beforeVersionId: base.id,
-          proposedVersionId: conflict.submittedVersionId,
-          currentVersionId: saved.submittedVersionId
-        });
-
-        assert.ok(comparison.proposedChanges[0]?.kind === 'changed');
-        assert.ok(comparison.currentChanges[0]?.kind === 'changed');
         assert.ok(
           (yield* Effect.flip(
             rpc['pages.save']({
@@ -137,9 +129,6 @@ test.server.stable(
         assert.ok(latest.operation === 'restore');
         expect(latest.document).toStrictEqual(base.document);
         expect(new Set(latest.parents)).toStrictEqual(new Set([base.id, saved.submittedVersionId]));
-        const exported = yield* rpc['pages.exportVersion']({ id: latest.id });
-
-        assert.strictEqual(JSON.parse(exported.content).id, String(latest.id));
         assert.strictEqual(
           (yield* rpc['pages.versions']({ pageId: a.id, limit: 2 })).items.length,
           2
@@ -481,7 +470,7 @@ test.server.stable(
 );
 
 test.server.stable(
-  'exact citations, Unicode annotation history, image pins and inherited retired message identities are validated',
+  'exact citations, image pins and inherited retired message identities are validated',
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
@@ -517,97 +506,7 @@ test.server.stable(
           )?.n,
           1n
         );
-        const target = {
-          pageId: a.id,
-          range: {
-            versionId: a.version.id,
-            snapshotId: a.version.snapshotId,
-            blockId: a.version.document.blocks[0].id,
-            start: 1,
-            end: 3
-          }
-        };
-        const annotation = yield* docs.createAnnotation({
-          target,
-          kind: 'highlight',
-          note: 'Exact 😀'
-        });
-
-        assert.ok(annotation.outcome === 'saved');
-        const invalid = yield* Effect.flip(
-          docs.createAnnotation({
-            target: { ...target, range: { ...target.range, start: 2 } },
-            kind: 'note',
-            note: 'Split surrogate'
-          })
-        );
-
-        assert.ok(invalid.kind === 'invalid_input');
-        const updated = yield* docs.reviseAnnotation({
-          id: annotation.annotation.id,
-          expectedRevision: 1n,
-          target,
-          kind: 'note',
-          note: 'Revised',
-          deleted: false
-        });
-
-        assert.strictEqual(updated.annotation.revision, 2n);
-        const stale = yield* docs.reviseAnnotation({
-          id: annotation.annotation.id,
-          expectedRevision: 1n,
-          target,
-          kind: 'note',
-          note: 'Stale',
-          deleted: false
-        });
-
-        assert.ok(stale.outcome === 'conflict');
-        assert.strictEqual(
-          (yield* docs.annotationHistory({ id: annotation.annotation.id, limit: 10 })).items.length,
-          2
-        );
-        const extra = yield* docs.createAnnotation({
-          target,
-          kind: 'note',
-          note: 'Second annotation'
-        });
-        const firstAnnotations = yield* docs.annotations({
-          pageId: a.id,
-          versionId: a.version.id,
-          limit: 1,
-          includeDeleted: false
-        });
-
-        assert.strictEqual(firstAnnotations.items[0].id, extra.annotation.id);
-        assert.strictEqual(firstAnnotations.nextCursor, extra.annotation.id);
-        const nextAnnotations = yield* docs.annotations({
-          pageId: a.id,
-          limit: 1,
-          cursor: firstAnnotations.nextCursor!,
-          includeDeleted: false
-        });
-
-        assert.ok(nextAnnotations.items[0].note === 'Revised');
-        assert.strictEqual(nextAnnotations.items[0].revision, 2n);
-        assert.ok(nextAnnotations.nextCursor === null);
-        yield* docs.reviseAnnotation({
-          id: extra.annotation.id,
-          expectedRevision: 1n,
-          target,
-          kind: 'note',
-          note: 'Retained tombstone',
-          deleted: true
-        });
-        assert.strictEqual(
-          (yield* docs.annotations({ pageId: a.id, limit: 10, includeDeleted: false })).items
-            .length,
-          1
-        );
-        assert.strictEqual(
-          (yield* docs.annotations({ pageId: a.id, limit: 10, includeDeleted: true })).items.length,
-          2
-        );
+        const blockId = a.version.document.blocks[0].id;
         const input = { kind: 'page' as const, versionId: a.version.id };
         const cited = yield* docs.create({
           ...creation('cited'),
@@ -617,7 +516,7 @@ test.server.stable(
               marker: 1,
               input,
               anchor: { type: 'authored' },
-              target: { blockId: target.range.blockId, start: 1, end: 3 },
+              target: { blockId, start: 1, end: 3 },
               quote: '😀'
             }
           ]
@@ -634,7 +533,7 @@ test.server.stable(
                   marker: 1,
                   input,
                   anchor: { type: 'authored' },
-                  target: { blockId: target.range.blockId, start: 1, end: 3 },
+                  target: { blockId, start: 1, end: 3 },
                   quote: 'False'
                 }
               ]
@@ -777,14 +676,14 @@ test.server.stable(
           language: null
         };
         const proposed = yield* transaction((tx) =>
-          tx.store(PageProposalsStore).proposeGenerated(proposalInput)
+          tx.store(PagesStore).proposeGenerated(proposalInput)
         );
 
         assert.strictEqual(proposed.baseVersionId, base.id);
         assert.strictEqual((yield* docs.page({ id: created.id })).headVersionId, base.id);
         assert.ok((yield* docs.version({ id: proposed.proposedVersionId })).status === 'draft');
         expect(
-          yield* transaction((tx) => tx.store(PageProposalsStore).proposeGenerated(proposalInput))
+          yield* transaction((tx) => tx.store(PagesStore).proposeGenerated(proposalInput))
         ).toStrictEqual(proposed);
         const changed = yield* docs.save({
           pageId: created.id,
@@ -829,7 +728,7 @@ test.server.stable(
         );
         const target = yield* docs.create(creation('fresh-proposal-target'));
         const fresh = yield* transaction((tx) =>
-          tx.store(PageProposalsStore).proposeGenerated({
+          tx.store(PagesStore).proposeGenerated({
             ...proposalInput,
             pageId: target.id,
             expectedVersionId: target.version!.id,

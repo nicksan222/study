@@ -1,7 +1,6 @@
 /** @file Owns publication within this feature. */
 
 import type * as e from '@study/contracts';
-import type * as evidence from '@study/contracts';
 import type { Page, PageVersionId } from '@study/contracts';
 import type { Transaction } from '@study/server';
 
@@ -34,29 +33,6 @@ export function edited(tx: Transaction, result: typeof e.editOutcomeSchema.Type)
 export function proposalCommitted(tx: Transaction, result: typeof e.proposalOutcomeSchema.Type) {
   if (!result.replayed && result.resultVersionId !== null)
     pagePublished(tx, result.resultVersionId);
-
-  return result;
-}
-
-export function annotationChanged(
-  tx: Transaction,
-  result: typeof evidence.annotationOutcomeSchema.Type
-) {
-  if (result.outcome === 'saved') {
-    const eventId = crypto.randomUUID();
-
-    tx.emit({
-      type: 'PageAnnotationChanged',
-      eventId,
-      causationId: null,
-      correlationId: eventId,
-      inputVersion: 1,
-      depth: 0,
-      pageId: result.annotation.target.pageId,
-      annotationId: result.annotation.id,
-      revision: result.annotation.revision
-    });
-  }
 
   return result;
 }

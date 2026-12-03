@@ -7,8 +7,8 @@ import {
   assistantContextBudget,
   assistantMemorySchema
 } from '@study/contracts';
-import { agentRunner, impactToken } from '@study/server';
 import type { StepContext, ToolCall, WorkflowContext } from '@study/server';
+import { agentRunner, impactToken } from '@study/server';
 import { Option, Schema } from 'effect';
 
 import { compactAssistantAgent } from '#server/features/notes/agents/assistant-compaction';
@@ -19,7 +19,7 @@ import { Settings } from '#server/features/settings/index';
 export const replyAgents = agentRunner(Settings.layer);
 
 /** Dependencies the assistant context checkpoints use. */
-export type AssistantUses = { notes: typeof Notes; agents: typeof replyAgents };
+type AssistantUses = { notes: typeof Notes; agents: typeof replyAgents };
 
 /** The checkpoint retains memory across provider retries without changing visible history. */
 export function prepareAssistantContext(

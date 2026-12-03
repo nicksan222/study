@@ -18,11 +18,7 @@ import { Deferred, Effect, Exit, Option } from 'effect';
 import { DurableDeferred, Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/index';
-import {
-  NoteDeletionStore,
-  NoteDeletionOwnershipStore,
-  NoteDeletionCorrelationStore
-} from '#server/features/notes/store/deletion';
+import { NoteDeletionStore } from '#server/features/notes/store/deletion';
 import {
   noteDeletionWorkflow,
   noteDeletionHandler
@@ -47,15 +43,11 @@ test.server.stable(
         Effect.gen(function* () {
           const status = yield* useStore(NoteDeletionStore);
 
-          const ownership = yield* useStore(NoteDeletionOwnershipStore);
-
-          const correlations = yield* useStore(NoteDeletionCorrelationStore);
-
           assert.ok(Option.isNone(yield* status.findNoteDeletion(saved.note.id)));
 
           assert.ok((yield* Effect.flip(status.noteDeletion(saved.note.id))).kind === 'not_found');
 
-          const owned = yield* ownership.deletionOwnership(saved.note.id);
+          const owned = yield* status.deletionOwnership(saved.note.id);
 
           assert.ok(owned.contextIds.includes(saved.capture.requestId));
 
@@ -63,7 +55,7 @@ test.server.stable(
 
           const accepted = yield* (yield* Notes).deleteNote(saved.note.id);
 
-          const retained = yield* correlations.deletionCorrelation(saved.note.id);
+          const retained = yield* status.deletionCorrelation(saved.note.id);
 
           assert.strictEqual(
             (yield* status.noteDeletion(saved.note.id)).operationId,
@@ -74,11 +66,11 @@ test.server.stable(
 
           assert.ok(retained.correlations.includes(saved.capture.requestId));
 
-          expect((yield* ownership.deletionOwnership(saved.note.id)).contextIds).toStrictEqual([]);
+          expect((yield* status.deletionOwnership(saved.note.id)).contextIds).toStrictEqual([]);
 
           expect(
             yield* transaction((tx) =>
-              tx.store(NoteDeletionCorrelationStore).deletionCorrelation(saved.note.id)
+              tx.store(NoteDeletionStore).deletionCorrelation(saved.note.id)
             )
           ).toStrictEqual(retained);
         })
@@ -90,12 +82,10 @@ test.server.stable(
         Effect.gen(function* () {
           const status = yield* useStore(NoteDeletionStore);
 
-          const correlations = yield* useStore(NoteDeletionCorrelationStore);
-
           assert.strictEqual((yield* status.noteDeletion(saved.note.id)).attempt, 1);
 
           assert.ok(
-            (yield* correlations.deletionCorrelation(saved.note.id)).correlations.includes(
+            (yield* status.deletionCorrelation(saved.note.id)).correlations.includes(
               saved.request.id
             )
           );

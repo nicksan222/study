@@ -4,7 +4,7 @@ import { StudyError } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { resolvedContentInputSchema } from '@study/contracts';
 import type { ContentInput } from '@study/contracts';
-import type { learningCitationSchema } from '@study/contracts';
+import type { materialCitationSchema } from '@study/contracts';
 import { validBlockTextRange } from '@study/contracts';
 import { hasTextualContent } from '@study/contracts';
 import type { Transaction } from '@study/server';
@@ -73,7 +73,7 @@ export function assertContentInputs(
 /** A caller may cite only an anchored passage from the retained exact owner. */
 export function assertContentCitation(
   tx: Transaction,
-  citation: typeof learningCitationSchema.Type,
+  citation: typeof materialCitationSchema.Type,
   allowArchived = false
 ) {
   const { document } = readContentInput(tx, citation.input, undefined, allowArchived);
@@ -84,7 +84,7 @@ export function assertContentCitation(
       block.text.includes(citation.quote)
   );
 
-  if (!block || !block.text.includes(citation.quote))
+  if (!block)
     throw new StudyError('invalid_input', 'Citation does not match its exact source block');
 
   const range = citation.target;

@@ -57,20 +57,19 @@ test.server.stable(
   }
 );
 
-test.server.stable(
-  'a method for one input kind does not disable default PDF reading',
-  ({ expect }) => {
-    const convert = () => Promise.reject(new Error('Unexpected conversion'));
-    const registry = makeConversionRegistry([
-      { id: 'default-pdf', label: 'ConversionChatGpt', supportedInputs: ['pdf'], convert },
-      { id: 'text-only', label: 'ConversionChatGpt', supportedInputs: ['text'], convert }
-    ]);
+test.server.stable('resolves only the preferred method for an input kind', ({ expect }) => {
+  const convert = () => Promise.reject(new Error('Unexpected conversion'));
+  const registry = makeConversionRegistry([
+    { id: 'default-pdf', label: 'ConversionChatGpt', supportedInputs: ['pdf'], convert },
+    { id: 'text-only', label: 'ConversionChatGpt', supportedInputs: ['text'], convert }
+  ]);
 
-    expect(registry.forInput('text-only', 'pdf').id).toBe('default-pdf');
-    expect(registry.forInput('text-only', 'text').id).toBe('text-only');
-    expect(() => registry.forInput('missing', 'pdf')).toThrow();
-  }
-);
+  expect(registry.forInput('text-only', 'text').id).toBe('text-only');
+  expect(() => registry.forInput('text-only', 'pdf')).toThrow(
+    'No conversion strategy supports this input'
+  );
+  expect(() => registry.forInput('missing', 'pdf')).toThrow();
+});
 
 test.server.stable(
   'rejects empty or oversized inputs before invoking any conversion implementation',

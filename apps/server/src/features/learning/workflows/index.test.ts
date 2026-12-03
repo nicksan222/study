@@ -14,19 +14,11 @@ import { failureSchema } from '@study/contracts';
  * │ replace production activities.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import {
-  agentsLayer,
-  normalizeError,
-  reconcileCancellation,
-  WorkflowConfiguration,
-  cancelExecution,
-  withPublicationGuard
-} from '@study/server';
+import { reconcileCancellation, cancelExecution, withPublicationGuard } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { Activity, DurableDeferred, Workflow, WorkflowEngine } from 'effect/workflow';
@@ -36,8 +28,17 @@ import { Learning } from '#server/features/learning/service/index';
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
+import { document, projectPage } from '#testing/page-document';
+import { seedProject } from '#testing/projects';
+import { publishVersion, seedMaterial, seedOpenQuiz } from '#testing/quizzes';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { awaitReply, decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
+import {
+  awaitReply,
+  decodedEvents,
+  mockModel,
+  testAgents,
+  testWorkflowEngine
+} from '#testing/workflow-engine';
 
 import {
   quizGradingHandler,
@@ -57,7 +58,7 @@ const learningLayer = Learning.layer.pipe(
 );
 
 test.server.stable(
-  'grading checkpoints provider output and fences stale and manual submissions',
+  'grading checkpoints provider output and fences stale submissions',
   async ({ feature, createAiMock, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -69,66 +70,24 @@ test.server.stable(
         hold
       });
     const host = await feature(
-      quizGradingWorkflow.toLayer(quizGradingHandler).pipe(
-        Layer.provideMerge(
-          Layer.mergeAll(
-            learningLayer,
-            Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-            agentsLayer({
-              model: (tier, call) =>
-                mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError)),
-              language: 'en',
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.succeed([])
-            })
-          )
-        ),
-        Layer.provideMerge(testWorkflowEngine)
-      )
+      quizGradingWorkflow
+        .toLayer(quizGradingHandler)
+        .pipe(
+          Layer.provideMerge(Layer.mergeAll(learningLayer, testAgents({ model: mockModel(mock) }))),
+          Layer.provideMerge(testWorkflowEngine)
+        )
     );
     const response = () => host.context.db.orm.select().from(s.material_quiz_responses).get();
     let learning = await host.use(Learning);
     const db = host.context.db.orm;
-    const project = db
-      .insert(s.projects)
-      .values({ name: 'P', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
-    const material = db
-      .insert(s.materials)
-      .values({ kind: 'quiz', title: 'Q', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
+    const material = seedMaterial(db, 'quiz', 'Q', seedProject(db, 'P').id);
+    const { version, question } = seedOpenQuiz(db, material.id, {
+      prompt: 'Question',
+      explanation: 'Explanation',
+      reference: 'Reference'
+    });
 
-    db.insert(s.project_materials)
-      .values({ project_id: project.id, material_id: material.id })
-      .run();
-    const version = db
-      .insert(s.material_versions)
-      .values({ material_id: material.id, kind: 'quiz', number: 1n, created_at: 1n })
-      .returning()
-      .get();
-
-    db.insert(s.material_quiz_versions).values({ version_id: version.id }).run();
-    const question = db
-      .insert(s.material_quiz_questions)
-      .values({
-        version_id: version.id,
-        position: 0n,
-        kind: 'open',
-        prompt: 'Question',
-        explanation: 'Explanation'
-      })
-      .returning()
-      .get();
-
-    db.insert(s.material_quiz_open_answers)
-      .values({ question_id: question.id, reference_answer: 'Reference' })
-      .run();
-    db.update(s.material_versions)
-      .set({ status: 'published', published_at: 1n })
-      .where(eq(s.material_versions.id, version.id))
-      .run();
+    publishVersion(db, version.id);
     const attempt = await learning.startQuiz({ versionId: version.id });
     const ids = { attemptId: attempt.id, questionId: question.id };
     const submit = async (answer: string) => {
@@ -173,21 +132,6 @@ test.server.stable(
       })()
     ]);
     expect(response()?.score).toBeNull();
-    const manualRace = await submit('manual race');
-    const manualGrade = grade('manual race', true);
-    const manualExecution = execute(manualRace, 'manual-race');
-
-    await manualGrade.called;
-    await learning.gradeResponse({ ...ids, score: 1, feedback: 'Manual race' });
-    manualGrade.release();
-    await manualExecution;
-    expect(response()).toMatchObject({ score: 1, feedback: 'Manual race' });
-    const manual = await submit('manual');
-
-    await learning.gradeResponse({ ...ids, score: 1, feedback: 'Manual' });
-    await expect(execute(manual, 'manual')).rejects.toBeDefined();
-    mock.verify();
-    expect(response()?.score).toBe(1);
     const finished = await submit('finished');
 
     await learning.finishQuiz({ attemptId: attempt.id });
@@ -218,9 +162,6 @@ test.server.stable(
         answer: { type: 'open', answer: 'edited after completion' }
       })
     ).rejects.toBeDefined();
-    await expect(
-      learning.gradeResponse({ ...ids, score: 1, feedback: 'manual edit' })
-    ).rejects.toBeDefined();
   }
 );
 
@@ -231,11 +172,7 @@ test.server.stable(
     const host = await feature(learningLayer.pipe(Layer.provideMerge(testWorkflowEngine)));
     const { context } = host;
     const db = context.db.orm;
-    const project = db
-      .insert(s.projects)
-      .values({ name: 'Practice', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
+    const project = seedProject(db, 'Practice');
 
     // Ad hoc workflows close over values created here and share the engine scope with a
     // discarded execution that is cancelled later, so this scenario stays in one Effect.
@@ -245,32 +182,45 @@ test.server.stable(
           const materials = yield* Materials;
           const learning = yield* Learning;
           const engine = yield* WorkflowEngine.WorkflowEngine;
-          const doc = yield* (yield* Pages).create({
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: [],
-            projectId: project.id,
-            title: 'Document',
-            document: {
-              blocks: [plainBlock('paragraph', 'Practice source', { type: 'authored' })],
-              meta: {
-                extractor: null,
-                extractorVersion: 1,
-                provider: null,
-                durationMs: null,
-                pageCount: null,
-                refiners: [],
-                waitingFor: [],
-                corrected: false,
-                omissions: []
-              }
-            }
-          });
+          const doc = yield* (yield* Pages).create(
+            projectPage(
+              project.id,
+              'Document',
+              document([plainBlock('paragraph', 'Practice source', { type: 'authored' })])
+            )
+          );
+          const inputs = [{ kind: 'page' as const, versionId: doc.version!.id }];
+          /** Counts persisted workflow events of `type`. */
+          const eventCount = (type: string) =>
+            db
+              .select()
+              .from(s.workflowEvents)
+              .all()
+              .filter((row) => row.type === type).length;
+          /** Records that `executionId` handled material generation for `eventId`. */
+          const receipt = (eventId: string, executionId: string) =>
+            db
+              .insert(s.workflowReceipts)
+              .values({
+                eventId,
+                subscription: 'material-generation',
+                workflowVersion: 1,
+                inputVersion: 1,
+                executionId,
+                createdAt: Date.now()
+              })
+              .run();
+          const slots = () =>
+            learning
+              .practice({ projectId: project.id })
+              .pipe(Effect.map((snapshot) => snapshot.slots));
+          /** Asserts that `effect` fails as invalid input. */
+          const invalid = <A, E extends { kind: string }, R>(effect: Effect.Effect<A, E, R>) =>
+            Effect.flip(effect).pipe(
+              Effect.map((error) => assert.strictEqual(error.kind, 'invalid_input'))
+            );
 
-          yield* learning.startPractice({
-            projectId: project.id,
-            inputs: [{ kind: 'page', versionId: doc.version!.id }]
-          });
+          yield* learning.startPractice({ projectId: project.id, inputs });
           const [event] = decodedEvents(context, 'PracticeSlotRequested');
 
           assert.ok(event, 'wrong event');
@@ -285,14 +235,7 @@ test.server.stable(
           yield* settings.saveAppSettings({ ...appSettings, language: 2 });
           yield* executeAdmitted(practiceSlotWorkflow, 'practice-b', { event });
           assert.strictEqual(db.select().from(s.material_generation_requests).all().length, 1);
-          assert.strictEqual(
-            db
-              .select()
-              .from(s.workflowEvents)
-              .all()
-              .filter((row) => row.type === 'MaterialGenerationRequested').length,
-            1
-          );
+          assert.strictEqual(eventCount('MaterialGenerationRequested'), 1);
           const terminal = Workflow.make('practice-terminal-test', {
             payload: { id: Schema.String },
             success: Schema.Boolean,
@@ -304,20 +247,8 @@ test.server.stable(
             Effect.fail({ kind: 'config' as const, message: 'private', retryAfterMs: null })
           );
           yield* Effect.flip(executeAdmitted(terminal, 'failed-generation', { id: event.slotId }));
-          db.insert(s.workflowReceipts)
-            .values({
-              eventId: event.slotId,
-              subscription: 'material-generation',
-              workflowVersion: 1,
-              inputVersion: 1,
-              executionId: 'failed-generation',
-              createdAt: Date.now()
-            })
-            .run();
-          const derived = (yield* learning.practice({ projectId: project.id })).slots[0]!;
-
-          assert.ok(derived.status === 'failed');
-          assert.ok(derived.failureKind === 'config');
+          receipt(event.slotId, 'failed-generation');
+          expect((yield* slots())[0]).toMatchObject({ status: 'failed', failureKind: 'config' });
           yield* engine.register(practiceFailureWorkflow, practiceFailureHandler);
           const failedEvent = {
             type: 'MaterialGenerationFailed' as const,
@@ -339,16 +270,15 @@ test.server.stable(
             }),
             true
           );
-          const failed = (yield* learning.practice({ projectId: project.id })).slots[0]!;
+          const failed = (yield* slots())[0]!;
 
-          assert.ok(failed.status === 'failed');
-          assert.ok(failed.failureKind === 'config');
-          const retried = yield* learning.retryPracticeQuestion({ slotId: event.slotId });
-
-          assert.strictEqual(retried.slotId, failed.slotId);
-          assert.strictEqual(retried.ordinal, failed.ordinal);
-          assert.strictEqual(retried.kind, failed.kind);
-          expect(retried.inputs).toStrictEqual(failed.inputs);
+          expect(failed).toMatchObject({ status: 'failed', failureKind: 'config' });
+          expect(yield* learning.retryPracticeQuestion({ slotId: event.slotId })).toMatchObject({
+            slotId: failed.slotId,
+            ordinal: failed.ordinal,
+            kind: failed.kind,
+            inputs: failed.inputs
+          });
           yield* learning.retryPracticeQuestion({ slotId: event.slotId });
           assert.strictEqual(
             yield* executeAdmitted(practiceFailureWorkflow, 'stale-failure', {
@@ -363,14 +293,7 @@ test.server.stable(
           assert.ok(retryEvent, 'missing retry event');
 
           yield* executeAdmitted(practiceSlotWorkflow, 'practice-retry', { event: retryEvent });
-          assert.strictEqual(
-            db
-              .select()
-              .from(s.workflowEvents)
-              .all()
-              .filter((row) => row.type === 'MaterialGenerationRequested').length,
-            2
-          );
+          assert.strictEqual(eventCount('MaterialGenerationRequested'), 2);
           const secondEvent = decodedEvents(context, 'PracticeSlotRequested').find(
             (value) => value.slotId !== event.slotId
           );
@@ -405,20 +328,7 @@ test.server.stable(
             'safe',
             true
           );
-          db.insert(s.workflowReceipts)
-            .values({
-              eventId: secondEvent.slotId,
-              subscription: 'material-generation',
-              workflowVersion: 1,
-              inputVersion: 1,
-              executionId: 'cancelled-generation',
-              createdAt: Date.now()
-            })
-            .run();
-          const cancelledSlot = (yield* learning.practice({ projectId: project.id })).slots.find(
-            (slot) => slot.slotId === secondEvent.slotId
-          )!;
-
+          receipt(secondEvent.slotId, 'cancelled-generation');
           expect(
             db
               .select()
@@ -426,12 +336,12 @@ test.server.stable(
               .where(eq(s.workflow_executions.execution_id, 'cancelled-generation'))
               .get()?.status
           ).toBe('cancelled');
-          expect(cancelledSlot.status).toBe('failed');
-          assert.ok(cancelledSlot.failureKind === 'cancelled');
-          assert.ok(
-            (yield* learning.retryPracticeQuestion({ slotId: secondEvent.slotId })).status ===
-              'pending'
+          expect((yield* slots()).find((slot) => slot.slotId === secondEvent.slotId)).toMatchObject(
+            { status: 'failed', failureKind: 'cancelled' }
           );
+          expect(
+            yield* learning.retryPracticeQuestion({ slotId: secondEvent.slotId })
+          ).toMatchObject({ status: 'pending' });
           const publisher = Workflow.make('practice-test-publisher', {
             payload: { id: Schema.String },
             success: Schema.BigInt,
@@ -465,7 +375,7 @@ test.server.stable(
                   citations: [
                     {
                       marker: 1n,
-                      input: { kind: 'page', versionId: doc.version!.id },
+                      input: inputs[0]!,
                       blockOrdinal: 0,
                       quote: 'Practice source'
                     }
@@ -483,20 +393,13 @@ test.server.stable(
 
           assert.ok(publication, 'wrong publication');
 
-          assert.strictEqual(
-            yield* executeAdmitted(practicePublicationWorkflow, 'attach-practice', {
-              event: publication
-            }),
-            true
-          );
-          assert.strictEqual(
-            yield* executeAdmitted(practicePublicationWorkflow, 'attach-practice-again', {
-              event: publication
-            }),
-            true
-          );
-          const snapshot = yield* learning.practice({ projectId: project.id });
-          const ready = snapshot.slots.find((slot) => slot.slotId === event.slotId)!;
+          for (const id of ['attach-practice', 'attach-practice-again'])
+            assert.strictEqual(
+              yield* executeAdmitted(practicePublicationWorkflow, id, { event: publication }),
+              true
+            );
+
+          const ready = (yield* slots()).find((slot) => slot.slotId === event.slotId)!;
 
           assert.strictEqual(ready.versionId, versionId);
           const attempt = yield* learning.attempt(ready.attemptId!);
@@ -505,72 +408,38 @@ test.server.stable(
           const question = attempt.questions[0]!;
 
           assert.ok('choices' in question, 'wrong question kind');
-
-          assert.ok(
-            (yield* Effect.flip(
-              learning.answerQuestion({
-                attemptId: ready.attemptId!,
-                questionId: question.id,
-                answer: { type: 'choice', choiceIds: [question.choices[0]!.id] }
-              })
-            )).kind === 'invalid_input'
-          );
-
-          yield* learning.answerPracticeQuestion({
-            slotId: ready.slotId,
-            answer: { type: 'choice', choiceIds: [question.choices[0]!.id] }
+          const choice = (index: number) => ({
+            type: 'choice' as const,
+            choiceIds: [question.choices[index]!.id]
           });
-          yield* learning.answerPracticeQuestion({
-            slotId: ready.slotId,
-            answer: { type: 'choice', choiceIds: [question.choices[0]!.id] }
-          });
-          assert.ok(
-            (yield* Effect.flip(
-              learning.answerPracticeQuestion({
-                slotId: ready.slotId,
-                answer: { type: 'choice', choiceIds: [question.choices[1]!.id] }
-              })
-            )).kind === 'invalid_input'
+          /** Answers the ready practice slot with choice `index`. */
+          const answer = (index: number) =>
+            learning.answerPracticeQuestion({ slotId: ready.slotId, answer: choice(index) });
+
+          yield* invalid(
+            learning.answerQuestion({
+              attemptId: ready.attemptId!,
+              questionId: question.id,
+              answer: choice(0)
+            })
           );
+          yield* answer(0);
+          yield* answer(0);
+          yield* invalid(answer(1));
           assert.throws(() =>
             db
               .delete(s.material_quiz_selections)
               .where(eq(s.material_quiz_selections.attempt_id, ready.attemptId!))
               .run()
           );
-          const refilled = yield* learning.practice({ projectId: project.id });
-
-          expect(refilled.slots.map((slot) => slot.kind)).toStrictEqual(['choice', 'open']);
+          expect((yield* slots()).map((slot) => slot.kind)).toStrictEqual(['choice', 'open']);
           assert.strictEqual(db.select().from(s.material_quiz_attempts).all().length, 1);
-          assert.strictEqual(
-            db
-              .select()
-              .from(s.workflowEvents)
-              .all()
-              .filter((row) => row.type === 'PracticeSlotRequested').length,
-            5
-          );
+          assert.strictEqual(eventCount('PracticeSlotRequested'), 5);
           yield* learning.finishQuiz({ attemptId: ready.attemptId! });
           yield* learning.stopPractice({ projectId: project.id });
-          yield* learning.startPractice({
-            projectId: project.id,
-            inputs: [{ kind: 'page', versionId: doc.version!.id }]
-          });
-          const replay = yield* learning.answerPracticeQuestion({
-            slotId: ready.slotId,
-            answer: { type: 'choice', choiceIds: [question.choices[0]!.id] }
-          });
-
-          assert.ok(replay.status === 'completed');
-          assert.strictEqual(replay.id, ready.attemptId);
-          assert.ok(
-            (yield* Effect.flip(
-              learning.answerPracticeQuestion({
-                slotId: ready.slotId,
-                answer: { type: 'choice', choiceIds: [question.choices[1]!.id] }
-              })
-            )).kind === 'invalid_input'
-          );
+          yield* learning.startPractice({ projectId: project.id, inputs });
+          expect(yield* answer(0)).toMatchObject({ status: 'completed', id: ready.attemptId });
+          yield* invalid(answer(1));
           const manualOutput = yield* materials.create({
             projectId: project.id,
             title: 'Manual diagram',

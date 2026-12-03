@@ -107,11 +107,11 @@ for (const kind of ['file', 'image', 'recording'] as const)
 
       assert.ok(a.version);
       assert.ok(b.version);
-      const expected = await docs.exportVersion({ id: b.version.id });
+      const expected = await docs.version({ id: b.version.id });
       const preview = await docs.previewDeletion({ id: a.id });
 
       await docs.delete({ pageId: a.id, token: preview.token });
-      await expect(docs.exportVersion({ id: a.version.id })).rejects.toMatchObject({
+      await expect(docs.version({ id: a.version.id })).rejects.toMatchObject({
         kind: 'not_found'
       });
       const blocked = await sources.previewDeletion({ id: source.id });
@@ -123,7 +123,7 @@ for (const kind of ['file', 'image', 'recording'] as const)
       expect(await sources.exportRevision({ sourceId: source.id, revision: 1n })).toStrictEqual(
         original
       );
-      expect(await docs.exportVersion({ id: b.version.id })).toStrictEqual(expected);
+      expect(await docs.version({ id: b.version.id })).toStrictEqual(expected);
 
       await f.reopen();
 
@@ -138,7 +138,7 @@ for (const kind of ['file', 'image', 'recording'] as const)
       const reopened = await f.use(Sources);
       const pages = await f.use(Pages);
 
-      expect(await pages.exportVersion({ id: b.version.id })).toStrictEqual(expected);
+      expect(await pages.version({ id: b.version.id })).toStrictEqual(expected);
       const removal = await pages.previewDeletion({ id: b.id });
 
       await pages.delete({ pageId: b.id, token: removal.token });

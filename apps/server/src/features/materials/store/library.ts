@@ -2,57 +2,55 @@
 
 import * as input from '@study/contracts';
 import {
+  StudyError,
   materialCitationSchema,
   materialDetailSchema,
   materialVersionDetailSchema
 } from '@study/contracts';
-import { storeMutation, storeQuery } from '@study/server';
+import type { MaterialId } from '@study/contracts';
+import * as s from '@study/db';
+import { eq } from '@study/db';
+import { storeMutation, storeQuery, unixSeconds as now } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
-import { makeArchive } from './archive.ts';
-import { makeAttach } from './attach.ts';
-import { makeCreateVersion } from './create-version.ts';
-import { makeCreate } from './create.ts';
-import { makeDeleteDraft } from './delete-draft.ts';
-import { makeDetach } from './detach.ts';
-import { makeGet } from './get.ts';
+import { makeExactInputs } from './exact-inputs.ts';
 import { makeList } from './list.ts';
-import { makePublishVersion } from './publish-version.ts';
-import { makeRename } from './rename.ts';
-import { makeReorder } from './reorder.ts';
-import { makeReplaceDraft } from './replace-draft.ts';
-import { makeSetCitations } from './set-citations.ts';
-import { makeUnarchive } from './unarchive.ts';
+import { makeReads, required } from './reads.ts';
+import { materialIntegrity } from './transactions.ts';
+import { makeWrites } from './writes.ts';
+
+/** The service validates canonical evidence through its public owner before this write. */
+export function makeSetCitations(resources: StoreResources) {
+  const exact = makeExactInputs(resources);
+  const { versionRow } = makeReads(resources);
+
+  return (value: typeof input.setCitationsInputSchema.Type) => {
+    versionRow(value.id, true);
+
+    return exact.replaceCitations(value.id, value.citations);
+  };
+}
 
 export function makeMaterialsStore(resources: StoreResources) {
-  const { archive } = makeArchive(resources);
-
-  const { attach } = makeAttach(resources);
-
-  const { create } = makeCreate(resources);
-
-  const { createVersion } = makeCreateVersion(resources);
-
-  const { deleteDraft } = makeDeleteDraft(resources);
-
-  const { detach } = makeDetach(resources);
-
-  const { get } = makeGet(resources);
-
+  const { db: store, timestampClock } = resources;
+  const { materialRow, readMaterial, readVersion } = makeReads(resources);
+  const { attachMaterial, createMaterial, insertVersion, publish } = makeWrites(resources);
   const { list, count } = makeList(resources);
+  const setArchived = (id: MaterialId, archived: boolean) =>
+    materialIntegrity(() => {
+      materialRow(id);
+      const timestamp = now(timestampClock);
 
-  const { publishVersion } = makePublishVersion(resources);
+      store.orm
+        .update(s.materials)
+        .set({ archived_at: archived ? timestamp : null, updated_at: timestamp })
+        .where(eq(s.materials.id, id))
+        .run();
 
-  const { rename, updateDescription } = makeRename(resources);
-
-  const { reorder } = makeReorder(resources);
-
-  const { replaceDraft } = makeReplaceDraft(resources);
-
-  const { setCitations } = makeSetCitations(resources);
-
-  const { unarchive } = makeUnarchive(resources);
+      return required(readMaterial(id));
+    });
+  const setCitations = makeSetCitations(resources);
 
   return {
     queries: {
@@ -66,13 +64,7 @@ export function makeMaterialsStore(resources: StoreResources) {
         role: 'required',
         input: input.materialInputSchema,
         output: materialDetailSchema,
-        run: (value) => get(value)!
-      }),
-      findMaterial: storeQuery({
-        role: 'optional',
-        input: input.materialInputSchema,
-        output: Schema.Option(materialDetailSchema),
-        run: (value) => Option.fromNullishOr(get(value))
+        run: (value) => readMaterial(value.id)!
       }),
       materials: storeQuery({
         role: 'collection',
@@ -86,55 +78,45 @@ export function makeMaterialsStore(resources: StoreResources) {
         changes: ['materials'],
         input: input.createInputSchema,
         output: materialDetailSchema,
-        run: create
+        run: (value) => {
+          if ('sourceId' in value.content)
+            throw new StudyError(
+              'invalid_input',
+              'Source acquisition already registers its library material'
+            );
+
+          return createMaterial(value);
+        }
       }),
       createVersion: storeMutation({
         changes: ['materials'],
         input: input.createVersionInputSchema,
         output: materialVersionDetailSchema,
-        run: createVersion
+        run: (value) =>
+          materialIntegrity(() => required(readVersion(insertVersion(value.materialId, value))))
       }),
       archive: storeMutation({
         changes: ['materials'],
         input: input.archiveInputSchema,
         output: materialDetailSchema,
-        run: archive
+        run: (value) => setArchived(value.id, true)
       }),
       unarchive: storeMutation({
         changes: ['materials'],
         input: input.unarchiveInputSchema,
         output: materialDetailSchema,
-        run: unarchive
-      }),
-      updateDescription: storeMutation({
-        changes: ['materials'],
-        input: input.updateDescriptionInputSchema,
-        output: materialDetailSchema,
-        run: updateDescription
-      }),
-      rename: storeMutation({
-        changes: ['materials'],
-        input: input.renameInputSchema,
-        output: materialDetailSchema,
-        run: rename
-      }),
-      deleteDraft: storeMutation({
-        changes: ['materials'],
-        input: input.deleteDraftInputSchema,
-        output: input.deleteDraftInputSchema,
-        run: deleteDraft
+        run: (value) => setArchived(value.id, false)
       }),
       publishVersion: storeMutation({
         changes: ['materials'],
         input: input.publishVersionInputSchema,
         output: materialVersionDetailSchema,
-        run: publishVersion
-      }),
-      replaceDraft: storeMutation({
-        changes: ['materials'],
-        input: input.replaceDraftInputSchema,
-        output: materialVersionDetailSchema,
-        run: replaceDraft
+        run: (value) =>
+          materialIntegrity(() => {
+            publish(value.id);
+
+            return required(readVersion(value.id));
+          })
       }),
       setCitations: storeMutation({
         changes: ['materials'],
@@ -146,19 +128,11 @@ export function makeMaterialsStore(resources: StoreResources) {
         changes: ['materials'],
         input: input.attachInputSchema,
         output: input.attachInputSchema,
-        run: attach
-      }),
-      detach: storeMutation({
-        changes: ['materials'],
-        input: input.detachInputSchema,
-        output: input.detachInputSchema,
-        run: detach
-      }),
-      reorder: storeMutation({
-        changes: ['materials'],
-        input: input.reorderInputSchema,
-        output: Schema.Struct({ materialIds: input.reorderInputSchema.fields.materialIds }),
-        run: reorder
+        run: (value) => {
+          materialIntegrity(() => attachMaterial(value.noteId, value.materialId));
+
+          return value;
+        }
       })
     }
   };

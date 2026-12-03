@@ -1,14 +1,24 @@
 /** @file Exposes server-bound read and edit capabilities for one notebook; owning services enforce membership and versions. */
 
-import { messageIdSchema, sourceIdSchema, versionIdSchema } from '@study/contracts';
 import type { NoteId } from '@study/contracts';
-import * as r from '@study/contracts';
-import { chatMessageSchema } from '@study/contracts';
-import * as e from '@study/contracts';
-import * as d from '@study/contracts';
-import * as ds from '@study/contracts';
-import * as sources from '@study/contracts';
-import { documentSchema } from '@study/contracts';
+import {
+  messageIdSchema,
+  sourceIdSchema,
+  versionIdSchema,
+  chatMessageSchema,
+  documentSchema,
+  threadInputSchema,
+  threadPageSchema,
+  saveSchema,
+  editOutcomeSchema,
+  listSchema,
+  pageKeySchema,
+  summarySchema,
+  pageListSchema,
+  noteSourceSchema,
+  noteSourcesInputSchema,
+  exactExtractionSchema
+} from '@study/contracts';
 import { defineTool } from '@study/server';
 import { Schema } from 'effect';
 
@@ -17,9 +27,9 @@ import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 
 const pageSummary = Schema.Struct({
-  id: ds.summarySchema.fields.id,
+  id: summarySchema.fields.id,
   title: Schema.String,
-  headVersionId: ds.summarySchema.fields.headVersionId
+  headVersionId: summarySchema.fields.headVersionId
 });
 
 const pageDetail = Schema.Struct({
@@ -39,7 +49,7 @@ export function noteAssistantTools(noteId: NoteId) {
     provide: [Notes.layer, Pages.layer, Sources.layer]
   };
   const history = Schema.Struct({
-    limit: r.threadInputSchema.fields.limit,
+    limit: threadInputSchema.fields.limit,
     before: Schema.optional(messageIdSchema)
   });
 
@@ -51,12 +61,12 @@ export function noteAssistantTools(noteId: NoteId) {
       input: Schema.Record(Schema.String, Schema.Never),
       output: Schema.Struct({
         title: Schema.String,
-        notes: r.threadPageSchema,
+        notes: threadPageSchema,
         pages: Schema.Struct({
           items: Schema.Array(pageSummary),
-          nextCursor: ds.pageListSchema.fields.nextCursor
+          nextCursor: pageListSchema.fields.nextCursor
         }),
-        sources: Schema.Array(sources.noteSourceSchema)
+        sources: Schema.Array(noteSourceSchema)
       }),
       mutates: false,
       ...owner,
@@ -85,7 +95,7 @@ export function noteAssistantTools(noteId: NoteId) {
       description: 'Page older notes in this notebook, newest first.',
       wiki,
       input: history,
-      output: r.threadPageSchema,
+      output: threadPageSchema,
       mutates: false,
       ...owner,
       execute: async ({ notes }, input) => {
@@ -116,12 +126,12 @@ export function noteAssistantTools(noteId: NoteId) {
       description: 'List authored pages linked to this notebook.',
       wiki,
       input: Schema.Struct({
-        limit: d.listSchema.fields.limit,
-        cursor: d.listSchema.fields.cursor
+        limit: listSchema.fields.limit,
+        cursor: listSchema.fields.cursor
       }),
       output: Schema.Struct({
         items: Schema.Array(pageSummary),
-        nextCursor: ds.pageListSchema.fields.nextCursor
+        nextCursor: pageListSchema.fields.nextCursor
       }),
       mutates: false,
       ...owner,
@@ -138,7 +148,7 @@ export function noteAssistantTools(noteId: NoteId) {
     read_page: defineTool({
       description: 'Read the current anchored body of a page linked to this notebook.',
       wiki,
-      input: Schema.Struct({ id: d.pageKeySchema.fields.id }),
+      input: Schema.Struct({ id: pageKeySchema.fields.id }),
       output: pageDetail,
       mutates: false,
       ...owner,
@@ -158,8 +168,8 @@ export function noteAssistantTools(noteId: NoteId) {
       description:
         'Save a version of a linked authored page. Preserve block IDs. Version conflicts retain an alternative rather than overwriting.',
       wiki,
-      input: e.saveSchema,
-      output: e.editOutcomeSchema,
+      input: saveSchema,
+      output: editOutcomeSchema,
       mutates: true,
       ...owner,
       execute: async ({ notes, pages }, input) => {
@@ -173,10 +183,10 @@ export function noteAssistantTools(noteId: NoteId) {
         'List attached sources, including extraction availability. Page using the last position.',
       wiki,
       input: Schema.Struct({
-        limit: sources.noteSourcesInputSchema.fields.limit,
-        afterPosition: sources.noteSourcesInputSchema.fields.afterPosition
+        limit: noteSourcesInputSchema.fields.limit,
+        afterPosition: noteSourcesInputSchema.fields.afterPosition
       }),
-      output: Schema.Array(sources.noteSourceSchema),
+      output: Schema.Array(noteSourceSchema),
       mutates: false,
       ...owner,
       execute: async ({ notes, sources }, input) => {
@@ -190,7 +200,7 @@ export function noteAssistantTools(noteId: NoteId) {
         'Read the latest extraction of an attached source. Null means its extraction is not available.',
       wiki,
       input: Schema.Struct({ id: sourceIdSchema }),
-      output: Schema.NullOr(sources.exactExtractionSchema),
+      output: Schema.NullOr(exactExtractionSchema),
       mutates: false,
       ...owner,
       execute: async ({ notes, sources }, { id }) => {

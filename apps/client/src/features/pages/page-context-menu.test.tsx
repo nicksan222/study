@@ -9,40 +9,21 @@ import {
   Outlet
 } from '@tanstack/react-router';
 
-import type * as __MockType0 from '../document-editing/test-support';
-import type * as __MockType1 from './page-context-menu';
+import { authoredPage } from '../document-editing/test-support';
+import type * as Subject from './page-context-menu';
 
-let authoredPage: typeof __MockType0.authoredPage;
+let PageContextMenu: typeof Subject.PageContextMenu;
 
-let PageContextMenu: typeof __MockType1.PageContextMenu;
+const mockApi = (mock: test.Mock) => ({ remove: mock.fn() });
 
-let api: ReturnType<typeof createMockState>['api'];
+let api: ReturnType<typeof mockApi>;
 
-function initializeDocument() {
-  return authoredPage(5n, 'Text', 8n);
-}
-
-let document: ReturnType<typeof initializeDocument>;
-
-function createMockState(mock: test.Mock) {
-  return {
-    api: (() => ({ remove: mock.fn() }))()
-  };
-}
+const document = authoredPage(5n, 'Text', 8n);
 
 test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
-
-  api = __mockState.api;
-
+  api = mockApi(mock);
   mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-  const __mockModule0 = await import('../document-editing/test-support');
-
-  authoredPage = __mockModule0.authoredPage;
-  const __mockModule1 = await import('./page-context-menu');
-
-  PageContextMenu = __mockModule1.PageContextMenu;
-  document = initializeDocument();
+  ({ PageContextMenu } = await import('./page-context-menu'));
 });
 
 test.unit.afterEach(({ cleanup, vi }) => {

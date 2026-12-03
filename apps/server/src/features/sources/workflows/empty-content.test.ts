@@ -13,16 +13,9 @@ import type { ContentSnapshotId } from '@study/contracts';
  * │ fixtures stay local to these tests.                                                      │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import * as tables from '@study/db';
-import {
-  agentsLayer,
-  transaction,
-  normalizeError,
-  WorkflowConfiguration,
-  workflowEngineLayer
-} from '@study/server';
+import { transaction, workflowEngineLayer } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
@@ -31,7 +24,7 @@ import { Materials } from '#server/features/materials/index';
 import { Sources } from '#server/features/sources/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { admitTestExecution } from '#testing/workflow-admission';
-import { decodedEvents } from '#testing/workflow-engine';
+import { decodedEvents, mockModel, testAgents } from '#testing/workflow-engine';
 
 import {
   sourceIngestionWorkflow,
@@ -57,18 +50,7 @@ for (const [name, text] of [
 
       using mock = createAiMock();
       const { context, run } = await feature(
-        Layer.mergeAll(
-          Sources.layer,
-          Materials.layer,
-          Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-          agentsLayer({
-            model: (tier, call) =>
-              mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError)),
-            language: 'en',
-            rules: Effect.succeed(defaultAgentRules),
-            searchSources: () => Effect.succeed([])
-          })
-        )
+        Layer.mergeAll(Sources.layer, Materials.layer, testAgents({ model: mockModel(mock) }))
       );
 
       await run(

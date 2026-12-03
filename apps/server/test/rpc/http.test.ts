@@ -3,8 +3,8 @@ import { test } from '@study/testing';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies the web RPC adapter round-trips unary values, typed failures, bigint IDs, │
- * │ and bytes over HTTP. Closing a client scope cancels its streaming handler, and           │
- * │ disallowed origins are rejected.                                                         │
+ * │ and bytes over HTTP. Closing a client scope cancels its streaming handler, and discovery │
+ * │ retries without replaying a failed call.                                                 │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
  * │ - Asserts: serves unary values, typed failures and binary codecs over HTTP; cancels a    │
@@ -109,32 +109,6 @@ test.unit.stable(
 
       expect(Array.from(values)).toStrictEqual([1]);
       await withinTestDeadline(ended);
-    });
-  }
-);
-
-test.unit.stable(
-  'allows desktop origins and rejects other origins before handling requests',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    await withServer(async (url) => {
-      const allowed = await fetch(`${url}/rpc`, {
-        method: 'OPTIONS',
-        headers: {
-          origin: 'tauri://localhost',
-          'access-control-request-method': 'POST',
-          'access-control-request-headers': 'content-type'
-        }
-      });
-
-      assert.ok(allowed.headers.get('access-control-allow-origin') === 'tauri://localhost');
-      const denied = await fetch(`${url}/rpc`, {
-        method: 'POST',
-        headers: { origin: 'https://evil.example' }
-      });
-
-      assert.strictEqual(denied.status, 403);
     });
   }
 );

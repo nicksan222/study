@@ -1,13 +1,12 @@
 import type { NoteId } from '@study/contracts';
 import { CollapseIcon } from '@study/icons';
-import { NotebookRail } from '@study/ui';
+import { NotebookRail, RichNoteSummary } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { NoteSummary } from './note-editor';
 import { jumpToNotebookTarget, notebookTargetId } from './notebook-index';
 import type { notebookTimeline } from './notebook-index';
-import { messageSectionTitle } from './section-title';
+import { messageFallbackKey, messageSectionTitle } from './section-title';
 
 export function NotebookNavigation({
   id,
@@ -55,17 +54,10 @@ export function NotebookNavigation({
         const message = entry.message;
         const current = message.versions.find((version) => version.id === message.activeVersionId);
         const target = notebookTargetId(id, 'message', message.id);
-        const fallback = t(
-          message.format === 'document'
-            ? 'NoteNewPage'
-            : message.role === 'assistant'
-              ? 'NoteReply'
-              : 'NoteNote'
-        );
-
+        const fallback = t(messageFallbackKey(message));
         const value = current?.text ?? '';
         const label = messageSectionTitle(message) ?? (
-          <NoteSummary value={value} fallback={fallback} />
+          <RichNoteSummary value={value} fallback={fallback} />
         );
 
         return (

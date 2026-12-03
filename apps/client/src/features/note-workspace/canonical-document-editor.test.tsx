@@ -5,7 +5,7 @@ import { Schema } from 'effect';
 import { useImperativeHandle } from 'react';
 import type { ReactNode, Ref } from 'react';
 
-import { blankDocument } from '../document-editing/block-editor';
+import { blankDocument } from '../document-editing/test-support';
 import {
   documentToEditor,
   editorToDocument

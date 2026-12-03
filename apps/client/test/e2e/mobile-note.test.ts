@@ -64,7 +64,6 @@ test.browser.stable(
     await expect(editor).toHaveText(text);
     await expect(context).toHaveAttribute('aria-expanded', 'false');
     await context.tap();
-    await expect(actions.getByRole('region', { name: copy.NoteAttachments })).toHaveCount(0);
     await expectScreenshot('note-actions', {
       target: 'viewport',
       zoomPercent: 100,

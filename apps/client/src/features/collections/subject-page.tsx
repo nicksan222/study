@@ -51,16 +51,11 @@ import { sourceIcons } from '#client/lib/source-icons.ts';
 import { InTopbarActions } from '#client/lib/topbar.tsx';
 
 import { usePageBrowse } from '../pages';
-import { SubjectIconDialog, SubjectIdentity } from '../subjects';
+import { SubjectIconDialog, SubjectIdentity, useListedSubject } from '../subjects';
 import { SubjectManagement, SubjectRemovalDialog } from './project-settings';
 
 /** Reads only the explicitly selected subject; a failed identity never exposes global content. */
 export function SubjectPage({ project }: { project: ProjectId }) {
-  return <SubjectSelection project={project} />;
-}
-
-/** The selected live identity owns pending and failed snapshots within the page. */
-function SubjectSelection({ project }: { project: ProjectId }) {
   const state = rpc.projects.get.useQuery({ id: project });
 
   if (state.isPending) return <SubjectOpening project={project} />;
@@ -71,16 +66,9 @@ function SubjectSelection({ project }: { project: ProjectId }) {
   return <SubjectContents project={state.data} />;
 }
 
-/** The subject list already names the subject while its own identity is still being read. */
-function useListedName(project: ProjectId) {
-  const subjects = rpc.projects.list.useQuery({ limit: 100 });
-
-  return subjects.data?.items.find((subject) => subject.id === project)?.name;
-}
-
 function SubjectOpening({ project }: { project: ProjectId }) {
   const { t } = useI18n();
-  const name = useListedName(project);
+  const name = useListedSubject(project)?.name;
 
   return (
     <SubjectWorkspace.Root>
@@ -89,14 +77,14 @@ function SubjectOpening({ project }: { project: ProjectId }) {
           label={name ? t('SubjectOpening', { name }) : t('LoadingSubjects')}
         />
       </SubjectWorkspace.Main>
-      <SubjectActions disabled />
+      <SubjectActions />
     </SubjectWorkspace.Root>
   );
 }
 
 function SubjectOpenError({ project, onRetry }: { project: ProjectId; onRetry: () => void }) {
   const { t } = useI18n();
-  const name = useListedName(project);
+  const name = useListedSubject(project)?.name;
 
   return (
     <StateMessage
@@ -124,6 +112,8 @@ function SubjectOpenError({ project, onRetry }: { project: ProjectId; onRetry: (
   );
 }
 
+type SubjectDialog = 'details' | 'icon' | 'remove';
+
 type SubjectActionProps = {
   disabled?: boolean;
   managing?: boolean;
@@ -133,46 +123,74 @@ type SubjectActionProps = {
   upNext?: ReactNode;
 };
 
-/** The side card on wide layouts; narrow layouts open the same commands from the top bar. */
-function SubjectActions(props: SubjectActionProps) {
+/**
+ * The side card on wide layouts; narrow layouts open the same commands from the top bar.
+ * One open dialog at a time, so a command chosen from the details dialog replaces it.
+ */
+function SubjectActions({
+  project,
+  managing,
+  onManage,
+  onDeleted,
+  upNext
+}: {
+  project?: Project;
+  managing?: boolean;
+  onManage?: () => void;
+  onDeleted?: () => void;
+  upNext?: ReactNode;
+}) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const closing = (run?: () => void) =>
-    run &&
-    (() => {
-      setOpen(false);
-      run();
-    });
+  const [dialog, setDialog] = useState<SubjectDialog>();
+  const openChange = (name: SubjectDialog) => (open: boolean) =>
+    setDialog((current) => (open ? name : current === name ? undefined : current));
+  const items = (
+    <SubjectActionItems
+      disabled={!project}
+      managing={managing}
+      upNext={upNext}
+      onManage={() => {
+        setDialog(undefined);
+        onManage?.();
+      }}
+      onChooseIcon={() => setDialog('icon')}
+      onRemove={() => setDialog('remove')}
+    />
+  );
 
   return (
     <>
       <SubjectWorkspace.Aside aria-label={t('SubjectWorkspaceActions')}>
-        <SubjectActionItems {...props} />
+        {items}
       </SubjectWorkspace.Aside>
       <InTopbarActions>
         <SubjectWorkspace.DetailsTrigger
           label={t('SubjectDetails')}
-          disabled={props.disabled}
-          onClick={() => setOpen(true)}
+          disabled={!project}
+          onClick={() => setDialog('details')}
         >
           <SubjectDetailsIcon aria-hidden="true" />
         </SubjectWorkspace.DetailsTrigger>
       </InTopbarActions>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={dialog === 'details'} onOpenChange={openChange('details')}>
         <DialogPopup closeLabel={t('Close')}>
           <DialogHeading title={t('SubjectDetails')} density="details" />
           <DialogBody>
-            <SubjectWorkspace.DetailsCard>
-              <SubjectActionItems
-                {...props}
-                onManage={closing(props.onManage)}
-                onChooseIcon={closing(props.onChooseIcon)}
-                onRemove={closing(props.onRemove)}
-              />
-            </SubjectWorkspace.DetailsCard>
+            <SubjectWorkspace.DetailsCard>{items}</SubjectWorkspace.DetailsCard>
           </DialogBody>
         </DialogPopup>
       </Dialog>
+      {project && dialog === 'icon' && (
+        <SubjectIconDialog project={project} open onOpenChange={openChange('icon')} />
+      )}
+      {project && onDeleted && (
+        <SubjectRemovalDialog
+          project={project}
+          open={dialog === 'remove'}
+          onOpenChange={openChange('remove')}
+          onDeleted={onDeleted}
+        />
+      )}
     </>
   );
 }
@@ -216,8 +234,6 @@ function SubjectContents({ project }: { project: Project }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [managing, setManaging] = useState(false);
-  const [choosingIcon, setChoosingIcon] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const search = { project: String(project.id) };
   const leave = () => void navigate({ to: '/projects', search: {} });
 
@@ -249,18 +265,11 @@ function SubjectContents({ project }: { project: Project }) {
         )}
       </SubjectWorkspace.Main>
       <SubjectActions
+        project={project}
         managing={managing}
         onManage={() => setManaging(!managing)}
-        onChooseIcon={() => setChoosingIcon(true)}
-        onRemove={() => setRemoving(true)}
-        upNext={<SubjectUpNext project={project.id} />}
-      />
-      {choosingIcon && <SubjectIconDialog project={project} open onOpenChange={setChoosingIcon} />}
-      <SubjectRemovalDialog
-        project={project}
-        open={removing}
-        onOpenChange={setRemoving}
         onDeleted={leave}
+        upNext={<SubjectUpNext project={project.id} />}
       />
     </SubjectWorkspace.Root>
   );
@@ -361,16 +370,16 @@ type ReadState = {
 
 function ContentSection<Cursor>({
   title,
+  project,
   state,
-  empty,
-  children,
+  rows,
   navigation,
   next
 }: {
   title: string;
+  project: ProjectId;
   state: ReadState;
-  empty: boolean;
-  children: ReactNode;
+  rows: readonly SubjectRow[];
   navigation: ReturnType<typeof useCursorWindow<Cursor>>;
   next: Cursor | null | undefined;
 }) {
@@ -387,10 +396,12 @@ function ContentSection<Cursor>({
           title={t('collections.readError')}
           action={<RetryButton onClick={() => void state.refetch()} label={t('Retry')} />}
         />
-      ) : empty ? (
-        <SubjectWorkspace.EmptyList>{t('SubjectWorkspaceEmpty')}</SubjectWorkspace.EmptyList>
+      ) : rows.length ? (
+        <List bleed={false}>
+          <SubjectRows rows={rows} project={project} />
+        </List>
       ) : (
-        <List bleed={false}>{children}</List>
+        <SubjectWorkspace.EmptyList>{t('SubjectWorkspaceEmpty')}</SubjectWorkspace.EmptyList>
       )}
       <CursorWindowActions
         {...navigation}
@@ -493,120 +504,101 @@ function SubjectNotes({ project }: { project: ProjectId }) {
   const window = useCursorWindow<NonNullable<Parameters<typeof rpc.notes.list.read>[0]['before']>>(
     String(project)
   );
-  const limit = window.limit;
-  const state = rpc.notes.list.useQuery({ project, limit, before: window.cursor });
+  const state = rpc.notes.list.useQuery({ project, limit: window.limit, before: window.cursor });
 
   useCursorRecovery(window, state.error);
-  const items = state.data?.items ?? [];
 
   return (
     <ContentSection
       title={t('Notes')}
+      project={project}
       state={state}
       navigation={window}
       next={state.data?.next}
-      empty={!items.length}
-    >
-      <SubjectRows
-        project={project}
-        rows={items.map((item): SubjectRow => ({
-          title: item.title,
-          updatedAt: item.updatedAt,
-          icon: NoteIcon,
-          location: { kind: 'note', id: item.id }
-        }))}
-      />
-    </ContentSection>
+      rows={(state.data?.items ?? []).map((item): SubjectRow => ({
+        title: item.title,
+        updatedAt: item.updatedAt,
+        icon: NoteIcon,
+        location: { kind: 'note', id: item.id }
+      }))}
+    />
   );
 }
 
 function SubjectPages({ project }: { project: ProjectId }) {
   const { t } = useI18n();
-  const { query: state, navigation: window } = usePageBrowse(project);
-  const items = state.data?.items ?? [];
+  const { query: state, navigation } = usePageBrowse(project);
 
   return (
     <ContentSection
       title={t('SourcePage')}
+      project={project}
       state={state}
-      navigation={window}
+      navigation={navigation}
       next={state.data?.nextCursor}
-      empty={!items.length}
-    >
-      <SubjectRows
-        project={project}
-        rows={items.map((item): SubjectRow => ({
-          title: item.title,
-          updatedAt: item.updatedAt,
-          icon: PageIcon,
-          location: { kind: 'page', id: item.id }
-        }))}
-      />
-    </ContentSection>
+      rows={(state.data?.items ?? []).map((item): SubjectRow => ({
+        title: item.title,
+        updatedAt: item.updatedAt,
+        icon: PageIcon,
+        location: { kind: 'page', id: item.id }
+      }))}
+    />
   );
 }
 
 function SubjectSources({ project }: { project: ProjectId }) {
   const { t } = useI18n();
   const window = useCursorWindow<SourceId>(String(project));
-  const limit = window.limit;
-  const state = rpc.sources.list.useQuery({ projectId: project, limit, before: window.cursor });
+  const state = rpc.sources.list.useQuery({
+    projectId: project,
+    limit: window.limit,
+    before: window.cursor
+  });
 
   useCursorRecovery(window, state.error);
-  const items = state.data?.items ?? [];
 
   return (
     <ContentSection
       title={t('UploadedMaterials')}
+      project={project}
       state={state}
       navigation={window}
       next={state.data?.next}
-      empty={!items.length}
-    >
-      <SubjectRows
-        project={project}
-        rows={items.map((item): SubjectRow => ({
-          title: item.name,
-          updatedAt: item.createdAt,
-          icon: sourceIcons[item.kind],
-          location: { kind: 'source', id: item.id, origin: item.origin }
-        }))}
-      />
-    </ContentSection>
+      rows={(state.data?.items ?? []).map((item): SubjectRow => ({
+        title: item.name,
+        updatedAt: item.createdAt,
+        icon: sourceIcons[item.kind],
+        location: { kind: 'source', id: item.id, origin: item.origin }
+      }))}
+    />
   );
 }
 
 function SubjectMaterials({ project }: { project: ProjectId }) {
   const { t } = useI18n();
   const window = useCursorWindow<MaterialId>(String(project));
-  const limit = window.limit;
   const state = rpc.materials.list.useQuery({
     projectId: project,
     archived: false,
-    limit,
+    limit: window.limit,
     cursor: window.cursor
   });
 
   useCursorRecovery(window, state.error);
-  const items = state.data?.items ?? [];
 
   return (
     <ContentSection
       title={t('Practice')}
+      project={project}
       state={state}
       navigation={window}
       next={state.data?.nextCursor}
-      empty={!items.length}
-    >
-      <SubjectRows
-        project={project}
-        rows={items.map((item): SubjectRow => ({
-          title: item.title,
-          updatedAt: item.updated_at,
-          icon: materialIcons[item.kind],
-          location: { kind: 'material', id: item.id }
-        }))}
-      />
-    </ContentSection>
+      rows={(state.data?.items ?? []).map((item): SubjectRow => ({
+        title: item.title,
+        updatedAt: item.updated_at,
+        icon: materialIcons[item.kind],
+        location: { kind: 'material', id: item.id }
+      }))}
+    />
   );
 }

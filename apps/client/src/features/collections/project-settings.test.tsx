@@ -3,11 +3,11 @@ import type { ProjectId } from '@study/contracts';
 import { test } from '@study/testing';
 import { Schema } from 'effect';
 
-import type * as __MockType0 from './project-settings';
+import type * as Module from './project-settings';
 
-let ProjectSettings: typeof __MockType0.ProjectSettings;
+let ProjectSettings: typeof Module.ProjectSettings;
 
-let api: ReturnType<typeof createMockState>['api'];
+let api: ReturnType<typeof createApi>;
 
 const first = Schema.decodeUnknownSync(projectSchema)({
   id: 9007199254740993n,
@@ -24,31 +24,15 @@ const second = {
   name: 'Math 101'
 };
 
-function createMockState(mock: test.Mock) {
-  return {
-    api: (() => ({
-      list: mock.fn(),
-      rename: mock.fn(),
-      remove: mock.fn(),
-      icon: mock.fn()
-    }))()
-  };
+function createApi(mock: test.Mock) {
+  return { list: mock.fn(), rename: mock.fn(), remove: mock.fn(), icon: mock.fn() };
 }
 
 test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
-
-  api = __mockState.api;
-
-  mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-  const __mockModule0 = await import('./project-settings');
-
-  ProjectSettings = __mockModule0.ProjectSettings;
-});
-
-test.unit.beforeEach(({ vi }) => {
-  vi.resetAllMocks();
+  api = createApi(mock);
   api.list.mockResolvedValue([first, second]);
+  mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+  ({ ProjectSettings } = await import('./project-settings'));
 });
 
 function mount(
@@ -70,13 +54,11 @@ function mount(
     'projects.setIcon': api.icon
   });
 
-  return {
-    ...render(
-      <harness.wrapper>
-        <ProjectSettings initialProject={initialProject ?? undefined} />
-      </harness.wrapper>
-    )
-  };
+  return render(
+    <harness.wrapper>
+      <ProjectSettings initialProject={initialProject ?? undefined} />
+    </harness.wrapper>
+  );
 }
 
 test.unit.stable(

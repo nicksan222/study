@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 import type { Section } from '#client/lib/navigation/route-contract.ts';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import { SettingsMenu } from '#client/pages/settings/menu.tsx';
 
 import type { useSidebarCounts } from './sidebar-counts.queries';
@@ -53,7 +54,7 @@ export function SidebarNavigation({
             render={
               <Link
                 to={to}
-                search={project ? { project } : {}}
+                search={projectSearch(project)}
                 aria-current={
                   !settings && !overview && section === currentSection ? 'page' : undefined
                 }

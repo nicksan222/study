@@ -15,7 +15,7 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Effect, Option } from 'effect';
+import { Effect } from 'effect';
 
 const isSourceIngestion = (item: { workflow: string }) => item.workflow === 'source-ingestion/v1';
 
@@ -109,7 +109,7 @@ test.server.stable(
             id: (yield* client['sources.sources']({ limit: 1 })).items[0]!.id
           })).documentId === null
         );
-        assert.ok(Option.isSome(yield* client['workflows.findExecution']({ id: execution.id })));
+        assert.ok((yield* client['workflows.execution']({ id: execution.id })).id === execution.id);
         assert.ok(page.next === null);
       })
     );

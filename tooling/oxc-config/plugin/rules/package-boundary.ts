@@ -3,9 +3,9 @@
  * │ @file Enforce workspace dependency layers and public package exports.                    │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Prevents imports from bypassing package ownership, reaching private source paths or      │
- * │ bringing Node built-ins into browser production code. Applies manifest exports and       │
- * │ explicit testing and native-client exceptions.                                           │
+ * │ Prevents imports from bypassing package ownership, reaching private source paths,        │
+ * │ importing facets outside the central package export policy or bringing Node built-ins    │
+ * │ into browser production code. Applies explicit testing and native-client exceptions.     │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/client/src/example.ts                                                          │
@@ -22,6 +22,7 @@ import { Effect, Path } from 'effect';
 import { defineRule } from 'vite-plus/lint/plugins';
 
 import { moduleEdges } from '../architecture-imports.ts';
+import { isApprovedPackageSpecifier } from '../package-export-policy.ts';
 
 const { dirname, resolve } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 
@@ -78,23 +79,6 @@ const allowed: Record<Owner, readonly Owner[]> = {
   'study-landing': ['@study/ui', '@study/icons', '@study/localization', '@study/contracts']
 };
 
-const exportsByPackage = new Map<string, unknown>();
-
-for (const [directory, name] of Object.entries(directories)) {
-  if (
-    !directory.startsWith('packages/') &&
-    !['apps/server', 'apps/client', 'tooling'].includes(directory)
-  )
-    continue;
-
-  const file = Bun.file(new URL(`../../../../${directory}/package.json`, import.meta.url));
-  const manifest = (await file.exists())
-    ? ((await file.json()) as { exports: unknown })
-    : { exports: name === '@study/contracts' ? './src/index.ts' : undefined };
-
-  exportsByPackage.set(name, manifest.exports);
-}
-
 function isBuiltin(source: string): boolean {
   if (source.startsWith('node:')) return true;
 
@@ -113,97 +97,54 @@ function ownerOf(path: string): Owner | undefined {
   )?.[1];
 }
 
-// Resolve only export availability: paths are checked by the module resolver itself.
-// Conditions use the standard Node import conditions in manifest order.
-function hasTarget(target: unknown): boolean | undefined {
-  if (typeof target === 'string') return target.startsWith('./');
-
-  if (Array.isArray(target)) return target.some(hasTarget);
-
-  if (target === null || typeof target !== 'object') return false;
-
-  for (const [condition, value] of Object.entries(target)) {
-    if (condition === 'import' || condition === 'node' || condition === 'default') {
-      const result = hasTarget(value);
-
-      if (result !== undefined) return result;
-    }
-  }
-
-  return undefined;
-}
-
-function isPublic(name: string, subpath: string): boolean {
-  const exports = exportsByPackage.get(name);
-  const key = subpath ? `.${subpath}` : '.';
-
-  if (exports === null || typeof exports !== 'object' || Array.isArray(exports)) {
-    return key === '.' && hasTarget(exports) === true;
-  }
-
-  const entries = Object.entries(exports);
-
-  if (!entries.some(([entry]) => entry.startsWith('.'))) {
-    return key === '.' && hasTarget(exports) === true;
-  }
-
-  if (Object.hasOwn(exports, key))
-    return hasTarget((exports as Record<string, unknown>)[key]) === true;
-
-  const patterns = entries.filter(([entry]) => {
-    const star = entry.indexOf('*');
-
-    if (star < 0) return false;
-
-    const prefix = entry.slice(0, star);
-    const suffix = entry.slice(star + 1);
-
-    return (
-      key.startsWith(prefix) && key.endsWith(suffix) && key.length >= prefix.length + suffix.length
-    );
-  });
-
-  patterns.sort(([a], [b]) => b.indexOf('*') - a.indexOf('*') || b.length - a.length);
-
-  return patterns.length > 0 && hasTarget(patterns[0]![1]) === true;
-}
+const browserOwners = new Set<Owner>([
+  '@study/client',
+  '@study/ui',
+  '@study/icons',
+  '@study/theme',
+  '@study/contracts'
+]);
 
 function testingConsumer(owner: Owner, filename: string): boolean {
-  if (owner === '@study/tooling') return true;
-
-  if (filename.endsWith('/apps/client/playwright.config.ts')) return true;
-
-  if (filename.endsWith('/apps/client/vite.config.ts')) return true;
-
-  if (owner === '@study/db' && filename.endsWith('/packages/db/src/testing.ts')) return true;
-
-  return /\.(?:test|spec)\.[^/]+$|\/(?:test|tests|__tests__|testing)\//.test(filename);
+  return (
+    owner === '@study/tooling' ||
+    filename.endsWith('/apps/client/playwright.config.ts') ||
+    filename.endsWith('/apps/client/vite.config.ts') ||
+    filename.endsWith('/packages/db/src/testing.ts') ||
+    /\.(?:test|spec)\.[^/]+$|\/(?:test|tests|__tests__|testing)\//.test(filename)
+  );
 }
 
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
-    const currentOwner = ownerOf(context.filename);
+    const filename = context.filename.replaceAll('\\', '/');
+    const currentOwner = ownerOf(filename);
 
-    if (!currentOwner) return {};
+    type ReportNode = NonNullable<Parameters<typeof context.report>[0]['node']>;
+
+    const report = (node: ReportNode, message: string) => context.report({ node, message });
+
+    if (!currentOwner)
+      return moduleEdges(context, (node, source) => {
+        if (source && !isApprovedPackageSpecifier(source))
+          report(node, `${source} is not a public package export.`);
+      });
 
     const owner: Owner = currentOwner;
-    const filename = context.filename.replaceAll('\\', '/');
     const runtimeHarness = ['index.ts', 'testing.ts', 'stack.ts', 'creation-response.test.ts'].some(
       (file) => filename.endsWith(`/apps/client/test/e2e/harness/${file}`)
     );
-
-    type ReportNode = NonNullable<Parameters<typeof context.report>[0]['node']>;
+    const browserSource =
+      browserOwners.has(owner) &&
+      filename.includes('/src/') &&
+      !/\.(?:test|spec)\.[^/]+$|\/(?:test|tests|__tests__|test-support|testing)\//.test(filename);
 
     function disallowedPackage(name: string): boolean {
       if (runtimeHarness && ['@study/db', '@study/server', '@study/tooling'].includes(name))
         return false;
 
-      if (
-        name === '@study/tooling' &&
-        owner === '@study/client' &&
-        context.filename.endsWith('/apps/client/vite.config.ts')
-      )
+      if (name === '@study/tooling' && filename.endsWith('/apps/client/vite.config.ts'))
         return false;
 
       if (name === '@study/testing') return !testingConsumer(owner, filename);
@@ -211,94 +152,31 @@ export default defineRule({
       return name !== owner && !allowed[owner].includes(name as Owner);
     }
 
-    function unsafeBrowserExport(name: string, subpath: string): boolean {
-      return (
-        owner === '@study/client' &&
-        name === '@study/server' &&
-        !['', '/client'].includes(subpath) &&
-        !runtimeHarness
-      );
+    function checkPackage(node: ReportNode, name: string, subpath: string) {
+      if (!Object.values(directories).includes(name as Owner))
+        report(node, `Unknown workspace package ${name}.`);
+      else if (!isApprovedPackageSpecifier(`${name}${subpath}`))
+        report(node, `${name}${subpath} is not a public package export.`);
+      else if (
+        !(owner === '@study/client' && name === '@study/server' && subpath === '/client') &&
+        disallowedPackage(name)
+      )
+        report(node, `${owner} cannot depend on ${name}; use its owning layer.`);
     }
 
-    function checkPackageAccess(
-      node: ReportNode,
-      name: string,
-      subpath: string,
-      nativeClient: boolean
-    ) {
-      if (!exportsByPackage.has(name) && disallowedPackage(name)) {
-        context.report({
-          node,
-          message: `${owner} cannot depend on ${name}; use its owning layer.`
-        });
-      } else if (!isPublic(name, subpath)) {
-        context.report({ node, message: `${name}${subpath} is not a public package export.` });
-      } else if (!nativeClient && disallowedPackage(name)) {
-        context.report({
-          node,
-          message: `${owner} cannot depend on ${name}; use its owning layer.`
-        });
-      } else if (unsafeBrowserExport(name, subpath)) {
-        context.report({
-          node,
-          message: '@study/client must use browser-safe @study/server root or client exports.'
-        });
-      }
-    }
-
-    function checkPackage(node: ReportNode, match: RegExpExecArray) {
-      const name = match[1]!;
-      const subpath = match[2] ?? '';
-      const nativeClient =
-        owner === '@study/client' && name === '@study/server' && subpath === '/client';
-
-      if (!Object.values(directories).includes(name as Owner)) {
-        context.report({ node, message: `Unknown workspace package ${name}.` });
-
-        return;
-      }
-
-      checkPackageAccess(node, name, subpath, nativeClient);
-    }
-
-    function checkBrowserBuiltin(node: ReportNode, source: string): boolean {
-      if (
-        (owner === '@study/client' ||
-          owner === '@study/ui' ||
-          owner === '@study/icons' ||
-          owner === '@study/theme' ||
-          owner === '@study/contracts') &&
-        context.filename.replaceAll('\\', '/').includes('/src/') &&
-        !/\.(?:test|spec)\.[^/]+$|\/(?:test|tests|__tests__|test-support|testing)\//.test(
-          context.filename.replaceAll('\\', '/')
-        ) &&
-        isBuiltin(source)
-      ) {
-        context.report({ node, message: `${owner} cannot import Node builtins in browser code.` });
-
-        return true;
-      }
-
-      return false;
-    }
-
-    function check(
-      node: NonNullable<Parameters<typeof context.report>[0]['node']>,
-      source: string
-    ) {
+    function check(node: ReportNode, source: string) {
       const packageMatch = /^(@study\/[^/]+)(\/.*)?$/.exec(source);
 
-      if (packageMatch) {
-        checkPackage(node, packageMatch);
+      if (packageMatch) return checkPackage(node, packageMatch[1]!, packageMatch[2] ?? '');
 
-        return;
-      }
+      if (browserSource && isBuiltin(source))
+        return report(node, `${owner} cannot import Node builtins in browser code.`);
 
-      if (checkBrowserBuiltin(node, source)) return;
+      if (source.startsWith('.') || source.startsWith('/') || /^[A-Za-z]:[\\/]/.test(source))
+        checkSourcePath(node, source);
+    }
 
-      if (!source.startsWith('.') && !source.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(source))
-        return;
-
+    function checkSourcePath(node: ReportNode, source: string) {
       const target = resolve(dirname(context.filename), source);
       const targetOwner = ownerOf(target);
 
@@ -306,12 +184,11 @@ export default defineRule({
         targetOwner &&
         targetOwner !== owner &&
         /\/(?:src|test)(?:\/|$)/.test(target.replaceAll('\\', '/'))
-      ) {
-        context.report({
+      )
+        report(
           node,
-          message: `Import ${targetOwner} through its public package exports instead of a source path.`
-        });
-      }
+          `Import ${targetOwner} through its public package exports instead of a source path.`
+        );
     }
 
     return moduleEdges(context, (node, source) => {

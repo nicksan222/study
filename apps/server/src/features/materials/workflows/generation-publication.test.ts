@@ -15,32 +15,24 @@ import type { MaterialVersionId, StudyError } from '@study/contracts';
  */
 import { plainBlock } from '@study/contracts';
 import { sql } from '@study/db';
-import { withPublicationGuard } from '@study/server';
+import { transaction, withPublicationGuard } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
+import { document, projectPage } from '#testing/page-document';
 import { withTestPublication } from '#testing/publication';
 
 const services = Layer.mergeAll(Projects.layer, Materials.layer, Pages.layer);
 
+/** Closes a generation scope through the participant Practice uses. */
+const closeScope = (scope: Parameters<typeof Materials.closeGenerationScopeInTransaction>[1]) =>
+  transaction((tx) => Materials.closeGenerationScopeInTransaction(tx, scope));
+
 /** An authored one-paragraph document. */
-const evidence = (text: string) => ({
-  blocks: [plainBlock('paragraph', text, { type: 'authored' as const })],
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
+const evidence = (text: string) => document([plainBlock('paragraph', text, { type: 'authored' })]);
 
 /** Fails the test when `effect` succeeds; otherwise yields its failure kind. */
 const failureKind = <A, R>(effect: Effect.Effect<A, StudyError, R>) =>
@@ -55,7 +47,6 @@ test.server.stable(
     const assert: test.Assert = assertions;
     const host = await feature(services);
     const { context } = host;
-    let requestId: string | undefined;
 
     await expect(
       host.run(
@@ -76,19 +67,31 @@ test.server.stable(
         const projects = yield* Projects;
         const materials = yield* Materials;
         const documents = yield* Pages;
+        let published = '';
+
+        type Publication = Parameters<typeof materials.publishMaterialGeneration>[0];
+
+        type Questions = Extract<Publication['content'], { kind: 'quiz' }>['questions'];
+
+        /** Asserts that publishing `input` fails as invalid input. */
+        const invalid = (input: Publication) =>
+          failureKind(materials.publishMaterialGeneration(input)).pipe(
+            Effect.map((kind) => assert.strictEqual(kind, 'invalid_input'))
+          );
+        /** The error kind recorded for generation `requestId`. */
+        const errorKind = (requestId: string) =>
+          materials
+            .materialGeneration({ requestId })
+            .pipe(Effect.map((status) => status.errorKind));
 
         yield* withTestPublication(
           context,
           Effect.gen(function* () {
             const project = yield* projects.createProject({ name: 'Generation' });
-            const doc = yield* documents.create({
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              projectId: project.id,
-              title: 'Doc',
-              document: evidence('Source evidence')
-            });
+            const doc = yield* documents.create(
+              projectPage(project.id, 'Doc', evidence('Source evidence'))
+            );
+            const inputs = [{ kind: 'page' as const, versionId: doc.version!.id }];
             const scope = { scopeId: 'publication-epoch', projectId: project.id };
 
             yield* materials.openGenerationScope(scope);
@@ -96,7 +99,7 @@ test.server.stable(
               projectId: project.id,
               title: 'Late',
               kind: 'flashcards',
-              inputs: [{ kind: 'page', versionId: doc.version!.id }],
+              inputs,
               scopeId: scope.scopeId
             });
             const request = yield* materials.requestMaterialGeneration({
@@ -104,63 +107,35 @@ test.server.stable(
               scopeId: scope.scopeId,
               title: 'Cards',
               kind: 'flashcards',
-              inputs: [{ kind: 'page', versionId: doc.version!.id }]
+              inputs
             });
+            const citation = { marker: 1n, input: inputs[0]!, blockOrdinal: 0, quote: 'Source' };
             const value = {
               requestId: request.id,
               content: { kind: 'flashcards' as const, cards: [{ front: 'Q', back: 'A' }] },
-              citations: [
-                {
-                  marker: 1n,
-                  input: { kind: 'page' as const, versionId: doc.version!.id },
-                  blockOrdinal: 0,
-                  quote: 'Source'
-                }
-              ]
+              citations: [citation]
             };
+            const other = yield* projects.createProject({ name: 'Other' });
+            const foreign = yield* documents.create(
+              projectPage(other.id, 'Foreign', evidence('Foreign evidence'))
+            );
 
-            const citation = value.citations[0]!;
-            const invalidPublications = [
+            for (const input of [
               { ...value, citations: [] },
               { ...value, content: { kind: 'quiz' as const, questions: [] } },
               { ...value, citations: [{ ...citation, quote: 'forged' }] },
               { ...value, citations: [{ ...citation, blockOrdinal: 100 }] },
               { ...value, citations: [citation, citation] },
-              { ...value, citations: [{ ...citation, marker: 0n }] }
-            ];
-
-            for (const input of invalidPublications)
-              assert.strictEqual(
-                yield* failureKind(materials.publishMaterialGeneration(input)),
-                'invalid_input'
-              );
-
-            const other = yield* projects.createProject({ name: 'Other' });
-            const foreign = yield* documents.create({
-              createKey: crypto.randomUUID(),
-              inputs: [],
-              citations: [],
-              projectId: other.id,
-              title: 'Foreign',
-              document: {
-                ...doc.version!.document,
-                blocks: [plainBlock('paragraph', 'Foreign evidence', { type: 'authored' })]
+              { ...value, citations: [{ ...citation, marker: 0n }] },
+              {
+                ...value,
+                citations: [
+                  { ...citation, input: { kind: 'page' as const, versionId: foreign.version!.id } }
+                ]
               }
-            });
+            ])
+              yield* invalid(input);
 
-            assert.ok(
-              (yield* failureKind(
-                materials.publishMaterialGeneration({
-                  ...value,
-                  citations: [
-                    {
-                      ...value.citations[0]!,
-                      input: { kind: 'page' as const, versionId: foreign.version!.id }
-                    }
-                  ]
-                })
-              )) === 'invalid_input'
-            );
             context.db.exec(
               "CREATE TRIGGER reject_generated_event BEFORE INSERT ON workflow_events WHEN NEW.type='MaterialPublished' BEGIN SELECT RAISE(ABORT, 'rejected'); END"
             );
@@ -168,9 +143,9 @@ test.server.stable(
 
             yield* failureKind(materials.publishMaterialGeneration(value));
             assert.strictEqual(context.db.orm.all(sql`SELECT * FROM materials`).length, count);
-            assert.ok(
-              (yield* materials.materialGeneration({ requestId: request.id })).resultVersionId ===
-                null
+            assert.strictEqual(
+              (yield* materials.materialGeneration({ requestId: request.id })).resultVersionId,
+              null
             );
             context.db.exec('DROP TRIGGER reject_generated_event');
             const configuredQuiz = yield* materials.requestMaterialGeneration({
@@ -178,7 +153,7 @@ test.server.stable(
               title: 'Configured quiz',
               autoTitle: true,
               kind: 'quiz',
-              inputs: [{ kind: 'page', versionId: doc.version!.id }],
+              inputs,
               quizConfig: {
                 questionCount: 2,
                 choiceCount: 3,
@@ -196,80 +171,57 @@ test.server.stable(
                 { text: 'C', isCorrect: false }
               ]
             };
-
-            assert.strictEqual(
-              (yield* materials.materialGeneration({ requestId: configuredQuiz.id })).errorKind,
-              null
-            );
-            yield* materials.notifyMaterialGenerationFailed({
+            const twoChoices = {
+              ...configuredQuestion,
+              choices: configuredQuestion.choices.slice(0, 2)
+            };
+            const question = {
+              kind: 'open' as const,
+              prompt: 'Q',
+              explanation: 'E',
+              referenceAnswer: 'A'
+            };
+            const configuredQuestions = [configuredQuestion, configuredQuestion];
+            /** Fails configured-quiz generation `generationEventId` with a config error. */
+            const failConfigured = (generationEventId: string) =>
+              materials.notifyMaterialGenerationFailed({
+                requestId: configuredQuiz.id,
+                generationEventId,
+                errorKind: 'config'
+              });
+            /** A configured-quiz publication of `questions`, titled unless `title` is null. */
+            const configured = (
+              questions: Questions,
+              title: string | null = 'Source evidence and understanding'
+            ) => ({
               requestId: configuredQuiz.id,
-              generationEventId: configuredQuiz.id,
-              errorKind: 'config'
+              title: title ?? undefined,
+              citations: value.citations,
+              content: { kind: 'quiz' as const, questions }
             });
-            assert.strictEqual(
-              (yield* materials.materialGeneration({ requestId: configuredQuiz.id })).errorKind,
-              'config'
-            );
-            const configuredRetry = `${configuredQuiz.id}/retry`;
 
+            assert.strictEqual(yield* errorKind(configuredQuiz.id), null);
+            yield* failConfigured(configuredQuiz.id);
+            assert.strictEqual(yield* errorKind(configuredQuiz.id), 'config');
             yield* materials.retryMaterialGenerationOnce({
               requestId: configuredQuiz.id,
-              retryId: configuredRetry
+              retryId: `${configuredQuiz.id}/retry`
             });
-            assert.strictEqual(
-              (yield* materials.materialGeneration({ requestId: configuredQuiz.id })).errorKind,
-              null
-            );
-            yield* materials.notifyMaterialGenerationFailed({
-              requestId: configuredQuiz.id,
-              generationEventId: configuredRetry,
-              errorKind: 'config'
-            });
-            assert.strictEqual(
-              (yield* materials.materialGeneration({ requestId: configuredQuiz.id })).errorKind,
-              'config'
-            );
-            const invalidQuestions = [
+            assert.strictEqual(yield* errorKind(configuredQuiz.id), null);
+            yield* failConfigured(`${configuredQuiz.id}/retry`);
+            assert.strictEqual(yield* errorKind(configuredQuiz.id), 'config');
+
+            for (const questions of [
               [configuredQuestion],
-              [
-                configuredQuestion,
-                { ...configuredQuestion, choices: configuredQuestion.choices.slice(0, 2) }
-              ],
-              [
-                configuredQuestion,
-                { kind: 'open' as const, prompt: 'Q', explanation: 'E', referenceAnswer: 'A' }
-              ]
-            ];
+              [configuredQuestion, twoChoices],
+              [configuredQuestion, question]
+            ])
+              yield* invalid(configured(questions));
 
-            for (const questions of invalidQuestions)
-              assert.strictEqual(
-                yield* failureKind(
-                  materials.publishMaterialGeneration({
-                    requestId: configuredQuiz.id,
-                    title: 'Source evidence and understanding',
-                    citations: value.citations,
-                    content: { kind: 'quiz', questions }
-                  })
-                ),
-                'invalid_input'
-              );
-
-            assert.strictEqual(
-              yield* failureKind(
-                materials.publishMaterialGeneration({
-                  requestId: configuredQuiz.id,
-                  citations: value.citations,
-                  content: { kind: 'quiz', questions: [configuredQuestion, configuredQuestion] }
-                })
-              ),
-              'invalid_input'
+            yield* invalid(configured(configuredQuestions, null));
+            const configuredVersion = yield* materials.publishMaterialGeneration(
+              configured(configuredQuestions)
             );
-            const configuredVersion = yield* materials.publishMaterialGeneration({
-              requestId: configuredQuiz.id,
-              title: 'Source evidence and understanding',
-              citations: value.citations,
-              content: { kind: 'quiz', questions: [configuredQuestion, configuredQuestion] }
-            });
 
             assert.strictEqual(
               (yield* materials.material({
@@ -278,142 +230,73 @@ test.server.stable(
               'Source evidence and understanding'
             );
             assert.strictEqual(
-              yield* materials.publishMaterialGeneration({
-                requestId: configuredQuiz.id,
-                title: 'Source evidence and understanding',
-                citations: value.citations,
-                content: { kind: 'quiz', questions: [configuredQuestion, configuredQuestion] }
-              }),
+              yield* materials.publishMaterialGeneration(configured(configuredQuestions)),
               configuredVersion
             );
-            assert.strictEqual(
-              yield* failureKind(
-                materials.publishMaterialGeneration({
-                  requestId: configuredQuiz.id,
-                  title: 'A different title',
-                  citations: value.citations,
-                  content: { kind: 'quiz', questions: [configuredQuestion, configuredQuestion] }
-                })
-              ),
-              'invalid_input'
-            );
-
-            assert.strictEqual(
-              (yield* materials.materialGeneration({ requestId: configuredQuiz.id }))
-                .resultVersionId,
-              configuredVersion
-            );
-            assert.strictEqual(
-              (yield* materials.materialGeneration({ requestId: configuredQuiz.id })).errorKind,
-              null
-            );
+            yield* invalid(configured(configuredQuestions, 'A different title'));
+            expect(
+              yield* materials.materialGeneration({ requestId: configuredQuiz.id })
+            ).toMatchObject({ resultVersionId: configuredVersion, errorKind: null });
             const quiz = yield* materials.requestMaterialGeneration({
               projectId: project.id,
               title: 'Quiz',
               kind: 'quiz',
-              inputs: [{ kind: 'page', versionId: doc.version!.id }],
+              inputs,
               questionSpec: { count: 1, kind: 'open' }
             });
-            const question = {
-              kind: 'open' as const,
-              prompt: 'Q',
-              explanation: 'E',
-              referenceAnswer: 'A'
-            };
-
-            assert.ok(
-              (yield* failureKind(
-                materials.publishMaterialGeneration({
-                  requestId: quiz.id,
-                  citations: value.citations,
-                  content: { kind: 'quiz', questions: [question, question] }
-                })
-              )) === 'invalid_input'
-            );
-            assert.ok(
-              (yield* failureKind(
-                materials.publishMaterialGeneration({
-                  requestId: quiz.id,
-                  citations: value.citations,
-                  content: {
-                    kind: 'quiz',
-                    questions: [
-                      {
-                        kind: 'single_choice',
-                        prompt: 'Q',
-                        explanation: 'E',
-                        choices: [
-                          { text: 'A', isCorrect: true },
-                          { text: 'B', isCorrect: false }
-                        ]
-                      }
-                    ]
-                  }
-                })
-              )) === 'invalid_input'
-            );
-            yield* materials.publishMaterialGeneration({
+            /** An open-quiz publication of `questions`. */
+            const openQuiz = (questions: Questions) => ({
               requestId: quiz.id,
               citations: value.citations,
-              content: { kind: 'quiz', questions: [question] }
+              content: { kind: 'quiz' as const, questions }
             });
+
+            yield* invalid(openQuiz([question, question]));
+            yield* invalid(openQuiz([{ ...twoChoices, prompt: 'Q' }]));
+            yield* materials.publishMaterialGeneration(openQuiz([question]));
             const result = yield* materials.publishMaterialGeneration(value);
 
-            yield* materials.closeGenerationScope(scope);
-            assert.ok(
-              (yield* failureKind(
-                materials.publishMaterialGeneration({ ...value, requestId: late.id })
-              )) === 'invalid_input'
-            );
+            yield* closeScope(scope);
+            yield* invalid({ ...value, requestId: late.id });
             assert.strictEqual(yield* materials.publishMaterialGeneration(value), result);
             assert.strictEqual(
               (yield* materials.materialGeneration({ requestId: request.id })).resultVersionId,
               result
             );
-
-            assert.ok((yield* materials.materialVersion({ id: result })).creator === 'agent');
-            const published = yield* materials.materialVersion({ id: result });
-
-            assert.ok(published.operation === 'generate');
-            expect(published.inputs).toStrictEqual([{ kind: 'page', versionId: doc.version!.id }]);
+            expect(yield* materials.materialVersion({ id: result })).toMatchObject({
+              creator: 'agent',
+              operation: 'generate',
+              inputs
+            });
             expect((yield* materials.citations({ id: result, limit: 10 })).items).toStrictEqual([
               {
                 marker: 1n,
-                input: { kind: 'page', versionId: doc.version!.id },
+                input: inputs[0],
                 anchor: { type: 'authored' },
                 quote: 'Source',
                 target: undefined
               }
             ]);
-            const blocked = yield* documents.previewDeletion({ id: doc.id });
-
-            expect(blocked.blockedVersionIds).toStrictEqual([doc.version!.id]);
-            assert.ok(
-              (yield* failureKind(
-                materials.publishMaterialGeneration({
-                  ...value,
-                  content: { ...value.content, cards: [{ front: 'Changed', back: 'A' }] }
-                })
-              )) === 'invalid_input'
-            );
+            expect(
+              (yield* documents.previewDeletion({ id: doc.id })).blockedVersionIds
+            ).toStrictEqual([doc.version!.id]);
+            yield* invalid({
+              ...value,
+              content: { ...value.content, cards: [{ front: 'Changed', back: 'A' }] }
+            });
 
             for (const content of [
               {
                 kind: 'flashcards' as const,
                 cards: [{ front: 'graph TD; A-->B', back: 'Answer' }]
               },
-              {
-                kind: 'quiz' as const,
-                questions: [
-                  { kind: 'open' as const, prompt: 'Q', explanation: 'E', referenceAnswer: 'A' }
-                ]
-              }
+              { kind: 'quiz' as const, questions: [question] }
             ]) {
               const next = yield* materials.requestMaterialGeneration({
                 projectId: project.id,
                 title: 'Generated',
                 kind: content.kind,
-                inputs: [{ kind: 'page', versionId: doc.version!.id }],
+                inputs,
                 instruction: 'Focus'
               });
               const id = yield* materials.publishMaterialGeneration({
@@ -421,59 +304,48 @@ test.server.stable(
                 content,
                 citations: value.citations
               });
-              const version = yield* materials.materialVersion({ id });
 
-              assert.strictEqual(version.kind, content.kind);
-              assert.ok(version.instruction === 'Focus');
+              expect(yield* materials.materialVersion({ id })).toMatchObject({
+                kind: content.kind,
+                instruction: 'Focus'
+              });
             }
 
             const stale = yield* materials.requestMaterialGeneration({
               projectId: project.id,
               title: 'Stale',
               kind: 'flashcards',
-              inputs: [{ kind: 'page', versionId: doc.version!.id }]
+              inputs
             });
 
             yield* documents.archive({ id: doc.id, archived: true });
-            assert.ok(
-              (yield* failureKind(materials.materialGeneration({ requestId: stale.id }))) ===
-                'invalid_input'
+            assert.strictEqual(
+              yield* failureKind(materials.materialGeneration({ requestId: stale.id })),
+              'invalid_input'
             );
-            assert.ok(
-              (yield* failureKind(
-                materials.publishMaterialGeneration({ ...value, requestId: stale.id })
-              )) === 'invalid_input'
-            );
+            yield* invalid({ ...value, requestId: stale.id });
             assert.strictEqual(yield* materials.publishMaterialGeneration(value), result);
-            const events = context.db.orm.all<{
-              type: string;
-              causation_id: string;
-              correlation_id: string;
-              depth: number;
-            }>(
-              sql`SELECT type, causation_id, correlation_id, depth FROM workflow_events WHERE causation_id=${request.id}`
-            );
-
-            assert.strictEqual(events.length, 1);
-            assert.strictEqual(events[0]!.correlation_id, request.id);
-            expect(events[0]!.depth).toBe(1n);
+            expect(
+              context.db.orm.all(
+                sql`SELECT correlation_id, depth FROM workflow_events WHERE causation_id=${request.id}`
+              )
+            ).toStrictEqual([{ correlation_id: request.id, depth: 1n }]);
             context.db.orm.run(sql`DELETE FROM projects WHERE id=${project.id}`);
             context.db.orm.run(sql`DELETE FROM projects WHERE id=${other.id}`);
             assert.strictEqual(
               context.db.orm.all(sql`SELECT * FROM material_generation_requests`).length,
               7
             );
-            requestId = request.id;
+            published = request.id;
           })
         );
+        // A published request's result is immutable.
+        assert.throws(() =>
+          context.db.orm.run(
+            sql`UPDATE material_generation_requests SET result_hash='changed' WHERE id=${published}`
+          )
+        );
       })
-    );
-    assert.isDefined(requestId);
-    // A published request's result is immutable.
-    assert.throws(() =>
-      context.db.orm.run(
-        sql`UPDATE material_generation_requests SET result_hash='changed' WHERE id=${requestId}`
-      )
     );
   }
 );
@@ -485,14 +357,7 @@ test.server.stable(
     const project = await (await host.use(Projects)).createProject({ name: 'Reopen' });
     const doc = await (
       await host.use(Pages)
-    ).create({
-      createKey: crypto.randomUUID(),
-      inputs: [],
-      citations: [],
-      projectId: project.id,
-      title: 'Doc',
-      document: evidence('Evidence')
-    });
+    ).create(projectPage(project.id, 'Doc', evidence('Evidence')));
     const input = { kind: 'page' as const, versionId: doc.version!.id };
     const { id: requestId } = await (
       await host.use(Materials)

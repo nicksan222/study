@@ -11,33 +11,23 @@ import { NoteMode } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { eq } from '@study/db';
-import { notes, projects, project_notes } from '@study/db';
+import { notes, project_notes } from '@study/db';
 import { transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Layer, Option } from 'effect';
 
 import { NoteStore } from '#server/features/notes/store/index';
+import { seedProject } from '#testing/projects';
 
 import { ensureNote } from './ensure-note.ts';
 
 test.server.stable(
   'named notebook lookup uses exact titles, active notebooks, earliest IDs and collection scope',
-  async ({ feature, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  async ({ feature, expect }) => {
     const { context, run } = await feature(Layer.empty);
 
-    const [firstProject, secondProject] = context.db.orm
-      .insert(projects)
-      .values([
-        { name: 'First', created_at: 1n, updated_at: 1n },
-        { name: 'Second', created_at: 1n, updated_at: 1n }
-      ])
-      .returning()
-      .all();
-
-    assert.ok(firstProject);
-    assert.ok(secondProject);
-
+    const firstProject = seedProject(context.db.orm, 'First');
+    const secondProject = seedProject(context.db.orm, 'Second');
     const insert = (title: string, extra: Partial<typeof notes.$inferInsert> = {}) =>
       context.db.orm
         .insert(notes)

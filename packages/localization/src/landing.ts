@@ -14,33 +14,23 @@ const english = {
     multiplePrompt: 'Which cell parts are involved in storing DNA or controlling exchange?',
     blankReference: 'membrane',
     writtenPrompt: 'Explain why the cell needs a selectively permeable membrane.',
-    writtenLabel: 'Your explanation',
-    compare: 'Compare your answer with the sample explanation.',
-    reference: 'Sample explanation',
     booleanPrompt: 'The cell membrane lets every substance pass freely.',
-    true: 'True',
-    false: 'False',
     blankPrompt: 'The cell ___ controls what enters and leaves the cell.',
-    blankLabel: 'Complete the sentence',
     matchPrompt: 'Match each part of the cell to its role.',
     matchParts: ['Membrane', 'Nucleus'],
     matchRoles: ['Controls exchange', 'Stores DNA'],
-    choose: 'Choose a role',
     orderPrompt: 'Put these steps in the order they happen.',
     orderItems: [
       'A substance reaches the membrane',
       'The membrane regulates its passage',
       'The substance enters the cell'
     ],
-    moveUp: 'Move up',
-    moveDown: 'Move down',
     sampleAnswer:
       'A selectively permeable membrane regulates exchange, keeping the conditions inside the cell suitable for life.',
     correctSequence: 'Arrival → regulated passage → entry.'
   },
   examples: {
     label: 'Interactive example · Sample biology material',
-    subject: 'Cell biology',
     notes: 'Notes',
     materials: 'Materials',
     practice: 'Practice',
@@ -55,7 +45,6 @@ const english = {
     ask: 'Show sample answer',
     answer:
       'Some substances can cross the membrane while others cannot. The cell can regulate what enters and leaves.',
-    citation: 'Read the cited passage',
     pageTitle: 'Cell membranes & transport',
     pageIntro:
       'The plasma membrane is selectively permeable: it controls what enters and leaves the cell while maintaining the conditions inside.',
@@ -64,29 +53,11 @@ const english = {
     active: 'Active transport',
     passiveBody: 'Moves down the concentration gradient. No ATP required.',
     activeBody: 'Moves against the concentration gradient. Requires energy.',
-    refine: 'Show sample refinement',
-    refined:
-      'Passive transport follows the gradient, like moving downhill. Active transport uses energy to move substances uphill, against the gradient.',
-    original: 'Show original',
     flashPrompt: 'What does the cell membrane do?',
     flashAnswer: 'It controls the movement of substances into and out of the cell.',
-    reveal: 'Show answer',
     hide: 'Hide answer',
-    ratings: ['Again', 'Hard', 'Good', 'Easy'],
-    rated: 'Recall rated in this example.',
-    reset: 'Try again',
-    quizTitle: 'Cell biology · Quick check',
-    questionNumber: 'Question 1 of 1',
     quizPrompt: 'Which part controls what enters and leaves the cell?',
-    quizChoices: ['The nucleus', 'The cell membrane', 'The mitochondria'],
-    submit: 'Check answer',
-    correct: 'Correct.',
-    incorrect: 'Take another look.',
-    explanation:
-      'The membrane is selectively permeable, so it regulates exchange with the environment.',
-    results: 'Your example result',
-    correctAnswer: 'The cell membrane',
-    noNetwork: 'Illustrative example. No AI request or account required.'
+    quizChoices: ['The nucleus', 'The cell membrane', 'The mitochondria']
   },
   home: {
     product: 'Product',
@@ -96,9 +67,6 @@ const english = {
     download: 'Download Study',
     source: 'View source',
     platforms: 'Free and open source. For macOS, Windows and Linux.',
-    screenshot: 'Study showing sample cell biology study notes.',
-    caption: 'Study, with sample cell biology material.',
-    practiceCaption: 'Practice in Study. Sample cell biology question.',
     featuresTitle: 'From your first note to what you know.',
     productStory: [
       {
@@ -136,7 +104,6 @@ const english = {
         target: 'docs/flashcards/'
       }
     ],
-    storyCaption: 'Interactive examples with sample biology material. Changes stay in this page.',
     practiceTitle: 'Put your knowledge to work.',
     practiceLead:
       'Create a quiz from your study material and focus on what you need. Review your answers, explanations and saved results.',
@@ -149,10 +116,6 @@ const english = {
       'Matching pairs',
       'Put in order'
     ],
-    quizQuestionTitle: 'Think through the question.',
-    quizQuestionAlt: 'A sample biology quiz question in Study.',
-    quizResultTitle: 'See what to revisit.',
-    quizResultAlt: 'Saved sample quiz results showing an answer and explanation.',
     practiceLink: 'Explore practice',
     ownershipTitle: ['Your data.', 'On your computer.'],
     ownershipLead:
@@ -186,9 +149,6 @@ const english = {
       reference: 'Find saved work, use shortcuts and manage settings, data and background work.'
     }
   },
-  heroLead:
-    'Write notes and save original files in Materials. Use your sources to generate study notes, flashcards and practice.',
-  explore: 'See how it works',
   previewMetadata: {
     page: {
       title: 'Study notes preview',
@@ -206,83 +166,6 @@ const english = {
       title: 'Flashcard preview',
       description: 'Reveal and rate sample flashcards on cell membranes.'
     }
-  },
-  workflow: {
-    title: 'Good notes are only the beginning.',
-    key: 'the beginning',
-    lead: 'From the first messy thought to the question you finally get right. One connected place for the whole process.',
-    steps: [
-      {
-        title: 'Write it in a notebook.',
-        body: 'Write in Notes, put files in Materials and ask about your work from the notebook.',
-        link: 'Bring your material',
-        target: 'docs/sources/'
-      },
-      {
-        title: 'Generate study notes.',
-        body: 'Choose your sources in Practice and say what you want to focus on. Review and edit the generated study notes.',
-        link: 'See the transformation',
-        target: '#workflow-page'
-      },
-      {
-        title: 'Make it something you remember.',
-        body: 'Use notes, materials and study notes to create flashcards and quizzes. Go from reading an explanation to recalling it yourself.',
-        link: 'Try the study tools',
-        target: '#learn'
-      }
-    ],
-    annotation: 'same ideas, a little clearer',
-    note: 'Note · Cell biology',
-    inputs: ['My lecture notes', 'slides-mitosis.pdf', 'Prophase summary'],
-    transform: 'Generate study notes',
-    page: 'Study notes',
-    titleSample: 'Making sense of mitosis',
-    intro:
-      'Mitosis separates duplicated chromosomes into two daughter nuclei. The process has four main phases.',
-    heading: 'What happens in prophase?',
-    paragraph:
-      'Chromatin condenses into visible chromosomes. The nucleolus disappears, and the spindle begins to form.',
-    citation: 'Lecture · 3:03',
-    revision: 'Refine it. Keep its history.',
-    outputs: ['Flashcards', 'Practice'],
-    footer: 'Your sources stay connected to what you make.'
-  },
-  capabilities: {
-    title: 'A whole study desk. In one app.',
-    key: 'one app',
-    lead: 'A place to collect, connect, understand and practise. With the details that make it yours.',
-    items: [
-      {
-        title: 'A notebook for every note',
-        body: 'Write and edit directly in your notebook. Study saves your changes automatically.',
-        detail: 'Write · Edit · Ask'
-      },
-      {
-        title: 'Study notes you can revise',
-        body: 'Generate study notes from your sources in Practice. Edit the results, revisit earlier versions or archive notes you no longer use.',
-        detail: 'Generate · Edit · Archive'
-      },
-      {
-        title: 'Answers with a way back',
-        body: 'Ask about your material and follow citations to the page or passage behind an answer. Keep the explanation connected to its evidence.',
-        detail: 'Ask · Check · Understand'
-      },
-      {
-        title: 'More than multiple choice',
-        body: 'Practise with open questions, single and multiple choice, matching, ordering, true or false, and fill in the blanks. Get feedback on your answers.',
-        detail: 'Recall · Apply · Explain'
-      },
-      {
-        title: 'Different ways to see an idea',
-        body: 'Create flashcards and quizzes for recall. Generate study material from the notes, materials and study notes you choose.',
-        detail: 'Flashcards · Quizzes'
-      },
-      {
-        title: 'Room for every subject',
-        body: 'Keep related work in projects, find it with search, and follow background work as it happens. English or Italian, light or dark, with your own ChatGPT plan.',
-        detail: 'Organize · Find · Make it yours'
-      }
-    ]
   }
 } as const;
 
@@ -309,33 +192,23 @@ const italian: Copy = {
     multiplePrompt: 'Quali parti della cellula conservano il DNA o controllano gli scambi?',
     blankReference: 'membrana',
     writtenPrompt: 'Spiega perché la cellula ha bisogno di una membrana selettivamente permeabile.',
-    writtenLabel: 'La tua spiegazione',
-    compare: 'Confronta la tua risposta con la spiegazione di esempio.',
-    reference: 'Spiegazione di esempio',
     booleanPrompt: 'La membrana cellulare lascia passare liberamente qualsiasi sostanza.',
-    true: 'Vero',
-    false: 'Falso',
     blankPrompt: 'La ___ cellulare controlla ciò che entra ed esce dalla cellula.',
-    blankLabel: 'Completa la frase',
     matchPrompt: 'Abbina ogni parte della cellula alla sua funzione.',
     matchParts: ['Membrana', 'Nucleo'],
     matchRoles: ['Controlla gli scambi', 'Conserva il DNA'],
-    choose: 'Scegli una funzione',
     orderPrompt: 'Metti questi passaggi nell’ordine in cui avvengono.',
     orderItems: [
       'Una sostanza raggiunge la membrana',
       'La membrana ne regola il passaggio',
       'La sostanza entra nella cellula'
     ],
-    moveUp: 'Sposta su',
-    moveDown: 'Sposta giù',
     sampleAnswer:
       'Una membrana selettivamente permeabile regola gli scambi e mantiene le condizioni interne adatte alla vita della cellula.',
     correctSequence: 'Arrivo → passaggio regolato → ingresso.'
   },
   examples: {
     label: 'Esempio interattivo · Materiale di biologia',
-    subject: 'Biologia cellulare',
     notes: 'Note',
     materials: 'Materiali',
     practice: 'Esercitazioni',
@@ -350,7 +223,6 @@ const italian: Copy = {
     ask: 'Mostra la risposta di esempio',
     answer:
       'Alcune sostanze possono attraversare la membrana, altre no. La cellula può regolare ciò che entra ed esce.',
-    citation: 'Leggi il passaggio citato',
     pageTitle: 'Membrane cellulari e trasporto',
     pageIntro:
       'La membrana plasmatica è selettivamente permeabile: controlla ciò che entra ed esce dalla cellula e mantiene le condizioni interne.',
@@ -359,28 +231,11 @@ const italian: Copy = {
     active: 'Trasporto attivo',
     passiveBody: 'Segue il gradiente di concentrazione. Non richiede ATP.',
     activeBody: 'Va contro il gradiente di concentrazione. Richiede energia.',
-    refine: 'Mostra una revisione di esempio',
-    refined:
-      'Il trasporto passivo segue il gradiente, come andare in discesa. Il trasporto attivo usa energia per spostare sostanze in salita, contro il gradiente.',
-    original: 'Mostra l’originale',
     flashPrompt: 'Che cosa fa la membrana cellulare?',
     flashAnswer: 'Controlla il movimento delle sostanze dentro e fuori dalla cellula.',
-    reveal: 'Mostra la risposta',
     hide: 'Nascondi la risposta',
-    ratings: ['Ancora', 'Difficile', 'Bene', 'Facile'],
-    rated: 'Ricordo valutato in questo esempio.',
-    reset: 'Riprova',
-    quizTitle: 'Biologia cellulare · Ripasso veloce',
-    questionNumber: 'Domanda 1 di 1',
     quizPrompt: 'Quale parte controlla ciò che entra ed esce dalla cellula?',
-    quizChoices: ['Il nucleo', 'La membrana cellulare', 'I mitocondri'],
-    submit: 'Controlla la risposta',
-    correct: 'Corretto.',
-    incorrect: 'Ripensaci.',
-    explanation: 'La membrana è selettivamente permeabile e regola gli scambi con l’ambiente.',
-    results: 'Il risultato dell’esempio',
-    correctAnswer: 'La membrana cellulare',
-    noNetwork: 'Esempio illustrativo. Nessuna richiesta AI o account necessario.'
+    quizChoices: ['Il nucleo', 'La membrana cellulare', 'I mitocondri']
   },
   home: {
     product: 'Prodotto',
@@ -390,9 +245,6 @@ const italian: Copy = {
     download: 'Scarica Study',
     source: 'Vedi il codice',
     platforms: 'Gratis e open source. Per macOS, Windows e Linux.',
-    screenshot: 'Study con appunti di studio di esempio sulla biologia cellulare.',
-    caption: 'Study, con materiale di esempio di biologia cellulare.',
-    practiceCaption: 'Esercitazione in Study. Domanda di esempio di biologia cellulare.',
     featuresTitle: 'Dai primi appunti a ciò che sai.',
     productStory: [
       {
@@ -430,8 +282,6 @@ const italian: Copy = {
         target: 'docs/flashcards/'
       }
     ],
-    storyCaption:
-      'Esempi interattivi con materiale di biologia. Le modifiche restano in questa pagina.',
     practiceTitle: 'Metti alla prova ciò che sai.',
     practiceLead:
       'Crea un quiz dal tuo materiale di studio e concentrati su ciò che ti serve. Rivedi risposte, spiegazioni e risultati salvati.',
@@ -444,10 +294,6 @@ const italian: Copy = {
       'Abbinamenti',
       'Ordinamento'
     ],
-    quizQuestionTitle: 'Ragiona sulla domanda.',
-    quizQuestionAlt: 'Una domanda di biologia di esempio in Study.',
-    quizResultTitle: 'Scopri cosa ripassare.',
-    quizResultAlt: 'Risultati salvati di un quiz di esempio con risposta e spiegazione.',
     practiceLink: 'Scopri le esercitazioni',
     ownershipTitle: ['I tuoi dati.', 'Sul tuo computer.'],
     ownershipLead:
@@ -482,9 +328,6 @@ const italian: Copy = {
         'Ritrova il lavoro, usa le scorciatoie e gestisci impostazioni, dati e attività in corso.'
     }
   },
-  heroLead:
-    'Scrivi note e salva i file originali in Materiali. Usa le tue fonti per generare appunti di studio, flashcard ed esercitazioni.',
-  explore: 'Scopri come funziona',
   previewMetadata: {
     page: {
       title: 'Anteprima degli appunti di studio',
@@ -502,83 +345,6 @@ const italian: Copy = {
       title: 'Anteprima delle flashcard',
       description: 'Mostra e valuta le risposte delle flashcard sulle membrane cellulari.'
     }
-  },
-  workflow: {
-    title: 'Gli appunti sono solo l’inizio.',
-    key: 'solo l’inizio',
-    lead: 'Dal primo pensiero in disordine alla domanda a cui sai finalmente rispondere. Un unico posto per tutto il percorso.',
-    steps: [
-      {
-        title: 'Prendi nota nel quaderno.',
-        body: 'Scrivi in Note, carica i file in Materiali e fai domande sul tuo lavoro dal quaderno.',
-        link: 'Porta il tuo materiale',
-        target: 'docs/sources/'
-      },
-      {
-        title: 'Genera appunti di studio.',
-        body: 'Scegli le fonti in Esercitazioni e indica cosa vuoi approfondire. Rivedi e modifica gli appunti di studio generati.',
-        link: 'Guarda la trasformazione',
-        target: '#workflow-page'
-      },
-      {
-        title: 'Fallo diventare qualcosa che ricordi.',
-        body: 'Crea flashcard e quiz da note, materiali e appunti di studio. Passa dal leggere una spiegazione al ricordarla da solo.',
-        link: 'Prova gli strumenti',
-        target: '#learn'
-      }
-    ],
-    annotation: 'le stesse idee, un po’ più chiare',
-    note: 'Nota · Biologia cellulare',
-    inputs: ['I miei appunti della lezione', 'slides-mitosis.pdf', 'Riassunto della profase'],
-    transform: 'Genera appunti',
-    page: 'Appunti di studio',
-    titleSample: 'Capire la mitosi',
-    intro:
-      'La mitosi separa i cromosomi duplicati in due nuclei figli. Il processo comprende quattro fasi principali.',
-    heading: 'Cosa succede nella profase?',
-    paragraph:
-      'La cromatina si condensa in cromosomi visibili. Il nucleolo scompare e inizia a formarsi il fuso.',
-    citation: 'Lezione · 3:03',
-    revision: 'Miglioralo. Conserva la sua storia.',
-    outputs: ['Flashcard', 'Esercizi'],
-    footer: 'Le tue fonti restano collegate a ciò che crei.'
-  },
-  capabilities: {
-    title: 'Tutto per studiare. In un’unica app.',
-    key: 'un’unica app',
-    lead: 'Un posto per raccogliere, collegare, capire ed esercitarti. Con i dettagli che lo rendono tuo.',
-    items: [
-      {
-        title: 'Un quaderno per ogni nota',
-        body: 'Scrivi e modifica le note direttamente nel quaderno. Study salva automaticamente le modifiche.',
-        detail: 'Scrivi · Modifica · Chiedi'
-      },
-      {
-        title: 'Appunti di studio da rivedere',
-        body: 'Genera appunti di studio dalle tue fonti in Esercitazioni. Modifica i risultati, rileggi le versioni precedenti o archivia gli appunti che non usi più.',
-        detail: 'Genera · Modifica · Archivia'
-      },
-      {
-        title: 'Risposte che ritrovano le fonti',
-        body: 'Fai domande sul tuo materiale e segui le citazioni fino alla pagina o al passaggio da cui viene una risposta. La spiegazione resta legata alle sue fonti.',
-        detail: 'Chiedi · Verifica · Comprendi'
-      },
-      {
-        title: 'Molto più della scelta multipla',
-        body: 'Esercitati con domande aperte, scelta singola e multipla, abbinamenti, ordinamenti, vero o falso e testi da completare. Ricevi un commento sulle tue risposte.',
-        detail: 'Ricorda · Applica · Spiega'
-      },
-      {
-        title: 'Più modi per vedere un’idea',
-        body: 'Crea flashcard e quiz per ricordare. Genera materiale di studio dalle note, dai materiali e dagli appunti di studio che scegli.',
-        detail: 'Flashcard · Quiz'
-      },
-      {
-        title: 'Spazio per ogni materia',
-        body: 'Riunisci il lavoro in progetti, ritrovalo con la ricerca e segui le attività in corso. Italiano o inglese, tema chiaro o scuro, con il tuo piano ChatGPT.',
-        detail: 'Organizza · Ritrova · Personalizza'
-      }
-    ]
   }
 };
 

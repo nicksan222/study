@@ -49,12 +49,8 @@ function inProject(project: ProjectId) {
   );
 }
 
-export function makeSourceStore({ db, clock, timestampClock }: StoreResources) {
-  const { selectSources, sourceRow, find, state, checkState } = makeHelpers({
-    db,
-    clock,
-    timestampClock
-  });
+export function makeSourceStore({ db, timestampClock }: StoreResources) {
+  const { selectSources, sourceRow, find, state, checkState } = makeHelpers(db);
 
   function setProcessingRequest(id: SourceId, requestId: string) {
     db.orm

@@ -1,8 +1,6 @@
 /** @file Runs retryable note cleanup using native cancellation and guarded Activity. */
 
-import { failureSchema } from '@study/contracts';
-import { noteDeletionRequestedSchema } from '@study/contracts';
-import { noteDeletionSchema } from '@study/contracts';
+import { failureSchema, noteDeletionRequestedSchema, noteDeletionSchema } from '@study/contracts';
 import { defineWorkflow, defineWorkflowHandler } from '@study/server';
 import { Schema } from 'effect';
 

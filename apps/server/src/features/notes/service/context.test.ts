@@ -29,22 +29,10 @@ import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { SourceStore } from '#server/features/sources/store/index';
 import { testLiveQueries } from '#testing/live-queries';
+import { document, paragraph } from '#testing/page-document';
 import { withTestPublication } from '#testing/publication';
 
-const content = (value: string) => ({
-  blocks: [createBlock({ type: 'paragraph', inlines: [{ type: 'text', text: value, marks: [] }] })],
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
+const content = (value: string) => document([paragraph(value)]);
 
 /** Native notes RPC over the note, page, source and settings services it reads. */
 const notesRpcHost = (feature: test.server.Context['feature']) =>

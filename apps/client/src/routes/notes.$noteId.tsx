@@ -1,7 +1,7 @@
 import { noteIdSchema } from '@study/contracts';
 import { createFileRoute, notFound } from '@tanstack/react-router';
-import { Schema } from 'effect';
 
+import { decimalId } from '../lib/navigation/route-contract';
 import { sidebarOwner } from '../lib/study-client/sidebar-owner.queries';
 import { Page } from '../pages/notes/page';
 
@@ -16,13 +16,9 @@ export const Route = createFileRoute('/notes/$noteId')({
   },
   params: {
     parse: ({ noteId }) => {
-      if (!/^[1-9][0-9]{0,18}$/.test(noteId)) throw notFound();
+      if (!decimalId(noteId)) throw notFound();
 
-      const id = BigInt(noteId);
-
-      if (!Schema.is(noteIdSchema)(id)) throw notFound();
-
-      return { noteId: id };
+      return { noteId: noteIdSchema.make(BigInt(noteId)) };
     },
     stringify: ({ noteId }) => ({ noteId: String(noteId) })
   },

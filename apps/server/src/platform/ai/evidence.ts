@@ -134,7 +134,7 @@ function createEvidenceIndex<Reference>() {
     });
   }
 
-  return { addPassages, search, citations };
+  return { addPassages, search, citations, size: () => entries.size };
 }
 
 /** Explicit exposure authorizes passages already supplied to an earlier processing step. */
@@ -186,7 +186,6 @@ export function createEvidenceCatalog<Reference>(
   const index = createEvidenceIndex<Reference>();
   const seen = new Set<string>();
   let corpusChars = 0;
-  let passageCount = 0;
 
   function addDocument(document: CapturedDocument<Reference>) {
     if (seen.has(document.key)) return;
@@ -196,13 +195,12 @@ export function createEvidenceCatalog<Reference>(
     if (corpusChars + addedChars > maxCorpusChars)
       throw new StudyError('not_enough', 'Selected evidence exceeds the corpus character bound');
 
-    const pending = documentPassages(document, passageCount);
+    const pending = documentPassages(document, index.size());
 
     // Commit admission only after every block passes, preserving prior marker identities.
     index.addPassages(pending);
     seen.add(document.key);
     corpusChars += addedChars;
-    passageCount += pending.length;
   }
 
   for (const document of documents) addDocument(document);

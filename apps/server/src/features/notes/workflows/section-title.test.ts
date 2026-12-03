@@ -1,7 +1,7 @@
 import { StudyError } from '@study/contracts';
 import { eq, workflow_configuration_waits } from '@study/db';
-import { normalizeError, notifyConfigurationChanged } from '@study/server';
-import type { agentsLayer } from '@study/server';
+import { notifyConfigurationChanged } from '@study/server';
+import type { AgentsConfig } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
@@ -18,8 +18,9 @@ import {
   makeCapture,
   services
 } from '#testing/section-titles';
+import { mockModel } from '#testing/workflow-engine';
 
-type Model = Parameters<typeof agentsLayer>[0]['model'];
+type Model = AgentsConfig['model'];
 
 /** Notes with the settings the section-title helpers read. */
 const notesHost = async (feature: test.server.Context['feature']) => {
@@ -49,7 +50,7 @@ test.server.stable.for([
       expect(tier).toBe('tiny');
       calls++;
 
-      return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+      return mockModel(mock)(tier, call);
     };
     const capture = await makeCapture(host.context, text);
     const event = eventFor(host.context, capture);
@@ -79,7 +80,7 @@ test.server.stable(
 
       return revision === 'before-sign-in'
         ? Effect.fail(new StudyError('auth', 'Provider setup is required'))
-        : mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+        : mockModel(mock)(tier, call);
     };
     const capture = await makeCapture(context, text);
     const event = eventFor(context, capture);
@@ -133,7 +134,7 @@ test.server.stable(
     const model: Model = (tier, call) => {
       calls++;
 
-      return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+      return mockModel(mock)(tier, call);
     };
     const text = 'Self-testing reveals which concepts I cannot yet explain.';
     const capture = await makeCapture(context, text);
@@ -177,8 +178,7 @@ test.server.stable.for(['reactivate', 'unarchive'] as const)(
   async (action, { feature, createAiMock, expect }) => {
     const { context, notes } = await notesHost(feature);
     using mock = createAiMock();
-    const model: Model = (tier, call) =>
-      mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+    const model = mockModel(mock);
     const text = 'Explaining from memory reveals what I have not understood.';
     const capture = await makeCapture(context, text);
     const obsolete = eventFor(context, capture);

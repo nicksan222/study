@@ -3,7 +3,7 @@ import { DisclosureIcon } from '@study/icons';
 import { Button } from './button.tsx';
 import { Spinner } from './spinner.tsx';
 
-export type DeletionVersion<Id> = {
+type DeletionVersion<Id> = {
   id: Id;
   label: string;
   description: string;

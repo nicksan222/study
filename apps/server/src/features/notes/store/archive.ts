@@ -162,29 +162,7 @@ export const NoteArchiveStore = defineStore({
               )
               .slice(offset, offset + limit);
           }
-        })
-      },
-      mutations: {
-        setItemArchived: storeMutation({
-          changes: ['notes'],
-          input: setNoteItemArchivedSchema,
-          output: Schema.NullOr(Schema.BigInt),
-          run: setArchived
-        })
-      }
-    };
-  }
-});
-
-export const NoteMaterialMembershipStore = defineStore({
-  name: 'study/NoteMaterialMembershipStore',
-  entity: { singular: 'noteMaterialMembership', plural: 'noteMaterialMemberships' },
-  make: (resources) => {
-    const { db } = resources;
-    const reads = makeArchiveReads(resources);
-
-    return {
-      queries: {
+        }),
         noteMaterialMembership: storeQuery({
           role: 'required',
           input: Schema.Struct({
@@ -241,7 +219,14 @@ export const NoteMaterialMembershipStore = defineStore({
           }
         })
       },
-      mutations: {}
+      mutations: {
+        setItemArchived: storeMutation({
+          changes: ['notes'],
+          input: setNoteItemArchivedSchema,
+          output: Schema.NullOr(Schema.BigInt),
+          run: setArchived
+        })
+      }
     };
   }
 });

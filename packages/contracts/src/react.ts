@@ -34,7 +34,7 @@ export interface ProtocolTransport {
 }
 
 type Endpoint = {
-  readonly kind: 'query' | 'mutation' | 'event';
+  readonly kind: 'query' | 'mutation';
   readonly rpc: Rpc.AnyWithProps;
   readonly liveRpc?: Rpc.AnyWithProps;
 };
@@ -198,7 +198,7 @@ function presentation<A, E>(result: AsyncResult.AsyncResult<A, E>) {
   return { ...common, status: 'success' as const, data: result.value, error: undefined };
 }
 
-function bind(endpoint: Endpoint) {
+function bind(endpoint: Endpoint): object {
   const read = (input: unknown, options?: { readonly signal?: AbortSignal }) =>
     Effect.runPromise(Effect.scoped(transportForRead().execute(endpoint.rpc, input)), options);
 
@@ -250,22 +250,19 @@ function bind(endpoint: Endpoint) {
       }
     };
 
-  if (endpoint.kind === 'mutation')
-    return {
-      call: read,
-      useMutation() {
-        const { transport } = useRpcContext();
-        const invoke = useMemo(
-          () => (input: unknown) => transport.execute(endpoint.rpc, input),
-          [transport]
-        );
-        const state = useIndependentMutation(invoke);
+  return {
+    call: read,
+    useMutation() {
+      const { transport } = useRpcContext();
+      const invoke = useMemo(
+        () => (input: unknown) => transport.execute(endpoint.rpc, input),
+        [transport]
+      );
+      const state = useIndependentMutation(invoke);
 
-        return { ...state, ...presentation(state.result), isPending: state.pending > 0 };
-      }
-    };
-
-  return { subscribe: (input: unknown) => transportForRead().subscribe(endpoint.rpc, input) };
+      return { ...state, ...presentation(state.result), isPending: state.pending > 0 };
+    }
+  };
 }
 
 const disabled = Atom.make<LiveState<unknown, unknown>>({
@@ -309,23 +306,17 @@ type Bound<E extends Endpoint> = E['kind'] extends 'query'
         Rpc.Error<E['rpc']> | RpcClientError | SubscriptionTimeout | SubscriptionDefect
       >;
     }
-  : E['kind'] extends 'mutation'
-    ? {
-        readonly call: (
-          input: Rpc.Payload<E['rpc']>,
-          options?: { readonly signal?: AbortSignal }
-        ) => Promise<Rpc.Success<E['rpc']>>;
-        readonly useMutation: () => MutationState<
-          Rpc.Payload<E['rpc']>,
-          Rpc.Success<E['rpc']>,
-          Rpc.Error<E['rpc']> | RpcClientError | MutationDefect
-        >;
-      }
-    : {
-        readonly subscribe: (
-          input: Rpc.Payload<E['rpc']>
-        ) => Stream.Stream<Rpc.SuccessChunk<E['rpc']>, Rpc.Error<E['rpc']> | RpcClientError>;
-      };
+  : {
+      readonly call: (
+        input: Rpc.Payload<E['rpc']>,
+        options?: { readonly signal?: AbortSignal }
+      ) => Promise<Rpc.Success<E['rpc']>>;
+      readonly useMutation: () => MutationState<
+        Rpc.Payload<E['rpc']>,
+        Rpc.Success<E['rpc']>,
+        Rpc.Error<E['rpc']> | RpcClientError | MutationDefect
+      >;
+    };
 
 type Facade<T> = { readonly [K in keyof T]: T[K] extends Endpoint ? Bound<T[K]> : Facade<T[K]> };
 

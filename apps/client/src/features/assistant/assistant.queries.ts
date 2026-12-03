@@ -10,15 +10,12 @@ export async function loadAssistant() {
 }
 
 /** Explicit cursor navigation replaces the visible page rather than accumulating stale membership. */
-export function useAssistantChats(enabled: boolean) {
+export function useAssistantChats() {
   const [before, setBefore] = useState<NoteId>();
-  const query = rpc.notes.assistantChats.useQuery(enabled ? { limit: 30, before } : undefined);
+  const query = rpc.notes.assistantChats.useQuery({ limit: 30, before });
 
   return {
     ...query,
-    data: query.data ? { pages: [query.data] } : undefined,
-    hasNextPage: !!query.data?.next,
-    isFetchingNextPage: query.isFetching,
     fetchNextPage: () => {
       if (query.data?.next) setBefore(query.data.next);
     }
@@ -34,9 +31,6 @@ export function useAssistantThread(noteId?: NoteId) {
 
   return {
     ...query,
-    data: query.data ? { pages: [query.data] } : undefined,
-    hasNextPage: !!query.data?.next,
-    isFetchingNextPage: query.isFetching,
     fetchNextPage: () => {
       if (noteId !== undefined && query.data?.next) setPage({ noteId, before: query.data.next });
     }

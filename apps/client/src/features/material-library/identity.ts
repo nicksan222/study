@@ -1,22 +1,7 @@
 import { materialIdSchema, materialVersionIdSchema } from '@study/contracts';
-import type { MaterialVersionDetailDto } from '@study/contracts';
-import { Schema } from 'effect';
 
-export function materialId(value: string) {
-  if (!/^[1-9][0-9]{0,18}$/.test(value)) throw new Error('Invalid material identity');
+import { routeId } from '#client/lib/navigation/route-contract.ts';
 
-  return Schema.decodeUnknownSync(materialIdSchema)(BigInt(value));
-}
+export const materialId = (value: string) => routeId(materialIdSchema, value);
 
-export function versionId(value: string) {
-  if (!/^[1-9][0-9]{0,18}$/.test(value)) throw new Error('Invalid version identity');
-
-  return Schema.decodeUnknownSync(materialVersionIdSchema)(BigInt(value));
-}
-
-export function belongsToMaterial(
-  version: Pick<MaterialVersionDetailDto, 'material_id'>,
-  id: ReturnType<typeof materialId>
-) {
-  return version.material_id === id;
-}
+export const versionId = (value: string) => routeId(materialVersionIdSchema, value);

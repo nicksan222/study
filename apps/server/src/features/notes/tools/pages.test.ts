@@ -1,4 +1,3 @@
-import { createBlock } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies authored page tools retain retry receipts and conflict alternatives.      │
@@ -13,31 +12,12 @@ import { createBlock } from '@study/contracts';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 
+import { toolEnvironment } from '#testing/agent-environment';
+import { document, paragraph } from '#testing/page-document';
+
 import { noteTools } from './notes.ts';
 import { pageTools } from './pages.ts';
 import { subjectTools } from './subjects.ts';
-
-const environment = { language: 'en', searchSources: () => Effect.succeed([]) };
-
-const body = (text: string) => ({
-  blocks: [
-    createBlock(
-      { type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] },
-      { type: 'authored' }
-    )
-  ],
-  meta: {
-    extractor: null,
-    extractorVersion: 0,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-});
 
 test.server.stable(
   'document tools retain retries and conflicts while updating metadata and links',
@@ -51,38 +31,38 @@ test.server.stable(
         const creation = {
           createKey: 'tool-document',
           title: 'Original',
-          document: body('Original body'),
+          document: document([paragraph('Original body')]),
           inputs: [],
           citations: []
         };
-        const first = yield* pageTools.create_page.execute(creation, environment);
+        const first = yield* pageTools.create_page.execute(creation, toolEnvironment);
 
         assert.ok(first.version);
-        expect((yield* pageTools.create_page.execute(creation, environment)).id).toBe(first.id);
+        expect((yield* pageTools.create_page.execute(creation, toolEnvironment)).id).toBe(first.id);
         const edit = {
           pageId: first.id,
           expectedVersionId: first.version.id,
           key: 'edit-1',
-          document: body('Saved body')
+          document: document([paragraph('Saved body')])
         };
-        const saved = yield* pageTools.save_page.execute(edit, environment);
+        const saved = yield* pageTools.save_page.execute(edit, toolEnvironment);
 
         expect(saved.outcome).toBe('saved');
-        expect((yield* pageTools.save_page.execute(edit, environment)).replayed).toBe(true);
+        expect((yield* pageTools.save_page.execute(edit, toolEnvironment)).replayed).toBe(true);
         const conflict = yield* pageTools.save_page.execute(
-          { ...edit, key: 'edit-stale', document: body('Conflict body') },
-          environment
+          { ...edit, key: 'edit-stale', document: document([paragraph('Conflict body')]) },
+          toolEnvironment
         );
 
         expect(conflict.outcome).toBe('conflict');
         expect(
           (yield* pageTools.read_page_version.execute(
             { id: conflict.submittedVersionId },
-            environment
+            toolEnvironment
           )).document.blocks[0].text
         ).toBe('Conflict body');
         expect(
-          (yield* pageTools.read_page.execute({ id: first.id }, environment)).headVersionId
+          (yield* pageTools.read_page.execute({ id: first.id }, toolEnvironment)).headVersionId
         ).toBe(saved.submittedVersionId);
         const updated = yield* pageTools.update_page_metadata.execute(
           {
@@ -92,7 +72,7 @@ test.server.stable(
             description: 'Exam notes',
             expectedDescription: null
           },
-          environment
+          toolEnvironment
         );
 
         expect(updated.title).toBe('Revised');
@@ -106,43 +86,48 @@ test.server.stable(
                 description: null,
                 expectedDescription: null
               },
-              environment
+              toolEnvironment
             )
           )).kind
         ).toBe('invalid_input');
         const subject = yield* subjectTools.create_subject.execute(
           { name: 'Biology' },
-          environment
+          toolEnvironment
         );
-        const note = yield* noteTools.create_note.execute({ title: 'Revision' }, environment);
+        const note = yield* noteTools.create_note.execute({ title: 'Revision' }, toolEnvironment);
 
         yield* pageTools.link_page_subject.execute(
           { pageId: first.id, projectId: subject.id },
-          environment
+          toolEnvironment
         );
-        yield* pageTools.link_page_note.execute({ pageId: first.id, noteId: note.id }, environment);
+        yield* pageTools.link_page_note.execute(
+          { pageId: first.id, noteId: note.id },
+          toolEnvironment
+        );
         expect(
           (yield* pageTools.list_pages.execute(
             { limit: 10, archived: false, projectId: subject.id, noteId: note.id },
-            environment
+            toolEnvironment
           )).items.map((item) => item.id)
         ).toStrictEqual([first.id]);
         yield* pageTools.unlink_page_subject.execute(
           { pageId: first.id, projectId: subject.id },
-          environment
+          toolEnvironment
         );
         yield* pageTools.unlink_page_note.execute(
           { pageId: first.id, noteId: note.id },
-          environment
+          toolEnvironment
         );
-        yield* pageTools.archive_page.execute({ id: first.id, archived: true }, environment);
+        yield* pageTools.archive_page.execute({ id: first.id, archived: true }, toolEnvironment);
         expect(
-          (yield* pageTools.list_pages.execute({ limit: 10, archived: false }, environment)).items
+          (yield* pageTools.list_pages.execute({ limit: 10, archived: false }, toolEnvironment))
+            .items
         ).toHaveLength(0);
         expect(
-          (yield* pageTools.list_pages.execute({ limit: 10, archived: true }, environment)).items
+          (yield* pageTools.list_pages.execute({ limit: 10, archived: true }, toolEnvironment))
+            .items
         ).toHaveLength(1);
-        yield* pageTools.archive_page.execute({ id: first.id, archived: false }, environment);
+        yield* pageTools.archive_page.execute({ id: first.id, archived: false }, toolEnvironment);
         const restored = yield* pageTools.restore_page_version.execute(
           {
             pageId: first.id,
@@ -150,13 +135,13 @@ test.server.stable(
             restoreVersionId: first.version.id,
             key: 'restore'
           },
-          environment
+          toolEnvironment
         );
 
         expect(restored.outcome).toBe('saved');
         const history = yield* pageTools.list_page_versions.execute(
           { pageId: first.id, limit: 1 },
-          environment
+          toolEnvironment
         );
 
         assert.ok(history.nextCursor);
@@ -167,7 +152,7 @@ test.server.stable(
         );
         const encoded = yield* Schema.encodeUnknownEffect(
           Schema.toCodecJson(pageTools.read_page.output)
-        )(yield* pageTools.read_page.execute({ id: first.id }, environment));
+        )(yield* pageTools.read_page.execute({ id: first.id }, toolEnvironment));
 
         expect(() => JSON.stringify(encoded)).not.toThrow();
       })

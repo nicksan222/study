@@ -5,92 +5,93 @@ import { test } from '@study/testing';
 import { Effect, Schema, Stream } from 'effect';
 import { LanguageModel, OpenAiStructuredOutput, Tool, Toolkit } from 'effect/ai';
 
-import { webSearchTool } from '#server/platform/ai/web-search-tool';
-
-import { createApiKeyModel } from './api-key-model.ts';
-import { apiKeyProviders, getApiKeyProvider } from './registry.ts';
-import { adaptProviderTool } from './tools.ts';
+import { apiKeyProviders, createApiKeyModel, getApiKeyProvider } from './registry.ts';
 
 test.unit.stable(
   'compatible providers stream schema-validated JSON without requiring strict JSON Schema',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
     let body: { response_format?: unknown; messages: unknown[]; tools: unknown[] } | undefined;
-    const server = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch: async (req) => {
-        body = await req.json();
-        let events = '';
-        const base = {
-          id: 'test',
-          object: 'chat.completion.chunk',
-          created: 1,
-          model: 'test-model'
-        };
-
-        events += `data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: 'assistant', content: '{"answer":"Hello"}' }, finish_reason: null }] })}\n\n`;
-        events += `data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}\n\n`;
-
-        return new Response(events + 'data: [DONE]\n\n', {
-          headers: { 'content-type': 'text/event-stream' }
-        });
+    const chunk = {
+      id: 'test',
+      object: 'chat.completion.chunk',
+      created: 1,
+      model: 'test-model'
+    };
+    const events = [
+      {
+        ...chunk,
+        choices: [
+          {
+            index: 0,
+            delta: { role: 'assistant', content: '{"answer":"Hello"}' },
+            finish_reason: null
+          }
+        ]
+      },
+      {
+        ...chunk,
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
       }
-    });
-    const base = `http://127.0.0.1:${server.port}`;
+    ];
     const schema = Schema.Struct({ answer: Schema.String });
+    const toolkit = Toolkit.make(
+      Tool.make('sources', {
+        description: 'Read captured sources',
+        parameters: Schema.Struct({ query: Schema.String }),
+        success: Schema.String
+      })
+    );
+    const handlers = toolkit.toLayer({ sources: () => Effect.succeed('Captured source') });
 
-    try {
-      for (const provider of apiKeyProviders.filter(
-        (entry) => !['anthropic', 'google'].includes(entry.id)
-      )) {
-        const model = provider.createModel({
-          apiKey: 'test-secret',
-          modelId: 'test-model',
-          fetch: (_url, init) => fetch(base, init)
-        });
-        const toolkit = Toolkit.make(
-          Tool.make('sources', {
-            description: 'Read captured sources',
-            parameters: Schema.Struct({ query: Schema.String }),
-            success: Schema.String
-          })
-        );
-        const handlers = toolkit.toLayer({ sources: () => Effect.succeed('Captured source') });
-        const prepared = model.withOutputSchema?.(schema);
+    for (const provider of apiKeyProviders.filter(
+      (entry) => !['anthropic', 'google'].includes(entry.id)
+    )) {
+      const model = provider.createModel({
+        apiKey: 'test-secret',
+        modelId: 'test-model',
+        fetch: async (input, init) => {
+          body = await new Request(input, init).json();
 
-        assert.ok(prepared);
+          return new Response(
+            events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') +
+              'data: [DONE]\n\n',
+            { headers: { 'content-type': 'text/event-stream' } }
+          );
+        }
+      });
+      const prepared = model.withOutputSchema?.(schema);
 
-        const parts = await Effect.runPromise(
-          LanguageModel.streamText({ prompt: 'Answer in JSON.', toolkit }).pipe(
-            Stream.runCollect,
-            Effect.provide(prepared.model),
-            Effect.provide(handlers)
-          )
-        );
-        const text = parts
-          .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
-          .join('');
+      assert.ok(prepared);
 
-        expect(Schema.decodeUnknownSync(prepared.codec)(JSON.parse(text))).toStrictEqual({
-          answer: 'Hello'
-        });
-        expect(body?.tools).toHaveLength(1);
-        expect(body?.response_format).toStrictEqual({ type: 'json_object' });
-        assert.ok(body);
-        const instruction = Schema.decodeUnknownSync(
-          Schema.Struct({ role: Schema.Literal('system'), content: Schema.String })
-        )(body.messages[0]);
-        const embedded = JSON.parse(instruction.content.split('\n').slice(1).join('\n'));
+      const parts = await Effect.runPromise(
+        LanguageModel.streamText({ prompt: 'Answer in JSON.', toolkit }).pipe(
+          Stream.runCollect,
+          Effect.provide(prepared.model),
+          Effect.provide(handlers)
+        )
+      );
+      const text = parts
+        .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
+        .join('');
 
-        expect(embedded).toStrictEqual(OpenAiStructuredOutput.toCodecOpenAI(schema).jsonSchema);
-        expect(embedded).toMatchObject({
-          type: 'object',
-          properties: { answer: { type: 'string' } }
-        });
-      }
-    } finally {
-      await server.stop(true);
+      expect(Schema.decodeUnknownSync(prepared.codec)(JSON.parse(text))).toStrictEqual({
+        answer: 'Hello'
+      });
+      expect(body?.tools).toHaveLength(1);
+      expect(body?.response_format).toStrictEqual({ type: 'json_object' });
+      assert.ok(body);
+      const instruction = Schema.decodeUnknownSync(
+        Schema.Struct({ role: Schema.Literal('system'), content: Schema.String })
+      )(body.messages[0]);
+      const embedded = JSON.parse(instruction.content.split('\n').slice(1).join('\n'));
+
+      expect(embedded).toStrictEqual(OpenAiStructuredOutput.toCodecOpenAI(schema).jsonSchema);
+      expect(embedded).toMatchObject({
+        type: 'object',
+        properties: { answer: { type: 'string' } }
+      });
     }
   }
 );
@@ -107,9 +108,9 @@ test.unit.stable(
       modelId: 'gemini-3.6-flash'
     });
 
-    expect(adaptProviderTool(legacy, webSearchTool)).toBeDefined();
-    expect(adaptProviderTool(legacy, webSearchTool, true)).toBeUndefined();
-    expect(adaptProviderTool(current, webSearchTool, true)).toBeDefined();
+    expect(legacy.providerTools?.web_search).toBeDefined();
+    expect(legacy.supportsMixedTools).toBe(false);
+    expect(current.supportsMixedTools).toBe(true);
   }
 );
 

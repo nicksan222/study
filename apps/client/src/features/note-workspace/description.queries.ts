@@ -14,12 +14,6 @@ export function useDescription(message: ChatMessage) {
         messageId: message.id,
         description: text.trim() || null,
         expectedDescription: expected
-      }),
-    mutateAsync: () =>
-      operation.mutateAsync({
-        messageId: message.id,
-        description: text.trim() || null,
-        expectedDescription: expected
       })
   };
 

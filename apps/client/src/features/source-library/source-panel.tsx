@@ -40,6 +40,8 @@ import { OriginalDownload } from './original-download';
 import { isFileOnlyMaterial, SourceAttachmentView } from './source-attachment-view';
 import { useSourceExtraction, useExtractionJob, useSourceCopy } from './source-panel.queries';
 
+type Exact = { revision: bigint; snapshotId: ContentSnapshotId };
+
 function SourceManagement({
   source,
   remove,
@@ -84,22 +86,6 @@ function SourceManagement({
   );
 }
 
-function SourceBody({
-  document,
-  snapshotId
-}: {
-  document?: typeof documentSchema.Type;
-  snapshotId?: ContentSnapshotId;
-}) {
-  if (!document || snapshotId === undefined) return null;
-
-  return (
-    <SourceContent>
-      <RetainedDocumentPreview document={document} snapshotId={snapshotId} />
-    </SourceContent>
-  );
-}
-
 function originalRevision(
   exact: { revision: bigint } | undefined,
   current: { revision: bigint } | null | undefined,
@@ -129,70 +115,6 @@ function SourceExtractionNotes({ document }: { document?: typeof documentSchema.
   );
 }
 
-function CopySourceAction({
-  copy,
-  inMaterials,
-  onCopy
-}: {
-  copy: ReturnType<typeof useSourceCopy>;
-  inMaterials: boolean;
-  onCopy: () => void;
-}) {
-  const { t } = useI18n();
-  const label = copy.page
-    ? 'PageEditAnotherCopy'
-    : inMaterials
-      ? 'MaterialCopyToPages'
-      : 'PageEditCopy';
-
-  function openCopy() {
-    if (copy.page) copy.acknowledge();
-
-    onCopy();
-  }
-
-  return (
-    <IconButton size="icon-sm" label={t(label)} disabled={copy.pending} onClick={openCopy}>
-      <CopyIcon aria-hidden="true" />
-    </IconButton>
-  );
-}
-
-function MaterialEditAction({
-  source,
-  pinned,
-  inMaterials
-}: {
-  source: Source | null | undefined;
-  pinned: boolean;
-  inMaterials: boolean;
-}) {
-  return inMaterials && !pinned && source?.kind === 'text' ? (
-    <EditSourceButton source={source} />
-  ) : null;
-}
-
-function SourceHistoryActions({
-  sourceId,
-  selected,
-  document,
-  inMaterials,
-  onSelect
-}: {
-  sourceId: SourceId;
-  selected?: { revision: bigint; snapshotId: ContentSnapshotId };
-  document?: typeof documentSchema.Type;
-  inMaterials: boolean;
-  onSelect: (exact: { revision: bigint; snapshotId: ContentSnapshotId } | undefined) => void;
-}) {
-  return (
-    <>
-      <SourceHistory sourceId={sourceId} selected={selected} onSelect={onSelect} />
-      {(!inMaterials || selected) && <SourceExtractionNotes document={document} />}
-    </>
-  );
-}
-
 function SourceToolbar({
   sourceId,
   source,
@@ -202,20 +124,19 @@ function SourceToolbar({
   downloadRevision,
   onSelect,
   onCopy,
-  inMaterials,
   onDeleted
 }: {
   sourceId: SourceId;
   source: ReturnType<typeof rpc.sources.get.useQuery>;
   extraction: ReturnType<typeof useSourceExtraction>;
   copy: ReturnType<typeof useSourceCopy>;
-  selected?: { revision: bigint; snapshotId: ContentSnapshotId };
+  selected?: Exact;
   downloadRevision?: bigint;
-  onSelect: (exact: { revision: bigint; snapshotId: ContentSnapshotId } | undefined) => void;
+  onSelect: (exact: Exact | undefined) => void;
   onCopy: () => void;
-  inMaterials: boolean;
   onDeleted: () => void;
 }) {
+  const { t } = useI18n();
   const [menuContainer, setMenuContainer] = useState<HTMLDivElement | null>(null);
 
   return (
@@ -224,15 +145,17 @@ function SourceToolbar({
       <SourceReader.Actions ref={setMenuContainer}>
         <OriginalDownload sourceId={sourceId} revision={downloadRevision} />
         {extraction.data && source.data && (
-          <CopySourceAction copy={copy} inMaterials={inMaterials} onCopy={onCopy} />
+          <IconButton
+            size="icon-sm"
+            label={t(copy.page ? 'PageEditAnotherCopy' : 'PageEditCopy')}
+            disabled={copy.pending}
+            onClick={onCopy}
+          >
+            <CopyIcon aria-hidden="true" />
+          </IconButton>
         )}
-        <SourceHistoryActions
-          sourceId={sourceId}
-          selected={selected}
-          document={extraction.data?.document}
-          inMaterials={inMaterials}
-          onSelect={onSelect}
-        />
+        <SourceHistory sourceId={sourceId} selected={selected} onSelect={onSelect} />
+        <SourceExtractionNotes document={extraction.data?.document} />
         <SourceManagement
           source={source.error ? undefined : source.data}
           container={menuContainer}
@@ -254,15 +177,7 @@ function CopyToPagesRow({
   const { t } = useI18n();
 
   return (
-    <SourceReader.InfoAction
-      type="button"
-      disabled={copy.pending}
-      onClick={() => {
-        if (copy.page) copy.acknowledge();
-
-        onCopy();
-      }}
-    >
+    <SourceReader.InfoAction type="button" disabled={copy.pending} onClick={onCopy}>
       <CopyIcon aria-hidden="true" />
       {t(copy.page ? 'PageEditAnotherCopy' : 'MaterialCopyToPages')}
     </SourceReader.InfoAction>
@@ -286,8 +201,6 @@ function DeleteMaterialRow({ source, onDeleted }: { source: Source; onDeleted: (
     />
   );
 }
-
-type Exact = { revision: bigint; snapshotId: ContentSnapshotId };
 
 /** Names the open material, with its kind and icon, in the shell top bar. */
 function useMaterialTopbar(data: Source | undefined) {
@@ -493,7 +406,7 @@ function MaterialTopbarActions({
 
   return (
     <InTopbarActions>
-      <MaterialEditAction source={source} pinned={pinned} inMaterials />
+      {!pinned && source.kind === 'text' && <EditSourceButton source={source} />}
       {pinned && <SourceExtractionNotes document={document} />}
       {details && <MaterialDetailsSheet>{details}</MaterialDetailsSheet>}
       <SourceManagement
@@ -523,31 +436,6 @@ function MaterialDetailsSheet({ children }: { children: ReactNode }) {
   );
 }
 
-function SourceReadErrors({
-  source,
-  extraction
-}: {
-  source: ReturnType<typeof rpc.sources.get.useQuery>;
-  extraction: ReturnType<typeof useSourceExtraction>;
-}) {
-  return (
-    <>
-      {source.error && (
-        <ContentReadError error={source.error} retry={() => void source.refetch()} />
-      )}
-      {extraction.error && (
-        <ContentReadError error={extraction.error} retry={() => void extraction.refetch()} />
-      )}
-    </>
-  );
-}
-
-function SourceReaderLoading() {
-  const { t } = useI18n();
-
-  return <Loading label={t('LoadingStudy')} />;
-}
-
 function SourcePanelContent({
   source,
   extraction
@@ -555,11 +443,25 @@ function SourcePanelContent({
   source: ReturnType<typeof rpc.sources.get.useQuery>;
   extraction: ReturnType<typeof useSourceExtraction>;
 }) {
+  const { t } = useI18n();
+
   return (
     <>
-      {(source.isPending || extraction.isPending) && <SourceReaderLoading />}
-      <SourceReadErrors source={source} extraction={extraction} />
-      <SourceBody document={extraction.data?.document} snapshotId={extraction.data?.snapshotId} />
+      {(source.isPending || extraction.isPending) && <Loading label={t('LoadingStudy')} />}
+      {source.error && (
+        <ContentReadError error={source.error} retry={() => void source.refetch()} />
+      )}
+      {extraction.error && (
+        <ContentReadError error={extraction.error} retry={() => void extraction.refetch()} />
+      )}
+      {extraction.data && (
+        <SourceContent>
+          <RetainedDocumentPreview
+            document={extraction.data.document}
+            snapshotId={extraction.data.snapshotId}
+          />
+        </SourceContent>
+      )}
     </>
   );
 }
@@ -643,7 +545,11 @@ export function SourcePanel({
   const inMaterials = presentation === 'materials';
   const showJob = !deleted && shouldShowExtractionJob(state, !!selected, inMaterials);
   const job = useExtractionJob(sourceId, source.data, showJob);
-  const openCopy = () => void copy.open(state.data, onOpenPage);
+  const openCopy = () => {
+    if (copy.page) copy.acknowledge();
+
+    void copy.open(state.data, onOpenPage);
+  };
 
   if (deleted) return <StatusMessage>{t('SourceDeletedNotice')}</StatusMessage>;
 
@@ -694,7 +600,6 @@ export function SourcePanel({
         source={source}
         extraction={state}
         copy={copy}
-        inMaterials={inMaterials}
         selected={selected}
         downloadRevision={downloadRevision}
         onSelect={setSelected}

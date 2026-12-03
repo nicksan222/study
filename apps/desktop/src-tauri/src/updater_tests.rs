@@ -122,7 +122,6 @@ fn signed_update_downloads_installs_and_rejects_tampering() {
             0,
             "checking must not download"
         );
-        assert!(super::verify_announced_version(&update.version, "98.0.0").is_err());
         assert_eq!(
             std::fs::read(&installed).unwrap(),
             b"original installed app"

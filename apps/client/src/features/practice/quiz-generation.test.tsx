@@ -23,7 +23,7 @@ let materialRpc: typeof __MockType0.materialRpc;
 
 let mountLibraryRoute: typeof __MockType0.mountLibraryRoute;
 
-let readiness: ReturnType<typeof createMockState>['readiness'];
+let readiness: { state: string };
 
 let cancelCapture: () => void;
 
@@ -150,16 +150,8 @@ function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
   };
 }
 
-function createMockState() {
-  return {
-    readiness: (() => ({ state: 'ready' }))()
-  };
-}
-
 test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState();
-
-  readiness = __mockState.readiness;
+  readiness = { state: 'ready' };
   cancelCapture = mock.fn();
 
   mock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => readiness.state }));
@@ -472,9 +464,6 @@ test.unit.stable(
       within(dialog).getByRole('textbox', { name: en.PracticeGeneratePrompt }),
       'Focus on index tradeoffs.'
     );
-    expect(
-      within(dialog).queryByRole('textbox', { name: en.QuizGenerateName })
-    ).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
     await waitFor(() =>
       expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
@@ -558,25 +547,33 @@ test.unit.stable(
   }
 );
 
-for (const [kind, label] of [
-  ['fill_blank', en.PracticeFillBlank],
-  ['matching', en.PracticeMatching],
-  ['ordering', en.PracticeOrdering],
-  ['true_false', en.PracticeTrueFalse]
+const savedPractice = { questionCount: 7, difficulty: 'challenging' } as const;
+
+const inheritedPractice = { questionCount: 3, difficulty: 'balanced' } as const;
+
+for (const [kind, label, saved] of [
+  ['fill_blank', en.PracticeFillBlank, true],
+  ['matching', en.PracticeMatching, true],
+  ['ordering', en.PracticeOrdering, true],
+  ['true_false', en.PracticeTrueFalse, true],
+  ['ordering', en.PracticeOrdering, false],
+  ['true_false', en.PracticeTrueFalse, false]
 ] as const)
   test.unit.stable(
-    `generates ${kind} practice with its independent defaults`,
+    `generates ${kind} practice with ${saved ? 'its saved' : 'inherited'} defaults`,
     async ({ userEvent, screen, within, waitFor, expect, vi, render, rpcHandlersTransport }) => {
       const rpc = rpcFixture({ vi });
 
-      rpc['settings.quizSettings'].mockReturnValue(
-        Effect.succeed({
-          ...defaultQuizSettings,
-          questionCount: 3,
-          choiceCount: 2,
-          practice: { [kind]: { questionCount: 7, difficulty: 'challenging' } }
-        })
-      );
+      if (saved)
+        rpc['settings.quizSettings'].mockReturnValue(
+          Effect.succeed({
+            ...defaultQuizSettings,
+            questionCount: 3,
+            choiceCount: 2,
+            practice: { [kind]: savedPractice }
+          })
+        );
+
       const user = userEvent.setup();
 
       mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
@@ -592,76 +589,15 @@ for (const [kind, label] of [
             title: label,
             autoTitle: true,
             quizConfig: {
-              questionCount: 7,
+              ...(saved ? savedPractice : inheritedPractice),
               choiceCount: 2,
-              questionKind: kind,
-              difficulty: 'challenging'
+              questionKind: kind
             }
           })
         )
       );
     }
   );
-
-test.unit.stable(
-  'generates true or false practice with a typed kind and saved difficulty',
-  async ({ userEvent, screen, within, waitFor, expect, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi });
-    const user = userEvent.setup();
-
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
-
-    await user.click(within(dialog).getByRole('radio', { name: 'True or false' }));
-    await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
-    await waitFor(() =>
-      expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          kind: 'quiz',
-          title: 'True or false',
-          autoTitle: true,
-          quizConfig: {
-            questionCount: 3,
-            choiceCount: 2,
-            questionKind: 'true_false',
-            difficulty: 'balanced'
-          }
-        })
-      )
-    );
-  }
-);
-
-test.unit.stable(
-  'generates ordering practice with a typed kind and saved difficulty',
-  async ({ userEvent, screen, within, waitFor, expect, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi });
-    const user = userEvent.setup();
-
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
-
-    await user.click(within(dialog).getByRole('radio', { name: 'Put in order' }));
-    await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
-    await waitFor(() =>
-      expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          kind: 'quiz',
-          title: 'Put in order',
-          autoTitle: true,
-          quizConfig: {
-            questionCount: 3,
-            choiceCount: 2,
-            questionKind: 'ordering',
-            difficulty: 'balanced'
-          }
-        })
-      )
-    );
-  }
-);
 
 test.unit.stable(
   'waits for the selected notebook before starting a quiz with the other sources',

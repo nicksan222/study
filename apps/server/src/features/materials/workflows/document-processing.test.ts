@@ -14,14 +14,11 @@
 
 import type { MaterialVersionId } from '@study/contracts';
 import { materialGenerationPublicationSchema } from '@study/contracts';
-import { defaultAgentRules } from '@study/contracts';
 import { plainBlock } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';
 import * as s from '@study/db';
 import {
-  agentsLayer,
   defineActivity,
-  WorkflowConfiguration,
   cancelExecution,
   workflowEngineLayer,
   retryResumableActivity
@@ -36,8 +33,9 @@ import { Materials } from '#server/features/materials/service/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
+import { document, projectPage } from '#testing/page-document';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { awaitReply, decodedEvents } from '#testing/workflow-engine';
+import { awaitReply, decodedEvents, testAgents } from '#testing/workflow-engine';
 
 import { materialGenerationHandler, materialGenerationWorkflow } from './generation.ts';
 
@@ -138,40 +136,23 @@ async function generationFixture(
 
   /** The workflow engine and agents over the current database. */
   const services = () =>
-    Layer.mergeAll(
+    Layer.merge(
       workflowEngineLayer(host.context),
-      Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-      agentsLayer({
+      testAgents({
         model: () => Effect.succeed(model),
-        language: 'en',
-        rules: Effect.succeed(defaultAgentRules),
         searchSources: () => Effect.die('global source search')
       })
     );
   const project = await (await host.use(Projects)).createProject({ name: 'Pieces' });
   const page = await (
     await host.use(Pages)
-  ).create({
-    createKey: crypto.randomUUID(),
-    projectId: project.id,
-    title: 'Exact evidence',
-    inputs: [],
-    citations: [],
-    document: {
-      blocks: texts.map((text) => plainBlock('paragraph', text, { type: 'authored' })),
-      meta: {
-        extractor: null,
-        extractorVersion: 1,
-        provider: null,
-        durationMs: null,
-        pageCount: null,
-        refiners: [],
-        waitingFor: [],
-        corrected: false,
-        omissions: []
-      }
-    }
-  });
+  ).create(
+    projectPage(
+      project.id,
+      'Exact evidence',
+      document(texts.map((text) => plainBlock('paragraph', text, { type: 'authored' })))
+    )
+  );
 
   await (
     await host.use(Materials)

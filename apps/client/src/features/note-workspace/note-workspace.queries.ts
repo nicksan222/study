@@ -1,5 +1,4 @@
 import type {
-  NoteId,
   MessageId,
   editMessageInputSchema,
   setActiveVersionInputSchema,
@@ -11,10 +10,6 @@ import { rpc } from '@study/contracts/react';
 export type AskInput = typeof askInputSchema.Type;
 
 export const ask = (input: AskInput) => rpc.notes.ask.call(input);
-
-export const deleteNote = (id: NoteId) => rpc.notes.delete.call({ id });
-
-export const retryDeletion = (id: NoteId) => rpc.notes.retryNoteDeletion.call({ id });
 
 export const editNote = (input: typeof editMessageInputSchema.Type) =>
   rpc.notes.editMessage.call(input);

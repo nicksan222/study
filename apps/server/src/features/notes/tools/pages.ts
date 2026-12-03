@@ -1,8 +1,23 @@
 /** @file Exposes authored page tools and their agent usage guides. */
 
-import * as e from '@study/contracts';
-import * as r from '@study/contracts';
-import * as s from '@study/contracts';
+import {
+  createSchema,
+  saveSchema,
+  editOutcomeSchema,
+  restoreSchema,
+  listSchema,
+  pageKeySchema,
+  metadataSchema,
+  archiveSchema,
+  versionsSchema,
+  versionKeySchema,
+  projectLinkSchema,
+  linkSchema,
+  pageListSchema,
+  detailSchema,
+  pageVersionPageSchema,
+  versionSchema
+} from '@study/contracts';
 import { defineTool } from '@study/server';
 import { Schema } from 'effect';
 
@@ -22,8 +37,8 @@ export const pageTools = {
       limits:
         'At most 100 per page. Pass nextCursor as cursor until null. Sources and chat messages are separate content.'
     },
-    input: r.listSchema,
-    output: s.pageListSchema,
+    input: listSchema,
+    output: pageListSchema,
     mutates: false,
     ...owner,
     execute: ({ pages }, input) => pages.pages(input)
@@ -36,8 +51,8 @@ export const pageTools = {
       limits:
         'Use a listed page ID. Head version may be null; preserve anchors and citations when editing.'
     },
-    input: r.pageKeySchema,
-    output: s.detailSchema,
+    input: pageKeySchema,
+    output: detailSchema,
     mutates: false,
     ...owner,
     execute: ({ pages }, input) => pages.page(input)
@@ -50,8 +65,8 @@ export const pageTools = {
       limits:
         'Use a stable createKey for retries of one intent, and a new key for a different intent. Supply canonical anchored blocks and truthful exact inputs/citations, using empty evidence arrays for original prose. Optional projectId and noteId link existing entities.'
     },
-    input: e.createSchema,
-    output: s.detailSchema,
+    input: createSchema,
+    output: detailSchema,
     mutates: true,
     ...withNotes,
     execute: async ({ pages, notes }, input) => {
@@ -68,8 +83,8 @@ export const pageTools = {
       limits:
         'Read the page first and send its head version as expectedVersionId. Preserve block IDs for retained content. Reuse key only for retries of this exact edit. A conflict retains the submitted version but does not replace the current head; inspect both versions before reconciling.'
     },
-    input: e.saveSchema,
-    output: e.editOutcomeSchema,
+    input: saveSchema,
+    output: editOutcomeSchema,
     mutates: true,
     ...owner,
     execute: ({ pages }, input) => pages.save(input)
@@ -82,8 +97,8 @@ export const pageTools = {
       limits:
         'Read current title/description first and supply expectedTitle/expectedDescription. Preserve any field the user did not request changing. A conflict requires rereading.'
     },
-    input: r.metadataSchema,
-    output: s.detailSchema,
+    input: metadataSchema,
+    output: detailSchema,
     mutates: true,
     ...owner,
     execute: ({ pages }, input) => pages.updateMetadata(input)
@@ -96,8 +111,8 @@ export const pageTools = {
       limits:
         'Resolve the exact page first. Archiving preserves body and history; archived pages can be listed with archived=true.'
     },
-    input: r.archiveSchema,
-    output: s.detailSchema,
+    input: archiveSchema,
+    output: detailSchema,
     mutates: true,
     ...owner,
     execute: ({ pages }, input) => pages.archive(input)
@@ -109,8 +124,8 @@ export const pageTools = {
       examples: ['Show earlier versions of my notes.'],
       limits: 'At most 100 per page; pass nextCursor as cursor. Retired bodies may be unavailable.'
     },
-    input: r.versionsSchema,
-    output: s.pageVersionPageSchema,
+    input: versionsSchema,
+    output: pageVersionPageSchema,
     mutates: false,
     ...owner,
     execute: ({ pages }, input) => pages.versions(input)
@@ -122,8 +137,8 @@ export const pageTools = {
       examples: ['Read the version before my last edit.'],
       limits: 'Use exact version IDs from page history. Does not change the current version.'
     },
-    input: r.versionKeySchema,
-    output: s.versionSchema,
+    input: versionKeySchema,
+    output: versionSchema,
     mutates: false,
     ...owner,
     execute: ({ pages }, input) => pages.version(input)
@@ -136,8 +151,8 @@ export const pageTools = {
       limits:
         'Read the current head and version history first. Requires expectedVersionId and a stable key. Handle conflicts explicitly; restoration retains history.'
     },
-    input: e.restoreSchema,
-    output: e.editOutcomeSchema,
+    input: restoreSchema,
+    output: editOutcomeSchema,
     mutates: true,
     ...owner,
     execute: ({ pages }, input) => pages.restore(input)
@@ -150,7 +165,7 @@ export const pageTools = {
       limits:
         'Resolve both exact IDs first. Membership changes preserve the page body. Repeating the same change is safe.'
     },
-    input: r.projectLinkSchema,
+    input: projectLinkSchema,
     output: Schema.Boolean,
     mutates: true,
     ...owner,
@@ -168,7 +183,7 @@ export const pageTools = {
       limits:
         'Resolve both exact IDs first. Membership changes preserve the page body. Repeating the same change is safe.'
     },
-    input: r.projectLinkSchema,
+    input: projectLinkSchema,
     output: Schema.Boolean,
     mutates: true,
     ...owner,
@@ -186,7 +201,7 @@ export const pageTools = {
       limits:
         'Resolve both exact IDs first. Membership changes preserve the page body. Repeating the same change is safe.'
     },
-    input: r.linkSchema,
+    input: linkSchema,
     output: Schema.Boolean,
     mutates: true,
     ...withNotes,
@@ -205,7 +220,7 @@ export const pageTools = {
       limits:
         'Resolve both exact IDs first. Membership changes preserve the page body. Repeating the same change is safe.'
     },
-    input: r.linkSchema,
+    input: linkSchema,
     output: Schema.Boolean,
     mutates: true,
     ...withNotes,

@@ -11,8 +11,8 @@ import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { runPurposeLabels } from './run-labels';
-import { AgentToolCall } from './tool-call';
+import { runPurposeLabels } from './labels';
+import { AgentToolCall, PayloadDetail, elapsedSeconds } from './tool-call';
 import { settledAgentTool } from './tool-state';
 
 type Run = typeof agentProgressSchema.Type;
@@ -189,9 +189,7 @@ function RunFacts({ run }: { run: Run }) {
   const duration =
     trace?.finishedAtMs === undefined
       ? undefined
-      : number(Math.max(0, Number(trace.finishedAtMs - trace.startedAtMs) / 1000), {
-          maximumFractionDigits: 2
-        });
+      : elapsedSeconds(number, trace.startedAtMs, trace.finishedAtMs);
 
   return (
     <>
@@ -218,26 +216,6 @@ function hasRunDetails(run: Run) {
   return Boolean(run.trace?.input || run.trace?.output || run.text || run.failureKind);
 }
 
-function RunDetail({
-  label,
-  detail
-}: {
-  label: string;
-  detail: NonNullable<Run['trace']>['input'];
-}) {
-  const { t } = useI18n();
-
-  if (!detail) return null;
-
-  return (
-    <ToolActivity.Detail
-      label={label}
-      text={detail.text}
-      notice={detail.truncated ? t('AssistantToolTruncated') : undefined}
-    />
-  );
-}
-
 function RunPayload({ run }: { run: Run }) {
   const { t } = useI18n();
   const trace = run.trace;
@@ -245,8 +223,8 @@ function RunPayload({ run }: { run: Run }) {
 
   return (
     <>
-      <RunDetail label={t('AssistantToolInput')} detail={trace?.input} />
-      <RunDetail label={t('AssistantToolOutput')} detail={output} />
+      <PayloadDetail label={t('AssistantToolInput')} detail={trace?.input} />
+      <PayloadDetail label={t('AssistantToolOutput')} detail={output} />
       {run.failureKind && (
         <ToolActivity.Note>
           {t('AssistantToolErrorKind')}: <ToolActivity.Name>{run.failureKind}</ToolActivity.Name>

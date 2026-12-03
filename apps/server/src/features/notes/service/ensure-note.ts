@@ -7,7 +7,8 @@ import { atomic } from '@study/server';
 import { Option } from 'effect';
 
 import { NoteStore } from '#server/features/notes/store/index';
-import { NotebookStore } from '#server/features/notes/store/notebooks';
+
+import { requireNotebook } from './availability.ts';
 
 /** Exact names are scoped to their subject; retries retain the earliest matching note. */
 export const ensureNote = atomic((tx, input: typeof createNoteInputSchema.Type) => {
@@ -26,8 +27,7 @@ export const ensureNote = atomic((tx, input: typeof createNoteInputSchema.Type) 
 
 /** Agent notebook tools cannot inspect or mutate private Assistant notes. */
 export const notebookNote = atomic((tx, id: NoteId) => {
-  if (!tx.store(NotebookStore).notebook(id))
-    throw new StudyError('not_found', 'Notebook note not found');
+  requireNotebook(tx, id);
 
   return tx.store(NoteStore).note(id);
 });

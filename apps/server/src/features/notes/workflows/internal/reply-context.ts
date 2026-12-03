@@ -125,7 +125,3 @@ export function rewriteGeneration(mode: NoteMode, snapshot: typeof replySnapshot
 
   return { origin: generation.origin, instruction: generation.instruction };
 }
-
-export function replyConversion(snapshot: typeof replySnapshotSchema.Type) {
-  return snapshot.generation?.conversion;
-}

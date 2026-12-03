@@ -77,17 +77,6 @@ test.server.stable(
 
         yield* client['settings.saveAppSettings'](settings);
         expect(yield* client['settings.appSettings']({})).toStrictEqual(settings);
-        assert.strictEqual(yield* client['auth.publicAccount']({}), undefined);
-        assert.strictEqual(
-          yield* client['projects.setExam']({ id: large, examOn: '2028-02-29' }),
-          true
-        );
-        assert.ok(
-          failureKind(
-            { assert },
-            yield* Effect.flip(client['projects.setExam']({ id: large, examOn: '2026-02-29' }))
-          ) === 'invalid_input'
-        );
       })
     );
     const snapshot = rpc.app.store.db.orm.get(sql`SELECT bytes FROM source_snapshots LIMIT 1`) as {

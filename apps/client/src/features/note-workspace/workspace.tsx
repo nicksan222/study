@@ -6,7 +6,9 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { DragEvent, ClipboardEvent, ReactNode } from 'react';
 import { useContext, useEffect, useState } from 'react';
 
+import { useListedSubject } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { preferredProject, searchProjectId } from '#client/lib/navigation/search-project.ts';
 
 import { NoteDeletion, NoteDeleteDialog, deletionAttempt, useDeletionReceipt } from './deletion';
 import { NoteLayoutControls } from './note-layout-controls';
@@ -18,7 +20,7 @@ import { NoteWorkbench } from './workbench';
 import { WorkspaceHeader } from './workspace-header';
 
 /** Keeps the starter and active notebook under the same context-panel owner. */
-export function NoteWorkspace({ id }: { id?: NoteId } = {}) {
+export function NoteWorkspace({ id }: { id?: NoteId }) {
   return (
     <WorkspaceCard.Provider>
       {id ? (
@@ -81,13 +83,12 @@ function NoteUploadRedirect({ project, children }: { project?: ProjectId; childr
 function useNoteWorkspace(id: NoteId) {
   const state = rpc.notes.get.useQuery({ id: id });
   const search = useSearch({ from: '__root__' });
-  const subjects = rpc.projects.list.useQuery({ limit: 100 });
-  const requested = subjects.data?.items.find((subject) => String(subject.id) === search.project);
+  const requested = searchProjectId(search.project);
+  const requestedSubject = useListedSubject(requested);
   const project = state.data
-    ? (state.data.projectIds.find((id) => String(id) === search.project) ??
-      state.data.projectIds[0])
-    : requested?.id;
-  const owner = subjects.data?.items.find((subject) => subject.id === project);
+    ? preferredProject(state.data.projectIds, search.project)
+    : requestedSubject?.id;
+  const owner = useListedSubject(project);
   const listed = useListedNote(id, project);
   const cache = useContext(RegistryContext);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -171,7 +172,6 @@ function NoteBody({ id }: { id: NoteId }) {
 
 /** Refreshes navigation hints and leaves the deleted URL without losing its subject scope. */
 function useCompletedDeletion(completed: boolean, project: ProjectId | undefined) {
-  const cache = useContext(RegistryContext);
   const navigate = useNavigate();
   const search = useSearch({ from: '__root__' });
 
@@ -181,7 +181,7 @@ function useCompletedDeletion(completed: boolean, project: ProjectId | undefined
     const subject = project ? String(project) : search.project;
 
     void navigate({ to: '/notes', search: subject ? { project: subject } : {}, replace: true });
-  }, [completed, cache, navigate, project, search.project]);
+  }, [completed, navigate, project, search.project]);
 }
 
 /** Presents independent note and deletion read failures without exposing editable content. */

@@ -5,14 +5,14 @@ import type { MaterialVersionId } from '@study/contracts';
 /** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
 import { contentInputKey, contentInputSchema } from '@study/contracts';
 import type { ContentInput } from '@study/contracts';
-import { learningCitationSchema } from '@study/contracts';
+import { materialCitationSchema } from '@study/contracts';
 import { and, asc, eq } from '@study/db';
 import * as s from '@study/db';
 import { contentInputColumns } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
-const citationCodec = Schema.fromJsonString(Schema.toCodecJson(learningCitationSchema));
+const citationCodec = Schema.fromJsonString(Schema.toCodecJson(materialCitationSchema));
 
 type Owner = { kind: 'version'; id: MaterialVersionId } | { kind: 'request'; id: string };
 
@@ -84,7 +84,7 @@ export function makeExactInputs({ db }: StoreResources) {
     if (!reference)
       throw new StudyError('not_found', 'Exact learning citation input is unavailable');
 
-    return Schema.decodeUnknownSync(learningCitationSchema)({
+    return Schema.decodeUnknownSync(materialCitationSchema)({
       marker: row.marker,
       input: materialInputValue(reference),
       anchor: JSON.parse(row.anchor),
@@ -105,7 +105,7 @@ export function makeExactInputs({ db }: StoreResources) {
 
   function replaceCitations(
     versionId: MaterialVersionId,
-    values: readonly (typeof learningCitationSchema.Type)[]
+    values: readonly (typeof materialCitationSchema.Type)[]
   ) {
     const references = new Map(
       rows({ kind: 'version', id: versionId }).map((row) => [

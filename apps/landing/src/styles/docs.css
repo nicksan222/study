@@ -175,9 +175,6 @@
   font-size: 13px;
   font-weight: 500;
 }
-.docs .prose .step-copy .table-wrap {
-  overflow-x: auto;
-}
 .docs .turn {
   display: grid;
   grid-template-columns: 1fr 1fr;

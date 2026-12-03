@@ -14,7 +14,6 @@ import { sql } from '@study/db';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Option } from 'effect';
 
 import { Themes } from '#server/features/themes/index';
 
@@ -30,7 +29,6 @@ test.server.stable(
     const missing = { kind: 'not_found' };
 
     orm.run(sql`DELETE FROM themes`);
-    expect(Option.isNone(await themes.findTheme('missing'))).toBe(true);
     await expect(themes.theme('missing')).rejects.toMatchObject(missing);
     await themes.importTheme({ json: json('a') });
     await themes.importTheme({ json: json('b') });
@@ -41,7 +39,7 @@ test.server.stable(
     expect(page.items[0]).toMatchObject({ id: 'a', builtin: false });
     expect(page.next).toBe('a');
     expect((await themes.themes({ limit: 1, before: 'a' })).next).toBeNull();
-    expect(JSON.parse(await themes.exportTheme({ id: 'a' })).colors.primary).toBe('red');
+    expect((await themes.theme('a')).colors?.primary).toBe('red');
     await expect(
       themes.importTheme({ json: json('bad').replace(' red ', 'nonsense') })
     ).rejects.toMatchObject(invalid);

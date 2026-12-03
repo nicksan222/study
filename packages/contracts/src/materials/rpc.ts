@@ -55,8 +55,6 @@ export const archiveInputSchema = materialKey;
 
 export const unarchiveInputSchema = materialKey;
 
-export const deleteDraftInputSchema = versionKey;
-
 export const publishVersionInputSchema = versionKey;
 
 export const materialsInputSchema = Schema.Struct({
@@ -83,30 +81,6 @@ export const attachInputSchema = Schema.Struct({
   materialId: materialIdSchema
 });
 
-export const detachInputSchema = attachInputSchema;
-
-export const renameInputSchema = Schema.Struct({
-  id: materialIdSchema,
-  title: Schema.Trim.check(Schema.isBetweenLength(1, 200))
-});
-
-export const updateDescriptionInputSchema = Schema.Struct({
-  id: materialIdSchema,
-  description: Schema.NullOr(Schema.String.check(Schema.isMaxLength(240))),
-  expectedDescription: Schema.NullOr(Schema.String.check(Schema.isMaxLength(240)))
-});
-
-export const reorderInputSchema = Schema.Struct({
-  noteId: noteIdSchema,
-  materialIds: Schema.mutable(Schema.Array(materialIdSchema)).check(Schema.isMaxLength(10000))
-});
-
-export const replaceDraftInputSchema = Schema.Struct({
-  ...createMaterialVersionInputSchema.fields,
-  id: materialVersionIdSchema,
-  publish: Schema.optional(Schema.Never)
-});
-
 export const setCitationsInputSchema = Schema.Struct({
   id: materialVersionIdSchema,
   citations: Schema.mutable(Schema.Array(materialCitationSchema)).check(Schema.isMaxLength(10000))
@@ -126,8 +100,6 @@ export const citationPageSchema = Schema.Struct({
   items: Schema.Array(materialCitationSchema),
   nextCursor: Schema.NullOr(materialCitationSchema.fields.marker)
 });
-
-const linked = attachInputSchema;
 
 export const requestMaterialGenerationInputSchema = materialGenerationInputSchema;
 
@@ -310,15 +282,6 @@ export const materialsEndpoints = {
     },
     { changes: ['materials'] }
   ),
-  createVersion: mutation(
-    'materials.createVersion',
-    {
-      payload: createVersionInputSchema,
-      success: materialVersionDetailSchema,
-      error: failureSchema
-    },
-    { changes: ['materials'] }
-  ),
   get: liveQuery(
     'materials.material',
     {
@@ -354,88 +317,6 @@ export const materialsEndpoints = {
       error: failureSchema
     },
     { dependencies: allDependencies, refresh: 'database' }
-  ),
-  citations: liveQuery(
-    'materials.citations',
-    {
-      payload: citationsInputSchema,
-      success: citationPageSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  attach: mutation(
-    'materials.attach',
-    { payload: attachInputSchema, success: linked, error: failureSchema },
-    { changes: ['materials'] }
-  ),
-  detach: mutation(
-    'materials.detach',
-    { payload: detachInputSchema, success: linked, error: failureSchema },
-    { changes: ['materials'] }
-  ),
-  updateDescription: mutation(
-    'materials.updateDescription',
-    {
-      payload: updateDescriptionInputSchema,
-      success: materialDetailSchema,
-      error: failureSchema
-    },
-    { changes: ['materials'] }
-  ),
-  rename: mutation(
-    'materials.rename',
-    {
-      payload: renameInputSchema,
-      success: materialDetailSchema,
-      error: failureSchema
-    },
-    { changes: ['materials'] }
-  ),
-  reorder: mutation(
-    'materials.reorder',
-    {
-      payload: reorderInputSchema,
-      success: Schema.Struct({ materialIds: Schema.Array(materialIdSchema) }),
-      error: failureSchema
-    },
-    { changes: ['materials'] }
-  ),
-  replaceDraft: mutation(
-    'materials.replaceDraft',
-    {
-      payload: replaceDraftInputSchema,
-      success: materialVersionDetailSchema,
-      error: failureSchema
-    },
-    { changes: ['materials'] }
-  ),
-  deleteDraft: mutation(
-    'materials.deleteDraft',
-    {
-      payload: deleteDraftInputSchema,
-      success: versionKey,
-      error: failureSchema
-    },
-    { changes: ['materials'] }
-  ),
-  publishVersion: mutation(
-    'materials.publishVersion',
-    {
-      payload: publishVersionInputSchema,
-      success: materialVersionDetailSchema,
-      error: failureSchema
-    },
-    { changes: ['materials'] }
-  ),
-  setCitations: mutation(
-    'materials.setCitations',
-    {
-      payload: setCitationsInputSchema,
-      success: Schema.Array(materialCitationSchema),
-      error: failureSchema
-    },
-    { changes: ['materials'] }
   )
 };
 

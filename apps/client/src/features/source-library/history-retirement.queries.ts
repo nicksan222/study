@@ -2,7 +2,6 @@ import { RegistryContext, useAtom } from '@effect/atom-react';
 import { StudyError } from '@study/contracts';
 import type {
   SourceId,
-  ContentSnapshotId,
   sourceHistoryPreviewSchema,
   sourceHistoryRetireSchema
 } from '@study/contracts';
@@ -18,24 +17,19 @@ type Input = typeof sourceHistoryRetireSchema.Type;
 
 type State = { attempt?: Preview; notice?: 'removed' | 'reconciled' };
 
-const attempts = Atom.family((_key: string) => Atom.make<State>({}).pipe(Atom.keepAlive));
+const attempts = Atom.family((_id: SourceId) => Atom.make<State>({}).pipe(Atom.keepAlive));
 
-export function useSourceHistoryRetirement(
-  sourceId: SourceId,
-  onRetired: () => void,
-  snapshotId?: ContentSnapshotId | null
-) {
-  const atom = attempts(`${sourceId}:${snapshotId === null ? 'selection' : (snapshotId ?? '')}`);
+export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => void) {
+  const atom = attempts(sourceId);
   const registry = useContext(RegistryContext);
   const [state, setState] = useAtom(atom);
   const [open, setOpen] = useState(false);
   const [keep, setKeep] = useState('1');
-  const exact = snapshotId == null ? {} : { snapshotId };
   const keepLatest = Number(keep);
   const valid = Number.isInteger(keepLatest) && keepLatest >= 1 && keepLatest <= 100;
   const preview = rpc.sources.previewHistory.useQuery(
-    { sourceId, keepLatest, ...exact },
-    { enabled: open && valid && snapshotId !== null }
+    { sourceId, keepLatest },
+    { enabled: open && valid }
   );
 
   function finish(notice: 'removed' | 'reconciled') {
@@ -58,8 +52,7 @@ export function useSourceHistoryRetirement(
 
     const current = await rpc.sources.previewHistory.read({
       sourceId,
-      keepLatest: attempt.keepLatest,
-      ...(attempt.snapshotId === undefined ? {} : { snapshotId: attempt.snapshotId })
+      keepLatest: attempt.keepLatest
     });
     const retained = new Set(current.candidates.map((item) => String(item.snapshotId)));
 
@@ -97,7 +90,7 @@ export function useSourceHistoryRetirement(
       return;
 
     setState({ attempt: value });
-    void remove.mutate({ sourceId, keepLatest: value.keepLatest, token: value.token, ...exact });
+    void remove.mutate({ sourceId, keepLatest: value.keepLatest, token: value.token });
   }
 
   function reviewAgain() {

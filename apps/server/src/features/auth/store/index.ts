@@ -1,10 +1,11 @@
 /** @file Composes auth persistence with canonical typed store declarations. */
 
-import { defineStore } from '@study/server';
+import { preferences, sql } from '@study/db';
+import { defineStore, storeQuery } from '@study/server';
+import { Schema } from 'effect';
 
-import { makeAuthGenerationStore, makeAuthStore } from './account.ts';
+import { makeAuthGenerationStore, makeAuthStore, providerScope, scope } from './account.ts';
 import { makeApiKeyStore } from './api-keys.ts';
-import { makeAuthBackupStore } from './backup.ts';
 
 export const AuthGenerationStore = defineStore({
   name: 'study/AuthGenerationStore',
@@ -27,5 +28,20 @@ export const ApiKeyStore = defineStore({
 export const AuthBackupStore = defineStore({
   name: 'study/AuthBackupStore',
   entity: { singular: 'backupSanitized', plural: 'backupSanitizedAccounts' },
-  make: (resources) => makeAuthBackupStore(resources)
+  make: ({ db }) => ({
+    queries: {
+      backupSanitized: storeQuery({
+        role: 'required',
+        input: Schema.Void,
+        output: Schema.Boolean,
+        run: () =>
+          !db.orm
+            .select()
+            .from(preferences)
+            .where(sql`${preferences.scope} IN (${scope}, ${providerScope})`)
+            .get()
+      })
+    },
+    mutations: {}
+  })
 });

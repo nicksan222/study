@@ -1,33 +1,17 @@
 import { StudyError } from '@study/contracts';
 import { test } from '@study/testing';
 
-import type * as __MockType0 from '../document-editing/test-support';
-import type * as __MockType1 from './retirement.queries';
+import { authoredPage } from '../document-editing/test-support';
+import type * as Subject from './retirement.queries';
 
-let authoredPage: typeof __MockType0.authoredPage;
+let usePageRetirement: typeof Subject.usePageRetirement;
 
-let usePageRetirement: typeof __MockType1.usePageRetirement;
-
-let navigate: ReturnType<typeof createMockState>['navigate'];
-
-function createMockState(mock: test.Mock) {
-  return {
-    navigate: mock.fn()
-  };
-}
+let navigate: ReturnType<test.Mock['fn']>;
 
 test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
-
-  navigate = __mockState.navigate;
-
+  navigate = mock.fn();
   mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
-  const __mockModule0 = await import('../document-editing/test-support');
-
-  authoredPage = __mockModule0.authoredPage;
-  const __mockModule1 = await import('./retirement.queries');
-
-  usePageRetirement = __mockModule1.usePageRetirement;
+  ({ usePageRetirement } = await import('./retirement.queries'));
 });
 
 for (const uncertain of [false, true])

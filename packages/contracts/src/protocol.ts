@@ -35,8 +35,7 @@ const mutationPolicySchema = Schema.Struct({
 
 const policySchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('query'), ...queryPolicySchema.fields }),
-  Schema.Struct({ kind: Schema.Literal('mutation'), ...mutationPolicySchema.fields }),
-  Schema.Struct({ kind: Schema.Literal('event') })
+  Schema.Struct({ kind: Schema.Literal('mutation'), ...mutationPolicySchema.fields })
 ]);
 
 type QueryPolicy = typeof queryPolicySchema.Type;
@@ -112,24 +111,6 @@ export function mutation<
       kind: 'mutation',
       ...policy
     })
-  };
-}
-
-export function eventStream<
-  const T extends string,
-  P extends Schema.Top | Schema.Struct.Fields,
-  S extends Schema.Top,
-  E extends Schema.Top
->(tag: T, schemas: EndpointSchemas<P, S, E>) {
-  return {
-    [endpointBrand]: true as const,
-    kind: 'event' as const,
-    rpc: Rpc.make(tag, {
-      payload: schemas.payload,
-      success: schemas.success,
-      error: schemas.error,
-      stream: true
-    }).annotate(EndpointPolicy, { kind: 'event' })
   };
 }
 

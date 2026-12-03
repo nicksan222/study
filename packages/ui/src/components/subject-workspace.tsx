@@ -14,7 +14,6 @@ export const SubjectWorkspace = {
   EmptyContent: part('div', 'ui-subject-empty-content'),
   EmptyIcon: part('div', 'ui-subject-empty-icon'),
   EmptyTitle: part('h2', 'ui-subject-empty-title'),
-  EmptyDescription: part('p', 'ui-subject-empty-description'),
   Root: part('div', 'ui-subject-workspace'),
   Main: part('div', 'ui-subject-main'),
   Aside: part('aside', 'ui-subject-aside'),

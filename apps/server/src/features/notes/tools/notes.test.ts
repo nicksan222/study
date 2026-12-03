@@ -13,11 +13,10 @@ import { test } from '@study/testing';
 import { Effect } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
+import { toolEnvironment } from '#testing/agent-environment';
 
 import { noteTools } from './notes.ts';
 import { subjectTools } from './subjects.ts';
-
-const environment = { language: 'en', searchSources: () => Effect.succeed([]) };
 
 test.server.stable(
   'notebook tools scope exact-name retries, page history and preserve memberships',
@@ -30,58 +29,61 @@ test.server.stable(
       Effect.gen(function* () {
         const subject = yield* subjectTools.create_subject.execute(
           { name: 'Biology' },
-          environment
+          toolEnvironment
         );
-        const first = yield* noteTools.create_note.execute({ title: ' Revision ' }, environment);
+        const first = yield* noteTools.create_note.execute(
+          { title: ' Revision ' },
+          toolEnvironment
+        );
         const service = yield* Notes;
 
         // The reusable note must be found beyond the first page.
         for (let i = 0; i < 100; i++) yield* service.createNote({ title: `Other ${i}` });
 
-        const retry = yield* noteTools.create_note.execute({ title: 'Revision' }, environment);
+        const retry = yield* noteTools.create_note.execute({ title: 'Revision' }, toolEnvironment);
 
         expect(retry.id).toBe(first.id);
         const scoped = yield* noteTools.create_note.execute(
           { title: 'Revision', project: subject.id },
-          environment
+          toolEnvironment
         );
 
         expect(scoped.id).not.toBe(first.id);
         expect(
           (yield* noteTools.create_note.execute(
             { title: 'Revision', project: subject.id },
-            environment
+            toolEnvironment
           )).id
         ).toBe(scoped.id);
         yield* noteTools.link_note_subject.execute(
           { noteId: first.id, projectId: subject.id },
-          environment
+          toolEnvironment
         );
         yield* noteTools.link_note_subject.execute(
           { noteId: first.id, projectId: subject.id },
-          environment
+          toolEnvironment
         );
         expect(
-          (yield* noteTools.read_note.execute({ id: first.id }, environment)).projectIds
+          (yield* noteTools.read_note.execute({ id: first.id }, toolEnvironment)).projectIds
         ).toStrictEqual([subject.id]);
         yield* noteTools.unlink_note_subject.execute(
           { noteId: first.id, projectId: subject.id },
-          environment
+          toolEnvironment
         );
         expect(
-          (yield* noteTools.read_note.execute({ id: first.id }, environment)).projectIds
+          (yield* noteTools.read_note.execute({ id: first.id }, toolEnvironment)).projectIds
         ).toStrictEqual([]);
         yield* service.postMessage({ noteId: first.id, text: 'First note' });
         yield* service.postMessage({ noteId: first.id, text: 'Second note' });
         const page = yield* noteTools.read_note_history.execute(
           { noteId: first.id, limit: 1 },
-          environment
+          toolEnvironment
         );
 
         assert.ok(page.next);
         const older = yield* noteTools.read_note_history.execute(
           { noteId: first.id, limit: 1, before: page.next },
-          environment
+          toolEnvironment
         );
 
         expect(older.items).toHaveLength(1);
@@ -90,21 +92,21 @@ test.server.stable(
         expect(
           (yield* noteTools.rename_note.execute(
             { id: first.id, title: 'Exam review' },
-            environment
+            toolEnvironment
           )).title
         ).toBe('Exam review');
         const assistant = yield* service.assistantNote();
 
         for (const operation of [
-          noteTools.read_note.execute({ id: assistant.id }, environment).pipe(Effect.asVoid),
+          noteTools.read_note.execute({ id: assistant.id }, toolEnvironment).pipe(Effect.asVoid),
           noteTools.rename_note
-            .execute({ id: assistant.id, title: 'Wrong' }, environment)
+            .execute({ id: assistant.id, title: 'Wrong' }, toolEnvironment)
             .pipe(Effect.asVoid),
           noteTools.read_note_history
-            .execute({ noteId: assistant.id, limit: 10 }, environment)
+            .execute({ noteId: assistant.id, limit: 10 }, toolEnvironment)
             .pipe(Effect.asVoid),
           noteTools.link_note_subject
-            .execute({ noteId: assistant.id, projectId: subject.id }, environment)
+            .execute({ noteId: assistant.id, projectId: subject.id }, toolEnvironment)
             .pipe(Effect.asVoid)
         ])
           expect((yield* Effect.flip(operation)).kind).toBe('not_found');

@@ -1,4 +1,4 @@
-import { workflowEvents, workflow_executions } from '@study/db';
+import { workflowEvents } from '@study/db';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises persisted question classification and targeted answer request behavior.  │
@@ -19,6 +19,7 @@ import { Notes } from '#server/features/notes/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 import { withTestPublication } from '#testing/publication';
+import { seedExecution } from '#testing/workflow-admission';
 import { decodedEvents } from '#testing/workflow-engine';
 
 type Publication = Parameters<typeof withTestPublication>[1];
@@ -155,18 +156,12 @@ test.server.stable(
 
     expect(snapshot.messages.at(-1)?.messageId).toBe(question.id);
     expect(snapshot.messages.some((m) => m.messageId === later.id)).toBe(false);
-    host.context.db.orm
-      .insert(workflow_executions)
-      .values({
-        execution_id: 'cancelled-answer',
-        workflow_tag: 'conversation-reply',
-        version: 1,
-        payload: JSON.stringify({ event: { correlationId: answer.requestId } }),
-        status: 'cancelled',
-        created_at: 1n,
-        updated_at: 1n
-      })
-      .run();
+    seedExecution(host.context.db, 'cancelled-answer', {
+      tag: 'conversation-reply',
+      status: 'cancelled',
+      at: 1n,
+      correlationId: answer.requestId
+    });
     const retried = await notes.answerQuestion(input);
 
     expect(retried.requestId).not.toBe(answer.requestId);

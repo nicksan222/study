@@ -6,6 +6,7 @@ import { Link, useParams } from '@tanstack/react-router';
 
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import type { Subjects } from '#client/lib/study-client/types.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
@@ -91,7 +92,7 @@ export function PagesSidebar({
                 <Link
                   to="/practice/study-notes/$pageId"
                   params={{ pageId: String(item.id) }}
-                  search={project ? { project: String(project) } : {}}
+                  search={projectSearch(project)}
                 />
               }
             />

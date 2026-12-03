@@ -1,10 +1,4 @@
-/** @file Owns the plain-text presentation of Assistant chats: default titles and list previews. */
-
-import type { Locale } from '@study/localization';
-import { text } from '@study/localization';
-
-/** The name a chat carries until its first question names it. */
-export const assistantChatTitle = (language: Locale) => text(language, 'AssistantNewChat');
+/** @file Owns the plain-text list previews of Assistant chats. */
 
 const previewLength = 160;
 

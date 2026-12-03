@@ -40,12 +40,20 @@ export type AppSearch = {
   fromUploads?: string;
 };
 
-function decimalId(value: unknown): value is string {
+/** A positive decimal identity that fits the shared bigint ID range. */
+export function decimalId(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     /^[1-9][0-9]{0,18}$/.test(value) &&
     Schema.is(projectIdSchema)(BigInt(value))
   );
+}
+
+/** A route identity as a branded ID; anything that is not a decimal ID is rejected. */
+export function routeId<Id>(schema: { make: (id: bigint) => Id }, value: string): Id {
+  if (!decimalId(value)) throw new Error('Invalid route identity');
+
+  return schema.make(BigInt(value));
 }
 
 function versionReference(value: unknown, valid: (id: bigint) => boolean) {

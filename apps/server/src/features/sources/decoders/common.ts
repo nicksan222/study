@@ -19,11 +19,16 @@ export function checkAbort(signal?: AbortSignal): void {
     });
 }
 
+type Meta = Document['meta'];
+
 export function document(
   blocks: Block[],
   extractor: string,
-  pageCount: number | null = null,
-  provider: string | null = null
+  {
+    pageCount = null,
+    provider = null,
+    omissions = []
+  }: Partial<Pick<Meta, 'pageCount' | 'provider' | 'omissions'>> = {}
 ): Document {
   return {
     blocks,
@@ -36,7 +41,7 @@ export function document(
       refiners: [],
       waitingFor: [],
       corrected: false,
-      omissions: []
+      omissions
     }
   };
 }

@@ -14,18 +14,10 @@
  */
 
 import type { materialGenerationInputSchema } from '@study/contracts';
-import { defaultAgentRules } from '@study/contracts';
-import { plainBlock } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import {
-  agentsLayer,
-  normalizeError,
-  WorkflowConfiguration,
-  cancelExecution,
-  workflowEngineLayer
-} from '@study/server';
+import { cancelExecution, transaction, workflowEngineLayer } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 import type { MessageStorage, Sharding } from 'effect/cluster';
@@ -39,207 +31,99 @@ import {
   sourceIngestionWorkflow,
   sourceIngestionHandler
 } from '#server/features/sources/workflows/index';
-import { textResponseEvents, toolResponseEvents } from '#testing/responses';
+import {
+  chatGptPeer,
+  eventsResponse,
+  functionCall,
+  textResponseEvents,
+  toolResponseEvents
+} from '#testing/responses';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents } from '#testing/workflow-engine';
+import { decodedEvents, findEvent, testAgents } from '#testing/workflow-engine';
 
 import { materialGenerationWorkflow, materialGenerationHandler } from './generation.ts';
 
-/** Generation domain services over a test database, with outbox inspection. */
-async function open(
-  feature: test.server.Context['feature'],
-  assertions: test.server.Context['assert']
-) {
-  const assert: test.Assert = assertions;
-  const host = await feature(
-    Layer.mergeAll(Projects.layer, Materials.layer, Sources.layer, Pages.layer)
-  );
-  /** Every persisted outbox event, decoded. */
-  const outboxEvents = () => decodedEvents(host.context);
+type QuizConfig = (typeof materialGenerationInputSchema.Type)['quizConfig'];
 
-  return {
-    host,
-    outboxEvents,
+test.server.stable(
+  'generates and publishes all material kinds with captured evidence and replays receipts',
+  async ({ feature, assert: assertions, expect }) => {
+    const assert: test.Assert = assertions;
+    const host = await feature(
+      Layer.mergeAll(Projects.layer, Materials.layer, Sources.layer, Pages.layer)
+    );
     /** The latest outbox event, which must be a generation request. */
-    requested() {
-      const event = outboxEvents().at(-1);
+    const requested = () => {
+      const event = decodedEvents(host.context).at(-1);
 
       assert.ok(event?.type === 'MaterialGenerationRequested', 'wrong event');
 
       return event;
-    },
-    published: () =>
+    };
+
+    type Requested = ReturnType<typeof requested>;
+
+    const published = () =>
       host.context.db.orm
         .select()
         .from(s.material_generation_requests)
         .all()
-        .filter((row) => row.result_version_id !== null).length,
-    /** The workflow engine and generation agents over the current database. */
-    withEngine: (
-      model: Parameters<typeof agentsLayer>[0]['model'],
-      searchSources: Parameters<typeof agentsLayer>[0]['searchSources']
-    ) =>
-      Layer.mergeAll(
-        workflowEngineLayer(host.context),
-        Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-        agentsLayer({
-          model,
-          language: 'en',
-          rules: Effect.succeed(defaultAgentRules),
-          searchSources
-        })
-      )
-  };
-}
-
-type Requested = ReturnType<Awaited<ReturnType<typeof open>>['requested']>;
-
-const evidenceDocument = {
-  blocks: [plainBlock('paragraph', 'alpha', { type: 'authored' as const })],
-  meta: {
-    extractor: null,
-    extractorVersion: 1,
-    provider: null,
-    durationMs: null,
-    pageCount: null,
-    refiners: [],
-    waitingFor: [],
-    corrected: false,
-    omissions: []
-  }
-};
-
-test.server.stable(
-  'rejects mismatched generation event before reaching a provider',
-  async ({ feature, createAiMock, expect, assert }) => {
-    using mock = createAiMock();
-    const { host, requested, withEngine } = await open(feature, assert);
-    const project = await (await host.use(Projects)).createProject({ name: 'test' });
-    const doc = await (
-      await host.use(Pages)
-    ).create({
-      createKey: crypto.randomUUID(),
-      inputs: [],
-      citations: [],
-      projectId: project.id,
-      title: 'doc',
-      document: evidenceDocument
-    });
-
-    await (
-      await host.use(Materials)
-    ).requestMaterialGeneration({
-      projectId: project.id,
-      title: 'cards',
-      kind: 'flashcards',
-      inputs: [{ kind: 'page', versionId: doc.version!.id }]
-    });
-    const event = { ...requested(), kind: 'quiz' as const };
-
-    await expect(
-      host.run(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const engine = yield* WorkflowEngine.WorkflowEngine;
-
-            yield* engine.register(materialGenerationWorkflow, materialGenerationHandler);
-
-            return yield* executeAdmitted(materialGenerationWorkflow, 'mismatch', { event });
-          }).pipe(
-            Effect.provide(
-              withEngine(
-                (tier, call) =>
-                  mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError)),
-                () => Effect.succeed([])
-              )
-            )
-          )
-        )
-      )
-    ).rejects.toSatisfy(() => true);
-  }
-);
-
-test.server.stable(
-  'generates and publishes all material kinds with captured evidence and replays receipts',
-  async ({ feature, onTestFinished, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const { createChatGptModel } = await import('@study/server');
-    const { AuthManager } = await import('@study/server');
-    const { host, requested, outboxEvents, published, withEngine } = await open(
-      feature,
-      assertions
-    );
+        .filter((row) => row.result_version_id !== null).length;
     let calls = 0;
     let tool = true;
     let output = '';
-    let duringModel: (() => Promise<void>) | undefined;
-    let duringCall: (() => Promise<void>) | undefined;
+    let duringModel: (() => Promise<unknown>) | undefined;
+    let duringCall: (() => Promise<unknown>) | undefined;
     let cancel: (() => Promise<void>) | undefined;
     const bodies: string[] = [];
-    const peer = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch: async (req) => {
-        const body = await req.text();
+    /** The last generation prompt, skipping novelty reviews that follow it. */
+    const lastPrompt = () =>
+      bodies.findLast((body) => !body.includes('Review learning exercise novelty'));
+    /** The next generation answers `content`, first calling the sources tool when `withTool`. */
+    const answer = (content: unknown, withTool = false) => {
+      tool = withTool;
+      output = JSON.stringify(content);
+    };
+    const respond = async (_: Request, body: string) => {
+      bodies.push(body);
+      calls++;
+      const action = duringCall;
 
-        bodies.push(body);
-        calls++;
-        const action = duringCall;
+      duringCall = undefined;
+      await action?.();
+      const auxiliary = body.includes('Plan fresh learning coverage')
+        ? { focus: ['Explore fresh supported concepts'] }
+        : body.includes('Review learning exercise novelty')
+          ? { duplicates: [] }
+          : undefined;
+      const events =
+        tool && !auxiliary
+          ? toolResponseEvents(functionCall('sources', { query: 'alpha' }, 'call1', 'item1'))
+          : textResponseEvents(auxiliary ? JSON.stringify(auxiliary) : output);
 
-        duringCall = undefined;
-        await action?.();
-        const auxiliary = body.includes('Plan fresh learning coverage')
-          ? { focus: ['Explore fresh supported concepts'] }
-          : body.includes('Review learning exercise novelty')
-            ? { duplicates: [] }
-            : undefined;
-        const call = {
-          type: 'function_call',
-          id: 'item1',
-          call_id: 'call1',
-          name: 'sources',
-          arguments: '{"query":"alpha"}'
-        };
-        const events =
-          tool && !auxiliary
-            ? toolResponseEvents(call)
-            : textResponseEvents(auxiliary ? JSON.stringify(auxiliary) : output);
+      if (!auxiliary) tool = false;
 
-        if (!auxiliary) tool = false;
+      return eventsResponse(events);
+    };
 
-        return new Response(
-          events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') + 'data: [DONE]\n\n',
-          { headers: { 'content-type': 'text/event-stream' } }
-        );
-      }
-    });
+    await using chatGpt = await chatGptPeer(respond);
+    const { model } = chatGpt;
 
-    onTestFinished(() => peer.stop(true));
-    assert.ok(peer.port, 'missing address');
-    const base = peer.url.origin;
-    const auth = new AuthManager({ issuer: base, saveRefresh: async () => {} });
-
-    onTestFinished(() => auth.dispose());
-
-    await auth.replace(
-      { subject: 'u', clientId: 'c', sharing: true, refreshToken: 'r' },
-      { accessToken: 'token', expiresIn: 3600 }
-    );
-    const model = createChatGptModel({ auth, modelId: 'test', baseUrl: base });
     const services = () =>
-      withEngine(
-        () =>
-          Effect.promise(async () => {
-            const action = duringModel;
+      Layer.merge(
+        workflowEngineLayer(host.context),
+        testAgents({
+          model: () =>
+            Effect.promise(async () => {
+              const action = duringModel;
 
-            duringModel = undefined;
-            await action?.();
+              duringModel = undefined;
+              await action?.();
 
-            return model;
-          }),
-        () => Effect.die('global search')
+              return model;
+            }),
+          searchSources: () => Effect.die('global search')
+        })
       );
     let materials = await host.use(Materials);
     let sources = await host.use(Sources);
@@ -271,36 +155,30 @@ test.server.stable(
           }).pipe(Effect.provide(services()))
         )
       );
+    const executeEvent = (event: Requested) => execute(event, event.eventId);
+    const rejects = (event: Requested) => expect(executeEvent(event)).rejects.toSatisfy(() => true);
     const project = await (await host.use(Projects)).createProject({ name: 'test' });
     const source = await sources.createSource({
       projectId: project.id,
       name: 'evidence.txt',
       bytes: new TextEncoder().encode('alpha evidence')
     });
-    const state = await sources.sourceProcessing(source.id);
-
-    assert.ok(state.requestId);
-    const ingestion = {
-      event: {
-        type: 'SourceProcessingRequested' as const,
-        eventId: 'import-evidence',
-        causationId: null,
-        correlationId: state.requestId,
-        inputVersion: state.revision,
-        depth: 0,
-        sourceId: source.id,
-        requestId: state.requestId
-      }
-    };
+    const ingestion = findEvent(
+      assert,
+      host.context,
+      'SourceProcessingRequested',
+      (event) => event.sourceId === source.id
+    );
 
     await host.run(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const engine = yield* WorkflowEngine.WorkflowEngine;
-
-          yield* engine.register(sourceIngestionWorkflow, sourceIngestionHandler);
-          yield* executeAdmitted(sourceIngestionWorkflow, 'import-evidence', ingestion);
-        }).pipe(Effect.provide(services()))
+      WorkflowEngine.WorkflowEngine.use((engine) =>
+        engine.register(sourceIngestionWorkflow, sourceIngestionHandler)
+      ).pipe(
+        Effect.andThen(
+          executeAdmitted(sourceIngestionWorkflow, 'import-evidence', { event: ingestion })
+        ),
+        Effect.provide(services()),
+        Effect.scoped
       )
     );
     const exact = await sources.currentExtraction({ id: source.id });
@@ -317,7 +195,7 @@ test.server.stable(
     const request = async (
       title: string,
       kind: 'flashcards' | 'quiz' = 'flashcards',
-      quizConfig?: (typeof materialGenerationInputSchema.Type)['quizConfig']
+      quizConfig?: QuizConfig
     ) => {
       await materials.requestMaterialGeneration({
         projectId: project.id,
@@ -329,63 +207,26 @@ test.server.stable(
 
       return requested();
     };
-    const failedRequests = (requestId: string) =>
-      outboxEvents().filter(
-        (item) => item.type === 'MaterialGenerationFailed' && item.requestId === requestId
-      );
+
+    await expect(
+      execute({ ...(await request('mismatch')), kind: 'quiz' }, 'mismatch')
+    ).rejects.toSatisfy(() => true);
+    assert.strictEqual(calls, 0, 'a mismatched event must not reach a provider');
+    /** Committed generation failures whose `key` names `id`. */
+    const failures = (key: 'requestId' | 'generationEventId', id: string) =>
+      decodedEvents(host.context, 'MaterialGenerationFailed').filter((item) => item[key] === id);
+    /** Generates `content`, then checks reopening replays the receipt without provider calls. */
     const generate = async (
       kind: 'flashcards' | 'quiz',
       content: unknown,
-      failure?: 'publication',
-      quizConfig?: (typeof materialGenerationInputSchema.Type)['quizConfig']
+      quizConfig?: QuizConfig
     ) => {
       const event = await request(kind, kind, quizConfig);
 
-      tool = true;
-      output = JSON.stringify(content);
-
-      if (failure) {
-        const beforeCorrection = calls;
-
-        host.context.db.orm.run(
-          sql`CREATE TRIGGER fail_generation BEFORE UPDATE OF creator ON material_versions WHEN NEW.creator = 'agent' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`
-        );
-
-        let rejected: unknown;
-
-        await expect(execute(event)).rejects.toSatisfy((error) => {
-          rejected = error;
-
-          return true;
-        });
-        const diagnostic = JSON.stringify(rejected, (_key, value) =>
-          value instanceof Error ? { message: value.message, cause: value.cause } : value
-        );
-        const failures = failedRequests(event.requestId);
-
-        assert.strictEqual(failures.length, 1, diagnostic);
-        assert.strictEqual(failures[0]?.causationId, event.eventId);
-        const completedCalls = calls;
-
-        assert.strictEqual(completedCalls - beforeCorrection, 4, diagnostic);
-        host.context.db.orm.run(sql`DROP TRIGGER fail_generation`);
-        await reopen();
-        expect(rejected).toMatchObject({ kind: 'internal' });
-        await expect(execute(event)).rejects.toMatchObject({
-          kind: 'internal',
-          message: 'Operation failed'
-        });
-        assert.strictEqual(calls, completedCalls, 'reopening must reuse the terminal failure');
-        assert.strictEqual(failedRequests(event.requestId).length, 1);
-
-        return undefined;
-      }
-
+      answer(content, true);
       const id = await execute(event);
 
-      expect(
-        bodies.findLast((body) => !body.includes('Review learning exercise novelty'))!
-      ).toMatch(/alpha evidence/);
+      expect(lastPrompt()).toMatch(/alpha evidence/);
       const before = calls;
 
       await reopen();
@@ -402,11 +243,28 @@ test.server.stable(
       kind: 'flashcards',
       cards: [{ front: 'What? [1]', back: 'alpha' }]
     });
-    await generate(
-      'flashcards',
-      { kind: 'flashcards', cards: [{ front: 'What else? [1]', back: 'alpha' }] },
-      'publication'
+    const failing = await request('flashcards');
+    const beforeCorrection = calls;
+
+    answer({ kind: 'flashcards', cards: [{ front: 'What else? [1]', back: 'alpha' }] }, true);
+    host.context.db.orm.run(
+      sql`CREATE TRIGGER fail_generation BEFORE UPDATE OF creator ON material_versions WHEN NEW.creator = 'agent' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`
     );
+    await expect(execute(failing)).rejects.toMatchObject({ kind: 'internal' });
+    expect(failures('requestId', failing.requestId)).toMatchObject([
+      { causationId: failing.eventId }
+    ]);
+    const completedCalls = calls;
+
+    assert.strictEqual(completedCalls - beforeCorrection, 4);
+    host.context.db.orm.run(sql`DROP TRIGGER fail_generation`);
+    await reopen();
+    await expect(execute(failing)).rejects.toMatchObject({
+      kind: 'internal',
+      message: 'Operation failed'
+    });
+    assert.strictEqual(calls, completedCalls, 'reopening must reuse the terminal failure');
+    assert.strictEqual(failures('requestId', failing.requestId).length, 1);
     const quiz = await generate('quiz', {
       kind: 'quiz',
       questions: [
@@ -460,40 +318,33 @@ test.server.stable(
       ]
     });
 
-    assert.ok(quiz?.content.kind === 'quiz');
-    const [single, multiple, openQuestion, blank, ordering, matching, boolean] =
-      quiz.content.questions;
-
-    assert.ok(single?.kind === 'single_choice');
-    expect(single.choices.map((choice) => choice.isCorrect)).toStrictEqual([true, false]);
-    assert.ok(multiple?.kind === 'multiple_choice');
-    expect(multiple.choices.map((choice) => choice.isCorrect)).toStrictEqual([true, true, false]);
-    assert.ok(openQuestion?.kind === 'open');
-    assert.ok(openQuestion.referenceAnswer === 'alpha');
-    assert.ok(blank?.kind === 'fill_blank');
-    assert.equal(blank.referenceAnswer, 'alpha');
-    assert.ok(ordering?.kind === 'ordering');
-    assert.deepEqual(
-      ordering.items.map((item) => item.text),
-      ['Initial stage', 'Final stage']
-    );
-    assert.ok(matching?.kind === 'matching');
-    assert.deepEqual(
-      matching.pairs.map((p) => [p.term, p.definition]),
-      [
-        ['Alpha', 'First'],
-        ['Beta', 'Second']
+    expect(quiz.content).toMatchObject({
+      kind: 'quiz',
+      questions: [
+        { kind: 'single_choice', choices: [{ isCorrect: true }, { isCorrect: false }] },
+        {
+          kind: 'multiple_choice',
+          choices: [{ isCorrect: true }, { isCorrect: true }, { isCorrect: false }]
+        },
+        { kind: 'open', referenceAnswer: 'alpha' },
+        { kind: 'fill_blank', referenceAnswer: 'alpha' },
+        { kind: 'ordering', items: [{ text: 'Initial stage' }, { text: 'Final stage' }] },
+        {
+          kind: 'matching',
+          pairs: [
+            { term: 'Alpha', definition: 'First' },
+            { term: 'Beta', definition: 'Second' }
+          ]
+        },
+        {
+          kind: 'true_false',
+          choices: [
+            { text: 'true', isCorrect: true },
+            { text: 'false', isCorrect: false }
+          ]
+        }
       ]
-    );
-    assert.ok(boolean?.kind === 'true_false');
-    assert.deepEqual(
-      boolean.choices.map((choice) => [choice.text, choice.isCorrect]),
-      [
-        ['true', true],
-        ['false', false]
-      ]
-    );
-
+    });
     await generate(
       'quiz',
       {
@@ -513,12 +364,9 @@ test.server.stable(
           }
         ]
       },
-      undefined,
       { questionCount: 2, choiceCount: 2, questionKind: 'mixed', difficulty: 'balanced' }
     );
-    expect(bodies.findLast((body) => !body.includes('Review learning exercise novelty'))).toMatch(
-      /Question kind: [^.]*\bordering\b[^.]*questions\./
-    );
+    expect(lastPrompt()).toMatch(/Question kind: [^.]*\bordering\b[^.]*questions\./);
 
     const completedBefore = published();
 
@@ -538,65 +386,50 @@ test.server.stable(
       assert.strictEqual(published(), completedBefore, 'uncited output must not publish');
     }
 
-    const executeEvent = (event: Requested) => execute(event, event.eventId);
     const archive = (projectId: typeof project.id | null) =>
       sources.setSourceProject({ id: source.id, projectId });
-    const stale = await request('race');
-
-    await archive(null);
     const beforeStale = calls;
 
-    await expect(executeEvent(stale)).rejects.toSatisfy(() => true);
-    assert.strictEqual(calls, beforeStale);
-    await archive(project.id);
-    const resolver = await request('race');
+    for (const resolving of [false, true]) {
+      const stale = await request('race');
 
-    duringModel = async () => {
-      await archive(null);
-    };
-    await expect(executeEvent(resolver)).rejects.toSatisfy(() => true);
-    assert.strictEqual(calls, beforeStale);
-    await archive(project.id);
+      if (resolving) duringModel = () => archive(null);
+      else await archive(null);
+
+      await rejects(stale);
+      assert.strictEqual(calls, beforeStale);
+      await archive(project.id);
+    }
+
     const racing = await request('race');
 
-    tool = false;
-    output = JSON.stringify({ kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] });
-    duringCall = async () => {
-      await archive(null);
-    };
-    await expect(executeEvent(racing)).rejects.toSatisfy(() => true);
+    answer({ kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] });
+    duringCall = () => archive(null);
+    await rejects(racing);
     await expect(
       materials.materialGeneration({ requestId: racing.requestId })
     ).rejects.toBeDefined();
     await archive(project.id);
     const forged = await request('race');
 
-    tool = false;
-    output = JSON.stringify({ kind: 'flashcards', cards: [{ front: 'Q [99]', back: 'A' }] });
-    await expect(executeEvent(forged)).rejects.toSatisfy(() => true);
+    answer({ kind: 'flashcards', cards: [{ front: 'Q [99]', back: 'A' }] });
+    await rejects(forged);
     assert.ok(
       (await materials.materialGeneration({ requestId: forged.requestId })).resultVersionId === null
     );
-    const generationFailures = (generationEventId: string) =>
-      outboxEvents().filter(
-        (item) =>
-          item.type === 'MaterialGenerationFailed' && item.generationEventId === generationEventId
-      );
-
-    expect(generationFailures(forged.eventId)).toMatchObject([
+    expect(failures('generationEventId', forged.eventId)).toMatchObject([
       { causationId: forged.eventId, correlationId: forged.requestId }
     ]);
-    await expect(executeEvent(forged)).rejects.toSatisfy(() => true);
-    assert.strictEqual(generationFailures(forged.eventId).length, 1);
+    await rejects(forged);
+    assert.strictEqual(failures('generationEventId', forged.eventId).length, 1);
     await materials.retryMaterialGenerationOnce({
       requestId: forged.requestId,
       retryId: 'explicit-retry'
     });
     const retry = requested();
 
-    await expect(executeEvent({ ...retry, eventId: 'forged-retry' })).rejects.toSatisfy(() => true);
-    tool = true;
-    output = JSON.stringify({ kind: 'flashcards', cards: [{ front: 'Q [1]', back: 'A' }] });
+    await rejects({ ...retry, eventId: 'forged-retry' });
+    answer({ kind: 'flashcards', cards: [{ front: 'Q [1]', back: 'A' }] }, true);
     const retryVersion = await executeEvent(retry);
     const callsAfterRetry = calls;
 
@@ -606,18 +439,19 @@ test.server.stable(
       requestId: forged.requestId,
       retryId: 'after-receipt'
     });
-    assert.ok(
+    assert.notOk(
       host.context.db.orm
         .select()
         .from(s.workflowEvents)
         .all()
-        .some((row) => row.eventId === 'after-receipt') === false
+        .some((row) => row.eventId === 'after-receipt')
     );
     const closedScope = { scopeId: 'closed-scope', projectId: project.id };
 
     await materials.openGenerationScope(closedScope);
-    await materials.requestMaterialGenerationOnce({
+    await materials.requestMaterialGenerationAttemptOnce({
       requestId: 'closed-request',
+      generationEventId: 'closed-request',
       request: {
         projectId: project.id,
         title: 'closed',
@@ -626,21 +460,20 @@ test.server.stable(
         scopeId: 'closed-scope'
       }
     });
-    await materials.closeGenerationScope(closedScope);
+    await host.run(
+      transaction((tx) => Materials.closeGenerationScopeInTransaction(tx, closedScope))
+    );
     const closedEvent = requested();
     const beforeClosed = calls;
 
-    await expect(executeEvent(closedEvent)).rejects.toSatisfy(() => true);
+    await rejects(closedEvent);
     assert.strictEqual(calls, beforeClosed);
-    assert.strictEqual(generationFailures(closedEvent.eventId).length, 1);
+    assert.strictEqual(failures('generationEventId', closedEvent.eventId).length, 1);
     const cancelled = await request('race');
 
-    tool = false;
-    output = JSON.stringify({ kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] });
-    duringCall = async () => {
-      await cancel!();
-    };
-    await expect(executeEvent(cancelled)).rejects.toSatisfy(() => true);
+    answer({ kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] });
+    duringCall = () => cancel!();
+    await rejects(cancelled);
     expect(
       await materials.materialGeneration({ requestId: cancelled.requestId, verifyOnly: true })
     ).toMatchObject({ resultVersionId: null, cancelled: true });

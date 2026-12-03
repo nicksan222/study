@@ -38,7 +38,7 @@ test.unit.stable(
     );
 
     assert.ok(diagnostics.length > 0);
-    assert.ok(diagnostics.every(({ code }) => !code.includes('browser-boundary')));
+    assert.ok(diagnostics.every(({ code }) => !code.includes('package-boundary')));
     assert.ok(diagnostics.some(({ code }) => code.includes('consistent-type-specifier-style')));
   }
 );
@@ -177,122 +177,6 @@ test.unit.stable(
           code === 'study(server-no-mocks)'
       )
     );
-  }
-);
-
-test.unit.stable('production config loads the Study plugin', async ({ assert: assertions }) => {
-  const assert: test.Assert = assertions;
-
-  const diagnostics = await lintFiles(
-    { assert },
-    {
-      'src/shared/boundary-smoke.ts': "export * from '#server/runtime/context';\n"
-    }
-  );
-
-  assert.ok(
-    diagnostics.some(
-      ({ code, filename }) =>
-        code === 'study(browser-boundary)' && filename.endsWith('/src/shared/boundary-smoke.ts')
-    )
-  );
-});
-
-test.unit.stable(
-  'production config enforces package boundaries',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/package-smoke.ts': "import '@study/ui';\n"
-      }
-    );
-
-    assert.ok(
-      diagnostics.some(
-        ({ code, filename }) =>
-          code === 'study(package-boundary)' && filename.endsWith('/src/package-smoke.ts')
-      )
-    );
-  }
-);
-
-test.unit.stable(
-  'production config enforces database ownership',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/database-smoke.ts': "import { DatabaseSync } from 'node:sqlite';\n"
-      }
-    );
-
-    assert.ok(diagnostics.some(({ code }) => code === 'study(database-ownership)'));
-  }
-);
-
-test.unit.stable(
-  'production config rejects direct Drizzle imports outside the database package',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/drizzle-smoke.ts': "import { sql } from 'drizzle-orm'; export { sql };"
-      }
-    );
-
-    assert.ok(diagnostics.some(({ code }) => code === 'study(drizzle-boundary)'));
-  }
-);
-
-test.unit.stable(
-  'future contracts subpaths are checked against explicit manifest exports',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/domains/projects/schema.ts':
-          "export { projectSchema } from '@study/contracts/projects';",
-        'src/domains/sources/schema.ts': "export { privateSchema } from '@study/contracts/private';"
-      },
-      'package-boundary',
-      false,
-      { contracts: { '.': './src/index.ts', './projects': './src/projects.ts' } }
-    );
-
-    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
-    assert.ok(diagnostics[0]?.filename.endsWith('/src/domains/sources/schema.ts'));
-  }
-);
-
-test.unit.stable(
-  'production config enables feature orchestration, native clock and metric cardinality',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/features/example/service.ts': String.raw`import { Metric } from "effect";
-void new Promise(() => {});
-Date.now();
-Metric.withAttributes({ requestId: "id" });`
-      }
-    );
-
-    for (const rule of ['feature-orchestration', 'native-clock', 'metric-cardinality'])
-      assert.ok(
-        diagnostics.some(({ code }) => code === `study(${rule})`),
-        rule
-      );
   }
 );
 

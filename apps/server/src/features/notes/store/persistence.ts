@@ -1,9 +1,8 @@
 /** @file Provides shared transaction and persistence helpers for note records. */
 
-import { StudyError } from '@study/contracts';
 import type { NoteId } from '@study/contracts';
-import { eq } from '@study/db';
-import { notes, messages, message_versions } from '@study/db';
+import { StudyError } from '@study/contracts';
+import { eq, notes, messages, message_versions } from '@study/db';
 import type { StoreResources } from '@study/server';
 
 export function makePersistence({ db }: StoreResources) {

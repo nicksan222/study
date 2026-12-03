@@ -1,15 +1,9 @@
 // Every word the site's pages show, outside the docs' own Markdown, in English and Italian.
 // The two must say the same thing; the Italian is written, not translated word for word.
-// The landing's sections keep their copy in landing/<section>.ts, spread in here so `t(lang)`
-// stays the one way in; nav, meta, footer and the docs' chrome stay in this file.
+// The landing's sections take their copy from `landingCopy`, spread in here so `t(lang)` stays
+// the one way in.
 
 import { landingCopy } from '@study/localization';
-
-import * as download from './landing/download';
-import * as hero from './landing/hero';
-import * as learn from './landing/learn';
-import * as lecture from './landing/lecture';
-import * as yours from './landing/yours';
 
 export type Lang = 'en' | 'it';
 
@@ -27,7 +21,7 @@ export const platforms = [
   { os: 'linux-arm', file: 'study-linux-aarch64.AppImage' }
 ] as const;
 
-export type Os = (typeof platforms)[number]['os'];
+type Os = (typeof platforms)[number]['os'];
 
 export const downloadUrl = (file: string) => `${latest}/${file}`;
 
@@ -49,17 +43,26 @@ const en = {
     description:
       'Bring your lectures, slides and PDFs. Study reads them, answers your questions with citations, and turns them into flashcards and practice.'
   },
-  ...lecture.lectureEn,
-  ...hero.heroEn,
+  /** The headline drawn into the social card. */
+  hero: { title: 'A calm place for everything you learn.' },
   ...landingCopy.en,
-  ...learn.learnEn,
-  ...yours.yoursEn,
-  ...download.downloadEn,
+  get: {
+    rows: {
+      mac: { name: 'macOS on Apple Silicon', label: 'Download for macOS on Apple Silicon' },
+      windows: { name: 'Windows', label: 'Download for Windows, x86-64' },
+      linux: { name: 'Linux x86-64', label: 'Download the Linux x86-64 AppImage' },
+      'linux-arm': { name: 'Linux ARM64', label: 'Download the Linux ARM64 AppImage' }
+    } satisfies Record<Os, { name: string; label: string }>,
+    linuxNote: 'Linux needs Ubuntu 24.04, Debian 13 or newer.',
+    early: 'Study is in early development. Expect rough edges, and',
+    tellUs: 'tell us about them',
+    install: 'Installing Study',
+    all: 'All releases'
+  },
   footer: {
     license: 'Apache 2.0 or MIT',
     contribute: 'Contribute',
-    bug: 'Report a bug',
-    sample: 'Screens show the app on sample courses.'
+    bug: 'Report a bug'
   },
   docs: {
     title: 'Docs',
@@ -67,16 +70,14 @@ const en = {
     sections: landingCopy.en.docsNavigation.sections,
     sectionDescriptions: landingCopy.en.docsNavigation.descriptions,
     menu: 'Docs menu',
-    close: 'Close',
     next: 'Next',
     turn: 'Previous and next page',
     previous: 'Previous',
-    edit: 'Edit this page',
-    home: 'Study'
+    edit: 'Edit this page'
   }
 } as const;
 
-export type Shape<T> = T extends string
+type Shape<T> = T extends string
   ? string
   : T extends readonly (infer Item)[]
     ? readonly Shape<Item>[]
@@ -91,17 +92,25 @@ const it: Shape<typeof en> = {
     description:
       'Porta lezioni, slide e PDF. Study li legge, risponde alle tue domande citando le fonti e li trasforma in flashcard ed esercizi.'
   },
-  ...lecture.lectureIt,
-  ...hero.heroIt,
+  hero: { title: 'Un posto tranquillo per tutto ciò che impari.' },
   ...landingCopy.it,
-  ...learn.learnIt,
-  ...yours.yoursIt,
-  ...download.downloadIt,
+  get: {
+    rows: {
+      mac: { name: 'macOS su Apple Silicon', label: 'Scarica per macOS su Apple Silicon' },
+      windows: { name: 'Windows', label: 'Scarica per Windows, x86-64' },
+      linux: { name: 'Linux x86-64', label: 'Scarica l’AppImage Linux x86-64' },
+      'linux-arm': { name: 'Linux ARM64', label: 'Scarica l’AppImage Linux ARM64' }
+    },
+    linuxNote: 'Su Linux serve Ubuntu 24.04, Debian 13 o successivi.',
+    early: 'Study è nelle prime fasi di sviluppo. Aspettati qualche imperfezione, e',
+    tellUs: 'segnalacela',
+    install: 'Installare Study',
+    all: 'Tutte le versioni'
+  },
   footer: {
     license: 'Apache 2.0 o MIT',
     contribute: 'Contribuisci',
-    bug: 'Segnala un problema',
-    sample: 'Le schermate mostrano l’app su corsi di esempio.'
+    bug: 'Segnala un problema'
   },
   docs: {
     title: 'Guida',
@@ -109,12 +118,10 @@ const it: Shape<typeof en> = {
     sections: landingCopy.it.docsNavigation.sections,
     sectionDescriptions: landingCopy.it.docsNavigation.descriptions,
     menu: 'Menu della guida',
-    close: 'Chiudi',
     next: 'Successiva',
     turn: 'Pagina precedente e successiva',
     previous: 'Precedente',
-    edit: 'Modifica questa pagina',
-    home: 'Study'
+    edit: 'Modifica questa pagina'
   }
 };
 

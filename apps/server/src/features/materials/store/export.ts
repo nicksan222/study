@@ -11,7 +11,7 @@ import { and, asc, eq, gt } from '@study/db';
 import { exportBudget, defineStore, storeQuery } from '@study/server';
 import { Schema } from 'effect';
 
-import { makeCitations } from './citation-operations.ts';
+import { makeExactInputs } from './exact-inputs.ts';
 import { makeReads } from './reads.ts';
 
 /** Resolves and budgets each citation before retaining it, with a one-Document cache. */
@@ -32,7 +32,7 @@ export const MaterialExportCitationsStore = defineStore({
 
           reads.versionRow(id);
           const bytes = exportBudget(budget);
-          const citations = makeCitations(resources);
+          const { citationValue } = makeExactInputs(resources);
           const result: (typeof materialCitationSchema.Type)[] = [];
           let cursor: bigint | undefined;
 
@@ -57,7 +57,7 @@ export const MaterialExportCitationsStore = defineStore({
             if (result.length >= 10000)
               throw new StudyError('invalid_input', 'Export citation limit exceeded');
 
-            const citation = citations.readCitationDetails(row);
+            const citation = citationValue(row);
 
             bytes.consume(citation);
             bytes.consume(null); // Reserve at least the array separator overhead.

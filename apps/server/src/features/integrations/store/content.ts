@@ -42,29 +42,17 @@ function stagedNote(db: StoreResources['db'], input: typeof keySchema.Type) {
     : null;
 }
 
-export const IntegrationNotesStore = defineStore({
-  name: 'study/IntegrationNotesStore',
-  entity: { singular: 'integrationNote', plural: 'integrationNotes' },
-  make: ({ db }) => ({
-    mutations: {},
-    queries: {
-      integrationNote: storeQuery({
-        role: 'required',
-        input: keySchema,
-        output: noteSchema,
-        run: ({ id, key }) => {
-          return stagedNote(db, { id, key });
-        }
-      })
-    }
-  })
-});
-
 export const IntegrationContentStore = defineStore({
   name: 'study/IntegrationContentStore',
   entity: { singular: 'integrationContent', plural: 'integrationContents' },
   make: ({ db }) => ({
     queries: {
+      integrationNote: storeQuery({
+        role: 'required',
+        input: keySchema,
+        output: noteSchema,
+        run: (input) => stagedNote(db, input)
+      }),
       integrationContent: storeQuery({
         role: 'required',
         input: keySchema,

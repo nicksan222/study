@@ -57,7 +57,6 @@ test.unit.stable(
       'notes.body': { text: 'Notebook body', versionId: null },
       'notes.noteWork': { items: [], next: null },
       'notes.noteSelection': { revision: 0n, targets: [] },
-      'notes.noteGenerations': { items: [], next: null },
       'notes.archivedItems': [],
       'notes.note': {
         id: noteIdSchema.make(42n),

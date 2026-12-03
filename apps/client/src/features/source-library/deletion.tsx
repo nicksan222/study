@@ -13,7 +13,7 @@ export function SourceDeletion({
 }: {
   source: Source;
   onDeleted: () => void;
-  renderTrigger?: (show: () => void, open: boolean) => ReactNode;
+  renderTrigger: (show: () => void) => ReactNode;
 }) {
   const { t } = useI18n();
   const view = useSourceDeletion(source, onDeleted);
@@ -22,13 +22,7 @@ export function SourceDeletion({
 
   return (
     <>
-      {renderTrigger ? (
-        renderTrigger(view.show, view.open)
-      ) : (
-        <Button variant="destructive-outline" onClick={view.show}>
-          {t('SourceDeleteTitle')}
-        </Button>
-      )}
+      {renderTrigger(view.show)}
       <DangerDialog
         open={view.open}
         onOpenChange={view.setOpen}

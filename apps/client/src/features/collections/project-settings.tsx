@@ -24,9 +24,7 @@ import {
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { SubjectIconEditor, SubjectIdentity, useSubjectIconPending } from '../subjects';
-import { useCollectionState, validCollectionName } from './collection-state.queries';
-
-type Editor = ReturnType<typeof useCollectionState>;
+import { useCollectionState, validCollectionName } from './collection-state';
 
 /** Opens the subjects index or an explicitly selected subject without changing workspace scope. */
 export function ProjectSettings({
@@ -42,44 +40,35 @@ export function ProjectSettings({
 
   useCursorRecovery(window, projects.error);
   const [selected, setSelected] = useState(initialProject);
-  const editor = useCollectionState();
-  const iconPending = useSubjectIconPending(selected);
-  const busy = editor.state.pending || iconPending;
-  const items = projects.data?.items ?? [];
   const selectedProject = rpc.projects.get.useQuery(
     selected === undefined ? undefined : { id: selected }
   );
-  const project = selectedProject.data ?? items.find((item) => item.id === selected);
+  const project = selectedProject.data ?? projects.data?.items.find((item) => item.id === selected);
 
-  if (project) {
-    return (
-      <>
-        <Settings.Section
-          title={project.name}
-          actions={
-            <PreviousButton
-              variant="ghost"
-              size="sm"
-              onClick={() => setSelected(undefined)}
-              label={t('Projects')}
-            ></PreviousButton>
-          }
-        >
-          <ProjectDetails
-            project={project}
-            editor={editor}
-            busy={busy}
-            onDeleted={() => {
-              setSelected(undefined);
-              onDeleted?.(project.id);
-            }}
-          />
-        </Settings.Section>
-      </>
-    );
-  }
+  if (!project)
+    return <ProjectIndex projects={projects} navigation={window} select={setSelected} />;
 
-  return <ProjectIndex projects={projects} navigation={window} select={setSelected} />;
+  return (
+    <Settings.Section
+      title={project.name}
+      actions={
+        <PreviousButton
+          variant="ghost"
+          size="sm"
+          onClick={() => setSelected(undefined)}
+          label={t('Projects')}
+        />
+      }
+    >
+      <SubjectManagement
+        project={project}
+        onDeleted={() => {
+          setSelected(undefined);
+          onDeleted?.(project.id);
+        }}
+      />
+    </Settings.Section>
+  );
 }
 
 function ProjectIndex({
@@ -138,6 +127,15 @@ function ProjectIndex({
   );
 }
 
+/** Subject writes and the subject's icon editor share one pending state. */
+function useSubjectEditor(id: ProjectId) {
+  const editor = useCollectionState();
+  const iconPending = useSubjectIconPending(id);
+
+  return { ...editor, busy: editor.state.pending || iconPending };
+}
+
+/** Keeps rename drafts bound to their subject and acknowledges only the submitted revision. */
 export function SubjectManagement({
   project,
   onDeleted
@@ -145,33 +143,8 @@ export function SubjectManagement({
   project: Project;
   onDeleted: () => void;
 }) {
-  const editor = useCollectionState();
-  const iconPending = useSubjectIconPending(project.id);
-
-  return (
-    <ProjectDetails
-      project={project}
-      editor={editor}
-      busy={editor.state.pending || iconPending}
-      onDeleted={onDeleted}
-    />
-  );
-}
-
-/** Keeps rename drafts bound to their subject and acknowledges only the submitted revision. */
-function ProjectDetails({
-  project,
-  editor,
-  busy,
-  onDeleted
-}: {
-  project: Project;
-  editor: Editor;
-  busy: boolean;
-  onDeleted: () => void;
-}) {
   const { t } = useI18n();
-  const { state, changeName, acceptName, mutate } = editor;
+  const { state, changeName, acceptName, mutate, busy } = useSubjectEditor(project.id);
   const entry = state.names[String(project.id)];
   const name = entry?.text ?? project.name;
 
@@ -231,7 +204,7 @@ function ProjectDetails({
           />
         )}
       </Settings.Section>
-      <ProjectRemoval project={project} editor={editor} busy={busy} onDeleted={onDeleted} />
+      <ProjectRemoval project={project} busy={busy} onDeleted={onDeleted} />
     </>
   );
 }
@@ -239,12 +212,10 @@ function ProjectDetails({
 /** Offers removal beside the subject details. */
 function ProjectRemoval({
   project,
-  editor,
   busy,
   onDeleted
 }: {
   project: Project;
-  editor: Editor;
   busy: boolean;
   onDeleted: () => void;
 }) {
@@ -263,10 +234,8 @@ function ProjectRemoval({
           </Button>
         </Settings.Row>
       </Settings.Group>
-      <ProjectRemovalDialog
+      <SubjectRemovalDialog
         project={project}
-        editor={editor}
-        busy={busy}
         open={open}
         onOpenChange={setOpen}
         onDeleted={onDeleted}
@@ -275,7 +244,7 @@ function ProjectRemoval({
   );
 }
 
-/** Opens subject removal from outside the management view. */
+/** Requires the current subject name before removing memberships while retaining independent content. */
 export function SubjectRemovalDialog({
   project,
   open,
@@ -287,38 +256,9 @@ export function SubjectRemovalDialog({
   onOpenChange: (open: boolean) => void;
   onDeleted: () => void;
 }) {
-  const editor = useCollectionState();
-  const iconPending = useSubjectIconPending(project.id);
-
-  return (
-    <ProjectRemovalDialog
-      project={project}
-      editor={editor}
-      busy={editor.state.pending || iconPending}
-      open={open}
-      onOpenChange={onOpenChange}
-      onDeleted={onDeleted}
-    />
-  );
-}
-
-/** Requires the current subject name before removing memberships while retaining independent content. */
-function ProjectRemovalDialog({
-  project,
-  editor,
-  busy,
-  open,
-  onOpenChange,
-  onDeleted
-}: {
-  project: Project;
-  editor: Editor;
-  busy: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onDeleted: () => void;
-}) {
   const { t } = useI18n();
+  const editor = useSubjectEditor(project.id);
+  const { busy } = editor;
 
   return (
     <DangerDialog

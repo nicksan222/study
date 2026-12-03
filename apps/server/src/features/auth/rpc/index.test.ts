@@ -25,7 +25,7 @@ import { testLiveQueries } from '#testing/live-queries';
 import { AuthRpcLive } from './index.ts';
 
 test.server.stable(
-  'auth RPC exposes only public account and operations',
+  'auth RPC exposes only public sign-in status and operations',
   async ({ feature, expect, onTestFinished }) => {
     const manager = new AuthManager({ issuer: 'http://localhost', saveRefresh: async () => {} });
 
@@ -58,11 +58,6 @@ test.server.stable(
         Effect.gen(function* () {
           const client = yield* RpcTest.makeClient(AuthRpc, { flatten: true });
 
-          expect(yield* client('auth.publicAccount', {})).toStrictEqual({
-            subject: 'person',
-            email: undefined,
-            sharing: true
-          });
           expect(yield* client('auth.status', {})).toStrictEqual({
             signedIn: true,
             email: null,

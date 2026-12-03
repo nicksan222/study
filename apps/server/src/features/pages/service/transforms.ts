@@ -8,11 +8,7 @@ import type { Transaction } from '@study/server';
 
 import { intentHash } from '#server/features/pages/decoders/intent';
 import { validatePageTransform } from '#server/features/pages/decoders/page-transform';
-import {
-  PagesStore,
-  PageProposalsStore,
-  PageVersionsStore
-} from '#server/features/pages/store/index';
+import { PagesStore } from '#server/features/pages/store/index';
 import { PageTransformsStore } from '#server/features/pages/store/transforms';
 
 type Context = typeof pageTransformContextSchema.Type;
@@ -130,8 +126,8 @@ export function publishTransform(
   let versionId;
 
   if (request.editTargetVersionId !== undefined) {
-    const base = tx.store(PageVersionsStore).version({ id: request.editTargetVersionId });
-    const result = tx.store(PageProposalsStore).proposeGenerated({
+    const base = tx.store(PagesStore).version({ id: request.editTargetVersionId });
+    const result = tx.store(PagesStore).proposeGenerated({
       ...common,
       pageId: base.pageId,
       expectedVersionId: base.id,
@@ -186,7 +182,7 @@ export function retryTransform(tx: Transaction, value: { requestId: string; retr
   return request;
 }
 
-function emitRequested(tx: Transaction, request: typeof t.transformSnapshotSchema.Type) {
+export function emitRequested(tx: Transaction, request: typeof t.transformSnapshotSchema.Type) {
   tx.emit({
     type: 'PageGenerationRequested',
     eventId: request.eventId,
@@ -205,7 +201,7 @@ function standaloneProject(request: typeof t.transformSnapshotSchema.Type) {
 function validateMergeInputs(tx: Transaction, request: typeof t.transformSnapshotSchema.Type) {
   if (request.merge) {
     for (const id of request.merge.versions) {
-      const version = tx.store(PageVersionsStore).version({ id });
+      const version = tx.store(PagesStore).version({ id });
       const page = tx.store(PagesStore).page({ id: version.pageId });
 
       if (page.headVersionId !== id || page.archivedAt !== null)
@@ -217,7 +213,7 @@ function validateMergeInputs(tx: Transaction, request: typeof t.transformSnapsho
 function archiveMergeInputs(tx: Transaction, request: typeof t.transformSnapshotSchema.Type) {
   if (request.merge)
     for (const id of request.merge.versions) {
-      const version = tx.store(PageVersionsStore).version({ id });
+      const version = tx.store(PagesStore).version({ id });
 
       tx.store(PagesStore).archive({ id: version.pageId, archived: true });
     }

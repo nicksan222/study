@@ -58,7 +58,7 @@ test.unit.stable(
       view.result.current.setTitle('  Lecture notes  ');
       view.result.current.setDescription('  Study this tomorrow  ');
     });
-    await act(() => view.result.current.mutation.mutateAsync());
+    await act(() => view.result.current.mutation.mutate());
     expect(api.description).toHaveBeenCalledWith({
       id: view.original.id,
       expectedDescription: 'Original summary',

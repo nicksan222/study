@@ -1,4 +1,4 @@
-import { defaultAgentRules } from '@study/contracts';
+import { defaultWorkspacePreferences } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies title workflow checkpointing and rejects stale context or notes           │
@@ -13,18 +13,16 @@ import { defaultAgentRules } from '@study/contracts';
  * │ replace production activities.                                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { defaultWorkspacePreferences } from '@study/contracts';
-import * as s from '@study/db';
-import { agentsLayer, normalizeError, WorkflowConfiguration } from '@study/server';
 import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 
 import { titleAgent } from '#server/features/notes/agents/title';
 import { Notes } from '#server/features/notes/service/index';
 import { Settings } from '#server/features/settings/index';
+import { seedProject } from '#testing/projects';
 import { withTestPublication } from '#testing/publication';
 import { executeAdmitted } from '#testing/workflow-admission';
-import { decodedEvents, testWorkflowEngine } from '#testing/workflow-engine';
+import { decodedEvents, mockModel, testAgents, testWorkflowEngine } from '#testing/workflow-engine';
 
 import { noteTitleHandler, noteTitleWorkflow } from './title.ts';
 
@@ -45,16 +43,13 @@ test.server.stable(
           Layer.mergeAll(
             Notes.layer,
             Settings.layer,
-            Layer.succeed(WorkflowConfiguration, { revision: Effect.succeed('test') }),
-            agentsLayer({
+            testAgents({
               model: (tier, call) => {
                 calls++;
 
-                return mock.runtime.model(tier, call).pipe(Effect.mapError(normalizeError));
+                return mockModel(mock)(tier, call);
               },
-              language: Effect.succeed('en'),
-              rules: Effect.succeed(defaultAgentRules),
-              searchSources: () => Effect.succeed([])
+              language: Effect.succeed('en')
             })
           )
         ),
@@ -63,11 +58,7 @@ test.server.stable(
     );
     let notes = await host.use(Notes);
     const lastEvent = () => decodedEvents(host.context).at(-1)!;
-    const project = host.context.db.orm
-      .insert(s.projects)
-      .values({ name: 'P', created_at: 1n, updated_at: 1n })
-      .returning()
-      .get();
+    const project = seedProject(host.context.db.orm, 'P');
     const make = async () => {
       const note = await notes.createUntitledNote({ project: project.id });
       const message = await notes.postMessage({ noteId: note.id, text: 'Study cells' });

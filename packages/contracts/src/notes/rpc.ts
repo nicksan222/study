@@ -2,7 +2,6 @@ import { Schema } from 'effect';
 
 import { failureSchema } from '../errors.ts';
 import {
-  pageVersionIdSchema,
   messageIdSchema,
   partIdSchema,
   projectIdSchema,
@@ -62,27 +61,6 @@ import {
   titleRequestSchema
 } from './schemas.ts';
 import { noteWorkInputSchema, noteWorkPageSchema } from './work.ts';
-
-export const noteGenerationPageInputSchema = Schema.Struct({
-  noteId: noteIdSchema,
-  limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
-  before: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)))
-});
-
-const noteGenerationSchema = Schema.Struct({
-  requestId: Schema.String,
-  contextRequestId: Schema.NullOr(Schema.String),
-  state: Schema.Literals(['available', 'retired', 'unavailable']),
-  cancelled: Schema.Boolean,
-  resultVersionId: Schema.NullOr(pageVersionIdSchema),
-  proposedVersionId: Schema.NullOr(pageVersionIdSchema),
-  baseVersionId: Schema.NullOr(pageVersionIdSchema)
-});
-
-const noteGenerationPageSchema = Schema.Struct({
-  items: Schema.Array(noteGenerationSchema),
-  next: Schema.NullOr(Schema.String)
-});
 
 export const messageVersionCitationsSchema = Schema.Struct({
   noteId: noteIdSchema,
@@ -549,24 +527,6 @@ export const notesEndpoints = {
     {
       payload: noteIdInputSchema,
       success: noteSchema,
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  find: liveQuery(
-    'notes.findNote',
-    {
-      payload: noteIdInputSchema,
-      success: Schema.Option(noteSchema),
-      error: failureSchema
-    },
-    { dependencies: allDependencies, refresh: 'database' }
-  ),
-  noteGenerations: liveQuery(
-    'notes.noteGenerations',
-    {
-      payload: noteGenerationPageInputSchema,
-      success: noteGenerationPageSchema,
       error: failureSchema
     },
     { dependencies: allDependencies, refresh: 'database' }

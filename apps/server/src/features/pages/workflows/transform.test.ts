@@ -1,4 +1,3 @@
-import { createBlock } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Exercises Page generation with native activities and a controlled provider.        │
@@ -16,23 +15,9 @@ import { Effect } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
+import { document, paragraph, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { decodedEvents } from '#testing/workflow-engine';
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
-
-const paragraph = (text: string) =>
-  createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
 
 test.server.stable(
   'native transform consumes immutable excerpts and policy, validates output, replays and fences note deletion',
@@ -86,15 +71,8 @@ test.server.stable(
           const chats = yield* Notes;
           const note = yield* chats.createNote({ title: 'Quick' });
           const original = yield* materials.create({
-            noteId: note.id,
-            title: 'Original',
-            document: {
-              blocks: [paragraph('OUTSIDE alpha selected OUTSIDE')],
-              meta
-            },
-            createKey: crypto.randomUUID(),
-            inputs: [],
-            citations: []
+            ...standalonePage('Original', document([paragraph('OUTSIDE alpha selected OUTSIDE')])),
+            noteId: note.id
           });
           const message = yield* chats.postMessage({
             noteId: note.id,

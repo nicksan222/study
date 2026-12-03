@@ -122,11 +122,11 @@ test.unit.stable(
 
     const diagnostics = await lintRule({ assert }, 'agent-definition', {
       'src/features/example/agents/preparation.ts':
-        "import {defineContextPreparation as define} from '#server/platform/ai/context-preparation/index'; import {agent} from '#server/features/example/agents/notes'; const policy = define({map: {agent}, reduce: {agent}}); export {policy};",
+        "import {defineContextPreparation as define} from '#server/platform/ai/context-preparation/agent'; import {agent} from '#server/features/example/agents/notes'; const policy = define({map: {agent}, reduce: {agent}}); export {policy};",
       'src/features/example/agents/namespace.ts':
-        "import * as processing from '#server/platform/ai/context-preparation/index'; import {agent} from '#server/features/example/agents/notes'; export const policy = processing.defineContextPreparation({map: {agent}, reduce: {agent}});",
+        "import * as processing from '#server/platform/ai/context-preparation/agent'; import {agent} from '#server/features/example/agents/notes'; export const policy = processing.defineContextPreparation({map: {agent}, reduce: {agent}});",
       'src/features/example/agents/inline.ts':
-        "import {defineContextPreparation} from '#server/platform/ai/context-preparation/index'; import {Schema} from 'effect'; import {Input} from '@study/contracts'; export const policy = defineContextPreparation({referenceSchema: Input, mappedSchema: Schema.Struct({value: Schema.String})});",
+        "import {defineContextPreparation} from '#server/platform/ai/context-preparation/agent'; import {Schema} from 'effect'; import {Input} from '@study/contracts'; export const policy = defineContextPreparation({referenceSchema: Input, mappedSchema: Schema.Struct({value: Schema.String})});",
       'src/features/example/agents/fake-preparation.ts':
         "import {defineContextPreparation} from './fake'; export const policy = defineContextPreparation({});"
     });
@@ -146,7 +146,7 @@ test.unit.stable(
     for (const step of ['map', 'reduce']) {
       for (const properties of ['agent, ...overrides', '...overrides, agent']) {
         const diagnostics = await lintRule({ assert }, 'agent-definition', {
-          'src/features/example/agents/preparation.ts': `import {defineContextPreparation} from '#server/platform/ai/context-preparation/index';
+          'src/features/example/agents/preparation.ts': `import {defineContextPreparation} from '#server/platform/ai/context-preparation/agent';
 import {agent} from '#server/features/example/agents/notes';
 const overrides = {agent: {generate() {}}};
 export const policy = defineContextPreparation({${step}: {${properties}}, ${step === 'map' ? 'reduce' : 'map'}: {agent}});`

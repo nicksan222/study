@@ -1,22 +1,25 @@
-/** @file Defines Anthropic defaults and API key model construction for the shared provider registry. */
+/** @file Constructs native Effect adapters for Anthropic API keys. */
 
 import { AnthropicClient, AnthropicLanguageModel, AnthropicTool } from '@effect/ai-anthropic';
 import { Effect, Layer, Schema } from 'effect';
-import { AnthropicStructuredOutput, Model } from 'effect/ai';
+import { AnthropicStructuredOutput } from 'effect/ai';
 
 import type { AiModel } from '#server/platform/ai/model';
 
+import { adapterModel } from './definition.ts';
 import type { ApiKeyModelOptions } from './definition.ts';
-import { defineApiKeyProvider } from './definition.ts';
 import { providerHttpLayer } from './transport.ts';
 
-export const anthropic = defineApiKeyProvider({
-  id: 'anthropic',
-  name: 'Anthropic',
-  createModel: createAnthropicModel
-});
+export function createAnthropicModel(options: ApiKeyModelOptions): AiModel {
+  return adapterModel(options, {
+    provider: 'anthropic',
+    layer: anthropicLayer,
+    codec: (schema) => AnthropicStructuredOutput.toCodecAnthropic(schema).codec,
+    providerTools: { web_search: AnthropicTool.WebSearch_20250305({}) }
+  });
+}
 
-function createAnthropicModel(options: ApiKeyModelOptions): AiModel {
+function anthropicLayer(options: ApiKeyModelOptions) {
   const clientLayer = Layer.effect(
     AnthropicClient.AnthropicClient,
     Effect.gen(function* () {
@@ -45,18 +48,5 @@ function createAnthropicModel(options: ApiKeyModelOptions): AiModel {
     })
   ).pipe(Layer.provide(providerHttpLayer(options, 'x-api-key')));
 
-  return Object.assign(
-    Model.make(
-      'anthropic' as string,
-      options.modelId,
-      AnthropicLanguageModel.layer({ model: options.modelId }).pipe(Layer.provide(clientLayer))
-    ),
-    {
-      providerTools: { web_search: AnthropicTool.WebSearch_20250305({}) },
-      withOutputSchema: (schema: Schema.Top & Schema.ConstraintDecoder<unknown>) => ({
-        model: createAnthropicModel({ ...options, outputSchema: schema }),
-        codec: AnthropicStructuredOutput.toCodecAnthropic(schema).codec
-      })
-    }
-  );
+  return AnthropicLanguageModel.layer({ model: options.modelId }).pipe(Layer.provide(clientLayer));
 }
