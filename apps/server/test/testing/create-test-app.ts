@@ -31,6 +31,13 @@ export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath
   /** Defaults to a fresh file removed when the application closes. */
   readonly databasePath?: string;
   readonly clock?: Clock;
+  /** Providers replaced for this application, such as a strategy that would reach the network. */
+  readonly overrides?: readonly TestOverride[];
+}
+
+export interface TestOverride {
+  readonly provide: Type | string | symbol;
+  readonly useValue: unknown;
 }
 
 export interface TestApp {
@@ -68,7 +75,7 @@ async function start(
   options: TestAppOptions & { readonly databasePath: string },
   owned: boolean
 ): Promise<TestApp> {
-  const { clock, ...settings } = options;
+  const { clock, overrides = [], ...settings } = options;
   // Loaded on first use: scripts that only take `OwnershipService` never evaluate feature decorators.
   const [{ AppModule }, { listen }] = await Promise.all([
     import('../../src/app.module.ts'),
@@ -77,6 +84,9 @@ async function start(
   let builder = Test.createTestingModule({ imports: [AppModule.forRoot(settings)] });
 
   if (clock) builder = builder.overrideProvider(Clock).useValue(clock);
+
+  for (const { provide, useValue } of overrides)
+    builder = builder.overrideProvider(provide).useValue(useValue);
 
   const module = await builder.compile();
   const app = module.createNestApplication({

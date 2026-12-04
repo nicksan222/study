@@ -370,7 +370,15 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
   }
 
   usage(input: UsageQuery): UsageReport {
-    return this.usageReports.report(input);
+    const report = this.usageReports.report(input);
+
+    return {
+      ...report,
+      providers: [...report.providers],
+      models: [...report.models],
+      agents: [...report.agents],
+      days: [...report.days]
+    };
   }
 
   agentRules(): AgentRules {
@@ -641,7 +649,9 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
 
     this.write((tx) =>
       this.saveRefresh(tx, {
-        catalog: Object.fromEntries([...catalogs].map(([id, catalog]) => [id, catalog.models])),
+        catalog: Object.fromEntries(
+          [...catalogs].map(([id, catalog]) => [id, [...catalog.models]])
+        ),
         recommendations: catalogRecommendations(
           this.savedLlmSettings(tx),
           catalogs,
@@ -651,7 +661,7 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
           (api ?? []).map(([provider, catalog]) => [provider, tierDefaults(catalog)])
         ),
         identities: Object.fromEntries(
-          (api ?? []).map(([provider, catalog]) => [provider, catalog.identities])
+          (api ?? []).map(([provider, catalog]) => [provider, [...catalog.identities]])
         ),
         chatAccount: currentAccount
       })
@@ -672,8 +682,8 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
       )
     ];
     const discovered = Object.fromEntries(
-      Object.entries(refresh.catalog).filter(
-        ([provider, ids]) => ids.length || provider in previous.catalog
+      Object.entries(refresh.catalog).flatMap(([provider, ids]) =>
+        ids.length || provider in previous.catalog ? [[provider, [...ids]]] : []
       )
     );
     const next: CatalogSnapshot = {

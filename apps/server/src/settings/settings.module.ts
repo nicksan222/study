@@ -1,11 +1,21 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 
+import { AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
 import { SettingsController } from './settings.controller.ts';
 import { SettingsRepository } from './settings.repository.ts';
 import { SettingsService } from './settings.service.ts';
+import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts';
 
+/** Global so model work everywhere reads the user's choices through `AI_PREFERENCES`. */
+@Global()
 @Module({
   controllers: [SettingsController],
-  providers: [SettingsService, SettingsRepository]
+  providers: [
+    SettingsService,
+    SettingsRepository,
+    ApiKeyCatalogStrategy,
+    { provide: AI_PREFERENCES, useExisting: SettingsService }
+  ],
+  exports: [SettingsService, AI_PREFERENCES]
 })
 export class SettingsModule {}
