@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { allDependencies, mutation, query } from '../protocol.ts';
+import { allDependencies, changeSchema, mutation, query, stream } from '../protocol.ts';
 import {
   acceptRestoreSchema,
   backupInputSchema,
@@ -35,5 +35,7 @@ export const systemContract = {
   health: query(none, healthSchema, reads),
   search: query(searchInputSchema, searchResultSchema, reads),
   startWorkers: mutation(none, z.void(), external),
-  stopWorkers: mutation(none, z.void(), external)
+  stopWorkers: mutation(none, z.void(), external),
+  /** Scopes of each committed change, for as long as the client listens. */
+  changes: stream(none, changeSchema)
 };

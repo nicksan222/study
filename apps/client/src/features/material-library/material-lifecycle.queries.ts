@@ -108,12 +108,16 @@ export function useMaterialLifecycle(id: MaterialId) {
       let result: DeleteOperation | PruneOperation;
 
       if (submitted.kind === 'delete') {
-        result = await orpc.materials.requestDeletion.call(submitted.input);
-        setDeleteOperation(result);
+        const deletion = await orpc.materials.requestDeletion.call(submitted.input);
+
+        setDeleteOperation(deletion);
+        result = deletion;
       } else {
         setPruneInput(submitted.input);
-        result = await orpc.materials.requestHistoryPrune.call(submitted.input);
-        setPruneOperation(result);
+        const pruned = await orpc.materials.requestHistoryPrune.call(submitted.input);
+
+        setPruneOperation(pruned);
+        result = pruned;
       }
 
       if (result.status === 'failed') {

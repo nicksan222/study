@@ -776,24 +776,23 @@ export {
   projectSymbols
 } from './projects/entities/project.entity.ts';
 export type {
+  Change,
   DependencyScope,
   Kinded,
-  LiveClientMessage,
-  LiveFrame,
-  LiveResult,
-  LiveServerMessage,
   MutationPolicy,
   Policy,
-  QueryPolicy
+  QueryPolicy,
+  StreamPolicy
 } from './protocol.ts';
 export {
   allDependencies,
-  livePath,
+  changeSchema,
   mutation,
   policyOf,
   procedureAt,
   query,
-  rpcPath
+  rpcPath,
+  stream
 } from './protocol.ts';
 export type {
   AppendRecordingInput,
