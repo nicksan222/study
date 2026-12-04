@@ -30,7 +30,7 @@ import {
 } from '@study/db';
 import type { SQL } from '@study/db';
 
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
 
 /** Turns read at once when choosing the prefix to compact. */
 const compactionRows = 1000;

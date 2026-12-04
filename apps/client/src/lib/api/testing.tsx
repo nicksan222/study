@@ -113,7 +113,6 @@ export function rpcTestTransport(read: (tag: string, input: unknown) => Promise<
           ? error
           : new StudyError('internal', error instanceof Error ? error.message : String(error));
       } finally {
-        console.error('DBG fin', tag, policy?.kind, queryClient.getQueryCache().getAll().map((q) => q.queryKey.join('.') + ':' + q.getObserversCount() + ':' + q.state.fetchStatus));
         if (policy?.kind === 'mutation') void invalidateChange(queryClient, policy.changes);
       }
     }

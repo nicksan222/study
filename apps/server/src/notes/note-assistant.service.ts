@@ -21,13 +21,13 @@ import type {
 } from '@study/contracts';
 import { text } from '@study/localization';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
-import { NotesRepository, requireNote } from '../notes.repository.ts';
-import { AssistantRepository } from './assistant.repository.ts';
-import { plainPreview } from './assistant-text.ts';
+import { Clock } from '../core/clock/clock.service.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
+import { SettingsService } from '../settings/settings.service.ts';
+import { NotesRepository, requireNote } from './notes.repository.ts';
+import { AssistantRepository } from './note-assistant.repository.ts';
+import { plainPreview } from './support/assistant-text.ts';
 
 const changes = ['notes'] as const;
 

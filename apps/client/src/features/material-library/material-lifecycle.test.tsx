@@ -85,10 +85,10 @@ test.unit.stable(
     await user.click(
       within(recovery).getByRole('button', { name: catalogs.english.PageRetryCleanup })
     );
-    console.error('DBG retry', rpc['materials.retryDeletion'].mock.calls.length, rpc['materials.deletion'].mock.calls.length);
-    await new Promise((r) => setTimeout(r, 500));
-    console.error('DBG after', rpc['materials.deletion'].mock.calls.length, recovery.textContent);
-    await within(recovery).findByText(catalogs.english.PageCleanupPending);
+    // The notice remounts once the retried operation is read back.
+    await within(await screen.findByRole('region', { name: catalogs.english.PageDelete })).findByText(
+      catalogs.english.PageCleanupPending
+    );
     expect(rpc['materials.retryDeletion']).toHaveBeenCalledExactlyOnceWith({
       materialId: materialId('41')
     });
