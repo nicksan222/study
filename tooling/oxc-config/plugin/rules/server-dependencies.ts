@@ -94,7 +94,8 @@ export default defineRule({
       (path.startsWith('core/') && path.endsWith('.store.ts'));
 
     return moduleSources((node, source) => {
-      const message = packageEdge(source, persistenceOwner) ?? relativeEdge(path, source, controller);
+      const message =
+        packageEdge(source, persistenceOwner) ?? relativeEdge(path, source, controller);
 
       if (message) context.report({ node, message });
     });

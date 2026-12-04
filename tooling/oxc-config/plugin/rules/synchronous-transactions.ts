@@ -40,13 +40,9 @@ export function production(filename: string): boolean {
   );
 }
 
-/** Whether a type annotation names `DatabaseService`, `Transaction` or a `@study/db` database. */
-function databaseType(context: any, annotation: any, seen = new Set<any>()): boolean {
-  const type = annotation?.type === 'TSTypeAnnotation' ? annotation.typeAnnotation : annotation;
-
-  if (!enterNode(type, seen) || type?.type !== 'TSTypeReference') return false;
-
-  let root = type.typeName;
+/** The qualified type name split into its root identifier and member path. */
+function typeNameParts(typeName: any): { root: any; members: string[] } {
+  let root = typeName;
   const members: string[] = [];
 
   while (root?.type === 'TSQualifiedName') {
@@ -54,23 +50,19 @@ function databaseType(context: any, annotation: any, seen = new Set<any>()): boo
     root = root.left;
   }
 
-  const definition = binding(context, root)?.defs[0]?.node;
+  return { root, members };
+}
 
-  if (definition?.type === 'TSTypeAliasDeclaration')
-    return databaseType(context, definition.typeAnnotation, seen);
+/** The exported name an import binding refers to, following a namespace to its first member. */
+function importedTypeName(definition: any, members: readonly string[]): string | undefined {
+  if (definition.type === 'ImportSpecifier')
+    return definition.imported.name ?? definition.imported.value;
 
-  const declaration = definition?.parent;
+  return definition.type === 'ImportNamespaceSpecifier' ? members[0] : undefined;
+}
 
-  if (declaration?.type !== 'ImportDeclaration') return false;
-
-  const name =
-    definition.type === 'ImportSpecifier'
-      ? (definition.imported.name ?? definition.imported.value)
-      : definition.type === 'ImportNamespaceSpecifier'
-        ? members[0]
-        : undefined;
-  const source: string = declaration.source.value;
-
+/** Whether `name` imported from `source` is a database handle type. */
+function databaseImport(context: any, source: string, name: string | undefined): boolean {
   if (source === '@study/db') return name === 'Db' || name === 'Transaction';
 
   if (!source.startsWith('.')) return false;
@@ -81,6 +73,25 @@ function databaseType(context: any, annotation: any, seen = new Set<any>()): boo
     target.endsWith('/core/database/database.service') &&
     (name === 'DatabaseService' || name === 'Transaction')
   );
+}
+
+/** Whether a type annotation names `DatabaseService`, `Transaction` or a `@study/db` database. */
+function databaseType(context: any, annotation: any, seen = new Set<any>()): boolean {
+  const type = annotation?.type === 'TSTypeAnnotation' ? annotation.typeAnnotation : annotation;
+
+  if (!enterNode(type, seen) || type?.type !== 'TSTypeReference') return false;
+
+  const { root, members } = typeNameParts(type.typeName);
+  const definition = binding(context, root)?.defs[0]?.node;
+
+  if (definition?.type === 'TSTypeAliasDeclaration')
+    return databaseType(context, definition.typeAnnotation, seen);
+
+  const declaration = definition?.parent;
+
+  if (declaration?.type !== 'ImportDeclaration') return false;
+
+  return databaseImport(context, declaration.source.value, importedTypeName(definition, members));
 }
 
 /** `this.<name>` declared by a typed constructor parameter property or class field. */
@@ -234,6 +245,17 @@ export function transactionBody(_context: any, node: any, callbacks: Set<any>): 
   return false;
 }
 
+/** `.then`/`.catch` chains and static calls on the global `Promise`. */
+function promiseCall(context: any, node: any): boolean {
+  const method = property(node.callee);
+
+  if (method === 'then' || method === 'catch') return true;
+
+  const object = node.callee.object;
+
+  return object?.name === 'Promise' && !binding(context, object)?.defs.length;
+}
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
@@ -253,13 +275,7 @@ export default defineRule({
       if (node.type === 'NewExpression')
         return node.callee.name === 'Promise' && !binding(context, node.callee)?.defs.length;
 
-      if (node.type !== 'CallExpression') return false;
-
-      if (property(node.callee) === 'then' || property(node.callee) === 'catch') return true;
-
-      const object = node.callee.object;
-
-      return object?.name === 'Promise' && !binding(context, object)?.defs.length;
+      return node.type === 'CallExpression' && promiseCall(context, node);
     }
 
     return {
