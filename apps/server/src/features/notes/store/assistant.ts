@@ -1,78 +1,47 @@
 /** @file Reads note modes and binds Assistant chats to the notes they belong to. */
 
-import { noteIdSchema, NoteMode, noteModeSchema } from '@study/contracts';
-import { and, desc, eq, isNull, notes } from '@study/db';
-import { defineStore, storeQuery, storeMutation } from '@study/server';
-import { Option, Schema } from 'effect';
+import type { NoteId } from '@study/contracts';
+import { NoteMode, StudyError } from '@study/contracts';
+import { eq, notes } from '@study/db';
+import type { StoreResources } from '@study/server';
 
 /** A scoped chat is a child note, so deleting its notebook also deletes the private chat. */
-export const NoteModeStore = defineStore({
-  name: 'study/NoteModeStore',
-  entity: { singular: 'noteMode', plural: 'noteModes' },
-  make: ({ db }) => ({
-    queries: {
-      noteMode: storeQuery({
-        role: 'required',
-        input: noteIdSchema,
-        output: noteModeSchema,
-        run: (id) =>
-          db.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get()?.mode ??
-          null
-      }),
-      findAssistantNote: storeQuery({
-        role: 'optional',
-        input: Schema.Void,
-        output: Schema.Option(noteIdSchema),
-        run: () =>
-          Option.fromNullishOr(
-            db.orm
-              .select({ id: notes.id })
-              .from(notes)
-              .where(and(eq(notes.mode, NoteMode.Assistant), isNull(notes.assistant_for_note_id)))
-              .orderBy(desc(notes.id))
-              .get()?.id
-          )
-      }),
-      findNoteAssistant: storeQuery({
-        role: 'optional',
-        input: noteIdSchema,
-        output: Schema.Option(noteIdSchema),
-        run: (id) =>
-          Option.fromNullishOr(
-            db.orm
-              .select({ id: notes.id })
-              .from(notes)
-              .where(eq(notes.assistant_for_note_id, id))
-              .get()?.id
-          )
-      }),
-      findAssistantScope: storeQuery({
-        role: 'optional',
-        input: noteIdSchema,
-        output: Schema.Option(noteIdSchema),
-        run: (id) =>
-          Option.fromNullishOr(
-            db.orm
-              .select({ parent: notes.assistant_for_note_id })
-              .from(notes)
-              .where(eq(notes.id, id))
-              .get()?.parent
-          )
-      })
+export function makeNoteModeRows({ db }: StoreResources) {
+  return {
+    noteMode(id: NoteId) {
+      const row = db.orm.query.notes.findFirst({ columns: { mode: true }, where: { id } }).sync();
+
+      if (!row) throw new StudyError('not_found', 'noteMode not found');
+
+      return row.mode;
     },
-    mutations: {
-      bindAssistant: storeMutation({
-        changes: ['notes'],
-        input: Schema.Struct({ chatId: noteIdSchema, noteId: noteIdSchema }),
-        output: Schema.Void,
-        run: ({ chatId, noteId }) => {
-          db.orm
-            .update(notes)
-            .set({ assistant_for_note_id: noteId })
-            .where(eq(notes.id, chatId))
-            .run();
-        }
-      })
+
+    findAssistantNote() {
+      return db.orm.query.notes
+        .findFirst({
+          columns: { id: true },
+          where: { mode: NoteMode.Assistant, assistant_for_note_id: { isNull: true } },
+          orderBy: { id: 'desc' }
+        })
+        .sync()?.id;
+    },
+
+    findNoteAssistant(id: NoteId) {
+      return db.orm.query.notes
+        .findFirst({ columns: { id: true }, where: { assistant_for_note_id: id } })
+        .sync()?.id;
+    },
+
+    findAssistantScope(id: NoteId) {
+      return (
+        db.orm.query.notes
+          .findFirst({ columns: { assistant_for_note_id: true }, where: { id } })
+          .sync()?.assistant_for_note_id ?? undefined
+      );
+    },
+
+    bindAssistant({ chatId, noteId }: { chatId: NoteId; noteId: NoteId }) {
+      db.orm.update(notes).set({ assistant_for_note_id: noteId }).where(eq(notes.id, chatId)).run();
     }
-  })
-});
+  };
+}

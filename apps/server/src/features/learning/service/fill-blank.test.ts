@@ -17,7 +17,7 @@ import { transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Layer } from 'effect';
 
-import { AttemptStore } from '#server/features/learning/store/attempts';
+import { LearningStore } from '#server/features/learning/store/index';
 import { Materials } from '#server/features/materials/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
@@ -102,7 +102,7 @@ test.server.stable(
     const publishGrade = (score: number, feedback: string) =>
       host.run(
         transaction((tx) =>
-          tx.store(AttemptStore).publishGrade({
+          tx.store(LearningStore).publishGrade({
             attemptId: attempt.id,
             questionId: question.id,
             expectedAnswerHash: event.answerHash,

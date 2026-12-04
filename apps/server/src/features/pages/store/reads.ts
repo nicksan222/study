@@ -4,7 +4,7 @@ import { StudyError } from '@study/contracts';
 import type { PageId, PageVersionId, ContentSnapshotId } from '@study/contracts';
 import type * as r from '@study/contracts';
 import type { ExactPageInput, PageVersion } from '@study/contracts';
-import { documentSchema } from '@study/contracts';
+import { documentSchema, pageCitationSchema } from '@study/contracts';
 import { and, asc, desc, eq, isNull, lt, sql } from '@study/db';
 import * as s from '@study/db';
 import { decodeStoredBlock } from '@study/server';
@@ -12,6 +12,9 @@ import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
 import { required } from './errors.ts';
+
+/** Citation anchors and targets are stored as JSON text. */
+const decodeCitation = Schema.decodeUnknownSync(pageCitationSchema);
 
 export function makePageReads({ db }: StoreResources) {
   const orm = db.orm;
@@ -80,13 +83,15 @@ export function makePageReads({ db }: StoreResources) {
       .where(eq(s.page_citations.version_id, id))
       .orderBy(asc(s.page_citations.marker))
       .all()
-      .map((x) => ({
-        marker: Number(x.marker),
-        input: inputValue(required(inputs.find((i) => i.id === x.input_id))),
-        anchor: JSON.parse(x.anchor),
-        target: x.target === null ? null : JSON.parse(x.target),
-        quote: x.quote
-      }));
+      .map((x) =>
+        decodeCitation({
+          marker: Number(x.marker),
+          input: inputValue(required(inputs.find((i) => i.id === x.input_id))),
+          anchor: JSON.parse(x.anchor),
+          target: x.target === null ? null : JSON.parse(x.target),
+          quote: x.quote
+        })
+      );
 
     return {
       id: v.id,

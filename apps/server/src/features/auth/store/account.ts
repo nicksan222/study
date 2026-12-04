@@ -1,134 +1,78 @@
-/** @file Owns account within this feature. */
+/** @file Reads and writes the saved ChatGPT account, host identity and credential fence. */
 
-import { preferences, sql } from '@study/db';
-import { storeMutation, storeQuery } from '@study/server';
-import type { StoreResources } from '@study/server';
-import { Option, Schema } from 'effect';
+import { and, eq, inArray, preferences } from '@study/db';
+import { decodeAccount, encodeAccount } from '@study/server';
+import type { Account, StoreResources } from '@study/server';
+import { Schema } from 'effect';
 
-export const scope = 'private.chatgpt';
+import { makePreferences, providerScope, scope } from './preferences.ts';
 
-export const providerScope = 'private.ai-providers';
+/** Account row access over one transaction. */
+export function makeAccountRows(resources: StoreResources) {
+  const { db } = resources;
+  const { readPreference, writePreference, replaceGeneration } = makePreferences(resources);
 
-const key = 'account';
-
-/** Rotates the durable fence that invalidates credentials read before an account change. */
-export function replaceGeneration(db: StoreResources['db']) {
-  const value = JSON.stringify(crypto.randomUUID());
-
-  db.orm
-    .insert(preferences)
-    .values({ scope, key: 'credential-generation', value })
-    .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value } })
-    .run();
-}
-
-export function makeAuthStore({ db }: StoreResources) {
   return {
-    queries: {
-      findAccount: storeQuery({
-        role: 'optional',
-        input: Schema.Void,
-        output: Schema.Option(Schema.Json),
-        run: () => {
-          const row = db.orm
-            .select()
-            .from(preferences)
-            .where(sql`${preferences.scope} = ${scope} AND ${preferences.key} = ${key}`)
-            .get();
+    /** The saved account, if any. */
+    account(): Account | undefined {
+      const value = readPreference(scope, 'account');
 
-          return row
-            ? Option.some(Schema.decodeUnknownSync(Schema.Json)(JSON.parse(row.value)))
-            : Option.none();
-        }
-      })
+      return value === undefined ? undefined : decodeAccount(value);
     },
-    mutations: {
-      ensureHostId: storeMutation({
-        changes: ['auth'],
-        input: Schema.Void,
-        output: Schema.String,
-        run: () => {
-          const row = db.orm
-            .select()
-            .from(preferences)
-            .where(sql`${preferences.scope} = ${scope} AND ${preferences.key} = ${'host-id'}`)
-            .get();
 
-          if (row) return Schema.decodeUnknownSync(Schema.String)(JSON.parse(row.value));
+    saveAccount(account: Account) {
+      writePreference(scope, 'account', encodeAccount(account));
+      replaceGeneration();
+    },
 
-          const hostId = `urn:uuid:${crypto.randomUUID()}`;
+    deleteAccount() {
+      db.orm
+        .delete(preferences)
+        .where(and(eq(preferences.scope, scope), eq(preferences.key, 'account')))
+        .run();
+      replaceGeneration();
+    },
 
-          db.orm
-            .insert(preferences)
-            .values({ scope, key: 'host-id', value: JSON.stringify(hostId) })
-            .run();
+    /** The stable host identity, created on first use. */
+    ensureHostId() {
+      const value = readPreference(scope, 'host-id');
 
-          return hostId;
-        }
-      }),
-      sanitizeBackup: storeMutation({
-        changes: ['auth'],
-        input: Schema.Void,
-        output: Schema.Void,
-        run: () => {
-          db.orm
-            .delete(preferences)
-            .where(sql`${preferences.scope} IN (${scope}, ${providerScope})`)
-            .run();
-        }
-      }),
-      saveAccount: storeMutation({
-        changes: ['auth'],
-        input: Schema.Json,
-        output: Schema.Void,
-        run: (value) => {
-          db.orm
-            .insert(preferences)
-            .values({ scope, key, value: JSON.stringify(value) })
-            .onConflictDoUpdate({
-              target: [preferences.scope, preferences.key],
-              set: { value: JSON.stringify(value) }
-            })
-            .run();
-          replaceGeneration(db);
-        }
-      }),
-      deleteAccount: storeMutation({
-        changes: ['auth'],
-        input: Schema.Void,
-        output: Schema.Void,
-        run: () => {
-          db.orm
-            .delete(preferences)
-            .where(sql`${preferences.scope} = ${scope} AND ${preferences.key} = ${key}`)
-            .run();
-          replaceGeneration(db);
-        }
-      })
+      if (value !== undefined) return Schema.decodeUnknownSync(Schema.String)(value);
+
+      const hostId = `urn:uuid:${crypto.randomUUID()}`;
+
+      db.orm
+        .insert(preferences)
+        .values({ scope, key: 'host-id', value: JSON.stringify(hostId) })
+        .run();
+
+      return hostId;
+    },
+
+    credentialGeneration() {
+      const value = readPreference(scope, 'credential-generation');
+
+      return value === undefined ? 'initial' : Schema.decodeUnknownSync(Schema.String)(value);
+    },
+
+    /** Whether a backup holds no private credentials. */
+    backupSanitized() {
+      return (
+        db.orm.query.preferences
+          .findFirst({
+            columns: { key: true },
+            where: { scope: { in: [scope, providerScope] } }
+          })
+          .sync() === undefined
+      );
+    },
+
+    /** Remove every private credential before a backup leaves this host. */
+    sanitizeBackup() {
+      db.orm
+        .delete(preferences)
+        .where(inArray(preferences.scope, [scope, providerScope]))
+        .run();
     }
-  };
-}
-
-export function makeAuthGenerationStore({ db }: StoreResources) {
-  return {
-    queries: {
-      credentialGeneration: storeQuery({
-        role: 'required',
-        input: Schema.Void,
-        output: Schema.String,
-        run: () => {
-          const row = db.orm
-            .select()
-            .from(preferences)
-            .where(
-              sql`${preferences.scope} = ${scope} AND ${preferences.key} = ${'credential-generation'}`
-            )
-            .get();
-
-          return row ? Schema.decodeUnknownSync(Schema.String)(JSON.parse(row.value)) : 'initial';
-        }
-      })
-    },
-    mutations: {}
   };
 }

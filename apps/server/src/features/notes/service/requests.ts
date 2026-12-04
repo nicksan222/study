@@ -12,15 +12,8 @@ import type {
 import { NoteMode, StudyError } from '@study/contracts';
 import { atomic, impactToken } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
-import { Option } from 'effect';
 
-import { NoteModeStore } from '#server/features/notes/store/assistant';
-import { NoteContextStore } from '#server/features/notes/store/context';
-import { NoteStore } from '#server/features/notes/store/index';
-import { MessageStore } from '#server/features/notes/store/message';
-import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
-import { NoteSelectionStore } from '#server/features/notes/store/selection';
+import { ConversationStore, NoteStore } from '#server/features/notes/store/index';
 import { Settings } from '#server/features/settings/index';
 
 import { assistantNoteInTransaction, assistantNoteOperations } from './assistant.ts';
@@ -52,11 +45,11 @@ function normalizeAsk(input: typeof askInputSchema.Type) {
 
 /** A terminal unsuccessful run no longer blocks the next Assistant turn. */
 function retireAssistantReplies(tx: Transaction, noteId: NoteId) {
-  for (const message of tx.store(MessageStore).messages({ noteId, limit: 100 })) {
+  for (const message of tx.store(ConversationStore).messages({ noteId, limit: 100 })) {
     if (message.role !== 'assistant' || !message.activeVersionId) continue;
 
     const provenance = tx
-      .store(ReplyVersionStore)
+      .store(ConversationStore)
       .replyVersion({ noteId, messageId: message.id, versionId: message.activeVersionId });
 
     if (provenance.state !== 'available') continue;
@@ -68,7 +61,7 @@ function retireAssistantReplies(tx: Transaction, noteId: NoteId) {
       requestId: provenance.requestId
     };
 
-    if (questionAnswerRetryable(tx, receipt)) tx.store(ReplyStore).abandonReply(receipt);
+    if (questionAnswerRetryable(tx, receipt)) tx.store(ConversationStore).abandonReply(receipt);
   }
 }
 
@@ -90,34 +83,34 @@ function askInTransaction(tx: Transaction, input: typeof askInputSchema.Type) {
     preferences: normalized.preferences,
     askDigest
   };
-  const existing = tx.store(NoteContextStore).findNoteContextIntent(intent);
+  const existing = tx.store(NoteStore).findNoteContextIntent(intent);
 
-  if (Option.isSome(existing)) {
-    const context = existing.value;
-    const previous = tx.store(ReplyStore).findReplyRequest({ requestId: context.requestId });
+  if (existing !== undefined) {
+    const context = existing;
+    const previous = tx.store(ConversationStore).findReplyRequest({ requestId: context.requestId });
     const note = askUserTarget(context);
 
-    if (Option.isNone(previous) || !note || note.role !== 'user')
+    if (previous === undefined || !note || note.role !== 'user')
       throw new StudyError('not_found', 'Captured Ask is unavailable');
 
     for (const target of context.inputs) assertCapturedTarget(tx, target);
 
     return {
-      ...previous.value,
+      ...previous,
       userMessageId: note.messageId,
       userVersionId: note.versionId
     };
   }
 
-  const selection = tx.store(NoteSelectionStore).noteSelection({ noteId: input.noteId });
+  const selection = tx.store(NoteStore).noteSelection({ noteId: input.noteId });
 
   if (selection.revision !== input.expectedSelectionRevision)
     throw new StudyError('invalid_input', 'Note selection changed');
 
-  if (tx.store(NoteModeStore).noteMode(input.noteId) === NoteMode.Assistant)
+  if (tx.store(ConversationStore).noteMode(input.noteId) === NoteMode.Assistant)
     retireAssistantReplies(tx, input.noteId);
 
-  tx.store(ReplyStore).prepareReply(input);
+  tx.store(ConversationStore).prepareReply(input);
   const note = postMessage(tx, input);
   const context = captureContext(
     tx,
@@ -126,7 +119,7 @@ function askInTransaction(tx: Transaction, input: typeof askInputSchema.Type) {
     true
   );
   const result = tx
-    .store(ReplyStore)
+    .store(ConversationStore)
     .requestReply({ ...input, requestId: context.requestId, context });
 
   emitReplyRequest(tx, result, 'reply');
@@ -169,38 +162,42 @@ export function noteRequestOperations(waiting: Waiting<Record<never, never>>) {
         preferences: input.preferences ?? {}
       };
 
-      const existing = tx.store(NoteContextStore).findNoteContextIntent(intent);
+      const existing = tx.store(NoteStore).findNoteContextIntent(intent);
 
-      if (Option.isSome(existing)) {
+      if (existing !== undefined) {
         const previous = tx
-          .store(ReplyStore)
-          .findReplyRequest({ requestId: existing.value.requestId });
+          .store(ConversationStore)
+          .findReplyRequest({ requestId: existing.requestId });
 
-        if (Option.isSome(previous)) {
-          for (const target of existing.value.inputs) assertCapturedTarget(tx, target);
+        if (previous !== undefined) {
+          for (const target of existing.inputs) assertCapturedTarget(tx, target);
 
-          return previous.value;
+          return previous;
         }
 
         throw new StudyError('not_found', 'Captured reply request is unavailable');
       }
 
-      tx.store(ReplyStore).prepareReply(input);
+      tx.store(ConversationStore).prepareReply(input);
 
       const context = captureContext(tx, intent, crypto.randomUUID(), true);
 
       const requestId = context.requestId;
 
-      const previous = tx.store(ReplyStore).findReplyRequest({ requestId });
+      const previous = tx.store(ConversationStore).findReplyRequest({ requestId });
 
-      if (Option.isSome(previous)) return previous.value;
+      if (previous !== undefined) return previous;
 
-      const result = tx.store(ReplyStore).requestReply({ ...input, requestId, context });
+      const result = tx.store(ConversationStore).requestReply({ ...input, requestId, context });
 
       const target = context.messages.at(-1);
 
       if (target?.role === 'user')
-        retainExplicitQuestionAnswer(tx, tx.store(MessageStore).message(target.messageId), result);
+        retainExplicitQuestionAnswer(
+          tx,
+          tx.store(ConversationStore).message(target.messageId),
+          result
+        );
 
       emitReplyRequest(tx, result, 'reply');
 

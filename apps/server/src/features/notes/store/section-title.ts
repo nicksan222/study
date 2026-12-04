@@ -1,12 +1,7 @@
-/** @file Persists generated section names separately from immutable content and manual descriptions. */
+/** @file Reads and writes generated section names, kept apart from content and manual descriptions. */
 
-import {
-  StudyError,
-  messageIdSchema,
-  noteIdSchema,
-  versionIdSchema,
-  sectionTitleTextSchema
-} from '@study/contracts';
+import type { MessageId, VersionId } from '@study/contracts';
+import { StudyError } from '@study/contracts';
 import {
   and,
   eq,
@@ -18,24 +13,18 @@ import {
   sql,
   workflowEvents
 } from '@study/db';
-import { defineStore, storeMutation, storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Schema } from 'effect';
 
 import { activeMessageCondition } from './archive.ts';
 
-const sectionTitleInputSchema = Schema.Struct({
-  messageId: messageIdSchema,
-  expectedActiveVersionId: versionIdSchema
-});
+/** The message version a section title belongs to. */
+export type SectionTitleInput = { messageId: MessageId; expectedActiveVersionId: VersionId };
 
-export const publishSectionTitleInputSchema = Schema.Struct({
-  ...sectionTitleInputSchema.fields,
-  title: sectionTitleTextSchema
-});
+/** A generated title for the message version it was requested for. */
+export type PublishSectionTitleInput = SectionTitleInput & { title: string };
 
 function makeCurrent({ db }: Pick<StoreResources, 'db'>) {
-  return (input: typeof sectionTitleInputSchema.Type) => {
+  return (input: SectionTitleInput) => {
     const row = db.orm
       .select({ message: messages, version: message_versions })
       .from(messages)
@@ -61,83 +50,61 @@ function makeCurrent({ db }: Pick<StoreResources, 'db'>) {
   };
 }
 
-export const SectionTitleStore = defineStore({
-  name: 'study/NoteSectionTitleStore',
-  entity: { singular: 'sectionTitleSnapshot', plural: 'sectionTitleSnapshots' },
-  make: (resources) => {
-    const { db } = resources;
-    const current = makeCurrent(resources);
+/** Generated section title row access over one transaction. */
+export function makeSectionTitleRows(resources: StoreResources) {
+  const { db } = resources;
+  const current = makeCurrent(resources);
 
-    return {
-      queries: {
-        sectionTitleEligible: storeQuery({
-          role: 'required',
-          input: sectionTitleInputSchema,
-          output: Schema.Boolean,
-          run: (input) => !!current(input)
-        }),
-        sectionTitleSnapshot: storeQuery({
-          role: 'required',
-          input: sectionTitleInputSchema,
-          output: Schema.Struct({
-            noteId: noteIdSchema,
-            text: Schema.String,
-            title: Schema.NullOr(sectionTitleTextSchema),
-            requestEventIds: Schema.Array(Schema.String)
-          }),
-          run: (input) => {
-            const value = current(input);
+  return {
+    /** Whether the message's expected version can still receive a generated title. */
+    sectionTitleEligible(input: SectionTitleInput) {
+      return !!current(input);
+    },
 
-            if (!value)
-              throw new StudyError('invalid_input', 'Section title version is unavailable');
+    sectionTitleSnapshot(input: SectionTitleInput) {
+      const value = current(input);
 
-            const { message, version } = value;
-            const title = db.orm
-              .select()
-              .from(message_section_titles)
-              .where(eq(message_section_titles.version_id, version.id))
-              .get();
-            const events = db.orm
-              .select({ id: workflowEvents.eventId })
-              .from(workflowEvents)
-              .where(
-                and(
-                  eq(workflowEvents.type, 'NoteSectionTitleRequested'),
-                  eq(workflowEvents.correlationId, `section-title/${input.messageId}/${version.id}`)
-                )
-              )
-              .all();
+      if (!value) throw new StudyError('invalid_input', 'Section title version is unavailable');
 
-            return {
-              noteId: message.note_id,
-              text: version.text,
-              title: title?.title ?? null,
-              requestEventIds: events.map((event) => event.id)
-            };
-          }
-        })
-      },
-      mutations: {
-        publishSectionTitle: storeMutation({
-          changes: ['notes'],
-          input: publishSectionTitleInputSchema,
-          output: Schema.Void,
-          run: (input) => {
-            if (!current(input))
-              throw new StudyError('invalid_input', 'Section title version is unavailable');
+      const { message, version } = value;
+      const title = db.orm.query.message_section_titles
+        .findFirst({ where: { version_id: version.id } })
+        .sync();
+      const events = db.orm
+        .select({ id: workflowEvents.eventId })
+        .from(workflowEvents)
+        .where(
+          and(
+            eq(workflowEvents.type, 'NoteSectionTitleRequested'),
+            eq(workflowEvents.correlationId, `section-title/${input.messageId}/${version.id}`)
+          )
+        )
+        .all();
 
-            const title = input.title.trim();
+      return {
+        noteId: message.note_id,
+        text: version.text,
+        title: title?.title ?? null,
+        requestEventIds: events.map((event) => event.id)
+      };
+    },
 
-            if (!title) throw new StudyError('invalid_input', 'Generated section title is empty');
+    publishSectionTitle(input: PublishSectionTitleInput) {
+      if (!current(input))
+        throw new StudyError('invalid_input', 'Section title version is unavailable');
 
-            db.orm
-              .insert(message_section_titles)
-              .values({ version_id: input.expectedActiveVersionId, title })
-              .onConflictDoNothing({ target: message_section_titles.version_id })
-              .run();
-          }
-        })
-      }
-    };
-  }
-});
+      if (input.title.length > 80)
+        throw new StudyError('invalid_input', 'Generated section title is too long');
+
+      const title = input.title.trim();
+
+      if (!title) throw new StudyError('invalid_input', 'Generated section title is empty');
+
+      db.orm
+        .insert(message_section_titles)
+        .values({ version_id: input.expectedActiveVersionId, title })
+        .onConflictDoNothing({ target: message_section_titles.version_id })
+        .run();
+    }
+  };
+}

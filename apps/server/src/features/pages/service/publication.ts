@@ -10,10 +10,8 @@ function pagePublished(tx: Transaction, versionId: PageVersionId) {
   tx.emit({
     type: 'PagePublished',
     eventId,
-    causationId: null,
     correlationId: eventId,
     inputVersion: 1,
-    depth: 0,
     versionId
   });
 }

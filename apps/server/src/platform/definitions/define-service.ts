@@ -12,6 +12,8 @@ import type {
   UsesError,
   UsesServices
 } from '#server/platform/definitions/async-bridge';
+import { storeTransaction } from '#server/platform/definitions/define-store';
+import type { Store, StoreRows, Transaction } from '#server/platform/definitions/define-store';
 import { normalizeError } from '#server/platform/errors/classify-error';
 import { observeOperation } from '#server/platform/observability/index';
 
@@ -31,6 +33,22 @@ type Wrapped<T> = {
           [Y] extends [never] ? never : Exclude<Effect.Services<Y>, Database>
         >
       : never;
+};
+
+/** Synchronous operations over a store; each call runs in its own transaction. */
+type StoreOperations<R extends StoreRows> = Record<string, (store: R, ...args: never[]) => unknown>;
+
+type OverStore<T> = {
+  [K in keyof T]: T[K] extends (store: never, ...args: infer A) => infer O
+    ? (...args: A) => Effect.Effect<O, StudyError, Database>
+    : never;
+};
+
+/** Store operations shared with a caller's transaction, bound to the store inside it. */
+type InTransaction<T> = {
+  [K in keyof T]: T[K] extends (store: never, ...args: infer A) => infer O
+    ? (tx: Transaction, ...args: A) => O
+    : never;
 };
 
 /**
@@ -58,6 +76,23 @@ export function defineService<
 ): ReturnType<typeof serviceDefinition<Name, T, Effect.Error<Y>, Effect.Services<Y>, P>>;
 
 /**
+ * Construct a service from plain synchronous operations over one store. Each call runs in
+ * its own transaction; anything thrown fails the call and rolls the transaction back.
+ * `transactionParticipants` run over the store inside a caller-owned transaction instead.
+ */
+export function defineService<
+  const Name extends string,
+  R extends StoreRows,
+  T extends StoreOperations<R>,
+  P extends StoreOperations<R> = Record<never, never>
+>(
+  name: Name,
+  store: Store<R>,
+  operations: T,
+  transactionParticipants?: P
+): ReturnType<typeof serviceDefinition<Name, OverStore<T>, never, never, InTransaction<P>>>;
+
+/**
  * Declare operations that wait as plain async code. `waiting` turns an async body into an
  * operation; the body receives the named dependencies with Promise-returning methods.
  */
@@ -73,17 +108,61 @@ export function defineService<
   transactionParticipants?: P
 ): ReturnType<typeof serviceDefinition<Name, T, UsesError<D>, UsesServices<D>, P>>;
 
+/** Construct a native Effect service from operations that need no construction step. */
+export function defineService<
+  const Name extends string,
+  T extends Record<string, Operation>,
+  P extends Record<string, (...args: never[]) => unknown> = Record<never, never>
+>(
+  name: Name,
+  operations: T,
+  transactionParticipants?: P
+): ReturnType<typeof serviceDefinition<Name, T, never, never, P>>;
+
 export function defineService(
   name: string,
-  make: (() => Generator<Effect.Effect<any, any, any>, Record<string, Operation>, never>) | Uses,
+  make:
+    | (() => Generator<Effect.Effect<any, any, any>, Record<string, Operation>, never>)
+    | Uses
+    | Record<string, Operation>
+    | Store<StoreRows>,
   ...rest: readonly unknown[]
 ) {
   if (typeof make === 'function')
     return serviceDefinition(name, Effect.gen(make), rest[0] as Participants);
 
+  if (isStore(make)) {
+    const store = make;
+    const operations = rest[0] as StoreOperations<StoreRows>;
+
+    return serviceDefinition(
+      name,
+      Effect.succeed(
+        Object.fromEntries(
+          Object.entries(operations).map(([operation, work]) => [
+            operation,
+            storeTransaction(store, work)
+          ])
+        )
+      ),
+      inTransaction(store, rest[1] as StoreOperations<StoreRows> | undefined)
+    );
+  }
+
+  if (typeof rest[0] !== 'function')
+    return serviceDefinition(
+      name,
+      Effect.succeed(make as Record<string, Operation>),
+      rest[0] as Participants
+    );
+
   const operations = rest[0] as (waiting: Waiting<Uses>) => Record<string, Operation>;
 
-  return serviceDefinition(name, Effect.map(waitingFor(make), operations), rest[1] as Participants);
+  return serviceDefinition(
+    name,
+    Effect.map(waitingFor(make as Uses), operations),
+    rest[1] as Participants
+  );
 }
 
 /**
@@ -118,6 +197,19 @@ export function asyncOperation<D extends Uses, A extends unknown[], T>(
 }
 
 type Participants = Record<string, (...args: never[]) => unknown> | undefined;
+
+function isStore(value: object): value is Store<StoreRows> {
+  return 'scope' in value && 'make' in value && typeof value.make === 'function';
+}
+
+function inTransaction(store: Store<StoreRows>, participants: StoreOperations<StoreRows> = {}) {
+  return Object.fromEntries(
+    Object.entries(participants).map(([name, work]) => [
+      name,
+      (tx: Transaction, ...args: never[]) => work(tx.store(store) as StoreRows, ...args)
+    ])
+  );
+}
 
 /** Turn an async body into a service operation run under the calling fiber. */
 export type Waiting<D extends Uses> = <A extends unknown[], T>(

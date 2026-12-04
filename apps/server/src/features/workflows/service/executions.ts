@@ -1,23 +1,21 @@
-/** @file Owns executions within this feature. */
+/** @file Reads, lists and cancels workflow executions and reads agent progress. */
 
 import type {
   agentProgressInputSchema,
   cancelExecutionInputSchema,
-  executionIdSchema,
-  executionsInputSchema
+  ExecutionId,
+  ExecutionsInput
 } from '@study/contracts';
-import { agentProgressLimit } from '@study/contracts';
 import { atomic, waitingFor, WorkflowControl } from '@study/server';
 
-import { AgentProgressStore } from '#server/features/workflows/store/agent-progress';
-import { ExecutionStore } from '#server/features/workflows/store/index';
+import { WorkflowsStore } from '#server/features/workflows/store/index';
 
-const agentProgress = atomic((tx, input: typeof agentProgressInputSchema.Type) =>
-  tx.store(AgentProgressStore).agentProgress({ scope: input, limit: agentProgressLimit })
+const agentProgress = atomic((tx, scope: typeof agentProgressInputSchema.Type) =>
+  tx.store(WorkflowsStore).agentProgress(scope)
 );
 
-const executions = atomic((tx, input: typeof executionsInputSchema.Type) => {
-  const store = tx.store(ExecutionStore);
+const executions = atomic((tx, input: ExecutionsInput) => {
+  const store = tx.store(WorkflowsStore);
   const items = store.executions(input);
   const last = items.at(-1);
   const cursor = last ? { id: last.id, createdAtMs: last.createdAtMs } : null;
@@ -35,15 +33,13 @@ export function* makeWorkflows() {
 
   return {
     agentProgress,
-    execution: atomic((tx, { id }: { id: typeof executionIdSchema.Type }) =>
-      tx.store(ExecutionStore).execution(id)
-    ),
+    execution: atomic((tx, { id }: { id: ExecutionId }) => tx.store(WorkflowsStore).execution(id)),
     executions,
     cancelExecution: waiting(
       async ({ atomic, control }, input: typeof cancelExecutionInputSchema.Type) => {
         await control.cancel(input);
 
-        return atomic((tx) => tx.store(ExecutionStore).execution(input.id));
+        return atomic((tx) => tx.store(WorkflowsStore).execution(input.id));
       }
     )
   };

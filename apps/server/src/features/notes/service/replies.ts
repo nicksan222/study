@@ -1,22 +1,16 @@
 /** @file Owns replies within this feature. */
 
 import type {
+  SourceId,
   publishReplyInputSchema,
   replyRequestSchema,
   replyVersionInputSchema
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { publicationAtomic, atomic, storeOperation } from '@study/server';
+import { publicationAtomic, atomic } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Option } from 'effect';
 
-import { NoteContextStore } from '#server/features/notes/store/context';
-import { NoteDeletionStore } from '#server/features/notes/store/deletion';
-import { MessageVersionCitationsStore } from '#server/features/notes/store/message-citations';
-import { QuestionStore } from '#server/features/notes/store/questions';
-import { ReplyStore } from '#server/features/notes/store/reply-operations';
-import { ReplyReadinessStore } from '#server/features/notes/store/reply-readiness';
-import { ReplyVersionStore } from '#server/features/notes/store/reply-versions';
+import { ConversationStore, NoteStore } from '#server/features/notes/store/index';
 import { Settings } from '#server/features/settings/index';
 
 import { resolveVersionCitations } from './citations.ts';
@@ -25,59 +19,65 @@ import { scheduleAutomaticTitle } from './generation-events.ts';
 
 export const noteReplyOperations = {
   replySnapshot: atomic((tx, input: { requestId: string }) => {
-    tx.store(QuestionStore).assertQuestionAnswer(input);
-    const snapshot = tx.store(ReplyStore).replySnapshot(input);
+    tx.store(ConversationStore).assertQuestionAnswer(input);
+    const snapshot = tx.store(ConversationStore).replySnapshot(input);
 
     if (snapshot.context) {
-      tx.store(NoteContextStore).noteContext(input);
+      tx.store(NoteStore).noteContext(input);
 
       for (const target of snapshot.context.inputs) assertCapturedTarget(tx, target);
     }
 
     return snapshot;
   }),
-  inspectReplySnapshot: storeOperation(ReplyStore, 'retainedReplySnapshot'),
-  replyReadiness: storeOperation(ReplyReadinessStore, 'replyReadiness'),
-  replyWakes: storeOperation(ReplyReadinessStore, 'replyWakes'),
+  inspectReplySnapshot: atomic((tx, input: { requestId: string }) =>
+    tx.store(ConversationStore).retainedReplySnapshot(input)
+  ),
+  replyReadiness: atomic((tx, input: { requestId: string }) =>
+    tx.store(ConversationStore).replyReadiness(input)
+  ),
+  replyWakes: atomic((tx, input: { sourceId: SourceId; after?: string; limit: number }) =>
+    tx.store(ConversationStore).replyWakes(input)
+  ),
   sealReplyAttachments: publicationAtomic((tx, input: { requestId: string }) => {
-    return tx.store(ReplyStore).sealReplyAttachments(input);
+    return tx.store(ConversationStore).sealReplyAttachments(input);
   }),
   failConversion: publicationAtomic((tx, input: typeof replyRequestSchema.Type) =>
-    tx.store(ReplyStore).failConversion(input)
+    tx.store(ConversationStore).failConversion(input)
   ),
   abandonReply: publicationAtomic((tx, input: typeof replyRequestSchema.Type) => {
-    return tx.store(ReplyStore).abandonReply(input);
+    return tx.store(ConversationStore).abandonReply(input);
   }),
   publishReply: publicationAtomic((tx, input: typeof publishReplyInputSchema.Type) => {
     const preferences = Settings.workspacePreferencesInTransaction(tx);
     const language = Settings.appLanguage(tx);
 
-    const context = tx.store(NoteContextStore).findNoteContext({ requestId: input.requestId });
+    const context = tx.store(NoteStore).findNoteContext({ requestId: input.requestId });
 
-    if (Option.isSome(context))
-      for (const target of context.value.inputs) assertCapturedTarget(tx, target);
+    if (context !== undefined)
+      for (const target of context.inputs) assertCapturedTarget(tx, target);
 
-    tx.store(QuestionStore).assertQuestionAnswer(input);
-    const versionId = tx.store(ReplyStore).publishReply({ ...input, language });
+    tx.store(ConversationStore).assertQuestionAnswer(input);
+    const versionId = tx.store(ConversationStore).publishReply({ ...input, language });
 
     if (preferences.autoTitleNotes) {
-      const reply = tx.store(ReplyStore).findReplyRequest({ requestId: input.requestId });
+      const reply = tx.store(ConversationStore).findReplyRequest({ requestId: input.requestId });
 
-      if (Option.isSome(reply)) scheduleAutomaticTitle(tx, reply.value.noteId);
+      if (reply !== undefined) scheduleAutomaticTitle(tx, reply.noteId);
     }
 
     return versionId;
   }),
   messageVersionCitations: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
-    if (Option.isSome(tx.store(NoteDeletionStore).findNoteDeletion(input.noteId)))
+    if (tx.store(NoteStore).findNoteDeletion(input.noteId) !== undefined)
       throw new StudyError('not_found', 'Note is unavailable');
 
-    const value = tx.store(MessageVersionCitationsStore).messageVersionCitations(input);
+    const value = tx.store(ConversationStore).messageVersionCitations(input);
 
     return { ...value, citations: resolveVersionCitations(tx, value.citations) };
   }),
   replyVersion: atomic((tx, input: typeof replyVersionInputSchema.Type) => {
-    const provenance = tx.store(ReplyVersionStore).replyVersion(input);
+    const provenance = tx.store(ConversationStore).replyVersion(input);
 
     if (provenance.state !== 'available' || capturedContextAvailable(tx, provenance.requestId))
       return provenance;

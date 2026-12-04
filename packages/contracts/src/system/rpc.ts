@@ -22,7 +22,9 @@ export const searchInputSchema = Schema.Struct({
   project: Schema.optional(Schema.NullOr(projectIdSchema))
 });
 
-export const healthSchema = Schema.Struct({
+export type SearchInput = typeof searchInputSchema.Type;
+
+const healthSchema = Schema.Struct({
   protocolVersion: Schema.Number,
   workersRunning: Schema.Boolean,
   testMode: Schema.Boolean

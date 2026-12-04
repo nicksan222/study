@@ -1,14 +1,15 @@
-/** @file Composes recordings application operations behind the feature boundary. */
+/** @file The Recordings service: recording, posting and the merge-time copy participant. */
 
-import type { copyNoteContentSchema } from '@study/contracts';
-import { defineService } from '@study/server';
-import type { Transaction } from '@study/server';
+import { defineService, storeParticipants } from '@study/server';
 
-import { RecordingCopyStore } from '#server/features/recordings/store/copy';
+import { RecordingsStore } from '#server/features/recordings/store/index';
 
-import { recordingOperations } from './recordings.ts';
+import * as post from './post.ts';
+import * as read from './read.ts';
+import * as record from './record.ts';
 
-export const Recordings = defineService('study/Recordings', {}, recordingOperations, {
-  copyNotesInTransaction: (tx: Transaction, input: typeof copyNoteContentSchema.Type) =>
-    tx.store(RecordingCopyStore).copy(input)
-});
+export const Recordings = defineService(
+  'study/Recordings',
+  { ...read, ...record, ...post },
+  storeParticipants(RecordingsStore, { copyNotesInTransaction: 'copyRecordings' })
+);

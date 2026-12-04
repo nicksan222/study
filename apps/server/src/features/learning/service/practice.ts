@@ -1,113 +1,102 @@
-/** @file Owns practice within this feature. */
+/** @file Endless practice: starting, stopping, publishing, answering and retrying its slots. */
 
 import type {
-  ErrorKind,
+  ProjectId,
   answerPracticeQuestionInputSchema,
   practiceInputSchema,
   publishPracticeSlotInputSchema,
   retryPracticeQuestionInputSchema,
   startPracticeInputSchema
 } from '@study/contracts';
-import { atomic, publicationAtomic, storeOperation } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Option } from 'effect';
 
-import { emitAnswerSubmitted } from '#server/features/learning/service/quizzes';
-import { PracticeStore } from '#server/features/learning/store/practice';
+import { emitAnswerSubmitted } from '#server/features/learning/service/answer-submitted';
+import { LearningStore } from '#server/features/learning/store/index';
+import type { PracticeSlotFailure } from '#server/features/learning/store/practice';
 import { Materials } from '#server/features/materials/index';
 import { Settings } from '#server/features/settings/index';
 
-export function learningPracticeOperations() {
-  const requestSlot = (
-    tx: Transaction,
-    slotId: string,
-    projectId: typeof practiceInputSchema.Type.projectId,
-    epoch: string,
-    generationAttempt = 0
-  ) => {
-    tx.emit({
-      type: 'PracticeSlotRequested',
-      eventId: crypto.randomUUID(),
-      causationId: null,
-      correlationId: slotId,
-      inputVersion: 1,
-      depth: 0,
-      slotId,
-      projectId,
-      epoch,
-      generationAttempt
-    });
-  };
-
-  return {
-    practice: storeOperation(PracticeStore, 'practice'),
-    practiceSlot: atomic((tx, slotId: string) =>
-      Option.getOrNull(tx.store(PracticeStore).findPracticeSlot({ slotId }))
-    ),
-    startPractice: atomic((tx, input: typeof startPracticeInputSchema.Type) => {
-      Materials.validateContentInputsInTransaction(tx, input.inputs, input.projectId, true);
-      const ids = tx.store(PracticeStore).start(input);
-
-      const result = tx.store(PracticeStore).practice({ projectId: input.projectId });
-
-      for (const id of ids) requestSlot(tx, id, input.projectId, result.epoch!);
-
-      return result;
-    }),
-    stopPractice: atomic((tx, input: typeof practiceInputSchema.Type) => {
-      const current = tx.store(PracticeStore).findPracticeControl(input);
-
-      if (Option.isSome(current) && current.value.enabled) {
-        Materials.closeGenerationScopeInTransaction(tx, {
-          scopeId: current.value.epoch,
-          projectId: input.projectId
-        });
-        tx.store(PracticeStore).stop({ ...input, epoch: current.value.epoch });
-      }
-
-      return tx.store(PracticeStore).practice(input);
-    }),
-    publishPracticeSlot: publicationAtomic(
-      (tx, input: typeof publishPracticeSlotInputSchema.Type) =>
-        tx.store(PracticeStore).publish({
-          ...input,
-          feedbackTiming: Settings.quizSettingsInTransaction(tx).feedbackTiming
-        })
-    ),
-    retryPracticeQuestion: atomic((tx, input: typeof retryPracticeQuestionInputSchema.Type) => {
-      const result = tx.store(PracticeStore).retry(input);
-
-      if (result.requested)
-        requestSlot(
-          tx,
-          result.slot.slotId,
-          result.slot.projectId,
-          result.slot.epoch,
-          Number(result.slot.generationAttempt)
-        );
-
-      return result.slot;
-    }),
-    failPracticeSlot: publicationAtomic(
-      (
-        tx,
-        input: {
-          slotId: string;
-          projectId: typeof practiceInputSchema.Type.projectId;
-          generationEventId: string;
-          errorKind: ErrorKind;
-        }
-      ) => tx.store(PracticeStore).fail(input)
-    ),
-    answerPracticeQuestion: atomic((tx, input: typeof answerPracticeQuestionInputSchema.Type) => {
-      const result = tx.store(PracticeStore).answer(input);
-
-      if (result.slotId && input.answer.type === 'open')
-        emitAnswerSubmitted(tx, result.attempt.id, result.questionId, input.answer.answer);
-
-      if (result.slotId) requestSlot(tx, result.slotId, result.projectId, result.epoch);
-
-      return result.attempt;
-    })
-  };
+function requestSlot(
+  tx: Transaction,
+  slotId: string,
+  projectId: ProjectId,
+  epoch: string,
+  generationAttempt = 0
+) {
+  tx.emit({
+    type: 'PracticeSlotRequested',
+    correlationId: slotId,
+    inputVersion: 1,
+    slotId,
+    projectId,
+    epoch,
+    generationAttempt
+  });
 }
+
+export const practice = atomic((tx, { projectId }: typeof practiceInputSchema.Type) =>
+  tx.store(LearningStore).practice(projectId)
+);
+
+export const practiceSlot = atomic((tx, slotId: string) =>
+  tx.store(LearningStore).activePracticeSlot(slotId)
+);
+
+export const startPractice = atomic((tx, input: typeof startPracticeInputSchema.Type) => {
+  Materials.validateContentInputsInTransaction(tx, input.inputs, input.projectId, true);
+  const store = tx.store(LearningStore);
+  const ids = store.startPractice(input);
+  const result = store.practice(input.projectId);
+
+  for (const id of ids) requestSlot(tx, id, input.projectId, result.epoch!);
+
+  return result;
+});
+
+export const stopPractice = atomic((tx, { projectId }: typeof practiceInputSchema.Type) => {
+  const store = tx.store(LearningStore);
+  const current = store.practiceControl(projectId);
+
+  if (current?.enabled) {
+    Materials.closeGenerationScopeInTransaction(tx, { scopeId: current.epoch, projectId });
+    store.stopPractice(projectId, current.epoch);
+  }
+
+  return store.practice(projectId);
+});
+
+export const publishPracticeSlot = publicationAtomic(
+  (tx, { slotId, versionId }: typeof publishPracticeSlotInputSchema.Type) =>
+    tx
+      .store(LearningStore)
+      .publishPracticeSlot(slotId, versionId, Settings.quizSettingsInTransaction(tx).feedbackTiming)
+);
+
+export const retryPracticeQuestion = atomic(
+  (tx, { slotId }: typeof retryPracticeQuestionInputSchema.Type) => {
+    const { slot, requested } = tx.store(LearningStore).retryPracticeSlot(slotId);
+
+    if (requested)
+      requestSlot(tx, slot.slotId, slot.projectId, slot.epoch, Number(slot.generationAttempt));
+
+    return slot;
+  }
+);
+
+export const failPracticeSlot = publicationAtomic((tx, input: PracticeSlotFailure) =>
+  tx.store(LearningStore).failPracticeSlot(input)
+);
+
+export const answerPracticeQuestion = atomic(
+  (tx, { slotId, answer }: typeof answerPracticeQuestionInputSchema.Type) => {
+    const result = tx.store(LearningStore).answerPracticeSlot(slotId, answer);
+
+    if (result.slotId && answer.type === 'open')
+      emitAnswerSubmitted(tx, result.attempt.id, result.questionId, answer.answer);
+
+    if (result.slotId) requestSlot(tx, result.slotId, result.projectId, result.epoch);
+
+    return result.attempt;
+  }
+);

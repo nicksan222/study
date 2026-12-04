@@ -24,7 +24,7 @@ import { emitEvent, transaction } from '@study/server';
 import { test } from '@study/testing';
 import { Layer, Schema } from 'effect';
 
-import { AttemptStore } from '#server/features/learning/store/attempts';
+import { LearningStore } from '#server/features/learning/store/index';
 import { Materials } from '#server/features/materials/index';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
@@ -156,7 +156,7 @@ test.server.stable(
       feedback: 'Good'
     };
     const publishGrade = (value: typeof grade) =>
-      host.run(transaction((tx) => tx.store(AttemptStore).publishGrade(value)));
+      host.run(transaction((tx) => tx.store(LearningStore).publishGrade(value)));
 
     await publishGrade(grade);
     await publishGrade({ ...grade, score: 1 });

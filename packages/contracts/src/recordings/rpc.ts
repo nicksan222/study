@@ -10,6 +10,8 @@ export const recordingPageInputSchema = Schema.Struct({
   before: Schema.optional(recordingIdSchema)
 });
 
+export type RecordingPageInput = typeof recordingPageInputSchema.Type;
+
 const recordingPageSchema = Schema.Struct({
   items: Schema.Array(recordingViewSchema),
   next: Schema.NullOr(recordingIdSchema)
@@ -22,11 +24,15 @@ export const appendRecordingInputSchema = Schema.Struct({
   ).check(Schema.isMinLength(1), Schema.isMaxLength(960000))
 });
 
-export const postRecordingInputSchema = Schema.Struct({
+export type AppendRecordingInput = typeof appendRecordingInputSchema.Type;
+
+const postRecordingInputSchema = Schema.Struct({
   note: noteIdSchema,
   recording: recordingIdSchema,
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255))
 });
+
+export type PostRecordingInput = typeof postRecordingInputSchema.Type;
 
 export const recordingsEndpoints = {
   create: mutation(

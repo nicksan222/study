@@ -25,7 +25,7 @@ import { Effect, Layer, Option } from 'effect';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Projects } from '#server/features/projects/index';
-import { SourceStore } from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 import { deletionDocument } from '#testing/material-deletion';
 import { createUnregisteredSource } from '#testing/source';
 import { executeAdmitted } from '#testing/workflow-admission';
@@ -451,7 +451,7 @@ test.server.stable(
         };
 
         const firstDocumentId = yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument(first)
+          tx.store(SourcesStore).publishSourceDocument(first)
         );
         const documentKey = {
           id: firstDocumentId.documentId,
@@ -471,7 +471,7 @@ test.server.stable(
         assert.strictEqual(rows[0]!.first_block, 1n);
         expect(JSON.parse(rows[0]!.anchor as string)).toStrictEqual({ type: 'page', page: 2 });
         yield* transaction((tx) =>
-          tx.store(SourceStore).replaceSourceInput({
+          tx.store(SourcesStore).replaceSourceInput({
             id: source.id,
             expectedRevision: 1,
             requestId: 'replacement',
@@ -480,7 +480,7 @@ test.server.stable(
         );
         assert.ok(
           (yield* Effect.flip(
-            transaction((tx) => tx.store(SourceStore).publishSourceDocument(first))
+            transaction((tx) => tx.store(SourcesStore).publishSourceDocument(first))
           )).kind === 'invalid_input'
         );
         assert.strictEqual(context.db.orm.all(sql`SELECT * FROM content_snapshots`).length, 1);
@@ -492,7 +492,7 @@ test.server.stable(
         };
 
         yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 2,
             requestId: 'replacement',
@@ -522,7 +522,7 @@ test.server.stable(
         const unassignedState = yield* sources.sourceProcessing(unassigned.id);
 
         yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: unassigned.id,
             expectedRevision: 1,
             requestId: unassignedState.requestId!,
@@ -691,7 +691,7 @@ test.server.stable(
         );
         const state = yield* sources.sourceProcessing(source.id);
         const published = yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: state.revision,
             requestId: state.requestId!,
@@ -785,7 +785,7 @@ test.server.stable(
         });
         const state = yield* sources.sourceProcessing(source.id);
         const published = yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 1,
             requestId: state.requestId!,
@@ -812,7 +812,7 @@ test.server.stable(
         assert.ok(
           (yield* Effect.flip(
             transaction((tx) =>
-              tx.store(SourceStore).publishSourceDocument({
+              tx.store(SourcesStore).publishSourceDocument({
                 id: source.id,
                 expectedRevision: 1,
                 requestId: state.requestId!,
@@ -846,7 +846,7 @@ test.server.stable(
           1
         );
         yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 2,
             requestId: replacement.requestId!,
@@ -898,7 +898,7 @@ test.server.stable(
           }
         };
         const published = yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 1,
             requestId: state.requestId!,
@@ -962,7 +962,7 @@ test.server.stable(
           }
         };
         const old = yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 1,
             requestId: state.requestId!,
@@ -1045,7 +1045,7 @@ test.server.stable(
         });
         const state = yield* sources.sourceProcessing(source.id);
         const published = yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 1,
             requestId: state.requestId!,

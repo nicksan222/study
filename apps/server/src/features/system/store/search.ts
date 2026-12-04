@@ -1,10 +1,9 @@
-/** @file Builds system search queries and mutations with bound store resources. */
+/** @file Searches application content and shapes the hits for display. */
 
-import type { MaterialId, MaterialVersionId } from '@study/contracts';
-import { materialKindSchema, searchHitSchema, searchInputSchema } from '@study/contracts';
+import type { MaterialId, MaterialVersionId, SearchInput, searchHitSchema } from '@study/contracts';
+import { materialKindSchema } from '@study/contracts';
 import * as schema from '@study/db';
 import { eq, sql } from '@study/db';
-import { storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
@@ -12,7 +11,8 @@ import { makeSearch } from './search-operations.ts';
 
 type SearchHit = ReturnType<ReturnType<typeof makeSearch>['search']>[number];
 
-export function makeSystemStore({ db, clock, timestampClock }: StoreResources) {
+/** Search row access over one transaction. */
+export function makeSearchRows({ db, clock, timestampClock }: StoreResources) {
   const { search } = makeSearch({ db, clock, timestampClock });
 
   function presentProject(
@@ -158,36 +158,28 @@ export function makeSystemStore({ db, clock, timestampClock }: StoreResources) {
   }
 
   return {
-    queries: {
-      searches: storeQuery({
-        role: 'collection',
-        input: searchInputSchema,
-        output: Schema.Array(searchHitSchema),
-        run: (input) =>
-          search(input.query, {
-            projectId: input.project ?? undefined,
-            kinds: input.kinds,
-            limit: input.limit
-          }).flatMap((hit): (typeof searchHitSchema.Type)[] => {
-            const target = hit.target;
+    search(input: SearchInput) {
+      return search(input.query, {
+        projectId: input.project ?? undefined,
+        kinds: input.kinds,
+        limit: input.limit
+      }).flatMap((hit): (typeof searchHitSchema.Type)[] => {
+        const target = hit.target;
 
-            if (target.type === 'page') return presentPage(hit, target);
+        if (target.type === 'page') return presentPage(hit, target);
 
-            if (target.type === 'project') return presentProject(target);
+        if (target.type === 'project') return presentProject(target);
 
-            if (target.type === 'note' || target.type === 'message')
-              return presentNote(hit, target);
+        if (target.type === 'note' || target.type === 'message') return presentNote(hit, target);
 
-            if (target.type === 'source' || target.type === 'passage')
-              return presentSource(hit, target);
+        if (target.type === 'source' || target.type === 'passage')
+          return presentSource(hit, target);
 
-            if (target.type === 'material' || target.type === 'question')
-              return presentMaterial(hit, target);
+        if (target.type === 'material' || target.type === 'question')
+          return presentMaterial(hit, target);
 
-            return [];
-          })
-      })
-    },
-    mutations: {}
+        return [];
+      });
+    }
   };
 }

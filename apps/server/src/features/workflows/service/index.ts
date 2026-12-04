@@ -1,19 +1,18 @@
-/** @file Composes workflows application operations behind the feature boundary. */
+/** @file The Workflows service: execution reads and controls, and retirement participants. */
 
-import type { WorkflowEvent } from '@study/contracts';
 import { StudyError, executionIdSchema } from '@study/contracts';
 import {
   asyncOperation,
   defineService,
   isFailure,
   optional,
+  storeParticipants,
   WorkflowControl,
   WorkflowRetirementStore
 } from '@study/server';
-import type { Transaction } from '@study/server';
 import { Schema } from 'effect';
 
-import { ExecutionStore } from '#server/features/workflows/store/index';
+import { WorkflowsStore } from '#server/features/workflows/store/index';
 
 import { makeWorkflows } from './executions.ts';
 import { attemptTerminal, correlatedExecutions } from './retirement.ts';
@@ -21,17 +20,12 @@ import { attemptTerminal, correlatedExecutions } from './retirement.ts';
 export const Workflows = defineService('study/Workflows', makeWorkflows, {
   attemptTerminal,
   correlatedExecutions,
-  executionInTransaction: (tx: Transaction, id: typeof executionIdSchema.Type) =>
-    tx.store(ExecutionStore).execution(id),
-  retireCorrelations: (
-    tx: Transaction,
-    ids: readonly string[],
-    eventTypes: readonly WorkflowEvent['type'][]
-  ) => tx.store(WorkflowRetirementStore).fence({ ids, eventTypes }),
-  scrubRetiredCorrelations: (tx: Transaction, ids: readonly string[]) =>
-    tx.store(WorkflowRetirementStore).scrub(ids),
-  scrubRetiredCorrectionInputs: (tx: Transaction, ids: readonly string[]) =>
-    tx.store(WorkflowRetirementStore).scrubCorrectionInputs(ids),
+  ...storeParticipants(WorkflowsStore, { executionInTransaction: 'execution' }),
+  ...storeParticipants(WorkflowRetirementStore, {
+    retireCorrelations: 'fence',
+    scrubRetiredCorrelations: 'scrub',
+    scrubRetiredCorrectionInputs: 'scrubCorrectionInputs'
+  }),
   cancelCorrelatedExecutions: asyncOperation(
     { control: optional(WorkflowControl) },
     async ({ atomic, control }, requestId: string, workflow: string) => {

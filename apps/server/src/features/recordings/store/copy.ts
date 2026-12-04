@@ -1,65 +1,59 @@
-/** @file Persists recording chunks and posting state in SQLite, and builds recording views and WAV exports from stored PCM. */
+/** @file Copies a merged note's sealed or posted recordings, with their chunks, into the merge target. */
 
+import type { NoteId, RecordingId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { copyNoteContentSchema, recordingCopySchema } from '@study/contracts';
-import { eq, inArray } from '@study/db';
-import * as s from '@study/db';
-import { defineStore, storeMutation } from '@study/server';
-import { Schema } from 'effect';
+import { eq, inArray, recording_chunks, recordings } from '@study/db';
+import type { StoreResources } from '@study/server';
 
-export const RecordingCopyStore = defineStore({
-  name: 'study/RecordingCopyStore',
-  entity: { singular: 'recordingCopy', plural: 'recordingCopies' },
-  make: ({ db }) => ({
-    queries: {},
-    mutations: {
-      copy: storeMutation({
-        changes: ['recordings'],
-        input: copyNoteContentSchema,
-        output: Schema.Array(recordingCopySchema),
-        run: ({ noteIds: ids, targetNoteId: target }) => {
-          const copies: (typeof recordingCopySchema.Type)[] = [];
+/** Recording copy row access over one transaction. */
+export function makeRecordingCopyRows({ db }: StoreResources) {
+  return {
+    /** Copy every recording of `noteIds` into `targetNoteId`, sealed; open ones are rejected. */
+    copyRecordings({
+      noteIds,
+      targetNoteId
+    }: {
+      readonly noteIds: readonly NoteId[];
+      readonly targetNoteId: NoteId;
+    }) {
+      const copies: { originalId: RecordingId; copiedId: RecordingId }[] = [];
 
-          for (const old of db.orm
-            .select()
-            .from(s.recordings)
-            .where(inArray(s.recordings.note_id, ids))
-            .all()) {
-            const post = db.orm
-              .select()
-              .from(s.recording_posts)
-              .where(eq(s.recording_posts.recording_id, old.id))
-              .get();
+      for (const old of db.orm
+        .select()
+        .from(recordings)
+        .where(inArray(recordings.note_id, [...noteIds]))
+        .all()) {
+        const post = db.orm.query.recording_posts
+          .findFirst({ where: { recording_id: old.id }, columns: { message_id: true } })
+          .sync();
 
-            if (old.sealed_at === null && !post?.message_id)
-              throw new StudyError(
-                'invalid_input',
-                'Finish or discard recordings before merging notes'
-              );
+        if (old.sealed_at === null && !post?.message_id)
+          throw new StudyError(
+            'invalid_input',
+            'Finish or discard recordings before merging notes'
+          );
 
-            const { id, ...values } = old;
-            const created = db.orm
-              .insert(s.recordings)
-              .values({ ...values, note_id: target, sealed_at: old.updated_at })
-              .returning()
-              .get();
+        const { id, ...values } = old;
+        const created = db.orm
+          .insert(recordings)
+          .values({ ...values, note_id: targetNoteId, sealed_at: old.updated_at })
+          .returning()
+          .get();
 
-            copies.push({ originalId: id, copiedId: created.id });
+        copies.push({ originalId: id, copiedId: created.id });
 
-            for (const { id: _id, ...chunk } of db.orm
-              .select()
-              .from(s.recording_chunks)
-              .where(eq(s.recording_chunks.recording_id, id))
-              .all())
-              db.orm
-                .insert(s.recording_chunks)
-                .values({ ...chunk, recording_id: created.id })
-                .run();
-          }
+        for (const { id: _id, ...chunk } of db.orm
+          .select()
+          .from(recording_chunks)
+          .where(eq(recording_chunks.recording_id, id))
+          .all())
+          db.orm
+            .insert(recording_chunks)
+            .values({ ...chunk, recording_id: created.id })
+            .run();
+      }
 
-          return copies;
-        }
-      })
+      return copies;
     }
-  })
-});
+  };
+}

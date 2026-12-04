@@ -1,18 +1,12 @@
-/** @file Builds materials library queries and mutations with bound store resources. */
+/** @file Reads and writes library materials and their versions. */
 
-import * as input from '@study/contracts';
-import {
-  StudyError,
-  materialCitationSchema,
-  materialDetailSchema,
-  materialVersionDetailSchema
-} from '@study/contracts';
+import { StudyError } from '@study/contracts';
+import type * as input from '@study/contracts';
 import type { MaterialId } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
-import { storeMutation, storeQuery, unixSeconds as now } from '@study/server';
+import { unixSeconds as now } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Schema } from 'effect';
 
 import { makeExactInputs } from './exact-inputs.ts';
 import { makeList } from './list.ts';
@@ -32,7 +26,8 @@ export function makeSetCitations(resources: StoreResources) {
   };
 }
 
-export function makeMaterialsStore(resources: StoreResources) {
+/** Library material rows over one transaction. */
+export function makeLibraryRows(resources: StoreResources) {
   const { db: store, timestampClock } = resources;
   const { materialRow, readMaterial, readVersion } = makeReads(resources);
   const { attachMaterial, createMaterial, insertVersion, publish } = makeWrites(resources);
@@ -50,90 +45,43 @@ export function makeMaterialsStore(resources: StoreResources) {
 
       return required(readMaterial(id));
     });
-  const setCitations = makeSetCitations(resources);
 
   return {
-    queries: {
-      count: storeQuery({
-        role: 'required',
-        input: input.materialCountInputSchema,
-        output: Schema.BigInt,
-        run: count
-      }),
-      material: storeQuery({
-        role: 'required',
-        input: input.materialInputSchema,
-        output: materialDetailSchema,
-        run: (value) => readMaterial(value.id)!
-      }),
-      materials: storeQuery({
-        role: 'collection',
-        input: input.materialsInputSchema,
-        output: input.materialListPageSchema,
-        run: list
-      })
+    count,
+    material({ id }: typeof input.materialInputSchema.Type) {
+      const material = readMaterial(id);
+
+      if (!material) throw new StudyError('not_found', 'material not found');
+
+      return material;
     },
-    mutations: {
-      create: storeMutation({
-        changes: ['materials'],
-        input: input.createInputSchema,
-        output: materialDetailSchema,
-        run: (value) => {
-          if ('sourceId' in value.content)
-            throw new StudyError(
-              'invalid_input',
-              'Source acquisition already registers its library material'
-            );
+    materials: list,
+    create(value: typeof input.createInputSchema.Type) {
+      if ('sourceId' in value.content)
+        throw new StudyError(
+          'invalid_input',
+          'Source acquisition already registers its library material'
+        );
 
-          return createMaterial(value);
-        }
-      }),
-      createVersion: storeMutation({
-        changes: ['materials'],
-        input: input.createVersionInputSchema,
-        output: materialVersionDetailSchema,
-        run: (value) =>
-          materialIntegrity(() => required(readVersion(insertVersion(value.materialId, value))))
-      }),
-      archive: storeMutation({
-        changes: ['materials'],
-        input: input.archiveInputSchema,
-        output: materialDetailSchema,
-        run: (value) => setArchived(value.id, true)
-      }),
-      unarchive: storeMutation({
-        changes: ['materials'],
-        input: input.unarchiveInputSchema,
-        output: materialDetailSchema,
-        run: (value) => setArchived(value.id, false)
-      }),
-      publishVersion: storeMutation({
-        changes: ['materials'],
-        input: input.publishVersionInputSchema,
-        output: materialVersionDetailSchema,
-        run: (value) =>
-          materialIntegrity(() => {
-            publish(value.id);
+      return createMaterial(value);
+    },
+    createVersion(value: typeof input.createVersionInputSchema.Type) {
+      return materialIntegrity(() => required(readVersion(insertVersion(value.materialId, value))));
+    },
+    archive: ({ id }: typeof input.materialInputSchema.Type) => setArchived(id, true),
+    unarchive: ({ id }: typeof input.materialInputSchema.Type) => setArchived(id, false),
+    publishVersion({ id }: typeof input.materialVersionInputSchema.Type) {
+      return materialIntegrity(() => {
+        publish(id);
 
-            return required(readVersion(value.id));
-          })
-      }),
-      setCitations: storeMutation({
-        changes: ['materials'],
-        input: input.setCitationsInputSchema,
-        output: Schema.Array(materialCitationSchema),
-        run: setCitations
-      }),
-      attach: storeMutation({
-        changes: ['materials'],
-        input: input.attachInputSchema,
-        output: input.attachInputSchema,
-        run: (value) => {
-          materialIntegrity(() => attachMaterial(value.noteId, value.materialId));
+        return required(readVersion(id));
+      });
+    },
+    setCitations: makeSetCitations(resources),
+    attach(value: typeof input.attachInputSchema.Type) {
+      materialIntegrity(() => attachMaterial(value.noteId, value.materialId));
 
-          return value;
-        }
-      })
+      return value;
     }
   };
 }

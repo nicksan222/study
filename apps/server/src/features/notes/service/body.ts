@@ -4,7 +4,7 @@ import type { noteBodyInputSchema, saveNoteBodyInputSchema } from '@study/contra
 import type { Transaction } from '@study/server';
 import { atomic } from '@study/server';
 
-import { NoteBodyStore } from '#server/features/notes/store/body';
+import { NoteStore } from '#server/features/notes/store/index';
 
 import { requireAvailableNote, requireNotebook } from './availability.ts';
 
@@ -16,14 +16,14 @@ function requireNotebookBody(tx: Transaction, { noteId }: typeof noteBodyInputSc
 export function saveBodyInTransaction(tx: Transaction, input: typeof saveNoteBodyInputSchema.Type) {
   requireNotebookBody(tx, input);
 
-  return tx.store(NoteBodyStore).saveBody(input);
+  return tx.store(NoteStore).saveNoteBody(input);
 }
 
 export const noteBodyOperations = {
   body: atomic((tx, input: typeof noteBodyInputSchema.Type) => {
     requireNotebookBody(tx, input);
 
-    return tx.store(NoteBodyStore).body(input);
+    return tx.store(NoteStore).noteBody(input);
   }),
   saveBody: atomic(saveBodyInTransaction)
 };

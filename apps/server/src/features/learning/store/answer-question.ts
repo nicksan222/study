@@ -1,7 +1,7 @@
 /** @file Records a learner’s answer to an active question. */
 
 import type { answerQuestionInputSchema } from '@study/contracts';
-import { orderingAnswerJsonSchema } from '@study/contracts';
+import { orderingAnswerJsonSchema, quizAnswerSchema } from '@study/contracts';
 import { isTextQuestionKind } from '@study/contracts';
 import { and, eq } from '@study/db';
 import * as s from '@study/db';
@@ -13,6 +13,8 @@ import { encodeAssociations, matchingScore } from './matching.ts';
 import { makeQuiz } from './quiz.ts';
 
 type Input = typeof answerQuestionInputSchema.Type;
+
+const isQuizAnswer = Schema.is(quizAnswerSchema);
 
 /** Validates attempt ownership and records typed learner responses atomically. */
 export function makeAnswerQuestion(resources: StoreResources) {
@@ -61,6 +63,8 @@ export function makeAnswerQuestion(resources: StoreResources) {
     const expected = expectedAnswerKind(q.kind);
 
     if (input.answer.type !== expected) invalid('wrong answer kind');
+
+    if (!isQuizAnswer(input.answer)) invalid('invalid answer');
 
     db.orm
       .delete(s.material_quiz_selections)

@@ -37,7 +37,8 @@ const alias = api;
 export const Beta = alias.defineService("study/Beta", make);
 export { BetaStore } from "./store.ts";`,
           'gamma/store/index.ts': String.raw`import { defineStore as store } from "#server/platform/definitions/define-store";
-export default store({ make: ({ db }) => ({ queries: {}, mutations: {} }) });`,
+import { makeGammaRows } from "./gamma.ts";
+export default store("gamma", makeGammaRows);`,
           'delta/store/index.ts': 'export function query() {}',
           'epsilon/index.ts': "export { query } from './store/query.ts';",
           'zeta/store/index.ts': 'const one = two; const two = one; export { one };',
@@ -48,7 +49,8 @@ function make(defineService) {
 }
 export const Theta = make(fake);`,
           'iota/store/index.ts': String.raw`import { defineStore } from "#server/platform/definitions/define-store";
-export const Store = defineStore({ make: ({ db }) => ({ queries: {}, mutations: {} }) });
+import { makeIotaRows } from "./iota.ts";
+export const Store = defineStore("iota", makeIotaRows);
 export const bad = () => 1;`,
           'kappa/index.ts': "export * from './store/queries.ts';",
           'lambda/index.ts': "export { type Input } from './store/query.ts';"

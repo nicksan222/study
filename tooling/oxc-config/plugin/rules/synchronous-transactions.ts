@@ -20,14 +20,13 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { importTarget, canonicalImport, targetPath } from '../architecture-imports.ts';
+import { canonicalImport, targetPath } from '../architecture-imports.ts';
 import { effectBindings } from '../effect-bindings.ts';
 import {
   binding,
   imported,
   memberName as property,
   constantDeclarator,
-  runtimeImport,
   enterNode
 } from '../lexical-bindings.ts';
 import { walk } from './effect-lifecycle-syntax.ts';
@@ -79,44 +78,6 @@ function importedResource(context: any, def: any, members: string[]): string | u
   if (key !== null && resources[key] === name) return name;
 }
 
-function storeFactory(
-  context: any,
-  node: any,
-  seen = new Set<any>(),
-  names = ['storeQuery', 'storeMutation']
-): boolean {
-  if (!enterNode(node, seen)) return false;
-
-  const native = (specifier: any) =>
-    runtimeImport(specifier) &&
-    importTarget(context, specifier, names[0]) === 'platform/definitions/define-store';
-  const def = binding(context, node)?.defs[0]?.node;
-
-  if (nativeSpecifier(def, native)) return names.includes(def.imported.name ?? def.imported.value);
-
-  if (constantDeclarator(def)) return storeFactory(context, def.init, seen, names);
-
-  if (node.type === 'MemberExpression' && names.includes(property(node) ?? ''))
-    return storeNamespace(context, node.object, native);
-
-  return false;
-}
-
-function storeNamespace(context: any, object: any, native: (node: any) => boolean): boolean {
-  const visited = new Set<any>();
-
-  while (object && !visited.has(object)) {
-    visited.add(object);
-    const declaration = binding(context, object)?.defs[0]?.node;
-
-    if (declaration?.type === 'ImportNamespaceSpecifier') return native(declaration);
-
-    object = constantDeclarator(declaration) ? declaration.init : undefined;
-  }
-
-  return false;
-}
-
 function boundDatabase(context: any, definition: any): boolean {
   const fn = definition.node;
   const pattern = fn?.params?.[0];
@@ -129,20 +90,7 @@ function boundDatabase(context: any, definition: any): boolean {
 
   const type = pattern.typeAnnotation?.typeAnnotation;
 
-  if (resourceType(context, type) === 'StoreResources') return true;
-
-  const field = makeField(context, fn);
-
-  return storeMakeField(context, field);
-}
-
-function storeMakeField(context: any, field: any): boolean {
-  return (
-    field?.type === 'Property' &&
-    (field.key.name ?? field.key.value) === 'make' &&
-    field.parent?.type === 'ObjectExpression' &&
-    descriptorOwner(context, field.parent)
-  );
+  return resourceType(context, type) === 'StoreResources';
 }
 
 function databaseParameter(pattern: any, definition: any) {
@@ -380,24 +328,6 @@ export default defineRule({
   }
 });
 
-function descriptorOwner(context: any, object: any, seen = new Set<any>()): boolean {
-  if (!enterNode(object, seen)) return false;
-
-  const parent = object.parent;
-
-  if (parent?.type === 'CallExpression' && parent.arguments[0] === object)
-    return storeFactory(context, parent.callee, new Set(), ['defineStore']);
-
-  if (constantDeclarator(parent) && parent.init === object)
-    return (
-      binding(context, parent.id)?.references.some((ref: any) =>
-        descriptorOwner(context, ref.identifier, seen)
-      ) ?? false
-    );
-
-  return false;
-}
-
 function deferredEffect(api: string | null | undefined): boolean {
   return (
     !!api?.startsWith('Effect.') &&
@@ -415,24 +345,4 @@ function qualifiedType(type: any) {
   }
 
   return { root, members };
-}
-
-function makeField(context: any, fn: any) {
-  let field = fn.parent;
-
-  if (field?.type === 'VariableDeclarator' && field.id.type === 'Identifier') {
-    const variable = binding(context, field.id);
-
-    field = variable?.references.find(
-      (ref: any) =>
-        ref.identifier.parent?.type === 'Property' &&
-        (ref.identifier.parent.key.name ?? ref.identifier.parent.key.value) === 'make'
-    )?.identifier.parent;
-  }
-
-  return field;
-}
-
-function nativeSpecifier(def: any, native: (node: any) => boolean): boolean {
-  return def?.type === 'ImportSpecifier' && native(def);
 }

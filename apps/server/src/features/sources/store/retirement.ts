@@ -1,27 +1,20 @@
 /** @file Reads source retirement correlations and previews exact retained deletion blockers. */
 
+import type { SourceId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { sourceIdSchema } from '@study/contracts';
-import { sourceDeletionPreviewSchema } from '@study/contracts';
-import { eq, sql } from '@study/db';
-import { sources } from '@study/db';
-import { defineStore, storeQuery } from '@study/server';
-import { Schema } from 'effect';
+import { sql } from '@study/db';
+import type { StoreResources } from '@study/server';
 
 import { sourceDeletionBlockers } from './retention.ts';
 
-export const SourceRetirementStore = defineStore({
-  name: 'study/SourceRetirementStore',
-  entity: { singular: 'sourceRetirement', plural: 'sourceRetirements' },
-  make: ({ db }) => ({
-    queries: {
-      sourceRetirement: storeQuery({
-        role: 'required',
-        input: sourceIdSchema,
-        output: Schema.Struct({ ids: Schema.Array(Schema.String) }),
-        run: (id) => ({
-          ids: db.orm
-            .all<{ id: string }>(sql`
+/** Source retirement access over one transaction. */
+export function makeRetirementRows({ db }: StoreResources) {
+  return {
+    /** Every workflow correlation that processed or published the source. */
+    sourceRetirement(id: SourceId) {
+      return {
+        ids: db.orm
+          .all<{ id: string }>(sql`
             SELECT request_id AS id FROM source_processing WHERE source_id=${id}
             UNION SELECT published_request_id FROM source_processing WHERE source_id=${id} AND published_request_id IS NOT NULL
             UNION SELECT correlation_id FROM workflow_events
@@ -31,49 +24,36 @@ export const SourceRetirementStore = defineStore({
               WHERE json_extract(payload,'$.event.type') IN ('SourceProcessingRequested','SourceCorrectionRequested')
               AND CAST(json_extract(payload,'$.event.sourceId') AS TEXT)=${String(id)}
           `)
-            .map((row) => row.id)
-        })
-      })
+          .map((row) => row.id)
+      };
     },
-    mutations: {}
-  })
-});
 
-export const SourceDeletionPreviewStore = defineStore({
-  name: 'study/SourceDeletionPreviewStore',
-  entity: { singular: 'sourceDeletion', plural: 'sourceDeletions' },
-  make: (resources) => ({
-    queries: {
-      sourceDeletion: storeQuery({
-        role: 'required',
-        input: sourceIdSchema,
-        output: sourceDeletionPreviewSchema,
-        run: (id) => {
-          const source = resources.db.orm.select().from(sources).where(eq(sources.id, id)).get();
+    /** What deleting the source removes and what blocks it, or `not_found`. */
+    sourceDeletion(id: SourceId) {
+      const source = db.orm.query.sources
+        .findFirst({ columns: { name: true }, where: { id } })
+        .sync();
 
-          if (!source) return undefined;
+      if (!source) throw new StudyError('not_found', 'sourceDeletion not found');
 
-          const revisions = resources.db.orm.get<{ n: bigint }>(
-            sql`SELECT count(*) n FROM source_snapshots WHERE source_id=${id}`
-          );
-          const extractions = resources.db.orm.get<{ n: bigint }>(
-            sql`SELECT count(*) n FROM source_extraction_revisions WHERE source_id=${id}`
-          );
+      const revisions = db.orm.get<{ n: bigint }>(
+        sql`SELECT count(*) n FROM source_snapshots WHERE source_id=${id}`
+      );
+      const extractions = db.orm.get<{ n: bigint }>(
+        sql`SELECT count(*) n FROM source_extraction_revisions WHERE source_id=${id}`
+      );
 
-          if (!revisions || !extractions)
-            throw new StudyError('internal', 'Source deletion counts are unavailable');
+      if (!revisions || !extractions)
+        throw new StudyError('internal', 'Source deletion counts are unavailable');
 
-          return {
-            sourceId: id,
-            name: source.name,
-            revisionCount: revisions.n,
-            extractionCount: extractions.n,
-            blockedBy: sourceDeletionBlockers(resources, id),
-            retainedCopies: 'authored_outputs_and_raw_note_records' as const
-          };
-        }
-      })
-    },
-    mutations: {}
-  })
-});
+      return {
+        sourceId: id,
+        name: source.name,
+        revisionCount: revisions.n,
+        extractionCount: extractions.n,
+        blockedBy: sourceDeletionBlockers({ db }, id),
+        retainedCopies: 'authored_outputs_and_raw_note_records' as const
+      };
+    }
+  };
+}

@@ -2,15 +2,15 @@
 
 import { failureSchema, StudyError } from '@study/contracts';
 import { executionIdSchema } from '@study/contracts';
-import type { ErrorKind } from '@study/contracts';
+import type { ErrorKind, ExecutionId, ExecutionsInput } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import { workflow_configuration_waits, workflow_executions } from '@study/db';
 import { test } from '@study/testing';
 import { Effect, Layer, Schema } from 'effect';
 import { Activity, Workflow, WorkflowEngine } from 'effect/workflow';
 
-import { ExecutionStore } from '#server/features/workflows/store/index';
-import { useStore } from '#server/platform/definitions/define-store';
+import { WorkflowsStore } from '#server/features/workflows/store/index';
+import { transaction } from '#server/platform/definitions/define-store';
 import {
   notifyConfigurationChanged,
   WorkflowConfiguration
@@ -18,6 +18,13 @@ import {
 import { retryResumableActivity } from '#server/platform/workflows/retry';
 import { admitTestExecution, seedExecution } from '#testing/workflow-admission';
 import { awaitReply, testWorkflowEngine } from '#testing/workflow-engine';
+
+/** Execution reads, each in its own transaction like the workflows service. */
+const executionReads = {
+  execution: (id: ExecutionId) => transaction((tx) => tx.store(WorkflowsStore).execution(id)),
+  executions: (input: ExecutionsInput) =>
+    transaction((tx) => tx.store(WorkflowsStore).executions(input))
+};
 
 const configured = (revision: () => string) =>
   Layer.mergeAll(
@@ -95,7 +102,7 @@ for (const kind of ['auth', 'config', 'model_unavailable'] as const)
         Effect.gen(function* () {
           const { context } = app;
           const engine = yield* WorkflowEngine.WorkflowEngine;
-          const store = yield* useStore(ExecutionStore);
+          const store = executionReads;
           const execution = executionIdSchema.make(id);
 
           context.db.orm.update(workflow_configuration_waits).set({ reason: null }).run();
@@ -238,7 +245,7 @@ test.server.stable(
 
     await run(
       Effect.gen(function* () {
-        const store = yield* useStore(ExecutionStore);
+        const store = executionReads;
         const reasons = function* () {
           const listed = yield* store.executions({ limit: 10 });
 

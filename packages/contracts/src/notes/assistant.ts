@@ -52,21 +52,9 @@ export const assistantContextSchema = Schema.Struct({
   lastCompactedAtMs: Schema.NullOr(Schema.BigInt)
 });
 
-const assistantMemoryMessageSchema = Schema.Struct({
-  messageId: messageIdSchema,
-  role: Schema.Literals(['user', 'assistant']),
-  text: Schema.String
-});
-
 export const assistantCompactionInputSchema = Schema.Struct({
   noteId: noteIdSchema,
   throughMessageId: messageIdSchema
-});
-
-export const assistantCompactionPlanSchema = Schema.Struct({
-  memory: Schema.NullOr(assistantMemorySchema),
-  characters: Schema.Int,
-  messages: Schema.Array(assistantMemoryMessageSchema)
 });
 
 const assistantToolKeySchema = Schema.Struct({
@@ -78,11 +66,6 @@ const assistantToolKeySchema = Schema.Struct({
 export const assistantToolIntentSchema = Schema.Struct({
   ...assistantToolKeySchema.fields,
   input: Schema.Json
-});
-
-export const assistantToolReceiptSchema = Schema.Struct({
-  input: Schema.Json,
-  result: Schema.Option(Schema.Json)
 });
 
 export const assistantToolResultSchema = Schema.Struct({

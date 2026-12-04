@@ -1,17 +1,23 @@
 /** @file Owns library within this feature. */
 
-import { storeOperation } from '@study/server';
+import type * as r from '@study/contracts';
+import { atomic, storeOperations } from '@study/server';
 
 import { PagesStore } from '#server/features/pages/store/index';
 
 export function pageLibraryOperations() {
   return {
-    count: storeOperation(PagesStore, 'count'),
-    page: storeOperation(PagesStore, 'page'),
-    pages: storeOperation(PagesStore, 'pages'),
-    version: storeOperation(PagesStore, 'version'),
-    versions: storeOperation(PagesStore, 'versions'),
-    previewHistory: storeOperation(PagesStore, 'previewHistory'),
-    previewDeletion: storeOperation(PagesStore, 'previewDeletion')
+    ...storeOperations(
+      PagesStore,
+      'count',
+      'page',
+      'pages',
+      'versions',
+      'previewHistory',
+      'previewDeletion'
+    ),
+    version: atomic((tx, { id }: typeof r.versionKeySchema.Type) =>
+      tx.store(PagesStore).version(id)
+    )
   };
 }

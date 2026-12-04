@@ -7,7 +7,7 @@ import type {
 } from '@study/contracts';
 import { atomic } from '@study/server';
 
-import { NoteArchiveStore } from '#server/features/notes/store/archive';
+import { NoteStore } from '#server/features/notes/store/index';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 
@@ -18,7 +18,7 @@ export const noteArchiveOperations = {
     const limit = 100;
 
     for (let offset = 0; ; offset += limit) {
-      const page = tx.store(NoteArchiveStore).archivedItems({ noteId, limit, offset });
+      const page = tx.store(NoteStore).archivedItems({ noteId, limit, offset });
 
       items.push(...page);
 
@@ -26,7 +26,7 @@ export const noteArchiveOperations = {
     }
   }),
   setItemArchived: atomic((tx, input: typeof setNoteItemArchivedSchema.Type) => {
-    const archivedAt = tx.store(NoteArchiveStore).setItemArchived(input);
+    const archivedAt = tx.store(NoteStore).setItemArchived(input);
 
     if (input.target.kind === 'page')
       Pages.archiveNoteInTransaction(tx, {

@@ -1,6 +1,6 @@
 /** @file Owns practice schemas within this feature. */
 
-import { contentInputSchema, failureSchema, projectIdSchema } from '@study/contracts';
+import { contentInputSchema, failureSchema } from '@study/contracts';
 import * as s from '@study/db';
 import { Schema } from 'effect';
 import { Workflow } from 'effect/workflow';
@@ -17,14 +17,6 @@ export const generationEventId = (row: Slot) =>
 export const resultCodec = Schema.toCodecJson(
   Workflow.Result({ success: Schema.Unknown, error: failureSchema })
 );
-
-export const controlSchema = Schema.Struct({
-  projectId: projectIdSchema,
-  epoch: Schema.String,
-  enabled: Schema.Boolean
-});
-
-export const practiceSlotLookupSchema = Schema.Struct({ slotId: Schema.String });
 
 /** The JSON column holding a practice slot's captured content inputs. */
 export const inputsCodec = Schema.fromJsonString(

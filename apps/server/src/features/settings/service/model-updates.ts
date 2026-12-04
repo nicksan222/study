@@ -4,7 +4,7 @@ import type { LlmSettings, ModelSuggestions, ModelUpdate } from '@study/contract
 import type { CatalogIdentities } from '@study/server';
 import { atomic } from '@study/server';
 
-import { ModelUpdatesStore, SettingsStore } from '#server/features/settings/store/index';
+import { SettingsStore } from '#server/features/settings/store/index';
 
 import { accountCatalog, savedLlmSettings, selectedModel, visibleCatalog } from './models.ts';
 
@@ -66,9 +66,7 @@ export function modelUpdateOperations(
   showNotices: boolean
 ) {
   return {
-    catalogIdentities: atomic(
-      (tx) => tx.store(ModelUpdatesStore).snapshot(undefined).identities ?? {}
-    ),
+    catalogIdentities: atomic((tx) => tx.store(SettingsStore).catalogSnapshot().identities ?? {}),
     modelCatalog: atomic((tx) => {
       const { catalog, recommendations, suggestions } = visibleCatalog(tx, account());
       const settings = savedLlmSettings(tx);
@@ -99,8 +97,8 @@ export function modelUpdateOperations(
         identities?: CatalogIdentities,
         chatAccount: string | null | undefined = account()
       ) => {
-        const records = tx.store(ModelUpdatesStore);
-        const stored = records.snapshot(undefined);
+        const store = tx.store(SettingsStore);
+        const stored = store.catalogSnapshot();
         const previous = accountCatalog(stored, chatAccount);
         const settings = savedLlmSettings(tx);
         const candidates = [
@@ -143,12 +141,12 @@ export function modelUpdateOperations(
             : {})
         };
 
-        if (JSON.stringify(stored) !== JSON.stringify(next)) records.save(next);
+        if (JSON.stringify(stored) !== JSON.stringify(next)) store.saveCatalogSnapshot(next);
       }
     ),
     updateModel: atomic((tx, notice: ModelUpdate, apply: boolean) => {
-      const models = tx.store(ModelUpdatesStore);
-      const stored = models.snapshot(undefined);
+      const store = tx.store(SettingsStore);
+      const stored = store.catalogSnapshot();
       const snapshot = accountCatalog(stored, account());
       const settings = savedLlmSettings(tx);
       const current = selectedModel(settings, notice.tier);
@@ -168,12 +166,12 @@ export function modelUpdateOperations(
       }
 
       if (apply) {
-        tx.store(SettingsStore).saveLlmSettings({
+        store.replacePreferences('llm', {
           ...settings,
           [notice.tier]: { provider: notice.provider, model: notice.model }
         });
       } else {
-        models.save({
+        store.saveCatalogSnapshot({
           ...stored,
           dismissed: [...stored.dismissed, notice]
         });

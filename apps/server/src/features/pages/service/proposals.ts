@@ -2,12 +2,10 @@
 
 import type * as e from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { atomic, storeOperation } from '@study/server';
+import { atomic, storeOperations } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Option } from 'effect';
 
 import { PagesStore } from '#server/features/pages/store/index';
-import { PageTransformsStore } from '#server/features/pages/store/transforms';
 
 import { proposalCommitted } from './publication.ts';
 
@@ -17,7 +15,7 @@ function assertStandalone(
   v: typeof e.proposalKeySchema.Type,
   action: 'application' | 'retention'
 ) {
-  if (Option.isSome(tx.store(PageTransformsStore).findTransform(v)))
+  if (tx.store(PagesStore).findTransform(v) !== undefined)
     throw new StudyError(
       'unsupported',
       `Note proposal ${action} requires captured context coordination`
@@ -26,7 +24,7 @@ function assertStandalone(
 
 export function pageProposalOperations() {
   return {
-    proposal: storeOperation(PagesStore, 'proposal'),
+    ...storeOperations(PagesStore, 'proposal'),
     applyProposal: atomic((tx, v: typeof e.applyProposalSchema.Type) => {
       assertStandalone(tx, v, 'application');
 

@@ -97,9 +97,10 @@ function next() { return Promise.resolve(2);
   [
     'factory-owned database callbacks cannot start asynchronous transactions',
     {
-      'src/features/items/store/index.ts': `import { defineStore, storeMutation as command } from '#server/platform/definitions/define-store';
- defineStore({ make: ({db}) => ({queries: {}, mutations: {save: command({ run(input) { db.transaction(async () => 1);
- } })}}) });
+      'src/features/items/store/items.ts': `import type { StoreResources } from '#server/platform/definitions/define-store';
+export function makeItemRows({ db }: StoreResources) {
+  return { save: () => db.transaction(async () => 1) };
+}
 `
     },
     1

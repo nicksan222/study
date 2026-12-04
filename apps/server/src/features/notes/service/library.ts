@@ -8,13 +8,10 @@ import type {
   noteWorkInputSchema
 } from '@study/contracts';
 import { text } from '@study/localization';
-import { atomic, storeOperation } from '@study/server';
+import { atomic, storeOperations } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import { NoteModeStore } from '#server/features/notes/store/assistant';
-import { NoteStore } from '#server/features/notes/store/index';
-import { NoteSummaryStore } from '#server/features/notes/store/sidebar-summary';
-import { NoteWorkStore } from '#server/features/notes/store/work';
+import { ConversationStore, NoteStore } from '#server/features/notes/store/index';
 import { Settings } from '#server/features/settings/index';
 import { Workflows } from '#server/features/workflows/index';
 
@@ -32,7 +29,8 @@ export const createNoteInTransaction = (
 ) => tx.store(NoteStore).createNote({ ...input, titleSource: 'user' });
 
 export const noteLibraryOperations = {
-  noteMode: storeOperation(NoteModeStore, 'noteMode'),
+  ...storeOperations(ConversationStore, 'noteMode'),
+  ...storeOperations(NoteStore, 'count', 'note', 'renameNote'),
   createUntitledNote: atomic((tx, input: typeof createUntitledNoteInputSchema.Type) => {
     const language = Settings.appLanguage(tx);
     const preferences = Settings.workspacePreferencesInTransaction(tx);
@@ -70,11 +68,11 @@ export const noteLibraryOperations = {
   }),
   ensureNote,
   notebookNote,
-  renameNote: storeOperation(NoteStore, 'renameNote'),
   noteWork: atomic((tx, input: typeof noteWorkInputSchema.Type) => {
     requireAvailableNote(tx, input.noteId);
 
-    const rows = tx.store(NoteWorkStore).noteWorkItems(input);
+    const store = tx.store(NoteStore);
+    const rows = store.noteWorkItems(input);
     const items = rows.map(({ executionId, createdAtMs: _, ...item }) => ({
       ...item,
       execution: Workflows.executionInTransaction(tx, executionId)
@@ -83,14 +81,12 @@ export const noteLibraryOperations = {
     const cursor = last ? { id: last.id, createdAtMs: last.createdAtMs } : null;
     const more =
       cursor && rows.length === input.limit
-        ? tx.store(NoteWorkStore).noteWorkItems({ ...input, before: cursor, limit: 1 })
+        ? store.noteWorkItems({ ...input, before: cursor, limit: 1 })
         : [];
 
     return { items, next: more.length ? cursor : null };
   }),
-  noteSummaries: storeOperation(NoteSummaryStore, 'noteSummary'),
-  count: storeOperation(NoteStore, 'count'),
-  note: storeOperation(NoteStore, 'note'),
+  noteSummaries: atomic((tx, _input: Record<string, never>) => tx.store(NoteStore).noteSummary()),
   notes: atomic((tx, input: typeof notePageInputSchema.Type) => {
     const store = tx.store(NoteStore);
     const items = store.notes(input);

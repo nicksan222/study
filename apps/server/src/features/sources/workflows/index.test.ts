@@ -254,7 +254,7 @@ test.server.stable(
       await import('#server/features/sources/workflows/index');
     const { workflowStore } = await import('@study/server');
     const { workflow_executions } = await import('@study/db');
-    const { SourceStore } = await import('#server/features/sources/store/index');
+    const { SourcesStore } = await import('#server/features/sources/store/index');
     const { transaction } = await import('@study/server');
     using mock = createAiMock();
     const { context, run } = await feature(ingestion(mockModel(mock)));
@@ -297,7 +297,7 @@ test.server.stable(
 
           assert.ok(revisionState.requestId);
           yield* transaction((tx) =>
-            tx.store(SourceStore).replaceSourceInput({
+            tx.store(SourcesStore).replaceSourceInput({
               id: revisionSource.id,
               expectedRevision: 1,
               bytes: new TextEncoder().encode('second'),
@@ -501,12 +501,12 @@ test.server.stable(
             ).toStrictEqual(sample.expected);
           }
 
-          const { SourceStore } = yield* Effect.promise(
+          const { SourcesStore } = yield* Effect.promise(
             () => import('#server/features/sources/store/index')
           );
           const { transaction } = yield* Effect.promise(() => import('@study/server'));
           const web = yield* transaction((tx) =>
-            tx.store(SourceStore).createSource({
+            tx.store(SourcesStore).createSource({
               name: 'Web',
               kind: 'web',
               mime: 'text/html',
@@ -728,7 +728,7 @@ test.server.stable(
   async ({ feature, createAiMock, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 
-    const { SourceStore } = await import('#server/features/sources/store/index');
+    const { SourcesStore } = await import('#server/features/sources/store/index');
     const { transaction } = await import('@study/server');
     using mock = createAiMock();
     const host = await feature(ingestion(mockModel(mock)));
@@ -763,7 +763,7 @@ test.server.stable(
             }
           };
           const old = yield* transaction((tx) =>
-            tx.store(SourceStore).publishSourceDocument({
+            tx.store(SourcesStore).publishSourceDocument({
               id: source.id,
               expectedRevision: 1,
               requestId: state.requestId!,

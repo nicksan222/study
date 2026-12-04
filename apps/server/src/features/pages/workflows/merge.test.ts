@@ -25,7 +25,7 @@ import {
 } from '#server/features/pages/workflows/transform';
 import { Projects } from '#server/features/projects/index';
 import { Sources } from '#server/features/sources/index';
-import { SourceStore } from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 import { document, paragraph, projectPage, standalonePage } from '#testing/page-document';
 import { pageTransformFixture } from '#testing/page-transform';
 import { executeAdmitted } from '#testing/workflow-admission';
@@ -326,7 +326,7 @@ function uploadStudyInput(projectId: ProjectId) {
     });
     const state = yield* sources.sourceProcessing(source.id);
     const { documentId } = yield* transaction((tx) =>
-      tx.store(SourceStore).publishSourceDocument({
+      tx.store(SourcesStore).publishSourceDocument({
         id: source.id,
         expectedRevision: state.revision,
         requestId: state.requestId!,

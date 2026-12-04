@@ -31,11 +31,13 @@ return db.orm.select();
     2
   ],
   [
-    'factory query callbacks must execute discarded builders',
+    'store row methods must execute discarded builders',
     {
-      'src/features/items/store/index.ts': `
-      import { defineStore, storeQuery } from '#server/platform/definitions/define-store';
-      defineStore({ make: ({db}) => ({queries: { items: storeQuery({ run(input) { db.orm.select().from(items); db.orm.select().from(items).all(); } }) }, mutations: {}}) });
+      'src/features/items/store/items.ts': `
+      import type { StoreResources } from '#server/platform/definitions/define-store';
+      export function makeItemRows({ db }: StoreResources) {
+        return { items() { db.orm.select().from(items); return db.orm.select().from(items).all(); } };
+      }
     `
     },
     1

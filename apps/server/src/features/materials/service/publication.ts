@@ -11,10 +11,8 @@ export function published(tx: Transaction, version: MaterialVersionDetailDto) {
   tx.emit({
     type: 'MaterialPublished',
     eventId,
-    causationId: null,
     correlationId: eventId,
     inputVersion: 1,
-    depth: 0,
     materialId: version.material_id,
     materialVersionId: version.id
   });

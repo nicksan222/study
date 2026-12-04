@@ -5,7 +5,7 @@ import type { NoteId } from '@study/contracts';
 import type { noteContextIntentSchema, noteSelectionTargetSchema } from '@study/contracts';
 import type { Transaction } from '@study/server';
 
-import { NoteArchiveStore } from '#server/features/notes/store/archive';
+import { NoteStore } from '#server/features/notes/store/index';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 
@@ -17,7 +17,7 @@ export function activeNoteTargets(
     deferPendingAttachments?: boolean;
   } = {}
 ): (typeof noteSelectionTargetSchema.Type)[] {
-  const ids = tx.store(NoteArchiveStore).noteMaterialMembership({
+  const ids = tx.store(NoteStore).noteMaterialMembership({
     noteId,
     throughMessageId: scope.throughMessageId,
     threadRoot: scope.threadRoot

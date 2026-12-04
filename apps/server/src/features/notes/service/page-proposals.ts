@@ -8,9 +8,8 @@ import type {
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { publicationAtomic, atomic } from '@study/server';
-import { Option } from 'effect';
 
-import { NoteContextStore } from '#server/features/notes/store/context';
+import { NoteStore } from '#server/features/notes/store/index';
 import { Pages } from '#server/features/pages/index';
 
 import { captureContext, inputIsCurrent, readCapturedContext } from './context.ts';
@@ -35,7 +34,7 @@ export const notePageProposalOperations = {
 
       relevantValid =
         context.inputs.every((item) => inputIsCurrent(tx, item.input)) &&
-        tx.store(NoteContextStore).noteContextValidity({ requestId: request.contextRequestId });
+        tx.store(NoteStore).noteContextValidity({ requestId: request.contextRequestId });
     }
 
     return Pages.applyProposalInTransaction(tx, value, relevantValid);
@@ -95,7 +94,7 @@ export const notePageProposalOperations = {
       instruction: '',
       preferences: { language: input.language }
     };
-    const existing = tx.store(NoteContextStore).findNoteContextIntent(capture);
+    const existing = tx.store(NoteStore).findNoteContextIntent(capture);
     const context = captureContext(tx, capture, crypto.randomUUID());
     const event = {
       type: 'TransformSuggestionRequested' as const,
@@ -110,7 +109,7 @@ export const notePageProposalOperations = {
       language: input.language
     };
 
-    if (Option.isNone(existing)) tx.emit(event);
+    if (existing === undefined) tx.emit(event);
 
     return event;
   })

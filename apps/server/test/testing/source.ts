@@ -14,7 +14,7 @@ import type { ProjectId } from '@study/contracts';
 import { sniff } from '@study/contracts';
 import { transaction } from '@study/server';
 
-import { SourceStore } from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 
 export const createUnregisteredSource = (input: {
   name: string;
@@ -23,7 +23,7 @@ export const createUnregisteredSource = (input: {
 }) =>
   transaction((tx) => {
     const requestId = crypto.randomUUID();
-    const source = tx.store(SourceStore).createSource({
+    const source = tx.store(SourcesStore).createSource({
       ...input,
       ...sniff(input.name, input.bytes),
       origin: 'attachment',

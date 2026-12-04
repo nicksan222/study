@@ -23,7 +23,7 @@ import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { Sources } from '#server/features/sources/index';
 import { SourcesRpcLive } from '#server/features/sources/rpc/index';
-import { SourceStore } from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 import { testLiveQueries } from '#testing/live-queries';
 
 const document = (text: string) => ({
@@ -59,7 +59,7 @@ function setup() {
     for (const text of ['First extraction', 'Corrected extraction', 'Current extraction']) {
       const state = yield* sources.requestSourceProcessing({ id: source.id, expectedRevision: 1 });
       const result = yield* transaction((tx) =>
-        tx.store(SourceStore).publishSourceDocument({
+        tx.store(SourcesStore).publishSourceDocument({
           id: source.id,
           expectedRevision: 1,
           requestId: state.requestId!,
@@ -202,7 +202,7 @@ test.server.stable(
             )).kind === 'invalid_input'
           );
           const latest = yield* transaction((tx) =>
-            tx.store(SourceStore).publishSourceDocument({
+            tx.store(SourcesStore).publishSourceDocument({
               id: saved.source.id,
               expectedRevision: 1,
               requestId: pending.requestId!,

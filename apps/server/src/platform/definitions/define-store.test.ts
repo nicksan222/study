@@ -1,7 +1,6 @@
 /** @file Exercises schema-checked store queries and mutations against real SQLite contexts. It verifies per-database binding, transaction-only mutation views, and typed operation behavior. */
 
-import type { StudyError } from '@study/contracts';
-import type { SourceId } from '@study/contracts';
+import type { SourceId, StudyError } from '@study/contracts';
 import { eq, sql, workflow_executions } from '@study/db';
 import type { Db } from '@study/db';
 import { test } from '@study/testing';
@@ -11,15 +10,12 @@ import { Workflow, WorkflowEngine } from 'effect/workflow';
 import { ServerContext } from '#server/platform/database/context';
 import type { ServerTransactionContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
-import type { Transaction } from '#server/platform/definitions/define-store';
+import type { StoreResources, Transaction } from '#server/platform/definitions/define-store';
 import {
   defineStore,
   publicationAtomic,
-  storeMutation,
-  storeQuery,
   transaction,
-  transactionDatabase,
-  useStore
+  transactionDatabase
 } from '#server/platform/definitions/define-store';
 import { withPublicationGuard } from '#server/platform/workflows/publication';
 import { seedExecution } from '#testing/workflow-admission';
@@ -46,156 +42,104 @@ function run<A, E>(context: ServerContext, effect: Effect.Effect<A, E, Database>
   return Effect.runPromise(effect.pipe(Effect.provideService(Database, { store: context })));
 }
 
-const items = defineStore({
-  name: 'test/Items',
-  entity: { singular: 'item', plural: 'items' },
+const items = defineStore('settings', ({ db }: StoreResources) => ({
+  item: (id: number) => Number(db.orm.get<{ n: bigint }>(sql`SELECT ${id} AS n`)!.n),
+  insert: (value: string) => value
+}));
 
-  make: ({ db }) => ({
-    queries: {
-      item: storeQuery({
-        input: Schema.Number,
-        output: Schema.Number,
-        role: 'required',
-        run: (id) => Number(db.orm.get<{ n: bigint }>(sql`SELECT ${id} AS n`)!.n)
-      })
-    },
-    mutations: {
-      insert: storeMutation({
-        changes: ['settings'],
-        input: Schema.String,
-        output: Schema.String,
-        run: (value) => value
-      })
-    }
-  })
-});
+function makePreferenceRows({ db }: StoreResources) {
+  const insert = (key: string) => {
+    db.orm.run(sql`INSERT INTO preferences (scope, key, value) VALUES ('test', ${key}, 'null')`);
 
-const preferences = defineStore({
-  name: 'test/Preferences',
-  entity: { singular: 'preference', plural: 'preferences' },
+    return key;
+  };
 
-  make: ({ db }) => {
-    const insert = (key: string) =>
-      db.orm.run(sql`INSERT INTO preferences (scope, key, value) VALUES ('test', ${key}, 'null')`);
+  return { insert, insertLater: (key: string): unknown => Promise.resolve(insert(key)) };
+}
 
-    return {
-      queries: {},
-      mutations: {
-        insert: storeMutation({
-          changes: ['settings'],
-          input: Schema.String,
-          output: Schema.String,
-          run: (key) => {
-            insert(key);
-
-            return key;
-          }
-        }),
-        insertLater: storeMutation({
-          changes: ['settings'],
-          input: Schema.String,
-          output: Schema.Unknown,
-          run: (key) => {
-            insert(key);
-
-            return Promise.resolve(key);
-          }
-        })
-      }
-    };
-  }
-});
+const preferences = defineStore('settings', makePreferenceRows);
 
 test.server.stable(
-  'reusable store effects bind per transaction and per database, exposing only reads',
+  'stores bind once per transaction and database and reject leaked rows',
   async ({ databases, expect }) => {
     let bindings = 0;
-    const bound = defineStore({
-      name: 'test/Bound',
-      entity: { singular: 'value', plural: 'values' },
-      make: ({ db }) => {
-        bindings++;
+    const bound = defineStore('settings', ({ db }: StoreResources) => {
+      bindings++;
 
-        return {
-          queries: {
-            value: storeQuery({
-              role: 'required',
-              input: Schema.Void,
-              output: Schema.String,
-              run: () =>
-                JSON.parse(
-                  db.orm.get<{ value: string }>(
-                    sql`SELECT value FROM preferences WHERE scope='bound'`
-                  )?.value ?? 'null'
-                )
-            })
-          },
-          mutations: {
-            save: storeMutation({
-              changes: ['settings'],
-              input: Schema.String,
-              output: Schema.Void,
-              run: (value) => {
-                db.orm.run(
-                  sql`INSERT INTO preferences(scope,key,value) VALUES('bound','key',${JSON.stringify(value)})`
-                );
-              }
-            })
-          }
-        };
-      }
+      return {
+        value: () =>
+          JSON.parse(
+            db.orm.get<{ value: string }>(sql`SELECT value FROM preferences WHERE scope='bound'`)
+              ?.value ?? 'null'
+          ) as string | null,
+        save: (value: string) => {
+          db.orm.run(
+            sql`INSERT INTO preferences(scope,key,value) VALUES('bound','key',${JSON.stringify(value)})`
+          );
+        }
+      };
     });
-    const write = (value: string) => transaction((tx) => tx.store(bound).save(value));
-    const read = useStore(bound);
+    let leaked: { item(id: number): number } | undefined;
 
     await withContexts(
       databases,
       async (a, b) => {
-        await run(a, write('left'));
-        await run(b, write('right'));
-        const left = await run(a, read);
+        await run(
+          a,
+          transaction((tx) => tx.store(bound).save('left'))
+        );
+        await run(
+          b,
+          transaction((tx) => tx.store(bound).save('right'))
+        );
 
-        expect(await Effect.runPromise(left.value(undefined))).toBe('left');
+        expect(
+          await run(
+            a,
+            transaction((tx) => tx.store(bound).value())
+          )
+        ).toBe('left');
         expect(
           await run(
             b,
-            Effect.flatMap(read, (view) => view.value(undefined))
+            transaction((tx) => tx.store(bound).value())
           )
         ).toBe('right');
         expect(bindings).toBe(4);
-        expect('save' in left).toBe(false);
-        expect(['make', 'key', 'layer'].filter((member) => member in bound)).toStrictEqual([]);
+        expect(
+          await run(
+            a,
+            transaction((tx) => {
+              leaked = tx.store(items);
+
+              return leaked.item(3);
+            })
+          )
+        ).toBe(3);
+        expect(() => leaked!.item(4)).toThrow(/transaction.*active/i);
       },
       2
     );
   }
 );
 
-test.server.stable(
-  'store decodes inputs, runs operations on the real database and rejects leaked transaction views',
-  async ({ databases, expect }) => {
-    await withContexts(databases, async (context) => {
-      const view = await run(context, useStore(items));
-      let leaked: { insert(value: string): string } | undefined;
+test.unit.stable('defineStore merges named row factories and rejects duplicates', ({ expect }) => {
+  const resources = {} as StoreResources;
+  const merged = defineStore(
+    'settings',
+    () => ({ first: () => 1 }),
+    () => ({ second: () => 2 })
+  );
+  const duplicate = defineStore(
+    'settings',
+    () => ({ item: () => 1 }),
+    () => ({ item: () => 2 })
+  );
 
-      expect(await Effect.runPromise(view.item(3))).toBe(3);
-      expect((await Effect.runPromise(Effect.flip(view.item('bad' as never)))).kind).toBe(
-        'invalid_input'
-      );
-      expect(
-        await run(
-          context,
-          transaction((tx) => {
-            leaked = tx.store(items);
-
-            return leaked.insert('ok');
-          })
-        )
-      ).toBe('ok');
-      expect(() => leaked!.insert('later')).toThrow(/transaction.*active/i);
-    });
-  }
-);
+  expect(Object.keys(merged.make(resources))).toStrictEqual(['first', 'second']);
+  expect(merged.scope).toBe('settings');
+  expect(() => duplicate.make(resources)).toThrow(/Duplicate store row item/);
+});
 
 test.server.stable(
   'a transaction rolls back when it throws or does not complete synchronously',
@@ -243,179 +187,6 @@ function transactionTypeAssertions(context: ServerContext) {
 void transactionTypeAssertions;
 
 test.server.stable(
-  'binding rejects malformed, duplicate and mis-branded operation descriptors',
-  async ({ databases, expect }) => {
-    const query = storeQuery({
-      role: 'required',
-      input: Schema.Number,
-      output: Schema.Number,
-      run: (n) => n
-    });
-    const mutation = storeMutation({
-      changes: ['settings'],
-      input: Schema.Number,
-      output: Schema.Number,
-      run: (n) => n
-    });
-    const { input, output, run: plain } = query;
-    const invalid: [RegExp, { queries: object; mutations: object }][] = [
-      [/Invalid store operation bad-name/, { queries: { 'bad-name': query }, mutations: {} }],
-      [
-        /Invalid query role other/,
-        { queries: { item: { ...query, role: 'other' } }, mutations: {} }
-      ],
-      [/Duplicate operation item/, { queries: { item: query }, mutations: { item: mutation } }],
-      [/Queries require storeQuery/, { queries: { item: mutation }, mutations: {} }],
-      [/Mutations require storeMutation/, { queries: {}, mutations: { save: query } }],
-      [
-        /Queries require storeQuery/,
-        { queries: { item: { role: 'required', input, output, run: plain } }, mutations: {} }
-      ],
-      [
-        /Mutations require storeMutation/,
-        { queries: {}, mutations: { save: { input, output, run: plain } } }
-      ]
-    ];
-
-    await withContexts(databases, async (context) => {
-      for (const [message, definitions] of invalid) {
-        const store = defineStore({
-          name: 'test/Invalid',
-          entity: { singular: 'item', plural: 'items' },
-          make: () => definitions as never
-        });
-        const error = await run(context, Effect.flip(useStore(store)));
-
-        expect(error.kind).toBe('internal');
-        expect(error.cause).toBeInstanceOf(TypeError);
-        expect(String(error.cause)).toMatch(message);
-      }
-    });
-  }
-);
-
-test.server.stable(
-  'collection queries return bounded pages and reject other values even with a permissive schema',
-  async ({ databases, expect }) => {
-    let result: unknown;
-    const store = defineStore({
-      name: 'test/Pages',
-      entity: { singular: 'item', plural: 'items' },
-
-      make: () => ({
-        queries: {
-          matchingItems: storeQuery({
-            role: 'collection',
-            input: Schema.Struct({ limit: Schema.Int }),
-            output: Schema.Unknown,
-            run: () => result
-          })
-        },
-        mutations: {}
-      })
-    });
-
-    await withContexts(databases, async (context) => {
-      const page = (value: unknown) => {
-        result = value;
-
-        return run(
-          context,
-          Effect.flatMap(useStore(store), (view) => view.matchingItems({ limit: 1 }))
-        );
-      };
-
-      expect(await page({ items: [1], next: null })).toStrictEqual({ items: [1], next: null });
-
-      for (const value of [
-        'not a collection',
-        [1, 2],
-        { items: [1, 2], nextCursor: null },
-        { items: [1] }
-      ])
-        await expect(page(value), JSON.stringify(value)).rejects.toBeDefined();
-    });
-  }
-);
-
-test.server.stable(
-  'required queries normalize a typed missing row without non-null assertions',
-  async ({ databases, expect }) => {
-    const missing = defineStore({
-      name: 'test/MissingItem',
-      entity: { singular: 'item', plural: 'items' },
-
-      make: ({ db }) => ({
-        queries: {
-          item: storeQuery({
-            role: 'required',
-            input: Schema.Number,
-            output: Schema.Number,
-            run: (id) => {
-              const row = db.orm.get<{ n: bigint }>(sql`SELECT ${id} AS n WHERE 0`);
-
-              return row ? Number(row.n) : null;
-            }
-          })
-        },
-        mutations: {}
-      })
-    });
-
-    await withContexts(databases, async (context) => {
-      const read: Effect.Effect<number, StudyError> = (await run(context, useStore(missing))).item(
-        1
-      );
-
-      expect((await Effect.runPromise(Effect.flip(read))).kind).toBe('not_found');
-    });
-  }
-);
-
-for (const [role, name] of [
-  ['required', 'selection'],
-  ['optional', 'existing']
-] as const)
-  test.server.stable(
-    'allows multiple descriptive ' + role + ' reads in one store',
-    async ({ databases, expect }) => {
-      const operation =
-        role === 'required'
-          ? storeQuery({
-              role,
-              input: Schema.Number,
-              output: Schema.Number,
-              run: (id) => id
-            })
-          : storeQuery({
-              role,
-              input: Schema.Number,
-              output: Schema.Option(Schema.Number),
-              run: (id) => Option.some(id)
-            });
-      const descriptive = defineStore({
-        name: 'test/DescriptiveReads',
-        entity: { singular: 'item', plural: 'items' },
-        make: () => ({ queries: { [name]: operation, anotherQuery: operation }, mutations: {} })
-      });
-      const expected = role === 'required' ? 42 : Option.some(42);
-
-      await withContexts(databases, async (context) => {
-        const bound = await run(context, useStore(descriptive));
-
-        expect(await Effect.runPromise(bound[name](42))).toStrictEqual(expected);
-        expect(await Effect.runPromise(bound.anotherQuery(42))).toStrictEqual(expected);
-        expect(
-          await run(
-            context,
-            transaction((tx) => tx.store(descriptive)[name](42))
-          )
-        ).toStrictEqual(expected);
-      });
-    }
-  );
-
-test.server.stable(
   'transaction steps inherit the transaction span and emit safe timing',
   async ({ databases, expect }) => {
     const { Context, Logger, References, Tracer } = await import('effect');
@@ -441,7 +212,7 @@ test.server.stable(
     });
     const serialized = JSON.stringify(entries);
 
-    expect(serialized).toMatch(/test\/Items.insert/);
+    expect(serialized).toMatch(/store.settings.insert/);
     expect(serialized).toMatch(/durationMs/);
     expect(serialized).toMatch(/request/);
     expect(serialized).not.toMatch(/secret/);
@@ -567,17 +338,11 @@ test.server.stable(
   }
 );
 
-function canonicalStoreTypeAssertions() {
-  const reads: Effect.Effect<
-    { item(input: number): Effect.Effect<number, StudyError> },
-    StudyError,
-    Database
-  > = useStore(items);
+function storeTypeAssertions() {
   const writes: Effect.Effect<string, StudyError, Database> = transaction((tx) =>
     tx.store(items).insert('value')
   );
 
-  void reads;
   void writes;
   // @ts-expect-error Database remains required at execution.
   const missingDatabase: Effect.Effect<string, StudyError> = transaction((tx) =>
@@ -585,53 +350,15 @@ function canonicalStoreTypeAssertions() {
   );
 
   void missingDatabase;
-  useStore(items).pipe(
-    Effect.map((view) => {
-      // @ts-expect-error Read views never expose mutations.
-      view.insert('value');
-    })
-  );
-  // @ts-expect-error Public store construction is private.
-  void items.make;
-  // @ts-expect-error Store service keys are private.
-  void items.key;
-  // @ts-expect-error Store layers are private.
-  void items.layer;
-  defineStore({
-    name: 'test/BrandedQuery',
-    entity: { singular: 'item', plural: 'items' },
-    make: () => ({
-      queries: {
-        // @ts-expect-error Mutations cannot be used as queries.
-        item: storeMutation({
-          changes: ['settings'],
-          input: Schema.Number,
-          output: Schema.Number,
-          run: (n) => n
-        })
-      },
-      mutations: {}
-    })
-  });
-  defineStore({
-    name: 'test/BrandedMutation',
-    entity: { singular: 'item', plural: 'items' },
-    make: () => ({
-      queries: {},
-      mutations: {
-        // @ts-expect-error Queries cannot be used as mutations.
-        item: storeQuery({
-          role: 'required',
-          input: Schema.Number,
-          output: Schema.Number,
-          run: (n) => n
-        })
-      }
-    })
+  // @ts-expect-error scopes come from the canonical dependency contract
+  defineStore('not-a-scope', () => ({}));
+  transaction((tx) => {
+    // @ts-expect-error row methods keep their parameter types
+    tx.store(items).item('bad');
   });
 }
 
-void canonicalStoreTypeAssertions;
+void storeTypeAssertions;
 
 test.server.stable(
   'transaction ownership does not expose the root database after expiry',
@@ -648,20 +375,6 @@ test.server.stable(
     });
   }
 );
-
-/** Compile-time boundaries prevent a store writer from omitting or inventing dependency changes. */
-function invalidChangeDeclarations() {
-  const base = { input: Schema.Void, output: Schema.Void, run: () => undefined };
-
-  // @ts-expect-error every store mutation declares its committed dependency scopes
-  storeMutation(base);
-  // @ts-expect-error store writes cannot declare an empty change set
-  storeMutation({ ...base, changes: [] });
-  // @ts-expect-error scopes come from the canonical dependency contract
-  storeMutation({ ...base, changes: ['not-a-scope'] });
-}
-
-void invalidChangeDeclarations;
 
 test.server.stable(
   'publication operations commit only while the execution holds publication',

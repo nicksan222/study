@@ -1,43 +1,26 @@
 /** @file Composes learning application operations behind the feature boundary. */
 
-import type { historyVersionIdsSchema, MaterialId } from '@study/contracts';
-import { defineService } from '@study/server';
+import { defineService, storeParticipants } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import {
-  LearningMaterialDeletionStore,
-  LearningMaterialHistoryStore
-} from '#server/features/learning/store/material-retirement';
-import { PracticeStore } from '#server/features/learning/store/practice';
+import { LearningStore } from '#server/features/learning/store/index';
 
-import { learningPracticeOperations } from './practice.ts';
-import { learningQuizOperations } from './quizzes.ts';
-import { learningReviewOperations } from './reviews.ts';
-
-type VersionIds = typeof historyVersionIdsSchema.Type;
+import * as practice from './practice.ts';
+import * as quizzes from './quizzes.ts';
+import * as reviews from './reviews.ts';
 
 export const Learning = defineService(
   'study/Learning',
-  {},
-  () => ({
-    ...learningPracticeOperations(),
-    ...learningQuizOperations(),
-    ...learningReviewOperations()
-  }),
+  { ...practice, ...quizzes, ...reviews },
   {
-    validateBackup: (tx: Transaction) => tx.store(PracticeStore).backupQuiescent(undefined),
+    validateBackup: (tx: Transaction) => tx.store(LearningStore).assertPracticeQuiescent(),
     // Synchronous participants that keep Material history and deletion cleanup inside Learning.
-    prepareMaterialHistory: (tx: Transaction, ids: VersionIds) =>
-      tx.store(LearningMaterialHistoryStore).prepare(ids),
-    scrubMaterialHistory: (tx: Transaction, ids: VersionIds) => {
-      tx.store(LearningMaterialHistoryStore).scrub(ids);
-    },
-    inspectMaterialHistory: (tx: Transaction, ids: VersionIds) =>
-      tx.store(LearningMaterialHistoryStore).learningMaterialHistory(ids),
-    prepareMaterialDeletion: (tx: Transaction, ids: readonly MaterialId[]) =>
-      tx.store(LearningMaterialDeletionStore).prepare(ids),
-    scrubMaterialDeletion: (tx: Transaction, ids: readonly MaterialId[]) => {
-      tx.store(LearningMaterialDeletionStore).scrub(ids);
-    }
+    ...storeParticipants(LearningStore, {
+      prepareMaterialHistory: 'prepareMaterialHistory',
+      scrubMaterialHistory: 'scrubMaterialHistory',
+      inspectMaterialHistory: 'inspectMaterialHistory',
+      prepareMaterialDeletion: 'prepareMaterialDeletion',
+      scrubMaterialDeletion: 'scrubMaterialDeletion'
+    })
   }
 );

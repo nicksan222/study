@@ -1,117 +1,100 @@
-/** @file Builds recordings recordings queries and mutations with bound store resources. */
+/** @file Reads, creates, appends to and deletes open recordings. */
 
-import {
-  StudyError,
-  appendRecordingInputSchema,
-  noteIdSchema,
-  recordingIdSchema,
-  recordingPageInputSchema,
-  recordingViewSchema
+import type {
+  AppendRecordingInput,
+  NoteId,
+  RecordingId,
+  RecordingPageInput
 } from '@study/contracts';
-import { and, desc, eq, lt, notes, recording_chunks, recordings, sql } from '@study/db';
-import { storeMutation, storeQuery, unixSeconds } from '@study/server';
+import { StudyError } from '@study/contracts';
+import { and, desc, eq, lt, recording_chunks, recordings, sql } from '@study/db';
+import { unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Schema } from 'effect';
 
 import { MAX_RECORDING_SAMPLES } from '#server/features/recordings/codecs/audio';
 
-import { makeHelpers, required } from './rows.ts';
+import { makeRecordingLookups, notFound } from './rows.ts';
 
-export function makeRecordingStore({ db, clock, timestampClock }: StoreResources) {
-  const { recording, mutable } = makeHelpers({ db, clock, timestampClock });
+/** Recording row access over one transaction. */
+export function makeRecordingRows(resources: StoreResources) {
+  const { db, timestampClock } = resources;
+  const { recording, assertMutable } = makeRecordingLookups(resources);
 
   return {
-    queries: {
-      recording: storeQuery({
-        role: 'required',
-        input: recordingIdSchema,
-        output: recordingViewSchema,
-        run: (id) => required(recording(id))
-      }),
-      recordings: storeQuery({
-        role: 'collection',
-        input: recordingPageInputSchema,
-        output: Schema.Array(recordingViewSchema),
-        run: ({ limit, before }) =>
-          db.orm
-            .select({ id: recordings.id })
-            .from(recordings)
-            .where(
-              and(
-                sql`${recordings.sealed_at} IS NULL`,
-                before === undefined ? undefined : lt(recordings.id, before),
-                sql`NOT EXISTS (SELECT 1 FROM recording_posts p WHERE p.recording_id = ${recordings.id} AND p.message_id IS NOT NULL)`
-              )
-            )
-            .orderBy(desc(recordings.id))
-            .limit(limit)
-            .all()
-            .map(({ id }) => required(recording(id)))
-      })
+    /** The recording, or `not_found`. */
+    recording(id: RecordingId) {
+      return recording(id) ?? notFound();
     },
-    mutations: {
-      createRecording: storeMutation({
-        changes: ['recordings'],
-        input: noteIdSchema,
-        output: recordingViewSchema,
-        run: (id) => {
-          required(db.orm.select().from(notes).where(eq(notes.id, id)).get());
-          const at = unixSeconds(timestampClock);
-          const row = db.orm
-            .insert(recordings)
-            .values({ note_id: id, started_at: at, updated_at: at })
-            .returning()
-            .get();
 
-          return required(recording(row.id));
-        }
-      }),
-      appendRecording: storeMutation({
-        changes: ['recordings'],
-        input: appendRecordingInputSchema,
-        output: Schema.Void,
-        run: ({ id, samples }) => {
-          mutable(id);
-          const current = required(recording(id));
+    /** Open, unposted recordings, newest first; `next` is set only when older ones remain. */
+    recordings({ limit, before }: RecordingPageInput) {
+      const ids = db.orm
+        .select({ id: recordings.id })
+        .from(recordings)
+        .where(
+          and(
+            sql`${recordings.sealed_at} IS NULL`,
+            before === undefined ? undefined : lt(recordings.id, before),
+            sql`NOT EXISTS (SELECT 1 FROM recording_posts p WHERE p.recording_id = ${recordings.id} AND p.message_id IS NOT NULL)`
+          )
+        )
+        .orderBy(desc(recordings.id))
+        .limit(limit + 1)
+        .all();
+      const items = ids.slice(0, limit).map(({ id }) => recording(id) ?? notFound());
 
-          if (current.samples + BigInt(samples.length) > BigInt(MAX_RECORDING_SAMPLES))
-            throw new StudyError('invalid_input', 'Recording is too large');
+      return { items, next: ids.length > limit ? items.at(-1)!.id : null };
+    },
 
-          const last = db.orm
-            .select({ ordinal: recording_chunks.ordinal })
-            .from(recording_chunks)
-            .where(eq(recording_chunks.recording_id, id))
-            .orderBy(desc(recording_chunks.ordinal))
-            .limit(1)
-            .get();
-          const pcm = Buffer.alloc(samples.length * 2);
+    createRecording(note: NoteId) {
+      if (!db.orm.query.notes.findFirst({ where: { id: note }, columns: { id: true } }).sync())
+        notFound();
 
-          samples.forEach((sample, i) => pcm.writeInt16LE(sample, i * 2));
-          db.orm
-            .insert(recording_chunks)
-            .values({ recording_id: id, ordinal: last ? last.ordinal + 1n : 0n, pcm })
-            .run();
-          db.orm
-            .update(recordings)
-            .set({ updated_at: unixSeconds(timestampClock) })
-            .where(eq(recordings.id, id))
-            .run();
-        }
-      }),
-      deleteRecording: storeMutation({
-        changes: ['recordings'],
-        input: recordingIdSchema,
-        output: Schema.Boolean,
-        run: (id) => {
-          if (!recording(id)) return false;
+      const at = unixSeconds(timestampClock);
+      const row = db.orm
+        .insert(recordings)
+        .values({ note_id: note, started_at: at, updated_at: at })
+        .returning()
+        .get();
 
-          mutable(id);
+      return recording(row.id) ?? notFound();
+    },
 
-          return (
-            db.orm.delete(recordings).where(eq(recordings.id, id)).returning().all().length > 0
-          );
-        }
-      })
+    appendRecording({ id, samples }: AppendRecordingInput) {
+      assertMutable(id);
+      const current = recording(id) ?? notFound();
+
+      if (current.samples + BigInt(samples.length) > BigInt(MAX_RECORDING_SAMPLES))
+        throw new StudyError('invalid_input', 'Recording is too large');
+
+      const last = db.orm.query.recording_chunks
+        .findFirst({
+          where: { recording_id: id },
+          columns: { ordinal: true },
+          orderBy: { ordinal: 'desc' }
+        })
+        .sync();
+      const pcm = Buffer.alloc(samples.length * 2);
+
+      samples.forEach((sample, i) => pcm.writeInt16LE(sample, i * 2));
+      db.orm
+        .insert(recording_chunks)
+        .values({ recording_id: id, ordinal: last ? last.ordinal + 1n : 0n, pcm })
+        .run();
+      db.orm
+        .update(recordings)
+        .set({ updated_at: unixSeconds(timestampClock) })
+        .where(eq(recordings.id, id))
+        .run();
+    },
+
+    /** Whether an open recording was deleted; captured or sealed recordings are rejected. */
+    deleteRecording(id: RecordingId) {
+      if (!recording(id)) return false;
+
+      assertMutable(id);
+
+      return db.orm.delete(recordings).where(eq(recordings.id, id)).run().changes !== 0;
     }
   };
 }

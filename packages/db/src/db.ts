@@ -2,14 +2,21 @@ import { Database } from 'bun:sqlite';
 
 import { BunFileSystem } from '@effect/platform-bun';
 import { CryptoHasher } from 'bun';
+import { defineRelations } from 'drizzle-orm';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 import { Effect, FileSystem } from 'effect';
 
+import * as schema from './schema.ts';
 import { configureSqliteRuntime } from './sqlite-runtime.ts';
 
-type QueryOrm = Omit<SQLiteBunDatabase, 'transaction'>;
+// Every table, so typed relational reads work through `orm.query`.
+const relations = defineRelations(schema);
+
+type Orm = SQLiteBunDatabase<typeof relations>;
+
+type QueryOrm = Omit<Orm, 'transaction'>;
 
 /** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
 
@@ -32,7 +39,7 @@ export class Db {
     | undefined;
   readonly path: string;
   private readonly sqlite: Database;
-  private readonly database: SQLiteBunDatabase;
+  private readonly database: Orm;
   private transactionActive = false;
   private closed = false;
   private readonly root: QueryOrm;
@@ -42,6 +49,7 @@ export class Db {
     this.path = path;
     this.database = drizzle({
       client: sqlite,
+      relations,
       codecs: {
         ...bunSQLiteCodecs,
         'integer:boolean': {
@@ -490,7 +498,7 @@ function isAsyncFunction(work: Function): boolean {
 }
 
 function runTransaction<T>(
-  orm: SQLiteBunDatabase,
+  orm: Orm,
   sqlite: Database,
   identity: () => string,
   work: (tx: DbTransaction) => T

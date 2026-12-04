@@ -1,12 +1,7 @@
 import { Schema } from 'effect';
 
 import { pageIdSchema, pageVersionIdSchema, projectIdSchema, noteIdSchema } from '../ids.ts';
-import {
-  authoredContentSchema,
-  exactInputSchema,
-  citationSchema,
-  versionSchema
-} from './schemas.ts';
+import { authoredContentSchema, exactInputSchema, citationSchema } from './schemas.ts';
 
 export const keySchema = Schema.String.check(Schema.isBetweenLength(1, 200));
 
@@ -69,12 +64,6 @@ export const createGeneratedSchema = Schema.Struct({
   language: publishSchema.fields.language,
   projectId: Schema.optional(projectIdSchema),
   noteId: Schema.optional(noteIdSchema)
-});
-
-export const createGeneratedOutcomeSchema = Schema.Struct({
-  pageId: pageIdSchema,
-  version: versionSchema,
-  replayed: Schema.Boolean
 });
 
 export const proposalKeySchema = Schema.Struct({ requestId: keySchema });

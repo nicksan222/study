@@ -4,13 +4,13 @@ import { test } from '@study/testing';
 import { Clock, Effect } from 'effect';
 import { TestClock } from 'effect/testing';
 
-import { CardStore } from '#server/features/learning/store/cards';
+import { LearningStore } from '#server/features/learning/store/index';
 import { MaterialsStore } from '#server/features/materials/store/index';
 import { NoteStore } from '#server/features/notes/store/index';
-import { ProjectsStore } from '#server/features/projects/store/index';
+import { Projects } from '#server/features/projects/index';
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
-import { transaction, useStore } from '#server/platform/definitions/define-store';
+import { transaction } from '#server/platform/definitions/define-store';
 import { unixSeconds } from '#server/platform/time/index';
 
 function checkAdvancingEligibility(
@@ -20,9 +20,9 @@ function checkAdvancingEligibility(
   const assert: test.Assert = assertions;
 
   return Effect.gen(function* () {
-    const project = yield* transaction((tx) =>
-      tx.store(ProjectsStore).createProject({ name: 'Live scheduling' })
-    );
+    const project = yield* Projects.use((projects) =>
+      projects.createProject({ name: 'Live scheduling' })
+    ).pipe(Effect.provide(Projects.layer));
     const note = yield* transaction((tx) =>
       tx.store(NoteStore).createNote({ title: 'Fixed timestamp', titleSource: 'user' })
     );
@@ -33,14 +33,14 @@ function checkAdvancingEligibility(
         content: { kind: 'flashcards', cards: [{ front: 'Question', back: 'Answer' }] }
       })
     );
-    const cards = yield* useStore(CardStore);
     const query = { projectId: project.id, limit: 10, newCardsPerDay: 10 };
-    const { items: initial } = yield* cards.cards(query);
+    const dueCards = transaction((tx) => tx.store(LearningStore).dueCards(query));
+    const { items: initial } = yield* dueCards;
 
     assert.strictEqual(initial.length, 1);
     const cardId = initial[0]!.snapshot.card_id;
     const reviewInput = { versionId: material.version.id, cardId, rating: 'good' as const };
-    const first = yield* transaction((tx) => tx.store(CardStore).reviewCard(reviewInput));
+    const first = yield* transaction((tx) => tx.store(LearningStore).reviewCard(reviewInput));
     const due = first.schedule.due;
 
     expect(note.createdAt).toBe(100n);
@@ -48,14 +48,14 @@ function checkAdvancingEligibility(
     expect(material.created_at).toBe(100n);
     expect(first.review.reviewed_at).toBe(unixSeconds(context.clock));
     assert.ok(due > unixSeconds(context.clock));
-    expect((yield* cards.cards(query)).items).toHaveLength(0);
+    expect((yield* dueCards).items).toHaveLength(0);
     yield* TestClock.setTime(Number(due * 1000n - 1000n));
-    expect((yield* cards.cards(query)).items).toHaveLength(0);
+    expect((yield* dueCards).items).toHaveLength(0);
     yield* TestClock.adjust('1 second');
-    const { items: eligible } = yield* cards.cards(query);
+    const { items: eligible } = yield* dueCards;
 
     expect(eligible.map((card) => card.snapshot.card_id)).toEqual([cardId]);
-    const second = yield* transaction((tx) => tx.store(CardStore).reviewCard(reviewInput));
+    const second = yield* transaction((tx) => tx.store(LearningStore).reviewCard(reviewInput));
     const renamed = yield* transaction((tx) =>
       tx.store(NoteStore).renameNote({ id: note.id, title: 'Still fixed' })
     );

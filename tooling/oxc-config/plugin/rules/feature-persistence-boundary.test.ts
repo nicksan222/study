@@ -84,16 +84,18 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'table ownership applies to contextual native factory receivers',
+  'table ownership applies to store row factories',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'feature-persistence-boundary', {
-      'src/features/projects/store/index.ts': `
-      import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
+      'src/features/projects/store/projects.ts': `
+      import type { StoreResources } from '#server/platform/definitions/define-store';
       import * as schema from '@study/db';
-      defineStore({make: ({db}) => ({queries: {}, mutations: {save: storeMutation({ run(input) { db.orm.update(schema.notes).set({ title: 'bypass' }).where(predicate).run(); } })}})});
-      function shadow(storeMutation) { storeMutation({ run(db) { db.orm.update(schema.notes).run(); } }); }
+      export function makeProjectRows({ db }: StoreResources) {
+        return { save: () => db.orm.update(schema.notes).set({ title: 'bypass' }).where(predicate).run() };
+      }
+      function shadow(db) { db.orm.update(schema.notes).run(); }
     `
     });
 

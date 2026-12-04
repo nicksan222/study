@@ -65,9 +65,11 @@ test.unit.stable(
   'edits the exact selected subject and refreshes canonical sidebar data after renaming',
   async ({ screen, expect, fireEvent, waitFor, rpcHandlersTransport, render }) => {
     api.rename.mockImplementation(async () => {
-      api.list.mockResolvedValue([first, { ...second, name: 'Linear algebra' }]);
+      const renamed = { ...second, name: 'Linear algebra' };
 
-      return true;
+      api.list.mockResolvedValue([first, renamed]);
+
+      return renamed;
     });
     mount({ rpcHandlersTransport, render });
     const name = await screen.findByRole('textbox', { name: 'ProjectName' });

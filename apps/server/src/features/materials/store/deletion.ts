@@ -3,16 +3,12 @@
 import { StudyError, errorKindSchema } from '@study/contracts';
 import { materialIdSchema } from '@study/contracts';
 import type { MaterialId } from '@study/contracts';
-import {
-  materialDeletionSchema,
-  materialDeletionPreviewSchema,
-  requestMaterialDeletionSchema
-} from '@study/contracts';
+import type { ErrorKind, requestMaterialDeletionSchema } from '@study/contracts';
 import { eq, inArray, sql } from '@study/db';
 import * as s from '@study/db';
-import { defineStore, impactToken, storeMutation, storeQuery, unixSeconds } from '@study/server';
+import { impactToken, unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Schema, Option } from 'effect';
+import { Schema } from 'effect';
 
 import { makeContent } from './content.ts';
 
@@ -103,220 +99,155 @@ function makeDeletion({ db, clock, timestampClock }: StoreResources) {
   return { status, preview, replayScope, db, clock, timestampClock };
 }
 
-export const MaterialDeletionStore = defineStore({
-  name: 'study/MaterialDeletionStore',
-  entity: { singular: 'materialDeletion', plural: 'materialDeletions' },
-  make: (resources) => {
-    const { status, preview, replayScope, db, clock, timestampClock } = makeDeletion(resources);
+/** Material deletion rows over one transaction. */
+export function makeDeletionRows(resources: StoreResources) {
+  const { status, preview, replayScope, db, clock, timestampClock } = makeDeletion(resources);
+  const { removeContent } = makeContent(resources);
 
-    const { removeContent } = makeContent(resources);
-
-    return {
-      queries: {
-        findMaterialDeletion: storeQuery({
-          role: 'optional',
-          input: materialIdSchema,
-          output: Schema.Option(materialDeletionSchema),
-          run: (id) => {
-            const member = db.orm
-              .select()
-              .from(s.material_deletion_members)
-              .where(eq(s.material_deletion_members.material_id, id))
-              .get();
-
-            return member ? Option.some(status(id)) : Option.none();
-          }
-        }),
-        materialDeletion: storeQuery({
-          role: 'required',
-          input: materialIdSchema,
-          output: materialDeletionSchema,
-          run: status
-        })
-      },
-      mutations: {
-        accept: storeMutation({
-          changes: ['materials'],
-          input: Schema.Struct({
-            ...requestMaterialDeletionSchema.fields,
-            operationId: Schema.String
-          }),
-          output: materialDeletionSchema,
-          run: (input) => {
-            const existing = db.orm
-              .select()
-              .from(s.material_deletion_members)
-              .where(eq(s.material_deletion_members.material_id, input.materialId))
-              .get();
-
-            if (existing) return replayScope(input);
-
-            if (
-              db.orm
-                .select()
-                .from(s.material_history_prunes)
-                .where(
-                  sql`${s.material_history_prunes.material_id} IN (${sql.join(
-                    [input.materialId].map((id) => sql`${id}`),
-                    sql`,`
-                  )}) AND ${s.material_history_prunes.status} != 'completed'`
-                )
-                .get()
-            )
-              throw new StudyError('invalid_input', 'Material history cleanup is pending');
-
-            const current = preview(input.materialId);
-
-            if (current.token !== input.token)
-              throw new StudyError('invalid_input', 'Deletion preview changed');
-
-            const ids = [input.materialId];
-
-            if (
-              db.orm
-                .select()
-                .from(s.material_deletion_members)
-                .where(inArray(s.material_deletion_members.material_id, ids))
-                .get()
-            )
-              throw new StudyError('invalid_input', 'Deletion overlaps accepted scope');
-
-            db.orm
-              .insert(s.material_deletions)
-              .values({
-                material_id: input.materialId,
-                operation_id: input.operationId,
-                selection: JSON.stringify(ids.map(String)),
-                status: 'pending',
-                created_at: unixSeconds(clock)
-              })
-              .run();
-
-            for (const id of ids)
-              db.orm
-                .insert(s.material_deletion_members)
-                .values({ material_id: id, deletion_id: input.materialId })
-                .run();
-
-            return status(input.materialId);
-          }
-        }),
-        retry: storeMutation({
-          changes: ['materials'],
-          input: Schema.Struct({ materialId: materialIdSchema, pendingTerminal: Schema.Boolean }),
-          output: materialDeletionSchema,
-          run: (input) => {
-            const previous = status(input.materialId);
-
-            if (
-              previous.status === 'failed' ||
-              (previous.status === 'pending' && input.pendingTerminal)
-            )
-              db.orm
-                .update(s.material_deletions)
-                .set({ status: 'pending', error_kind: null, attempt: previous.attempt + 1 })
-                .where(eq(s.material_deletions.material_id, previous.materialId))
-                .run();
-
-            return status(input.materialId);
-          }
-        }),
-        settle: storeMutation({
-          changes: ['materials'],
-          input: Schema.Struct({
-            materialId: materialIdSchema,
-            attempt: Schema.Int,
-            errorKind: Schema.NullOr(errorKindSchema)
-          }),
-          output: materialDeletionSchema,
-          run: (input) => {
-            const previous = status(input.materialId);
-
-            if (previous.status === 'completed' || previous.attempt !== input.attempt)
-              return previous;
-
-            db.orm
-              .update(s.material_deletions)
-              .set({
-                status: input.errorKind === null ? 'completed' : 'failed',
-                phase: input.errorKind === null ? 'completed' : previous.phase,
-                error_kind: input.errorKind,
-                completed_at: input.errorKind === null ? unixSeconds(clock) : null
-              })
-              .where(eq(s.material_deletions.material_id, previous.materialId))
-              .run();
-
-            return status(input.materialId);
-          }
-        }),
-        scrub: storeMutation({
-          changes: ['materials'],
-          input: materialIdSchema,
-          output: Schema.Void,
-          run: (id) => {
-            const deletion = status(id);
-
-            const versions = db.orm
-              .select()
-              .from(s.material_versions)
-              .where(inArray(s.material_versions.material_id, [...deletion.materialIds]))
-              .all();
-
-            for (const v of versions) {
-              removeContent(v.id);
-
-              db.orm
-                .update(s.material_versions)
-                .set({ instruction: null, language: null })
-                .where(eq(s.material_versions.id, v.id))
-                .run();
-            }
-
-            db.orm
-              .delete(s.project_materials)
-              .where(inArray(s.project_materials.material_id, [...deletion.materialIds]))
-              .run();
-
-            db.orm
-              .delete(s.note_materials)
-              .where(inArray(s.note_materials.material_id, [...deletion.materialIds]))
-              .run();
-
-            db.orm
-              .update(s.materials)
-              .set({
-                title: '-',
-                description: null,
-                creation_intent: sql`CASE WHEN create_key IS NULL THEN NULL ELSE '{}' END`,
-                archived_at: unixSeconds(timestampClock)
-              })
-              .where(inArray(s.materials.id, [...deletion.materialIds]))
-              .run();
-
-            db.orm
-              .update(s.material_deletions)
-              .set({ phase: 'retired' })
-              .where(eq(s.material_deletions.material_id, deletion.materialId))
-              .run();
-          }
-        })
-      }
-    };
-  }
-});
-
-export const MaterialDeletionPreviewStore = defineStore({
-  name: 'study/MaterialDeletionPreviewStore',
-  entity: { singular: 'materialDeletionPreview', plural: 'materialDeletionPreviews' },
-  make: (resources) => ({
-    queries: {
-      materialDeletionPreview: storeQuery({
-        role: 'required',
-        input: materialIdSchema,
-        output: materialDeletionPreviewSchema,
-        run: makeDeletion(resources).preview
-      })
+  return {
+    findDeletion(id: MaterialId) {
+      return db.orm.query.material_deletion_members.findFirst({ where: { material_id: id } }).sync()
+        ? status(id)
+        : undefined;
     },
-    mutations: {}
-  })
-});
+    deletion: status,
+    deletionPreview: preview,
+    acceptDeletion(input: typeof requestMaterialDeletionSchema.Type & { operationId: string }) {
+      const existing = db.orm.query.material_deletion_members
+        .findFirst({ where: { material_id: input.materialId } })
+        .sync();
+
+      if (existing) return replayScope(input);
+
+      if (
+        db.orm
+          .select()
+          .from(s.material_history_prunes)
+          .where(
+            sql`${s.material_history_prunes.material_id} IN (${sql.join(
+              [input.materialId].map((id) => sql`${id}`),
+              sql`,`
+            )}) AND ${s.material_history_prunes.status} != 'completed'`
+          )
+          .get()
+      )
+        throw new StudyError('invalid_input', 'Material history cleanup is pending');
+
+      const current = preview(input.materialId);
+
+      if (current.token !== input.token)
+        throw new StudyError('invalid_input', 'Deletion preview changed');
+
+      const ids = [input.materialId];
+
+      if (
+        db.orm
+          .select()
+          .from(s.material_deletion_members)
+          .where(inArray(s.material_deletion_members.material_id, ids))
+          .get()
+      )
+        throw new StudyError('invalid_input', 'Deletion overlaps accepted scope');
+
+      db.orm
+        .insert(s.material_deletions)
+        .values({
+          material_id: input.materialId,
+          operation_id: input.operationId,
+          selection: JSON.stringify(ids.map(String)),
+          status: 'pending',
+          created_at: unixSeconds(clock)
+        })
+        .run();
+
+      for (const id of ids)
+        db.orm
+          .insert(s.material_deletion_members)
+          .values({ material_id: id, deletion_id: input.materialId })
+          .run();
+
+      return status(input.materialId);
+    },
+    retryDeletion(input: { materialId: MaterialId; pendingTerminal: boolean }) {
+      const previous = status(input.materialId);
+
+      if (previous.status === 'failed' || (previous.status === 'pending' && input.pendingTerminal))
+        db.orm
+          .update(s.material_deletions)
+          .set({ status: 'pending', error_kind: null, attempt: previous.attempt + 1 })
+          .where(eq(s.material_deletions.material_id, previous.materialId))
+          .run();
+
+      return status(input.materialId);
+    },
+    settleDeletion(input: {
+      materialId: MaterialId;
+      attempt: number;
+      errorKind: ErrorKind | null;
+    }) {
+      const previous = status(input.materialId);
+
+      if (previous.status === 'completed' || previous.attempt !== input.attempt) return previous;
+
+      db.orm
+        .update(s.material_deletions)
+        .set({
+          status: input.errorKind === null ? 'completed' : 'failed',
+          phase: input.errorKind === null ? 'completed' : previous.phase,
+          error_kind: input.errorKind,
+          completed_at: input.errorKind === null ? unixSeconds(clock) : null
+        })
+        .where(eq(s.material_deletions.material_id, previous.materialId))
+        .run();
+
+      return status(input.materialId);
+    },
+    /** Retire a deleted material's content and links; its rows stay as tombstones. */
+    scrubDeletion(id: MaterialId) {
+      const deletion = status(id);
+
+      const versions = db.orm
+        .select()
+        .from(s.material_versions)
+        .where(inArray(s.material_versions.material_id, [...deletion.materialIds]))
+        .all();
+
+      for (const v of versions) {
+        removeContent(v.id);
+
+        db.orm
+          .update(s.material_versions)
+          .set({ instruction: null, language: null })
+          .where(eq(s.material_versions.id, v.id))
+          .run();
+      }
+
+      db.orm
+        .delete(s.project_materials)
+        .where(inArray(s.project_materials.material_id, [...deletion.materialIds]))
+        .run();
+
+      db.orm
+        .delete(s.note_materials)
+        .where(inArray(s.note_materials.material_id, [...deletion.materialIds]))
+        .run();
+
+      db.orm
+        .update(s.materials)
+        .set({
+          title: '-',
+          description: null,
+          creation_intent: sql`CASE WHEN create_key IS NULL THEN NULL ELSE '{}' END`,
+          archived_at: unixSeconds(timestampClock)
+        })
+        .where(inArray(s.materials.id, [...deletion.materialIds]))
+        .run();
+
+      db.orm
+        .update(s.material_deletions)
+        .set({ phase: 'retired' })
+        .where(eq(s.material_deletions.material_id, deletion.materialId))
+        .run();
+    }
+  };
+}

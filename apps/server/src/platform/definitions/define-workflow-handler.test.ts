@@ -19,8 +19,8 @@ import type { Workflow } from 'effect/workflow';
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
 import { asyncOperation } from '#server/platform/definitions/define-service';
-import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
-import type { Transaction } from '#server/platform/definitions/define-store';
+import { defineStore } from '#server/platform/definitions/define-store';
+import type { StoreResources, Transaction } from '#server/platform/definitions/define-store';
 import { defineWorkflow } from '#server/platform/definitions/define-workflow';
 import { defineWorkflowHandler } from '#server/platform/definitions/define-workflow-handler';
 import { WorkflowConfiguration } from '#server/platform/workflows/configuration';
@@ -311,28 +311,15 @@ test.server.stable(
   }
 );
 
-const marks = defineStore({
-  name: 'test/WorkflowContextMarks',
-  entity: { singular: 'mark', plural: 'marks' },
+const marks = defineStore('settings', ({ db }: StoreResources) => ({
+  insert(key: string) {
+    db.orm.run(
+      sql`INSERT INTO preferences (scope, key, value) VALUES ('workflow', ${key}, 'null')`
+    );
 
-  make: ({ db }) => ({
-    queries: {},
-    mutations: {
-      insert: storeMutation({
-        changes: ['settings'],
-        input: Schema.String,
-        output: Schema.String,
-        run: (key) => {
-          db.orm.run(
-            sql`INSERT INTO preferences (scope, key, value) VALUES ('workflow', ${key}, 'null')`
-          );
-
-          return key;
-        }
-      })
-    }
-  })
-});
+    return key;
+  }
+}));
 
 /** Records `key` in the marks store inside an atomic block. */
 const mark = (key: string) => (tx: Transaction) => tx.store(marks).insert(key);

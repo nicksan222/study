@@ -2,14 +2,13 @@
 
 import { StudyError } from '@study/contracts';
 import * as evidence from '@study/contracts';
-import { eq, sql } from '@study/db';
+import { sql } from '@study/db';
 import * as s from '@study/db';
-import { defineStore, storeQuery } from '@study/server';
+import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
-import { decodeTransformRequest } from '#server/features/pages/store/transforms';
-
 import { makePageReads } from './reads.ts';
+import { decodeTransformRequest } from './transforms.ts';
 
 const annotationCodec = Schema.fromJsonString(Schema.toCodecJson(evidence.annotationSchema));
 
@@ -28,52 +27,37 @@ function assertAnnotationRecord(row: typeof s.page_annotation_revisions.$inferSe
     throw new StudyError('invalid_input', 'Backup annotation identity is inconsistent');
 }
 
-export const PageBackupStore = defineStore({
-  name: 'study/PageBackupStore',
-  entity: { singular: 'backupPage', plural: 'backupPages' },
-  make: (resources) => {
-    const { db } = resources;
-    const reads = makePageReads(resources);
+/** Backup validation over one transaction. */
+export function makeBackupRows(resources: StoreResources) {
+  const { db } = resources;
+  const reads = makePageReads(resources);
 
-    return {
-      queries: {
-        backupPage: storeQuery({
-          role: 'required',
-          input: Schema.Void,
-          output: Schema.Boolean,
-          run: () => {
-            if (
-              db.orm.get(
-                sql`SELECT 1 FROM note_context_pages c JOIN page_retirements r ON r.version_id=c.version_id LIMIT 1`
-              )
-            )
-              throw new StudyError('invalid_input', 'Captured authored input has been retired');
+  return {
+    /** Reject restored authored data that is retired while captured or does not decode. */
+    validateBackup() {
+      if (
+        db.orm.get(
+          sql`SELECT 1 FROM note_context_pages c JOIN page_retirements r ON r.version_id=c.version_id LIMIT 1`
+        )
+      )
+        throw new StudyError('invalid_input', 'Captured authored input has been retired');
 
-            for (const row of db.orm.select().from(s.page_transform_requests).all())
-              decodeTransformRequest(row);
+      for (const row of db.orm.select().from(s.page_transform_requests).all())
+        decodeTransformRequest(row);
 
-            for (const row of db.orm.select().from(s.page_versions).all()) {
-              if (
-                !db.orm
-                  .select()
-                  .from(s.page_retirements)
-                  .where(eq(s.page_retirements.version_id, row.id))
-                  .get()
-              )
-                reads.version(row.id);
-            }
+      for (const { id } of db.orm.query.page_versions.findMany({ columns: { id: true } }).sync())
+        if (
+          !db.orm.query.page_retirements
+            .findFirst({ columns: { version_id: true }, where: { version_id: id } })
+            .sync()
+        )
+          reads.version(id);
 
-            for (const row of db.orm.select().from(s.page_annotation_revisions).all())
-              assertAnnotationRecord(row);
+      for (const row of db.orm.select().from(s.page_annotation_revisions).all())
+        assertAnnotationRecord(row);
 
-            for (const row of db.orm.select().from(s.page_citation_assessments).all())
-              Schema.decodeUnknownSync(assessmentCodec)(row.payload);
-
-            return true;
-          }
-        })
-      },
-      mutations: {}
-    };
-  }
-});
+      for (const row of db.orm.select().from(s.page_citation_assessments).all())
+        Schema.decodeUnknownSync(assessmentCodec)(row.payload);
+    }
+  };
+}

@@ -9,29 +9,17 @@ import type {
   currentExtractionInputSchema,
   exactExtractionInputSchema,
   extractionHistoryInputSchema,
+  noteSourcesInputSchema,
   revisionExportInputSchema,
   setSourceProjectInputSchema,
   sourceLinkSchema,
   sourcePageInputSchema
 } from '@study/contracts';
-import { atomic, pageById, storeOperation } from '@study/server';
+import { atomic, pageById, storeOperations } from '@study/server';
 import { Option } from 'effect';
 
 import { delimitedPreview } from '#server/features/sources/decoders/attachment-preview';
-import {
-  CurrentExtractionStore,
-  NoteSourcesStore,
-  SourceExtractionsStore,
-  SourceRevisionExportsStore
-} from '#server/features/sources/store/exact-extraction';
-import {
-  HistoricalDocumentStore,
-  SourceDocumentStore,
-  SourceExportStore,
-  SourceProcessingStore,
-  SourceSnapshotStore,
-  SourceStore
-} from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 
 type SourcePageInput = typeof sourcePageInputSchema.Type;
 
@@ -39,71 +27,91 @@ const maxPreviewBytes = 2n * 1024n * 1024n;
 
 /** Reads a CSV or TSV original within the table preview budget. */
 const previewSource = atomic((tx, id: SourceId): SourcePreview => {
-  const source = tx.store(SourceStore).source(id);
+  const store = tx.store(SourcesStore);
+  const source = store.source(id);
 
   if (!isDelimitedSource(source)) return { kind: 'unavailable', reason: 'unsupported' };
 
   if (source.sizeBytes > maxPreviewBytes) return { kind: 'unavailable', reason: 'size' };
 
-  const { bytes } = tx.store(SourceExportStore).sourceExport(id);
+  const { bytes } = store.sourceExport(id);
 
   return delimitedPreview(bytes, source.mime);
 });
 
-const sourcePage = atomic((tx, input: SourcePageInput) => tx.store(SourceStore).sources(input));
+const sourcePage = atomic((tx, input: SourcePageInput) => tx.store(SourcesStore).sources(input));
 
 export function sourceLibraryOperations() {
   return {
-    source: storeOperation(SourceStore, 'source'),
-    sourceExport: storeOperation(SourceExportStore, 'sourceExport'),
+    ...storeOperations(
+      SourcesStore,
+      'source',
+      'sourceExport',
+      'count',
+      'sourceProcessing',
+      'sourceProcessingJob'
+    ),
     previewSource,
-    findSource: storeOperation(SourceStore, 'findSource'),
+    findSource: atomic((tx, id: SourceId) =>
+      Option.fromNullishOr(tx.store(SourcesStore).findSource(id))
+    ),
     sources: (input: SourcePageInput) => pageById(sourcePage, input),
-    count: storeOperation(SourceStore, 'count'),
-    sourceProcessing: storeOperation(SourceProcessingStore, 'sourceProcessing'),
-    sourceProcessingJob: storeOperation(SourceProcessingStore, 'sourceProcessingJob'),
     extraction: atomic((tx, v: typeof exactExtractionInputSchema.Type) => {
-      tx.store(SourceStore).source(v.sourceId);
+      const store = tx.store(SourcesStore);
 
-      return tx.store(SourceExtractionsStore).extraction(v);
+      store.source(v.sourceId);
+
+      return store.extraction(v);
     }),
     currentExtraction: atomic((tx, v: typeof currentExtractionInputSchema.Type) => {
-      tx.store(SourceStore).source(v.id);
+      const store = tx.store(SourcesStore);
 
-      return Option.getOrNull(tx.store(CurrentExtractionStore).findCurrentExtraction(v));
+      store.source(v.id);
+
+      return store.findCurrentExtraction(v.id) ?? null;
     }),
     extractions: atomic((tx, v: typeof extractionHistoryInputSchema.Type) => {
-      tx.store(SourceStore).source(v.sourceId);
+      const store = tx.store(SourcesStore);
 
-      return tx.store(SourceExtractionsStore).extractions(v);
+      store.source(v.sourceId);
+
+      return store.extractions(v);
     }),
     exportRevision: atomic((tx, v: typeof revisionExportInputSchema.Type) => {
-      tx.store(SourceStore).source(v.sourceId);
+      const store = tx.store(SourcesStore);
 
-      return tx.store(SourceRevisionExportsStore).revisionExport(v);
+      store.source(v.sourceId);
+
+      return store.revisionExport(v);
     }),
-    noteSources: storeOperation(NoteSourcesStore, 'noteSources'),
+    noteSources: atomic((tx, v: typeof noteSourcesInputSchema.Type) =>
+      tx.store(SourcesStore).noteSources(v)
+    ),
     noteSourceExtraction: atomic((tx, v: typeof sourceLinkSchema.Type) => {
-      tx.store(NoteSourcesStore).noteSource(v);
+      const store = tx.store(SourcesStore);
 
-      return Option.getOrNull(
-        tx.store(CurrentExtractionStore).findCurrentExtraction({ id: v.sourceId })
-      );
+      store.noteSource(v);
+
+      return store.findCurrentExtraction(v.sourceId) ?? null;
     }),
-    sourceSnapshot: storeOperation(SourceSnapshotStore, 'sourceSnapshot'),
-    sourceDocument: storeOperation(SourceDocumentStore, 'sourceDocument'),
+    sourceSnapshot: atomic((tx, input: { id: SourceId; revision: number }) =>
+      tx.store(SourcesStore).sourceSnapshot(input)
+    ),
+    sourceDocument: atomic((tx, sourceId: SourceId) =>
+      tx.store(SourcesStore).sourceDocument(sourceId)
+    ),
     document: atomic(
       (tx, input: { id: ContentSnapshotId; sourceId: SourceId; projectId: ProjectId | null }) =>
-        tx.store(HistoricalDocumentStore).document(input)
+        tx.store(SourcesStore).document(input)
     ),
     setSourceProject: atomic((tx, input: typeof setSourceProjectInputSchema.Type) => {
-      const store = tx.store(SourceStore);
+      const store = tx.store(SourcesStore);
 
       const before = store.source(input.id);
 
       const source = store.setSourceProject(input);
 
-      const state = tx.store(SourceProcessingStore).sourceProcessing(input.id);
+      const state = store.sourceProcessing(input.id);
 
       if (before.projectId !== input.projectId) {
         const eventId = crypto.randomUUID();
@@ -111,10 +119,8 @@ export function sourceLibraryOperations() {
         tx.emit({
           type: 'SourceProjectChanged',
           eventId,
-          causationId: null,
           correlationId: eventId,
           inputVersion: state.revision,
-          depth: 0,
           sourceId: input.id
         });
       }
@@ -125,10 +131,8 @@ export function sourceLibraryOperations() {
         tx.emit({
           type: 'SourceIndexed',
           eventId,
-          causationId: null,
           correlationId: eventId,
           inputVersion: state.revision,
-          depth: 0,
           projectId: input.projectId,
           sourceId: input.id,
           documentId: state.documentId

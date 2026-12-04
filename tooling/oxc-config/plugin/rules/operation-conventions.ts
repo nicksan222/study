@@ -1,172 +1,101 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Keep store operations canonical, named and explicitly classified.                  │
+ * │ @file Keep feature stores composed from named row factories under one live-query scope.  │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Prevents ad hoc query descriptors, malformed operation names and ambiguous query roles   │
- * │ in server production stores. Literal collection inputs need a numeric limit; opaque      │
- * │ composed schemas rely on the factory for runtime bounds.                                 │
+ * │ Prevents stores without a literal live-query scope, inline or anonymous row factories,   │
+ * │ and row methods whose names are not lower camel case in server production stores.        │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import { Schema } from 'effect';                                                       │
- * │   import { defineStore, storeQuery } from '#server/platform/definitions/define-store';   │
- * │   defineStore({                                                                          │
- * │     name: 'study/ExampleStore', entity: { singular: 'note', plural: 'notes' },           │
- * │     make: () => ({ queries: { readNote: storeQuery({                                     │
- * │       role: 'required', input: Schema.String, output: Schema.String, run: input => input │
- * │     }) }, mutations: {} })                                                               │
- * │   });                                                                                    │
+ * │   import { defineStore } from '#server/platform/definitions/define-store';               │
+ * │   import { makeNoteRows } from './notes.ts';                                             │
+ * │   export const NotesStore = defineStore('notes', makeNoteRows);                          │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import { Schema } from 'effect';                                                       │
- * │   import { defineStore, storeQuery } from '#server/platform/definitions/define-store';   │
- * │   defineStore({                                                                          │
- * │     name: 'study/ExampleStore', entity: { singular: 'note', plural: 'notes' },           │
- * │     make: () => ({ queries: { readNote: storeQuery({                                     │
- * │       role: 'snapshot', input: Schema.String, output: Schema.String, run: input => input │
- * │     }) }, mutations: {} })                                                               │
- * │   });                                                                                    │
+ * │   import { defineStore } from '#server/platform/definitions/define-store';               │
+ * │   export const NotesStore = defineStore(scope, ({ db }) => ({ note: () => db }));        │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { canonicalImport } from '../architecture-imports.ts';
-import { effectBindings, propertyName } from '../effect-bindings.ts';
-import { namedProperty } from '../lexical-bindings.ts';
-import { property as field } from './effect-lifecycle-syntax.ts';
-import { isFactory, resolveValue } from './module-factories.ts';
-import { production } from './synchronous-transactions.ts';
+import { propertyName } from '../effect-bindings.ts';
+import { binding } from '../lexical-bindings.ts';
+import { isFactory } from './module-factories.ts';
+import { production, resourceType } from './synchronous-transactions.ts';
 
-const literal = (node: any) =>
-  node?.type === 'Literal' && typeof node.value === 'string' ? node.value : null;
+const factoryName = /^make[A-Z][a-zA-Z0-9]*$/;
+
+const methodName = /^[a-z][a-zA-Z0-9]*$/;
+
+function returnedObject(fn: any): any {
+  if (fn.body?.type === 'ObjectExpression') return fn.body;
+
+  if (fn.body?.type !== 'BlockStatement') return null;
+
+  const statement = fn.body.body.find((part: any) => part.type === 'ReturnStatement');
+
+  return statement?.argument?.type === 'ObjectExpression' ? statement.argument : null;
+}
 
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
-    if (!production(context.filename)) return {};
+    if (!production(context.filename) || !/\/features\/[^/]+\/store\//.test(context.filename))
+      return {};
 
-    const effects = effectBindings(context);
-    const value = (node: any) => resolveValue(context, node);
-    const get = (node: any, name: string) => value(field(value(node), name));
     const report = (node: any, message: string) => context.report({ node, message });
 
-    function collectionInput(item: any, operation: any) {
-      const input = get(operation, 'input');
+    function checkStore(node: any) {
+      const [scope, ...factories] = node.arguments;
 
-      if (input?.type === 'CallExpression' && effects.resolve(input.callee) === 'Schema.Struct') {
-        const shape = value(input.arguments[0]);
+      if (
+        scope?.type !== 'Literal' ||
+        typeof scope.value !== 'string' ||
+        !/^[a-z]/.test(scope.value)
+      )
+        report(node, 'defineStore takes the literal live-query scope its writes refresh first.');
 
-        if (
-          shape?.type === 'ObjectExpression' &&
-          ((!field(shape, 'limit') &&
-            shape.properties.every((property: any) => property.type !== 'SpreadElement')) ||
-            /^Schema\.(?:String|Boolean|Null|Undefined|Void|BigInt)$/.test(
-              effects.resolve(value(field(shape, 'limit'))) ?? ''
-            ))
-        )
-          report(
-            item,
-            'Collection query input must include a limit; the factory enforces its bounds.'
-          );
+      if (factories.length === 0) report(node, 'defineStore composes at least one make* factory.');
+
+      for (const factory of factories) {
+        const named =
+          factory.type === 'Identifier' &&
+          factoryName.test(factory.name) &&
+          binding(context, factory)?.defs[0] !== undefined;
+
+        if (!named) report(factory, 'Store rows come from named make* factories.');
       }
     }
 
-    function operationFields(node: any, seen = new Set<any>()): any[] {
-      const object = value(node);
+    function rowFactory(node: any): boolean {
+      const name: unknown = node.id?.name ?? node.parent?.id?.name;
 
-      if (object?.type !== 'ObjectExpression' || seen.has(object)) return [];
-
-      seen.add(object);
-
-      return object.properties.flatMap((item: any) =>
-        item.type === 'SpreadElement' ? operationFields(item.argument, seen) : [item]
+      return (
+        typeof name === 'string' &&
+        factoryName.test(name) &&
+        resourceType(context, node.params[0]?.typeAnnotation) === 'StoreResources'
       );
     }
 
-    function store(node: any) {
-      const descriptor = value(node.arguments[0]);
+    function checkFactory(node: any) {
+      if (!rowFactory(node)) return;
 
-      if (descriptor?.type !== 'ObjectExpression') return;
+      for (const item of returnedObject(node)?.properties ?? []) {
+        if (item.type !== 'Property' || item.computed) continue;
 
-      const make = value(field(descriptor, 'make'));
-      let result = make?.body;
-
-      if (result?.type === 'BlockStatement')
-        result = result.body.find(
-          (statement: any) => statement.type === 'ReturnStatement'
-        )?.argument;
-
-      const queries = get(value(result) ?? descriptor, 'queries');
-
-      const mutations = get(value(result) ?? descriptor, 'mutations');
-
-      checkConstructors(queries, mutations);
-      checkQueries(queries);
-    }
-
-    function checkConstructors(queries: any, mutations: any) {
-      for (const [operations, constructor] of [
-        [queries, 'storeQuery'],
-        [mutations, 'storeMutation']
-      ] as const) {
-        if (operations?.type !== 'ObjectExpression') continue;
-
-        for (const item of operationFields(operations)) checkOperation(item, constructor);
+        if (!methodName.test(propertyName(item.key) ?? ''))
+          report(item, 'Store row methods must use lower camel case.');
       }
-    }
-
-    function checkOperation(item: any, constructor: string) {
-      if (item.type !== 'Property') return;
-
-      const name = propertyName(item.key);
-
-      if (namedProperty(item) && (name === null || !/^[a-z][a-zA-Z0-9]*$/.test(name)))
-        report(item, 'Store operation names must use lower camel case.');
-
-      const operation = value(item.value);
-
-      if (
-        operation?.type !== 'CallExpression' ||
-        !canonicalImport(context, operation.callee, 'define-store', constructor)
-      )
-        report(item, `Store operations must use the canonical ${constructor} constructor.`);
-    }
-
-    function checkQueries(queries: any) {
-      if (queries?.type !== 'ObjectExpression') return;
-
-      for (const item of operationFields(queries)) {
-        if (!namedProperty(item)) continue;
-
-        let operation = value(item.value);
-
-        if (operation?.type === 'CallExpression') operation = value(operation.arguments[0]);
-
-        if (operation?.type !== 'ObjectExpression') continue;
-
-        checkQuery(item, operation);
-
-        if (literal(get(operation, 'role')) === 'collection') collectionInput(item, operation);
-      }
-    }
-
-    function checkQuery(item: any, operation: any) {
-      const role = get(operation, 'role');
-
-      if (
-        (!field(operation, 'role') &&
-          operation.properties.every((p: any) => p.type !== 'SpreadElement')) ||
-        (role?.type === 'Literal' && !['required', 'optional', 'collection'].includes(role.value))
-      )
-        report(item, 'Store queries must use a required, optional, or collection role.');
     }
 
     return {
-      ImportDeclaration: effects.imports,
       CallExpression(node: any) {
-        if (isFactory(context, node.callee, 'store')) store(node);
-      }
+        if (isFactory(context, node.callee, 'store')) checkStore(node);
+      },
+      FunctionDeclaration: checkFactory,
+      FunctionExpression: checkFactory,
+      ArrowFunctionExpression: checkFactory
     };
   }
 });

@@ -27,7 +27,7 @@ import { NotesRpcLive } from '#server/features/notes/rpc/index';
 import { Pages } from '#server/features/pages/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
-import { SourceStore } from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 import { testLiveQueries } from '#testing/live-queries';
 import { document, paragraph } from '#testing/page-document';
 import { withTestPublication } from '#testing/publication';
@@ -888,7 +888,7 @@ test.server.stable(
         const processing = yield* sources.sourceProcessing(source.id);
 
         yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 1,
             requestId: processing.requestId!,

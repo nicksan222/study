@@ -1,19 +1,16 @@
-/** @file Owns message within this feature. */
+/** @file Posts, edits, versions and pages the messages of a note. */
 
-import type { VersionId } from '@study/contracts';
-import {
-  StudyError,
+import type {
   chatMessageSchema,
-  citedMarkers,
   editMessageInputSchema,
-  messageIdSchema,
+  MessageId,
   postMessageInputSchema,
-  renumberCitations,
   setActiveVersionInputSchema,
   threadInputSchema,
   updateMessageDescriptionInputSchema,
-  validateCitations
+  VersionId
 } from '@study/contracts';
+import { StudyError, citedMarkers, renumberCitations, validateCitations } from '@study/contracts';
 import {
   and,
   citations,
@@ -25,18 +22,19 @@ import {
   message_versions,
   messages,
   note_deletions,
-  notes,
   sources
 } from '@study/db';
-import { defineStore, storeMutation, storeQuery, unixSeconds } from '@study/server';
-import { Schema } from 'effect';
+import type { StoreResources } from '@study/server';
+import { unixSeconds } from '@study/server';
 
 import { activeMessageCondition } from './archive.ts';
 import { makeHelpers } from './message-rows.ts';
 import { makePersistence } from './persistence.ts';
 
+type ChatMessage = typeof chatMessageSchema.Type;
+
 /** Carries manual corrections across versions while invalidating automatic results for changed content. */
-function questionSelection(message: typeof chatMessageSchema.Type, versionId: VersionId) {
+function questionSelection(message: ChatMessage, versionId: VersionId) {
   const retained =
     message.question &&
     (message.question.versionId === versionId || message.question.answerVersionId === versionId);
@@ -59,309 +57,262 @@ function textOf(value: string, allowEmpty = false) {
   return text;
 }
 
-export const MessageStore = defineStore({
-  name: 'study/NoteMessageStore',
-  entity: { singular: 'message', plural: 'messages' },
-  make: ({ db, clock, timestampClock }) => {
-    const { requiredNote, insertSelectedVersion } = makePersistence({ db, clock, timestampClock });
-    const { read, required, touch, assertThreadRoot, capturedNote } = makeHelpers({
-      db,
-      clock,
-      timestampClock
-    });
+/** Message rows and their versions over one transaction. */
+export function makeMessageRows({ db, clock, timestampClock }: StoreResources) {
+  const { requiredNote, insertSelectedVersion } = makePersistence({ db, clock, timestampClock });
+  const { read, required, touch, assertThreadRoot, capturedNote } = makeHelpers({
+    db,
+    clock,
+    timestampClock
+  });
 
-    return {
-      queries: {
-        message: storeQuery({
-          role: 'required',
-          input: messageIdSchema,
-          output: chatMessageSchema,
-          run: (id) => read(id)!
-        }),
-        messages: storeQuery({
-          role: 'collection',
-          input: threadInputSchema,
-          output: Schema.Array(chatMessageSchema),
-          run: (input) => {
-            if (
-              !db.orm.select({ id: notes.id }).from(notes).where(eq(notes.id, input.noteId)).get()
-            )
-              throw new StudyError('not_found', 'note not found');
+  return {
+    message(id: MessageId): ChatMessage {
+      return required(id);
+    },
 
-            if (input.threadRoot !== undefined) assertThreadRoot(input.noteId, input.threadRoot);
+    messages(input: typeof threadInputSchema.Type) {
+      if (
+        !db.orm.query.notes.findFirst({ columns: { id: true }, where: { id: input.noteId } }).sync()
+      )
+        throw new StudyError('not_found', 'note not found');
 
-            return db.orm
-              .select({ id: messages.id })
-              .from(messages)
-              .where(
-                and(
-                  eq(messages.note_id, input.noteId),
-                  activeMessageCondition(),
-                  input.threadRoot === undefined
-                    ? isNull(messages.thread_root)
-                    : eq(messages.thread_root, input.threadRoot),
-                  input.before === undefined ? undefined : lt(messages.id, input.before)
-                )
-              )
-              .orderBy(desc(messages.id))
-              .limit(input.limit)
-              .all()
-              .reverse()
-              .map((m) => required(m.id));
-          }
+      if (input.threadRoot !== undefined) assertThreadRoot(input.noteId, input.threadRoot);
+
+      return db.orm
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.note_id, input.noteId),
+            activeMessageCondition(),
+            input.threadRoot === undefined
+              ? isNull(messages.thread_root)
+              : eq(messages.thread_root, input.threadRoot),
+            input.before === undefined ? undefined : lt(messages.id, input.before)
+          )
+        )
+        .orderBy(desc(messages.id))
+        .limit(input.limit)
+        .all()
+        .reverse()
+        .map((m) => required(m.id));
+    },
+
+    postMessage(input: typeof postMessageInputSchema.Type): ChatMessage {
+      const note = requiredNote(input.noteId);
+      const captured = capturedNote(input);
+
+      if (captured) return captured;
+
+      if (input.threadRoot !== undefined) assertThreadRoot(note.id, input.threadRoot);
+
+      const ids = input.sourceIds ?? [];
+      const text = textOf(input.text, ids.length > 0);
+
+      if (new Set(ids).size !== ids.length)
+        throw new StudyError('invalid_input', 'duplicate attachment');
+
+      const attachments = ids.map((id) => {
+        const source = db.orm.select().from(sources).where(eq(sources.id, id)).get();
+
+        if (!source) throw new StudyError('not_found', 'attachment not found');
+
+        return source;
+      });
+      const message = db.orm
+        .insert(messages)
+        .values({
+          note_id: note.id,
+          capture_key: input.captureKey ?? null,
+          format: input.format ?? 'text',
+          role: 'user',
+          thread_root: input.threadRoot ?? null,
+          created_at: unixSeconds(timestampClock)
         })
-      },
-      mutations: {
-        postMessage: storeMutation({
-          changes: ['notes'],
-          input: postMessageInputSchema,
-          output: chatMessageSchema,
-          run: (input) => {
-            const note = requiredNote(input.noteId);
-            const captured = capturedNote(input);
+        .returning()
+        .get();
 
-            if (captured) return captured;
+      insertSelectedVersion({
+        message_id: message.id,
+        number: 1n,
+        origin: 'typed',
+        status: 'complete',
+        text,
+        created_at: unixSeconds(timestampClock)
+      });
 
-            if (input.threadRoot !== undefined) assertThreadRoot(note.id, input.threadRoot);
+      attachments.forEach((source, ordinal) =>
+        db.orm
+          .insert(message_parts)
+          .values({
+            message_id: message.id,
+            ordinal: BigInt(ordinal),
+            source_id: source.id,
+            source_name: source.name,
+            source_kind: source.kind
+          })
+          .run()
+      );
+      touch(note.id);
 
-            const ids = input.sourceIds ?? [];
-            const text = textOf(input.text, ids.length > 0);
+      return required(message.id);
+    },
 
-            if (new Set(ids).size !== ids.length)
-              throw new StudyError('invalid_input', 'duplicate attachment');
+    updateMessageDescription(input: typeof updateMessageDescriptionInputSchema.Type): ChatMessage {
+      if ((input.description?.length ?? 0) > 240)
+        throw new StudyError('invalid_input', 'Message description is too long');
 
-            const attachments = ids.map((id) => {
-              const source = db.orm.select().from(sources).where(eq(sources.id, id)).get();
+      const message = required(input.messageId);
 
-              if (!source) throw new StudyError('not_found', 'attachment not found');
+      requiredNote(message.noteId);
 
-              return source;
-            });
-            const message = db.orm
-              .insert(messages)
-              .values({
-                note_id: note.id,
-                capture_key: input.captureKey ?? null,
-                format: input.format ?? 'text',
-                role: 'user',
-                thread_root: input.threadRoot ?? null,
-                created_at: unixSeconds(timestampClock)
-              })
-              .returning()
-              .get();
+      if (message.role !== 'user')
+        throw new StudyError('invalid_input', 'Only user notes have editable descriptions');
 
-            insertSelectedVersion({
-              message_id: message.id,
-              number: 1n,
-              origin: 'typed',
-              status: 'complete',
-              text,
-              created_at: unixSeconds(timestampClock)
-            });
+      if (
+        db.orm.select().from(note_deletions).where(eq(note_deletions.note_id, message.noteId)).get()
+      )
+        throw new StudyError('invalid_input', 'Note is being deleted');
 
-            attachments.forEach((source, ordinal) =>
-              db.orm
-                .insert(message_parts)
-                .values({
-                  message_id: message.id,
-                  ordinal: BigInt(ordinal),
-                  source_id: source.id,
-                  source_name: source.name,
-                  source_kind: source.kind
-                })
-                .run()
-            );
-            touch(note.id);
+      const description = input.description?.trim() || null;
 
-            return required(message.id);
-          }
-        }),
-        updateMessageDescription: storeMutation({
-          changes: ['notes'],
-          input: updateMessageDescriptionInputSchema,
-          output: chatMessageSchema,
-          run: (input) => {
-            const message = required(input.messageId);
+      if (message.description !== input.expectedDescription && message.description !== description)
+        throw new StudyError('invalid_input', 'Message description changed');
 
-            requiredNote(message.noteId);
+      db.orm.update(messages).set({ description }).where(eq(messages.id, message.id)).run();
+      touch(message.noteId);
 
-            if (message.role !== 'user')
-              throw new StudyError('invalid_input', 'Only user notes have editable descriptions');
+      return required(message.id);
+    },
 
-            if (
-              db.orm
-                .select()
-                .from(note_deletions)
-                .where(eq(note_deletions.note_id, message.noteId))
-                .get()
-            )
-              throw new StudyError('invalid_input', 'Note is being deleted');
+    editMessage(input: typeof editMessageInputSchema.Type): ChatMessage {
+      const message = required(input.messageId);
 
-            const description = input.description?.trim() || null;
+      if (
+        input.expectedActiveVersionId !== undefined &&
+        message.activeVersionId !== input.expectedActiveVersionId
+      )
+        throw new StudyError('invalid_input', 'active message version changed');
 
-            if (
-              message.description !== input.expectedDescription &&
-              message.description !== description
-            )
-              throw new StudyError('invalid_input', 'Message description changed');
+      let text = textOf(input.text);
+      const markers = citedMarkers(text);
+      const kept = message.citations.filter((citation) => markers.includes(citation.marker));
 
-            db.orm.update(messages).set({ description }).where(eq(messages.id, message.id)).run();
-            touch(message.noteId);
-
-            return required(message.id);
-          }
-        }),
-        editMessage: storeMutation({
-          changes: ['notes'],
-          input: editMessageInputSchema,
-          output: chatMessageSchema,
-          run: (input) => {
-            const message = required(input.messageId);
-
-            if (
-              input.expectedActiveVersionId !== undefined &&
-              message.activeVersionId !== input.expectedActiveVersionId
-            )
-              throw new StudyError('invalid_input', 'active message version changed');
-
-            let text = textOf(input.text);
-            const markers = citedMarkers(text);
-            const kept = message.citations.filter((citation) => markers.includes(citation.marker));
-
-            validateCitations(kept);
-            text = renumberCitations(
-              text,
-              message.citations.map((citation) => citation.marker),
-              kept.map((citation) => citation.marker)
-            );
-            const number =
-              message.versions.reduce((max, v) => (v.number > max ? v.number : max), 0n) + 1n;
-            const version = db.orm
-              .insert(message_versions)
-              .values({
-                message_id: message.id,
-                number,
-                origin: 'edited',
-                status: 'complete',
-                text,
-                based_on: message.activeVersionId,
-                created_at: unixSeconds(timestampClock)
-              })
-              .returning()
-              .get();
-
-            for (const [index, citation] of kept.entries())
-              db.orm
-                .insert(citations)
-                .values({
-                  version_id: version.id,
-                  marker: BigInt(index + 1),
-                  source_id: citation.sourceId,
-                  authored_version_id:
-                    citation.input?.kind === 'page' ? citation.input.versionId : null,
-                  source_revision:
-                    citation.input?.kind === 'source' ? citation.input.revision : null,
-                  document_id: citation.documentId,
-                  block_id: citation.blockId,
-                  range_start: citation.rangeStart == null ? null : BigInt(citation.rangeStart),
-                  range_end: citation.rangeEnd == null ? null : BigInt(citation.rangeEnd),
-                  source_name: citation.sourceName,
-                  anchor: JSON.stringify(citation.anchor),
-                  quote: citation.quote
-                })
-                .run();
-
-            db.orm
-              .update(messages)
-              .set(questionSelection(message, version.id))
-              .where(eq(messages.id, message.id))
-              .run();
-            touch(message.noteId);
-
-            return required(message.id);
-          }
-        }),
-        setActiveVersion: storeMutation({
-          changes: ['notes'],
-          input: setActiveVersionInputSchema,
-          output: chatMessageSchema,
-          run: (input) => {
-            const message = required(input.messageId);
-
-            if (!message.versions.some((v) => v.id === input.versionId && v.status === 'complete'))
-              throw new StudyError('invalid_input', 'invalid message version');
-
-            if (message.activeVersionId === input.versionId) return message;
-
-            db.orm
-              .update(messages)
-              .set(questionSelection(message, input.versionId))
-              .where(eq(messages.id, message.id))
-              .run();
-            touch(message.noteId);
-
-            return required(message.id);
-          }
-        }),
-        deleteMessageVersion: storeMutation({
-          changes: ['notes'],
-          input: setActiveVersionInputSchema,
-          output: chatMessageSchema,
-          run: (input) => {
-            const message = required(input.messageId);
-            const version = message.versions.find((item) => item.id === input.versionId);
-
-            if (
-              !version ||
-              (version.status !== 'complete' &&
-                !(version.origin === 'convert' && version.status === 'failed'))
-            )
-              throw new StudyError('invalid_input', 'Invalid message version');
-
-            const remaining = message.versions.filter(
-              (item) => item.id !== input.versionId && item.status === 'complete'
-            );
-
-            if (!remaining.length)
-              throw new StudyError('invalid_input', 'Delete the item to remove its final version');
-
-            if (message.activeVersionId === input.versionId)
-              db.orm
-                .update(messages)
-                .set(questionSelection(message, remaining.at(-1)!.id))
-                .where(eq(messages.id, message.id))
-                .run();
-
-            db.orm
-              .delete(message_versions)
-              .where(
-                and(
-                  eq(message_versions.id, input.versionId),
-                  eq(message_versions.message_id, message.id)
-                )
-              )
-              .run();
-            touch(message.noteId);
-
-            return required(message.id);
-          }
-        }),
-        deleteMessage: storeMutation({
-          changes: ['notes'],
-          input: messageIdSchema,
-          output: Schema.Boolean,
-          run: (id) => {
-            const message = read(id);
-
-            if (!message) return false;
-
-            db.orm.delete(messages).where(eq(messages.id, id)).run();
-            touch(message.noteId);
-
-            return true;
-          }
+      validateCitations(kept);
+      text = renumberCitations(
+        text,
+        message.citations.map((citation) => citation.marker),
+        kept.map((citation) => citation.marker)
+      );
+      const number =
+        message.versions.reduce((max, v) => (v.number > max ? v.number : max), 0n) + 1n;
+      const version = db.orm
+        .insert(message_versions)
+        .values({
+          message_id: message.id,
+          number,
+          origin: 'edited',
+          status: 'complete',
+          text,
+          based_on: message.activeVersionId,
+          created_at: unixSeconds(timestampClock)
         })
-      }
-    };
-  }
-});
+        .returning()
+        .get();
+
+      for (const [index, citation] of kept.entries())
+        db.orm
+          .insert(citations)
+          .values({
+            version_id: version.id,
+            marker: BigInt(index + 1),
+            source_id: citation.sourceId,
+            authored_version_id: citation.input?.kind === 'page' ? citation.input.versionId : null,
+            source_revision: citation.input?.kind === 'source' ? citation.input.revision : null,
+            document_id: citation.documentId,
+            block_id: citation.blockId,
+            range_start: citation.rangeStart == null ? null : BigInt(citation.rangeStart),
+            range_end: citation.rangeEnd == null ? null : BigInt(citation.rangeEnd),
+            source_name: citation.sourceName,
+            anchor: JSON.stringify(citation.anchor),
+            quote: citation.quote
+          })
+          .run();
+
+      db.orm
+        .update(messages)
+        .set(questionSelection(message, version.id))
+        .where(eq(messages.id, message.id))
+        .run();
+      touch(message.noteId);
+
+      return required(message.id);
+    },
+
+    setActiveVersion(input: typeof setActiveVersionInputSchema.Type): ChatMessage {
+      const message = required(input.messageId);
+
+      if (!message.versions.some((v) => v.id === input.versionId && v.status === 'complete'))
+        throw new StudyError('invalid_input', 'invalid message version');
+
+      if (message.activeVersionId === input.versionId) return message;
+
+      db.orm
+        .update(messages)
+        .set(questionSelection(message, input.versionId))
+        .where(eq(messages.id, message.id))
+        .run();
+      touch(message.noteId);
+
+      return required(message.id);
+    },
+
+    deleteMessageVersion(input: typeof setActiveVersionInputSchema.Type): ChatMessage {
+      const message = required(input.messageId);
+      const version = message.versions.find((item) => item.id === input.versionId);
+
+      if (
+        !version ||
+        (version.status !== 'complete' &&
+          !(version.origin === 'convert' && version.status === 'failed'))
+      )
+        throw new StudyError('invalid_input', 'Invalid message version');
+
+      const remaining = message.versions.filter(
+        (item) => item.id !== input.versionId && item.status === 'complete'
+      );
+
+      if (!remaining.length)
+        throw new StudyError('invalid_input', 'Delete the item to remove its final version');
+
+      if (message.activeVersionId === input.versionId)
+        db.orm
+          .update(messages)
+          .set(questionSelection(message, remaining.at(-1)!.id))
+          .where(eq(messages.id, message.id))
+          .run();
+
+      db.orm
+        .delete(message_versions)
+        .where(
+          and(eq(message_versions.id, input.versionId), eq(message_versions.message_id, message.id))
+        )
+        .run();
+      touch(message.noteId);
+
+      return required(message.id);
+    },
+
+    deleteMessage(id: MessageId) {
+      const message = read(id);
+
+      if (!message) return false;
+
+      db.orm.delete(messages).where(eq(messages.id, id)).run();
+      touch(message.noteId);
+
+      return true;
+    }
+  };
+}

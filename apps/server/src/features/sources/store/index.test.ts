@@ -14,11 +14,11 @@ import { plainBlock } from '@study/contracts';
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { sql } from '@study/db';
-import { transaction, useStore } from '@study/server';
+import { transaction } from '@study/server';
 import { test } from '@study/testing';
-import { Layer, Option } from 'effect';
+import { Layer } from 'effect';
 
-import { SourceStore, SourceProcessingStore, SourceSnapshotStore } from './index.ts';
+import { SourcesStore } from './index.ts';
 
 const input = {
   name: 'test.txt',
@@ -51,10 +51,10 @@ test.server.stable(
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
     const host = await feature(Layer.empty);
-    const source = await host.run(transaction((tx) => tx.store(SourceStore).createSource(input)));
+    const source = await host.run(transaction((tx) => tx.store(SourcesStore).createSource(input)));
     const publish = (requestId: string, expectedRevision: number, published = document) =>
       transaction((tx) =>
-        tx.store(SourceStore).publishSourceDocument({
+        tx.store(SourcesStore).publishSourceDocument({
           id: source.id,
           expectedRevision,
           requestId,
@@ -65,24 +65,20 @@ test.server.stable(
       host.run(
         transaction((tx) =>
           tx
-            .store(SourceStore)
+            .store(SourcesStore)
             .requestSourceProcessing({ id: source.id, expectedRevision: 2, requestId })
         )
       );
     const processedDocument = async () =>
-      (
-        await host.run(
-          (await host.run(useStore(SourceProcessingStore))).sourceProcessing(source.id)
-        )
-      ).documentId;
+      (await host.run(transaction((tx) => tx.store(SourcesStore).sourceProcessing(source.id))))
+        .documentId;
     const originalBytes = async () =>
       new TextDecoder().decode(
         (
           await host.run(
-            (await host.run(useStore(SourceSnapshotStore))).sourceSnapshot({
-              id: source.id,
-              revision: 1
-            })
+            transaction((tx) =>
+              tx.store(SourcesStore).sourceSnapshot({ id: source.id, revision: 1 })
+            )
           )
         ).bytes
       );
@@ -98,7 +94,7 @@ test.server.stable(
     );
     await host.run(
       transaction((tx) =>
-        tx.store(SourceStore).replaceSourceInput({
+        tx.store(SourcesStore).replaceSourceInput({
           id: source.id,
           expectedRevision: 1,
           bytes: new TextEncoder().encode('second'),
@@ -112,7 +108,7 @@ test.server.stable(
     await expect(
       host.run(
         transaction((tx) =>
-          tx.store(SourceStore).replaceSourceInput({
+          tx.store(SourcesStore).replaceSourceInput({
             id: source.id,
             expectedRevision: 1,
             bytes: new TextEncoder().encode('bad'),
@@ -121,7 +117,7 @@ test.server.stable(
         )
       )
     ).rejects.toMatchObject({ kind: 'invalid_input' });
-    const updated = await host.run((await host.run(useStore(SourceStore))).source(source.id));
+    const updated = await host.run(transaction((tx) => tx.store(SourcesStore).source(source.id)));
 
     assert.strictEqual(updated.sizeBytes, 6n);
     assert.ok(
@@ -129,7 +125,7 @@ test.server.stable(
         '16367aacb67a4a017c8da8ab95682ccb390863780f7114dda0a0e0c55644c7c4'
     );
     const old = await host.run(
-      (await host.run(useStore(SourceSnapshotStore))).sourceSnapshot({ id: source.id, revision: 1 })
+      transaction((tx) => tx.store(SourcesStore).sourceSnapshot({ id: source.id, revision: 1 }))
     );
 
     assert.ok(old.kind === 'text');
@@ -151,7 +147,7 @@ test.server.stable(
     await expect(
       host.run(
         transaction((tx) => {
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 2,
             requestId: 'request-3',
@@ -188,23 +184,25 @@ test.server.stable(
 );
 
 test.server.stable(
-  'source reads distinguish absence and enforce bounded pagination',
+  'source reads distinguish absence and paginate',
   async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
     const { run } = await feature(Layer.empty);
-    const create = () => run(transaction((tx) => tx.store(SourceStore).createSource(input)));
+    const create = () => run(transaction((tx) => tx.store(SourcesStore).createSource(input)));
     const a = await create();
     const b = await create();
-    const store = await run(useStore(SourceStore));
+    const page = (before?: typeof a.id) =>
+      run(transaction((tx) => tx.store(SourcesStore).sources({ limit: 1, before })));
+    const missing = 999n as typeof a.id;
 
-    expect((await run(store.sources({ limit: 1 }))).map((s) => s.id)).toStrictEqual([b.id]);
-    expect((await run(store.sources({ limit: 1, before: b.id }))).map((s) => s.id)).toStrictEqual([
-      a.id
-    ]);
-    assert.ok(Option.isNone(await run(store.findSource(999n as typeof a.id))));
-    await expect(run(store.source(999n as typeof a.id))).rejects.toMatchObject({
-      kind: 'not_found'
-    });
-    await expect(run(store.sources({ limit: 0 }))).rejects.toMatchObject({ kind: 'invalid_input' });
+    expect((await page()).map((s) => s.id)).toStrictEqual([b.id]);
+    expect((await page(b.id)).map((s) => s.id)).toStrictEqual([a.id]);
+    assert.strictEqual(
+      await run(transaction((tx) => tx.store(SourcesStore).findSource(missing))),
+      undefined
+    );
+    await expect(
+      run(transaction((tx) => tx.store(SourcesStore).source(missing)))
+    ).rejects.toMatchObject({ kind: 'not_found' });
   }
 );

@@ -1,5 +1,5 @@
 import { sql } from '@study/db';
-import { ChatGptSession, ServerContext, decodeAccount, useStore } from '@study/server';
+import { ChatGptSession, ServerContext, transaction } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Checks application close is idempotent and orders worker stop/start with shutdown. │
@@ -16,7 +16,6 @@ import { ChatGptSession, ServerContext, decodeAccount, useStore } from '@study/s
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { test } from '@study/testing';
-import { Effect, Option } from 'effect';
 
 import { AuthStore } from '#server/features/auth/store/index';
 import { App } from '#server/runtime/service';
@@ -124,11 +123,10 @@ for (const failPersistence of [false, true])
           await expect(closing).rejects.toSatisfy(() => true);
 
           const retained = await app.nativeRuntime.runPromise(
-            useStore(AuthStore).pipe(Effect.flatMap((store) => store.findAccount(undefined)))
+            transaction((tx) => tx.store(AuthStore).account())
           );
 
-          assert.ok(Option.isSome(retained));
-          assert.ok(decodeAccount(retained.value).refreshToken === 'original');
+          assert.ok(retained?.refreshToken === 'original');
           // A retryable auth close still owns the path: no second startup cleanup may run.
           await expect(resources.openApp(options)).rejects.toSatisfy(() => true);
           app.store.db.orm.run(sql`DROP TRIGGER fail_credential_save`);
@@ -138,11 +136,10 @@ for (const failPersistence of [false, true])
         app = await resources.openApp(options);
 
         const account = await app.nativeRuntime.runPromise(
-          useStore(AuthStore).pipe(Effect.flatMap((store) => store.findAccount(undefined)))
+          transaction((tx) => tx.store(AuthStore).account())
         );
 
-        assert.ok(Option.isSome(account));
-        assert.ok(decodeAccount(account.value).refreshToken === 'rotated');
+        assert.ok(account?.refreshToken === 'rotated');
       } finally {
         release();
 

@@ -62,7 +62,7 @@ import {
 } from './schemas.ts';
 import { noteWorkInputSchema, noteWorkPageSchema } from './work.ts';
 
-export const messageVersionCitationsSchema = Schema.Struct({
+const messageVersionCitationsSchema = Schema.Struct({
   noteId: noteIdSchema,
   messageId: messageIdSchema,
   versionId: versionIdSchema,

@@ -17,7 +17,7 @@ import { transaction } from '@study/server';
 import { test } from '@study/testing';
 
 import { Sources } from '#server/features/sources/index';
-import { SourceStore } from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 
 test.server.stable(
   'an unpinned published source extraction is immutable until its retained identity is released',
@@ -33,7 +33,7 @@ test.server.stable(
     const state = await sources.sourceProcessing(source.id);
     const { documentId: id } = await host.run(
       transaction((tx) =>
-        tx.store(SourceStore).publishSourceDocument({
+        tx.store(SourcesStore).publishSourceDocument({
           id: source.id,
           expectedRevision: 1,
           requestId: state.requestId!,

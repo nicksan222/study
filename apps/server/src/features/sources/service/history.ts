@@ -1,32 +1,30 @@
 /** @file Owns history within this feature. */
 
-import type { sourceHistoryRetireSchema } from '@study/contracts';
-import { storeOperation } from '@study/server';
+import type { sourceHistoryInputSchema, sourceHistoryRetireSchema } from '@study/contracts';
+import { atomic } from '@study/server';
 
-import {
-  SourceHistoryRetirementStore,
-  SourceHistoryStore
-} from '#server/features/sources/store/history';
+import { SourcesStore } from '#server/features/sources/store/index';
 import { Workflows } from '#server/features/workflows/index';
 
 import type { RetirementWaiting } from './deletion.ts';
 
 export function sourceHistoryOperations(waiting: RetirementWaiting) {
   return {
-    previewHistory: storeOperation(SourceHistoryStore, 'sourceHistory'),
+    previewHistory: atomic((tx, input: typeof sourceHistoryInputSchema.Type) =>
+      tx.store(SourcesStore).sourceHistory(input)
+    ),
     retireHistory: waiting(
       async (
         { atomic, interruptRetiredExecutions },
         input: typeof sourceHistoryRetireSchema.Type
       ) => {
         const { result, executions } = atomic((tx) => {
-          const preview = tx.store(SourceHistoryStore).sourceHistory(input);
-          const { ids, inputIds } = tx
-            .store(SourceHistoryRetirementStore)
-            .retiredExtractionCorrelation({
-              sourceId: input.sourceId,
-              snapshotIds: preview.candidates.map((item) => item.snapshotId)
-            });
+          const store = tx.store(SourcesStore);
+          const preview = store.sourceHistory(input);
+          const { ids, inputIds } = store.retiredExtractionCorrelation({
+            sourceId: input.sourceId,
+            snapshotIds: preview.candidates.map((item) => item.snapshotId)
+          });
 
           const executions = Workflows.retireCorrelations(tx, ids, [
             'SourceProcessingRequested',
@@ -39,7 +37,7 @@ export function sourceHistoryOperations(waiting: RetirementWaiting) {
 
           Workflows.scrubRetiredCorrelations(tx, ids);
           Workflows.scrubRetiredCorrectionInputs(tx, inputIds);
-          const result = tx.store(SourceHistoryStore).retireSourceHistory(input);
+          const result = store.retireSourceHistory(input);
 
           if (result.candidates.length) {
             const eventId = crypto.randomUUID();
@@ -47,10 +45,8 @@ export function sourceHistoryOperations(waiting: RetirementWaiting) {
             tx.emit({
               type: 'SourceHistoryPruned',
               eventId,
-              causationId: null,
               correlationId: eventId,
               inputVersion: 1,
-              depth: 0,
               sourceId: input.sourceId,
               snapshotIds: result.candidates.map((item) => item.snapshotId)
             });

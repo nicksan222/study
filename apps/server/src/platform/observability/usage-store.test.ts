@@ -1,13 +1,14 @@
 /** @file Verifies durable usage accounting against a real temporary SQLite database. */
 
 import { agentRunIdSchema } from '@study/contracts';
+import type { UsageQuery } from '@study/contracts';
 import { test } from '@study/testing';
 import { Clock, Effect } from 'effect';
 import { TestClock } from 'effect/testing';
 
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
-import { transaction, useStore } from '#server/platform/definitions/define-store';
+import { transaction } from '#server/platform/definitions/define-store';
 
 import { UsageStore } from './usage-store.ts';
 
@@ -52,17 +53,18 @@ test.server.stable(
           yield* transaction((tx) =>
             tx.store(UsageStore).record(usageRecord(timestampClock.currentTimeMillisUnsafe()))
           ).pipe(Effect.provideService(Database, { store: context }));
-          const usage = yield* useStore(UsageStore).pipe(
-            Effect.provideService(Database, { store: context })
-          );
-          const report = yield* usage.usageReport({ days: 7 });
+          const usageReport = (days: UsageQuery['days']) =>
+            transaction((tx) => tx.store(UsageStore).usageReport({ days })).pipe(
+              Effect.provideService(Database, { store: context })
+            );
+          const report = yield* usageReport(7);
 
           expect(report.generatedAt).toBe(now);
           expect(report.totals.requests).toBe(1);
           expect(report.days).toMatchObject([{ key: '2026-11-13', requests: 1 }]);
           yield* TestClock.adjust('90 days');
           expect(clock.currentTimeMillisUnsafe()).toBe(now + 100 * 86400000);
-          expect(yield* usage.usageReport({ days: 7 })).toEqual(report);
+          expect(yield* usageReport(7)).toEqual(report);
         }).pipe(Effect.provide(TestClock.layer()))
       );
     } finally {
@@ -96,8 +98,9 @@ test.server.stable(
       );
       context.close();
       context = new ServerContext(await location.open());
-      const store = await run(useStore(UsageStore));
-      const report = await Effect.runPromise(store.usageReport({ days: 7 }));
+      const usageReport = (query: UsageQuery) =>
+        run(transaction((tx) => tx.store(UsageStore).usageReport(query)));
+      const report = await usageReport({ days: 7 });
 
       expect(report.totals).toEqual({
         input: 200,
@@ -113,14 +116,8 @@ test.server.stable(
       expect(report.models).toHaveLength(2);
       expect(report.agents).toHaveLength(2);
       expect(report.days).toHaveLength(1);
-      expect(
-        (await Effect.runPromise(store.usageReport({ days: 1, provider: 'future-provider' })))
-          .totals.requests
-      ).toBe(1);
-      expect(
-        (await Effect.runPromise(store.usageReport({ days: 1, provider: 'missing' }))).totals
-          .requests
-      ).toBe(0);
+      expect((await usageReport({ days: 1, provider: 'future-provider' })).totals.requests).toBe(1);
+      expect((await usageReport({ days: 1, provider: 'missing' })).totals.requests).toBe(0);
     } finally {
       context.close();
       await location.cleanup();

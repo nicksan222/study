@@ -23,7 +23,7 @@ import { RpcTest } from 'effect/rpc';
 import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { PagesStore } from '#server/features/pages/store/index';
-import { SourceStore } from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 import { testLiveQueries } from '#testing/live-queries';
 
 const body = (text: string, id?: PageVersion['document']['blocks'][number]['id']) => ({
@@ -283,7 +283,7 @@ test.server.stable(
           { kind: 'source', sourceId, revision: 1n, snapshotId }
         ]);
         assert.ok(
-          (yield* Effect.flip(transaction((tx) => tx.store(SourceStore).deleteSource(sourceId))))
+          (yield* Effect.flip(transaction((tx) => tx.store(SourcesStore).deleteSource(sourceId))))
             .kind === 'invalid_input'
         );
         assert.ok(

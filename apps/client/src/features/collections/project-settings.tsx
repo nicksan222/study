@@ -152,10 +152,7 @@ export function SubjectManagement({
     if (busy || !validCollectionName(name)) return;
 
     await mutate(async () => {
-      const changed = await rpc.projects.rename.call({ id: project.id, name: name.trim() });
-
-      if (!changed) throw new StudyError('not_found', 'Subject no longer exists');
-
+      await rpc.projects.rename.call({ id: project.id, name: name.trim() });
       acceptName(project.id, entry?.revision);
       toastManager.add({ title: t('ProjectSettingsSaved'), type: 'success' });
     });

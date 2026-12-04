@@ -11,7 +11,11 @@ import { failureSchema } from '@study/contracts';
  * │ The fixture owns timing gates while real recording and source services own mutations.    │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import { sourceProcessingRequestedSchema } from '@study/contracts';
+import {
+  projectIdSchema,
+  recordingPostSchema,
+  sourceProcessingRequestedSchema
+} from '@study/contracts';
 import { sourceIdSchema } from '@study/contracts';
 import { eq } from '@study/db';
 import * as s from '@study/db';
@@ -26,7 +30,6 @@ import {
   noteDeletionWorkflow
 } from '#server/features/notes/workflows/deletion';
 import { Recordings } from '#server/features/recordings/index';
-import { recordingPostSnapshotSchema } from '#server/features/recordings/store/schemas';
 import {
   recordingPostHandler,
   recordingPostWorkflow
@@ -36,6 +39,14 @@ import { setup, deletionEvent, assertScrubbed, awaitNativeStatus } from '#testin
 import { pageTransformFixture } from '#testing/page-transform';
 import { withTestPublication } from '#testing/publication';
 import { executeAdmitted } from '#testing/workflow-admission';
+
+const recordingPostSnapshotSchema = Schema.Struct({
+  ...recordingPostSchema.fields,
+  projectId: Schema.NullOr(projectIdSchema),
+  name: Schema.String,
+  bytes: Schema.Uint8Array,
+  durationMs: Schema.Int
+});
 
 test.server.stable(
   'deleting an in-flight recording fences late attachment and checkpoints while its independent source work survives',

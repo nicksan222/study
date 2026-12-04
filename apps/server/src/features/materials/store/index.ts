@@ -1,38 +1,28 @@
-/** @file Composes materials persistence with canonical typed store declarations. */
+/** @file Materials row access; its writes refresh live queries on `materials`. */
 
 import { defineStore } from '@study/server';
 
-import { makeMaterialCitationsStore } from './citations.ts';
-import { makeMaterialActiveGenerationsStore, makeMaterialGenerationStore } from './generation.ts';
-import { makeMaterialsStore } from './library.ts';
-import { makeMaterialVersionsStore } from './versions.ts';
+import { makeBackupRows } from './backup.ts';
+import { makeCitationRows } from './citations.ts';
+import { makeDeletionOwnershipRows } from './deletion-ownership.ts';
+import { makeDeletionRows } from './deletion.ts';
+import { makeExportRows } from './export.ts';
+import { makeGenerationCleanupRows } from './generation-cleanup.ts';
+import { makeGenerationRows } from './generation.ts';
+import { makeHistoryRows } from './history.ts';
+import { makeLibraryRows } from './library.ts';
+import { makeVersionRows } from './versions.ts';
 
-export const MaterialCitationsStore = defineStore({
-  name: 'study/MaterialCitationsStore',
-  entity: { singular: 'citation', plural: 'citations' },
-  make: (resources) => makeMaterialCitationsStore(resources)
-});
-
-export const MaterialActiveGenerationsStore = defineStore({
-  name: 'study/MaterialActiveGenerationsStore',
-  entity: { singular: 'activeGenerations', plural: 'activeGenerationBatches' },
-  make: (resources) => makeMaterialActiveGenerationsStore(resources)
-});
-
-export const MaterialGenerationStore = defineStore({
-  name: 'study/MaterialGenerationStore',
-  entity: { singular: 'materialGeneration', plural: 'materialGenerations' },
-  make: (resources) => makeMaterialGenerationStore(resources)
-});
-
-export const MaterialsStore = defineStore({
-  name: 'study/MaterialsStore',
-  entity: { singular: 'material', plural: 'materials' },
-  make: (resources) => makeMaterialsStore(resources)
-});
-
-export const MaterialVersionsStore = defineStore({
-  name: 'study/MaterialVersionsStore',
-  entity: { singular: 'materialVersion', plural: 'materialVersions' },
-  make: (resources) => makeMaterialVersionsStore(resources)
-});
+export const MaterialsStore = defineStore(
+  'materials',
+  makeLibraryRows,
+  makeVersionRows,
+  makeCitationRows,
+  makeGenerationRows,
+  makeHistoryRows,
+  makeDeletionRows,
+  makeDeletionOwnershipRows,
+  makeGenerationCleanupRows,
+  makeBackupRows,
+  makeExportRows
+);

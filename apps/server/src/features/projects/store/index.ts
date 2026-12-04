@@ -1,11 +1,11 @@
-/** @file Composes projects persistence with canonical typed store declarations. */
+/** @file Project row access; its writes refresh live queries on `projects`. */
 
 import { defineStore } from '@study/server';
+import type { BoundStore } from '@study/server';
 
-import { makeProjectsStore } from './projects.ts';
+import { makeNoteRows } from './notes.ts';
+import { makeProjectRows } from './projects.ts';
 
-export const ProjectsStore = defineStore({
-  name: 'study/ProjectsStore',
-  entity: { singular: 'project', plural: 'projects' },
-  make: (resources) => makeProjectsStore(resources)
-});
+export const ProjectsStore = defineStore('projects', makeProjectRows, makeNoteRows);
+
+export type ProjectsStore = BoundStore<typeof ProjectsStore>;

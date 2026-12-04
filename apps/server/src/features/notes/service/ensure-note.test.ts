@@ -14,7 +14,7 @@ import { eq } from '@study/db';
 import { notes, project_notes } from '@study/db';
 import { transaction } from '@study/server';
 import { test } from '@study/testing';
-import { Layer, Option } from 'effect';
+import { Layer } from 'effect';
 
 import { NoteStore } from '#server/features/notes/store/index';
 import { seedProject } from '#testing/projects';
@@ -63,23 +63,15 @@ test.server.stable(
       transaction((tx) => {
         const store = tx.store(NoteStore);
 
-        expect(Option.getOrUndefined(store.findNotebookByTitle({ title: 'Biology' }))?.id).toBe(
-          earliest.id
+        expect(store.findNotebookByTitle({ title: 'Biology' })?.id).toBe(earliest.id);
+        expect(store.findNotebookByTitle({ title: 'Biology', project: firstProject.id })?.id).toBe(
+          firstOnly.id
         );
         expect(
-          Option.getOrUndefined(
-            store.findNotebookByTitle({ title: 'Biology', project: firstProject.id })
-          )?.id
-        ).toBe(firstOnly.id);
-        expect(
-          Option.getOrUndefined(
-            store.findNotebookByTitle({ title: 'Biology', project: secondProject.id })
-          )?.projectIds
+          store.findNotebookByTitle({ title: 'Biology', project: secondProject.id })?.projectIds
         ).toEqual([firstProject.id, secondProject.id]);
-        expect(Option.getOrUndefined(store.findNotebookByTitle({ title: 'biology' }))?.id).toBe(
-          lowerCase.id
-        );
-        expect(Option.isNone(store.findNotebookByTitle({ title: 'BIOLOGY' }))).toBe(true);
+        expect(store.findNotebookByTitle({ title: 'biology' })?.id).toBe(lowerCase.id);
+        expect(store.findNotebookByTitle({ title: 'BIOLOGY' })).toBeUndefined();
         expect(
           store
             .notes({ limit: 100, before: { updatedAt: 999n, id: lowerCase.id } })

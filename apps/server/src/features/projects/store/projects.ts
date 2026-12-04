@@ -1,212 +1,96 @@
-/** @file Owns projects within this feature. */
+/** @file Reads and writes project rows, translating them to and from the canonical project. */
 
-import {
-  StudyError,
-  automaticProjectIcon,
-  createProjectInputSchema as createInput,
-  projectIdInputSchema as deleteInput,
-  setExamInputSchema as examInput,
-  projectIconSchema,
-  projectIdSchema,
-  projectNoteInputSchema,
-  projectPageInputSchema,
-  projectSchema,
-  renameProjectInputSchema as renameInput,
-  setProjectIconInputSchema
-} from '@study/contracts';
-import { and, desc, eq, lt, notes, project_notes, projects } from '@study/db';
-import { storeMutation, storeQuery, unixSeconds } from '@study/server';
+import type { Project, ProjectId, ProjectPageInput } from '@study/contracts';
+import { StudyError } from '@study/contracts';
+import { eq, projects as table } from '@study/db';
+import { unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Option, Schema } from 'effect';
 
-/** Decodes persisted glyph variants and colors through the canonical icon schema. */
-const row = (value: typeof projects.$inferSelect) => ({
-  id: value.id,
-  name: value.name,
-  icon: Schema.decodeUnknownSync(projectIconSchema)(
-    value.icon === null
-      ? { kind: 'automatic', color: value.icon_color }
-      : { kind: value.icon_kind, value: value.icon, color: value.icon_color }
-  ),
-  examOn: value.exam_on,
-  createdAt: value.created_at,
-  updatedAt: value.updated_at
-});
+type Row = typeof table.$inferSelect;
 
-/** Maps stored project rows behind the typed feature boundary for exact-ID reads. */
-function makeHelpers({ db }: StoreResources) {
-  const find = (id: typeof projectIdSchema.Type) => {
-    const value = db.orm.select().from(projects).where(eq(projects.id, id)).get();
+/** The fields of a project its owner can change. */
+export type ProjectChanges = Partial<Pick<Project, 'name' | 'examOn' | 'icon'>>;
 
-    return value ? row(value) : null;
-  };
-
-  return { find };
+function toProject({ exam_on, created_at, updated_at, ...row }: Row) {
+  return {
+    ...row,
+    examOn: exam_on,
+    createdAt: created_at,
+    updatedAt: updated_at
+  } satisfies Project;
 }
 
-const filter = projectPageInputSchema;
+function notFound(): never {
+  throw new StudyError('not_found', 'Project not found');
+}
 
-export function makeProjectsStore({ db, clock, timestampClock }: StoreResources) {
-  const { find } = makeHelpers({ db, clock, timestampClock });
-
-  const assertProject = (id: typeof projectIdSchema.Type) => {
-    if (!find(id)) throw new StudyError('not_found', 'Collection not found');
-  };
-  const noteMembership = (input: typeof projectNoteInputSchema.Type, add: boolean) => {
-    assertProject(input.projectId);
-
-    if (!db.orm.select().from(notes).where(eq(notes.id, input.noteId)).get())
-      throw new StudyError('not_found', 'Note not found');
-
-    if (add)
-      db.orm
-        .insert(project_notes)
-        .values({ project_id: input.projectId, note_id: input.noteId })
-        .onConflictDoNothing()
-        .run();
-    else
-      db.orm
-        .delete(project_notes)
-        .where(
-          and(
-            eq(project_notes.project_id, input.projectId),
-            eq(project_notes.note_id, input.noteId)
-          )
-        )
-        .run();
-  };
-
-  const create = (input: typeof createInput.Type) => {
-    const timestamp = unixSeconds(timestampClock);
-    const result = db.orm
-      .insert(projects)
-      .values({ name: input.name, created_at: timestamp, updated_at: timestamp })
-      .run();
-
-    return {
-      id: Schema.decodeUnknownSync(projectIdSchema)(BigInt(result.lastInsertRowid)),
-      name: input.name,
-      icon: automaticProjectIcon,
-      examOn: null,
-      createdAt: timestamp,
-      updatedAt: timestamp
-    };
-  };
-
+/** Project row access over one transaction. */
+export function makeProjectRows({ db, timestampClock }: StoreResources) {
   return {
-    queries: {
-      project: storeQuery({
-        role: 'required',
-        input: projectIdSchema,
-        output: projectSchema,
-        run: (id) => find(id)!
-      }),
-      findProject: storeQuery({
-        role: 'optional',
-        input: projectIdSchema,
-        output: Schema.Option(projectSchema),
-        run: (id) => Option.fromNullishOr(find(id))
-      }),
-      projects: storeQuery({
-        role: 'collection',
-        input: filter,
-        output: Schema.Array(projectSchema),
-        run: (input) =>
-          db.orm
-            .select()
-            .from(projects)
-            .where(input.before === undefined ? undefined : lt(projects.id, input.before))
-            .orderBy(desc(projects.id))
-            .limit(input.limit)
-            .all()
-            .map(row)
-      })
+    /** The project, if it exists. */
+    find(id: ProjectId) {
+      const row = db.orm.query.projects.findFirst({ where: { id } }).sync();
+
+      return row && toProject(row);
     },
-    mutations: {
-      addNote: storeMutation({
-        changes: ['projects'],
-        input: projectNoteInputSchema,
-        output: Schema.Void,
-        run: (input) => noteMembership(input, true)
-      }),
-      removeNote: storeMutation({
-        changes: ['projects'],
-        input: projectNoteInputSchema,
-        output: Schema.Void,
-        run: (input) => noteMembership(input, false)
-      }),
-      ensureProject: storeMutation({
-        changes: ['projects'],
-        input: createInput,
-        output: projectSchema,
-        run: (input) => {
-          const existing = db.orm
-            .select()
-            .from(projects)
-            .where(eq(projects.name, input.name))
-            .orderBy(projects.id)
-            .get();
 
-          if (existing) return row(existing);
+    /** The project, or `not_found`. */
+    get(id: ProjectId) {
+      const row = db.orm.query.projects.findFirst({ where: { id } }).sync();
 
-          return create(input);
-        }
-      }),
-      createProject: storeMutation({
-        changes: ['projects'],
-        input: createInput,
-        output: projectSchema,
-        run: create
-      }),
-      renameProject: storeMutation({
-        changes: ['projects'],
-        input: renameInput,
-        output: Schema.Boolean,
-        run: (input) =>
-          db.orm
-            .update(projects)
-            .set({ name: input.name, updated_at: unixSeconds(timestampClock) })
-            .where(eq(projects.id, input.id))
-            .run().changes !== 0
-      }),
-      deleteProject: storeMutation({
-        changes: ['projects'],
-        input: deleteInput,
-        output: Schema.Boolean,
-        run: (input) => db.orm.delete(projects).where(eq(projects.id, input.id)).run().changes !== 0
-      }),
-      setIcon: storeMutation({
-        changes: ['projects'],
-        input: setProjectIconInputSchema,
-        output: projectSchema,
-        run: (input) => {
-          if (!find(input.id)) throw new StudyError('not_found', 'Subject not found');
+      return row ? toProject(row) : notFound();
+    },
 
-          db.orm
-            .update(projects)
-            .set({
-              icon: input.icon.kind === 'automatic' ? null : input.icon.value,
-              icon_kind: input.icon.kind === 'automatic' ? 'monogram' : input.icon.kind,
-              icon_color: input.icon.color,
-              updated_at: unixSeconds(timestampClock)
-            })
-            .where(eq(projects.id, input.id))
-            .run();
+    /** The earliest project with exactly this name. */
+    findByName(name: string) {
+      const row = db.orm.query.projects
+        .findFirst({ where: { name }, orderBy: { id: 'asc' } })
+        .sync();
 
-          return find(input.id)!;
-        }
-      }),
-      setExam: storeMutation({
-        changes: ['projects'],
-        input: examInput,
-        output: Schema.Boolean,
-        run: (input) =>
-          db.orm
-            .update(projects)
-            .set({ exam_on: input.examOn, updated_at: unixSeconds(timestampClock) })
-            .where(eq(projects.id, input.id))
-            .run().changes !== 0
-      })
+      return row && toProject(row);
+    },
+
+    /** One page, newest first; `next` is set only when older projects remain. */
+    page({ before, limit }: ProjectPageInput) {
+      const rows = db.orm.query.projects
+        .findMany({
+          where: before === undefined ? {} : { id: { lt: before } },
+          orderBy: { id: 'desc' },
+          limit: limit + 1
+        })
+        .sync();
+      const items = rows.slice(0, limit).map(toProject);
+
+      return { items, next: rows.length > limit ? items.at(-1)!.id : null };
+    },
+
+    insert(name: string) {
+      const timestamp = unixSeconds(timestampClock);
+
+      return toProject(
+        db.orm
+          .insert(table)
+          .values({ name, created_at: timestamp, updated_at: timestamp })
+          .returning()
+          .get()
+      );
+    },
+
+    /** The updated project, or `not_found`. */
+    update(id: ProjectId, { name, examOn, icon }: ProjectChanges) {
+      const row = db.orm
+        .update(table)
+        .set({ name, exam_on: examOn, icon, updated_at: unixSeconds(timestampClock) })
+        .where(eq(table.id, id))
+        .returning()
+        .get();
+
+      return row ? toProject(row) : notFound();
+    },
+
+    /** Whether a project was removed. */
+    remove(id: ProjectId) {
+      return db.orm.delete(table).where(eq(table.id, id)).run().changes !== 0;
     }
   };
 }

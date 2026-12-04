@@ -30,7 +30,7 @@ const limit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }));
 
 export const attemptInputSchema = Schema.Struct({ attemptId: quizAttemptIdSchema });
 
-export const cardInputSchema = Schema.Struct({
+const cardInputSchema = Schema.Struct({
   versionId: materialVersionIdSchema,
   cardId: materialCardIdSchema
 });
@@ -61,7 +61,7 @@ export const dueCardsInputSchema = Schema.Struct({
 export const studySummaryInputSchema = Schema.Struct({ projectId: projectIdSchema });
 
 /** What a subject's overview says about studying it: cards due today, recency and a retry. */
-export const studySummarySchema = Schema.Struct({
+const studySummarySchema = Schema.Struct({
   dueToday: Schema.Int,
   lastStudiedAt: Schema.NullOr(learningTimeSchema),
   retry: Schema.NullOr(Schema.Struct({ materialId: materialIdSchema, title: Schema.String }))
@@ -109,7 +109,7 @@ export const materialProgressSchema = Schema.Struct({
   dueCards: Schema.Number
 });
 
-export const attemptSummarySchema = Schema.Struct({
+const attemptSummarySchema = Schema.Struct({
   attempt: quizAttemptRowSchema,
   materialId: materialIdSchema
 });
@@ -119,7 +119,7 @@ const attemptsPageSchema = Schema.Struct({
   nextCursor: Schema.NullOr(quizAttemptIdSchema)
 });
 
-export const reviewHistoryItemSchema = Schema.Struct({
+const reviewHistoryItemSchema = Schema.Struct({
   review: cardReviewSchema,
   snapshot: flashcardSnapshotSchema
 });
@@ -127,16 +127,6 @@ export const reviewHistoryItemSchema = Schema.Struct({
 const reviewHistoryPageSchema = Schema.Struct({
   items: Schema.Array(reviewHistoryItemSchema),
   nextCursor: Schema.NullOr(learningIdSchema)
-});
-
-export const gradingSnapshotSchema = Schema.Struct({
-  attemptId: quizAttemptIdSchema,
-  questionId: quizQuestionIdSchema,
-  versionId: materialVersionIdSchema,
-  materialId: materialIdSchema,
-  prompt: Schema.String,
-  referenceAnswer: Schema.String,
-  learnerAnswer: Schema.String
 });
 
 export const publishGradeInputSchema = Schema.Struct({
@@ -147,7 +137,7 @@ export const publishGradeInputSchema = Schema.Struct({
   expectedAnswerHash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
 });
 
-export const practiceSlotSchema = Schema.Struct({
+const practiceSlotSchema = Schema.Struct({
   slotId: Schema.String.check(Schema.isUUID()),
   projectId: projectIdSchema,
   epoch: Schema.String.check(Schema.isUUID()),
@@ -177,7 +167,7 @@ export const retryPracticeQuestionInputSchema = Schema.Struct({
   slotId: Schema.String.check(Schema.isUUID())
 });
 
-export const practiceSchema = Schema.Struct({
+const practiceSchema = Schema.Struct({
   projectId: projectIdSchema,
   enabled: Schema.Boolean,
   epoch: Schema.NullOr(Schema.String),

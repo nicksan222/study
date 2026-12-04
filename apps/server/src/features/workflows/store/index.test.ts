@@ -1,3 +1,4 @@
+import type { ExecutionsInput } from '@study/contracts';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies bounded workflow reads filter before applying pagination limits.          │
@@ -11,12 +12,11 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { workflow_executions } from '@study/db';
-import { promisified, useStore } from '@study/server';
+import { transaction } from '@study/server';
 import { test } from '@study/testing';
-import type { Effect } from 'effect';
 import { Layer } from 'effect';
 
-import { ExecutionStore } from './index.ts';
+import { WorkflowsStore } from './index.ts';
 
 type Execution = typeof workflow_executions.$inferInsert;
 
@@ -28,9 +28,10 @@ async function openStore(feature: test.server.Context['feature'], rows: readonly
     for (const row of rows) tx.db.orm.insert(workflow_executions).values(row).run();
   });
 
-  return promisified(await host.run(useStore(ExecutionStore)), (effect) =>
-    host.run(effect as Effect.Effect<never, unknown, never>)
-  );
+  return {
+    executions: (input: ExecutionsInput) =>
+      host.run(transaction((tx) => tx.store(WorkflowsStore).executions(input)))
+  };
 }
 
 const execution = (execution_id: string, row: Partial<Execution> = {}): Execution => ({

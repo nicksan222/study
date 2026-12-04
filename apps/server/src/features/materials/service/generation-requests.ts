@@ -11,13 +11,10 @@ import type {
   materialGenerationPublicationSchema,
   materialGenerationRequestedSchema
 } from '@study/contracts';
-import { atomic, publicationAtomic, storeOperation } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 
-import {
-  MaterialActiveGenerationsStore,
-  MaterialGenerationStore
-} from '#server/features/materials/store/index';
+import { MaterialsStore } from '#server/features/materials/store/index';
 import { materialIntegrity } from '#server/features/materials/store/transactions';
 import { Workflows } from '#server/features/workflows/index';
 
@@ -63,10 +60,8 @@ function emitGenerationRequested(
   tx.emit({
     type: 'MaterialGenerationRequested',
     eventId: value.eventId,
-    causationId: null,
     correlationId: value.requestId,
     inputVersion: 1,
-    depth: 0,
     requestId: value.requestId,
     projectId: value.projectId,
     kind: value.kind
@@ -88,7 +83,7 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
         }
       ) => {
         assertGenerationActive(tx, value.requestId);
-        const store = tx.store(MaterialGenerationStore);
+        const store = tx.store(MaterialsStore);
         const request = store.materialGeneration(value);
 
         assertContentInputs(tx, request.inputs, request.projectId, true);
@@ -96,16 +91,18 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
         return store.generationHistory({ request, snapshot: value.snapshot });
       }
     ),
-    openGenerationScope: storeOperation(MaterialGenerationStore, 'openScope'),
+    openGenerationScope: atomic((tx, value: { scopeId: string; projectId: ProjectId }) =>
+      tx.store(MaterialsStore).openGenerationScope(value)
+    ),
     activeMaterialGenerations: atomic((tx, value: { projectId?: ProjectId }) =>
       tx
-        .store(MaterialActiveGenerationsStore)
+        .store(MaterialsStore)
         .activeGenerations(value)
         .filter((request) => !generationCancelled(tx, request.id))
     ),
     materialGeneration: atomic(
       (tx, value: { requestId: string; eventId?: string; verifyOnly?: boolean }) => {
-        const request = tx.store(MaterialGenerationStore).materialGeneration(value);
+        const request = tx.store(MaterialsStore).materialGeneration(value);
 
         const cancelled =
           request.resultVersionId === null &&
@@ -118,7 +115,7 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
     ),
     cancelMaterialGeneration: waiting(
       async ({ cancelCorrelatedExecutions, atomic }, value: { requestId: string }) => {
-        const request = atomic((tx) => tx.store(MaterialGenerationStore).cancelGeneration(value));
+        const request = atomic((tx) => tx.store(MaterialsStore).cancelGeneration(value));
 
         if (request.resultVersionId === null)
           await cancelCorrelatedExecutions(request.id, 'material-generation/v1');
@@ -129,18 +126,17 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
     publishMaterialGeneration: publicationAtomic(
       (tx, value: typeof materialGenerationPublicationSchema.Type) => {
         const request = tx
-          .store(MaterialGenerationStore)
+          .store(MaterialsStore)
           .materialGeneration({ requestId: value.requestId, verifyOnly: true });
 
         const inputSnapshots = assertGenerationResumable(tx, request);
         const result = materialIntegrity(() =>
-          tx.store(MaterialGenerationStore).publishGeneration({ ...value, inputSnapshots })
+          tx.store(MaterialsStore).publishGeneration({ ...value, inputSnapshots })
         );
 
         if (result.event && result.materialId !== undefined)
           tx.emit({
             type: 'MaterialPublished',
-            eventId: crypto.randomUUID(),
             causationId: result.event.eventId,
             correlationId: result.event.correlationId,
             inputVersion: 1,
@@ -154,7 +150,7 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
       }
     ),
     retryMaterialGenerationOnce: atomic((tx, value: { requestId: string; retryId: string }) => {
-      const { request, created } = tx.store(MaterialGenerationStore).prepareRetry(value);
+      const { request, created } = tx.store(MaterialsStore).prepareGenerationRetry(value);
 
       assertGenerationResumable(tx, request);
 
@@ -178,8 +174,8 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
         }
       ) => {
         const { request, event, failureId, created } = tx
-          .store(MaterialGenerationStore)
-          .prepareFailure(value);
+          .store(MaterialsStore)
+          .prepareGenerationFailure(value);
 
         if (created)
           tx.emit({
@@ -203,7 +199,7 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
 
         assertContentInputs(tx, value.inputs, value.projectId, true);
 
-        const result = tx.store(MaterialGenerationStore).request({ requestId, request: value });
+        const result = tx.store(MaterialsStore).requestGeneration({ requestId, request: value });
 
         emitGenerationRequested(tx, {
           eventId: requestId,
@@ -225,14 +221,15 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
         }
       ) => {
         assertContentInputs(tx, value.request.inputs, value.request.projectId, true);
-        const initial = tx.store(MaterialGenerationStore).requestOnce(value);
+        const initial = tx.store(MaterialsStore).requestGenerationOnce(value);
 
         const prepared =
           initial.created || value.generationEventId === value.requestId
             ? { request: initial.request, created: initial.created }
-            : tx
-                .store(MaterialGenerationStore)
-                .prepareRetry({ requestId: value.requestId, retryId: value.generationEventId });
+            : tx.store(MaterialsStore).prepareGenerationRetry({
+                requestId: value.requestId,
+                retryId: value.generationEventId
+              });
 
         if (prepared.created)
           emitGenerationRequested(tx, {

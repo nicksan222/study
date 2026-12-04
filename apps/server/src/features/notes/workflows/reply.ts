@@ -13,7 +13,7 @@ import {
 } from '@study/contracts';
 import type { WorkflowContext } from '@study/server';
 import { defineWorkflow, defineWorkflowHandler, isFailure, orStudyError } from '@study/server';
-import { Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
 import { rewriteAgent } from '#server/features/notes/agents/rewrite';
 import { convertCaptured } from '#server/features/notes/service/conversion';
@@ -172,7 +172,7 @@ export const noteReplyRegistration = defineWorkflowHandler(noteReplyWorkflow, {
                 options
               )
             : await inner.agents.generate(
-                replyAgentForMode(mode, Option.getOrUndefined(noteScope)),
+                replyAgentForMode(mode, noteScope),
                 { messages: replyMessages(mode, snapshot, preferences, memory) },
                 options
               );

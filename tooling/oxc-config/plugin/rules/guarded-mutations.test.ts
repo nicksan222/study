@@ -61,37 +61,33 @@ sql\`DELETE FROM projects WHERE (1=1) OR (id=2)\`;`
   [
     'recognizes bound store resources while respecting shadowed names',
     {
-      'src/features/items/store/index.ts': `
-      import { defineStore } from '#server/platform/definitions/define-store';
+      'src/features/items/store/items.ts': `
       import type { StoreResources } from '#server/platform/definitions/define-store';
-      defineStore({ make: ({ db: database }) => { const alias = database; alias.orm.delete(items).run(); function nested(database) { database.orm.delete(items).run(); } return {}; } });
+      export function makeItemRows({ db: database }: StoreResources) { const alias = database; alias.orm.delete(items).run(); function nested(database) { database.orm.delete(items).run(); } return {}; }
       function makeReads({ db }: StoreResources) { const alias = db; alias.orm.delete(items).run(); }
     `
     },
     2
   ],
   [
-    'recognizes a named make callback and resource object aliases',
+    'recognizes resource object aliases',
     {
-      'src/features/items/store/index.ts': `
-      import { defineStore } from '#server/platform/definitions/define-store';
+      'src/features/items/store/items.ts': `
       import type { StoreResources as Resources } from '#server/platform/definitions/define-store';
-      const build = ({db}) => { db.orm.delete(items).run(); return {}; };
-      defineStore({make: build});
       function makeReads(resources: Resources) { const db = resources.db; db.orm.delete(items).run(); }
     `
     },
-    2
+    1
   ],
   [
-    'tracks contextual resource objects and destructured aliases into helpers',
+    'tracks destructured resource aliases into helpers',
     {
-      'src/features/items/store/index.ts': `import { defineStore } from '#server/platform/definitions/define-store';
- defineStore({make: resources => { const {db: database} = resources;
+      'src/features/items/store/items.ts': `import type { StoreResources } from '#server/platform/definitions/define-store';
+ export function makeItemRows(resources: StoreResources) { const {db: database} = resources;
  const alias = database;
  function helper() { alias.orm.delete(items).run();
- } return {queries: {}, mutations: {}};
- }});
+ } return {};
+ }
 `
     },
     1
@@ -104,19 +100,6 @@ sql\`DELETE FROM projects WHERE (1=1) OR (id=2)\`;`
  function makeReads({db}: Resources) { db.orm.delete(items).run();
  } function shadow(Store: {db: any}) { Store.db.orm.delete(items).run();
  }`
-    },
-    1
-  ],
-  [
-    'tracks resources through an aliased store descriptor',
-    {
-      'src/features/items/store/index.ts': `import {defineStore} from '#server/platform/definitions/define-store';
- const descriptor = {make: ({db}) => { db.orm.delete(items).run();
- return {queries: {}, mutations: {}};
- }};
- const alias = descriptor;
- defineStore(alias);
-`
     },
     1
   ]

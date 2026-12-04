@@ -9,7 +9,6 @@ import type { Transaction } from '@study/server';
 import { intentHash } from '#server/features/pages/decoders/intent';
 import { validatePageTransform } from '#server/features/pages/decoders/page-transform';
 import { PagesStore } from '#server/features/pages/store/index';
-import { PageTransformsStore } from '#server/features/pages/store/transforms';
 
 type Context = typeof pageTransformContextSchema.Type;
 
@@ -41,7 +40,7 @@ export function requestTransform(
     throw new StudyError('invalid_input', 'Proposals require a captured whole authored version');
 
   const result = tx
-    .store(PageTransformsStore)
+    .store(PagesStore)
     .requestTransform({ ...value, noteId: context.noteId, instruction: context.instruction });
 
   if (result.created) emitRequested(tx, result.request);
@@ -53,7 +52,7 @@ export function requestStudyNotes(
   tx: Transaction,
   settings: typeof t.studyNotesRequestSchema.Type
 ) {
-  const result = tx.store(PageTransformsStore).requestTransform({
+  const result = tx.store(PagesStore).requestTransform({
     contextRequestId: `study-notes/${settings.key}`,
     noteId: null,
     title: settings.title,
@@ -100,7 +99,7 @@ export function publishTransform(
   context: Context | undefined,
   value: typeof t.transformPublicationSchema.Type
 ) {
-  const store = tx.store(PageTransformsStore);
+  const store = tx.store(PagesStore);
   const request = store.transform(value);
 
   if (request.cancelled || request.eventId !== value.generationEventId)
@@ -126,7 +125,7 @@ export function publishTransform(
   let versionId;
 
   if (request.editTargetVersionId !== undefined) {
-    const base = tx.store(PagesStore).version({ id: request.editTargetVersionId });
+    const base = tx.store(PagesStore).version(request.editTargetVersionId);
     const result = tx.store(PagesStore).proposeGenerated({
       ...common,
       pageId: base.pageId,
@@ -163,7 +162,7 @@ export function publishTransform(
 }
 
 export function retryTransform(tx: Transaction, value: { requestId: string; retryId: string }) {
-  const store = tx.store(PageTransformsStore);
+  const store = tx.store(PagesStore);
   const old = store.transform(value);
 
   if (old.cancelled) throw new StudyError('cancelled', 'Page generation is cancelled');
@@ -186,10 +185,8 @@ export function emitRequested(tx: Transaction, request: typeof t.transformSnapsh
   tx.emit({
     type: 'PageGenerationRequested',
     eventId: request.eventId,
-    causationId: null,
     correlationId: request.id,
     inputVersion: 1,
-    depth: 0,
     requestId: request.id
   });
 }
@@ -201,7 +198,7 @@ function standaloneProject(request: typeof t.transformSnapshotSchema.Type) {
 function validateMergeInputs(tx: Transaction, request: typeof t.transformSnapshotSchema.Type) {
   if (request.merge) {
     for (const id of request.merge.versions) {
-      const version = tx.store(PagesStore).version({ id });
+      const version = tx.store(PagesStore).version(id);
       const page = tx.store(PagesStore).page({ id: version.pageId });
 
       if (page.headVersionId !== id || page.archivedAt !== null)
@@ -213,7 +210,7 @@ function validateMergeInputs(tx: Transaction, request: typeof t.transformSnapsho
 function archiveMergeInputs(tx: Transaction, request: typeof t.transformSnapshotSchema.Type) {
   if (request.merge)
     for (const id of request.merge.versions) {
-      const version = tx.store(PagesStore).version({ id });
+      const version = tx.store(PagesStore).version(id);
 
       tx.store(PagesStore).archive({ id: version.pageId, archived: true });
     }

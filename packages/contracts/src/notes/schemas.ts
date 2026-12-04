@@ -352,5 +352,3 @@ export const NoteMode = { Notebook: 'notebook', Assistant: 'assistant' } as cons
 export type NoteMode = (typeof NoteMode)[keyof typeof NoteMode];
 
 export const noteModes = [NoteMode.Notebook, NoteMode.Assistant] as const;
-
-export const noteModeSchema = Schema.Literals(noteModes);

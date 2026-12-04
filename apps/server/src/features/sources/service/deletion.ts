@@ -4,11 +4,7 @@ import type { SourceId } from '@study/contracts';
 import { atomic } from '@study/server';
 import type { Waiting } from '@study/server';
 
-import { SourceStore } from '#server/features/sources/store/index';
-import {
-  SourceDeletionPreviewStore,
-  SourceRetirementStore
-} from '#server/features/sources/store/retirement';
+import { SourcesStore } from '#server/features/sources/store/index';
 import { Workflows } from '#server/features/workflows/index';
 
 /** Interrupts the executions a committed retirement released. */
@@ -21,13 +17,14 @@ export type RetirementWaiting = Waiting<typeof retiredExecutions>;
 export function sourceDeletionOperations(waiting: RetirementWaiting) {
   return {
     previewDeletion: atomic((tx, { id }: { id: SourceId }) =>
-      tx.store(SourceDeletionPreviewStore).sourceDeletion(id)
+      tx.store(SourcesStore).sourceDeletion(id)
     ),
     deleteSource: waiting(
       async ({ atomic, interruptRetiredExecutions }, input: { id: SourceId }) => {
         const { deleted, executions } = atomic((tx) => {
-          const { ids } = tx.store(SourceRetirementStore).sourceRetirement(input.id);
-          const deleted = tx.store(SourceStore).deleteSource(input.id);
+          const store = tx.store(SourcesStore);
+          const { ids } = store.sourceRetirement(input.id);
+          const deleted = store.deleteSource(input.id);
 
           if (!deleted) return { deleted, executions: [] };
 
@@ -45,10 +42,8 @@ export function sourceDeletionOperations(waiting: RetirementWaiting) {
           tx.emit({
             type: 'SourceDeleted',
             eventId,
-            causationId: null,
             correlationId: eventId,
             inputVersion: 1,
-            depth: 0,
             sourceId: input.id
           });
 
