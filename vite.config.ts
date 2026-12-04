@@ -47,6 +47,7 @@ export default defineConfig({
           ],
           environment: './apps/server/test/testing/dom-environment.ts',
           include: ['apps/client/src/lib/api/**/*.spec.{ts,tsx}'],
+          sequence: { groupOrder: 1 },
           pool: 'forks',
           testTimeout: testPolicy.tests.server,
           hookTimeout: testPolicy.hookTimeout
