@@ -7,9 +7,8 @@ export {
   currentTransport,
   orpc
 } from './client.ts';
-export type { ServerLinkOptions, StudyClient } from './client.ts';
+export type { ServerLink, ServerLinkOptions, StudyClient } from './client.ts';
 export { toStudyError } from './errors.ts';
-export { serverUrl } from './native.ts';
 export {
   ApiProvider,
   linkQueryClient,

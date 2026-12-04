@@ -1,4 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import {
+  citedMarkers,
+  NoteMode as NoteModes,
+  notebookBodyCaptureKey,
+  renumberCitations,
+  StudyError,
+  validateCitations
+} from '@study/contracts';
 import type {
   ApplyProposalInput,
   ArchivedNoteItem,
@@ -46,6 +54,7 @@ import type {
   NotePageInput,
   NoteSelection,
   NoteSelectionInput,
+  PartId,
   NoteSummaries,
   NoteWorkInput,
   NoteWorkPage,
@@ -90,10 +99,18 @@ import type {
   UpdateMessageDescriptionInput,
   UpdateNoteSelection,
   VersionId,
-  WorkflowEvent
+  WorkflowEvent,
+  WorkflowEventType
 } from '@study/contracts';
+import { text } from '@study/localization';
 
+import { Clock } from '../core/clock/clock.service.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
+import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { NotesRepository } from './notes.repository.ts';
+import { requireNote } from './notes.repository.ts';
 
 export type NoteStudyEvidence = Extract<ContentInput, { kind: 'note' }>;
 
@@ -141,18 +158,275 @@ export type TransformSuggestionRequested = Extract<
   { type: 'TransformSuggestionRequested' }
 >;
 
+const changes = ['notes'] as const;
+
+/** Every event that may carry a deleted note's content; their correlations are retired with it. */
+const deletionEventTypes: readonly WorkflowEventType[] = [
+  'PageGenerationRequested',
+  'PageGenerationFailed',
+  'PagePublished',
+  'NoteGenerationRequested',
+  'NoteTitleRequested',
+  'NoteSectionTitleRequested',
+  'TransformSuggestionRequested',
+  'NoteQuestionRequested',
+  'RecordingPostRequested',
+  'MaterialGenerationRequested',
+  'MaterialGenerationFailed'
+];
+
+function failWith(kind: ErrorKind, message: string): never {
+  throw new StudyError(kind, message);
+}
+
+function noteTitle(value: string): string {
+  const title = value.trim();
+
+  if (!title || [...title].length > 200)
+    throw new StudyError('invalid_input', 'invalid note title');
+
+  return title;
+}
+
+function textOf(value: string, allowEmpty: boolean): string {
+  const trimmed = value.trim();
+
+  if ((!trimmed && !allowEmpty) || [...trimmed].length > 100_000)
+    throw new StudyError('invalid_input', 'invalid message text');
+
+  return trimmed;
+}
+
+function requireMessage(message: ChatMessage | null): ChatMessage {
+  return message ?? failWith('not_found', 'message not found');
+}
+
+function requireSelection(selection: NoteSelection | null): NoteSelection {
+  return selection ?? failWith('not_found', 'Note is unavailable');
+}
+
+/**
+ * Selecting `versionId` keeps the question classification when it belongs to that version or
+ * was set by hand; an automatic classification of another version is dropped.
+ */
+function questionSelection(message: ChatMessage, versionId: VersionId) {
+  const question = message.question;
+  const retained =
+    question !== undefined &&
+    (question.versionId === versionId || question.answerVersionId === versionId);
+  const carry = retained || question?.origin === 'manual';
+
+  return {
+    active_version_id: versionId,
+    question_kind: carry ? question!.kind : null,
+    question_origin: carry ? question!.origin : null,
+    question_version_id: retained ? question!.versionId : carry ? versionId : null
+  };
+}
+
+type NewNote = {
+  project: ProjectId | undefined;
+  title: string;
+  titleSource: 'user' | 'provisional';
+};
+
 @Injectable()
 export class NotesService {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly repository: NotesRepository,
+    private readonly clock: Clock,
+    private readonly outbox: OutboxService,
+    private readonly retirement: WorkflowRetirementService
+  ) {}
+
+  private createNote(tx: Transaction, input: NewNote): Note {
+    if (input.project !== undefined && !this.repository.projectExists(tx, input.project))
+      throw new StudyError('not_found', 'Collection not found');
+
+    const timestamp = this.clock.unixSeconds();
+
+    if (input.titleSource === 'provisional') {
+      const draft = this.repository.reusableDraft(tx);
+
+      if (draft) {
+        this.repository.setProject(tx, draft.id, input.project);
+
+        return this.repository.retitle(tx, draft.id, input.title, timestamp);
+      }
+    }
+
+    const row = this.repository.insert(
+      tx,
+      { title: input.title, titleSource: input.titleSource, mode: NoteModes.Notebook },
+      timestamp
+    );
+
+    if (input.project !== undefined) this.repository.setProject(tx, row.id, input.project);
+
+    return this.repository.presentRow(tx, row);
+  }
+
+  private requireNotebook(tx: Transaction, id: NoteId): void {
+    if (this.repository.mode(tx, id) !== NoteModes.Notebook)
+      throw new StudyError('not_found', 'Notebook note not found');
+  }
+
+  private assertAvailable(tx: Transaction, id: NoteId): void {
+    if (!this.repository.find(tx, id) || this.repository.isDeleting(tx, id))
+      throw new StudyError('not_found', 'Note is unavailable');
+  }
+
+  private assertThreadRoot(tx: Transaction, noteId: NoteId, threadRoot: PartId): void {
+    if (!this.repository.isThreadRoot(tx, noteId, threadRoot))
+      throw new StudyError('invalid_input', 'invalid thread root');
+  }
+
+  private bodyOf(tx: Transaction, noteId: NoteId): NoteBody {
+    this.assertAvailable(tx, noteId);
+    this.requireNotebook(tx, noteId);
+    const body = this.repository.notebookBody(tx, noteId);
+
+    return body
+      ? { text: body.text, versionId: body.versionId }
+      : { text: this.repository.notebookBodyFallback(tx, noteId), versionId: null };
+  }
+
+  private saveBodyInTransaction(tx: Transaction, input: SaveNoteBodyInput): NoteBody {
+    const current = this.bodyOf(tx, input.noteId);
+
+    if (current.text === input.text) return current;
+
+    if (current.versionId !== input.expectedVersionId)
+      throw new StudyError('invalid_input', 'Notebook body version changed');
+
+    const timestamp = this.clock.unixSeconds();
+    const messageId =
+      this.repository.notebookBody(tx, input.noteId)?.messageId ??
+      this.repository.insertMessage(tx, {
+        note_id: input.noteId,
+        role: 'user',
+        capture_key: notebookBodyCaptureKey,
+        created_at: timestamp
+      });
+    const versionId = this.repository.insertSelectedVersion(tx, {
+      message_id: messageId,
+      number: this.repository.latestVersionNumber(tx, messageId) + 1n,
+      origin: current.versionId === null ? 'typed' : 'edited',
+      status: 'complete',
+      text: input.text,
+      based_on: current.versionId,
+      created_at: timestamp
+    });
+
+    this.repository.touch(tx, input.noteId, timestamp);
+
+    return { text: input.text, versionId };
+  }
+
+  /** A repeated capture returns the message it created; a conflicting one is rejected. */
+  private capturedReplay(tx: Transaction, input: PostMessageInput): ChatMessage | null {
+    if (input.captureKey === undefined) return null;
+
+    if (input.captureKey === notebookBodyCaptureKey)
+      throw new StudyError('invalid_input', 'Capture key is reserved for the notebook body');
+
+    if (input.requestReply !== false || (input.sourceIds?.length ?? 0) > 0)
+      throw new StudyError('invalid_input', 'capture keys require a text-only note');
+
+    const id = this.repository.capturedMessage(tx, input.noteId, input.captureKey);
+
+    if (id === null) return null;
+
+    const existing = requireMessage(this.repository.message(tx, id));
+
+    if (
+      existing.format !== (input.format ?? 'text') ||
+      existing.threadRoot !== (input.threadRoot ?? null) ||
+      existing.versions[0]?.text !== input.text.trim()
+    )
+      throw new StudyError('invalid_input', 'capture key already belongs to another note');
+
+    return existing;
+  }
+
+  private editInTransaction(tx: Transaction, input: EditMessageInput): ChatMessage {
+    const message = requireMessage(this.repository.message(tx, input.messageId));
+
+    if (
+      input.expectedActiveVersionId !== undefined &&
+      message.activeVersionId !== input.expectedActiveVersionId
+    )
+      throw new StudyError('invalid_input', 'active message version changed');
+
+    const edited = textOf(input.text, false);
+    const markers = citedMarkers(edited);
+    const kept = message.citations.filter((citation) => markers.includes(citation.marker));
+
+    validateCitations(kept);
+    const timestamp = this.clock.unixSeconds();
+    const versionId = this.repository.insertVersion(tx, {
+      message_id: message.id,
+      number: this.repository.latestVersionNumber(tx, message.id) + 1n,
+      origin: 'edited',
+      status: 'complete',
+      text: renumberCitations(
+        edited,
+        markers,
+        kept.map((citation) => citation.marker)
+      ),
+      based_on: message.activeVersionId,
+      created_at: timestamp
+    });
+
+    this.repository.copyCitations(tx, versionId, kept);
+    this.repository.updateMessage(tx, message.id, questionSelection(message, versionId));
+    this.repository.touch(tx, message.noteId, timestamp);
+
+    return requireMessage(this.repository.message(tx, message.id));
+  }
+
+  private emitDeletion(tx: Transaction, operationId: string, noteId: NoteId, attempt: number) {
+    this.outbox.emit(tx, {
+      type: 'NoteDeletionRequested',
+      eventId: `${operationId}/${attempt}`,
+      causationId: null,
+      correlationId: operationId,
+      inputVersion: 1,
+      depth: 0,
+      noteId,
+      attempt
+    });
+  }
+
+  private settle(tx: Transaction, input: NoteDeletionSettlement): NoteDeletion {
+    const current =
+      this.repository.deletion(tx, input.noteId) ??
+      failWith('not_found', 'Deletion is unavailable');
+
+    if (current.status === 'completed' || current.attempt !== input.attempt) return current;
+
+    this.repository.updateDeletion(
+      tx,
+      input.noteId,
+      input.errorKind === null
+        ? { status: 'completed', error_kind: null, completed_at: this.clock.unixSeconds() }
+        : { status: 'failed', error_kind: input.errorKind }
+    );
+
+    return this.repository.deletion(tx, input.noteId)!;
+  }
+
   body(input: NoteBodyInput): NoteBody {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => this.bodyOf(tx, input.noteId));
   }
 
   saveBody(input: SaveNoteBodyInput): NoteBody {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.saveBodyInTransaction(tx, input));
   }
 
   count(input: CountNotesInput): bigint {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => this.repository.count(tx, input.project));
   }
 
   mergeNotes(input: MergeNotesInput): Promise<Note> {
@@ -200,19 +474,54 @@ export class NotesService {
   }
 
   archivedItems(input: NoteArchiveInput): ArchivedNoteItem[] {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => {
+      this.assertAvailable(tx, input.noteId);
+
+      return this.repository.archivedItems(tx, input.noteId);
+    });
   }
 
   setItemArchived(input: SetNoteItemArchived): void {
-    throw new Error('Not implemented');
+    this.database.transaction(changes, (tx) => {
+      this.assertAvailable(tx, input.noteId);
+      const timestamp = this.clock.unixSeconds();
+
+      if (input.target.kind !== 'message')
+        throw new StudyError('unsupported', 'Archiving pages and sources is unsupported');
+
+      if (
+        !this.repository.setMessageArchived(
+          tx,
+          input.noteId,
+          input.target.id,
+          input.archived ? timestamp : null
+        )
+      )
+        throw new StudyError('not_found', 'Note item is unavailable');
+
+      this.repository.bumpArchiveRevisions(tx, input.noteId, timestamp);
+    });
   }
 
   noteSelection(input: NoteSelectionInput): NoteSelection {
-    throw new Error('Not implemented');
+    return this.database.read((tx) =>
+      requireSelection(this.repository.selection(tx, input.noteId))
+    );
   }
 
   updateNoteSelection(input: UpdateNoteSelection): NoteSelection {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const current = requireSelection(this.repository.selection(tx, input.noteId));
+
+      if (current.revision !== input.expectedRevision)
+        throw new StudyError('invalid_input', 'Note selection changed');
+
+      const next = { revision: current.revision + 1n, targets: input.targets };
+
+      this.repository.updateSelection(tx, input.noteId, next);
+
+      return next;
+    });
   }
 
   captureStudyEvidence(input: CaptureStudyEvidenceInput): NoteStudyEvidence {
@@ -236,7 +545,34 @@ export class NotesService {
   }
 
   createUntitledNote(input: CreateUntitledNoteInput): Note {
-    throw new Error('Not implemented');
+    const initial = input.initialMessage;
+
+    if (initial?.notebookBody && (!initial.text.trim() || (initial.sourceIds?.length ?? 0) > 0))
+      throw new StudyError('invalid_input', 'An initial notebook body requires text only');
+
+    return this.database.transaction(changes, (tx) => {
+      const note = this.createNote(tx, {
+        project: input.project,
+        title: text('english', 'NewNote'),
+        titleSource: 'provisional'
+      });
+
+      if (initial?.notebookBody)
+        this.saveBodyInTransaction(tx, {
+          noteId: note.id,
+          text: initial.text,
+          expectedVersionId: null
+        });
+      else if (initial)
+        this.postMessageInTransaction(tx, {
+          noteId: note.id,
+          text: initial.text,
+          ...(initial.sourceIds ? { sourceIds: initial.sourceIds } : {}),
+          requestReply: false
+        });
+
+      return requireNote(this.repository.find(tx, note.id));
+    });
   }
 
   requestTitle(input: ReplyRequestInput): TitleRequest {
@@ -260,39 +596,128 @@ export class NotesService {
   }
 
   message(input: MessageIdInput): ChatMessage {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => requireMessage(this.repository.message(tx, input.id)));
   }
 
   thread(input: ThreadInput): ThreadPage {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => {
+      requireNote(this.repository.find(tx, input.noteId));
+
+      if (input.threadRoot !== undefined) this.assertThreadRoot(tx, input.noteId, input.threadRoot);
+
+      const ids = this.repository.threadIds(tx, input);
+      const first = ids[0];
+      const more =
+        first !== undefined &&
+        ids.length === input.limit &&
+        this.repository.threadIds(tx, { ...input, limit: 1, before: first }).length > 0;
+
+      return {
+        items: ids.map((id) => requireMessage(this.repository.message(tx, id))),
+        next: more ? first : null
+      };
+    });
   }
 
   postMessage(input: PostMessageInput): ChatMessage {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.postMessageInTransaction(tx, input));
   }
 
   updateMessageDescription(input: UpdateMessageDescriptionInput): ChatMessage {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const message = requireMessage(this.repository.message(tx, input.messageId));
+
+      if (message.role !== 'user')
+        throw new StudyError('invalid_input', 'Only user notes have editable descriptions');
+
+      if (this.repository.isDeleting(tx, message.noteId))
+        throw new StudyError('invalid_input', 'Note is being deleted');
+
+      const description = input.description?.trim() || null;
+      const current = message.description ?? null;
+
+      if (current !== input.expectedDescription && current !== description)
+        throw new StudyError('invalid_input', 'Message description changed');
+
+      this.repository.updateMessage(tx, message.id, { description });
+      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
+
+      return requireMessage(this.repository.message(tx, message.id));
+    });
   }
 
   editMessage(input: EditMessageInput): ChatMessage {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.editInTransaction(tx, input));
   }
 
   deleteMessage(input: MessageIdInput): boolean {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const message = this.repository.message(tx, input.id);
+
+      if (!message) return false;
+
+      this.repository.deleteMessage(tx, message.id);
+      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
+
+      return true;
+    });
   }
 
   deleteMessageVersion(input: SetActiveVersionInput): ChatMessage {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const message = requireMessage(this.repository.message(tx, input.messageId));
+      const version = message.versions.find((v) => v.id === input.versionId);
+
+      if (
+        !version ||
+        !(
+          version.status === 'complete' ||
+          (version.status === 'failed' && version.origin === 'convert')
+        )
+      )
+        throw new StudyError('invalid_input', 'Invalid message version');
+
+      const remaining = message.versions.filter(
+        (v) => v.id !== version.id && v.status === 'complete'
+      );
+      const last = remaining.at(-1);
+
+      if (!last)
+        throw new StudyError('invalid_input', 'Delete the item to remove its final version');
+
+      if (message.activeVersionId === version.id)
+        this.repository.updateMessage(tx, message.id, questionSelection(message, last.id));
+
+      this.repository.deleteVersion(tx, message.id, version.id);
+      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
+
+      return requireMessage(this.repository.message(tx, message.id));
+    });
   }
 
   setActiveVersion(input: SetActiveVersionInput): ChatMessage {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const message = requireMessage(this.repository.message(tx, input.messageId));
+      const version = message.versions.find((v) => v.id === input.versionId);
+
+      if (version?.status !== 'complete')
+        throw new StudyError('invalid_input', 'invalid message version');
+
+      if (message.activeVersionId === version.id) return message;
+
+      this.repository.updateMessage(tx, message.id, questionSelection(message, version.id));
+      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
+
+      return requireMessage(this.repository.message(tx, message.id));
+    });
   }
 
   rename(input: RenameNoteInput): Note {
-    throw new Error('Not implemented');
+    const title = noteTitle(input.title);
+
+    return this.database.transaction(changes, (tx) =>
+      requireNote(this.repository.rename(tx, input.id, title, this.clock.unixSeconds()))
+    );
   }
 
   assistantAsk(input: AssistantAskInput): Promise<AskResult> {
@@ -308,51 +733,141 @@ export class NotesService {
   }
 
   get(input: NoteIdInput): Note {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => requireNote(this.repository.find(tx, input.id)));
   }
 
   messageVersionCitations(input: ReplyVersionInput): MessageVersionCitations {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => {
+      if (this.repository.isDeleting(tx, input.noteId))
+        throw new StudyError('not_found', 'Note is unavailable');
+
+      const message = requireMessage(this.repository.message(tx, input.messageId));
+
+      if (
+        message.noteId !== input.noteId ||
+        !message.versions.some((version) => version.id === input.versionId)
+      )
+        throw new StudyError('not_found', 'message version not found');
+
+      return { ...input, citations: this.repository.citations(tx, input.versionId) };
+    });
   }
 
   list(input: NotePageInput): NotePage {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => {
+      const items = this.repository.list(tx, input);
+      const last = items.at(-1);
+      const cursor = last && { updatedAt: last.updatedAt, id: last.id };
+      const more =
+        cursor !== undefined &&
+        items.length === input.limit &&
+        this.repository.list(tx, { ...input, limit: 1, before: cursor }).length > 0;
+
+      return { items, next: more ? cursor : null };
+    });
   }
 
   create(input: CreateNoteInput): Note {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.createNoteInTransaction(tx, input));
   }
 
   noteDeletion(input: NoteIdInput): NoteDeletion {
-    throw new Error('Not implemented');
+    return this.database.read(
+      (tx) =>
+        this.repository.deletion(tx, input.id) ?? failWith('not_found', 'Deletion is unavailable')
+    );
   }
 
   retryNoteDeletion(input: NoteIdInput): NoteDeletion {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const current =
+        this.repository.deletion(tx, input.id) ?? failWith('not_found', 'Deletion is unavailable');
+
+      if (current.status !== 'failed') return current;
+
+      const attempt = current.attempt + 1;
+
+      this.repository.updateDeletion(tx, input.id, {
+        status: 'pending',
+        error_kind: null,
+        attempt
+      });
+      this.emitDeletion(tx, current.operationId, input.id, attempt);
+
+      return this.repository.deletion(tx, input.id)!;
+    });
   }
 
   delete(input: NoteIdInput): NoteDeletion {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const existing = this.repository.deletion(tx, input.id);
+
+      if (existing) return existing;
+
+      const owned = [input.id, this.repository.assistantChild(tx, input.id)].filter(
+        (id): id is NoteId => id !== null
+      );
+
+      for (const id of owned) {
+        if (!this.repository.find(tx, id)) failWith('not_found', 'Note is unavailable');
+      }
+
+      let receipt: NoteDeletion | null = null;
+
+      for (const id of owned) {
+        const operationId = crypto.randomUUID();
+        const { contextIds, correlations } = this.repository.deletionOwnership(tx, id);
+
+        this.repository.acceptDeletion(tx, id, operationId, this.clock.unixSeconds());
+        this.repository.retainCorrelations(tx, id, correlations);
+        this.retirement.retire(tx, correlations, deletionEventTypes);
+        this.repository.retireCaptures(tx, contextIds);
+        this.emitDeletion(tx, operationId, id, 1);
+        this.repository.removeNote(tx, id);
+        receipt ??= this.repository.deletion(tx, id);
+      }
+
+      return receipt!;
+    });
   }
 
   ensureNote(input: CreateNoteInput): Note {
-    throw new Error('Not implemented');
+    const title = noteTitle(input.title);
+
+    return this.database.transaction(
+      changes,
+      (tx) =>
+        this.repository.findNotebookByTitle(tx, title, input.project ?? null) ??
+        this.createNote(tx, { project: input.project, title, titleSource: 'user' })
+    );
   }
 
   notebookNote(id: NoteId): Note {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => {
+      this.requireNotebook(tx, id);
+
+      return requireNote(this.repository.find(tx, id));
+    });
   }
 
   noteMode(id: NoteId): NoteMode {
-    throw new Error('Not implemented');
+    return this.database.read(
+      (tx) => this.repository.mode(tx, id) ?? failWith('not_found', 'note not found')
+    );
   }
 
   noteAssistantScope(id: NoteId): NoteId | null {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => this.repository.assistantScope(tx, id));
   }
 
   editNoteNote(noteId: NoteId, input: EditMessageInput): ChatMessage {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const message = requireMessage(this.repository.message(tx, input.messageId));
+
+      if (message.noteId !== noteId) throw new StudyError('not_found', 'message not found');
+
+      return this.editInTransaction(tx, input);
+    });
   }
 
   postRecordingMessage(input: RecordingMessageInput): MessageId {
@@ -432,15 +947,27 @@ export class NotesService {
   }
 
   noteDeletionExecutions(id: NoteId): string[] {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) =>
+      this.retirement.retire(tx, this.repository.deletionCorrelations(tx, id), deletionEventTypes)
+    );
   }
 
   finishNoteDeletion(input: NoteDeletionAttempt): NoteDeletion {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const current =
+        this.repository.deletion(tx, input.noteId) ??
+        failWith('not_found', 'Deletion is unavailable');
+
+      if (current.status === 'completed' || current.attempt !== input.attempt) return current;
+
+      this.retirement.scrub(tx, this.repository.deletionCorrelations(tx, input.noteId));
+
+      return this.settle(tx, { ...input, errorKind: null });
+    });
   }
 
   failNoteDeletion(input: NoteDeletionSettlement): NoteDeletion {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.settle(tx, input));
   }
 
   requestTransformSuggestion(input: TransformSuggestionInput): TransformSuggestionRequested {
@@ -484,11 +1011,55 @@ export class NotesService {
   }
 
   createNoteInTransaction(tx: Transaction, input: CreateNoteInput): Note {
-    throw new Error('Not implemented');
+    return this.createNote(tx, {
+      project: input.project,
+      title: noteTitle(input.title),
+      titleSource: 'user'
+    });
   }
 
   postMessageInTransaction(tx: Transaction, input: PostMessageInput): ChatMessage {
-    throw new Error('Not implemented');
+    requireNote(this.repository.find(tx, input.noteId));
+    const replay = this.capturedReplay(tx, input);
+
+    if (replay) return replay;
+
+    if (input.threadRoot !== undefined) this.assertThreadRoot(tx, input.noteId, input.threadRoot);
+
+    const sourceIds = input.sourceIds ?? [];
+    const body = textOf(input.text, sourceIds.length > 0);
+
+    if (new Set(sourceIds).size !== sourceIds.length)
+      throw new StudyError('invalid_input', 'duplicate attachment');
+
+    const attachments = sourceIds.map(
+      (id) => this.repository.attachment(tx, id) ?? failWith('not_found', 'attachment not found')
+    );
+    const timestamp = this.clock.unixSeconds();
+    const messageId = this.repository.insertMessage(tx, {
+      note_id: input.noteId,
+      role: 'user',
+      capture_key: input.captureKey ?? null,
+      format: input.format ?? 'text',
+      thread_root: input.threadRoot ?? null,
+      created_at: timestamp
+    });
+
+    this.repository.insertSelectedVersion(tx, {
+      message_id: messageId,
+      number: 1n,
+      origin: 'typed',
+      status: 'complete',
+      text: body,
+      created_at: timestamp
+    });
+
+    for (const [ordinal, source] of attachments.entries())
+      this.repository.insertPart(tx, { messageId, ordinal, source });
+
+    this.repository.touch(tx, input.noteId, timestamp);
+
+    return requireMessage(this.repository.message(tx, messageId));
   }
 
   studyEvidenceInTransaction(

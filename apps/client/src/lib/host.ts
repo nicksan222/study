@@ -3,6 +3,15 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
+/** The desktop host owns a private server on a random port; browsers reach it through their origin. */
+export async function serverUrl(): Promise<string> {
+  if (!isTauri()) return window.location.origin;
+
+  const connection = await invoke<{ baseUrl: string }>('server_connection');
+
+  return connection.baseUrl;
+}
+
 export type SignInBrowser = {
   open: (url: string) => Promise<boolean>;
   close: () => void;

@@ -57,7 +57,9 @@ import {
 import type { Transaction } from '../core/database/database.service.ts';
 
 type NoteRow = typeof notes.$inferSelect;
+
 type CitationRow = typeof citations.$inferSelect;
+
 type VersionRow = typeof message_versions.$inferInsert;
 
 /** Membership filter: `undefined` is every note, `null` notes outside any project. */
@@ -80,8 +82,7 @@ export function activeMessageCondition() {
 }
 
 function citationInput(row: CitationRow): MessageCitation['input'] {
-  if (row.authored_version_id !== null)
-    return { kind: 'page', versionId: row.authored_version_id };
+  if (row.authored_version_id !== null) return { kind: 'page', versionId: row.authored_version_id };
 
   if (row.source_id !== null && row.source_revision !== null && row.document_id !== null)
     return {
@@ -153,16 +154,15 @@ export class NotesRepository {
   }
 
   mode(tx: Transaction, id: NoteId): NoteMode | null {
-    return tx.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get()?.mode ?? null;
+    return (
+      tx.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get()?.mode ?? null
+    );
   }
 
   assistantChild(tx: Transaction, id: NoteId): NoteId | null {
     return (
-      tx.orm
-        .select({ id: notes.id })
-        .from(notes)
-        .where(eq(notes.assistant_for_note_id, id))
-        .get()?.id ?? null
+      tx.orm.select({ id: notes.id }).from(notes).where(eq(notes.assistant_for_note_id, id)).get()
+        ?.id ?? null
     );
   }
 
@@ -177,7 +177,10 @@ export class NotesRepository {
   }
 
   projectExists(tx: Transaction, id: ProjectId): boolean {
-    return tx.orm.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get() !== undefined;
+    return (
+      tx.orm.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get() !==
+      undefined
+    );
   }
 
   count(tx: Transaction, project: ProjectId | null | undefined): bigint {
@@ -537,7 +540,11 @@ export class NotesRepository {
 
   insertPart(
     tx: Transaction,
-    values: { messageId: MessageId; ordinal: number; source: { id: SourceId; name: string; kind: typeof sources.$inferSelect.kind } }
+    values: {
+      messageId: MessageId;
+      ordinal: number;
+      source: { id: SourceId; name: string; kind: typeof sources.$inferSelect.kind };
+    }
   ): void {
     tx.orm
       .insert(message_parts)
@@ -573,7 +580,11 @@ export class NotesRepository {
         .run();
   }
 
-  updateMessage(tx: Transaction, id: MessageId, values: Partial<typeof messages.$inferInsert>): void {
+  updateMessage(
+    tx: Transaction,
+    id: MessageId,
+    values: Partial<typeof messages.$inferInsert>
+  ): void {
     tx.orm.update(messages).set(values).where(eq(messages.id, id)).run();
   }
 
@@ -660,13 +671,11 @@ export class NotesRepository {
       .where(and(eq(messages.note_id, noteId), isNotNull(messages.archived_at)))
       .orderBy(desc(messages.archived_at), desc(messages.id))
       .all()
-      .map(
-        ({ message, text }): ArchivedNoteItem => ({
-          target: { kind: 'message', id: message.id },
-          name: message.description ?? text?.slice(0, 120) ?? '',
-          archivedAt: message.archived_at!
-        })
-      );
+      .map(({ message, text }): ArchivedNoteItem => ({
+        target: { kind: 'message', id: message.id },
+        name: message.description ?? text?.slice(0, 120) ?? '',
+        archivedAt: message.archived_at!
+      }));
     const archivedPages = tx.orm
       .select({ link: note_pages, name: pages.title })
       .from(note_pages)
@@ -680,13 +689,11 @@ export class NotesRepository {
       )
       .orderBy(desc(note_pages.archived_at), desc(note_pages.page_id))
       .all()
-      .map(
-        ({ link, name }): ArchivedNoteItem => ({
-          target: { kind: 'page', id: link.page_id },
-          name,
-          archivedAt: link.archived_at!
-        })
-      );
+      .map(({ link, name }): ArchivedNoteItem => ({
+        target: { kind: 'page', id: link.page_id },
+        name,
+        archivedAt: link.archived_at!
+      }));
     const archivedSources = tx.orm
       .select({ link: note_sources, name: sources.name })
       .from(note_sources)
@@ -694,13 +701,11 @@ export class NotesRepository {
       .where(and(eq(note_sources.note_id, noteId), isNotNull(note_sources.archived_at)))
       .orderBy(desc(note_sources.archived_at), desc(note_sources.source_id))
       .all()
-      .map(
-        ({ link, name }): ArchivedNoteItem => ({
-          target: { kind: 'source', id: link.source_id },
-          name,
-          archivedAt: link.archived_at!
-        })
-      );
+      .map(({ link, name }): ArchivedNoteItem => ({
+        target: { kind: 'source', id: link.source_id },
+        name,
+        archivedAt: link.archived_at!
+      }));
 
     return [...archivedMessages, ...archivedPages, ...archivedSources].sort((a, b) =>
       a.archivedAt > b.archivedAt ? -1 : a.archivedAt < b.archivedAt ? 1 : 0
@@ -759,7 +764,11 @@ export class NotesRepository {
   }
 
   deletion(tx: Transaction, noteId: NoteId): NoteDeletion | null {
-    const row = tx.orm.select().from(note_deletions).where(eq(note_deletions.note_id, noteId)).get();
+    const row = tx.orm
+      .select()
+      .from(note_deletions)
+      .where(eq(note_deletions.note_id, noteId))
+      .get();
 
     return row
       ? {
@@ -776,7 +785,12 @@ export class NotesRepository {
   acceptDeletion(tx: Transaction, noteId: NoteId, operationId: string, timestamp: bigint): void {
     tx.orm
       .insert(note_deletions)
-      .values({ note_id: noteId, operation_id: operationId, status: 'pending', created_at: timestamp })
+      .values({
+        note_id: noteId,
+        operation_id: operationId,
+        status: 'pending',
+        created_at: timestamp
+      })
       .run();
   }
 
@@ -789,7 +803,10 @@ export class NotesRepository {
   }
 
   /** Captured run contexts and workflow correlations that belong to the note. */
-  deletionOwnership(tx: Transaction, noteId: NoteId): { contextIds: string[]; correlations: string[] } {
+  deletionOwnership(
+    tx: Transaction,
+    noteId: NoteId
+  ): { contextIds: string[]; correlations: string[] } {
     const contextIds = tx.orm
       .select({ id: note_run_contexts.request_id })
       .from(note_run_contexts)

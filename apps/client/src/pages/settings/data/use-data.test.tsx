@@ -1,4 +1,3 @@
-import type { ClientLink } from '@orpc/client';
 import { backupIdSchema, restoreTokenSchema } from '@study/contracts';
 import type { BackupManifest, RestorePreview, RestoreStatus } from '@study/contracts';
 import { test } from '@study/testing';
@@ -6,6 +5,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { configureRpcTransport } from '#client/lib/api/index.ts';
+import type { ServerLink } from '#client/lib/api/index.ts';
 import { createTestQueryClient } from '#client/lib/api/testing.tsx';
 import type * as __StudyMockType1 from '#client/pages/settings/data/data-owner.queries.ts';
 import type * as __StudyMockType0 from '#client/pages/settings/data/files.ts';
@@ -116,7 +116,7 @@ const procedures: Record<string, keyof typeof rpc> = {
 
 /** Routes `system` calls to the `rpc` mocks and returns a fresh query cache to scope the owner. */
 function client() {
-  const link: ClientLink<object> = {
+  const link: ServerLink = {
     async call(path, input) {
       const name = procedures[path[1] ?? ''];
 

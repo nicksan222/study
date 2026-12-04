@@ -5,6 +5,7 @@ export function repeatRequest(action: () => Promise<void>, intervalMs: number): 
 
   const schedule = () => {
     if (controller.signal.aborted) return;
+
     timer = setTimeout(() => {
       void action()
         .catch(() => undefined)

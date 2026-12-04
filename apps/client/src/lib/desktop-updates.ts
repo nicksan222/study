@@ -10,7 +10,7 @@ const listeners = new Set<() => void>();
 function setInstalling(value: boolean) {
   installing = value;
 
-  for (const listener of [...listeners]) listener();
+  for (const listener of listeners) listener();
 }
 
 function subscribe(listener: () => void) {

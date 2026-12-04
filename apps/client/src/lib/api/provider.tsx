@@ -13,6 +13,7 @@ export type ChangeStreamStatus = 'connecting' | 'connected' | 'reconnecting';
 const StatusContext = createContext<ChangeStreamStatus>('connecting');
 
 const reconnectDelayMs = 500;
+
 const maxReconnectDelayMs = 10_000;
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {

@@ -69,13 +69,17 @@ Features are `auth`, `integrations`, `learning`, `materials`, `notes`, `pages`,
 - `packages/contracts` is the single typed contract between server and client,
   written with Zod and oRPC. It stays browser-safe and imports nothing from the
   server.
-- Every procedure is declared as a query or a mutation. A query declares the
+- Every procedure is declared as a query, a mutation or a stream. A query declares the
   dependency scopes it reads; a mutation declares the scopes it changes.
-- Requests and mutations travel over HTTP. All live queries of a client share one
-  WebSocket served by `core/live`. A live query emits a snapshot, re-emits after a
-  committed change to one of its scopes, and sends heartbeats.
+- Every procedure travels over HTTP through oRPC. One server-sent change stream,
+  `system.changes`, served by `core/live`, reports the dependency scopes each
+  committed change touched. Streaming procedures use the same transport.
 - The client reaches the server only through `apps/client/src/lib/api`, which
-  exposes `rpc.<feature>.<procedure>.useQuery(input)` and `.useMutation()`.
+  exposes the oRPC `client` and the TanStack Query utilities `orpc`. Components
+  use `useQuery(orpc.<feature>.<procedure>.queryOptions({ input }))` and
+  `useMutation(orpc.<feature>.<procedure>.mutationOptions())`. The change stream
+  invalidates the queries that read a changed scope, and every reconnect
+  invalidates them all.
 - Failures cross the boundary as `StudyError` with an `ErrorKind`.
 
 ### Process

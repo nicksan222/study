@@ -5,10 +5,13 @@ import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 import { rpcPath, studyErrorOf, wireJsonSerializers } from '@study/contracts';
 import type { StudyClient } from '@study/contracts';
 
+import { serverUrl } from '../host.ts';
 import { toStudyError } from './errors.ts';
-import { serverUrl } from './native.ts';
 
 export type { StudyClient };
+
+/** A route from the client to a server: the Study server, or a fake one in tests. */
+export type ServerLink = ClientLink<object>;
 
 export interface ServerLinkOptions {
   /** Server origin; defaults to the browser origin or the desktop host's private server. */

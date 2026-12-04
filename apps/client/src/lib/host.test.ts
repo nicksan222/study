@@ -1,6 +1,5 @@
 import { test } from '@study/testing';
 
-import type * as NativeServer from '#client/lib/api/native.ts';
 import type * as __StudyMockType0 from '#client/lib/host.ts';
 
 function createNative(mock: test.Mock) {
@@ -27,7 +26,7 @@ let installDesktopUpdate: typeof __StudyMockType0.installDesktopUpdate;
 
 let prepareSignInBrowser: typeof __StudyMockType0.prepareSignInBrowser;
 
-let serverUrl: typeof NativeServer.serverUrl;
+let serverUrl: typeof __StudyMockType0.serverUrl;
 
 let serverOnThisDevice: typeof __StudyMockType0.serverOnThisDevice;
 
@@ -46,8 +45,8 @@ test.unit.beforeEach(async ({ mock }) => {
   hostCapabilities = __studyMockModule0.hostCapabilities;
   installDesktopUpdate = __studyMockModule0.installDesktopUpdate;
   prepareSignInBrowser = __studyMockModule0.prepareSignInBrowser;
-  ({ serverUrl } = await import('./api/native.ts'));
   serverOnThisDevice = __studyMockModule0.serverOnThisDevice;
+  serverUrl = __studyMockModule0.serverUrl;
   signInOptions = __studyMockModule0.signInOptions;
 });
 

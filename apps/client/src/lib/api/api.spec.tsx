@@ -5,9 +5,10 @@ import { RPCHandler } from '@orpc/server/fetch';
 import { StudyError, wireJsonSerializers } from '@study/contracts';
 import type { Change } from '@study/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act } from 'react';
 import type { ReactNode } from 'react';
-import { afterEach, expect, test } from 'vite-plus/test';
+import { createRoot } from 'react-dom/client';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { createServerLink, orpc } from './index.ts';
 import { ApiProvider, useChangeStreamStatus } from './provider.tsx';
@@ -69,7 +70,8 @@ function fakeServer(read: Reader) {
     async call(path, input, options) {
       const tag = path.join('.');
 
-      if (tag === 'system.changes') return { [Symbol.asyncIterator]: () => stream.open(options.signal) };
+      if (tag === 'system.changes')
+        return { [Symbol.asyncIterator]: () => stream.open(options.signal) };
 
       calls.set(tag, (calls.get(tag) ?? 0) + 1);
 
@@ -97,6 +99,39 @@ afterEach(() => {
   cleanups = [];
 });
 
+/** Mounts `hook` inside `wrapper` and exposes its latest result until the test ends. */
+function renderHook<Result>(
+  hook: () => Result,
+  { wrapper: Wrapper }: { readonly wrapper: (props: { readonly children: ReactNode }) => ReactNode }
+) {
+  const result = { current: undefined as Result };
+  const element = document.createElement('div');
+  const root = createRoot(element);
+
+  function Probe() {
+    result.current = hook();
+
+    return null;
+  }
+
+  document.body.append(element);
+  act(() =>
+    root.render(
+      <Wrapper>
+        <Probe />
+      </Wrapper>
+    )
+  );
+  cleanups.push(() => {
+    act(() => root.unmount());
+    element.remove();
+  });
+
+  return { result };
+}
+
+const waitFor = vi.waitFor;
+
 function useTwoReads() {
   return {
     projects: useQuery(orpc.projects.list.queryOptions({ input: {} as never })),
@@ -109,7 +144,6 @@ test('a committed change refetches only queries that read one of its scopes', as
   const server = fakeServer((tag) => (tag === 'projects.list' ? { items: [] } : []));
   const view = renderHook(useTwoReads, { wrapper: server.wrapper });
 
-  cleanups.push(view.unmount);
   await waitFor(() => expect(view.result.current.status).toBe('connected'));
   await waitFor(() => expect(view.result.current.projects.isFetching).toBe(false));
   await waitFor(() => expect(view.result.current.models.isFetching).toBe(false));
@@ -127,7 +161,6 @@ test('every reconnect refetches every query and reports the outage meanwhile', a
   const server = fakeServer((tag) => (tag === 'projects.list' ? { items: [] } : []));
   const view = renderHook(useTwoReads, { wrapper: server.wrapper });
 
-  cleanups.push(view.unmount);
   await waitFor(() => expect(view.result.current.status).toBe('connected'));
   await waitFor(() => expect(view.result.current.models.isFetching).toBe(false));
 
@@ -148,12 +181,10 @@ test('an authorization failure clears data the reader may no longer see', async 
 
     return [];
   });
-  const view = renderHook(
-    () => useQuery(orpc.settings.modelUpdates.queryOptions({ input: {} })),
-    { wrapper: server.wrapper }
-  );
+  const view = renderHook(() => useQuery(orpc.settings.modelUpdates.queryOptions({ input: {} })), {
+    wrapper: server.wrapper
+  });
 
-  cleanups.push(view.unmount);
   await waitFor(() => expect(view.result.current.data).toStrictEqual([]));
 
   allowed = false;
@@ -181,7 +212,6 @@ test('transient failures retry after their hint and other kinds fail at once', a
     { wrapper: server.wrapper }
   );
 
-  cleanups.push(view.unmount);
   await waitFor(() => expect(view.result.current.models.data).toStrictEqual([]));
   await waitFor(() => expect(view.result.current.projects.error?.kind).toBe('not_found'));
   expect(server.calls('settings.modelUpdates')).toBe(2);
@@ -204,19 +234,24 @@ test('server failures decode to their public kind and transport failures are tra
   const served = createServerLink({
     url: () => 'http://study.test',
     fetch: async (request) =>
-      (await handler.handle(request, { prefix: '/rpc' })).response ?? new Response(null, { status: 404 })
+      (await handler.handle(request, { prefix: '/rpc' })).response ??
+      new Response(null, { status: 404 })
   });
   const offline = createServerLink({
     url: () => 'http://study.test',
     fetch: () => Promise.reject(new TypeError('network down'))
   });
 
-  const decoded = await served.call(['system', 'health'], {}, { context: {} }).catch((error: unknown) => error);
+  const decoded = await served
+    .call(['system', 'health'], {}, { context: {} })
+    .catch((error: unknown) => error);
 
   expect(decoded).toBeInstanceOf(StudyError);
   expect(decoded).toMatchObject({ kind: 'rate_limited', retryAfterMs: 250 });
 
-  const lost = await offline.call(['system', 'health'], {}, { context: {} }).catch((error: unknown) => error);
+  const lost = await offline
+    .call(['system', 'health'], {}, { context: {} })
+    .catch((error: unknown) => error);
 
   expect(lost).toBeInstanceOf(StudyError);
   expect(lost).toMatchObject({ kind: 'transient' });

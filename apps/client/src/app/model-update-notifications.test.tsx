@@ -50,9 +50,8 @@ test.unit.stable(
     dismiss = vi.fn(async () => ({}));
     const api = server();
     const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
-    const view = render(<ModelUpdateNotifications transport={api.transport} />, {
-      wrapper: api.wrapper
-    });
+
+    render(<ModelUpdateNotifications transport={api.transport} />, { wrapper: api.wrapper });
 
     expect(toast).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -119,9 +118,8 @@ test.unit.stable(
       .mockReturnValueOnce(result.promise);
     const api = server();
     const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
-    const view = render(<ModelUpdateNotifications transport={api.transport} />, {
-      wrapper: api.wrapper
-    });
+
+    render(<ModelUpdateNotifications transport={api.transport} />, { wrapper: api.wrapper });
 
     await act(async () => toast.mock.calls[0]?.[0].onClose?.());
     expect(toast).toHaveBeenCalledTimes(2);

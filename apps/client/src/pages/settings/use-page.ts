@@ -61,9 +61,7 @@ export function useAppearance(): AppearanceModel {
   return {
     data,
     loading: queries.some((query) => query.isPending),
-    error:
-      queries.some((query) => query.isError) ||
-      mutations.some((mutation) => mutation.isError),
+    error: queries.some((query) => query.isError) || mutations.some((mutation) => mutation.isError),
     pending: mutations.some((mutation) => mutation.isPending),
     retry: () => {
       queries.forEach((query) => query.refetch());

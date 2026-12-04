@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError, voiceInstallationIdSchema } from '@study/contracts';
 import type { CancelInstallInput } from '@study/contracts';
 import { test } from '@study/testing';
 
@@ -13,9 +13,9 @@ let VoiceLanguageRow: typeof Controls.VoiceLanguageRow;
 
 let failure: StudyError | undefined;
 
-let download: { installationId?: string } | undefined;
+let download: { installationId?: CancelInstallInput['installationId'] } | undefined;
 
-let cancellation: CancelInstallInput | undefined;
+let cancellation: { readonly installationId: string } | undefined;
 
 let installations: number;
 
@@ -134,7 +134,7 @@ test.unit.stable(
 
     expect(screen.getByRole('button', { name: 'Cancel download' })).toBeDisabled();
 
-    const installationId = crypto.randomUUID();
+    const installationId = voiceInstallationIdSchema.parse(crypto.randomUUID());
 
     download = { installationId };
     await act(async () => publishStatus());
