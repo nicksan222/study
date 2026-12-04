@@ -62,7 +62,7 @@ class ReportingWorkflow {
     await ctx.step('answer', ({ attempt }) => {
       const owner = { instanceId: ctx.id, step: 'answer', attempt };
       const report = (event: Parameters<AgentProgressService['observe']>[1]['event']) =>
-        this.progress.observe(owner, { runId: `${ctx.id}:answer`, agentId: 'tutor', mode: 'live', event });
+        this.progress.observe(owner, { runId: `${ctx.id}:answer`, agentId: 'tutor', mode: 'text', event });
 
       report({ type: 'start' });
       report({ type: 'text-delta', text: 'Hello' });
@@ -178,7 +178,7 @@ describe('WorkflowControlService', () => {
     expect(() =>
       progress.observe(
         { instanceId: id, step: 'answer', attempt: 1 },
-        { runId: `${id}:answer`, agentId: 'tutor', mode: 'live', event: { type: 'text-delta', text: '!' } }
+        { runId: `${id}:answer`, agentId: 'tutor', mode: 'text', event: { type: 'text-delta', text: '!' } }
       )
     ).toThrow(expect.objectContaining({ kind: 'cancelled' }));
   });
