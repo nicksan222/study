@@ -4,7 +4,7 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Prevents ambiguous feature layout, leaked entrypoint exports and per-operation resource  │
- * │ plumbing. Store factories bind resources once; defineStore's type shapes make.           │
+ * │ plumbing. Store rows come from make* factories that bind resources once.                 │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/features/notes/index.ts                                             │
@@ -19,9 +19,7 @@
 import { defineRule } from 'vite-plus/lint/plugins';
 
 import { serverPath } from '../architecture-imports.ts';
-import { binding, constantDeclarator, enterNode } from '../lexical-bindings.ts';
-import { property as field } from './effect-lifecycle-syntax.ts';
-import { resolveValue } from './module-factories.ts';
+import { binding } from '../lexical-bindings.ts';
 import { resourceType } from './synchronous-transactions.ts';
 
 const roles = new Set([
@@ -47,39 +45,6 @@ export default defineRule({
     const relative = match[1]!;
     const parts = relative.split('/');
     const report = (node: any, message: string) => context.report({ node, message });
-
-    function factory(node: any, names: string[], seen = new Set<any>()): boolean {
-      if (!enterNode(node, seen)) return false;
-
-      const def = binding(context, node)?.defs[0]?.node;
-
-      if (def?.type === 'ImportSpecifier')
-        return (
-          names.includes(def.imported.name ?? def.imported.value) &&
-          /(?:^|\/)define-store(?:\.ts)?$/.test(def.parent.source.value)
-        );
-
-      if (constantDeclarator(def)) return factory(def.init, names, seen);
-
-      return factoryNamespace(node, names);
-    }
-
-    function factoryNamespace(node: any, names: string[]): boolean {
-      if (
-        node.type === 'MemberExpression' &&
-        names.includes(node.property.name ?? node.property.value)
-      ) {
-        const object = resolveValue(context, node.object);
-        const namespace = binding(context, object)?.defs[0]?.node;
-
-        return (
-          namespace?.type === 'ImportNamespaceSpecifier' &&
-          /(?:^|\/)define-store(?:\.ts)?$/.test(namespace.parent.source.value)
-        );
-      }
-
-      return false;
-    }
 
     function checkFunction(node: any) {
       const name = node.id?.name ?? node.parent?.id?.name;
@@ -180,16 +145,7 @@ export default defineRule({
       },
       FunctionDeclaration: checkFunction,
       FunctionExpression: checkFunction,
-      ArrowFunctionExpression: checkFunction,
-      CallExpression(node: any) {
-        if (factory(node.callee, ['storeQuery', 'storeMutation'])) {
-          const descriptor = resolveValue(context, node.arguments[0]);
-          const run = resolveValue(context, field(descriptor, 'run'));
-
-          if (run && run.params?.length > 1)
-            report(run, 'Store operation callbacks accept only their input.');
-        }
-      }
+      ArrowFunctionExpression: checkFunction
     };
   }
 });

@@ -1,62 +1,56 @@
-/** @file Owns quizzes within this feature. */
+/** @file Quiz attempts: starting, answering, grading and finishing them. */
 
 import type {
+  QuizAnswerSubmitted,
   QuizAttemptId,
-  QuizQuestionId,
   answerQuestionInputSchema,
+  attemptInputSchema,
+  attemptsInputSchema,
   materialProgressInputSchema,
-  publishGradeInputSchema
+  publishGradeInputSchema,
+  startQuizInputSchema
 } from '@study/contracts';
-import { atomic, impactToken, publicationAtomic, storeOperation } from '@study/server';
-import type { Transaction } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 
-import { AttemptStore } from '#server/features/learning/store/attempts';
+import { LearningStore } from '#server/features/learning/store/index';
 import { Settings } from '#server/features/settings/index';
 
-/** Queues durable grading for an open answer committed in the same transaction. */
-export function emitAnswerSubmitted(
-  tx: Transaction,
-  attemptId: QuizAttemptId,
-  questionId: QuizQuestionId,
-  answer: string
-) {
-  const eventId = crypto.randomUUID();
+import { emitAnswerSubmitted } from './answer-submitted.ts';
 
-  tx.emit({
-    type: 'QuizAnswerSubmitted',
-    eventId,
-    correlationId: eventId,
-    causationId: null,
-    inputVersion: 1,
-    depth: 0,
-    attemptId,
-    questionId,
-    answerHash: impactToken([answer, eventId])
-  });
-}
+export const attempt = atomic((tx, id: QuizAttemptId) => tx.store(LearningStore).attempt(id));
 
-export function learningQuizOperations() {
-  return {
-    gradingSnapshot: storeOperation(AttemptStore, 'gradingSnapshot'),
-    attempt: storeOperation(AttemptStore, 'attempt'),
-    materialProgress: atomic((tx, input: typeof materialProgressInputSchema.Type) =>
-      tx
-        .store(AttemptStore)
-        .materialProgress({ ...input, ...Settings.reviewSettingsInTransaction(tx) })
-    ),
-    answerQuestion: atomic((tx, input: typeof answerQuestionInputSchema.Type) => {
-      const result = tx.store(AttemptStore).answerQuestion(input);
+export const attempts = atomic((tx, input: typeof attemptsInputSchema.Type) =>
+  tx.store(LearningStore).attempts(input)
+);
 
-      if (input.answer.type === 'open')
-        emitAnswerSubmitted(tx, input.attemptId, input.questionId, input.answer.answer);
+export const gradingSnapshot = atomic((tx, event: QuizAnswerSubmitted) =>
+  tx.store(LearningStore).gradingSnapshot(event)
+);
 
-      return result;
-    }),
-    finishQuiz: storeOperation(AttemptStore, 'finishQuiz'),
-    publishGrade: publicationAtomic((tx, input: typeof publishGradeInputSchema.Type) =>
-      tx.store(AttemptStore).publishGrade(input)
-    ),
-    startQuiz: storeOperation(AttemptStore, 'startQuiz'),
-    attempts: storeOperation(AttemptStore, 'attempts')
-  };
-}
+export const materialProgress = atomic(
+  (tx, { materialIds }: typeof materialProgressInputSchema.Type) =>
+    tx
+      .store(LearningStore)
+      .materialProgress(materialIds, Settings.reviewSettingsInTransaction(tx).newCardsPerDay)
+);
+
+export const startQuiz = atomic((tx, input: typeof startQuizInputSchema.Type) =>
+  tx.store(LearningStore).startQuiz(input)
+);
+
+export const answerQuestion = atomic((tx, input: typeof answerQuestionInputSchema.Type) => {
+  const result = tx.store(LearningStore).answerQuestion(input);
+
+  if (input.answer.type === 'open')
+    emitAnswerSubmitted(tx, input.attemptId, input.questionId, input.answer.answer);
+
+  return result;
+});
+
+export const finishQuiz = atomic((tx, input: typeof attemptInputSchema.Type) =>
+  tx.store(LearningStore).finishQuiz(input)
+);
+
+export const publishGrade = publicationAtomic((tx, input: typeof publishGradeInputSchema.Type) =>
+  tx.store(LearningStore).publishGrade(input)
+);

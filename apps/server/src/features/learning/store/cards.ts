@@ -1,107 +1,57 @@
-/** @file Owns flashcard persistence: card snapshots, due cards, reviews and study summaries. */
+/** @file Reads and writes flashcard reviews: due cards, review history and study summaries. */
 
-import {
-  cardInputSchema,
-  dueCardSchema,
-  dueCardsInputSchema,
-  reviewCardInputSchema,
-  reviewHistoryInputSchema,
-  reviewHistoryItemSchema,
-  reviewSettingsSchema,
-  reviewedCardSchema,
-  studySummaryInputSchema,
-  studySummarySchema
-} from '@study/contracts';
+import type { reviewCardInputSchema, reviewHistoryInputSchema } from '@study/contracts';
 import * as s from '@study/db';
 import { and, desc, eq, lt } from '@study/db';
-import { cursorPage, defineStore, storeMutation, storeQuery, unixSeconds } from '@study/server';
-import { Schema } from 'effect';
+import { cursorPage, unixSeconds } from '@study/server';
+import type { StoreResources } from '@study/server';
 
 import { makeCards } from './card-operations.ts';
 import { makeDueCards } from './due-cards.ts';
 import { makeReviewMaterialCard } from './review-material-card.ts';
 import { makeStudySummary } from './study-summary.ts';
 
-export const CardStore = defineStore({
-  name: 'study/LearningCardStore',
-  entity: { singular: 'card', plural: 'cards' },
-  make: (resources) => {
-    const { db, clock } = resources;
-    const { cardSnapshot } = makeCards(resources);
-    const { dueCards } = makeDueCards(resources);
-    const { reviewMaterialCard } = makeReviewMaterialCard(resources);
-    const { studySummary } = makeStudySummary(resources);
+/** Flashcard row access over one transaction. */
+export function makeCardRows(resources: StoreResources) {
+  const { db, clock } = resources;
+  const { cardSnapshot } = makeCards(resources);
+  const { dueCards } = makeDueCards(resources);
+  const { reviewMaterialCard } = makeReviewMaterialCard(resources);
+  const { studySummary } = makeStudySummary(resources);
 
-    return {
-      queries: {
-        cards: storeQuery({
-          role: 'collection',
-          input: Schema.Struct({
-            ...dueCardsInputSchema.fields,
-            ...reviewSettingsSchema.fields
-          }),
-          output: Schema.Struct({
-            items: Schema.Array(dueCardSchema),
-            nextCursor: Schema.NullOr(
-              Schema.Struct({ due: Schema.BigInt, cardId: cardInputSchema.fields.cardId })
-            )
-          }),
-          run: dueCards
-        }),
-        reviews: storeQuery({
-          role: 'collection',
-          input: reviewHistoryInputSchema,
-          output: Schema.Struct({
-            items: Schema.Array(reviewHistoryItemSchema),
-            nextCursor: Schema.NullOr(reviewHistoryItemSchema.fields.review.fields.id)
-          }),
-          run: (input) => {
-            cardSnapshot(input.versionId, input.cardId);
-            const rows = db.orm
-              .select({
-                review: s.material_card_reviews,
-                snapshot: s.material_flashcard_entries
-              })
-              .from(s.material_card_reviews)
-              .innerJoin(
-                s.material_flashcard_entries,
-                and(
-                  eq(s.material_flashcard_entries.version_id, s.material_card_reviews.version_id),
-                  eq(s.material_flashcard_entries.card_id, s.material_card_reviews.card_id)
-                )
-              )
-              .where(
-                and(
-                  eq(s.material_card_reviews.card_id, input.cardId),
-                  input.cursor ? lt(s.material_card_reviews.id, input.cursor) : undefined
-                )
-              )
-              .orderBy(desc(s.material_card_reviews.id))
-              .limit(input.limit + 1)
-              .all();
+  return {
+    /** One page of cards due for review, under the learner's daily new-card allowance. */
+    dueCards,
 
-            return cursorPage(rows, input.limit, (row) => row.review.id);
-          }
-        }),
-        studySummary: storeQuery({
-          role: 'required',
-          input: Schema.Struct({
-            ...studySummaryInputSchema.fields,
-            ...reviewSettingsSchema.fields
-          }),
-          output: studySummarySchema,
-          run: studySummary
-        })
-      },
-      mutations: {
-        reviewCard: storeMutation({
-          changes: ['learning'],
-          input: reviewCardInputSchema,
-          output: reviewedCardSchema,
-          run: (input) =>
-            reviewMaterialCard(input.versionId, input.cardId, input.rating, unixSeconds(clock))
-        })
-      }
-    };
-  }
-});
+    /** One page of a card's reviews, newest first, each with the snapshot it reviewed. */
+    reviewHistory({ versionId, cardId, cursor, limit }: typeof reviewHistoryInputSchema.Type) {
+      cardSnapshot(versionId, cardId);
+      const rows = db.orm
+        .select({ review: s.material_card_reviews, snapshot: s.material_flashcard_entries })
+        .from(s.material_card_reviews)
+        .innerJoin(
+          s.material_flashcard_entries,
+          and(
+            eq(s.material_flashcard_entries.version_id, s.material_card_reviews.version_id),
+            eq(s.material_flashcard_entries.card_id, s.material_card_reviews.card_id)
+          )
+        )
+        .where(
+          and(
+            eq(s.material_card_reviews.card_id, cardId),
+            cursor ? lt(s.material_card_reviews.id, cursor) : undefined
+          )
+        )
+        .orderBy(desc(s.material_card_reviews.id))
+        .limit(limit + 1)
+        .all();
+
+      return cursorPage(rows, limit, (row) => row.review.id);
+    },
+
+    studySummary,
+
+    reviewCard: ({ versionId, cardId, rating }: typeof reviewCardInputSchema.Type) =>
+      reviewMaterialCard(versionId, cardId, rating, unixSeconds(clock))
+  };
+}

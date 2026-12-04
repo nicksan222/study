@@ -4,40 +4,30 @@ import type { historyVersionIdsSchema, MaterialId } from '@study/contracts';
 import { defineService } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import {
-  LearningMaterialDeletionStore,
-  LearningMaterialHistoryStore
-} from '#server/features/learning/store/material-retirement';
-import { PracticeStore } from '#server/features/learning/store/practice';
+import { LearningStore } from '#server/features/learning/store/index';
 
-import { learningPracticeOperations } from './practice.ts';
-import { learningQuizOperations } from './quizzes.ts';
-import { learningReviewOperations } from './reviews.ts';
+import * as practice from './practice.ts';
+import * as quizzes from './quizzes.ts';
+import * as reviews from './reviews.ts';
 
 type VersionIds = typeof historyVersionIdsSchema.Type;
 
 export const Learning = defineService(
   'study/Learning',
   {},
-  () => ({
-    ...learningPracticeOperations(),
-    ...learningQuizOperations(),
-    ...learningReviewOperations()
-  }),
+  () => ({ ...practice, ...quizzes, ...reviews }),
   {
-    validateBackup: (tx: Transaction) => tx.store(PracticeStore).backupQuiescent(undefined),
+    validateBackup: (tx: Transaction) => tx.store(LearningStore).assertPracticeQuiescent(),
     // Synchronous participants that keep Material history and deletion cleanup inside Learning.
     prepareMaterialHistory: (tx: Transaction, ids: VersionIds) =>
-      tx.store(LearningMaterialHistoryStore).prepare(ids),
-    scrubMaterialHistory: (tx: Transaction, ids: VersionIds) => {
-      tx.store(LearningMaterialHistoryStore).scrub(ids);
-    },
+      tx.store(LearningStore).prepareMaterialHistory(ids),
+    scrubMaterialHistory: (tx: Transaction, ids: VersionIds) =>
+      tx.store(LearningStore).scrubMaterialHistory(ids),
     inspectMaterialHistory: (tx: Transaction, ids: VersionIds) =>
-      tx.store(LearningMaterialHistoryStore).learningMaterialHistory(ids),
+      tx.store(LearningStore).inspectMaterialHistory(ids),
     prepareMaterialDeletion: (tx: Transaction, ids: readonly MaterialId[]) =>
-      tx.store(LearningMaterialDeletionStore).prepare(ids),
-    scrubMaterialDeletion: (tx: Transaction, ids: readonly MaterialId[]) => {
-      tx.store(LearningMaterialDeletionStore).scrub(ids);
-    }
+      tx.store(LearningStore).prepareMaterialDeletion(ids),
+    scrubMaterialDeletion: (tx: Transaction, ids: readonly MaterialId[]) =>
+      tx.store(LearningStore).scrubMaterialDeletion(ids)
   }
 );

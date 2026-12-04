@@ -11,6 +11,8 @@ export const themePageInputSchema = Schema.Struct({
   before: Schema.optional(Schema.String)
 });
 
+export type ThemePageInput = typeof themePageInputSchema.Type;
+
 export const themePageSchema = Schema.Struct({
   items: Schema.Array(themeCatalogEntrySchema),
   next: Schema.NullOr(Schema.String)

@@ -3,16 +3,15 @@
 import type {
   captureNoteContextSchema,
   noteContextIntentSchema,
+  noteSelectionInputSchema,
   updateNoteSelectionSchema
 } from '@study/contracts';
 import { StudyError, resolvedSelectionSchema, selectionReferenceKey } from '@study/contracts';
-import { atomic, storeOperation } from '@study/server';
+import { atomic } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Option, Schema } from 'effect';
+import { Schema } from 'effect';
 
-import { NoteContextStore } from '#server/features/notes/store/context';
 import { NoteStore } from '#server/features/notes/store/index';
-import { NoteSelectionStore } from '#server/features/notes/store/selection';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 
@@ -45,14 +44,14 @@ export function captureContext(
   requestId: string,
   deferPendingAttachments = false
 ) {
-  const store = tx.store(NoteContextStore);
+  const store = tx.store(NoteStore);
 
-  const existing = tx.store(NoteContextStore).findNoteContextIntent(input);
+  const existing = store.findNoteContextIntent(input);
 
-  if (Option.isSome(existing)) {
-    for (const target of existing.value.inputs) assertCapturedTarget(tx, target);
+  if (existing !== undefined) {
+    for (const target of existing.inputs) assertCapturedTarget(tx, target);
 
-    return existing.value;
+    return existing;
   }
 
   const ids = [input.noteId, ...(input.additionalNoteIds ?? [])];
@@ -70,7 +69,7 @@ export function captureContext(
     ? resolveCombinedTargets(tx, targets)
     : resolveTargets(tx, targets);
 
-  return store.capture({ ...input, requestId, inputs });
+  return store.captureNoteContext({ ...input, requestId, inputs });
 }
 
 /** Union exact selected passages without duplicating shared source versions. */
@@ -167,9 +166,10 @@ export function inputIsCurrent(
 }
 
 export function readCapturedContext(tx: Transaction, requestId: string) {
-  const snapshot = tx.store(NoteContextStore).noteContext({ requestId });
+  const store = tx.store(NoteStore);
+  const snapshot = store.noteContext({ requestId });
 
-  tx.store(NoteStore).note(snapshot.noteId);
+  store.note(snapshot.noteId);
 
   for (const target of snapshot.inputs) assertCapturedTarget(tx, target);
 
@@ -177,18 +177,22 @@ export function readCapturedContext(tx: Transaction, requestId: string) {
 }
 
 export const noteContextOperations = {
-  noteSelection: storeOperation(NoteSelectionStore, 'noteSelection'),
+  noteSelection: atomic((tx, input: typeof noteSelectionInputSchema.Type) =>
+    tx.store(NoteStore).noteSelection(input)
+  ),
   updateNoteSelection: atomic((tx, input: typeof updateNoteSelectionSchema.Type) => {
     resolveTargets(tx, input.targets);
 
-    return tx.store(NoteSelectionStore).updateSelection(input);
+    return tx.store(NoteStore).updateSelection(input);
   }),
   captureNoteContext: atomic((tx, input: typeof captureNoteContextSchema.Type) =>
     captureContext(tx, input, crypto.randomUUID())
   ),
-  inspectNoteContext: storeOperation(NoteContextStore, 'retainedNoteContext'),
+  inspectNoteContext: atomic((tx, input: { requestId: string }) =>
+    tx.store(NoteStore).retainedNoteContext(input)
+  ),
   noteContext: atomic((tx, input: { requestId: string }) => {
-    const snapshot = tx.store(NoteContextStore).noteContext(input);
+    const snapshot = tx.store(NoteStore).noteContext(input);
 
     for (const target of snapshot.inputs) assertCapturedTarget(tx, target);
 

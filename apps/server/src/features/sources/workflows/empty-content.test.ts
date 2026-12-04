@@ -22,7 +22,7 @@ import { WorkflowEngine } from 'effect/workflow';
 
 import { Materials } from '#server/features/materials/index';
 import { Sources } from '#server/features/sources/index';
-import { SourceStore } from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 import { admitTestExecution } from '#testing/workflow-admission';
 import { decodedEvents, mockModel, testAgents } from '#testing/workflow-engine';
 
@@ -97,7 +97,7 @@ for (const [name, text] of [
 
           if (name === 'correction.txt') {
             const published = yield* transaction((tx) =>
-              tx.store(SourceStore).publishSourceDocument({
+              tx.store(SourcesStore).publishSourceDocument({
                 id: source.id,
                 expectedRevision: 1,
                 requestId: state.requestId!,

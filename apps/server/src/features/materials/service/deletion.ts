@@ -6,14 +6,9 @@ import type { MaterialVersionId, MaterialId } from '@study/contracts';
 import type { requestMaterialDeletionSchema, materialDeletionSchema } from '@study/contracts';
 import { atomic, impactToken, publicationAtomic } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
-import { Context, Layer, Option } from 'effect';
+import { Context, Layer } from 'effect';
 
-import {
-  MaterialDeletionStore,
-  MaterialDeletionPreviewStore
-} from '#server/features/materials/store/deletion';
-import { MaterialDeletionOwnershipStore } from '#server/features/materials/store/deletion-ownership';
-import { MaterialGenerationCleanupStore } from '#server/features/materials/store/generation-cleanup';
+import { MaterialsStore } from '#server/features/materials/store/index';
 import { Workflows } from '#server/features/workflows/index';
 
 type Inspect = { token: string; requestIds: readonly string[] };
@@ -69,11 +64,11 @@ function emit(tx: Transaction, value: typeof materialDeletionSchema.Type) {
 }
 
 function correlations(tx: Transaction, id: MaterialId) {
-  return tx.store(MaterialDeletionOwnershipStore).materialDeletionOwnership(id).requestIds;
+  return tx.store(MaterialsStore).deletionOwnership(id).requestIds;
 }
 
 function preview(tx: Transaction, materialId: MaterialId, participants: ParticipantSet) {
-  const base = tx.store(MaterialDeletionPreviewStore).materialDeletionPreview(materialId);
+  const base = tx.store(MaterialsStore).deletionPreview(materialId);
 
   const learning = participants.Learning.inspectMaterialHistory(tx, base.versionIds);
 
@@ -97,7 +92,7 @@ export function materialDeletionOperations(waiting: DeletionWaiting) {
       }
     ),
     deletion: atomic((tx, { materialId }: { materialId: MaterialId }) =>
-      tx.store(MaterialDeletionStore).materialDeletion(materialId)
+      tx.store(MaterialsStore).deletion(materialId)
     ),
     requestDeletion: waiting(
       async (
@@ -107,42 +102,43 @@ export function materialDeletionOperations(waiting: DeletionWaiting) {
         const participants = await resolveParticipants();
 
         return atomic((tx) => {
-          const previous = tx.store(MaterialDeletionStore).findMaterialDeletion(input.materialId);
+          const previous = tx.store(MaterialsStore).findDeletion(input.materialId);
 
           if (
-            Option.isNone(previous) &&
+            previous === undefined &&
             preview(tx, input.materialId, participants).token !== input.token
           )
             throw new StudyError('invalid_input', 'Deletion preview changed');
 
-          const base = Option.isNone(previous)
-            ? tx.store(MaterialDeletionPreviewStore).materialDeletionPreview(input.materialId)
-            : null;
+          const base =
+            previous === undefined
+              ? tx.store(MaterialsStore).deletionPreview(input.materialId)
+              : null;
 
-          const status = tx.store(MaterialDeletionStore).accept({
+          const status = tx.store(MaterialsStore).acceptDeletion({
             ...input,
             token: base?.token ?? input.token,
             operationId: crypto.randomUUID()
           });
 
-          if (Option.isSome(previous)) return status;
+          if (previous !== undefined) return status;
 
-          const ownership = tx.store(MaterialDeletionOwnershipStore);
+          const ownership = tx.store(MaterialsStore);
 
-          tx.store(MaterialGenerationCleanupStore).prepare({
+          ownership.prepareGenerationCleanup({
             kind: 'deletion',
             id: status.materialId
           });
           const learningIds = participants.Learning.prepareMaterialDeletion(tx, status.materialIds);
 
-          ownership.retain({
+          ownership.retainDeletionRequests({
             deletionId: status.materialId,
             requestIds: learningIds,
             kind: 'learning'
           });
-          ownership.retain({
+          ownership.retainDeletionRequests({
             deletionId: status.materialId,
-            requestIds: ownership.materialDeletionOwnership(status.materialId).publicationIds,
+            requestIds: ownership.deletionOwnership(status.materialId).publicationIds,
             kind: 'publication'
           });
 
@@ -154,9 +150,9 @@ export function materialDeletionOperations(waiting: DeletionWaiting) {
       }
     ),
     retryDeletion: atomic((tx, { materialId }: { materialId: MaterialId }) => {
-      const previous = tx.store(MaterialDeletionStore).materialDeletion(materialId);
+      const previous = tx.store(MaterialsStore).deletion(materialId);
 
-      const status = tx.store(MaterialDeletionStore).retry({
+      const status = tx.store(MaterialsStore).retryDeletion({
         materialId,
         pendingTerminal: Workflows.attemptTerminal(tx, previous.operationId, previous.attempt)
       });
@@ -171,27 +167,27 @@ export function materialDeletionOperations(waiting: DeletionWaiting) {
     finishMaterialDeletion: (input: { materialId: MaterialId; attempt: number }) =>
       DeletionParticipants.use(
         publicationAtomic((tx, participants) => {
-          const status = tx.store(MaterialDeletionStore).materialDeletion(input.materialId);
+          const status = tx.store(MaterialsStore).deletion(input.materialId);
 
           if (status.status === 'completed' || status.attempt !== input.attempt) return status;
 
-          tx.store(MaterialGenerationCleanupStore).scrub({
+          tx.store(MaterialsStore).scrubGenerationCleanup({
             kind: 'deletion',
             id: status.materialId
           });
 
           participants.Learning.scrubMaterialDeletion(tx, status.materialIds);
 
-          tx.store(MaterialDeletionStore).scrub(status.materialId);
+          tx.store(MaterialsStore).scrubDeletion(status.materialId);
 
           Workflows.scrubRetiredCorrelations(tx, correlations(tx, status.materialId));
 
-          return tx.store(MaterialDeletionStore).settle({ ...input, errorKind: null });
+          return tx.store(MaterialsStore).settleDeletion({ ...input, errorKind: null });
         })
       ),
     failMaterialDeletion: atomic(
       (tx, input: { materialId: MaterialId; attempt: number; errorKind: ErrorKind }) =>
-        tx.store(MaterialDeletionStore).settle(input)
+        tx.store(MaterialsStore).settleDeletion(input)
     )
   };
 }

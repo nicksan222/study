@@ -1,32 +1,54 @@
-/** @file Builds sources sources queries and mutations with bound store resources. */
+/** @file Reads and writes source rows, their original bytes and their processing heads. */
 
-import type { ContentSnapshotId, ProjectId, SourceId } from '@study/contracts';
-import {
-  StudyError,
-  contentSnapshotIdSchema,
+import type {
+  Document,
+  ProjectId,
+  SourceId,
+  SourceKind,
+  SourceOrigin,
   correctBlockInputSchema,
   countSourcesInputSchema,
-  projectIdSchema,
-  documentSchema,
+  setSourceProjectInputSchema,
+  sourcePageInputSchema
+} from '@study/contracts';
+import {
+  StudyError,
   encodeBlockContent,
   hasTextualContent,
-  setSourceProjectInputSchema,
-  sourceIdSchema,
-  sourcePageInputSchema,
-  sourceProcessingSchema,
-  sourceSchema,
   uploadedSourceOrigins
 } from '@study/contracts';
 import * as tables from '@study/db';
 import { and, desc, eq, inArray, lt, or, sql } from '@study/db';
-import { storeMutation, storeQuery, unixSeconds } from '@study/server';
+import { unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { CryptoHasher } from 'bun';
-import { Option, Schema } from 'effect';
 
 import { sourceDeletionBlockers } from './retention.ts';
 import { checkedBytes, makeHelpers } from './rows.ts';
-import { changeSchema, inputSchema, replacementSchema, request } from './schemas.ts';
+
+/** A new source with its original bytes and first processing request. */
+export type NewSource = {
+  name: string;
+  kind: SourceKind;
+  mime: string;
+  origin: SourceOrigin;
+  projectId: ProjectId | null;
+  uri: string | null;
+  bytes: Uint8Array;
+  requestId: string;
+};
+
+/** A processing request against the expected revision of a source. */
+type SourceChange = { id: SourceId; expectedRevision: number; requestId: string };
+
+/** Replacement bytes and detected metadata that start a new source revision. */
+type SourceReplacement = SourceChange & {
+  bytes: Uint8Array;
+  name?: string;
+  kind?: SourceKind;
+  mime?: string;
+  uri?: string | null;
+};
 
 function uploadedFor(project: ProjectId | null | undefined) {
   if (project === undefined) return undefined;
@@ -49,7 +71,12 @@ function inProject(project: ProjectId) {
   );
 }
 
-export function makeSourceStore({ db, timestampClock }: StoreResources) {
+function notFound(): never {
+  throw new StudyError('not_found', 'source not found');
+}
+
+/** Source row access over one transaction. */
+export function makeSourceRows({ db, timestampClock }: StoreResources) {
   const { selectSources, sourceRow, find, state, checkState } = makeHelpers(db);
 
   function setProcessingRequest(id: SourceId, requestId: string) {
@@ -61,366 +88,308 @@ export function makeSourceStore({ db, timestampClock }: StoreResources) {
   }
 
   function processingPublication(id: SourceId) {
-    return db.orm
-      .select({ requestId: tables.source_processing.published_request_id })
-      .from(tables.source_processing)
-      .where(eq(tables.source_processing.source_id, id))
-      .get();
+    return db.orm.query.source_processing
+      .findFirst({ columns: { published_request_id: true }, where: { source_id: id } })
+      .sync()?.published_request_id;
   }
 
   return {
-    queries: {
-      source: storeQuery({
-        role: 'required',
-        input: sourceIdSchema,
-        output: sourceSchema,
-        run: (id) => find(id)!
-      }),
-      findSource: storeQuery({
-        role: 'optional',
-        input: sourceIdSchema,
-        output: Schema.Option(sourceSchema),
-        run: (id) => Option.fromNullishOr(find(id))
-      }),
-      belongsToProject: storeQuery({
-        role: 'required',
-        input: Schema.Struct({ id: sourceIdSchema, projectId: projectIdSchema }),
-        output: Schema.Boolean,
-        run: ({ id, projectId }) =>
-          db.orm
-            .select({ id: tables.sources.id })
-            .from(tables.sources)
-            .where(and(eq(tables.sources.id, id), inProject(projectId)))
-            .get() !== undefined
-      }),
-      count: storeQuery({
-        role: 'required',
-        input: countSourcesInputSchema,
-        output: Schema.BigInt,
-        run: (input) =>
-          db.orm
-            .select({ count: sql<bigint>`count(*)` })
-            .from(tables.sources)
-            .where(eq(tables.sources.project_id, input.projectId))
-            .get()?.count ?? 0n
-      }),
-      sources: storeQuery({
-        role: 'collection',
-        input: sourcePageInputSchema,
-        output: Schema.Array(sourceSchema),
-        run: (input) =>
-          selectSources()
-            .where(
-              and(
-                uploadedFor(input.uploadedFor),
-                input.nameContains
-                  ? sql`instr(lower(${tables.sources.name}), lower(${input.nameContains})) > 0`
-                  : undefined,
-                input.before === undefined ? undefined : lt(tables.sources.id, input.before),
-                input.projectId === undefined
-                  ? undefined
-                  : eq(tables.sources.project_id, input.projectId)
-              )
-            )
-            .orderBy(desc(tables.sources.id))
-            .limit(input.limit)
-            .all()
-            .map(sourceRow)
-      })
+    /** The source, or `not_found`. */
+    source(id: SourceId) {
+      return find(id) ?? notFound();
     },
-    mutations: {
-      createSource: storeMutation({
-        changes: ['sources'],
-        input: inputSchema,
-        output: sourceSchema,
-        run: (input) => {
-          const bytes = checkedBytes(input.bytes);
-          const name = input.name.trim();
 
-          if (!name) throw new StudyError('invalid_input', 'a source needs a name');
+    /** The source, if it exists. */
+    findSource(id: SourceId) {
+      return find(id) ?? undefined;
+    },
 
-          const id = db.orm
-            .insert(tables.sources)
-            .values({
-              name,
-              kind: input.kind,
-              mime: input.mime,
-              origin: input.origin,
-              project_id: input.projectId,
-              uri: input.uri,
-              size_bytes: BigInt(bytes.length),
-              sha256: new CryptoHasher('sha256').update(bytes).digest(),
-              created_at: unixSeconds(timestampClock)
-            })
-            .run().lastInsertRowid as SourceId;
+    belongsToProject({ id, projectId }: { id: SourceId; projectId: ProjectId }) {
+      return (
+        db.orm
+          .select({ id: tables.sources.id })
+          .from(tables.sources)
+          .where(and(eq(tables.sources.id, id), inProject(projectId)))
+          .get() !== undefined
+      );
+    },
 
-          db.orm.insert(tables.source_blobs).values({ source_id: id, bytes }).run();
-          db.orm
-            .insert(tables.source_processing)
-            .values({ source_id: id, revision: 1n, request_id: input.requestId })
-            .run();
-          db.orm
-            .insert(tables.source_snapshots)
-            .values({
-              source_id: id,
-              revision: 1n,
-              bytes,
-              kind: input.kind,
-              mime: input.mime,
-              uri: input.uri
-            })
-            .run();
+    count({ projectId }: typeof countSourcesInputSchema.Type) {
+      return (
+        db.orm
+          .select({ count: sql<bigint>`count(*)` })
+          .from(tables.sources)
+          .where(eq(tables.sources.project_id, projectId))
+          .get()?.count ?? 0n
+      );
+    },
 
-          return find(id)!;
-        }
-      }),
-      replaceSourceInput: storeMutation({
-        changes: ['sources'],
-        input: replacementSchema,
-        output: sourceProcessingSchema,
-        run: (input) => {
-          checkState(input.id, input.expectedRevision);
-          const bytes = checkedBytes(input.bytes);
-
-          if (
-            !Number.isSafeInteger(input.expectedRevision) ||
-            input.expectedRevision >= Number.MAX_SAFE_INTEGER
+    sources(input: typeof sourcePageInputSchema.Type) {
+      return selectSources()
+        .where(
+          and(
+            uploadedFor(input.uploadedFor),
+            input.nameContains
+              ? sql`instr(lower(${tables.sources.name}), lower(${input.nameContains})) > 0`
+              : undefined,
+            input.before === undefined ? undefined : lt(tables.sources.id, input.before),
+            input.projectId === undefined
+              ? undefined
+              : eq(tables.sources.project_id, input.projectId)
           )
-            throw new StudyError('invalid_input', 'source revision cannot be incremented');
+        )
+        .orderBy(desc(tables.sources.id))
+        .limit(input.limit)
+        .all()
+        .map(sourceRow);
+    },
 
-          const next = BigInt(input.expectedRevision) + 1n;
+    createSource(input: NewSource) {
+      const bytes = checkedBytes(input.bytes);
+      const name = input.name.trim();
 
-          if (input.name !== undefined && !input.name.trim())
-            throw new StudyError('invalid_input', 'a source needs a name');
+      if (!name) throw new StudyError('invalid_input', 'a source needs a name');
 
-          db.orm
-            .update(tables.sources)
-            .set({
-              name: input.name?.trim(),
-              kind: input.kind,
-              mime: input.mime,
-              uri: input.uri,
-              size_bytes: BigInt(bytes.length),
-              sha256: new CryptoHasher('sha256').update(bytes).digest()
-            })
-            .where(eq(tables.sources.id, input.id))
-            .run();
-          db.orm
-            .update(tables.source_blobs)
-            .set({ bytes })
-            .where(eq(tables.source_blobs.source_id, input.id))
-            .run();
-          const updated = find(input.id)!;
+      const { id } = db.orm
+        .insert(tables.sources)
+        .values({
+          name,
+          kind: input.kind,
+          mime: input.mime,
+          origin: input.origin,
+          project_id: input.projectId,
+          uri: input.uri,
+          size_bytes: BigInt(bytes.length),
+          sha256: new CryptoHasher('sha256').update(bytes).digest(),
+          created_at: unixSeconds(timestampClock)
+        })
+        .returning({ id: tables.sources.id })
+        .get();
 
-          db.orm
-            .insert(tables.source_snapshots)
-            .values({
-              source_id: input.id,
-              revision: next,
-              bytes,
-              kind: updated.kind,
-              mime: updated.mime,
-              uri: updated.uri
-            })
-            .run();
-          db.orm
-            .update(tables.source_processing)
-            .set({ revision: next, request_id: input.requestId })
-            .where(eq(tables.source_processing.source_id, input.id))
-            .run();
+      db.orm.insert(tables.source_blobs).values({ source_id: id, bytes }).run();
+      db.orm
+        .insert(tables.source_processing)
+        .values({ source_id: id, revision: 1n, request_id: input.requestId })
+        .run();
+      db.orm
+        .insert(tables.source_snapshots)
+        .values({
+          source_id: id,
+          revision: 1n,
+          bytes,
+          kind: input.kind,
+          mime: input.mime,
+          uri: input.uri
+        })
+        .run();
 
-          return state(input.id)!;
-        }
-      }),
-      deleteSource: storeMutation({
-        changes: ['sources'],
-        input: sourceIdSchema,
-        output: Schema.Boolean,
-        run: (id) => {
-          if (sourceDeletionBlockers({ db }, id).length)
-            throw new StudyError(
-              'invalid_input',
-              'Exact evidence or image assets retain this source'
-            );
+      return find(id)!;
+    },
 
-          db.orm
-            .delete(tables.source_extraction_revisions)
-            .where(eq(tables.source_extraction_revisions.source_id, id))
-            .run();
-          db.orm
-            .delete(tables.content_snapshots)
-            .where(eq(tables.content_snapshots.source_id, id))
-            .run();
+    replaceSourceInput(input: SourceReplacement) {
+      checkState(input.id, input.expectedRevision);
+      const bytes = checkedBytes(input.bytes);
 
-          db.orm.delete(tables.note_sources).where(eq(tables.note_sources.source_id, id)).run();
+      if (
+        !Number.isSafeInteger(input.expectedRevision) ||
+        input.expectedRevision >= Number.MAX_SAFE_INTEGER
+      )
+        throw new StudyError('invalid_input', 'source revision cannot be incremented');
 
-          return db.orm.delete(tables.sources).where(eq(tables.sources.id, id)).run().changes !== 0;
-        }
-      }),
-      requestSourceProcessing: storeMutation({
-        changes: ['sources'],
-        input: changeSchema,
-        output: sourceProcessingSchema,
-        run: (input) => {
-          checkState(input.id, input.expectedRevision);
-          setProcessingRequest(input.id, input.requestId);
+      const next = BigInt(input.expectedRevision) + 1n;
 
-          return state(input.id)!;
-        }
-      }),
-      setSourceProject: storeMutation({
-        changes: ['sources'],
-        input: setSourceProjectInputSchema,
-        output: sourceSchema,
-        run: (input) => {
-          const source = find(input.id);
+      if (input.name !== undefined && !input.name.trim())
+        throw new StudyError('invalid_input', 'a source needs a name');
 
-          if (!source) throw new StudyError('not_found', 'source not found');
+      db.orm
+        .update(tables.sources)
+        .set({
+          name: input.name?.trim(),
+          kind: input.kind,
+          mime: input.mime,
+          uri: input.uri,
+          size_bytes: BigInt(bytes.length),
+          sha256: new CryptoHasher('sha256').update(bytes).digest()
+        })
+        .where(eq(tables.sources.id, input.id))
+        .run();
+      db.orm
+        .update(tables.source_blobs)
+        .set({ bytes })
+        .where(eq(tables.source_blobs.source_id, input.id))
+        .run();
+      const updated = find(input.id)!;
 
-          if (source.projectId === input.projectId) return source;
+      db.orm
+        .insert(tables.source_snapshots)
+        .values({
+          source_id: input.id,
+          revision: next,
+          bytes,
+          kind: updated.kind,
+          mime: updated.mime,
+          uri: updated.uri
+        })
+        .run();
+      db.orm
+        .update(tables.source_processing)
+        .set({ revision: next, request_id: input.requestId })
+        .where(eq(tables.source_processing.source_id, input.id))
+        .run();
 
-          if (
-            input.projectId !== null &&
-            !db.orm
-              .select({ id: tables.projects.id })
-              .from(tables.projects)
-              .where(eq(tables.projects.id, input.projectId))
-              .get()
-          )
-            throw new StudyError('not_found', 'project not found');
+      return state(input.id)!;
+    },
 
-          db.orm
-            .update(tables.sources)
-            .set({ project_id: input.projectId })
-            .where(eq(tables.sources.id, input.id))
-            .run();
+    deleteSource(id: SourceId) {
+      if (sourceDeletionBlockers({ db }, id).length)
+        throw new StudyError('invalid_input', 'Exact evidence or image assets retain this source');
 
-          return find(input.id)!;
-        }
-      }),
-      requestCorrection: storeMutation({
-        changes: ['sources'],
-        input: Schema.Struct({ ...correctBlockInputSchema.fields, requestId: request }),
-        output: sourceProcessingSchema,
-        run: (input) => {
-          const current = state(input.id);
+      db.orm
+        .delete(tables.source_extraction_revisions)
+        .where(eq(tables.source_extraction_revisions.source_id, id))
+        .run();
+      db.orm
+        .delete(tables.content_snapshots)
+        .where(eq(tables.content_snapshots.source_id, id))
+        .run();
 
-          if (!current || current.documentId !== input.documentId)
-            throw new StudyError('invalid_input', 'source document is stale');
+      db.orm.delete(tables.note_sources).where(eq(tables.note_sources.source_id, id)).run();
 
-          const publication = processingPublication(input.id);
+      return db.orm.delete(tables.sources).where(eq(tables.sources.id, id)).run().changes !== 0;
+    },
 
-          if (current.requestId === null || publication?.requestId !== current.requestId)
-            throw new StudyError('invalid_input', 'source processing is pending');
+    requestSourceProcessing(input: SourceChange) {
+      checkState(input.id, input.expectedRevision);
+      setProcessingRequest(input.id, input.requestId);
 
-          const block = db.orm
-            .select({ text: tables.blocks.text })
-            .from(tables.blocks)
-            .where(
-              and(
-                eq(tables.blocks.document_id, input.documentId),
-                eq(tables.blocks.ordinal, BigInt(input.ordinal))
-              )
-            )
-            .get();
+      return state(input.id)!;
+    },
 
-          if (!block || block.text !== input.before)
-            throw new StudyError('invalid_input', 'source block is stale');
+    setSourceProject(input: typeof setSourceProjectInputSchema.Type) {
+      const source = find(input.id) ?? notFound();
 
-          setProcessingRequest(input.id, input.requestId);
+      if (source.projectId === input.projectId) return source;
 
-          return state(input.id)!;
-        }
-      }),
-      publishSourceDocument: storeMutation({
-        changes: ['sources'],
-        input: Schema.Struct({ ...changeSchema.fields, document: documentSchema }),
-        output: Schema.Struct({ documentId: contentSnapshotIdSchema, published: Schema.Boolean }),
-        run: (input) => {
-          const current = checkState(input.id, input.expectedRevision, input.requestId);
+      if (
+        input.projectId !== null &&
+        !db.orm.query.projects
+          .findFirst({ columns: { id: true }, where: { id: input.projectId } })
+          .sync()
+      )
+        throw new StudyError('not_found', 'project not found');
 
-          // An activity may retry after the document committed but before its checkpoint did.
-          const publication = processingPublication(input.id);
+      db.orm
+        .update(tables.sources)
+        .set({ project_id: input.projectId })
+        .where(eq(tables.sources.id, input.id))
+        .run();
 
-          if (current.documentId !== null && publication?.requestId === input.requestId)
-            return { documentId: current.documentId, published: false };
+      return find(input.id)!;
+    },
 
-          const doc = input.document;
+    requestCorrection(input: typeof correctBlockInputSchema.Type & { requestId: string }) {
+      const current = state(input.id);
 
-          if (!doc.blocks.some((block) => hasTextualContent(block.content)))
-            throw new StudyError('invalid_input', 'Source extraction contains no readable content');
+      if (!current || current.documentId !== input.documentId)
+        throw new StudyError('invalid_input', 'source document is stale');
 
-          for (const block of doc.blocks) {
-            if (block.content.type !== 'image') continue;
+      if (current.requestId === null || processingPublication(input.id) !== current.requestId)
+        throw new StudyError('invalid_input', 'source processing is pending');
 
-            const asset = db.orm
-              .select()
-              .from(tables.source_snapshots)
-              .where(
-                and(
-                  eq(tables.source_snapshots.source_id, block.content.sourceId),
-                  eq(tables.source_snapshots.revision, BigInt(block.content.revision))
-                )
-              )
-              .get();
+      const block = db.orm.query.blocks
+        .findFirst({
+          columns: { text: true },
+          where: { document_id: input.documentId, ordinal: BigInt(input.ordinal) }
+        })
+        .sync();
 
-            if (!asset || asset.kind !== 'image' || !asset.mime.toLowerCase().startsWith('image/'))
-              throw new StudyError('invalid_input', 'Managed image revision is unavailable');
-          }
+      if (!block || block.text !== input.before)
+        throw new StudyError('invalid_input', 'source block is stale');
 
-          const id = db.orm
-            .insert(tables.content_snapshots)
-            .values({
-              source_id: input.id,
-              extractor: doc.meta
-                .extractor as typeof tables.content_snapshots.$inferInsert.extractor,
-              extractor_version: BigInt(doc.meta.extractorVersion),
-              meta: JSON.stringify(doc.meta),
-              created_at: unixSeconds(timestampClock)
-            })
-            .run().lastInsertRowid as ContentSnapshotId;
+      setProcessingRequest(input.id, input.requestId);
 
-          doc.blocks.forEach((block, ordinal) =>
-            db.orm
-              .insert(tables.blocks)
-              .values({
-                document_id: id,
-                ordinal: BigInt(ordinal),
-                kind: block.kind,
-                text: block.text,
-                editing_id: block.id,
-                content: encodeBlockContent(block.content),
-                anchor: JSON.stringify(block.anchor)
-              })
-              .run()
-          );
-          let ordinal = 0n;
+      return state(input.id)!;
+    },
 
-          doc.blocks.forEach((block, index) => {
-            if (!block.text.trim()) return;
+    publishSourceDocument(input: SourceChange & { document: Document }) {
+      const current = checkState(input.id, input.expectedRevision, input.requestId);
 
-            db.orm
-              .insert(tables.chunks)
-              .values({
-                document_id: id,
-                ordinal: ordinal++,
-                first_block: BigInt(index),
-                last_block: BigInt(index),
-                anchor: JSON.stringify(block.anchor),
-                text: block.text,
-                content_hash: new CryptoHasher('sha256').update(block.text).digest()
-              })
-              .run();
-          });
-          db.orm
-            .update(tables.source_processing)
-            .set({ document_id: id, published_request_id: input.requestId })
-            .where(eq(tables.source_processing.source_id, input.id))
-            .run();
+      // An activity may retry after the document committed but before its checkpoint did.
+      if (current.documentId !== null && processingPublication(input.id) === input.requestId)
+        return { documentId: current.documentId, published: false };
 
-          return { documentId: id, published: true };
-        }
-      })
+      const doc = input.document;
+
+      if (!doc.blocks.some((block) => hasTextualContent(block.content)))
+        throw new StudyError('invalid_input', 'Source extraction contains no readable content');
+
+      for (const block of doc.blocks) {
+        if (block.content.type !== 'image') continue;
+
+        const asset = db.orm.query.source_snapshots
+          .findFirst({
+            where: {
+              source_id: block.content.sourceId,
+              revision: BigInt(block.content.revision)
+            }
+          })
+          .sync();
+
+        if (!asset || asset.kind !== 'image' || !asset.mime.toLowerCase().startsWith('image/'))
+          throw new StudyError('invalid_input', 'Managed image revision is unavailable');
+      }
+
+      const { id } = db.orm
+        .insert(tables.content_snapshots)
+        .values({
+          source_id: input.id,
+          extractor: doc.meta.extractor as typeof tables.content_snapshots.$inferInsert.extractor,
+          extractor_version: BigInt(doc.meta.extractorVersion),
+          meta: JSON.stringify(doc.meta),
+          created_at: unixSeconds(timestampClock)
+        })
+        .returning({ id: tables.content_snapshots.id })
+        .get();
+
+      doc.blocks.forEach((block, ordinal) =>
+        db.orm
+          .insert(tables.blocks)
+          .values({
+            document_id: id,
+            ordinal: BigInt(ordinal),
+            kind: block.kind,
+            text: block.text,
+            editing_id: block.id,
+            content: encodeBlockContent(block.content),
+            anchor: JSON.stringify(block.anchor)
+          })
+          .run()
+      );
+      let ordinal = 0n;
+
+      doc.blocks.forEach((block, index) => {
+        if (!block.text.trim()) return;
+
+        db.orm
+          .insert(tables.chunks)
+          .values({
+            document_id: id,
+            ordinal: ordinal++,
+            first_block: BigInt(index),
+            last_block: BigInt(index),
+            anchor: JSON.stringify(block.anchor),
+            text: block.text,
+            content_hash: new CryptoHasher('sha256').update(block.text).digest()
+          })
+          .run();
+      });
+      db.orm
+        .update(tables.source_processing)
+        .set({ document_id: id, published_request_id: input.requestId })
+        .where(eq(tables.source_processing.source_id, input.id))
+        .run();
+
+      return { documentId: id, published: true };
     }
   };
 }

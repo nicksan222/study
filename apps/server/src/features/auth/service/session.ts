@@ -4,8 +4,6 @@ import { StudyError } from '@study/contracts';
 import {
   acquireSignIn,
   atomic,
-  decodeAccount,
-  encodeAccount,
   ChatGptSession,
   invalid,
   normalizeError,
@@ -13,9 +11,9 @@ import {
   waitingFor
 } from '@study/server';
 import type { Account, SignIn, Transaction } from '@study/server';
-import { Effect, Exit, Option, Scope } from 'effect';
+import { Effect, Exit, Scope } from 'effect';
 
-import { AuthGenerationStore, AuthStore } from '#server/features/auth/store/index';
+import { AuthStore } from '#server/features/auth/store/index';
 
 import { authApiKeyOperations } from './api-keys.ts';
 
@@ -38,11 +36,7 @@ function withRotatedToken(account: Account, before?: Account, after?: Account): 
 
 const cancelled = () => new StudyError('cancelled', 'Sign-in cancelled');
 
-function savedAccount(tx: Transaction) {
-  const value = tx.store(AuthStore).findAccount(undefined);
-
-  return Option.isSome(value) ? decodeAccount(value.value) : undefined;
-}
+const savedAccount = (tx: Transaction) => tx.store(AuthStore).account();
 
 export function* makeAuth() {
   const { manager, issuer, hostId, request } = yield* ChatGptSession;
@@ -113,9 +107,7 @@ export function* makeAuth() {
       closing = true;
       await attempts.cancel();
     }),
-    credentialGeneration: atomic((tx) =>
-      tx.store(AuthGenerationStore).credentialGeneration(undefined)
-    ),
+    credentialGeneration: atomic((tx) => tx.store(AuthStore).credentialGeneration()),
     status: atomic((tx) => {
       const account = savedAccount(tx);
 
@@ -140,7 +132,7 @@ export function* makeAuth() {
           const { version } = yield* cancel();
 
           const resolvedHostId =
-            hostId ?? (yield* transaction((tx) => tx.store(AuthStore).ensureHostId(undefined)));
+            hostId ?? (yield* transaction((tx) => tx.store(AuthStore).ensureHostId()));
           const scope = yield* Scope.make();
 
           const signin = yield* acquireSignIn({
@@ -218,7 +210,7 @@ export function* makeAuth() {
           try {
             if (closing || active !== attempt) throw cancelled();
 
-            atomic((tx) => tx.store(AuthStore).saveAccount(encodeAccount(account)));
+            atomic((tx) => tx.store(AuthStore).saveAccount(account));
 
             return { signedIn: true, email: account.email ?? null, sharing: account.sharing };
           } catch (error) {
@@ -248,7 +240,7 @@ export function* makeAuth() {
           const before = atomic(savedAccount);
 
           try {
-            atomic((tx) => tx.store(AuthStore).deleteAccount(undefined));
+            atomic((tx) => tx.store(AuthStore).deleteAccount());
           } catch (error) {
             if (before) await managed(() => manager.replace(before));
 
@@ -270,7 +262,7 @@ export function* makeAuth() {
 
       if (!same(saved, input.previous)) invalid('Sign-in changed during refresh');
 
-      tx.store(AuthStore).saveAccount(encodeAccount(next));
+      tx.store(AuthStore).saveAccount(next);
     }),
     ...authApiKeyOperations()
   };

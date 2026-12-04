@@ -8,14 +8,10 @@ import type {
   setMessageKindInputSchema
 } from '@study/contracts';
 import { NoteMode, StudyError } from '@study/contracts';
-import { atomic, storeOperation } from '@study/server';
+import { atomic } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
-import { Option } from 'effect';
 
-import { NoteModeStore } from '#server/features/notes/store/assistant';
-import { MessageStore } from '#server/features/notes/store/message';
-import { QuestionStore } from '#server/features/notes/store/questions';
-import { ReplyStore } from '#server/features/notes/store/reply-operations';
+import { ConversationStore } from '#server/features/notes/store/index';
 import { Settings } from '#server/features/settings/index';
 import { Workflows } from '#server/features/workflows/index';
 
@@ -24,7 +20,7 @@ import { emitReplyRequest } from './generation-events.ts';
 
 /** Schedules replay-safe detection only when the saved note is eligible. */
 export function scheduleQuestion(tx: Transaction, message: ChatMessage, reclassify = false) {
-  if (tx.store(NoteModeStore).noteMode(message.noteId) === NoteMode.Assistant) return;
+  if (tx.store(ConversationStore).noteMode(message.noteId) === NoteMode.Assistant) return;
 
   const versionId = message.activeVersionId;
 
@@ -33,7 +29,7 @@ export function scheduleQuestion(tx: Transaction, message: ChatMessage, reclassi
   if (
     !reclassify &&
     tx
-      .store(QuestionStore)
+      .store(ConversationStore)
       .questionSnapshot({ messageId: message.id, expectedActiveVersionId: versionId }).scheduled
   )
     return;
@@ -68,15 +64,15 @@ function emitQuestionRequest(
 
 /** Reuses an existing answer or captures the exact question version for generation. */
 function answerQuestion(tx: Transaction, input: typeof questionVersionInputSchema.Type) {
-  const existing = tx.store(QuestionStore).findQuestionAnswer(input);
+  const existing = tx.store(ConversationStore).findQuestionAnswer(input);
 
-  if (Option.isSome(existing)) {
-    if (!questionAnswerRetryable(tx, existing.value)) return existing.value;
+  if (existing !== undefined) {
+    if (!questionAnswerRetryable(tx, existing)) return existing;
 
-    tx.store(QuestionStore).retireQuestionAnswer(input);
+    tx.store(ConversationStore).retireQuestionAnswer(input);
   }
 
-  const message = tx.store(MessageStore).message(input.messageId);
+  const message = tx.store(ConversationStore).message(input.messageId);
   const intentKey = `question/${message.id}/${input.expectedActiveVersionId}/${crypto.randomUUID()}`;
   const context = captureContext(
     tx,
@@ -98,14 +94,14 @@ function answerQuestion(tx: Transaction, input: typeof questionVersionInputSchem
   )
     throw new StudyError('invalid_input', 'Question context changed');
 
-  const result = tx.store(ReplyStore).requestQuestionReply({
+  const result = tx.store(ConversationStore).requestQuestionReply({
     noteId: message.noteId,
     threadRoot: message.threadRoot ?? undefined,
     requestId: context.requestId,
     context
   });
 
-  tx.store(QuestionStore).retainQuestionAnswer({ ...input, answer: result });
+  tx.store(ConversationStore).retainQuestionAnswer({ ...input, answer: result });
   emitReplyRequest(tx, result, 'reply');
 
   return result;
@@ -118,7 +114,7 @@ export function retainExplicitQuestionAnswer(
   answer: typeof replyRequestSchema.Type
 ) {
   if (message.role === 'user' && message.format !== 'document' && message.activeVersionId)
-    tx.store(QuestionStore).retainQuestionAnswer({
+    tx.store(ConversationStore).retainQuestionAnswer({
       messageId: message.id,
       expectedActiveVersionId: message.activeVersionId,
       answer,
@@ -128,7 +124,7 @@ export function retainExplicitQuestionAnswer(
 
 /** Allows a new request only after unfinished answer work has settled unsuccessfully. */
 export function questionAnswerRetryable(tx: Transaction, receipt: typeof replyRequestSchema.Type) {
-  const answer = tx.store(MessageStore).message(receipt.messageId);
+  const answer = tx.store(ConversationStore).message(receipt.messageId);
   const version = answer.versions.find((v) => v.id === receipt.versionId);
 
   if (version?.status === 'complete') return false;
@@ -161,14 +157,16 @@ export function noteQuestionOperations(waiting: Waiting<Record<never, never>>) {
   return {
     /** A manual question mark commits its answer request with the classification. */
     setMessageKind: atomic((tx, input: typeof setMessageKindInputSchema.Type) => {
-      tx.store(QuestionStore).setQuestionKind(input);
+      tx.store(ConversationStore).setQuestionKind(input);
 
       if (input.kind === 'question') answerQuestion(tx, input);
 
-      return tx.store(MessageStore).message(input.messageId);
+      return tx.store(ConversationStore).message(input.messageId);
     }),
     answerQuestion: atomic(answerQuestion),
-    questionSnapshot: storeOperation(QuestionStore, 'questionSnapshot'),
+    questionSnapshot: atomic((tx, input: typeof questionVersionInputSchema.Type) =>
+      tx.store(ConversationStore).questionSnapshot(input)
+    ),
     /** Commits detection independently so rejected automatic answers cannot erase the saved kind. */
     publishQuestion: waiting(
       async (
@@ -176,7 +174,7 @@ export function noteQuestionOperations(waiting: Waiting<Record<never, never>>) {
         input: typeof questionVersionInputSchema.Type & typeof questionClassificationSchema.Type
       ) => {
         atomic((tx) => {
-          tx.store(QuestionStore).publishQuestion(input);
+          tx.store(ConversationStore).publishQuestion(input);
         });
 
         if (input.kind !== 'question') return;

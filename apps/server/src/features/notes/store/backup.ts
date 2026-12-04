@@ -1,4 +1,4 @@
-/** @file Validates retained note payloads and note cleanup readiness for managed backup snapshots. */
+/** @file Validates retained note payloads and cleanup readiness for managed backup snapshots. */
 
 import { StudyError } from '@study/contracts';
 import {
@@ -10,7 +10,6 @@ import { replySnapshotSchema } from '@study/contracts';
 import { anchorSchema } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { defineStore, storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
@@ -71,47 +70,33 @@ function makeReplyValidation({ db }: StoreResources) {
   };
 }
 
-export const NoteBackupStore = defineStore({
-  name: 'study/NoteBackupStore',
-  entity: { singular: 'backupNote', plural: 'backupNotes' },
-  make: (resources) => {
-    const { db } = resources;
+/** Backup readiness checks over one transaction. */
+export function makeBackupRows(resources: StoreResources) {
+  const { db } = resources;
+  const validateCapture = makeCaptureValidation(resources);
+  const validateReply = makeReplyValidation(resources);
 
-    const validateCapture = makeCaptureValidation(resources);
-    const validateReply = makeReplyValidation(resources);
+  return {
+    /** Rejects a snapshot while note cleanup is pending or retained note payloads are invalid. */
+    validateNoteBackup(requireRetired: boolean) {
+      if (db.orm.get(sql`SELECT 1 FROM note_deletions WHERE status != 'completed' LIMIT 1`))
+        throw new StudyError('invalid_input', 'Backup requires completed note cleanup');
 
-    return {
-      queries: {
-        backupNote: storeQuery({
-          role: 'required',
-          input: Schema.Boolean,
-          output: Schema.Boolean,
-          run: (requireRetired) => {
-            if (db.orm.get(sql`SELECT 1 FROM note_deletions WHERE status != 'completed' LIMIT 1`))
-              throw new StudyError('invalid_input', 'Backup requires completed note cleanup');
+      const selection = Schema.decodeUnknownSync(
+        Schema.fromJsonString(Schema.toCodecJson(selectionTargetsSchema))
+      );
 
-            const selection = Schema.decodeUnknownSync(
-              Schema.fromJsonString(Schema.toCodecJson(selectionTargetsSchema))
-            );
+      for (const row of db.orm.select().from(s.notes).all()) selection(row.selection);
 
-            for (const row of db.orm.select().from(s.notes).all()) selection(row.selection);
+      for (const row of db.orm.select().from(s.note_run_contexts).all())
+        validateCapture(row, requireRetired);
 
-            for (const row of db.orm.select().from(s.note_run_contexts).all()) {
-              validateCapture(row, requireRetired);
-            }
+      for (const row of db.orm.select().from(s.note_reply_requests).all()) validateReply(row);
 
-            for (const row of db.orm.select().from(s.note_reply_requests).all()) {
-              validateReply(row);
-            }
+      for (const row of db.orm.select().from(s.citations).all())
+        Schema.decodeUnknownSync(anchorSchema)(JSON.parse(row.anchor));
 
-            for (const row of db.orm.select().from(s.citations).all())
-              Schema.decodeUnknownSync(anchorSchema)(JSON.parse(row.anchor));
-
-            return true;
-          }
-        })
-      },
-      mutations: {}
-    };
-  }
-});
+      return true;
+    }
+  };
+}

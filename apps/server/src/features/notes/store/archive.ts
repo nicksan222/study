@@ -1,9 +1,10 @@
-/** @file Persists note note archives and reads active material memberships. */
+/** @file Reads and writes note archives and reads active material memberships. */
 
 import { StudyError } from '@study/contracts';
-import { sourceIdSchema, pageIdSchema, messageIdSchema, partIdSchema } from '@study/contracts';
-import type { NoteId } from '@study/contracts';
-import {
+import type {
+  MessageId,
+  NoteId,
+  PartId,
   archivedNoteItemSchema,
   noteArchiveInputSchema,
   setNoteItemArchivedSchema
@@ -20,11 +21,17 @@ import {
   pages,
   sources
 } from '@study/db';
-import { defineStore, storeQuery, storeMutation, unixSeconds } from '@study/server';
+import { unixSeconds } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Schema } from 'effect';
 
 type Entry = typeof archivedNoteItemSchema.Type;
+
+type ArchivedItemsInput = typeof noteArchiveInputSchema.Type & { limit: number; offset: number };
+
+type MaterialMembershipInput = typeof noteArchiveInputSchema.Type & {
+  throughMessageId?: MessageId;
+  threadRoot?: PartId;
+};
 
 /** Active notebook reads exclude archived notes and the replies rooted in them. */
 export function activeMessageCondition() {
@@ -103,14 +110,70 @@ function makeArchiveReads({ db }: StoreResources) {
 }
 
 /** Archive markers belong to a notebook membership; shared library content is retained. */
-export const NoteArchiveStore = defineStore({
-  name: 'study/NoteArchiveStore',
-  entity: { singular: 'archivedItem', plural: 'archivedItems' },
-  make: (resources) => {
-    const { db, timestampClock } = resources;
-    const reads = makeArchiveReads(resources);
+export function makeArchiveRows(resources: StoreResources) {
+  const { db, timestampClock } = resources;
+  const reads = makeArchiveReads(resources);
 
-    function setArchived(input: typeof setNoteItemArchivedSchema.Type) {
+  return {
+    /** One page of the note's archived messages, pages and sources, most recently archived first. */
+    archivedItems({ noteId, limit, offset }: ArchivedItemsInput) {
+      reads.assertNote(noteId);
+
+      return [
+        ...reads.archivedMessages(noteId, limit + offset),
+        ...reads.archivedPages(noteId, limit + offset),
+        ...reads.archivedSources(noteId, limit + offset)
+      ]
+        .sort((a, b) => (a.archivedAt > b.archivedAt ? -1 : a.archivedAt < b.archivedAt ? 1 : 0))
+        .slice(offset, offset + limit);
+    },
+
+    /** The note's active pages and sources, and sources attached by its active messages. */
+    noteMaterialMembership({ noteId, throughMessageId, threadRoot }: MaterialMembershipInput) {
+      reads.assertNote(noteId);
+
+      return {
+        pages: db.orm
+          .select({ id: note_pages.page_id })
+          .from(note_pages)
+          .innerJoin(pages, eq(pages.id, note_pages.page_id))
+          .where(
+            and(
+              eq(note_pages.note_id, noteId),
+              isNull(note_pages.archived_at),
+              isNull(pages.archived_at),
+              sql`NOT EXISTS(SELECT 1 FROM page_deletions d WHERE d.page_id=${note_pages.page_id})`
+            )
+          )
+          .all()
+          .map((x) => x.id),
+        sources: db.orm
+          .select({ id: note_sources.source_id })
+          .from(note_sources)
+          .where(and(eq(note_sources.note_id, noteId), isNull(note_sources.archived_at)))
+          .all()
+          .map((x) => x.id),
+        deferredSourceIds: db.orm
+          .select({ id: message_parts.source_id })
+          .from(message_parts)
+          .innerJoin(messages, eq(messages.id, message_parts.message_id))
+          .where(
+            and(
+              eq(messages.note_id, noteId),
+              activeMessageCondition(),
+              throughMessageId === undefined ? undefined : lte(messages.id, throughMessageId),
+              threadRoot === undefined
+                ? isNull(messages.thread_root)
+                : or(eq(messages.thread_root, threadRoot), eq(message_parts.id, threadRoot))
+            )
+          )
+          .all()
+          .flatMap((row) => (row.id === null ? [] : [row.id]))
+      };
+    },
+
+    /** The new archive time, or `null` when the item was restored. */
+    setItemArchived(input: typeof setNoteItemArchivedSchema.Type) {
       reads.assertNote(input.noteId);
       const archived_at = input.archived ? unixSeconds(timestampClock) : null;
       const target = input.target;
@@ -138,95 +201,5 @@ export const NoteArchiveStore = defineStore({
 
       return archived_at;
     }
-
-    return {
-      queries: {
-        archivedItems: storeQuery({
-          role: 'collection',
-          input: Schema.Struct({
-            ...noteArchiveInputSchema.fields,
-            limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
-            offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-          }),
-          output: Schema.Array(archivedNoteItemSchema),
-          run: ({ noteId, limit, offset }) => {
-            reads.assertNote(noteId);
-
-            return [
-              ...reads.archivedMessages(noteId, limit + offset),
-              ...reads.archivedPages(noteId, limit + offset),
-              ...reads.archivedSources(noteId, limit + offset)
-            ]
-              .sort((a, b) =>
-                a.archivedAt > b.archivedAt ? -1 : a.archivedAt < b.archivedAt ? 1 : 0
-              )
-              .slice(offset, offset + limit);
-          }
-        }),
-        noteMaterialMembership: storeQuery({
-          role: 'required',
-          input: Schema.Struct({
-            ...noteArchiveInputSchema.fields,
-            throughMessageId: Schema.optional(messageIdSchema),
-            threadRoot: Schema.optional(partIdSchema)
-          }),
-          output: Schema.Struct({
-            pages: Schema.Array(pageIdSchema),
-            sources: Schema.Array(sourceIdSchema),
-            deferredSourceIds: Schema.Array(sourceIdSchema)
-          }),
-          run: ({ noteId, throughMessageId, threadRoot }) => {
-            reads.assertNote(noteId);
-
-            return {
-              pages: db.orm
-                .select({ id: note_pages.page_id })
-                .from(note_pages)
-                .innerJoin(pages, eq(pages.id, note_pages.page_id))
-                .where(
-                  and(
-                    eq(note_pages.note_id, noteId),
-                    isNull(note_pages.archived_at),
-                    isNull(pages.archived_at),
-                    sql`NOT EXISTS(SELECT 1 FROM page_deletions d WHERE d.page_id=${note_pages.page_id})`
-                  )
-                )
-                .all()
-                .map((x) => x.id),
-              deferredSourceIds: db.orm
-                .select({ id: message_parts.source_id })
-                .from(message_parts)
-                .innerJoin(messages, eq(messages.id, message_parts.message_id))
-                .where(
-                  and(
-                    eq(messages.note_id, noteId),
-                    activeMessageCondition(),
-                    throughMessageId === undefined ? undefined : lte(messages.id, throughMessageId),
-                    threadRoot === undefined
-                      ? isNull(messages.thread_root)
-                      : or(eq(messages.thread_root, threadRoot), eq(message_parts.id, threadRoot))
-                  )
-                )
-                .all()
-                .flatMap((row) => (row.id === null ? [] : [row.id])),
-              sources: db.orm
-                .select({ id: note_sources.source_id })
-                .from(note_sources)
-                .where(and(eq(note_sources.note_id, noteId), isNull(note_sources.archived_at)))
-                .all()
-                .map((x) => x.id)
-            };
-          }
-        })
-      },
-      mutations: {
-        setItemArchived: storeMutation({
-          changes: ['notes'],
-          input: setNoteItemArchivedSchema,
-          output: Schema.NullOr(Schema.BigInt),
-          run: setArchived
-        })
-      }
-    };
-  }
-});
+  };
+}

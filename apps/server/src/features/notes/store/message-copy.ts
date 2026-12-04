@@ -1,16 +1,16 @@
 /** @file Copies independent notebook histories and records atomic manual merge receipts. */
 
 import type { MessageId, PartId, VersionId } from '@study/contracts';
-import { StudyError, copyNoteContentSchema, recordingCopySchema } from '@study/contracts';
+import type { copyNoteContentSchema, recordingCopySchema } from '@study/contracts';
+import { StudyError } from '@study/contracts';
 import { asc, eq, inArray } from '@study/db';
 import * as s from '@study/db';
 import type { StoreResources } from '@study/server';
-import { Schema } from 'effect';
 
-export const copyMessagesInputSchema = Schema.Struct({
-  ...copyNoteContentSchema.fields,
-  recordingCopies: Schema.Array(recordingCopySchema)
-});
+/** Notes to copy into a merge target, with the recordings already copied for it. */
+export type CopyMessagesInput = typeof copyNoteContentSchema.Type & {
+  recordingCopies: readonly (typeof recordingCopySchema.Type)[];
+};
 
 type Copies = {
   messages: Map<MessageId, MessageId>;
@@ -136,11 +136,7 @@ export function makeMessageCopy(resources: StoreResources) {
   const copyLinks = makeMessageLinks(resources);
   const copyQuestions = makeQuestionCopies(resources);
 
-  return ({
-    noteIds: ids,
-    targetNoteId: target,
-    recordingCopies
-  }: typeof copyMessagesInputSchema.Type) => {
+  return ({ noteIds: ids, targetNoteId: target, recordingCopies }: CopyMessagesInput) => {
     const recordingIds = new Map(recordingCopies.map((row) => [row.originalId, row.copiedId]));
     const rows = db.orm
       .select()

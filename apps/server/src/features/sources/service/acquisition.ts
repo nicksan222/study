@@ -1,13 +1,12 @@
 /** @file Owns acquisition within this feature. */
 
-import type { NoteId, ProjectId, SourceId } from '@study/contracts';
+import type { ProjectId, SourceId } from '@study/contracts';
 import { StudyError, sniff } from '@study/contracts';
 import { atomic, publicationAtomic, validateLink } from '@study/server';
 import type { Transaction } from '@study/server';
-import { Option } from 'effect';
 
-import { SourceStore } from '#server/features/sources/store/index';
-import { RecordingImportStore } from '#server/features/sources/store/recording';
+import { SourcesStore } from '#server/features/sources/store/index';
+import type { RecordingImport } from '#server/features/sources/store/recording';
 
 import { requested } from './processing-events.ts';
 
@@ -21,7 +20,7 @@ export function createUploadedSource(
   const requestId = crypto.randomUUID();
   const detected = sniff(input.name, input.bytes);
   const source = tx
-    .store(SourceStore)
+    .store(SourcesStore)
     .createSource({ ...input, ...detected, origin, uri: null, requestId });
 
   requested(tx, source.id, 1, requestId);
@@ -39,7 +38,7 @@ export function sourceAcquisitionOperations() {
 
       const requestId = crypto.randomUUID();
 
-      const source = tx.store(SourceStore).createSource({
+      const source = tx.store(SourcesStore).createSource({
         name: input.name ?? uri,
         bytes: new TextEncoder().encode(uri),
         kind: 'link',
@@ -54,56 +53,38 @@ export function sourceAcquisitionOperations() {
 
       return source;
     }),
-    importRecording: publicationAtomic(
-      (
-        tx,
-        input: {
-          requestId: string;
+    importRecording: publicationAtomic((tx, input: RecordingImport) => {
+      const store = tx.store(SourcesStore);
 
-          projectId: ProjectId | null;
+      const hash = store.validateRecordingImport(input);
 
-          noteId: NoteId;
+      const receipt = store.findRecordingImport(input.requestId);
 
-          name: string;
+      if (receipt) {
+        if (!Buffer.from(receipt.hash).equals(Buffer.from(hash)))
+          throw new StudyError('invalid_input', 'recording request differs from its receipt');
 
-          bytes: Uint8Array;
+        const source = store.findSource(receipt.sourceId);
 
-          durationMs: number;
-        }
-      ) => {
-        const imports = tx.store(RecordingImportStore);
-
-        const hash = imports.validateRecordingImport(input);
-
-        const receipt = imports.findRecordingImport(input.requestId);
-
-        if (Option.isSome(receipt)) {
-          if (!Buffer.from(receipt.value.hash).equals(Buffer.from(hash)))
-            throw new StudyError('invalid_input', 'recording request differs from its receipt');
-
-          const source = tx.store(SourceStore).findSource(receipt.value.sourceId);
-
-          if (Option.isNone(source))
-            throw new StudyError('invalid_input', 'recording source was deleted');
-
-          return source.value;
-        }
-
-        const source = tx.store(SourceStore).createSource({
-          ...input,
-          kind: 'audio',
-          mime: 'audio/wav',
-          origin: 'recording',
-          uri: null
-        });
-
-        imports.saveRecordingImport({ ...input, sourceId: source.id, hash });
-
-        requested(tx, source.id, 1, input.requestId, input.requestId);
+        if (!source) throw new StudyError('invalid_input', 'recording source was deleted');
 
         return source;
       }
-    ),
+
+      const source = store.createSource({
+        ...input,
+        kind: 'audio',
+        mime: 'audio/wav',
+        origin: 'recording',
+        uri: null
+      });
+
+      store.saveRecordingImport({ ...input, sourceId: source.id, hash });
+
+      requested(tx, source.id, 1, input.requestId, input.requestId);
+
+      return source;
+    }),
     replaceSource: atomic(
       (
         tx,
@@ -122,7 +103,7 @@ export function sourceAcquisitionOperations() {
         const detected = sniff(input.name.trim(), input.bytes);
 
         const result = tx
-          .store(SourceStore)
+          .store(SourcesStore)
           .replaceSourceInput({ ...input, ...detected, requestId });
 
         requested(tx, input.id, result.revision, requestId);

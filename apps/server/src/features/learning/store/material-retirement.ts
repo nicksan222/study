@@ -1,15 +1,15 @@
 /** @file Retires practice slots and answers tied to exact historical or deleted Material versions. */
 
-import { materialIdSchema, materialVersionIdSchema } from '@study/contracts';
+import type { MaterialId, MaterialVersionId } from '@study/contracts';
 import { eq, inArray, sql } from '@study/db';
 import * as s from '@study/db';
-import { defineStore, impactToken, storeMutation, storeQuery } from '@study/server';
+import { impactToken } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Schema } from 'effect';
 
-type VersionIds = readonly (typeof materialVersionIdSchema.Type)[];
+type VersionIds = readonly MaterialVersionId[];
 
-function makeMaterialRetirement({ db }: StoreResources) {
+/** Material retirement row access over one transaction; Learning retires only what accepted Material scope owns. */
+export function makeMaterialRetirementRows({ db }: StoreResources) {
   function inspect(versions: VersionIds) {
     const attempts = db.orm
       .select({ id: s.material_quiz_attempts.id, versionId: s.material_quiz_attempts.version_id })
@@ -77,98 +77,46 @@ function makeMaterialRetirement({ db }: StoreResources) {
       .run();
   }
 
-  return { inspect, cancelSlots, scrubVersions };
-}
+  const versionIds = (ids: readonly MaterialId[]) =>
+    db.orm
+      .select()
+      .from(s.material_versions)
+      .where(inArray(s.material_versions.material_id, [...ids]))
+      .all()
+      .map((v) => v.id);
 
-export const LearningMaterialHistoryStore = defineStore({
-  name: 'study/LearningMaterialHistoryStore',
-  entity: { singular: 'learningMaterialHistory', plural: 'learningMaterialHistories' },
-  make: (resources) => {
-    const { inspect, cancelSlots, scrubVersions } = makeMaterialRetirement(resources);
+  return {
+    /** What retiring these versions would change, as an impact token and affected requests. */
+    inspectMaterialHistory(ids: VersionIds) {
+      const value = inspect(ids);
 
-    return {
-      queries: {
-        learningMaterialHistory: storeQuery({
-          role: 'required',
-          input: Schema.Array(materialVersionIdSchema),
-          output: Schema.Struct({ token: Schema.String, requestIds: Schema.Array(Schema.String) }),
-          run: (ids) => {
-            const value = inspect(ids);
+      return { token: impactToken(value), requestIds: value.requestIds };
+    },
 
-            return {
-              token: impactToken(value),
-              requestIds: value.requestIds
-            };
-          }
-        })
-      },
-      mutations: {
-        prepare: storeMutation({
-          changes: ['learning'],
-          input: Schema.Array(materialVersionIdSchema),
-          output: Schema.Array(Schema.String),
-          run: cancelSlots
-        }),
-        scrub: storeMutation({
-          changes: ['learning'],
-          input: Schema.Array(materialVersionIdSchema),
-          output: Schema.Void,
-          run: scrubVersions
-        })
-      }
-    };
-  }
-});
+    prepareMaterialHistory: cancelSlots,
 
-/** Learning retires only slots and grading attempts owned by accepted Material scope. */
-export const LearningMaterialDeletionStore = defineStore({
-  name: 'study/LearningMaterialDeletionStore',
-  entity: { singular: 'learningMaterialDeletion', plural: 'learningMaterialDeletions' },
-  make: (resources) => {
-    const { db } = resources;
-    const { cancelSlots, scrubVersions } = makeMaterialRetirement(resources);
-    const versionIds = (ids: readonly (typeof materialIdSchema.Type)[]) =>
-      db.orm
+    scrubMaterialHistory: scrubVersions,
+
+    prepareMaterialDeletion: (ids: readonly MaterialId[]) => cancelSlots(versionIds(ids)),
+
+    scrubMaterialDeletion(ids: readonly MaterialId[]) {
+      scrubVersions(versionIds(ids));
+
+      const cards = db.orm
         .select()
-        .from(s.material_versions)
-        .where(inArray(s.material_versions.material_id, [...ids]))
-        .all()
-        .map((v) => v.id);
+        .from(s.material_card_identities)
+        .where(inArray(s.material_card_identities.material_id, [...ids]))
+        .all();
 
-    return {
-      queries: {},
-      mutations: {
-        prepare: storeMutation({
-          changes: ['learning'],
-          input: Schema.Array(materialIdSchema),
-          output: Schema.Array(Schema.String),
-          run: (ids) => cancelSlots(versionIds(ids))
-        }),
-        scrub: storeMutation({
-          changes: ['learning'],
-          input: Schema.Array(materialIdSchema),
-          output: Schema.Void,
-          run: (ids) => {
-            scrubVersions(versionIds(ids));
-
-            const cards = db.orm
-              .select()
-              .from(s.material_card_identities)
-              .where(inArray(s.material_card_identities.material_id, [...ids]))
-              .all();
-
-            db.orm
-              .delete(s.material_card_schedules)
-              .where(
-                inArray(
-                  s.material_card_schedules.card_id,
-                  cards.map((c) => c.id)
-                )
-              )
-              .run();
-          }
-        })
-      }
-    };
-  }
-});
+      db.orm
+        .delete(s.material_card_schedules)
+        .where(
+          inArray(
+            s.material_card_schedules.card_id,
+            cards.map((c) => c.id)
+          )
+        )
+        .run();
+    }
+  };
+}

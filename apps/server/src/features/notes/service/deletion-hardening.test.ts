@@ -12,13 +12,13 @@ import { noteDeletionRequestedSchema } from '@study/contracts';
  */
 import { eq } from '@study/db';
 import * as s from '@study/db';
-import { transaction, useStore } from '@study/server';
+import { transaction } from '@study/server';
 import { test } from '@study/testing';
-import { Deferred, Effect, Exit, Option } from 'effect';
+import { Deferred, Effect, Exit } from 'effect';
 import { DurableDeferred, Workflow, WorkflowEngine } from 'effect/workflow';
 
 import { Notes } from '#server/features/notes/index';
-import { NoteDeletionStore } from '#server/features/notes/store/deletion';
+import { NoteStore } from '#server/features/notes/store/index';
 import {
   noteDeletionWorkflow,
   noteDeletionHandler
@@ -41,13 +41,20 @@ test.server.stable(
 
       await fixture.run(
         Effect.gen(function* () {
-          const status = yield* useStore(NoteDeletionStore);
+          assert.ok(
+            (yield* transaction((tx) => tx.store(NoteStore).findNoteDeletion(saved.note.id))) ===
+              undefined
+          );
 
-          assert.ok(Option.isNone(yield* status.findNoteDeletion(saved.note.id)));
+          assert.ok(
+            (yield* Effect.flip(
+              transaction((tx) => tx.store(NoteStore).noteDeletion(saved.note.id))
+            )).kind === 'not_found'
+          );
 
-          assert.ok((yield* Effect.flip(status.noteDeletion(saved.note.id))).kind === 'not_found');
-
-          const owned = yield* status.deletionOwnership(saved.note.id);
+          const owned = yield* transaction((tx) =>
+            tx.store(NoteStore).deletionOwnership(saved.note.id)
+          );
 
           assert.ok(owned.contextIds.includes(saved.capture.requestId));
 
@@ -55,10 +62,13 @@ test.server.stable(
 
           const accepted = yield* (yield* Notes).deleteNote(saved.note.id);
 
-          const retained = yield* status.deletionCorrelation(saved.note.id);
+          const retained = yield* transaction((tx) =>
+            tx.store(NoteStore).deletionCorrelation(saved.note.id)
+          );
 
           assert.strictEqual(
-            (yield* status.noteDeletion(saved.note.id)).operationId,
+            (yield* transaction((tx) => tx.store(NoteStore).noteDeletion(saved.note.id)))
+              .operationId,
             accepted.operationId
           );
 
@@ -66,12 +76,13 @@ test.server.stable(
 
           assert.ok(retained.correlations.includes(saved.capture.requestId));
 
-          expect((yield* status.deletionOwnership(saved.note.id)).contextIds).toStrictEqual([]);
+          expect(
+            (yield* transaction((tx) => tx.store(NoteStore).deletionOwnership(saved.note.id)))
+              .contextIds
+          ).toStrictEqual([]);
 
           expect(
-            yield* transaction((tx) =>
-              tx.store(NoteDeletionStore).deletionCorrelation(saved.note.id)
-            )
+            yield* transaction((tx) => tx.store(NoteStore).deletionCorrelation(saved.note.id))
           ).toStrictEqual(retained);
         })
       );
@@ -80,14 +91,15 @@ test.server.stable(
 
       await fixture.run(
         Effect.gen(function* () {
-          const status = yield* useStore(NoteDeletionStore);
-
-          assert.strictEqual((yield* status.noteDeletion(saved.note.id)).attempt, 1);
+          assert.strictEqual(
+            (yield* transaction((tx) => tx.store(NoteStore).noteDeletion(saved.note.id))).attempt,
+            1
+          );
 
           assert.ok(
-            (yield* status.deletionCorrelation(saved.note.id)).correlations.includes(
-              saved.request.id
-            )
+            (yield* transaction((tx) =>
+              tx.store(NoteStore).deletionCorrelation(saved.note.id)
+            )).correlations.includes(saved.request.id)
           );
         })
       );

@@ -1,19 +1,19 @@
-/** @file Owns rows within this feature. */
+/** @file Shared recording row lookups and the guard that keeps captured recordings immutable. */
 
-import type { recordingIdSchema } from '@study/contracts';
+import type { RecordingId, RecordingPost, RecordingView } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { eq, recording_chunks, recording_posts, recordings, sql } from '@study/db';
+import { eq, recording_chunks, sql } from '@study/db';
 import type { StoreResources } from '@study/server';
 
-export const required = <T>(value: T | null | undefined): T => {
-  if (value == null) throw new StudyError('not_found', 'Recording missing');
+export function notFound(): never {
+  throw new StudyError('not_found', 'Recording missing');
+}
 
-  return value;
-};
-
-export function makeHelpers({ db }: StoreResources) {
-  function recording(id: typeof recordingIdSchema.Type) {
-    const row = db.orm.select().from(recordings).where(eq(recordings.id, id)).get();
+/** Recording lookups shared by the recording row factories. */
+export function makeRecordingLookups({ db }: StoreResources) {
+  /** The recording with its stored sample count, if it exists. */
+  function recording(id: RecordingId): RecordingView | undefined {
+    const row = db.orm.query.recordings.findFirst({ where: { id } }).sync();
 
     if (!row) return undefined;
 
@@ -32,10 +32,11 @@ export function makeHelpers({ db }: StoreResources) {
     };
   }
 
-  function post(requestId: string) {
-    const row = required(
-      db.orm.select().from(recording_posts).where(eq(recording_posts.request_id, requestId)).get()
-    );
+  /** The captured post, or `not_found`. */
+  function post(requestId: string): RecordingPost {
+    const row =
+      db.orm.query.recording_posts.findFirst({ where: { request_id: requestId } }).sync() ??
+      notFound();
 
     return {
       requestId: row.request_id,
@@ -46,21 +47,19 @@ export function makeHelpers({ db }: StoreResources) {
     };
   }
 
-  function mutable(id: typeof recordingIdSchema.Type) {
-    required(recording(id));
-    const row = db.orm.select().from(recordings).where(eq(recordings.id, id)).get();
+  /** Throw unless the recording exists, is unsealed, and has not been captured for posting. */
+  function assertMutable(id: RecordingId) {
+    const row = db.orm.query.recordings.findFirst({ where: { id } }).sync() ?? notFound();
 
-    if (row?.sealed_at !== null) throw new StudyError('invalid_input', 'Recording is sealed');
+    if (row.sealed_at !== null) throw new StudyError('invalid_input', 'Recording is sealed');
 
     if (
-      db.orm
-        .select({ id: recording_posts.request_id })
-        .from(recording_posts)
-        .where(eq(recording_posts.recording_id, id))
-        .get()
+      db.orm.query.recording_posts
+        .findFirst({ where: { recording_id: id }, columns: { request_id: true } })
+        .sync()
     )
       throw new StudyError('invalid_input', 'Recording has been captured for posting');
   }
 
-  return { recording, post, mutable };
+  return { recording, post, assertMutable };
 }

@@ -11,8 +11,6 @@ test.unit.stable.for([
       'src/features/a/store/index.ts': `
         import type { Db } from '@study/db';
 
-        import { storeQuery } from '#server/platform/definitions/define-store';
-        storeQuery({ run: (db, input) => input });
         function query(db: Db) {
           return db;
         }
@@ -25,7 +23,7 @@ test.unit.stable.for([
       `,
       'src/features/b/service/index.ts': 'export const x = 1;'
     },
-    4
+    3
   ],
   [
     'rejects public aliases and nested entrypoint loopholes',
@@ -33,18 +31,12 @@ test.unit.stable.for([
       'src/features/a/index.ts': `import type { Hidden } from './service/index.ts'; export type Alias = Hidden;`,
       'src/features/b/store/nested/index.ts': `export const Store = 1;`,
       'src/features/c/store/index.ts': `
-        import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
-        defineStore({
-          make: () => ({ queries: {}, mutations: { save: storeMutation({ run(db, input) {} }) } })
-        });
-      `,
-      'src/features/d/store/index.ts': `
         import { defineStore } from '#server/platform/definitions/define-store';
-        import { makeNotes } from './notes.ts';
-        defineStore({ name: 'Notes', entity: { singular: 'note', plural: 'notes' }, make: makeNotes });
+        import { makeNoteRows } from './notes.ts';
+        export const NotesStore = defineStore('notes', makeNoteRows);
       `
     },
-    3
+    2
   ],
   [
     'detects aliased resource types without confusing domain fields',
@@ -135,8 +127,8 @@ test.unit.stable(
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
-    const prefix = `import { defineStore, storeMutation } from '#server/platform/definitions/define-store'; import { notes, workflow_executions } from '@study/db'; defineStore({make: resources => { const {db} = resources; const alias = db; return {queries: {}, mutations: {save: storeMutation({run(input) { `;
-    const suffix = ` }})}}; }});`;
+    const prefix = `import type { StoreResources } from '#server/platform/definitions/define-store'; import { notes, workflow_executions } from '@study/db'; export function makeNoteRows(resources: StoreResources) { const {db} = resources; const alias = db; return {save() { `;
+    const suffix = ` }}; }`;
     const cases: [string, string][] = [
       ['executed-query', 'alias.orm.select().from(notes);'],
       ['guarded-mutations', 'alias.orm.delete(notes).run();'],

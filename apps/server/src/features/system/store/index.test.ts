@@ -1,5 +1,7 @@
+import type { SearchInput } from '@study/contracts';
 import { sql } from '@study/db';
-import { promisified, useStore } from '@study/server';
+import { transaction } from '@study/server';
+import type { Database } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies search result projection, filtering, limits, and anchored passage         │
@@ -23,16 +25,18 @@ import { deletionDocument } from '#testing/material-deletion';
 
 import { SystemStore } from './index.ts';
 
+/** Search through the system store, one transaction per call. */
+function searching(run: <A, E>(effect: Effect.Effect<A, E, Database>) => Promise<A>) {
+  return (input: SearchInput) => run(transaction((tx) => tx.store(SystemStore).search(input)));
+}
+
 /** The system store over a fresh database, with raw SQL seeding on the same connection. */
 async function openSearch(feature: test.server.Context['feature']) {
   const host = await feature(Layer.empty);
-  const store = promisified(await host.run(useStore(SystemStore)), (effect) =>
-    host.run(effect as Effect.Effect<never, unknown, never>)
-  );
 
   return {
     host,
-    store,
+    search: searching(host.run),
     run: (query: ReturnType<typeof sql>) => host.context.db.orm.run(query)
   };
 }
@@ -41,29 +45,27 @@ test.server.stable(
   'search reads bounded project and source projections from SQLite',
   async ({ feature, expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
-    const { store, run } = await openSearch(feature);
+    const { search, run } = await openSearch(feature);
 
     run(sql`INSERT INTO projects (id,name,created_at,updated_at) VALUES (1,'Physics',1,2)`);
     run(
       sql`INSERT INTO sources (id,project_id,origin,kind,mime,name,size_bytes,sha256,created_at) VALUES (1,1,'attachment','text','text/plain','Physics notes',1,zeroblob(32),3)`
     );
-    const result = await store.searches({ query: 'physics', limit: 10 });
+    const result = await search({ query: 'physics', limit: 10 });
 
     expect(result.map((hit) => hit.kind).sort()).toStrictEqual(['project', 'source']);
     expect(
-      (await store.searches({ query: 'physics', limit: 10, kinds: ['source'] })).map(
-        (hit) => hit.kind
-      )
+      (await search({ query: 'physics', limit: 10, kinds: ['source'] })).map((hit) => hit.kind)
     ).toStrictEqual(['source']);
-    assert.strictEqual((await store.searches({ query: '!!!', limit: 10 })).length, 0);
-    assert.strictEqual((await store.searches({ query: 'physics', limit: 1 })).length, 1);
+    assert.strictEqual((await search({ query: '!!!', limit: 10 })).length, 0);
+    assert.strictEqual((await search({ query: 'physics', limit: 1 })).length, 1);
   }
 );
 
 test.server.stable(
   'a note whose body and sections both match is one search result',
   async ({ feature, expect }) => {
-    const { store, run } = await openSearch(feature);
+    const { search, run } = await openSearch(feature);
     const message = (id: number, noteId: number, text: string) => {
       run(
         sql`INSERT INTO messages (id,note_id,role,created_at) VALUES (${id},${noteId},'user',${id})`
@@ -74,7 +76,7 @@ test.server.stable(
       run(sql`UPDATE messages SET active_version_id=${id} WHERE id=${id}`);
     };
     const find = (limit: number) =>
-      store.searches({ query: 'pyruvate', limit, kinds: ['note', 'message'] });
+      search({ query: 'pyruvate', limit, kinds: ['note', 'message'] });
 
     run(
       sql`INSERT INTO notes (id,title,title_source,mode,created_at,updated_at) VALUES (1,'Cellular respiration','user','notebook',1,1)`
@@ -104,7 +106,7 @@ test.server.stable(
   'passage search retains anchors and ignores superseded documents',
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-    const { store, run } = await openSearch(feature);
+    const { search, run } = await openSearch(feature);
 
     run(sql`INSERT INTO projects (id,name,created_at,updated_at) VALUES (1,'Science',1,1)`);
     run(
@@ -120,9 +122,9 @@ test.server.stable(
       sql`INSERT INTO source_processing (source_id,revision,request_id,document_id,published_request_id) VALUES (1,1,'request',2,'request')`
     );
 
-    assert.strictEqual((await store.searches({ query: 'obsolete', limit: 10 })).length, 0);
-    assert.strictEqual((await store.searches({ query: 'unpublished', limit: 10 })).length, 0);
-    const result = await store.searches({ query: 'molecules', limit: 10 });
+    assert.strictEqual((await search({ query: 'obsolete', limit: 10 })).length, 0);
+    assert.strictEqual((await search({ query: 'unpublished', limit: 10 })).length, 0);
+    const result = await search({ query: 'molecules', limit: 10 });
 
     assert.strictEqual(result.length, 1);
     expect(result[0]?.target).toStrictEqual({
@@ -137,9 +139,9 @@ test.server.stable(
   'search indexes only current published quiz material and prompts',
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-    const { host, store, run } = await openSearch(feature);
+    const { host, search, run } = await openSearch(feature);
     const find = (query: string, project?: bigint) =>
-      store.searches({ query, limit: 10, project: project as never });
+      search({ query, limit: 10, project: project as never });
 
     run(
       sql`INSERT INTO projects(id,name,created_at,updated_at) VALUES (1,'Science',1,1),(2,'Other',1,1)`
@@ -214,9 +216,9 @@ test.server.stable(
   'bounded global Material search fills results past archived matches and uses canonical identities',
   async ({ feature, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
-    const { host, store, run } = await openSearch(feature);
+    const { host, search, run } = await openSearch(feature);
     const find = (limit: number, project?: bigint) =>
-      store.searches({
+      search({
         query: 'GlobalReaderToken',
         kinds: ['material'],
         limit,
@@ -260,10 +262,8 @@ test.server.stable(
     const assert: test.Assert = assertions;
     const host = await feature(Pages.layer);
     const documents = await host.use(Pages);
-    const store = promisified(await host.run(useStore(SystemStore)), (effect) =>
-      host.run(effect as Effect.Effect<never, unknown, never>)
-    );
-    const find = (query: string) => store.searches({ query, kinds: ['page'], limit: 10 });
+    const search = searching(host.run);
+    const find = (query: string) => search({ query, kinds: ['page'], limit: 10 });
     const document = await documents.create({
       createKey: 'search-document',
       title: 'Independent notes',

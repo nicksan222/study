@@ -1,6 +1,6 @@
 /** @file Reads saved preference scopes over their defaults and validates preference saves. */
 
-import type { AppSettings, JsonValue } from '@study/contracts';
+import type { AppSettings } from '@study/contracts';
 import {
   voiceSettingsSchema,
   voiceSettingsPatchSchema,
@@ -27,12 +27,11 @@ import type { Transaction } from '@study/server';
 import { Schema } from 'effect';
 
 import { SettingsStore } from '#server/features/settings/store/index';
-
-export type Preferences = Record<string, JsonValue>;
+import type { PreferenceScope, Preferences } from '#server/features/settings/store/preferences';
 
 /** Saved values merged over the defaults, or the defaults when the merge is no longer valid. */
 const stored =
-  <S extends Schema.Constraint>(scope: string, schema: S, defaults: S['Type'] & object) =>
+  <S extends Schema.Constraint>(scope: PreferenceScope, schema: S, defaults: S['Type'] & object) =>
   (tx: Transaction): S['Type'] => {
     const resolved = { ...defaults, ...tx.store(SettingsStore).preference(scope) };
 
@@ -94,21 +93,21 @@ export function settingsPreferenceOperations() {
   return {
     voiceSettings: atomic(stored('voice', voiceSettingsSchema, defaultVoiceSettings)),
     saveVoiceSettings: saved(voiceSettingsPatchSchema, 'Invalid voice settings', (tx, v) =>
-      tx.store(SettingsStore).saveVoiceSettings(v)
+      tx.store(SettingsStore).patchPreferences('voice', v)
     ),
     agentRules: atomic(stored('agent-rules', agentRulesSchema, defaultAgentRules)),
     saveAgentRules: saved(agentRulesSchema, 'Invalid agent rules', (tx, v) =>
-      tx.store(SettingsStore).saveAgentRules(v)
+      tx.store(SettingsStore).replacePreferences('agent-rules', v)
     ),
     quizSettings: atomic(quizSettingsInTransaction),
     saveQuizSettings: saved(quizSettingsSchema, 'Invalid quiz settings', (tx, v) =>
-      tx.store(SettingsStore).saveQuizSettings(v)
+      tx.store(SettingsStore).replacePreferences('quiz', v)
     ),
     workspacePreferences: atomic(workspacePreferencesInTransaction),
     saveWorkspacePreferences: saved(
       workspacePreferencesSchema,
       'Invalid workspace preferences',
-      (tx, v) => tx.store(SettingsStore).saveWorkspacePreferences(v)
+      (tx, v) => tx.store(SettingsStore).replacePreferences('workspace', v)
     ),
     concurrencySettings: atomic(
       stored('concurrency', concurrencySettingsSchema, defaultConcurrencySettings)
@@ -116,7 +115,7 @@ export function settingsPreferenceOperations() {
     saveConcurrencySettings: saved(
       concurrencySettingsSchema,
       'Invalid concurrency settings',
-      (tx, v) => tx.store(SettingsStore).saveConcurrencySettings(v)
+      (tx, v) => tx.store(SettingsStore).replacePreferences('concurrency', v)
     ),
     appearancePreferences: atomic(
       stored('appearance', appearancePreferencesSchema, defaultAppearancePreferences)
@@ -124,7 +123,7 @@ export function settingsPreferenceOperations() {
     saveAppearancePreferences: saved(
       appearancePreferencesPatchSchema,
       'Invalid appearance preferences',
-      (tx, v) => tx.store(SettingsStore).saveAppearancePreferences(v)
+      (tx, v) => tx.store(SettingsStore).patchPreferences('appearance', v)
     ),
     appSettings: atomic((tx) => appSettings(tx.store(SettingsStore).preference('app'))),
     materialSettings: atomic((tx) => ({
@@ -132,13 +131,13 @@ export function settingsPreferenceOperations() {
     })),
     reviewSettings: atomic(reviewSettingsInTransaction),
     saveAppSettings: saved(appSettingsSchema, 'Invalid settings', (tx, v) =>
-      tx.store(SettingsStore).saveAppSettings(v)
+      tx.store(SettingsStore).replacePreferences('app', v)
     ),
     saveMaterialSettings: saved(materialSettingsSchema, 'Invalid settings', (tx, v) =>
-      tx.store(SettingsStore).saveMaterialSettings(v)
+      tx.store(SettingsStore).replacePreferences('material', v)
     ),
     saveReviewSettings: saved(reviewSettingsSchema, 'Invalid settings', (tx, v) =>
-      tx.store(SettingsStore).saveReviewSettings(v)
+      tx.store(SettingsStore).replacePreferences('review', v)
     ),
     language: atomic(appLanguage)
   };

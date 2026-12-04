@@ -1,45 +1,34 @@
-/** @file Owns message citations within this feature. */
+/** @file Reads the citations retained by one message version. */
 
-import {
-  StudyError,
-  messageVersionCitationsSchema,
-  replyVersionInputSchema
-} from '@study/contracts';
+import type { replyVersionInputSchema } from '@study/contracts';
+import { StudyError } from '@study/contracts';
 import { and, eq, message_versions, messages } from '@study/db';
-import { defineStore, storeQuery } from '@study/server';
+import type { StoreResources } from '@study/server';
 
 import { makeHelpers } from './message-rows.ts';
 
-export const MessageVersionCitationsStore = defineStore({
-  name: 'study/MessageVersionCitationsStore',
-  entity: { singular: 'messageVersionCitations', plural: 'messageVersionCitationsPages' },
-  make: (resources) => ({
-    queries: {
-      messageVersionCitations: storeQuery({
-        role: 'required',
-        input: replyVersionInputSchema,
-        output: messageVersionCitationsSchema,
-        run: (input) => {
-          const helpers = makeHelpers(resources);
-          const version = resources.db.orm
-            .select({ id: message_versions.id })
-            .from(message_versions)
-            .innerJoin(messages, eq(messages.id, message_versions.message_id))
-            .where(
-              and(
-                eq(messages.note_id, input.noteId),
-                eq(messages.id, input.messageId),
-                eq(message_versions.id, input.versionId)
-              )
-            )
-            .get();
+/** Message version citations over one transaction. */
+export function makeMessageCitationRows(resources: StoreResources) {
+  const helpers = makeHelpers(resources);
 
-          if (!version) throw new StudyError('not_found', 'Message version not found');
+  return {
+    messageVersionCitations({ noteId, messageId, versionId }: typeof replyVersionInputSchema.Type) {
+      const version = resources.db.orm
+        .select({ id: message_versions.id })
+        .from(message_versions)
+        .innerJoin(messages, eq(messages.id, message_versions.message_id))
+        .where(
+          and(
+            eq(messages.note_id, noteId),
+            eq(messages.id, messageId),
+            eq(message_versions.id, versionId)
+          )
+        )
+        .get();
 
-          return { ...input, citations: helpers.readCitations(input.versionId) };
-        }
-      })
-    },
-    mutations: {}
-  })
-});
+      if (!version) throw new StudyError('not_found', 'Message version not found');
+
+      return { noteId, messageId, versionId, citations: helpers.readCitations(versionId) };
+    }
+  };
+}

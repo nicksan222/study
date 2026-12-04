@@ -1,20 +1,20 @@
 /** @file Owns library within this feature. */
 
+import type { NoteId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import type {
   createNoteInputSchema,
   createUntitledNoteInputSchema,
   notePageInputSchema,
-  noteWorkInputSchema
+  noteWorkInputSchema,
+  renameNoteInputSchema,
+  countNotesInputSchema
 } from '@study/contracts';
 import { text } from '@study/localization';
-import { atomic, storeOperation } from '@study/server';
+import { atomic } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import { NoteModeStore } from '#server/features/notes/store/assistant';
-import { NoteStore } from '#server/features/notes/store/index';
-import { NoteSummaryStore } from '#server/features/notes/store/sidebar-summary';
-import { NoteWorkStore } from '#server/features/notes/store/work';
+import { ConversationStore, NoteStore } from '#server/features/notes/store/index';
 import { Settings } from '#server/features/settings/index';
 import { Workflows } from '#server/features/workflows/index';
 
@@ -32,7 +32,7 @@ export const createNoteInTransaction = (
 ) => tx.store(NoteStore).createNote({ ...input, titleSource: 'user' });
 
 export const noteLibraryOperations = {
-  noteMode: storeOperation(NoteModeStore, 'noteMode'),
+  noteMode: atomic((tx, id: NoteId) => tx.store(ConversationStore).noteMode(id)),
   createUntitledNote: atomic((tx, input: typeof createUntitledNoteInputSchema.Type) => {
     const language = Settings.appLanguage(tx);
     const preferences = Settings.workspacePreferencesInTransaction(tx);
@@ -70,11 +70,14 @@ export const noteLibraryOperations = {
   }),
   ensureNote,
   notebookNote,
-  renameNote: storeOperation(NoteStore, 'renameNote'),
+  renameNote: atomic((tx, input: typeof renameNoteInputSchema.Type) =>
+    tx.store(NoteStore).renameNote(input)
+  ),
   noteWork: atomic((tx, input: typeof noteWorkInputSchema.Type) => {
     requireAvailableNote(tx, input.noteId);
 
-    const rows = tx.store(NoteWorkStore).noteWorkItems(input);
+    const store = tx.store(NoteStore);
+    const rows = store.noteWorkItems(input);
     const items = rows.map(({ executionId, createdAtMs: _, ...item }) => ({
       ...item,
       execution: Workflows.executionInTransaction(tx, executionId)
@@ -83,14 +86,14 @@ export const noteLibraryOperations = {
     const cursor = last ? { id: last.id, createdAtMs: last.createdAtMs } : null;
     const more =
       cursor && rows.length === input.limit
-        ? tx.store(NoteWorkStore).noteWorkItems({ ...input, before: cursor, limit: 1 })
+        ? store.noteWorkItems({ ...input, before: cursor, limit: 1 })
         : [];
 
     return { items, next: more.length ? cursor : null };
   }),
-  noteSummaries: storeOperation(NoteSummaryStore, 'noteSummary'),
-  count: storeOperation(NoteStore, 'count'),
-  note: storeOperation(NoteStore, 'note'),
+  noteSummaries: atomic((tx, _input: Record<string, never>) => tx.store(NoteStore).noteSummary()),
+  count: atomic((tx, input: typeof countNotesInputSchema.Type) => tx.store(NoteStore).count(input)),
+  note: atomic((tx, id: NoteId) => tx.store(NoteStore).note(id)),
   notes: atomic((tx, input: typeof notePageInputSchema.Type) => {
     const store = tx.store(NoteStore);
     const items = store.notes(input);

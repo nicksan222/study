@@ -10,9 +10,7 @@ import { optional, perCall } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 import { Context, Effect, Layer } from 'effect';
 
-import { NoteBodyStore } from '#server/features/notes/store/body';
 import { NoteStore } from '#server/features/notes/store/index';
-import { NoteMergeStore } from '#server/features/notes/store/merge';
 import { Pages } from '#server/features/pages/index';
 import { Recordings } from '#server/features/recordings/index';
 import { Sources } from '#server/features/sources/index';
@@ -36,15 +34,16 @@ export function noteMergeOperations(waiting: Waiting<typeof mergeDependencies>) 
     mergeNotes: waiting(
       async ({ atomic, materialLinks }, input: typeof mergeNotesInputSchema.Type) =>
         atomic((tx) => {
-          const result = tx.store(NoteMergeStore).merge(input);
+          const store = tx.store(NoteStore);
+          const result = store.mergeNotes(input);
 
           if (result.created) {
             const copying = { noteIds: input.noteIds, targetNoteId: result.id };
             const recordingCopies = Recordings.copyNotesInTransaction(tx, copying);
 
-            tx.store(NoteMergeStore).copyMessages({ ...copying, recordingCopies });
+            store.copyMessages({ ...copying, recordingCopies });
             copyNotebookBody(tx, copying);
-            const content = tx.store(NoteMergeStore).noteMerge(input.noteIds);
+            const content = store.noteMergeContent(input.noteIds);
 
             for (const link of content.pages)
               Pages.attachInTransaction(tx, { noteId: result.id, pageId: link.id });
@@ -78,7 +77,7 @@ export function noteMergeOperations(waiting: Waiting<typeof mergeDependencies>) 
             requestTitleInTransaction(tx, result.id);
           }
 
-          return tx.store(NoteStore).note(result.id);
+          return store.note(result.id);
         })
     )
   };
@@ -88,13 +87,13 @@ function copyNotebookBody(
   tx: Transaction,
   { noteIds, targetNoteId }: typeof copyNoteContentSchema.Type
 ) {
-  const store = tx.store(NoteBodyStore);
+  const store = tx.store(NoteStore);
   const ids = noteIds.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  const bodies = ids.map((noteId) => store.body({ noteId }));
+  const bodies = ids.map((noteId) => store.noteBody({ noteId }));
 
   if (bodies.every((body) => body.versionId === null)) return;
 
-  store.saveBody({
+  store.saveNoteBody({
     noteId: targetNoteId,
     text: bodies
       .map((body) => body.text)

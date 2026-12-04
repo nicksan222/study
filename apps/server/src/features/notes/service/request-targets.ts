@@ -9,9 +9,7 @@ import type {
 import { NoteMode, StudyError, canConvertMessage } from '@study/contracts';
 import type { Transaction } from '@study/server';
 
-import { NoteModeStore } from '#server/features/notes/store/assistant';
-import { MessageStore } from '#server/features/notes/store/message';
-import { ReplyStore } from '#server/features/notes/store/reply-operations';
+import { ConversationStore } from '#server/features/notes/store/index';
 import { Sources } from '#server/features/sources/index';
 
 import { requireAvailableNote } from './availability.ts';
@@ -26,9 +24,9 @@ export function requestTarget(
 ) {
   const requestId = crypto.randomUUID();
 
-  tx.store(ReplyStore).retireTargetPending(input);
+  tx.store(ConversationStore).retireTargetPending(input);
 
-  const message = tx.store(MessageStore).message(input.messageId);
+  const message = tx.store(ConversationStore).message(input.messageId);
 
   const context = captureContext(
     tx,
@@ -44,7 +42,7 @@ export function requestTarget(
     true
   );
 
-  const result = tx.store(ReplyStore).requestTarget({ ...input, requestId, context });
+  const result = tx.store(ConversationStore).requestTarget({ ...input, requestId, context });
 
   emitReplyRequest(tx, result, input.origin === 'answer' ? 'reply' : 'rewrite');
 
@@ -54,13 +52,13 @@ export function requestTarget(
 /** Reuses a conversion receipt or commits one new durable request for the captured version. */
 export function requestConversion(tx: Transaction, input: typeof convertMessageInputSchema.Type) {
   const strategy = Sources.conversionStrategy(input.strategyId);
-  const message = tx.store(MessageStore).message(input.messageId);
+  const message = tx.store(ConversationStore).message(input.messageId);
 
   if (!canConvertMessage(message, input.expectedActiveVersionId, strategy.supportedInputs))
     throw new StudyError('invalid_input', 'No convertible content');
 
   requireAvailableNote(tx, message.noteId);
-  const { created, ...result } = tx.store(ReplyStore).requestConversion(input);
+  const { created, ...result } = tx.store(ConversationStore).requestConversion(input);
 
   if (created) emitReplyRequest(tx, result, 'rewrite');
 
@@ -73,7 +71,7 @@ export function scheduleAutomaticConversion(
   message: ChatMessage,
   strategyId: string
 ) {
-  if (tx.store(NoteModeStore).noteMode(message.noteId) === NoteMode.Assistant) return;
+  if (tx.store(ConversationStore).noteMode(message.noteId) === NoteMode.Assistant) return;
 
   const version = message.versions.find((version) => version.id === message.activeVersionId);
 

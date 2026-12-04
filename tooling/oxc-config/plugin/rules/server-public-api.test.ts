@@ -83,15 +83,14 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'server package namespace store factories retain synchronous transactions',
+  'server package namespace store resources keep row transactions synchronous',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
     const diagnostics = await lintRule({ assert }, 'synchronous-transactions', {
-      'src/features/example/store/index.ts': `import * as api from '@study/server';
-api.defineStore({ make: ({ db }) => {
-  db.transaction(async () => 1);
-  return {};
-} });`
+      'src/features/example/store/example.ts': `import type * as api from '@study/server';
+export function makeExampleRows({ db }: api.StoreResources) {
+  return { save: () => db.transaction(async () => 1) };
+}`
     });
 
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));

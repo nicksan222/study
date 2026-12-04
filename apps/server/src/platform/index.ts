@@ -65,14 +65,10 @@ export {
   defineStore,
   atomic,
   publicationAtomic,
-  storeMutation,
-  storeOperation,
-  storeQuery,
   transaction,
-  transactionDatabase,
-  useStore
+  transactionDatabase
 } from './definitions/define-store.ts';
-export type { StoreResources, Transaction } from './definitions/define-store.ts';
+export type { BoundStore, StoreResources, Transaction } from './definitions/define-store.ts';
 export { defineWorkflow } from './definitions/define-workflow.ts';
 export { defineWorkflowHandler } from './definitions/define-workflow-handler.ts';
 export type {

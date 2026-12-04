@@ -1,7 +1,16 @@
-/** @file Composes projects application operations behind the feature boundary. */
+/** @file The Projects service: its operations, each run in one transaction over the store. */
 
-import { defineService } from '@study/server';
+import { ProjectsStore } from '#server/features/projects/store/index';
+import { defineService } from '#server/platform/definitions/define-service';
 
-import { projectOperations } from './projects.ts';
+import * as change from './change.ts';
+import * as create from './create.ts';
+import * as notes from './notes.ts';
+import * as read from './read.ts';
 
-export const Projects = defineService('study/Projects', {}, projectOperations, {});
+export const Projects = defineService('study/Projects', ProjectsStore, {
+  ...read,
+  ...create,
+  ...change,
+  ...notes
+});

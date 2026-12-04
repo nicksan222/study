@@ -4,7 +4,6 @@ import type { ContentInput, NoteId, ProjectId } from '@study/contracts';
 import { atomic } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import { NoteContextStore } from '#server/features/notes/store/context';
 import { NoteStore } from '#server/features/notes/store/index';
 
 import { readCapturedContext } from './context.ts';
@@ -13,12 +12,13 @@ export const captureStudyEvidence = atomic(
   (tx, { noteId, projectId }: { noteId: NoteId; projectId: ProjectId }) => {
     const contextId = crypto.randomUUID();
 
-    const note = tx.store(NoteStore).note(noteId);
+    const store = tx.store(NoteStore);
+    const note = store.note(noteId);
 
     if (!note.projectIds.includes(projectId))
       throw new StudyError('invalid_input', 'Select a whole notebook in the requested subject');
 
-    const snapshot = tx.store(NoteContextStore).capture({
+    const snapshot = store.captureNoteContext({
       noteId,
       requestId: contextId,
       intentKey: `study-evidence/${contextId}`,

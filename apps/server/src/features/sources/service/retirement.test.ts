@@ -18,7 +18,7 @@ import { Effect, Layer } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
-import { SourceStore } from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 import { withTestPublication } from '#testing/publication';
 import { seedExecution } from '#testing/workflow-admission';
 
@@ -135,7 +135,7 @@ test.server.stable(
           )?.snapshot_id === null
         );
         const published = yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 1,
             requestId: processing.requestId!,
@@ -233,7 +233,7 @@ test.server.stable(
         };
 
         yield* transaction((tx) =>
-          tx.store(SourceStore).publishSourceDocument({
+          tx.store(SourcesStore).publishSourceDocument({
             id: source.id,
             expectedRevision: 1,
             requestId: processing.requestId!,

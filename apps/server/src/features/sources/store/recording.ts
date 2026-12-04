@@ -1,27 +1,24 @@
 /** @file Stores imported recording sources with request identity and validates their WAV payload before persistence. */
 
+import type { NoteId, ProjectId, SourceId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { projectIdSchema, noteIdSchema, sourceIdSchema } from '@study/contracts';
-import { and, eq } from '@study/db';
 import * as tables from '@study/db';
-import { defineStore, storeMutation, storeQuery } from '@study/server';
+import type { StoreResources } from '@study/server';
 import { CryptoHasher } from 'bun';
-import { Option, Schema } from 'effect';
 
-import { validateRecordingImport } from '#server/features/sources/decoders/recording';
+import { validateRecordingImport as validateRecording } from '#server/features/sources/decoders/recording';
 
-const inputSchema = Schema.Struct({
-  requestId: Schema.String,
-  projectId: Schema.NullOr(projectIdSchema),
-  noteId: noteIdSchema,
-  name: Schema.String,
-  bytes: Schema.Uint8Array,
-  durationMs: Schema.Number
-});
+/** One imported recording, identified by its client request. */
+export type RecordingImport = {
+  requestId: string;
+  projectId: ProjectId | null;
+  noteId: NoteId;
+  name: string;
+  bytes: Uint8Array;
+  durationMs: number;
+};
 
-const receiptSchema = Schema.Struct({ sourceId: sourceIdSchema, hash: Schema.Uint8Array });
-
-function hash(input: typeof inputSchema.Type) {
+function hash(input: RecordingImport) {
   return new CryptoHasher('sha256')
     .update(
       JSON.stringify([
@@ -36,69 +33,42 @@ function hash(input: typeof inputSchema.Type) {
     .digest();
 }
 
-export const RecordingImportStore = defineStore({
-  name: 'study/RecordingImportStore',
-  entity: { singular: 'recordingImport', plural: 'recordingImports' },
-  make: ({ db }) => ({
-    queries: {
-      findRecordingImport: storeQuery({
-        role: 'optional',
-        input: Schema.String,
-        output: Schema.Option(receiptSchema),
-        run: (requestId) => {
-          const row = db.orm
-            .select()
-            .from(tables.source_recording_imports)
-            .where(eq(tables.source_recording_imports.request_id, requestId))
-            .get();
+/** Recording import receipt access over one transaction. */
+export function makeRecordingImportRows({ db }: StoreResources) {
+  return {
+    /** The receipt of an earlier import with this request, if any. */
+    findRecordingImport(requestId: string) {
+      const row = db.orm.query.source_recording_imports
+        .findFirst({ where: { request_id: requestId } })
+        .sync();
 
-          return Option.fromNullishOr(
-            row ? { sourceId: row.source_id, hash: new Uint8Array(row.input_hash) } : null
-          );
-        }
-      })
+      return row && { sourceId: row.source_id, hash: new Uint8Array(row.input_hash) };
     },
-    mutations: {
-      validateRecordingImport: storeMutation({
-        changes: ['sources'],
-        input: inputSchema,
-        output: Schema.Uint8Array,
-        run: (input) => {
-          validateRecordingImport(input);
-          const note = db.orm
-            .select({ id: tables.notes.id })
-            .from(tables.notes)
-            .where(and(eq(tables.notes.id, input.noteId)))
-            .get();
 
-          if (!note)
-            throw new StudyError('invalid_input', 'recording note does not belong to project');
+    /** Validates the recording and its note, returning the request's identity hash. */
+    validateRecordingImport(input: RecordingImport) {
+      validateRecording(input);
 
-          return hash(input);
-        }
-      }),
-      saveRecordingImport: storeMutation({
-        changes: ['sources'],
-        input: Schema.Struct({
-          ...inputSchema.fields,
-          sourceId: sourceIdSchema,
-          hash: Schema.Uint8Array
-        }),
-        output: Schema.Void,
-        run: (input) => {
-          db.orm
-            .insert(tables.source_recording_imports)
-            .values({
-              request_id: input.requestId,
-              project_id: input.projectId,
-              note_id: input.noteId,
-              source_id: input.sourceId,
-              input_hash: Buffer.from(input.hash),
-              duration_ms: BigInt(input.durationMs)
-            })
-            .run();
-        }
-      })
+      if (
+        !db.orm.query.notes.findFirst({ columns: { id: true }, where: { id: input.noteId } }).sync()
+      )
+        throw new StudyError('invalid_input', 'recording note does not belong to project');
+
+      return hash(input);
+    },
+
+    saveRecordingImport(input: RecordingImport & { sourceId: SourceId; hash: Uint8Array }) {
+      db.orm
+        .insert(tables.source_recording_imports)
+        .values({
+          request_id: input.requestId,
+          project_id: input.projectId,
+          note_id: input.noteId,
+          source_id: input.sourceId,
+          input_hash: Buffer.from(input.hash),
+          duration_ms: BigInt(input.durationMs)
+        })
+        .run();
     }
-  })
-});
+  };
+}

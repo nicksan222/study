@@ -4,10 +4,8 @@ import { StudyError } from '@study/contracts';
 import { decodeBlockContent } from '@study/contracts';
 import { eq, sql } from '@study/db';
 import * as s from '@study/db';
-import { defineStore, storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
 import { CryptoHasher } from 'bun';
-import { Schema } from 'effect';
 
 function invalid(): never {
   throw new StudyError('invalid_input', 'Backup assets are incomplete');
@@ -80,33 +78,21 @@ function makeAssetValidation({ db }: StoreResources) {
   return { original, image, revision };
 }
 
-export const SourceBackupStore = defineStore({
-  name: 'study/SourceBackupStore',
-  entity: { singular: 'backupAsset', plural: 'backupAssets' },
-  make: (resources) => {
-    const { db } = resources;
+/** Source backup validation over one transaction. */
+export function makeBackupRows(resources: StoreResources) {
+  const { db } = resources;
+  const validate = makeAssetValidation(resources);
 
-    const validate = makeAssetValidation(resources);
+  return {
+    /** Throws `invalid_input` unless every original, image root and revision is intact. */
+    validateBackupAssets() {
+      for (const source of db.orm.select().from(s.sources).all()) validate.original(source);
 
-    return {
-      queries: {
-        backupAsset: storeQuery({
-          role: 'required',
-          input: Schema.Void,
-          output: Schema.Boolean,
-          run: () => {
-            for (const source of db.orm.select().from(s.sources).all()) validate.original(source);
+      for (const block of db.orm.select().from(s.blocks).all()) validate.image(block);
 
-            for (const block of db.orm.select().from(s.blocks).all()) validate.image(block);
+      for (const blob of db.orm.select().from(s.source_snapshots).all()) validate.revision(blob);
 
-            for (const blob of db.orm.select().from(s.source_snapshots).all())
-              validate.revision(blob);
-
-            return true;
-          }
-        })
-      },
-      mutations: {}
-    };
-  }
-});
+      return true;
+    }
+  };
+}

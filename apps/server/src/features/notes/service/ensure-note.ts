@@ -4,7 +4,6 @@ import { StudyError } from '@study/contracts';
 import type { NoteId } from '@study/contracts';
 import type { createNoteInputSchema } from '@study/contracts';
 import { atomic } from '@study/server';
-import { Option } from 'effect';
 
 import { NoteStore } from '#server/features/notes/store/index';
 
@@ -20,9 +19,7 @@ export const ensureNote = atomic((tx, input: typeof createNoteInputSchema.Type) 
   const store = tx.store(NoteStore);
   const existing = store.findNotebookByTitle({ ...input, title });
 
-  return Option.getOrElse(existing, () =>
-    store.createNote({ ...input, title, titleSource: 'user' })
-  );
+  return existing ?? store.createNote({ ...input, title, titleSource: 'user' });
 });
 
 /** Agent notebook tools cannot inspect or mutate private Assistant notes. */

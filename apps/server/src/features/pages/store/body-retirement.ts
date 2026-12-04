@@ -1,31 +1,22 @@
-/** @file Retires exact generated Page bodies without transferring raw note ownership. */
+/** @file Finds generation requests whose exact Page bodies are being retired. */
 
-import { pageVersionIdSchema } from '@study/contracts';
+import type { PageVersionId } from '@study/contracts';
 import { sql } from '@study/db';
-import { defineStore, storeQuery } from '@study/server';
-import { Schema } from 'effect';
+import type { StoreResources } from '@study/server';
 
-export const PageBodyRetirementStore = defineStore({
-  name: 'study/PageBodyRetirementStore',
-  entity: { singular: 'bodyRetirementCorrelation', plural: 'bodyRetirementCorrelations' },
-  make: ({ db }) => ({
-    queries: {
-      bodyRetirementCorrelation: storeQuery({
-        role: 'required',
-        input: Schema.Array(pageVersionIdSchema),
-        output: Schema.Struct({ ids: Schema.Array(Schema.String) }),
-        run: (ids) => ({
-          ids: ids.length
-            ? db.orm
-                .all<{ id: string }>(sql`
-            SELECT id FROM page_transform_requests WHERE result_version_id IN ${ids}
-            UNION SELECT id FROM page_generation_requests WHERE result_version_id IN ${ids}
-          `)
-                .map((row) => row.id)
-            : []
-        })
-      })
-    },
-    mutations: {}
-  })
-});
+/** Body retirement row access over one transaction; raw note ownership is not transferred. */
+export function makeBodyRetirementRows({ db }: StoreResources) {
+  return {
+    /** Transform and generation requests that published one of these versions. */
+    generationRequestIds(ids: readonly PageVersionId[]) {
+      if (!ids.length) return [];
+
+      return db.orm
+        .all<{ id: string }>(sql`
+          SELECT id FROM page_transform_requests WHERE result_version_id IN ${ids}
+          UNION SELECT id FROM page_generation_requests WHERE result_version_id IN ${ids}
+        `)
+        .map((row) => row.id);
+    }
+  };
+}

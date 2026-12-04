@@ -1,228 +1,173 @@
 /** @file Persists version bound classifications and unique question answer receipts. */
 
+import type {
+  questionClassificationSchema,
+  questionVersionInputSchema,
+  replyRequestSchema,
+  setMessageKindInputSchema
+} from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import {
-  questionVersionInputSchema,
-  setMessageKindInputSchema,
-  questionClassificationSchema,
-  replyRequestSchema
-} from '@study/contracts';
-import { and, eq } from '@study/db';
-import {
-  messages,
+  and,
+  eq,
   message_versions,
-  note_question_answers,
+  messages,
   note_deletions,
+  note_question_answers,
   workflowEvents
 } from '@study/db';
-import { defineStore, storeMutation, storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Option, Schema } from 'effect';
 
 import { activeMessageCondition } from './archive.ts';
 import { makeDiscardPending } from './pending.ts';
 
-export const QuestionStore = defineStore({
-  name: 'study/NoteQuestionStore',
-  entity: { singular: 'questionSnapshot', plural: 'questionSnapshots' },
-  make: ({ db, clock, timestampClock }) => {
-    const current = makeCurrent({ db });
-    const discardPending = makeDiscardPending({ db, clock, timestampClock });
+type QuestionVersionInput = typeof questionVersionInputSchema.Type;
 
-    return {
-      queries: {
-        questionSnapshot: storeQuery({
-          role: 'required',
-          input: questionVersionInputSchema,
-          output: Schema.Struct({
-            text: Schema.String,
-            manual: Schema.Boolean,
-            kind: Schema.NullOr(questionClassificationSchema.fields.kind),
-            scheduled: Schema.Boolean
-          }),
-          run: (input) => {
-            const { row, version } = current(input);
+type ReplyRequest = typeof replyRequestSchema.Type;
 
-            return {
-              text: version.text,
-              manual: row.question_origin === 'manual',
-              kind: row.question_kind,
-              scheduled: !!db.orm
-                .select()
-                .from(workflowEvents)
-                .where(
-                  eq(
-                    workflowEvents.eventId,
-                    `question/${input.messageId}/${input.expectedActiveVersionId}`
-                  )
-                )
-                .get()
-            };
-          }
-        }),
-        findQuestionAnswer: storeQuery({
-          role: 'optional',
-          input: questionVersionInputSchema,
-          output: Schema.Option(replyRequestSchema),
-          run: (input) => {
-            const { row } = current(input);
+/** Question classifications and answer receipts over one transaction. */
+export function makeQuestionRows({ db, clock, timestampClock }: StoreResources) {
+  const current = makeCurrent({ db });
+  const discardPending = makeDiscardPending({ db, clock, timestampClock });
 
-            if (
-              row.question_kind !== 'question' ||
-              row.question_version_id !== input.expectedActiveVersionId
+  return {
+    questionSnapshot(input: QuestionVersionInput) {
+      const { row, version } = current(input);
+
+      return {
+        text: version.text,
+        manual: row.question_origin === 'manual',
+        kind: row.question_kind,
+        scheduled: !!db.orm
+          .select({ eventId: workflowEvents.eventId })
+          .from(workflowEvents)
+          .where(
+            eq(
+              workflowEvents.eventId,
+              `question/${input.messageId}/${input.expectedActiveVersionId}`
             )
-              throw new StudyError('invalid_input', 'Message is not a question');
+          )
+          .get()
+      };
+    },
 
-            const receipt = db.orm
-              .select()
-              .from(note_question_answers)
-              .where(eq(note_question_answers.version_id, input.expectedActiveVersionId))
-              .get();
+    findQuestionAnswer(input: QuestionVersionInput): ReplyRequest | undefined {
+      const { row } = current(input);
 
-            if (!receipt) return Option.none();
+      if (
+        row.question_kind !== 'question' ||
+        row.question_version_id !== input.expectedActiveVersionId
+      )
+        throw new StudyError('invalid_input', 'Message is not a question');
 
-            const answer = db.orm
-              .select()
-              .from(messages)
-              .where(eq(messages.id, receipt.answer_message_id))
-              .get();
+      const receipt = db.orm.query.note_question_answers
+        .findFirst({ where: { version_id: input.expectedActiveVersionId } })
+        .sync();
 
-            return answer?.active_version_id
-              ? Option.some({
-                  requestId: receipt.request_id,
-                  noteId: row.note_id,
-                  messageId: receipt.answer_message_id,
-                  versionId: receipt.answer_version_id
-                })
-              : Option.none();
-          }
+      if (!receipt) return undefined;
+
+      const answer = db.orm.query.messages
+        .findFirst({
+          columns: { active_version_id: true },
+          where: { id: receipt.answer_message_id }
         })
-      },
-      mutations: {
-        retireQuestionAnswer: storeMutation({
-          changes: ['notes'],
-          input: questionVersionInputSchema,
-          output: Schema.Void,
-          run: (input) => {
-            const { row } = current(input);
-            const receipt = db.orm
-              .select()
-              .from(note_question_answers)
-              .where(eq(note_question_answers.version_id, input.expectedActiveVersionId))
-              .get();
+        .sync();
 
-            if (receipt) {
-              const answer = db.orm
-                .select()
-                .from(message_versions)
-                .where(eq(message_versions.id, receipt.answer_version_id))
-                .get();
-
-              if (answer && answer.message_id === row.id) discardPending(row, answer);
-              else db.orm.delete(messages).where(eq(messages.id, receipt.answer_message_id)).run();
-            }
+      return answer?.active_version_id
+        ? {
+            requestId: receipt.request_id,
+            noteId: row.note_id,
+            messageId: receipt.answer_message_id,
+            versionId: receipt.answer_version_id
           }
-        }),
+        : undefined;
+    },
 
-        setQuestionKind: storeMutation({
-          changes: ['notes'],
-          input: setMessageKindInputSchema,
-          output: Schema.Void,
-          run: (input) => {
-            current(input);
-            db.orm
-              .update(messages)
-              .set({
-                question_kind: input.kind,
-                question_origin: 'manual',
-                question_version_id: input.expectedActiveVersionId
-              })
-              .where(eq(messages.id, input.messageId))
-              .run();
-          }
-        }),
-        publishQuestion: storeMutation({
-          changes: ['notes'],
-          input: Schema.Struct({
-            ...questionVersionInputSchema.fields,
-            ...questionClassificationSchema.fields
-          }),
-          output: Schema.Boolean,
-          run: (input) => {
-            const { row } = current(input);
+    retireQuestionAnswer(input: QuestionVersionInput) {
+      const { row } = current(input);
+      const receipt = db.orm.query.note_question_answers
+        .findFirst({ where: { version_id: input.expectedActiveVersionId } })
+        .sync();
 
-            if (row.question_origin === 'manual') return false;
+      if (receipt) {
+        const answer = db.orm.query.message_versions
+          .findFirst({ where: { id: receipt.answer_version_id } })
+          .sync();
 
-            db.orm
-              .update(messages)
-              .set({
-                question_kind: input.kind,
-                question_origin: 'automatic',
-                question_version_id: input.expectedActiveVersionId
-              })
-              .where(eq(messages.id, input.messageId))
-              .run();
-
-            return true;
-          }
-        }),
-        retainQuestionAnswer: storeMutation({
-          changes: ['notes'],
-          input: Schema.Struct({
-            ...questionVersionInputSchema.fields,
-            answer: replyRequestSchema,
-            guard: Schema.optional(Schema.Boolean)
-          }),
-          output: Schema.Void,
-          run: (input) => {
-            current(input);
-            const insert = db.orm.insert(note_question_answers).values({
-              version_id: input.expectedActiveVersionId,
-              request_id: input.answer.requestId,
-              answer_message_id: input.answer.messageId,
-              answer_version_id: input.answer.versionId,
-              question_guard: input.guard ?? true
-            });
-
-            if (input.guard === false)
-              insert.onConflictDoNothing({ target: note_question_answers.version_id }).run();
-            else insert.run();
-          }
-        }),
-        assertQuestionAnswer: storeMutation({
-          changes: ['notes'],
-          input: Schema.Struct({ requestId: Schema.String }),
-          output: Schema.Void,
-          run: (input) => {
-            const receipt = db.orm
-              .select()
-              .from(note_question_answers)
-              .where(eq(note_question_answers.request_id, input.requestId))
-              .get();
-
-            if (!receipt || !receipt.question_guard) return;
-
-            const version = db.orm
-              .select()
-              .from(message_versions)
-              .where(eq(message_versions.id, receipt.version_id))
-              .get();
-
-            if (!version) throw new StudyError('invalid_input', 'Question is unavailable');
-
-            const { row } = current({
-              messageId: version.message_id,
-              expectedActiveVersionId: version.id
-            });
-
-            if (row.question_kind !== 'question')
-              throw new StudyError('invalid_input', 'Question classification changed');
-          }
-        })
+        if (answer && answer.message_id === row.id) discardPending(row, answer);
+        else db.orm.delete(messages).where(eq(messages.id, receipt.answer_message_id)).run();
       }
-    };
-  }
-});
+    },
+
+    setQuestionKind(input: typeof setMessageKindInputSchema.Type) {
+      current(input);
+      db.orm
+        .update(messages)
+        .set({
+          question_kind: input.kind,
+          question_origin: 'manual',
+          question_version_id: input.expectedActiveVersionId
+        })
+        .where(eq(messages.id, input.messageId))
+        .run();
+    },
+
+    publishQuestion(input: QuestionVersionInput & typeof questionClassificationSchema.Type) {
+      const { row } = current(input);
+
+      if (row.question_origin === 'manual') return false;
+
+      db.orm
+        .update(messages)
+        .set({
+          question_kind: input.kind,
+          question_origin: 'automatic',
+          question_version_id: input.expectedActiveVersionId
+        })
+        .where(eq(messages.id, input.messageId))
+        .run();
+
+      return true;
+    },
+
+    retainQuestionAnswer(input: QuestionVersionInput & { answer: ReplyRequest; guard?: boolean }) {
+      current(input);
+      const insert = db.orm.insert(note_question_answers).values({
+        version_id: input.expectedActiveVersionId,
+        request_id: input.answer.requestId,
+        answer_message_id: input.answer.messageId,
+        answer_version_id: input.answer.versionId,
+        question_guard: input.guard ?? true
+      });
+
+      if (input.guard === false)
+        insert.onConflictDoNothing({ target: note_question_answers.version_id }).run();
+      else insert.run();
+    },
+
+    assertQuestionAnswer({ requestId }: { requestId: string }) {
+      const receipt = db.orm.query.note_question_answers
+        .findFirst({ where: { request_id: requestId } })
+        .sync();
+
+      if (!receipt || !receipt.question_guard) return;
+
+      const version = db.orm.query.message_versions
+        .findFirst({ where: { id: receipt.version_id } })
+        .sync();
+
+      if (!version) throw new StudyError('invalid_input', 'Question is unavailable');
+
+      const { row } = current({
+        messageId: version.message_id,
+        expectedActiveVersionId: version.id
+      });
+
+      if (row.question_kind !== 'question')
+        throw new StudyError('invalid_input', 'Question classification changed');
+    }
+  };
+}
 
 /** Resolves an available user note while fencing stale or deleting note identities. */
 function makeCurrent({ db }: Pick<StoreResources, 'db'>) {
@@ -248,7 +193,7 @@ function makeCurrent({ db }: Pick<StoreResources, 'db'>) {
     );
   }
 
-  const current = (input: typeof questionVersionInputSchema.Type) => {
+  const current = (input: QuestionVersionInput) => {
     const row = db.orm
       .select()
       .from(messages)

@@ -30,7 +30,7 @@ import { RpcTest } from 'effect/rpc';
 
 import { Materials } from '#server/features/materials/index';
 import { makeExactInputs } from '#server/features/materials/store/exact-inputs';
-import { MaterialExportCitationsStore } from '#server/features/materials/store/export';
+import { MaterialsStore } from '#server/features/materials/store/index';
 import { Pages } from '#server/features/pages/index';
 import { PagesRpcLive } from '#server/features/pages/rpc/index';
 import { Sources } from '#server/features/sources/index';
@@ -408,9 +408,7 @@ test.server.stable(
           yield* library.setCitations({ id: claim.version.id, citations: [first] });
           const snapshot = (budget: number) =>
             transaction((tx) =>
-              tx
-                .store(MaterialExportCitationsStore)
-                .exportCitationSnapshot({ id: claim.version.id, budget })
+              tx.store(MaterialsStore).exportCitationSnapshot({ id: claim.version.id, budget })
             );
           const single = yield* snapshot(MAX_EXPORT_BYTES);
           const serialized = JSON.stringify(single.citations[0], (_, item: unknown) =>

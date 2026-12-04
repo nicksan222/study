@@ -2,11 +2,14 @@
 
 import { notebookBodyCaptureKey } from '@study/contracts';
 import type { ChatMessage } from '@study/contracts';
-import { publicationAtomic, storeOperation } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import { SectionTitleStore } from '#server/features/notes/store/section-title';
-import type { publishSectionTitleInputSchema } from '#server/features/notes/store/section-title';
+import { NoteStore } from '#server/features/notes/store/index';
+import type {
+  PublishSectionTitleInput,
+  SectionTitleInput
+} from '#server/features/notes/store/section-title';
 import { Workflows } from '#server/features/workflows/index';
 
 function requestStillOwned(tx: Transaction, correlationId: string, eventId: string) {
@@ -29,7 +32,7 @@ export function scheduleSectionTitle(tx: Transaction, message: ChatMessage) {
     return;
 
   const input = { messageId: message.id, expectedActiveVersionId: version.id };
-  const store = tx.store(SectionTitleStore);
+  const store = tx.store(NoteStore);
 
   if (!store.sectionTitleEligible(input)) return;
 
@@ -59,8 +62,10 @@ export function scheduleSectionTitle(tx: Transaction, message: ChatMessage) {
 }
 
 export const noteSectionTitleOperations = {
-  sectionTitleSnapshot: storeOperation(SectionTitleStore, 'sectionTitleSnapshot'),
-  publishSectionTitle: publicationAtomic((tx, input: typeof publishSectionTitleInputSchema.Type) =>
-    tx.store(SectionTitleStore).publishSectionTitle(input)
+  sectionTitleSnapshot: atomic((tx, input: SectionTitleInput) =>
+    tx.store(NoteStore).sectionTitleSnapshot(input)
+  ),
+  publishSectionTitle: publicationAtomic((tx, input: PublishSectionTitleInput) =>
+    tx.store(NoteStore).publishSectionTitle(input)
   )
 };

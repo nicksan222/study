@@ -6,6 +6,8 @@ export const executionIdSchema = Schema.String.check(Schema.isBetweenLength(1, 2
   Schema.brand('WorkflowExecutionId')
 );
 
+export type ExecutionId = typeof executionIdSchema.Type;
+
 const timestampSchema = Schema.BigInt.check(
   Schema.isBetweenBigInt({ minimum: 0n, maximum: 9223372036854775807n })
 );
@@ -36,6 +38,8 @@ export const executionSchema = Schema.Struct({
   updatedAtMs: timestampSchema
 });
 
+export type Execution = typeof executionSchema.Type;
+
 export const executionCursorSchema = Schema.Struct({
   id: executionIdSchema,
   createdAtMs: timestampSchema
@@ -52,6 +56,8 @@ export const executionsInputSchema = Schema.Struct({
   correlationId: Schema.optional(Schema.String.check(Schema.isBetweenLength(1, 256))),
   eventId: Schema.optional(Schema.String.check(Schema.isBetweenLength(1, 256)))
 });
+
+export type ExecutionsInput = typeof executionsInputSchema.Type;
 
 export const executionsPageSchema = Schema.Struct({
   items: Schema.Array(executionSchema),

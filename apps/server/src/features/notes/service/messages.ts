@@ -13,12 +13,10 @@ import type {
 } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import { mentionLabel } from '@study/localization';
-import { atomic, publicationAtomic, storeOperation } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import { MessageStore } from '#server/features/notes/store/message';
-import { RecordingPostStore } from '#server/features/notes/store/recording';
-import { ReplyStore } from '#server/features/notes/store/reply-operations';
+import { ConversationStore, NoteStore } from '#server/features/notes/store/index';
 import { Settings } from '#server/features/settings/index';
 import { Sources } from '#server/features/sources/index';
 
@@ -39,7 +37,7 @@ function mentionsAssistant(text: string) {
 
 /** Source membership is independent of the raw message that introduced it. */
 export function postMessage(tx: Transaction, input: typeof postMessageInputSchema.Type) {
-  const message = tx.store(MessageStore).postMessage(input);
+  const message = tx.store(ConversationStore).postMessage(input);
 
   scheduleQuestion(tx, message);
   scheduleSectionTitle(tx, message);
@@ -52,10 +50,10 @@ export function postMessage(tx: Transaction, input: typeof postMessageInputSchem
 
 export const noteMessageOperations = {
   message: atomic((tx, id: MessageId) =>
-    resolveMessageCitations(tx, tx.store(MessageStore).message(id))
+    resolveMessageCitations(tx, tx.store(ConversationStore).message(id))
   ),
   thread: atomic((tx, input: typeof threadInputSchema.Type) => {
-    const messages = tx.store(MessageStore);
+    const messages = tx.store(ConversationStore);
 
     const items = messages.messages(input);
 
@@ -89,7 +87,7 @@ export const noteMessageOperations = {
         durationMs: number;
       }
     ) => {
-      const recording = tx.store(RecordingPostStore);
+      const recording = tx.store(NoteStore);
 
       const existing = recording.prepareRecordingPost(input);
 
@@ -114,7 +112,7 @@ export const noteMessageOperations = {
     if (input.requestReply ?? mentioned) {
       const requestId = crypto.randomUUID();
 
-      tx.store(ReplyStore).prepareReply({
+      tx.store(ConversationStore).prepareReply({
         noteId: input.noteId,
         threadRoot: input.threadRoot
       });
@@ -131,7 +129,7 @@ export const noteMessageOperations = {
         requestId
       );
 
-      const result = tx.store(ReplyStore).requestReply({
+      const result = tx.store(ConversationStore).requestReply({
         noteId: input.noteId,
         threadRoot: input.threadRoot,
         requestId,
@@ -147,14 +145,14 @@ export const noteMessageOperations = {
 
     if (preferences.autoTitleNotes) scheduleAutomaticTitle(tx, input.noteId);
 
-    return tx.store(MessageStore).message(message.id);
+    return tx.store(ConversationStore).message(message.id);
   }),
   updateMessageDescription: atomic((tx, input: typeof updateMessageDescriptionInputSchema.Type) =>
-    resolveMessageCitations(tx, tx.store(MessageStore).updateMessageDescription(input))
+    resolveMessageCitations(tx, tx.store(ConversationStore).updateMessageDescription(input))
   ),
   editNoteNote: atomic((tx, noteId: NoteId, input: typeof editMessageInputSchema.Type) => {
     requireAvailableNote(tx, noteId);
-    const note = tx.store(MessageStore).message(input.messageId);
+    const note = tx.store(ConversationStore).message(input.messageId);
 
     if (
       note.noteId !== noteId ||
@@ -175,11 +173,11 @@ export const noteMessageOperations = {
   deleteMessageVersion: atomic((tx, input: typeof setActiveVersionInputSchema.Type) =>
     changeActiveVersion(tx, input, 'deleteMessageVersion')
   ),
-  deleteMessage: storeOperation(MessageStore, 'deleteMessage')
+  deleteMessage: atomic((tx, id: MessageId) => tx.store(ConversationStore).deleteMessage(id))
 };
 
 function editMessage(tx: Transaction, input: typeof editMessageInputSchema.Type) {
-  const message = tx.store(MessageStore).editMessage(input);
+  const message = tx.store(ConversationStore).editMessage(input);
 
   scheduleQuestion(tx, message);
   scheduleSectionTitle(tx, message);
@@ -192,7 +190,7 @@ function changeActiveVersion(
   input: typeof setActiveVersionInputSchema.Type,
   change: 'setActiveVersion' | 'deleteMessageVersion'
 ) {
-  const messages = tx.store(MessageStore);
+  const messages = tx.store(ConversationStore);
   const previous = messages.message(input.messageId).activeVersionId;
   const message = messages[change](input);
 

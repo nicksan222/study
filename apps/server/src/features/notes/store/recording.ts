@@ -1,20 +1,22 @@
-/** @file Stores and retrieves note recording state and captured content. */
+/** @file Records idempotent recording publications into note messages. */
 
+import type { MessageId, NoteId, ProjectId, SourceId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { messageIdSchema, projectIdSchema, noteIdSchema, sourceIdSchema } from '@study/contracts';
-import { eq, note_recording_posts, messages, notes, sources } from '@study/db';
-import { defineStore, impactToken, storeMutation } from '@study/server';
-import { Schema } from 'effect';
+import type { notes, sources } from '@study/db';
+import { eq, messages, note_recording_posts } from '@study/db';
+import { impactToken } from '@study/server';
+import type { StoreResources } from '@study/server';
 
-const inputSchema = Schema.Struct({
-  requestId: Schema.String,
-  noteId: noteIdSchema,
-  sourceId: sourceIdSchema,
-  projectId: Schema.NullOr(projectIdSchema),
-  durationMs: Schema.Number
-});
+/** A recording publication request into a note. */
+export type RecordingPostInput = {
+  requestId: string;
+  noteId: NoteId;
+  sourceId: SourceId;
+  projectId: ProjectId | null;
+  durationMs: number;
+};
 
-function hash(input: typeof inputSchema.Type) {
+function hash(input: RecordingPostInput) {
   return impactToken([
     input.requestId,
     input.noteId.toString(),
@@ -24,72 +26,8 @@ function hash(input: typeof inputSchema.Type) {
   ]);
 }
 
-export const RecordingPostStore = defineStore({
-  name: 'study/NoteRecordingPostStore',
-  entity: { singular: 'recordingPost', plural: 'recordingPosts' },
-  make: ({ db }) => ({
-    queries: {},
-    mutations: {
-      prepareRecordingPost: storeMutation({
-        changes: ['notes'],
-        input: inputSchema,
-        output: Schema.NullOr(messageIdSchema),
-        run: (input) => {
-          if (
-            !input.requestId.trim() ||
-            !Number.isSafeInteger(input.durationMs) ||
-            input.durationMs < 0
-          )
-            throw new StudyError('invalid_input', 'invalid recording publication');
-
-          const receipt = db.orm
-            .select()
-            .from(note_recording_posts)
-            .where(eq(note_recording_posts.request_id, input.requestId))
-            .get();
-
-          if (receipt && receipt.input_hash !== hash(input))
-            throw new StudyError('invalid_input', 'recording request does not match');
-
-          if (receipt) return receipt.message_id;
-
-          const note = db.orm.select().from(notes).where(eq(notes.id, input.noteId)).get();
-          const source = db.orm.select().from(sources).where(eq(sources.id, input.sourceId)).get();
-
-          assertRecordingContext(input, note, source);
-
-          return null;
-        }
-      }),
-      finishRecordingPost: storeMutation({
-        changes: ['notes'],
-        input: Schema.Struct({ ...inputSchema.fields, messageId: messageIdSchema }),
-        output: messageIdSchema,
-        run: (input) => {
-          db.orm
-            .update(messages)
-            .set({ recording_ms: BigInt(input.durationMs), recorded_in: input.sourceId })
-            .where(eq(messages.id, input.messageId))
-            .run();
-          db.orm
-            .insert(note_recording_posts)
-            .values({
-              request_id: input.requestId,
-              note_id: input.noteId,
-              input_hash: hash(input),
-              message_id: input.messageId
-            })
-            .run();
-
-          return input.messageId;
-        }
-      })
-    }
-  })
-});
-
 function assertRecordingContext(
-  input: typeof inputSchema.Type,
+  input: RecordingPostInput,
   note: typeof notes.$inferSelect | undefined,
   source: typeof sources.$inferSelect | undefined
 ) {
@@ -102,4 +40,56 @@ function assertRecordingContext(
     !source.mime.startsWith('audio/')
   )
     throw new StudyError('invalid_input', 'recording note or source is unavailable');
+}
+
+/** Recording publication row access over one transaction. */
+export function makeRecordingRows({ db }: StoreResources) {
+  return {
+    /** The message an earlier identical request published, or `null` when the request is new. */
+    prepareRecordingPost(input: RecordingPostInput): MessageId | null {
+      if (
+        !input.requestId.trim() ||
+        !Number.isSafeInteger(input.durationMs) ||
+        input.durationMs < 0
+      )
+        throw new StudyError('invalid_input', 'invalid recording publication');
+
+      const receipt = db.orm.query.note_recording_posts
+        .findFirst({ where: { request_id: input.requestId } })
+        .sync();
+
+      if (receipt && receipt.input_hash !== hash(input))
+        throw new StudyError('invalid_input', 'recording request does not match');
+
+      if (receipt) return receipt.message_id;
+
+      assertRecordingContext(
+        input,
+        db.orm.query.notes.findFirst({ where: { id: input.noteId } }).sync(),
+        db.orm.query.sources.findFirst({ where: { id: input.sourceId } }).sync()
+      );
+
+      return null;
+    },
+
+    /** Marks the message as recorded and stores the request receipt. */
+    finishRecordingPost(input: RecordingPostInput & { messageId: MessageId }) {
+      db.orm
+        .update(messages)
+        .set({ recording_ms: BigInt(input.durationMs), recorded_in: input.sourceId })
+        .where(eq(messages.id, input.messageId))
+        .run();
+      db.orm
+        .insert(note_recording_posts)
+        .values({
+          request_id: input.requestId,
+          note_id: input.noteId,
+          input_hash: hash(input),
+          message_id: input.messageId
+        })
+        .run();
+
+      return input.messageId;
+    }
+  };
 }

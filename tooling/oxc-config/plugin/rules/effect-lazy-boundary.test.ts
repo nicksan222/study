@@ -70,9 +70,17 @@ Effect.sync(() => {
     2
   ],
   [
-    'rejects recognized database execution during store construction but allows deferred operations',
+    'rejects database execution while a row factory builds its rows but allows deferred row methods',
     {
-      'src/features/a/store/index.ts': `import { defineStore, storeQuery } from '#server/platform/definitions/define-store'; defineStore({make: ({db}) => { const alias = db; alias.orm.select().from(items).get(); db.orm.update(items).set({x: 1}).where(eq(items.id, 1)).run(); const helper = () => db.orm.select().from(items).all(); unrelated.run(); return {queries: {read: storeQuery({run: input => db.orm.select().from(items).get()})}, mutations: {}}; }});`
+      'src/features/a/store/items.ts': `import type { StoreResources } from '#server/platform/definitions/define-store';
+export function makeItemRows({ db }: StoreResources) {
+  const alias = db;
+  alias.orm.select().from(items).get();
+  db.orm.update(items).set({ x: 1 }).where(eq(items.id, 1)).run();
+  const helper = () => db.orm.select().from(items).all();
+  unrelated.run();
+  return { read: () => db.orm.select().from(items).get() };
+}`
     },
     2
   ]
@@ -85,12 +93,22 @@ Effect.sync(() => {
 });
 
 test.unit.stable(
-  'direct SQL execution stays deferred until a store operation runs',
+  'direct SQL execution stays deferred until a row method runs',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'effect-lazy-boundary', {
-      'src/features/a/store/index.ts': `import { defineStore, storeQuery } from '#server/platform/definitions/define-store'; import { sql } from '@study/db'; defineStore({make: ({db}) => { const orm = db.orm; orm.get(sql\`SELECT 1\`); db.orm.run(sql\`DELETE FROM items WHERE id=1\`); db.orm.all(sql\`SELECT 1\`); const deferred = () => db.orm.get(sql\`SELECT 1\`); unrelated.get(sql\`SELECT 1\`); return {queries: {item: storeQuery({run: input => db.orm.get(sql\`SELECT 1\`)})}, mutations: {}}; }});`
+      'src/features/a/store/items.ts': `import type { StoreResources } from '#server/platform/definitions/define-store';
+import { sql } from '@study/db';
+export const makeItemRows = ({ db }: StoreResources) => {
+  const orm = db.orm;
+  orm.get(sql\`SELECT 1\`);
+  db.orm.run(sql\`DELETE FROM items WHERE id=1\`);
+  db.orm.all(sql\`SELECT 1\`);
+  const deferred = () => db.orm.get(sql\`SELECT 1\`);
+  unrelated.get(sql\`SELECT 1\`);
+  return { item: () => db.orm.get(sql\`SELECT 1\`) };
+};`
     });
 
     assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));

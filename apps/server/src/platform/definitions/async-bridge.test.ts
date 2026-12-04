@@ -11,7 +11,8 @@ import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
 import { isFailure, runAsync } from '#server/platform/definitions/async-bridge';
 import { defineService } from '#server/platform/definitions/define-service';
-import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
+import { defineStore } from '#server/platform/definitions/define-store';
+import type { StoreResources } from '#server/platform/definitions/define-store';
 import { defineWorkflow } from '#server/platform/definitions/define-workflow';
 import { defineWorkflowHandler } from '#server/platform/definitions/define-workflow-handler';
 import { asStudyError, normalizeError } from '#server/platform/errors/classify-error';
@@ -293,28 +294,13 @@ test.unit.stable('awaited sleeps follow the TestClock deterministically', async 
   expect(result).toStrictEqual({ early: undefined, value: 'woke' });
 });
 
-const preferences = defineStore({
-  name: 'test/AsyncPreferences',
-  entity: { singular: 'preference', plural: 'preferences' },
+const preferences = defineStore('settings', ({ db }: StoreResources) => ({
+  insert(key: string) {
+    db.orm.run(sql`INSERT INTO preferences (scope, key, value) VALUES ('async', ${key}, 'null')`);
 
-  make: ({ db }) => ({
-    queries: {},
-    mutations: {
-      insert: storeMutation({
-        changes: ['settings'],
-        input: Schema.String,
-        output: Schema.String,
-        run: (key) => {
-          db.orm.run(
-            sql`INSERT INTO preferences (scope, key, value) VALUES ('async', ${key}, 'null')`
-          );
-
-          return key;
-        }
-      })
-    }
-  })
-});
+    return key;
+  }
+}));
 
 const AtomicService = defineService('test/AsyncAtomic', {}, (waiting) => ({
   save: waiting(async ({ atomic }, key: string, fail: boolean) =>

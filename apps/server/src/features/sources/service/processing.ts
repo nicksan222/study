@@ -8,11 +8,7 @@ import type {
 } from '@study/contracts';
 import { atomic, publicationAtomic } from '@study/server';
 
-import {
-  SourceFailureNoticeStore,
-  SourceProcessingStore,
-  SourceStore
-} from '#server/features/sources/store/index';
+import { SourcesStore } from '#server/features/sources/store/index';
 
 import { requested } from './processing-events.ts';
 
@@ -21,7 +17,7 @@ export function sourceProcessingOperations() {
     requestSourceProcessing: atomic((tx, input: { id: SourceId; expectedRevision: number }) => {
       const requestId = crypto.randomUUID();
 
-      const result = tx.store(SourceStore).requestSourceProcessing({ ...input, requestId });
+      const result = tx.store(SourcesStore).requestSourceProcessing({ ...input, requestId });
 
       requested(tx, input.id, result.revision, requestId);
 
@@ -30,7 +26,7 @@ export function sourceProcessingOperations() {
     correctBlock: atomic((tx, input: typeof correctBlockInputSchema.Type) => {
       const requestId = crypto.randomUUID();
 
-      const result = tx.store(SourceStore).requestCorrection({ ...input, requestId });
+      const result = tx.store(SourcesStore).requestCorrection({ ...input, requestId });
 
       tx.emit({
         type: 'SourceCorrectionRequested',
@@ -50,13 +46,14 @@ export function sourceProcessingOperations() {
       return result;
     }),
     noticeSourceProcessingFailure: publicationAtomic((tx, event: SourcePublicationRequested) => {
-      const state = tx.store(SourceProcessingStore).sourceProcessing(event.sourceId);
+      const store = tx.store(SourcesStore);
+      const state = store.sourceProcessing(event.sourceId);
 
       if (state.revision !== event.inputVersion || state.requestId !== event.requestId) return;
 
       const eventId = `source-failed/${event.eventId}`;
 
-      if (tx.store(SourceFailureNoticeStore).sourceFailureNotice(eventId)) return;
+      if (store.sourceFailureNotice(eventId)) return;
 
       tx.emit({
         type: 'SourceProcessingFailed',
@@ -71,9 +68,11 @@ export function sourceProcessingOperations() {
     }),
     publishSourceDocument: publicationAtomic(
       (tx, input: { event: SourcePublicationRequested; document: Document }) => {
-        const source = tx.store(SourceStore).source(input.event.sourceId);
+        const store = tx.store(SourcesStore);
 
-        const { documentId, published } = tx.store(SourceStore).publishSourceDocument({
+        const source = store.source(input.event.sourceId);
+
+        const { documentId, published } = store.publishSourceDocument({
           id: input.event.sourceId,
           expectedRevision: input.event.inputVersion,
           requestId: input.event.requestId,

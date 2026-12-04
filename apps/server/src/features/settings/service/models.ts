@@ -15,10 +15,9 @@ import { allowsAiModel, atomic, getApiKeyProvider, validatedMutation } from '@st
 import type { Transaction } from '@study/server';
 import { Schema } from 'effect';
 
-import { ModelUpdatesStore, SettingsStore } from '#server/features/settings/store/index';
-import type { CatalogSnapshot } from '#server/features/settings/store/index';
-
-import type { Preferences } from './preferences.ts';
+import type { CatalogSnapshot } from '#server/features/settings/store/catalog';
+import { SettingsStore } from '#server/features/settings/store/index';
+import type { Preferences } from '#server/features/settings/store/preferences';
 
 const defaults = {
   tiny: LlmModel.LUNA,
@@ -77,7 +76,7 @@ export const savedLlmSettings = (tx: Transaction) =>
 
 /** The stored catalog snapshot as the given ChatGPT account may see it. */
 export const visibleCatalog = (tx: Transaction, account: string | null | undefined) =>
-  accountCatalog(tx.store(ModelUpdatesStore).snapshot(undefined), account);
+  accountCatalog(tx.store(SettingsStore).catalogSnapshot(), account);
 
 export function selectedModel(
   settings: LlmSettings,
@@ -130,7 +129,7 @@ export function settingsModelOperations(account: () => string | null | undefined
 
         for (const tier of modelTiers) validateChoice(input[tier], saved[tier], catalog);
 
-        tx.store(SettingsStore).saveLlmSettings({
+        tx.store(SettingsStore).replacePreferences('llm', {
           tiny: withoutAstra(input.tiny),
           medium: withoutAstra(input.medium),
           smart: withoutAstra(input.smart)
@@ -146,7 +145,10 @@ export function settingsModelOperations(account: () => string | null | undefined
         const saved = savedLlmSettings(tx);
 
         validateChoice(setup, saved[tier], visibleCatalog(tx, account()).catalog);
-        tx.store(SettingsStore).saveLlmSettings({ ...saved, [tier]: withoutAstra(setup) });
+        tx.store(SettingsStore).replacePreferences('llm', {
+          ...saved,
+          [tier]: withoutAstra(setup)
+        });
 
         return {};
       }

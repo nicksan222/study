@@ -1,4 +1,4 @@
-import { useStore, transaction } from '@study/server';
+import { transaction } from '@study/server';
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
  * │ @file Verifies note tool isolation and versioned edits against real SQLite.              │
@@ -15,7 +15,7 @@ import { test } from '@study/testing';
 import { Effect, Layer } from 'effect';
 
 import { Notes } from '#server/features/notes/index';
-import { NoteDeletionStore } from '#server/features/notes/store/deletion';
+import { NoteStore } from '#server/features/notes/store/index';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
 import { toolEnvironment } from '#testing/agent-environment';
@@ -200,11 +200,10 @@ test.server.stable(
     const otherChat = await notes.noteAssistant({ noteId: other.id });
 
     await notes.deleteNote(parent.id);
-    const correlations = await run(useStore(NoteDeletionStore));
-
-    expect((await run(correlations.deletionCorrelation(parent.id))).correlations).toContain(
-      reply.requestId
-    );
+    expect(
+      (await run(transaction((tx) => tx.store(NoteStore).deletionCorrelation(parent.id))))
+        .correlations
+    ).toContain(reply.requestId);
     await expect(notes.note(chat.id)).rejects.toMatchObject({ kind: 'not_found' });
     expect((await notes.note(otherChat.id)).id).toBe(otherChat.id);
     await expect(notes.replySnapshot({ requestId: reply.requestId })).rejects.toMatchObject({

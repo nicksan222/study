@@ -12,11 +12,11 @@ import {
   previewIntegrationInputSchema
 } from '@study/contracts';
 import { integrationProvider, integrationProviders } from '@study/integrations';
-import { atomic, orStudyError, publicationAtomic, storeOperation } from '@study/server';
+import { atomic, orStudyError, publicationAtomic } from '@study/server';
 import type { Transaction, Waiting } from '@study/server';
 import { Schema } from 'effect';
 
-import { IntegrationImportsStore } from '#server/features/integrations/store/imports';
+import { IntegrationsStore } from '#server/features/integrations/store/index';
 
 import { importFingerprints, publishImportItem, reserveImport } from './publication.ts';
 
@@ -27,7 +27,7 @@ type Key = typeof integrationImportKeySchema.Type;
 type Attempt = Key & { attempt: number };
 
 function requestImport(tx: Transaction, state: State) {
-  tx.store(IntegrationImportsStore).progress(state);
+  tx.store(IntegrationsStore).saveImport(state);
   const eventId = crypto.randomUUID();
 
   tx.emit({
@@ -45,19 +45,19 @@ function requestImport(tx: Transaction, state: State) {
 }
 
 function advanceImport(tx: Transaction, input: Attempt, change: (state: State) => State) {
-  const state = tx.store(IntegrationImportsStore).integrationImport(input.id);
+  const state = tx.store(IntegrationsStore).importState(input.id);
 
   if (state.status !== 'running' || state.attempt !== input.attempt) return state;
 
   const next = change(state);
 
-  tx.store(IntegrationImportsStore).progress(next);
+  tx.store(IntegrationsStore).saveImport(next);
 
   return next;
 }
 
 function beginImport(tx: Transaction, input: typeof startIntegrationImportSchema.Type) {
-  const state = tx.store(IntegrationImportsStore).integrationImport(input.id);
+  const state = tx.store(IntegrationsStore).importState(input.id);
   const excluded = new Set(input.excludedKeys);
 
   if (input.excludedKeys.some((key) => !state.items.some((item) => item.key === key)))
@@ -129,7 +129,7 @@ export function integrationImportOperations(waiting: Waiting<Record<never, never
         }))
       };
 
-      tx.store(IntegrationImportsStore).stage({
+      tx.store(IntegrationsStore).stageImport({
         state,
         plan,
         fingerprints: importFingerprints(plan)
@@ -137,23 +137,23 @@ export function integrationImportOperations(waiting: Waiting<Record<never, never
 
       return state;
     }),
-    import: atomic((tx, input: Key) =>
-      tx.store(IntegrationImportsStore).integrationImport(input.id)
+    import: atomic((tx, input: Key) => tx.store(IntegrationsStore).importState(input.id)),
+    imports: atomic((tx, { limit }: { limit: number }) =>
+      tx.store(IntegrationsStore).importStates(limit)
     ),
-    imports: storeOperation(IntegrationImportsStore, 'integrationImports'),
     startImport: atomic(beginImport),
     cancelImport: atomic((tx, input: Key) => {
-      const state = tx.store(IntegrationImportsStore).integrationImport(input.id);
+      const state = tx.store(IntegrationsStore).importState(input.id);
       const next: State = ['preview', 'running', 'failed'].includes(state.status)
         ? { ...state, status: 'cancelled' }
         : state;
 
-      tx.store(IntegrationImportsStore).progress(next);
+      tx.store(IntegrationsStore).saveImport(next);
 
       return next;
     }),
     retryImport: atomic((tx, input: Key) => {
-      const state = tx.store(IntegrationImportsStore).integrationImport(input.id);
+      const state = tx.store(IntegrationsStore).importState(input.id);
 
       if ((state.status !== 'failed' && state.status !== 'cancelled') || state.attempt === 0)
         throw new StudyError('invalid_input', 'Import is not retryable');

@@ -1,113 +1,55 @@
 /** @file Reads individual staged notes and their referenced original file snapshots. */
 
-import { sourceIdSchema } from '@study/contracts';
-import { integrationImportIdSchema, integrationNoteSchema } from '@study/contracts';
-import { and, eq, inArray } from '@study/db';
-import { integration_import_notes, integration_import_files } from '@study/db';
-import { defineStore, storeMutation, storeQuery } from '@study/server';
+import { StudyError, integrationNoteSchema } from '@study/contracts';
+import type { SourceId, integrationImportIdSchema } from '@study/contracts';
+import { and, eq, integration_import_files } from '@study/db';
 import type { StoreResources } from '@study/server';
 import { Schema } from 'effect';
 
-const keySchema = Schema.Struct({ id: integrationImportIdSchema, key: Schema.String });
-
-const noteSchema = Schema.Struct({ note: integrationNoteSchema, fingerprint: Schema.String });
+type ImportId = typeof integrationImportIdSchema.Type;
 
 const noteJson = Schema.fromJsonString(integrationNoteSchema);
 
-const contentSchema = Schema.Struct({
-  ...noteSchema.fields,
-  files: Schema.Array(
-    Schema.Struct({
-      path: Schema.String,
-      content: Schema.String,
-      sourceId: Schema.NullOr(sourceIdSchema)
-    })
-  )
-});
+/** Staged import content row access over one transaction. */
+export function makeContentRows({ db }: StoreResources) {
+  function stagedNote({ id, key }: { id: ImportId; key: string }) {
+    const row = db.orm.query.integration_import_notes
+      .findFirst({ where: { import_id: id, key } })
+      .sync();
 
-function stagedNote(db: StoreResources['db'], input: typeof keySchema.Type) {
-  const row = db.orm
-    .select()
-    .from(integration_import_notes)
-    .where(
-      and(
-        eq(integration_import_notes.import_id, input.id),
-        eq(integration_import_notes.key, input.key)
-      )
-    )
-    .get();
+    if (!row) throw new StudyError('not_found', 'integrationContent not found');
 
-  return row
-    ? { note: Schema.decodeUnknownSync(noteJson)(row.payload), fingerprint: row.fingerprint }
-    : null;
-}
+    return { note: Schema.decodeUnknownSync(noteJson)(row.payload), fingerprint: row.fingerprint };
+  }
 
-export const IntegrationContentStore = defineStore({
-  name: 'study/IntegrationContentStore',
-  entity: { singular: 'integrationContent', plural: 'integrationContents' },
-  make: ({ db }) => ({
-    queries: {
-      integrationNote: storeQuery({
-        role: 'required',
-        input: keySchema,
-        output: noteSchema,
-        run: (input) => stagedNote(db, input)
-      }),
-      integrationContent: storeQuery({
-        role: 'required',
-        input: keySchema,
-        output: contentSchema,
-        run: ({ id, key }) => {
-          const staged = stagedNote(db, { id, key });
+  return {
+    stagedNote,
 
-          if (!staged) return null;
+    stagedContent({ id, key }: { id: ImportId; key: string }) {
+      const { note, fingerprint } = stagedNote({ id, key });
+      const files = db.orm.query.integration_import_files
+        .findMany({ where: { import_id: id, path: { in: [note.key, ...note.attachments] } } })
+        .sync();
 
-          const { note, fingerprint } = staged;
-          const files = db.orm
-            .select()
-            .from(integration_import_files)
-            .where(
-              and(
-                eq(integration_import_files.import_id, id),
-                inArray(integration_import_files.path, [note.key, ...note.attachments])
-              )
-            )
-            .all();
-
-          return {
-            note,
-            fingerprint,
-            files: files.map((file) => ({
-              path: file.path,
-              content: file.content,
-              sourceId: file.source_id
-            }))
-          };
-        }
-      })
+      return {
+        note,
+        fingerprint,
+        files: files.map((file) => ({
+          path: file.path,
+          content: file.content,
+          sourceId: file.source_id
+        }))
+      };
     },
-    mutations: {
-      retainSource: storeMutation({
-        changes: ['integrations'],
-        input: Schema.Struct({
-          id: integrationImportIdSchema,
-          path: Schema.String,
-          sourceId: sourceIdSchema
-        }),
-        output: Schema.Void,
-        run: ({ id, path, sourceId }) => {
-          db.orm
-            .update(integration_import_files)
-            .set({ source_id: sourceId })
-            .where(
-              and(
-                eq(integration_import_files.import_id, id),
-                eq(integration_import_files.path, path)
-              )
-            )
-            .run();
-        }
-      })
+
+    retainSource({ id, path, sourceId }: { id: ImportId; path: string; sourceId: SourceId }) {
+      db.orm
+        .update(integration_import_files)
+        .set({ source_id: sourceId })
+        .where(
+          and(eq(integration_import_files.import_id, id), eq(integration_import_files.path, path))
+        )
+        .run();
     }
-  })
-});
+  };
+}

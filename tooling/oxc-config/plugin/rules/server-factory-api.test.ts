@@ -59,26 +59,6 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'store operations require the correct canonical branded descriptor constructor',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const files: Record<string, string> = {};
-
-    for (const [name, query, mutation] of [
-      ['good', 'q({role:"required"})', 'm({})'],
-      ['plain', '{role:"required"}', 'm({})'],
-      ['swapped', 'm({role:"required"})', 'q({})'],
-      ['fake', 'fake({role:"required"})', 'm({})']
-    ])
-      files[`src/features/${name}/store/index.ts`] =
-        `${store} const {storeQuery:q,storeMutation:m} = api; const fake = x => x; api.defineStore({entity:{singular:'item',plural:'items'},make:()=>({queries:{item:${query}},mutations:{save:${mutation}}})});`;
-
-    assert.strictEqual((await lintFiles({ assert }, files, 'operation-conventions')).length, 4);
-  }
-);
-
-test.unit.stable(
   'services reject raw Database while stores and other roles keep their capabilities',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
@@ -90,7 +70,7 @@ test.unit.stable(
           "import {Database as DB} from '#server/platform/database/database'; export const effect = DB;",
         'src/features/e/workflows/index.ts':
           "import {Database} from '#server/platform/database/database'; const value = Database;",
-        'src/features/f/service/index.ts': `${store} import {FStore} from '#server/features/f/store'; api.useStore(FStore); api.transaction(tx => tx.store(FStore));`
+        'src/features/f/service/index.ts': `${store} import {FStore} from '#server/features/f/store'; api.transaction(tx => tx.store(FStore));`
       },
       'server-layer-boundary'
     );
@@ -163,7 +143,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'backend useStore is not a React hook and frontend hook rules stay enforced',
+  'backend use* helpers are not React hooks and frontend hook rules stay enforced',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -172,7 +152,7 @@ test.unit.stable(
         { assert },
         {
           'apps/server/src/platform/example.ts':
-            "import {useStore} from '#server/platform/definitions/define-store'; function makeService() { return useStore(Store); }",
+            'function useResource() { return 1; } export function makeService() { return useResource(); }',
           'apps/client/src/example.tsx':
             "import {useState} from 'react'; export function invalid() { return useState(0); }"
         },
@@ -289,23 +269,6 @@ test.unit.stable(
           `
       },
       'module-factories'
-    );
-
-    assert.strictEqual(results.length, 1);
-  }
-);
-
-test.unit.stable(
-  'spreading query descriptors cannot bypass required literal roles',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const results = await lintFiles(
-      { assert },
-      {
-        'src/features/a/store/index.ts': `${store} const operations = { item: {role:'required'} }; const queries = {...operations}; api.defineStore({entity:{singular:'item',plural:'items'},make:()=>({queries,mutations:{}})});`
-      },
-      'operation-conventions'
     );
 
     assert.strictEqual(results.length, 1);

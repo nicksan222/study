@@ -1,26 +1,15 @@
-/** @file Owns quiz attempt persistence: starting, answering, grading and finishing attempts. */
+/** @file Reads and writes quiz attempts: starting, answering, grading and finishing them. */
 
-import {
+import type {
+  QuizAnswerSubmitted,
   answerQuestionInputSchema,
-  attemptInputSchema,
-  attemptSummarySchema,
   attemptsInputSchema,
-  gradingSnapshotSchema,
-  materialProgressInputSchema,
-  materialProgressSchema,
-  publishGradeInputSchema,
-  quizAnswerSubmittedSchema,
-  quizAttemptCompletedSchema,
-  quizAttemptIdSchema,
-  quizAttemptInProgressSchema,
-  quizAttemptSchema,
-  reviewSettingsSchema,
-  startQuizInputSchema
+  publishGradeInputSchema
 } from '@study/contracts';
 import * as s from '@study/db';
 import { and, desc, eq, lt } from '@study/db';
-import { cursorPage, defineStore, storeMutation, storeQuery } from '@study/server';
-import { Schema } from 'effect';
+import { cursorPage } from '@study/server';
+import type { StoreResources } from '@study/server';
 
 import { makeAnswerQuestion } from './answer-question.ts';
 import { makeFinishQuiz } from './finish-quiz.ts';
@@ -31,124 +20,81 @@ import { projectMaterialScope } from './project-scope.ts';
 import { makeQuiz } from './quiz.ts';
 import { makeStartQuiz } from './start-quiz.ts';
 
-export const AttemptStore = defineStore({
-  name: 'study/LearningAttemptStore',
-  entity: { singular: 'attempt', plural: 'attempts' },
-  make: (resources) => {
-    const { db } = resources;
-    const { attemptView } = makeQuiz(resources);
-    const { answerQuestion } = makeAnswerQuestion(resources);
-    const { finishQuiz } = makeFinishQuiz(resources);
-    const { settleGrade } = makeGradeResponse(resources);
-    const { startQuiz } = makeStartQuiz(resources);
-    const { gradingSnapshot, latestSubmission } = makeGradingSnapshot(resources);
-    const { materialProgress } = makeMaterialProgress(resources);
+const quizAttempts = s.material_quiz_attempts;
 
-    return {
-      queries: {
-        attempt: storeQuery({
-          role: 'required',
-          input: quizAttemptIdSchema,
-          output: quizAttemptSchema,
-          run: attemptView
-        }),
-        attempts: storeQuery({
-          role: 'collection',
-          input: attemptsInputSchema,
-          output: Schema.Struct({
-            items: Schema.Array(attemptSummarySchema),
-            nextCursor: Schema.NullOr(quizAttemptIdSchema)
-          }),
-          run: (input) => {
-            const rows = db.orm
-              .select({
-                attempt: s.material_quiz_attempts,
-                materialId: s.material_versions.material_id
-              })
-              .from(s.material_quiz_attempts)
-              .innerJoin(
-                s.material_versions,
-                eq(s.material_versions.id, s.material_quiz_attempts.version_id)
-              )
-              .where(
-                and(
-                  projectMaterialScope(db, input.projectId),
-                  input.materialId
-                    ? eq(s.material_versions.material_id, input.materialId)
-                    : undefined,
-                  input.cursor ? lt(s.material_quiz_attempts.id, input.cursor) : undefined
-                )
-              )
-              .orderBy(desc(s.material_quiz_attempts.id))
-              .limit(input.limit + 1)
-              .all();
+/** Quiz attempt row access over one transaction. */
+export function makeAttemptRows(resources: StoreResources) {
+  const { db } = resources;
+  const { attemptView } = makeQuiz(resources);
+  const { answerQuestion } = makeAnswerQuestion(resources);
+  const { finishQuiz } = makeFinishQuiz(resources);
+  const { settleGrade } = makeGradeResponse(resources);
+  const { startQuiz } = makeStartQuiz(resources);
+  const { gradingSnapshot, latestSubmission } = makeGradingSnapshot(resources);
+  const { materialProgress } = makeMaterialProgress(resources);
 
-            return cursorPage(rows, input.limit, (row) => row.attempt.id);
-          }
-        }),
-        materialProgress: storeQuery({
-          role: 'required',
-          input: Schema.Struct({
-            ...materialProgressInputSchema.fields,
-            ...reviewSettingsSchema.fields
-          }),
-          output: Schema.Array(materialProgressSchema),
-          run: (input) => materialProgress(input.materialIds, input.newCardsPerDay)
-        }),
-        gradingSnapshot: storeQuery({
-          role: 'required',
-          input: quizAnswerSubmittedSchema,
-          output: gradingSnapshotSchema,
-          run: (input) => gradingSnapshot(input)
+  return {
+    /** The attempt with its questions, or `not_found`. */
+    attempt: attemptView,
+
+    /** One page of attempts, newest first, optionally within a project or material. */
+    attempts({ projectId, materialId, cursor, limit }: typeof attemptsInputSchema.Type) {
+      const rows = db.orm
+        .select({
+          attempt: {
+            id: quizAttempts.id,
+            version_id: quizAttempts.version_id,
+            status: quizAttempts.status,
+            started_at: quizAttempts.started_at,
+            finished_at: quizAttempts.finished_at
+          },
+          materialId: s.material_versions.material_id
         })
-      },
-      mutations: {
-        answerQuestion: storeMutation({
-          changes: ['learning'],
-          input: answerQuestionInputSchema,
-          output: quizAttemptInProgressSchema,
-          run: (input) => answerQuestion(input)
-        }),
-        finishQuiz: storeMutation({
-          changes: ['learning'],
-          input: attemptInputSchema,
-          output: quizAttemptCompletedSchema,
-          run: finishQuiz
-        }),
-        startQuiz: storeMutation({
-          changes: ['learning'],
-          input: startQuizInputSchema,
-          output: quizAttemptInProgressSchema,
-          run: startQuiz
-        }),
-        publishGrade: storeMutation({
-          changes: ['learning'],
-          input: publishGradeInputSchema,
-          output: quizAttemptSchema,
-          run: (input) => {
-            const event = latestSubmission(input.attemptId, input.questionId);
+        .from(quizAttempts)
+        .innerJoin(s.material_versions, eq(s.material_versions.id, quizAttempts.version_id))
+        .where(
+          and(
+            projectMaterialScope(db, projectId),
+            materialId ? eq(s.material_versions.material_id, materialId) : undefined,
+            cursor ? lt(quizAttempts.id, cursor) : undefined
+          )
+        )
+        .orderBy(desc(quizAttempts.id))
+        .limit(limit + 1)
+        .all();
 
-            if (!event || event.answerHash !== input.expectedAnswerHash) return staleGrade();
+      return cursorPage(rows, limit, (row) => row.attempt.id);
+    },
 
-            gradingSnapshot(event, true);
-            const response = db.orm
-              .select()
-              .from(s.material_quiz_responses)
-              .where(
-                and(
-                  eq(s.material_quiz_responses.attempt_id, input.attemptId),
-                  eq(s.material_quiz_responses.question_id, input.questionId)
-                )
-              )
-              .get();
+    materialProgress,
 
-            if (response?.score !== null && response?.score !== undefined)
-              return attemptView(input.attemptId);
+    /** The question and answer an open-answer grade is computed from. */
+    gradingSnapshot: (event: QuizAnswerSubmitted) => gradingSnapshot(event),
 
-            return settleGrade(input);
-          }
+    answerQuestion: (input: typeof answerQuestionInputSchema.Type) => answerQuestion(input),
+
+    finishQuiz,
+
+    startQuiz,
+
+    /** Settle a grade for the latest submission; a stale or already graded answer is unchanged. */
+    publishGrade(input: typeof publishGradeInputSchema.Type) {
+      const event = latestSubmission(input.attemptId, input.questionId);
+
+      if (!event || event.answerHash !== input.expectedAnswerHash) return staleGrade();
+
+      gradingSnapshot(event, true);
+      const response = db.orm.query.material_quiz_responses
+        .findFirst({
+          where: { attempt_id: input.attemptId, question_id: input.questionId },
+          columns: { score: true }
         })
-      }
-    };
-  }
-});
+        .sync();
+
+      if (response?.score !== null && response?.score !== undefined)
+        return attemptView(input.attemptId);
+
+      return settleGrade(input);
+    }
+  };
+}

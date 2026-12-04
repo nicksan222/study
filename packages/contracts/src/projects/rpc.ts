@@ -26,9 +26,20 @@ export const setProjectIconInputSchema = Schema.Struct({
   icon: projectIconSchema
 });
 
+/** A real calendar day written as `YYYY-MM-DD`. */
+export const examDaySchema = Schema.String.check(
+  Schema.makeFilter((day: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+
+    const date = new Date(`${day}T00:00:00Z`);
+
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+  })
+);
+
 export const setExamInputSchema = Schema.Struct({
   id: projectIdSchema,
-  examOn: Schema.NullOr(Schema.String)
+  examOn: Schema.NullOr(examDaySchema)
 });
 
 export const projectNoteInputSchema = Schema.Struct({
@@ -86,7 +97,7 @@ export const projectsEndpoints = {
     'projects.renameProject',
     {
       payload: renameProjectInputSchema,
-      success: Schema.Boolean,
+      success: projectSchema,
       error: failureSchema
     },
     { changes: ['projects'] }
@@ -112,3 +123,17 @@ export const projectsEndpoints = {
 };
 
 export const ProjectsRpc = endpointGroup(projectsEndpoints);
+
+export type ProjectPageInput = typeof projectPageInputSchema.Type;
+
+export type CreateProjectInput = typeof createProjectInputSchema.Type;
+
+export type ProjectIdInput = typeof projectIdInputSchema.Type;
+
+export type RenameProjectInput = typeof renameProjectInputSchema.Type;
+
+export type SetProjectIconInput = typeof setProjectIconInputSchema.Type;
+
+export type SetExamInput = typeof setExamInputSchema.Type;
+
+export type ProjectNoteInput = typeof projectNoteInputSchema.Type;

@@ -1,72 +1,54 @@
 /** @file Reads bounded retained dependency links and citation evidence for version exports. */
 
-import {
-  MAX_EXPORT_BYTES,
-  StudyError,
-  materialCitationSchema,
-  materialVersionIdSchema
-} from '@study/contracts';
+import { StudyError } from '@study/contracts';
+import type { MaterialVersionId, materialCitationSchema } from '@study/contracts';
 import * as s from '@study/db';
 import { and, asc, eq, gt } from '@study/db';
-import { exportBudget, defineStore, storeQuery } from '@study/server';
-import { Schema } from 'effect';
+import { exportBudget } from '@study/server';
+import type { StoreResources } from '@study/server';
 
 import { makeExactInputs } from './exact-inputs.ts';
 import { makeReads } from './reads.ts';
 
-/** Resolves and budgets each citation before retaining it, with a one-Document cache. */
-export const MaterialExportCitationsStore = defineStore({
-  name: 'study/MaterialExportCitationsStore',
-  entity: { singular: 'exportCitationSnapshot', plural: 'exportCitationSnapshots' },
-  make: (resources) => ({
-    queries: {
-      exportCitationSnapshot: storeQuery({
-        role: 'required',
-        input: Schema.Struct({
-          id: materialVersionIdSchema,
-          budget: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_EXPORT_BYTES }))
-        }),
-        output: Schema.Struct({ citations: Schema.Array(materialCitationSchema) }),
-        run: ({ id, budget }) => {
-          const reads = makeReads(resources);
+/** Export citation reads over one transaction. */
+export function makeExportRows(resources: StoreResources) {
+  return {
+    /** Resolves and budgets each citation before retaining it, with a one-Document cache. */
+    exportCitationSnapshot({ id, budget }: { id: MaterialVersionId; budget: number }) {
+      const reads = makeReads(resources);
 
-          reads.versionRow(id);
-          const bytes = exportBudget(budget);
-          const { citationValue } = makeExactInputs(resources);
-          const result: (typeof materialCitationSchema.Type)[] = [];
-          let cursor: bigint | undefined;
+      reads.versionRow(id);
+      const bytes = exportBudget(budget);
+      const { citationValue } = makeExactInputs(resources);
+      const result: (typeof materialCitationSchema.Type)[] = [];
+      let cursor: bigint | undefined;
 
-          for (;;) {
-            const row = resources.db.orm
-              .select()
-              .from(s.material_evidence_citations)
-              .where(
-                and(
-                  eq(s.material_evidence_citations.version_id, id),
-                  cursor === undefined
-                    ? undefined
-                    : gt(s.material_evidence_citations.marker, cursor)
-                )
-              )
-              .orderBy(asc(s.material_evidence_citations.marker))
-              .limit(1)
-              .get();
+      for (;;) {
+        const row = resources.db.orm
+          .select()
+          .from(s.material_evidence_citations)
+          .where(
+            and(
+              eq(s.material_evidence_citations.version_id, id),
+              cursor === undefined ? undefined : gt(s.material_evidence_citations.marker, cursor)
+            )
+          )
+          .orderBy(asc(s.material_evidence_citations.marker))
+          .limit(1)
+          .get();
 
-            if (!row) return { citations: result };
+        if (!row) return { citations: result };
 
-            if (result.length >= 10000)
-              throw new StudyError('invalid_input', 'Export citation limit exceeded');
+        if (result.length >= 10000)
+          throw new StudyError('invalid_input', 'Export citation limit exceeded');
 
-            const citation = citationValue(row);
+        const citation = citationValue(row);
 
-            bytes.consume(citation);
-            bytes.consume(null); // Reserve at least the array separator overhead.
-            result.push(citation);
-            cursor = row.marker;
-          }
-        }
-      })
-    },
-    mutations: {}
-  })
-});
+        bytes.consume(citation);
+        bytes.consume(null); // Reserve at least the array separator overhead.
+        result.push(citation);
+        cursor = row.marker;
+      }
+    }
+  };
+}

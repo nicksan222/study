@@ -103,8 +103,16 @@ export function makeReads(resources: StoreResources) {
     const id = row.id;
 
     return {
-      ...row,
+      id,
+      material_id: row.material_id,
+      number: row.number,
+      status: row.status,
+      operation: row.operation,
       creator: Schema.decodeUnknownSync(materialCreatorSchema)(row.creator),
+      instruction: row.instruction,
+      language: row.language,
+      created_at: row.created_at,
+      published_at: row.published_at,
       inputs: makeExactInputs(resources).inputs({ kind: 'version', id }),
       parents: store.orm
         .select()
@@ -258,7 +266,12 @@ export function makeReads(resources: StoreResources) {
     const draft = draftRow ? readVersion(draftRow.id) : null;
 
     return {
-      ...row,
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      archived_at: row.archived_at,
       kind: Schema.decodeUnknownSync(materialKindSchema)(row.kind),
       projectIds: store.orm
         .select()

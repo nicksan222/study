@@ -8,40 +8,35 @@
  * │ - Checks automatic initials survive canonical subject mutations.                         │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Uses the project store and real database without replacing the persistence boundary.     │
+ * │ Uses the projects service and real database without replacing the persistence boundary.  │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { projectIdSchema } from '@study/contracts';
 import type { ProjectIcon, ProjectId } from '@study/contracts';
-import { transaction, useStore } from '@study/server';
 import { test } from '@study/testing';
-import { Effect, Layer, Schema } from 'effect';
+import { Schema } from 'effect';
 
-import { ProjectsStore } from './index.ts';
+import { Projects } from './index.ts';
 
-/** The project store over a fresh database that can be reopened like a restarted process. */
-async function openStore(feature: test.server.Context['feature'], name: string) {
-  const host = await feature(Layer.empty);
-  const { id } = await host.run(
-    transaction((tx) => tx.store(ProjectsStore).createProject({ name }))
-  );
+/** The projects service over a fresh database that can be reopened like a restarted process. */
+async function openProject(feature: test.server.Context['feature'], name: string) {
+  const host = await feature(Projects.layer);
+  const projects = () => host.use(Projects);
+  const { id } = await (await projects()).createProject({ name });
 
   return {
     host,
-    id,
-    setIcon: (icon: ProjectIcon, project: ProjectId = id) =>
-      host.run(transaction((tx) => tx.store(ProjectsStore).setIcon({ id: project, icon }))),
-    rename: (name: string) =>
-      host.run(transaction((tx) => tx.store(ProjectsStore).renameProject({ id, name }))),
-    icon: async () =>
-      (await host.run(Effect.flatMap(useStore(ProjectsStore), (store) => store.project(id)))).icon
+    setIcon: async (icon: ProjectIcon, project: ProjectId = id) =>
+      (await projects()).setIcon({ id: project, icon }),
+    rename: async (name: string) => (await projects()).renameProject({ id, name }),
+    icon: async () => (await (await projects()).project({ id })).icon
   };
 }
 
 test.server.stable(
   'custom subject icon persists across SQLite reopen and automatic mode restores title-derived identity',
   async ({ feature, expect }) => {
-    const { host, setIcon, rename, icon } = await openStore(feature, 'Cell Biology');
+    const { host, setIcon, rename, icon } = await openProject(feature, 'Cell Biology');
     const monogram = { kind: 'monogram', value: 'BIO', color: 'neutral' } as const;
 
     await setIcon(monogram);
@@ -60,7 +55,7 @@ test.server.stable(
 test.server.stable(
   'rich icons persist their typed variant and color across SQLite reopen',
   async ({ feature, expect }) => {
-    const { host, setIcon, icon } = await openStore(feature, 'Biology');
+    const { host, setIcon, icon } = await openProject(feature, 'Biology');
 
     for (const variant of [
       { kind: 'symbol', value: 'atom', color: 'violet' },

@@ -429,8 +429,18 @@ export type {
   PageSummary,
   PageVersion
 } from './pages/types.ts';
+export type {
+  CreateProjectInput,
+  ProjectIdInput,
+  ProjectNoteInput,
+  ProjectPageInput,
+  RenameProjectInput,
+  SetExamInput,
+  SetProjectIconInput
+} from './projects/rpc.ts';
 export {
   createProjectInputSchema,
+  examDaySchema,
   projectIdInputSchema,
   projectNoteInputSchema,
   projectPageInputSchema,
@@ -458,7 +468,13 @@ export {
   recordingPageInputSchema,
   RecordingsRpc
 } from './recordings/rpc.ts';
+export type {
+  AppendRecordingInput,
+  PostRecordingInput,
+  RecordingPageInput
+} from './recordings/rpc.ts';
 export { recordingPostSchema, recordingViewSchema } from './recordings/schemas.ts';
+export type { RecordingPost, RecordingView } from './recordings/schemas.ts';
 export { endpoints, StudyRpc } from './rpc.ts';
 export {
   modelUpdateSchema,
@@ -591,6 +607,7 @@ export {
   restoreTokenSchema
 } from './system/backups.ts';
 export { healthSchema, searchInputSchema, SystemRpc } from './system/rpc.ts';
+export type { SearchInput } from './system/rpc.ts';
 export { searchHitSchema, searchResultSchema } from './system/schemas.ts';
 export type { ThemeColorKey } from './themes/keys.ts';
 export { themeColorKeys } from './themes/keys.ts';
@@ -601,6 +618,7 @@ export {
   themePageSchema,
   ThemesRpc
 } from './themes/rpc.ts';
+export type { ThemePageInput } from './themes/rpc.ts';
 export { themeFileSchema } from './themes/schemas.ts';
 export { WorkflowsRpc } from './workflows/rpc.ts';
 export {
@@ -611,6 +629,7 @@ export {
   executionSchema,
   executionsInputSchema
 } from './workflows/schemas.ts';
+export type { Execution, ExecutionId, ExecutionsInput } from './workflows/schemas.ts';
 
 export { voiceSettingsPatchSchema, voiceSettingsSchema } from './settings/schemas.ts';
 

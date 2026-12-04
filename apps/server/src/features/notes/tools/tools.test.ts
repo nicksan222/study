@@ -81,7 +81,7 @@ test.server.stable(
           toolEnvironment
         )
       )
-    ).toBe(true);
+    ).toMatchObject({ examOn: '2027-01-20' });
     expect((await run(subjectTools.read_subject.execute(decoded, toolEnvironment))).examOn).toBe(
       '2027-01-20'
     );

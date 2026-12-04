@@ -1,6 +1,5 @@
 import { AgentRule } from '@study/contracts';
 import { Agents, ChatGptSession, defineAgent, generateAgent } from '@study/server';
-import { encodeAccount } from '@study/server';
 import { Database } from '@study/server';
 import { transaction } from '@study/server';
 import { WorkflowConfiguration } from '@study/server';
@@ -42,12 +41,12 @@ test.server.stable(
         Effect.gen(function* () {
           const configuration = yield* WorkflowConfiguration;
           const auth = yield* Auth;
-          const account = encodeAccount({
+          const account = {
             subject: 'same',
             clientId: 'client',
             refreshToken: 'private-token',
             sharing: true
-          });
+          };
 
           yield* transaction((tx) => tx.store(AuthStore).saveAccount(account)).pipe(
             Effect.provideService(Database, { store: app.store })

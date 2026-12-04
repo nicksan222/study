@@ -1,84 +1,64 @@
-/** @file Builds sources processing queries and mutations with bound store resources. */
+/** @file Reads source processing heads and the workflow evidence of their requests. */
 
-import {
-  StudyError,
-  sourceIdSchema,
-  sourceProcessingJobSchema,
-  sourceProcessingSchema
-} from '@study/contracts';
+import type { SourceId } from '@study/contracts';
+import { StudyError } from '@study/contracts';
 import * as tables from '@study/db';
 import { and, eq, inArray } from '@study/db';
-import { storeQuery } from '@study/server';
 import type { StoreResources } from '@study/server';
-import { Schema } from 'effect';
 
 import { makeHelpers } from './rows.ts';
 
-export function makeSourceProcessingStore({ db }: StoreResources) {
+/** Source processing access over one transaction. */
+export function makeProcessingRows({ db }: StoreResources) {
   const { processingRow, state } = makeHelpers(db);
 
   return {
-    queries: {
-      sourceProcessing: storeQuery({
-        role: 'required',
-        input: sourceIdSchema,
-        output: sourceProcessingSchema,
-        run: (id) => state(id)!
-      }),
-      sourceProcessingJob: storeQuery({
-        role: 'required',
-        input: sourceIdSchema,
-        output: sourceProcessingJobSchema,
-        run: (id) => {
-          const row = processingRow(id);
+    /** The processing head, or `not_found`. */
+    sourceProcessing(id: SourceId) {
+      const current = state(id);
 
-          if (!row) throw new StudyError('not_found', 'Source processing is unavailable');
+      if (!current) throw new StudyError('not_found', 'sourceProcessing not found');
 
-          const events = tables.workflowEvents;
-          const request = db.orm
-            .select({ time: events.createdAt })
-            .from(events)
-            .where(
-              and(
-                eq(events.correlationId, row.request_id),
-                eq(events.inputVersion, Number(row.revision)),
-                inArray(events.type, ['SourceProcessingRequested', 'SourceCorrectionRequested'])
-              )
-            )
-            .get();
-
-          return {
-            sourceId: id,
-            revision: Number(row.revision),
-            requestId: row.request_id,
-            documentId: row.document_id,
-            publishedRequestId: row.published_request_id,
-            requestedAtMs: request ? Number(request.time) : null
-          };
-        }
-      })
+      return current;
     },
-    mutations: {}
-  };
-}
 
-export function makeSourceFailureNoticeStore({ db }: StoreResources) {
-  return {
-    queries: {
-      sourceFailureNotice: storeQuery({
-        role: 'required',
-        input: Schema.String,
-        output: Schema.Boolean,
-        run: (id) =>
-          Boolean(
-            db.orm
-              .select()
-              .from(tables.workflowEvents)
-              .where(eq(tables.workflowEvents.eventId, id))
-              .get()
+    sourceProcessingJob(id: SourceId) {
+      const row = processingRow(id);
+
+      if (!row) throw new StudyError('not_found', 'Source processing is unavailable');
+
+      const events = tables.workflowEvents;
+      const request = db.orm
+        .select({ time: events.createdAt })
+        .from(events)
+        .where(
+          and(
+            eq(events.correlationId, row.request_id),
+            eq(events.inputVersion, Number(row.revision)),
+            inArray(events.type, ['SourceProcessingRequested', 'SourceCorrectionRequested'])
           )
-      })
+        )
+        .get();
+
+      return {
+        sourceId: id,
+        revision: Number(row.revision),
+        requestId: row.request_id,
+        documentId: row.document_id,
+        publishedRequestId: row.published_request_id,
+        requestedAtMs: request ? Number(request.time) : null
+      };
     },
-    mutations: {}
+
+    /** Whether the failure notice event was already recorded. */
+    sourceFailureNotice(eventId: string) {
+      return Boolean(
+        db.orm
+          .select({ eventId: tables.workflowEvents.eventId })
+          .from(tables.workflowEvents)
+          .where(eq(tables.workflowEvents.eventId, eventId))
+          .get()
+      );
+    }
   };
 }

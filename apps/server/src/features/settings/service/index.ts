@@ -1,12 +1,13 @@
 /** @file Composes settings application operations behind the feature boundary. */
 
+import type { UsageQuery } from '@study/contracts';
 import {
+  atomic,
   ChatGptSession,
   defineService,
   ModelUpdateNotices,
   optional,
-  UsageStore,
-  storeOperation
+  UsageStore
 } from '@study/server';
 import { Semaphore } from 'effect';
 
@@ -37,7 +38,7 @@ const make = function* () {
   const catalogLock = Semaphore.makeUnsafe(1);
 
   return {
-    usage: storeOperation(UsageStore, 'usageReport'),
+    usage: atomic((tx, query: UsageQuery) => tx.store(UsageStore).usageReport(query)),
     ...models,
     ...updates,
     refreshModelRecommendations: (session: Parameters<typeof refresh>[0]) =>

@@ -8,10 +8,8 @@ import type {
 } from '@study/contracts';
 import type { Transaction } from '@study/server';
 import { CryptoHasher } from 'bun';
-import { Option } from 'effect';
 
-import { IntegrationContentStore } from '#server/features/integrations/store/content';
-import { IntegrationReceiptsStore } from '#server/features/integrations/store/receipts';
+import { IntegrationsStore } from '#server/features/integrations/store/index';
 import { Notes } from '#server/features/notes/index';
 import { Pages } from '#server/features/pages/index';
 import { Sources } from '#server/features/sources/index';
@@ -56,14 +54,14 @@ function resolvedFingerprint(state: State, note: Note, content: string) {
 }
 
 function reserveDestinations(tx: Transaction, state: State): State {
-  const receipts = tx.store(IntegrationReceiptsStore);
+  const store = tx.store(IntegrationsStore);
 
   return {
     ...state,
     items: state.items.map((item) => {
       if (item.status !== 'pending') return item;
 
-      const previous = Option.getOrNull(receipts.findIntegrationReceipt(identity(state, item.key)));
+      const previous = store.receipt(identity(state, item.key));
 
       if (previous) return { ...item, noteId: previous.noteId };
 
@@ -72,7 +70,7 @@ function reserveDestinations(tx: Transaction, state: State): State {
         project: state.projectId ?? undefined
       });
 
-      receipts.retain({
+      store.retainReceipt({
         identity: identity(state, item.key),
         fingerprint: '',
         importId: state.id,
@@ -88,24 +86,22 @@ function reserveDestinations(tx: Transaction, state: State): State {
 /** Reserve all destinations before comparing link fidelity or publishing any note. */
 export function reserveImport(tx: Transaction, input: State): State {
   const state = reserveDestinations(tx, input);
-  const receipts = tx.store(IntegrationReceiptsStore);
+  const store = tx.store(IntegrationsStore);
 
   return {
     ...state,
     items: state.items.map((item) => {
       if (item.status !== 'pending') return item;
 
-      const { note, fingerprint } = tx
-        .store(IntegrationContentStore)
-        .integrationNote({ id: state.id, key: item.key });
-      const previous = Option.getOrNull(receipts.findIntegrationReceipt(identity(state, item.key)));
+      const { note, fingerprint } = store.stagedNote({ id: state.id, key: item.key });
+      const previous = store.receipt(identity(state, item.key));
 
       if (!previous) throw new StudyError('internal', 'Import reservation is unavailable');
 
       const expected = resolvedFingerprint(state, note, fingerprint);
 
       if (previous.importId === state.id && previous.noteId) {
-        receipts.retain({ ...previous, fingerprint: expected });
+        store.retainReceipt({ ...previous, fingerprint: expected });
 
         return item;
       }
@@ -143,7 +139,7 @@ export function publishImportItem(tx: Transaction, state: State, key: string): S
 
   if (!item.noteId) throw new StudyError('invalid_input', 'Import destination is unavailable');
 
-  const content = tx.store(IntegrationContentStore).integrationContent({ id: state.id, key });
+  const content = tx.store(IntegrationsStore).stagedContent({ id: state.id, key });
   const sources = content.files.map((file) => {
     const source = file.sourceId
       ? Sources.sourceInTransaction(tx, file.sourceId)
@@ -153,7 +149,7 @@ export function publishImportItem(tx: Transaction, state: State, key: string): S
           projectId: state.projectId
         });
 
-    tx.store(IntegrationContentStore).retainSource({
+    tx.store(IntegrationsStore).retainSource({
       id: state.id,
       path: file.path,
       sourceId: source.id
@@ -187,7 +183,7 @@ export function publishImportItem(tx: Transaction, state: State, key: string): S
     projectId: state.projectId ?? undefined
   });
 
-  tx.store(IntegrationReceiptsStore).retain({
+  tx.store(IntegrationsStore).retainReceipt({
     identity: identity(state, key),
     fingerprint: resolvedFingerprint(state, content.note, content.fingerprint),
     importId: state.id,

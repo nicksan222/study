@@ -26,8 +26,8 @@ test.server.stable(
     const projects = await (await feature(Projects.layer)).use(Projects);
     const absent = 99999n as ProjectId;
 
-    expect(Option.isNone(await projects.findProject(absent))).toBe(true);
-    await expect(projects.project(absent)).rejects.toMatchObject({ kind: 'not_found' });
+    expect(Option.isNone(await projects.findProject({ id: absent }))).toBe(true);
+    await expect(projects.project({ id: absent })).rejects.toMatchObject({ kind: 'not_found' });
     const first = await projects.createProject({ name: ' Physics ' });
     const second = await projects.createProject({ name: '😀'.repeat(100) });
 
@@ -37,12 +37,16 @@ test.server.stable(
     await expect(
       projects.renameProject({ id: first.id, name: '😀'.repeat(101) })
     ).rejects.toMatchObject({ kind: 'invalid_input' });
-    await expect(projects.setExam({ id: first.id, examOn: '2025-2-29' })).rejects.toMatchObject({
+    await expect(projects.setExam({ id: first.id, examOn: '2025-02-29' })).rejects.toMatchObject({
       kind: 'invalid_input'
     });
-    expect((await projects.project(first.id)).name).toBe('Physics');
-    expect(await projects.setExam({ id: first.id, examOn: '2024-2-29' })).toBe(true);
-    expect((await projects.project(first.id)).examOn).toBe('2024-02-29');
+    expect((await projects.project({ id: first.id })).name).toBe('Physics');
+    expect((await projects.setExam({ id: first.id, examOn: '2024-02-29' })).examOn).toBe(
+      '2024-02-29'
+    );
+    await expect(projects.setExam({ id: absent, examOn: null })).rejects.toMatchObject({
+      kind: 'not_found'
+    });
   }
 );
 
@@ -60,7 +64,7 @@ test.server.stable(
     orm.run(
       sql`INSERT INTO sources (project_id, origin, kind, mime, name, size_bytes, sha256, created_at) VALUES (9007199254740993, 'attachment', 'text', 'text/plain', 'file', 1, zeroblob(32), 1)`
     );
-    expect((await projects.project(id)).id).toBe(id);
+    expect((await projects.project({ id })).id).toBe(id);
     const created = await projects.createProject({ name: 'Next' });
 
     expect(created.id).toBe(9007199254740994n);
@@ -69,8 +73,16 @@ test.server.stable(
       sql`CREATE TRIGGER reject_rename BEFORE UPDATE ON projects BEGIN SELECT RAISE(ABORT, 'rejected'); END`
     );
     await expect(projects.renameProject({ id, name: 'New' })).rejects.toBeDefined();
-    expect((await projects.project(id)).name).toBe('Large');
+    expect((await projects.project({ id })).name).toBe('Large');
+    const revision = () => host.context.revisions().scopes.projects ?? 0n;
+    const before = revision();
+
+    await expect(
+      projects.renameProject({ id: 1n as ProjectId, name: 'Absent' })
+    ).rejects.toMatchObject({ kind: 'not_found' });
+    expect(revision()).toBe(before);
     expect(await projects.deleteProject({ id })).toBe(true);
+    expect(revision()).toBe(before + 1n);
     expect(orm.all(sql`SELECT * FROM sources`)).toHaveLength(1);
     expect(() =>
       orm.run(sql`INSERT INTO projects (name, created_at, updated_at) VALUES ('', 1, 1)`)

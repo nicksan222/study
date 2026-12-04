@@ -7,13 +7,12 @@ import { WorkflowControl, optional, perCall } from '@study/server';
 import type { AsyncContext, Transaction, Waiting } from '@study/server';
 import { Schema } from 'effect';
 
-import { PageBodyRetirementStore } from '#server/features/pages/store/body-retirement';
 import { PagesStore } from '#server/features/pages/store/index';
 import { Workflows } from '#server/features/workflows/index';
 
 /** Canonical retirement and private native retirement share one rollback boundary. */
 function retireBodyWorkflows(tx: Transaction, ids: readonly PageVersionId[]) {
-  const { ids: correlations } = tx.store(PageBodyRetirementStore).bodyRetirementCorrelation(ids);
+  const correlations = tx.store(PagesStore).generationRequestIds(ids);
 
   const executions = Workflows.retireCorrelations(tx, correlations, [
     'PageGenerationRequested',
@@ -64,7 +63,7 @@ export function pageRetirementOperations(waiting: Waiting<typeof bodyRetirement>
 
         return {
           executions: retireBodyWorkflows(tx, preview.versionIds),
-          result: tx.store(PagesStore).delete(v)
+          result: tx.store(PagesStore).deletePage(v)
         };
       });
 

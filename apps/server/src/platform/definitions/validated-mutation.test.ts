@@ -7,29 +7,18 @@ import { Effect, Schema } from 'effect';
 
 import { ServerContext } from '#server/platform/database/context';
 import { Database } from '#server/platform/database/database';
-import { defineStore, storeMutation } from '#server/platform/definitions/define-store';
+import { defineStore } from '#server/platform/definitions/define-store';
+import type { StoreResources } from '#server/platform/definitions/define-store';
 import { validatedMutation } from '#server/platform/definitions/validated-mutation';
 
-const probe = defineStore({
-  name: 'test/ValidatedProbe',
-  entity: { singular: 'value', plural: 'values' },
-  make: ({ db }) => ({
-    queries: {},
-    mutations: {
-      save: storeMutation({
-        changes: ['settings'],
-        input: Schema.Int,
-        output: Schema.Void,
-        run: (value) => {
-          db.orm
-            .insert(preferences)
-            .values({ scope: 'validation', key: String(value), value: String(value) })
-            .run();
-        }
-      })
-    }
-  })
-});
+const probe = defineStore('settings', ({ db }: StoreResources) => ({
+  save(value: number) {
+    db.orm
+      .insert(preferences)
+      .values({ scope: 'validation', key: String(value), value: String(value) })
+      .run();
+  }
+}));
 
 test.server.stable(
   'validated mutation rejects inputs and rolls back a typed store write on failure',

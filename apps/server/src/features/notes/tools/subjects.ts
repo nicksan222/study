@@ -3,7 +3,6 @@
 import * as inputs from '@study/contracts';
 import { projectSchema } from '@study/contracts';
 import { defineTool } from '@study/server';
-import { Schema } from 'effect';
 
 import { Projects } from '#server/features/projects/index';
 
@@ -34,7 +33,7 @@ export const subjectTools = {
     output: projectSchema,
     mutates: false,
     ...owner,
-    execute: ({ projects }, { id }) => projects.project(id)
+    execute: ({ projects }, input) => projects.project(input)
   }),
   create_subject: defineTool({
     description:
@@ -59,7 +58,7 @@ export const subjectTools = {
       limits: 'Resolve the exact ID first. Does not change linked content.'
     },
     input: inputs.renameProjectInputSchema,
-    output: Schema.Boolean,
+    output: projectSchema,
     mutates: true,
     ...owner,
     execute: ({ projects }, input) => projects.renameProject(input)
@@ -73,7 +72,7 @@ export const subjectTools = {
         'Use a valid YYYY-MM-DD date or null to clear. Clarify an ambiguous date. Does not create calendar events or notifications.'
     },
     input: inputs.setExamInputSchema,
-    output: Schema.Boolean,
+    output: projectSchema,
     mutates: true,
     ...owner,
     execute: ({ projects }, input) => projects.setExam(input)

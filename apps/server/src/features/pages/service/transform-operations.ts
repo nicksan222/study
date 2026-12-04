@@ -3,11 +3,10 @@
 import type * as t from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
-import { atomic, publicationAtomic, storeOperation } from '@study/server';
+import { atomic, publicationAtomic } from '@study/server';
 import type { Waiting } from '@study/server';
 
-import { PageMergesStore } from '#server/features/pages/store/merges';
-import { PageTransformsStore } from '#server/features/pages/store/transforms';
+import { PagesStore } from '#server/features/pages/store/index';
 import { Workflows } from '#server/features/workflows/index';
 
 import { mergeContext, requestMerge } from './merge.ts';
@@ -21,7 +20,7 @@ export const workflowCancellation = {
 export function pageTransformOperations(waiting: Waiting<typeof workflowCancellation>) {
   return {
     merges: atomic((tx, v: { projectId?: ProjectId; studyNotes?: boolean }) => {
-      const merges = tx.store(PageMergesStore);
+      const merges = tx.store(PagesStore);
       const pending: (typeof t.transformSnapshotSchema.Type)[] = [];
       let page;
 
@@ -37,7 +36,7 @@ export function pageTransformOperations(waiting: Waiting<typeof workflowCancella
     merge: atomic((tx, v: typeof t.mergeRequestSchema.Type) => requestMerge(tx, v)),
     mergeContext: atomic((tx, v: typeof t.transformKeySchema.Type) => mergeContext(tx, v)),
     publishMerge: publicationAtomic((tx, v: typeof t.transformPublicationSchema.Type) => {
-      const request = tx.store(PageTransformsStore).transform(v);
+      const request = tx.store(PagesStore).transform(v);
 
       if (!request.merge) throw new StudyError('invalid_input', 'Not a page merge');
 
@@ -48,18 +47,20 @@ export function pageTransformOperations(waiting: Waiting<typeof workflowCancella
       );
     }),
     retryMerge: atomic((tx, v: { requestId: string; retryId: string }) => {
-      const request = tx.store(PageTransformsStore).transform(v);
+      const request = tx.store(PagesStore).transform(v);
 
       if (!request.merge && !request.studyNotes)
         throw new StudyError('invalid_input', 'Not a standalone generation');
 
       return retryTransform(tx, v);
     }),
-    transform: storeOperation(PageTransformsStore, 'transform'),
+    transform: atomic((tx, v: typeof t.transformKeySchema.Type) =>
+      tx.store(PagesStore).transform(v)
+    ),
     cancelTransform: waiting(
       async ({ atomic, cancelCorrelatedExecutions }, v: typeof t.transformKeySchema.Type) => {
         const request = atomic((tx) =>
-          tx.store(PageTransformsStore).changeTransform({ ...v, cancel: true, errorKind: null })
+          tx.store(PagesStore).changeTransform({ ...v, cancel: true, errorKind: null })
         );
 
         if (request.resultVersionId === null)
@@ -77,11 +78,11 @@ export function pageTransformOperations(waiting: Waiting<typeof workflowCancella
           errorKind: typeof t.transformSnapshotSchema.Type.errorKind;
         }
       ) => {
-        const old = tx.store(PageTransformsStore).transform(v);
+        const old = tx.store(PagesStore).transform(v);
 
         if (transformInactive(old, v.eventId)) return;
 
-        tx.store(PageTransformsStore).changeTransform({ ...v, cancel: false });
+        tx.store(PagesStore).changeTransform({ ...v, cancel: false });
         tx.emit({
           type: 'PageGenerationFailed',
           eventId: `document-failed/${v.eventId}`,

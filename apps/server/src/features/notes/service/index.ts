@@ -3,7 +3,7 @@
 import { defineService } from '@study/server';
 import type { Transaction } from '@study/server';
 
-import { NoteBackupStore } from '#server/features/notes/store/backup';
+import { NoteStore } from '#server/features/notes/store/index';
 
 import { noteArchiveOperations } from './archive-operations.ts';
 import { noteBodyOperations } from './body.ts';
@@ -47,6 +47,6 @@ export const Notes = defineService(
     postMessageInTransaction: postMessage,
     studyEvidenceInTransaction: readStudyEvidence,
     validateBackup: (tx: Transaction, requireRetired = false) =>
-      tx.store(NoteBackupStore).backupNote(requireRetired)
+      tx.store(NoteStore).validateNoteBackup(requireRetired)
   }
 );

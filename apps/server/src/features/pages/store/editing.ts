@@ -4,8 +4,7 @@ import type { PageId } from '@study/contracts';
 import * as e from '@study/contracts';
 import type * as r from '@study/contracts';
 import type { Page, PageVersion } from '@study/contracts';
-import { blockIdSchema } from '@study/contracts';
-import type { documentSchema } from '@study/contracts';
+import { blockIdSchema, documentSchema } from '@study/contracts';
 import { and, desc, eq } from '@study/db';
 import * as s from '@study/db';
 import { invalid, unixSeconds } from '@study/server';
@@ -31,6 +30,13 @@ function creationMetadata(
   if (generated) return { ...generated, creator: 'agent' };
 
   return { operation: 'original', creator: 'user', instruction: null, language: null };
+}
+
+const isDocument = Schema.is(documentSchema);
+
+/** Authored bodies must match the canonical block shapes before they are stored. */
+function assertDocument(document: typeof documentSchema.Type) {
+  if (!isDocument(document)) invalid('Invalid operation input');
 }
 
 /** Derive stable block identities from a key so idempotent copies stay deterministic. */
@@ -90,6 +96,7 @@ export function makePageEditing(resources: StoreResources) {
   }
 
   function create(v: typeof e.createSchema.Type, generated?: GeneratedMetadata): Page {
+    assertDocument(v.document);
     const hash = JSON.stringify(intentHash(e.createSchema, v));
     const replay = orm.select().from(s.pages).where(eq(s.pages.create_key, v.createKey)).get();
 
@@ -234,6 +241,8 @@ export function makePageEditing(resources: StoreResources) {
   }
 
   function save(v: typeof e.saveSchema.Type) {
+    assertDocument(v.document);
+
     return edit(v, 'save', JSON.stringify(intentHash(e.saveSchema, v)));
   }
 

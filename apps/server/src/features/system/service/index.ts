@@ -5,7 +5,7 @@ import { BackupStorage, defineService, WorkerLifecycle } from '@study/server';
 import type { Transaction } from '@study/server';
 import { Effect } from 'effect';
 
-import { BackupScopeStore } from '#server/features/system/store/backup';
+import { SystemStore } from '#server/features/system/store/index';
 
 import { systemBackupOperations } from './backups.ts';
 import { systemOperations } from './system.ts';
@@ -26,7 +26,7 @@ export const System = defineService(
     ...systemOperations(waiting)
   }),
   {
-    backupScope: (tx: Transaction) => tx.store(BackupScopeStore).backupScope(undefined),
+    backupScope: (tx: Transaction) => tx.store(SystemStore).backupScope(),
     backupRestoreBlocked: (scope: typeof backupScopeSchema.Type) =>
       scope.tombstones > 0 || scope.historyPrunes > 0
   }

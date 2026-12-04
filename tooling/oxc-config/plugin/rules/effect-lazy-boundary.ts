@@ -27,10 +27,8 @@ import {
   constantDeclarator,
   lexicalResolver
 } from '../lexical-bindings.ts';
-import { property as field } from './effect-lifecycle-syntax.ts';
-import { isFactory, resolveValue } from './module-factories.ts';
 import { chain, databaseOrm } from './persistence-syntax.ts';
-import { callbackTarget } from './synchronous-transactions.ts';
+import { callbackTarget, resourceType } from './synchronous-transactions.ts';
 
 export default defineRule({
   meta: { type: 'problem' },
@@ -160,22 +158,17 @@ export default defineRule({
       );
     }
 
-    function checkStoreConstruction(node: any) {
-      if (isFactory(context, node.callee, 'store')) {
-        const descriptor = resolveValue(context, node.arguments[0]);
-        const make = callbackTarget(context, field(descriptor, 'make'));
+    /** Row factories run once per transaction; executing SQL there escapes the row methods. */
+    function checkRowFactory(node: any) {
+      if (resourceType(context, node.params[0]?.typeAnnotation) !== 'StoreResources') return;
 
-        if (make)
-          immediate(make.body, (part: any) => {
-            if (part.type !== 'CallExpression') return;
-
-            if (databaseExecution(part))
-              context.report({
-                node: part,
-                message: 'Keep database execution out of store construction.'
-              });
+      immediate(node.body, (part: any) => {
+        if (part.type === 'CallExpression' && databaseExecution(part))
+          context.report({
+            node: part,
+            message: 'Keep database execution out of store construction.'
           });
-      }
+      });
     }
 
     function databaseExecution(part: any): boolean {
@@ -204,9 +197,10 @@ export default defineRule({
 
     return {
       ImportDeclaration: effects.imports,
+      FunctionDeclaration: checkRowFactory,
+      FunctionExpression: checkRowFactory,
+      ArrowFunctionExpression: checkRowFactory,
       CallExpression(node) {
-        checkStoreConstruction(node);
-
         const name = effects.resolve(node.callee);
         const arg = node.arguments[0];
         const tryArg = callbackArgument(name, arg);
