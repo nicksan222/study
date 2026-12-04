@@ -2,6 +2,9 @@ import type { Type } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 import type { WorkflowEvent, WorkflowEventType } from '@study/contracts';
 
+export { eventOf } from './event-codec.ts';
+export type { OutboxInput } from './event-codec.ts';
+
 /** The decoded event of one type, as `@OnOutboxEvent` handlers receive it. */
 export type OutboxEventOf<T extends WorkflowEventType> = Extract<WorkflowEvent, { type: T }>;
 

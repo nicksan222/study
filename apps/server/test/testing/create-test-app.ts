@@ -8,6 +8,8 @@ import { listen } from '../../src/bootstrap.ts';
 import { Clock } from '../../src/core/clock/clock.service.ts';
 import type { StudyOptions } from '../../src/core/config/study-options.ts';
 
+export { OwnershipService } from '../../src/core/database/ownership.service.ts';
+
 /** A clock that only moves when a test moves it. */
 export class TestClock extends Clock {
   constructor(private millis = 0) {
@@ -45,9 +47,7 @@ export interface TestApp {
 }
 
 function temporaryDatabase(): string {
-  const directory = (Bun.env.TMPDIR ?? '/tmp').replace(/\/$/, '');
-
-  return `${directory}/study-${crypto.randomUUID()}.sqlite`;
+  return `/tmp/study-${crypto.randomUUID()}.sqlite`;
 }
 
 async function remove(path: string): Promise<void> {

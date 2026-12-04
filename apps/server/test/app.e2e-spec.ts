@@ -18,7 +18,7 @@ async function firstLine(stream: ReadableStream<Uint8Array>): Promise<string> {
 }
 
 function temporaryPath(): string {
-  return `${(Bun.env.TMPDIR ?? '/tmp').replace(/\/$/, '')}/study-${crypto.randomUUID()}.sqlite`;
+  return `/tmp/study-${crypto.randomUUID()}.sqlite`;
 }
 
 async function removeDatabase(path: string): Promise<void> {
@@ -29,10 +29,12 @@ async function removeDatabase(path: string): Promise<void> {
   }
 }
 
-function start(environment: Record<string, string | undefined>) {
-  return Bun.spawn(['bun', 'src/main.ts'], {
+/** The server process with only the given database path, whatever the test runner inherited. */
+function start(databasePath?: string) {
+  const database = databasePath === undefined ? [] : [`STUDY_DATABASE=${databasePath}`];
+
+  return Bun.spawn(['env', '-u', 'STUDY_DATABASE', ...database, process.execPath, 'src/main.ts'], {
     cwd: root,
-    env: { ...Bun.env, STUDY_DATABASE: undefined, ...environment },
     stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'pipe'
@@ -41,7 +43,7 @@ function start(environment: Record<string, string | undefined>) {
 
 test('the process prints its URL, serves typed procedures and exits when stdin ends', async () => {
   const databasePath = temporaryPath();
-  const child = start({ STUDY_DATABASE: databasePath });
+  const child = start(databasePath);
 
   try {
     const line = JSON.parse(await firstLine(child.stdout)) as { url: string };
@@ -78,13 +80,13 @@ test('the process closes on SIGTERM and releases its database', async () => {
   const databasePath = temporaryPath();
 
   try {
-    const first = start({ STUDY_DATABASE: databasePath });
+    const first = start(databasePath);
 
     await firstLine(first.stdout);
     first.kill('SIGTERM');
     expect(await first.exited).toBe(0);
 
-    const second = start({ STUDY_DATABASE: databasePath });
+    const second = start(databasePath);
 
     expect(JSON.parse(await firstLine(second.stdout))).toHaveProperty('url');
     await second.stdin.end();
@@ -95,7 +97,7 @@ test('the process closes on SIGTERM and releases its database', async () => {
 });
 
 test('the process refuses to start without a database path', async () => {
-  const child = start({});
+  const child = start();
 
   expect(await child.exited).not.toBe(0);
   expect(await new Response(child.stderr).text()).toContain('STUDY_DATABASE is required');
