@@ -69,6 +69,7 @@ export function useNotePageAutosave(page: Page) {
   const cell = drafts(page.id);
 
   if (cell.get() === undefined) cell.set(initial);
+
   const stored = useLocalCell(cell);
   const draft = stored ?? initial;
 

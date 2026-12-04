@@ -1,4 +1,3 @@
-import type { ClientLink } from '@orpc/client';
 import { Language } from '@study/contracts';
 import { ToastProvider, TooltipProvider } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -7,6 +6,7 @@ import type { ReactNode } from 'react';
 
 import { AssistantProvider } from '#client/features/assistant/index.ts';
 import { ApiProvider, currentTransport, orpc } from '#client/lib/api/index.ts';
+import type { ServerLink } from '#client/lib/api/index.ts';
 
 import type { Locale } from '../lib/i18n';
 import { LanguageProvider, useLanguage, useI18n } from '../lib/i18n';
@@ -22,7 +22,7 @@ export function Providers({
 }: {
   children: ReactNode;
   /** Routes every call through this link instead of the Study server. */
-  transport?: ClientLink<object>;
+  transport?: ServerLink;
   locale?: Locale;
   renderApp?: (content: ReactNode) => ReactNode;
 }) {

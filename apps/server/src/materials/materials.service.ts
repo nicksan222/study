@@ -53,7 +53,7 @@ import type {
 } from '@study/contracts';
 
 import { AgentRunner } from '../core/ai/agent-runner.service.ts';
-import { createEvidenceCatalog } from '../core/ai/context-preparation/evidence.ts';
+import { ContextPreparationService } from '../core/ai/context-preparation/context-preparation.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
@@ -167,7 +167,8 @@ export class MaterialsService {
     private readonly sources: SourcesService,
     private readonly pages: PagesService,
     private readonly notes: NotesService,
-    private readonly agents: AgentRunner
+    private readonly agents: AgentRunner,
+    private readonly contextPreparation: ContextPreparationService
   ) {}
 
   /** Lets learning take part in material deletion and history pruning. */
@@ -664,7 +665,7 @@ export class MaterialsService {
         this.validateContentInputsInTransaction(tx, inputs, projectId, true)
       );
     const pages = load();
-    const catalog = createEvidenceCatalog(
+    const catalog = this.contextPreparation.evidenceCatalog(
       pages.map(({ input: reference, name, document }) => ({
         key: contentInputKey(reference),
         reference,

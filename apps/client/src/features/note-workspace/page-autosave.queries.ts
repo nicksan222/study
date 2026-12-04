@@ -124,6 +124,7 @@ export function usePageAutosave(id: NoteId, target: PageTarget) {
   const initial = useMemo(() => initialDraft(target), [target]);
 
   if (cell.get() === undefined) cell.set(initial);
+
   const stored = useLocalCell(cell);
   const draft = stored ?? initial;
 

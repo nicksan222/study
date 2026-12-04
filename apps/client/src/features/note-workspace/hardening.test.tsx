@@ -625,7 +625,9 @@ test.unit.stable(
   'hides captured instructions after a failed exact-context read while retaining retry identity',
   async ({ expect, screen, act, waitFor, fireEvent, render, rpcHandlersTransport }) => {
     const view = mount({ render, rpcHandlersTransport }, <CapturedContext requestId="capture-1" />);
+
     expect(await screen.findByText('Clarify')).toBeVisible();
+
     rpc.context.mockRejectedValue(new StudyError('not_found', 'Retired context'));
     await act(async () => {
       await view.notify();
@@ -789,7 +791,8 @@ test.unit.stable(
   'keeps one autosave in flight while the first creation receipt is pending',
   async ({ act, vi, waitFor, expect, screen, render, rpcHandlersTransport }) => {
     rpc.create.mockReturnValue(new Promise(() => {}));
-    const view = mount({ render, rpcHandlersTransport }, <NoteWorkspace />);
+    mount({ render, rpcHandlersTransport }, <NoteWorkspace />);
+
     const input = await screen.findByRole('textbox', { name: 'NoteCompose' });
 
     editNotebook(input, 'First capture');

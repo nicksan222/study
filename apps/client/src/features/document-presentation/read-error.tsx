@@ -1,7 +1,7 @@
 import { RetryButton, ErrorState } from '@study/ui';
 
-import { useI18n } from '#client/lib/i18n.tsx';
 import { toStudyError } from '#client/lib/api/index.ts';
+import { useI18n } from '#client/lib/i18n.tsx';
 
 /** Exact content failures preserve their selected identity and offer an explicit retry. */
 

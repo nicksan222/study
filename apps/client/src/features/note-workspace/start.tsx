@@ -38,6 +38,7 @@ type StartInput = { project?: ProjectId; draftKey: string; text: string };
 /** One unsent starter draft is cached independently for each subject. */
 function useStartDraft(project: string | undefined) {
   const draftKey = startDraftKey(project);
+
   useEffect(() => {
     openStartDraft(project);
   }, [project]);

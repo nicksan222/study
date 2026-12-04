@@ -12,9 +12,9 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 
 import { Providers } from '#client/app/providers.tsx';
 import { createAppRouter } from '#client/app/router.ts';
-import { pageTestValues } from '#client/test/page-values.ts';
 import { authoredPage } from '#client/features/document-editing/test-support.ts';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
+import { pageTestValues } from '#client/test/page-values.ts';
 
 export function deferred<T>() {
   let resolve!: (value: T) => void;

@@ -86,7 +86,8 @@ test.unit.stable(
       within(recovery).getByRole('button', { name: catalogs.english.PageRetryCleanup })
     );
     // The notice remounts as the retried operation is read back, so each step looks it up again.
-    const currentRecovery = () => screen.findByRole('region', { name: catalogs.english.PageDelete });
+    const currentRecovery = () =>
+      screen.findByRole('region', { name: catalogs.english.PageDelete });
 
     await within(await currentRecovery()).findByText(catalogs.english.PageCleanupPending);
     expect(rpc['materials.retryDeletion']).toHaveBeenCalledExactlyOnceWith({

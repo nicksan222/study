@@ -153,7 +153,6 @@ function executionImport(source: string): boolean {
     source === '@tanstack/react-query' ||
     source.startsWith('@orpc/') ||
     /(?:^|\/)lib\/api(?:\/|$)/.test(source) ||
-    /(?:^|\/)(?:use-[^/]+|[^/]+\.logic)(?:\.tsx?)?$/.test(source) ||
-    /study-client\//.test(source)
+    /(?:^|\/)(?:use-[^/]+|[^/]+\.logic)(?:\.tsx?)?$/.test(source)
   );
 }

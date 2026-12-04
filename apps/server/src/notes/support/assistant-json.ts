@@ -22,7 +22,9 @@ function rebuild(schema: z.ZodType): z.ZodType {
       );
 
       const catchall = object._zod.def.catchall as z.ZodType | undefined;
-      const rebuilt = z.object(shape).check(...((object._zod.def.checks ?? []) as z.core.$ZodCheck<Record<string, unknown>>[]));
+      const rebuilt = z
+        .object(shape)
+        .check(...((object._zod.def.checks ?? []) as z.core.$ZodCheck<Record<string, unknown>>[]));
 
       return catchall ? rebuilt.catchall(modelInput(catchall)) : rebuilt;
     }
@@ -40,10 +42,14 @@ function rebuild(schema: z.ZodType): z.ZodType {
 
       return element === array.element
         ? schema
-        : z.array(element).check(...((array._zod.def.checks ?? []) as z.core.$ZodCheck<unknown[]>[]));
+        : z
+            .array(element)
+            .check(...((array._zod.def.checks ?? []) as z.core.$ZodCheck<unknown[]>[]));
     }
     case 'union':
-      return z.union((schema as z.ZodUnion).options.map((option) => modelInput(option as z.ZodType)));
+      return z.union(
+        (schema as z.ZodUnion).options.map((option) => modelInput(option as z.ZodType))
+      );
     case 'pipe': {
       const pipe = schema as z.ZodPipe;
       const input = modelInput(pipe.in as z.ZodType);
@@ -98,11 +104,18 @@ export function modelInput<T>(schema: z.ZodType<T>): z.ZodType<T> {
 
 /** A tool result as JSON the model can read; integers outside JSON numbers become strings. */
 export function modelJson(value: unknown): JsonValue {
-  return JSON.parse(
+  return decodeJson(
     JSON.stringify(value, (_key, item: unknown) =>
       typeof item === 'bigint' ? item.toString() : item
     ) ?? 'null'
-  ) as JsonValue;
+  );
+}
+
+const jsonSchema = z.json();
+
+/** The JSON value `text` holds. */
+export function decodeJson(text: string): JsonValue {
+  return jsonSchema.parse(JSON.parse(text));
 }
 
 /** Stable text of a JSON value, independent of object key order. */

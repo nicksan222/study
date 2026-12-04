@@ -15,8 +15,7 @@ test.unit.stable(
           "import { invoke } from '@tauri-apps/api/core'; import { openUrl } from '@tauri-apps/plugin-opener';",
         'apps/client/src/pages/settings/updates.tsx':
           "import { isTauri } from '@tauri-apps/api/core';",
-        'apps/client/src/lib/study-client/client.ts':
-          "export { invoke } from '@tauri-apps/api/core';",
+        'apps/client/src/lib/transport/client.ts': "export { invoke } from '@tauri-apps/api/core';",
         'packages/ui/src/native.ts': "import('@tauri-apps/plugin-opener');",
         'packages/contracts/src/dynamic.ts': "const name = 'x'; import(name);",
         'apps/server/src/client/index.ts': "import { invoke } from '@tauri-apps/api/core';",

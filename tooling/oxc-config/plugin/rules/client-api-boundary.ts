@@ -1,15 +1,15 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Route every client call to the server through `apps/client/src/lib/api`.          │
+ * │ @file Route every client call to the server through `apps/client/src/lib/api`.           │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Client modules outside lib/api importing the server package, the RPC client library,    │
- * │ the contract's client factory or a transport module other than lib/api. Client code    │
- * │ uses TanStack Query directly: no other query library and no local `useQuery` or         │
+ * │ Client modules outside lib/api importing the server package, the RPC client library      │
+ * │ or the contract's client factory. Client code                                            │
+ * │ uses TanStack Query directly: no other query library and no local `useQuery` or          │
  * │ `useMutation` wrappers.                                                                  │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import { rpc } from '#client/lib/api/rpc.ts';                                          │
+ * │   import { orpc } from '#client/lib/api/index.ts';                                       │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   import { createORPCClient } from '@orpc/client';                                       │
@@ -22,8 +22,6 @@ import { defineRule } from 'vite-plus/lint/plugins';
 import { moduleSources, pathBelow, resolveRelative } from '../application-layout.ts';
 
 const serverPackages = /^(?:@study\/server|@orpc\/[^/]+)(?:\/|$)/;
-
-const transports = /^lib\/study-client\/[^/]+(?:\.[jt]sx?)?$/;
 
 const queryLibraries = /^(?:@tanstack\/query-core|react-query|swr)(?:\/|$)/;
 
@@ -44,10 +42,7 @@ function localTarget(path: string, source: string): string | null {
 function reachesServer(path: string, source: string): boolean {
   const target = localTarget(path, source);
 
-  return (
-    serverPackages.test(source) ||
-    (target !== null && (target.startsWith('../../server') || transports.test(target)))
-  );
+  return serverPackages.test(source) || (target !== null && target.startsWith('../../server'));
 }
 
 export default defineRule({

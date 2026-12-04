@@ -17,7 +17,7 @@ export function localCell<A>(initial: A): LocalCell<A> {
 
     value = next;
 
-    for (const listener of [...listeners]) listener();
+    for (const listener of Array.from(listeners)) listener();
   };
 
   return {

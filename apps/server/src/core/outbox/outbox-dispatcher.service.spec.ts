@@ -176,6 +176,14 @@ describe('OutboxDispatcher', () => {
     expect(storedEvents(app)).toEqual([]);
     emit(app, deleted('kept'));
     expect(storedEvents(app)).toEqual([{ id: 'kept' }]);
+
+    const [stored] = app
+      .get(DatabaseService)
+      .read((tx) => tx.orm.select({ payload: workflowEvents.payload }).from(workflowEvents).all());
+    const outbox = app.get(OutboxService);
+
+    expect(outbox.decode(stored!.payload)).toStrictEqual(deleted('kept'));
+    expect(() => outbox.decode('{')).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
     expect(() => emit(app, { ...deleted('invalid'), inputVersion: 0 })).toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );

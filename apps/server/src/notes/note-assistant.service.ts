@@ -25,8 +25,8 @@ import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
-import { NotesRepository, requireNote } from './notes.repository.ts';
 import { NoteAssistantRepository } from './note-assistant.repository.ts';
+import { NotesRepository, requireNote } from './notes.repository.ts';
 import { plainPreview } from './support/assistant-text.ts';
 
 const changes = ['notes'] as const;

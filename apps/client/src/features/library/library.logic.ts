@@ -1,6 +1,5 @@
 import type { MaterialSummaryDto, ProjectId } from '@study/contracts';
 
-
 export type LibraryItem = { type: 'material'; value: MaterialSummaryDto };
 
 export function libraryItems(

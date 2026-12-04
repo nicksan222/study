@@ -1,4 +1,3 @@
-import type { AgentFunctionContext } from '@nestjs/ai';
 import { Injectable } from '@nestjs/common';
 import {
   listSchema,
@@ -20,13 +19,13 @@ import type {
 } from '@study/contracts';
 import { z } from 'zod';
 
-import type { AgentEnvironment } from '../../core/ai/agent-environment.ts';
 import { PagesService } from '../../pages/pages.service.ts';
 import { SourcesService } from '../../sources/sources.service.ts';
 import { NotesService } from '../notes.service.ts';
 import { AssistantRuns, AssistantTool } from '../support/assistant-tool.ts';
+import type { AssistantToolContext } from '../support/assistant-tool.ts';
 
-type ToolContext = AgentFunctionContext<AgentEnvironment>;
+type ToolContext = AssistantToolContext;
 
 const wiki = {
   when: 'Work with the current note only.',
@@ -35,27 +34,32 @@ const wiki = {
 };
 
 const noInput = z.strictObject({});
+
 const history = z.object({
   limit: threadInputSchema.shape.limit,
   before: messageIdSchema.optional()
 });
+
 const edit = z.object({
   messageId: messageIdSchema,
   expectedActiveVersionId: versionIdSchema,
   text: z.string().max(100000)
 });
+
 const pageList = z.object({ limit: listSchema.shape.limit, cursor: listSchema.shape.cursor });
+
 const pageKey = z.object({ id: pageKeySchema.shape.id });
+
 const sourceList = z.object({
   limit: noteSourcesInputSchema.shape.limit,
   afterPosition: noteSourcesInputSchema.shape.afterPosition
 });
+
 const sourceKey = z.object({ id: sourceIdSchema });
 
-type PageSummaries = { items: Pick<PageList['items'][number], 'id' | 'title' | 'headVersionId'>[] } & Omit<
-  PageList,
-  'items'
->;
+type PageSummaries = {
+  items: Pick<PageList['items'][number], 'id' | 'title' | 'headVersionId'>[];
+} & Omit<PageList, 'items'>;
 
 function summaries(list: PageList): PageSummaries {
   return {
@@ -182,10 +186,7 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  readNoteSource(
-    { id }: z.infer<typeof sourceKey>,
-    context: ToolContext
-  ): ExactExtraction | null {
+  readNoteSource({ id }: z.infer<typeof sourceKey>, context: ToolContext): ExactExtraction | null {
     return this.sources.noteSourceExtraction({ noteId: this.notebook(context), sourceId: id });
   }
 

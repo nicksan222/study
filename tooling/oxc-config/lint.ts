@@ -221,10 +221,6 @@ export const lint = {
         // Constructor injection reads decorator metadata, which needs value imports.
         'typescript/consistent-type-imports': 'off'
       }
-    },
-    {
-      files: [...pendingRemoval.clientCallSites],
-      rules: { 'study/client-api-boundary': 'off' }
     }
   ]
 } satisfies LintConfig;

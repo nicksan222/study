@@ -1,11 +1,19 @@
 import { Module } from '@nestjs/common';
 
 import { PagesModule } from '../pages/pages.module.ts';
+import { ProjectsModule } from '../projects/projects.module.ts';
 import { SourcesModule } from '../sources/sources.module.ts';
+import { ThemesModule } from '../themes/themes.module.ts';
 import { WorkflowsModule } from '../workflows/workflows.module.ts';
+import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts';
+import { AssistantAgent } from './agents/assistant.agent.ts';
+import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
 import { NoteTitleAgent } from './agents/note-title.agent.ts';
 import { QuestionClassificationAgent } from './agents/question-classification.agent.ts';
 import { SectionTitleAgent } from './agents/section-title.agent.ts';
+import { AssistantRepliesService } from './assistant-replies.service.ts';
+import { NoteAssistantRepository } from './note-assistant.repository.ts';
+import { NoteAssistantService } from './note-assistant.service.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import { NoteContextRepository } from './note-context.repository.ts';
 import { NoteContextService } from './note-context.service.ts';
@@ -16,13 +24,20 @@ import { NotesController } from './notes.controller.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { NotesService } from './notes.service.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
+import { AssistantRuns, AssistantToolInterceptor } from './support/assistant-tool.ts';
+import { AssistantNotesTools } from './tools/assistant-notes.tool.ts';
+import { AssistantPagesTools } from './tools/assistant-pages.tool.ts';
+import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
+import { AssistantSubjectsTools } from './tools/assistant-subjects.tool.ts';
+import { AssistantThemesTools } from './tools/assistant-themes.tool.ts';
+import { NotebookAssistantTools } from './tools/notebook-assistant.tool.ts';
 import { NoteDeletionWorkflow } from './workflows/note-deletion.workflow.ts';
 import { NoteQuestionWorkflow } from './workflows/note-question.workflow.ts';
 import { NoteTitleWorkflow } from './workflows/note-title.workflow.ts';
 import { SectionTitleWorkflow } from './workflows/section-title.workflow.ts';
 
 @Module({
-  imports: [PagesModule, SourcesModule, WorkflowsModule],
+  imports: [PagesModule, ProjectsModule, SourcesModule, ThemesModule, WorkflowsModule],
   controllers: [NotesController],
   providers: [
     NotesService,
@@ -40,8 +55,22 @@ import { SectionTitleWorkflow } from './workflows/section-title.workflow.ts';
     SectionTitleAgent,
     NoteTitleWorkflow,
     NoteQuestionWorkflow,
-    SectionTitleWorkflow
+    SectionTitleWorkflow,
+    NoteAssistantService,
+    NoteAssistantRepository,
+    AssistantRepliesService,
+    AssistantRuns,
+    AssistantToolInterceptor,
+    AssistantAgent,
+    NoteAssistantAgent,
+    AssistantCompactionAgent,
+    AssistantNotesTools,
+    AssistantPagesTools,
+    AssistantSettingsTools,
+    AssistantSubjectsTools,
+    AssistantThemesTools,
+    NotebookAssistantTools
   ],
-  exports: [NotesService, NoteContextService]
+  exports: [NotesService, NoteContextService, AssistantRepliesService]
 })
 export class NotesModule {}

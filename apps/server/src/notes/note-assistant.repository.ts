@@ -31,6 +31,7 @@ import {
 import type { SQL } from '@study/db';
 
 import type { Transaction } from '../core/database/database.service.ts';
+import { decodeJson } from './support/assistant-json.ts';
 
 /** Turns read at once when choosing the prefix to compact. */
 const compactionRows = 1000;
@@ -41,10 +42,6 @@ const compactionCharacters = 120000;
 export interface StoredReceipt {
   readonly input: JsonValue;
   readonly result?: JsonValue;
-}
-
-function parseJson(text: string): JsonValue {
-  return JSON.parse(text) as JsonValue;
 }
 
 /** Assistant chat identities, compacted memory and durable tool receipts. */
@@ -237,8 +234,8 @@ export class NoteAssistantRepository {
     if (!row) throw new StudyError('internal', 'Tool intent was not retained');
 
     return row.result === null
-      ? { input: parseJson(row.input) }
-      : { input: parseJson(row.input), result: parseJson(row.result) };
+      ? { input: decodeJson(row.input) }
+      : { input: decodeJson(row.input), result: decodeJson(row.result) };
   }
 
   complete(tx: Transaction, input: AssistantToolResult): JsonValue {
@@ -251,7 +248,7 @@ export class NoteAssistantRepository {
 
     if (row?.result == null) throw new StudyError('internal', 'Tool intent is unavailable');
 
-    return parseJson(row.result);
+    return decodeJson(row.result);
   }
 
   private key(input: AssistantToolKey) {

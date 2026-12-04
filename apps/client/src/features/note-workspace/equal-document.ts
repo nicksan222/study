@@ -2,6 +2,7 @@ import type { Document } from '@study/contracts';
 
 function equalValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
+
   if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null)
     return false;
 

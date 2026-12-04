@@ -6,11 +6,13 @@ import type { JsonValue, NoteId, VersionId } from '@study/contracts';
 import { from, lastValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 
-import type { AgentEnvironment } from '../../core/ai/agent-environment.ts';
 import { AgentTool } from '../../core/ai/tools/agent-tool.decorator.ts';
 import type { AgentToolOptions } from '../../core/ai/tools/agent-tool.decorator.ts';
 import { NoteAssistantService } from '../note-assistant.service.ts';
 import { modelInput, modelJson, sortedJson } from './assistant-json.ts';
+
+/** What a tool call of an Assistant reply receives about its run. */
+export type AssistantToolContext = AgentFunctionContext<{ readonly runId: string }>;
 
 /** The chat a reply runs for: the notebook its tools may reach and the question they act on. */
 export interface AssistantScope {
@@ -37,7 +39,7 @@ export class AssistantRuns {
   }
 
   /** The notebook the tools of a scoped reply may reach. */
-  scope(context: AgentFunctionContext<AgentEnvironment>): NoteId {
+  scope(context: AssistantToolContext): NoteId {
     const run = this.run(context);
 
     if (!run) throw new StudyError('unsupported', 'Notebook tools need a notebook Assistant reply');
@@ -47,7 +49,7 @@ export class AssistantRuns {
 
   /** The receipt key of the next call of `name`, when the run answers a recorded question. */
   receipt(
-    context: AgentFunctionContext<AgentEnvironment>,
+    context: AssistantToolContext,
     name: string
   ): { readonly versionId: VersionId; readonly name: string; readonly ordinal: number } | null {
     const run = this.run(context);
@@ -61,7 +63,7 @@ export class AssistantRuns {
     return { versionId: run.versionId, name, ordinal };
   }
 
-  private run(context: AgentFunctionContext<AgentEnvironment> | undefined) {
+  private run(context: AssistantToolContext | undefined) {
     const runId = context?.request?.runId;
 
     return runId === undefined ? undefined : this.runs.get(runId);
@@ -82,7 +84,7 @@ export class AssistantToolInterceptor implements NestInterceptor {
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const [input, tool] = context.getArgs<[unknown, AgentFunctionContext<AgentEnvironment>]>();
+    const [input, tool] = context.getArgs<[unknown, AssistantToolContext]>();
     const mutates = Reflect.getMetadata(MUTATES, context.getHandler()) === true;
     const run = async () => modelJson(await lastValueFrom(next.handle()));
 
@@ -90,7 +92,7 @@ export class AssistantToolInterceptor implements NestInterceptor {
   }
 
   private async durable(
-    tool: AgentFunctionContext<AgentEnvironment>,
+    tool: AssistantToolContext,
     input: JsonValue,
     run: () => Promise<JsonValue>
   ): Promise<JsonValue> {

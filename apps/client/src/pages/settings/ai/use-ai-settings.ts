@@ -2,10 +2,10 @@ import type { SignInAttempt } from '@study/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
 import { orpc } from '#client/lib/api/index.ts';
 import { prepareSignInBrowser, signInOptions } from '#client/lib/host.ts';
 import type { SignInBrowser } from '#client/lib/host.ts';
-import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
 
 import { useProviderSettings } from './use-provider-settings';
 

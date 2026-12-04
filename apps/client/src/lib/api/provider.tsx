@@ -100,8 +100,10 @@ export function ApiProvider({
 }
 
 /** Shared across module instances, like the configured link, so reloaded modules find one cache. */
-const linkedQueryClients: WeakMap<ClientLink<object>, QueryClient> =
-  Reflect.get(globalThis, Symbol.for('study.api.queryClients')) ?? new WeakMap();
+const linkedQueryClients: WeakMap<ClientLink<object>, QueryClient> = Reflect.get(
+  globalThis,
+  Symbol.for('study.api.queryClients')
+) ?? new WeakMap();
 
 Reflect.set(globalThis, Symbol.for('study.api.queryClients'), linkedQueryClients);
 

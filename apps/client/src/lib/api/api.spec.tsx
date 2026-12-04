@@ -4,10 +4,9 @@ import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { StudyError, wireJsonSerializers } from '@study/contracts';
 import type { Change } from '@study/contracts';
+import { createReactHarness } from '@study/testing/react';
 import { useQuery } from '@tanstack/react-query';
-import { act } from 'react';
 import type { ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { createServerLink, orpc } from './index.ts';
@@ -91,43 +90,21 @@ function fakeServer(read: Reader) {
   return { stream, queryClient, wrapper, calls: (tag: string) => calls.get(tag) ?? 0 };
 }
 
-let cleanups: (() => void)[] = [];
+let harnesses: ReturnType<typeof createReactHarness>[] = [];
 
 afterEach(() => {
-  for (const cleanup of cleanups) cleanup();
+  for (const harness of harnesses) harness.close();
 
-  cleanups = [];
+  harnesses = [];
 });
 
-/** Mounts `hook` inside `wrapper` and exposes its latest result until the test ends. */
-function renderHook<Result>(
-  hook: () => Result,
-  { wrapper: Wrapper }: { readonly wrapper: (props: { readonly children: ReactNode }) => ReactNode }
-) {
-  const result = { current: undefined as Result };
-  const element = document.createElement('div');
-  const root = createRoot(element);
+/** Mounts a hook inside the server's provider until the test ends. */
+function mountHook<Result>(server: ReturnType<typeof fakeServer>, hook: () => Result) {
+  const harness = createReactHarness(server.wrapper);
 
-  function Probe() {
-    result.current = hook();
+  harnesses.push(harness);
 
-    return null;
-  }
-
-  document.body.append(element);
-  act(() =>
-    root.render(
-      <Wrapper>
-        <Probe />
-      </Wrapper>
-    )
-  );
-  cleanups.push(() => {
-    act(() => root.unmount());
-    element.remove();
-  });
-
-  return { result };
+  return harness.renderHook(hook);
 }
 
 const waitFor = vi.waitFor;
@@ -142,7 +119,7 @@ function useTwoReads() {
 
 test('a committed change refetches only queries that read one of its scopes', async () => {
   const server = fakeServer((tag) => (tag === 'projects.list' ? { items: [] } : []));
-  const view = renderHook(useTwoReads, { wrapper: server.wrapper });
+  const view = mountHook(server, useTwoReads);
 
   await waitFor(() => expect(view.result.current.status).toBe('connected'));
   await waitFor(() => expect(view.result.current.projects.isFetching).toBe(false));
@@ -159,7 +136,7 @@ test('a committed change refetches only queries that read one of its scopes', as
 
 test('every reconnect refetches every query and reports the outage meanwhile', async () => {
   const server = fakeServer((tag) => (tag === 'projects.list' ? { items: [] } : []));
-  const view = renderHook(useTwoReads, { wrapper: server.wrapper });
+  const view = mountHook(server, useTwoReads);
 
   await waitFor(() => expect(view.result.current.status).toBe('connected'));
   await waitFor(() => expect(view.result.current.models.isFetching).toBe(false));
@@ -181,9 +158,9 @@ test('an authorization failure clears data the reader may no longer see', async 
 
     return [];
   });
-  const view = renderHook(() => useQuery(orpc.settings.modelUpdates.queryOptions({ input: {} })), {
-    wrapper: server.wrapper
-  });
+  const view = mountHook(server, () =>
+    useQuery(orpc.settings.modelUpdates.queryOptions({ input: {} }))
+  );
 
   await waitFor(() => expect(view.result.current.data).toStrictEqual([]));
 
@@ -204,13 +181,10 @@ test('transient failures retry after their hint and other kinds fail at once', a
 
     return [];
   });
-  const view = renderHook(
-    () => ({
-      models: useQuery(orpc.settings.modelUpdates.queryOptions({ input: {} })),
-      projects: useQuery(orpc.projects.list.queryOptions({ input: {} as never }))
-    }),
-    { wrapper: server.wrapper }
-  );
+  const view = mountHook(server, () => ({
+    models: useQuery(orpc.settings.modelUpdates.queryOptions({ input: {} })),
+    projects: useQuery(orpc.projects.list.queryOptions({ input: {} as never }))
+  }));
 
   await waitFor(() => expect(view.result.current.models.data).toStrictEqual([]));
   await waitFor(() => expect(view.result.current.projects.error?.kind).toBe('not_found'));

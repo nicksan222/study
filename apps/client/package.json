@@ -40,6 +40,7 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "4.0.7",
+    "@orpc/server": "1.17.3",
     "@study/db": "*",
     "@study/testing": "*",
     "@study/tooling": "*",

@@ -19,13 +19,21 @@ import { AssistantTool } from '../support/assistant-tool.ts';
 const noInput = z.strictObject({});
 
 const general = appSettingsSchema.partial();
+
 const appearance = appearancePreferencesSchema.partial();
+
 const models = llmSettingsSchema.partial();
+
 const workspace = workspacePreferencesSchema.partial();
+
 const quiz = quizSettingsSchema.partial();
+
 const review = reviewSettingsSchema.partial();
+
 const materials = materialSettingsSchema.partial();
+
 const concurrency = concurrencySettingsSchema.partial();
+
 const instructions = agentRulesSchema.partial();
 
 /** The current value with `patch` applied, valid as a whole. */
@@ -202,11 +210,8 @@ export class AssistantSettingsTools {
       'Active work is preserved; limits apply to admission. Do not bypass provider usage limits.'
   })
   updateConcurrency(patch: z.infer<typeof concurrency>) {
-    return patched(
-      concurrencySettingsSchema,
-      this.settings.concurrencySettings(),
-      patch,
-      (value) => this.settings.saveConcurrencySettings(value)
+    return patched(concurrencySettingsSchema, this.settings.concurrencySettings(), patch, (value) =>
+      this.settings.saveConcurrencySettings(value)
     );
   }
 

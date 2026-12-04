@@ -5,7 +5,8 @@
  * │ Prevents:                                                                                │
  * │ Prevents local process ownership, sleep-based waiting, temporary shell resources and     │
  * │ runner configuration in tests. Shared testing owners are exempt; runner imports and      │
- * │ custom test namespace wrappers are restricted beyond test files too.                     │
+ * │ custom test namespace wrappers are restricted beyond test files too. Specs under         │
+ * │ apps/client/src/lib/api may import the shared React harness from @study/testing/react.   │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // example.test.ts                                                                     │
@@ -175,6 +176,9 @@ type Edge = {
   typeOnly: boolean;
 };
 
+/** Specs of the client's server-access layer mount hooks through the shared React harness. */
+const clientApiSpec = /\/apps\/client\/src\/lib\/api\/[^/]+\.spec\.tsx$/;
+
 function checkEdge(context: any, node: any, edge: Edge): void {
   const { path, test, source, typeOnly } = edge;
 
@@ -196,6 +200,13 @@ function checkEdge(context: any, node: any, edge: Edge): void {
 /** Tests outside the API owners reach rendering and private fixtures through callback fixtures. */
 function checkTestFixtureEdge(context: any, node: any, edge: Edge, source: string): void {
   if (!edge.actualTest || edge.apiOwner) return;
+
+  if (clientApiSpec.test(edge.path)) {
+    if (/^(?:@testing-library\/(?:react|dom|user-event))$/.test(source))
+      context.report({ node, messageId: 'fixtureImport' });
+
+    return;
+  }
 
   if (
     /^(?:@testing-library\/(?:react|dom|user-event)|#client\/test\/render-in-router(?:\.[jt]sx?)?)$/.test(

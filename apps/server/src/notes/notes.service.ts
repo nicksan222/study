@@ -110,6 +110,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
+import { NoteAssistantService } from './note-assistant.service.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
@@ -247,7 +248,8 @@ export class NotesService {
     private readonly titles: NoteTitlesService,
     private readonly questions: NoteQuestionsService,
     private readonly sectionTitles: SectionTitlesService,
-    private readonly overview: NoteOverviewService
+    private readonly overview: NoteOverviewService,
+    private readonly assistant: NoteAssistantService
   ) {}
 
   private createNote(tx: Transaction, input: NewNote): Note {
@@ -444,15 +446,15 @@ export class NotesService {
   }
 
   newAssistantNote(input: AssistantChatStart): Note {
-    throw new Error('Not implemented');
+    return this.assistant.newAssistantNote(input);
   }
 
   assistantChats(input: AssistantChatsInput): AssistantChats {
-    throw new Error('Not implemented');
+    return this.assistant.assistantChats(input);
   }
 
   assistantContext(input: AssistantContextInput): AssistantContext {
-    throw new Error('Not implemented');
+    return this.assistant.assistantContext(input);
   }
 
   suggestTransformField(input: TransformSuggestionInput): Promise<string> {
@@ -476,7 +478,30 @@ export class NotesService {
   }
 
   ask(input: AskInput): AskResult {
-    throw new Error('Not implemented');
+    const sourceIds = input.sourceIds ?? [];
+    const message = this.database.transaction(changes, (tx) => {
+      const selection = requireSelection(this.repository.selection(tx, input.noteId));
+
+      if (selection.revision !== input.expectedSelectionRevision)
+        throw new StudyError('invalid_input', 'Note selection changed');
+
+      return this.postMessageInTransaction(tx, {
+        noteId: input.noteId,
+        text: input.text,
+        ...(input.threadRoot === undefined ? {} : { threadRoot: input.threadRoot }),
+        ...(sourceIds.length ? { sourceIds } : { captureKey: input.intentKey }),
+        requestReply: false
+      });
+    });
+    const request = this.requestReply({
+      noteId: input.noteId,
+      intentKey: input.intentKey,
+      ...(input.threadRoot === undefined ? {} : { threadRoot: input.threadRoot }),
+      ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
+      ...(input.preferences === undefined ? {} : { preferences: input.preferences })
+    });
+
+    return { ...request, userMessageId: message.id, userVersionId: message.activeVersionId! };
   }
 
   replyVersion(input: ReplyVersionInput): ReplyVersion {
@@ -730,16 +755,29 @@ export class NotesService {
     );
   }
 
-  assistantAsk(input: AssistantAskInput): Promise<AskResult> {
-    throw new Error('Not implemented');
+  async assistantAsk(input: AssistantAskInput): Promise<AskResult> {
+    const note = this.assistant.assistantNote(
+      input.noteId === undefined ? {} : { id: input.noteId }
+    );
+    const result = this.ask({
+      noteId: note.id,
+      intentKey: input.intentKey,
+      expectedSelectionRevision: 0n,
+      text: input.text
+    });
+
+    if (note.titleSource !== 'user')
+      this.rename({ id: note.id, title: [...input.text.trim()].slice(0, 80).join('') });
+
+    return result;
   }
 
   noteAssistant(input: NoteAssistantInput): Note {
-    throw new Error('Not implemented');
+    return this.assistant.noteAssistant(input);
   }
 
   assistantNote(input: AssistantNoteInput): Note {
-    throw new Error('Not implemented');
+    return this.assistant.assistantNote(input);
   }
 
   get(input: NoteIdInput): Note {
@@ -940,23 +978,23 @@ export class NotesService {
   }
 
   retainAssistantTool(input: AssistantToolIntent): AssistantToolReceipt {
-    throw new Error('Not implemented');
+    return this.assistant.retainAssistantTool(input);
   }
 
   completeAssistantTool(input: AssistantToolResult): JsonValue {
-    throw new Error('Not implemented');
+    return this.assistant.completeAssistantTool(input);
   }
 
   assistantCompactionPlan(input: AssistantCompactionInput): AssistantCompactionPlan {
-    throw new Error('Not implemented');
+    return this.assistant.assistantCompactionPlan(input);
   }
 
   assistantMemory(noteId: NoteId): AssistantMemory | null {
-    throw new Error('Not implemented');
+    return this.assistant.assistantMemory(noteId);
   }
 
   saveAssistantMemory(input: AssistantMemory): AssistantMemory {
-    throw new Error('Not implemented');
+    return this.assistant.saveAssistantMemory(input);
   }
 
   noteDeletionExecutions(id: NoteId): string[] {

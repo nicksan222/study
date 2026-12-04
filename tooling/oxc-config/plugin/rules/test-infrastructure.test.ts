@@ -463,3 +463,23 @@ test.unit.stable(
     expect([...new Set(paths)]).toEqual(['apps/server/test/main.test.ts']);
   }
 );
+
+test.unit.stable(
+  'client api specs render through the shared React harness but not raw testing libraries',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+      'apps/client/src/lib/api/harness.spec.tsx':
+        "import { createReactHarness } from '@study/testing/react'; createReactHarness();",
+      'apps/client/src/lib/api/raw.spec.tsx': "import { render } from '@testing-library/react';",
+      'apps/client/src/pages/notes/harness.test.tsx':
+        "import { createReactHarness } from '@study/testing/react'; createReactHarness();"
+    });
+
+    expect([...new Set(paths)]).toEqual([
+      'apps/client/src/lib/api/raw.spec.tsx',
+      'apps/client/src/pages/notes/harness.test.tsx'
+    ]);
+  }
+);

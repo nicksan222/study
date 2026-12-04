@@ -3,11 +3,19 @@ import { Module } from '@nestjs/common';
 import { NotesModule } from '../notes/notes.module.ts';
 import { PagesModule } from '../pages/pages.module.ts';
 import { SourcesModule } from '../sources/sources.module.ts';
+import { FlashcardsTitledAgent } from './agents/flashcards-titled.agent.ts';
+import { FlashcardsAgent } from './agents/flashcards.agent.ts';
+import { GenerationPlanAgent } from './agents/generation-plan.agent.ts';
+import { NoveltyReviewAgent } from './agents/novelty-review.agent.ts';
+import { QuizTitledAgent } from './agents/quiz-titled.agent.ts';
+import { QuizAgent } from './agents/quiz.agent.ts';
+import { StudyNotesAgent } from './agents/study-notes.agent.ts';
 import { WrittenExamAgent } from './agents/written-exam.agent.ts';
 import { MaterialsController } from './materials.controller.ts';
 import { MaterialsRepository } from './materials.repository.ts';
 import { MaterialsService } from './materials.service.ts';
 import { MaterialDeletionWorkflow } from './workflows/material-deletion.workflow.ts';
+import { MaterialGenerationWorkflow } from './workflows/material-generation.workflow.ts';
 import { MaterialHistoryWorkflow } from './workflows/material-history.workflow.ts';
 
 @Module({
@@ -17,6 +25,14 @@ import { MaterialHistoryWorkflow } from './workflows/material-history.workflow.t
     MaterialsService,
     MaterialsRepository,
     WrittenExamAgent,
+    GenerationPlanAgent,
+    NoveltyReviewAgent,
+    StudyNotesAgent,
+    QuizAgent,
+    QuizTitledAgent,
+    FlashcardsAgent,
+    FlashcardsTitledAgent,
+    MaterialGenerationWorkflow,
     MaterialDeletionWorkflow,
     MaterialHistoryWorkflow
   ],

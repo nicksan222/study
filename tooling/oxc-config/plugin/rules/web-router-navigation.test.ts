@@ -22,7 +22,7 @@ test.unit.stable.for([
     'host environment reads do not permit navigation or leak into feature modules',
     {
       'apps/client/src/lib/host.ts': `window.location.assign('/home'); const path = window.location.pathname;`,
-      'apps/client/src/lib/study-client/client.ts': `const origin = window.location.origin;`,
+      'apps/client/src/lib/transport/client.ts': `const origin = window.location.origin;`,
       'apps/client/src/pages/home/use-page.ts': `const protocol = window.location.protocol;`
     },
     4

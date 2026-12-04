@@ -2,8 +2,8 @@ import type { ModelTier, TierSetup } from '@study/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { orpc } from '#client/lib/api/index.ts';
 import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 /** Keep provider edits local; committed settings arrive through the live protocol. */
 export function useProviderSettings(data: AiConfiguration | undefined) {
