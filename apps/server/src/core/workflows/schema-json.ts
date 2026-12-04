@@ -16,7 +16,7 @@ interface Def {
   readonly getter?: () => z.ZodType;
 }
 
-const defOf = (schema: z.ZodType): Def => (schema as unknown as { _zod: { def: Def } })._zod.def;
+const defOf = (schema: z.ZodType): Def => schema._zod.def;
 
 /** Turns decimal strings back into bigints wherever the schema declares a bigint. */
 export function revive(schema: z.ZodType, value: unknown): unknown {

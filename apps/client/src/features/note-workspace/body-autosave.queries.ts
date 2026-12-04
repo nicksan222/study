@@ -2,7 +2,7 @@ import { StudyError } from '@study/contracts';
 import type { NoteId, VersionId } from '@study/contracts';
 import { useEffect, useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
 import { deletionAttempt } from './deletion';
@@ -122,7 +122,7 @@ function pendingBodyWrite(id: NoteId, retry: boolean) {
 async function writeBody(id: NoteId, text: string, versionId: VersionId | null) {
   try {
     return {
-      saved: await rpc.notes.saveBody.call({ noteId: id, text, expectedVersionId: versionId })
+      saved: await orpc.notes.saveBody.call({ noteId: id, text, expectedVersionId: versionId })
     };
   } catch (error) {
     const current = await readBodyAfterFailure(id);
@@ -137,7 +137,7 @@ async function writeBody(id: NoteId, text: string, versionId: VersionId | null) 
 
 async function readBodyAfterFailure(id: NoteId) {
   try {
-    return await rpc.notes.body.read({ noteId: id });
+    return await orpc.notes.body.call({ noteId: id });
   } catch {
     // A detached transport or failed receipt read leaves the draft available for retry.
     return undefined;

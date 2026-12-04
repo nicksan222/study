@@ -1,11 +1,11 @@
 import { StudyError } from '@study/contracts';
 import type { SourceHistoryPreview, SourceHistoryRetire, SourceId } from '@study/contracts';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 import { localFamily, useLocalCell } from '../note-workspace/local-state';
-import { usePromiseAction } from '../note-workspace/promise-action';
 
 type Preview = SourceHistoryPreview;
 
@@ -23,9 +23,10 @@ export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => 
   const [keep, setKeep] = useState('1');
   const keepLatest = Number(keep);
   const valid = Number.isInteger(keepLatest) && keepLatest >= 1 && keepLatest <= 100;
-  const preview = rpc.sources.previewHistory.useQuery(
-    { sourceId, keepLatest },
-    { enabled: open && valid }
+  const preview = useQuery(
+    orpc.sources.previewHistory.queryOptions({
+      input: open && valid ? { sourceId, keepLatest } : skipToken
+    })
   );
 
   function finish(notice: 'removed' | 'reconciled') {
@@ -34,19 +35,22 @@ export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => 
     setState({ notice });
   }
 
-  const remove = usePromiseAction(async (input: Input) => {
-    const result = await rpc.sources.retireHistory.call(input);
+  const remove = useMutation({
+    mutationFn: async (input: Input) => {
+      const result = await orpc.sources.retireHistory.call(input);
 
-    finish('removed');
+      finish('removed');
 
-    return result;
+      return result;
+    }
   });
-  const recover = usePromiseAction(async () => {
+  const recover = useMutation({
+    mutationFn: async () => {
     const attempt = cell.get().attempt;
 
     if (!attempt) throw new StudyError('invalid_input', 'No source history removal to reconcile');
 
-    const current = await rpc.sources.previewHistory.read({
+    const current = await orpc.sources.previewHistory.call({
       sourceId,
       keepLatest: attempt.keepLatest
     });
@@ -58,6 +62,7 @@ export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => 
     finish('reconciled');
 
     return attempt;
+    }
   });
 
   function show() {
@@ -86,14 +91,14 @@ export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => 
       return;
 
     setState({ attempt: value });
-    void remove.mutate({ sourceId, keepLatest: value.keepLatest, token: value.token });
+    remove.mutate({ sourceId, keepLatest: value.keepLatest, token: value.token });
   }
 
   function reviewAgain() {
     setState({});
     remove.reset();
     recover.reset();
-    preview.retry();
+    void preview.refetch();
   }
 
   return {

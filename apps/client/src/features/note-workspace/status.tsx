@@ -1,9 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import { StudyError } from '@study/contracts';
 import { ThinkingIcon, CompletedIcon, ErrorIcon, CancelledIcon, QueuedIcon } from '@study/icons';
 import { RetryButton, ErrorState, ExecutionLog } from '@study/ui';
 
 import { workflowLabel } from '#client/features/agent-progress/index.tsx';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
 
@@ -56,7 +57,7 @@ export function NoteReadError({
 
 export function ExecutionStatus({ requestId }: { requestId: string }) {
   const { t, date } = useI18n();
-  const state = rpc.workflows.executions.useQuery({ correlationId: requestId, limit: 30 });
+  const state = useQuery(orpc.workflows.executions.queryOptions({ input: { correlationId: requestId, limit: 30 } }));
 
   if (state.error) return <NoteReadError error={state.error} retry={() => void state.refetch()} />;
 

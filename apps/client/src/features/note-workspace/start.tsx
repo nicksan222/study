@@ -13,7 +13,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { useListedSubject } from '#client/features/subjects/index.ts';
 import { DictationSubmissionScope, useDictationSubmission } from '#client/features/voice/index.ts';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
@@ -137,7 +137,7 @@ function useNoteStart() {
 
     try {
       // The writing draft becomes the initial version of the notebook body.
-      const created = await rpc.notes.createUntitledNote.call({
+      const created = await orpc.notes.createUntitledNote.call({
         project: input.project,
         initialMessage: { text: input.text, notebookBody: true }
       });
@@ -311,7 +311,7 @@ function CreationRecovery({ view }: { view: StartView }) {
               disabled={state.isFetching}
               onClick={async () => {
                 try {
-                  await rpc.notes.list.read({
+                  await orpc.notes.list.call({
                     project: view.project,
                     limit: 30
                   });

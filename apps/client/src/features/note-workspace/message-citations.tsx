@@ -1,3 +1,4 @@
+import { useQuery, skipToken } from '@tanstack/react-query';
 import type { VersionId, ChatMessage } from '@study/contracts';
 import { anchorLabel, text } from '@study/localization';
 import type { Locale } from '@study/localization';
@@ -11,7 +12,7 @@ import {
 import { useCallback } from 'react';
 import type { ReactNode } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CapturedInputLink } from '../source-library';
@@ -21,9 +22,7 @@ export type MessageCitation = ChatMessage['citations'][number];
 const emptyCitations: readonly MessageCitation[] = [];
 
 export function useMessageCitations(message: ChatMessage, versionId?: VersionId) {
-  const state = rpc.notes.messageVersionCitations.useQuery(
-    versionId ? { noteId: message.noteId, messageId: message.id, versionId } : undefined
-  );
+  const state = useQuery(orpc.notes.messageVersionCitations.queryOptions({ input: versionId ? { noteId: message.noteId, messageId: message.id, versionId }  : skipToken }));
 
   return { ...state, items: state.data?.citations ?? emptyCitations };
 }

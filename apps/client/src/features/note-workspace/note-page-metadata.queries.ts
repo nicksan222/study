@@ -1,13 +1,14 @@
+import { useMutation } from '@tanstack/react-query';
 import type { Page } from '@study/contracts';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 export function usePageMetadata(page: Page) {
   const [title, setTitle] = useState(page.title);
   const [description, setDescription] = useState(page.description ?? '');
   const [expectedDescription] = useState(page.description ?? null);
-  const operation = rpc.pages.updateMetadata.useMutation();
+  const operation = useMutation(orpc.pages.updateMetadata.mutationOptions());
   const mutation = {
     ...operation,
     mutate: () =>

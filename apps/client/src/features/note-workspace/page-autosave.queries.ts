@@ -9,7 +9,7 @@ import type {
 } from '@study/contracts';
 import { useEffect, useMemo, useRef } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
 import { repeatRequest } from '#client/lib/study-client/repeat-request.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
@@ -66,13 +66,13 @@ function initialDraft(target: PageTarget): PageDraft {
 }
 
 async function writePage(write: Write): Promise<ChatMessage> {
-  if (write.kind === 'create') return rpc.notes.postMessage.call(write.input);
+  if (write.kind === 'create') return orpc.notes.postMessage.call(write.input);
 
   try {
-    return await rpc.notes.editMessage.call(write.input);
+    return await orpc.notes.editMessage.call(write.input);
   } catch (error) {
     // A lost edit receipt can be reconciled without creating another immutable version.
-    const message = await rpc.notes.message.read({ id: write.input.messageId }).catch(() => null);
+    const message = await orpc.notes.message.call({ id: write.input.messageId }).catch(() => null);
     const active = message?.versions.find((version) => version.id === message.activeVersionId);
 
     if (
@@ -205,7 +205,7 @@ async function persistPage(id: NoteId, target: PageTarget, manual = false) {
   } catch (error) {
     const conflict =
       current.messageId && toStudyError(error).kind === 'invalid_input'
-        ? await rpc.notes.message.read({ id: current.messageId! }).catch(() => undefined)
+        ? await orpc.notes.message.call({ id: current.messageId! }).catch(() => undefined)
         : undefined;
 
     patch((value) => ({ ...value, pending: false, error, conflict }));

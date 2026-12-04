@@ -3,7 +3,8 @@ import { Button } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { useQuery } from '@tanstack/react-query';
+import { orpc } from '#client/lib/api/index.ts';
 
 /** Opens precisely the cited retained version or source extraction, never a current head. */
 
@@ -47,7 +48,7 @@ function AuthoredInputLink({
   name: string;
   action: boolean;
 }) {
-  const state = rpc.pages.version.useQuery({ id: versionId });
+  const state = useQuery(orpc.pages.version.queryOptions({ input: { id: versionId } }));
 
   return state.data && !state.error ? (
     <InputLinkPresentation

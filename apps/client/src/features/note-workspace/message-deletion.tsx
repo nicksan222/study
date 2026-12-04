@@ -5,7 +5,7 @@ import type { ItemDeletionActions } from '@study/ui';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { usePromiseAction } from './promise-action';
@@ -32,10 +32,10 @@ export function MessageDeletion({
   const last = message.versions.filter((version) => version.status === 'complete').length < 2;
   const remove = usePromiseAction(async (intent: 'item' | VersionId) => {
     if (intent === 'item') {
-      await rpc.notes.deleteMessage.call({ id: message.id });
+      await orpc.notes.deleteMessage.call({ id: message.id });
       onDeleted?.();
     } else {
-      await rpc.notes.deleteMessageVersion.call({ messageId: message.id, versionId: intent });
+      await orpc.notes.deleteMessageVersion.call({ messageId: message.id, versionId: intent });
       onVersionDeleted?.();
     }
 

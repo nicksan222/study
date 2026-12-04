@@ -1,11 +1,9 @@
-import { BunFileSystem, BunPath } from '@effect/platform-bun';
 import type { test } from '@study/testing';
 import { temporaryDirectory } from '@study/testing/resources';
-import { Effect, FileSystem, Path } from 'effect';
 
-const { dirname, join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
+const join = (...parts: string[]) => parts.join('/').replaceAll(/\/{2,}/g, '/');
 
-const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
+const dirname = (path: string) => path.slice(0, path.lastIndexOf('/'));
 
 export const root = Bun.fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -26,10 +24,8 @@ type Diagnostic = {
 
 async function writeSources(files: Record<string, string>, directory: string): Promise<void> {
   for (const [name, source] of Object.entries(files)) {
-    const filename = join(directory, name);
-
-    await Effect.runPromise(fs.makeDirectory(dirname(filename), { recursive: true }));
-    await Bun.write(filename, source);
+    // Bun creates missing parent directories.
+    await Bun.write(join(directory, name), source);
   }
 }
 
@@ -55,13 +51,10 @@ async function runLint(
       })
     );
 
-  const paths: string[] = [];
-
-  for (const name of ['packages', 'apps']) {
-    const path = join(directory, name);
-
-    if (await Effect.runPromise(fs.exists(path))) paths.push(path);
-  }
+  const present = new Set(new Bun.Glob('*').scanSync({ cwd: directory, onlyFiles: false }));
+  const paths = ['packages', 'apps']
+    .filter((name) => present.has(name))
+    .map((name) => join(directory, name));
 
   // Tooling also contains the copied lint implementation. Inspect only explicitly
   // authored tooling fixtures, never infrastructure copied to run a rule.

@@ -1,6 +1,7 @@
 import { Inject, Module } from '@nestjs/common';
 import { NonRetryableStepError, Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
+import { agentRunIdSchema, executionIdSchema } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { AgentProgressService } from './agent-progress.service.ts';
@@ -81,7 +82,7 @@ class ReportingWorkflow {
       const owner = { instanceId: ctx.workflowId, step: 'answer', attempt };
       const report = (event: Parameters<AgentProgressService['observe']>[1]['event']) =>
         this.progress.observe(owner, {
-          runId: `${ctx.workflowId}:answer`,
+          runId: agentRunIdSchema.parse(`${ctx.workflowId}:answer`),
           agentId: 'tutor',
           mode: 'text',
           event
@@ -204,7 +205,7 @@ describe('WorkflowControlService', () => {
 
     await control.result(id);
 
-    const [run] = progress.snapshot({ executionId: id });
+    const [run] = progress.snapshot({ executionId: executionIdSchema.parse(id) });
 
     expect(run).toMatchObject({
       runId: `${id}:answer`,
@@ -219,7 +220,7 @@ describe('WorkflowControlService', () => {
       progress.observe(
         { instanceId: id, step: 'answer', attempt: 1 },
         {
-          runId: `${id}:answer`,
+          runId: agentRunIdSchema.parse(`${id}:answer`),
           agentId: 'tutor',
           mode: 'text',
           event: { type: 'text-delta', text: '!' }

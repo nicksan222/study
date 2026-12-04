@@ -1,7 +1,7 @@
 import { All, Controller, Req, Res } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { RPCHandler } from '@orpc/server/node';
-import { StudyError } from '@study/contracts';
+import { StudyError, wireJsonSerializers } from '@study/contracts';
 
 import { toORPCError } from './failures.ts';
 import { RpcRouterService } from './rpc-router.service.ts';
@@ -19,6 +19,7 @@ export class RpcController implements OnModuleInit {
 
   onModuleInit(): void {
     this.handler = new RPCHandler(this.routes.router, {
+      customJsonSerializers: wireJsonSerializers,
       clientInterceptors: [
         async ({ next }) => {
           try {

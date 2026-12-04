@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query';
 import {
   Button,
   Dialog,
@@ -11,7 +12,7 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import type { SelectedNote } from './selected-note';
@@ -29,7 +30,7 @@ export function NoteMergeDialog({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const merge = rpc.notes.mergeNotes.useMutation();
+  const merge = useMutation(orpc.notes.mergeNotes.mutationOptions());
   const [intentKey] = useState(() => crypto.randomUUID());
 
   return (

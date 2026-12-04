@@ -1,7 +1,14 @@
-import { BunPath } from '@effect/platform-bun';
-import { Effect, Path } from 'effect';
+/** Resolves a relative or absolute POSIX specifier against a directory. */
+function resolve(directory: string, source: string): string {
+  const segments: string[] = [];
 
-const { dirname, relative, resolve } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
+  for (const segment of (source.startsWith('/') ? source : `${directory}/${source}`).split('/')) {
+    if (segment === '..') segments.pop();
+    else if (segment && segment !== '.') segments.push(segment);
+  }
+
+  return `/${segments.join('/')}`;
+}
 
 export function webFile(filename: string): string | undefined {
   const path = filename.replaceAll('\\', '/');
@@ -23,10 +30,11 @@ export function webTarget(filename: string, source: string): string | undefined 
   const root = path.slice(0, path.lastIndexOf(marker) + marker.length);
   const resolved = source.startsWith('#client/')
     ? resolve(root, source.slice('#client/'.length))
-    : resolve(dirname(filename), source);
-  const target = relative(root, resolved).replaceAll('\\', '/');
+    : resolve(path.slice(0, path.lastIndexOf('/')), source);
 
-  return target.startsWith('../') ? undefined : target.replace(/\.[cm]?[jt]sx?$/, '');
+  return resolved.startsWith(root)
+    ? resolved.slice(root.length).replace(/\.[cm]?[jt]sx?$/, '')
+    : undefined;
 }
 
 export function typeOnly(node: any): boolean {

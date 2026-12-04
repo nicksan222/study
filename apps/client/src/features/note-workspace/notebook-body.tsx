@@ -1,8 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import type { NoteId } from '@study/contracts';
 import { Loading, WritingSurface } from '@study/ui';
 import type { ReactNode } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useBodyAutosave } from './body-autosave.queries';
@@ -13,7 +14,7 @@ import { NoteReadError } from './status';
 
 export function NotebookBody({ id, title }: { id: NoteId; title: string }) {
   const { t } = useI18n();
-  const body = rpc.notes.body.useQuery({ noteId: id });
+  const body = useQuery(orpc.notes.body.queryOptions({ input: { noteId: id } }));
   const heading = <NoteTitleEdit id={id} title={title} />;
 
   if (body.data) return <NotebookWriting id={id} saved={body.data} heading={heading} />;

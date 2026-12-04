@@ -8,11 +8,23 @@ import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 import { toastManager } from '@study/ui';
 
+import type * as Testing from '#client/lib/api/testing.tsx';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 import { materialId, versionId } from './identity';
-import { MaterialLifecycle } from './material-lifecycle';
-import { locationIs, materialRpc, mountLibraryRoute } from './test/support';
+import type * as Subject from './material-lifecycle';
+import type * as Support from './test/support';
+
+let MaterialLifecycle: typeof Subject.MaterialLifecycle;
+let support: typeof Support;
+let rpcHandlersTransport: typeof Testing.rpcHandlersTransport;
+
+// Lifecycle intents live in module state, so each case loads fresh modules.
+test.unit.beforeEach(async ({ mock: _scope }) => {
+  ({ MaterialLifecycle } = await import('./material-lifecycle'));
+  support = await import('./test/support');
+  ({ rpcHandlersTransport } = await import('#client/lib/api/testing.tsx'));
+});
 
 function prunePreview() {
   return historyPreviewSchema.parse({
@@ -35,8 +47,8 @@ function prunePreview() {
 
 test.unit.stable(
   'recovers failed durable deletion on a fresh reader whose content is already fenced',
-  async ({ userEvent, screen, within, expect, vi, render, rpcHandlersTransport, waitFor }) => {
-    const rpc = materialRpc({ vi });
+  async ({ userEvent, screen, within, expect, vi, render, waitFor }) => {
+    const rpc = support.materialRpc({ vi });
     const operation = materialDeletionSchema.parse({
       materialId: 41n,
       operationId: 'delete-41',
@@ -57,13 +69,13 @@ test.unit.stable(
 
       return pending;
     });
-    const { router } = mountLibraryRoute(
-      { render, rpcHandlersTransport, vi },
+    const { router } = support.mountLibraryRoute(
+      { render, vi },
       '/materials/41',
       rpc
     );
 
-    await locationIs({ waitFor }, router, '/materials/41');
+    await support.locationIs({ waitFor }, router, '/materials/41');
     const user = userEvent.setup();
     const recovery = await screen.findByRole('region', { name: catalogs.english.PageDelete });
 
@@ -88,7 +100,7 @@ test.unit.stable(
 
 test.unit.stable(
   'replays a lost prune acceptance after remount, retains its receipt, and starts a fresh next batch',
-  async ({ vi, rpcHandlersTransport, userEvent, screen, within, expect, act, render }) => {
+  async ({ vi, userEvent, screen, within, expect, act, render }) => {
     const preview = prunePreview();
     const rpc = {
       'materials.previewHistoryPrune': vi
@@ -207,7 +219,7 @@ test.unit.stable(
 
 test.unit.stable(
   'keeps a failed prune receipt in review and never announces it as queued or successful',
-  async ({ vi, rpcHandlersTransport, render, userEvent, screen, within, expect }) => {
+  async ({ vi, render, userEvent, screen, within, expect }) => {
     const preview = prunePreview();
     const failed = historyPruneSchema.parse({
       operationId: 'failed-prune',

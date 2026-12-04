@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import type { NoteId, NoteWorkPage } from '@study/contracts';
 import { WorkActivityIcon, CancelIcon } from '@study/icons';
 import {
@@ -13,7 +14,7 @@ import {
 } from '@study/ui';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentProgress } from '../agent-progress';
@@ -34,13 +35,13 @@ const kindLabels = {
 export function NotePendingWork({ id }: { id: NoteId }) {
   const { t } = useI18n();
   const [before, setBefore] = useState<NoteWorkPage['next']>();
-  const state = rpc.notes.noteWork.useQuery({ noteId: id, limit: 20, before: before ?? undefined });
+  const state = useQuery(orpc.notes.noteWork.queryOptions({ input: { noteId: id, limit: 20, before: before ?? undefined } }));
   const next = state.data?.next;
   const visible = state.data?.items.filter((item) => item.kind !== 'attachment');
   const items = [...new Map(visible?.map((item) => [item.execution.id, item])).values()];
   const refresh = async () => {
     try {
-      await rpc.notes.noteWork.read({ noteId: id, limit: 20 });
+      await orpc.notes.noteWork.call({ noteId: id, limit: 20 });
       state.refetch();
 
       return true;

@@ -1,3 +1,4 @@
+import { useQuery, useMutation } from '@tanstack/react-query';
 import type { NoteId } from '@study/contracts';
 import {
   Button,
@@ -11,7 +12,7 @@ import {
 } from '@study/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
 
@@ -27,8 +28,8 @@ export const deletionAttempt = localFamily((_id: NoteId): DeletionAttempt => ({
 }));
 
 export function useDeletionReceipt(id: NoteId, enabled = true) {
-  const query = rpc.notes.noteDeletion.useQuery({ id }, { enabled });
-  const absent = query.error !== undefined && toStudyError(query.error).kind === 'not_found';
+  const query = useQuery(orpc.notes.noteDeletion.queryOptions({ input: { id }, enabled }));
+  const absent = query.error != null && toStudyError(query.error).kind === 'not_found';
 
   return {
     ...query,
@@ -46,8 +47,8 @@ function useNoteDeletion(id: NoteId, enabled = true) {
   const attempt = useLocalCell(cell);
   const state = useDeletionReceipt(id, enabled);
   const notificationOwner = useRef(false);
-  const remove = rpc.notes.delete.useMutation();
-  const retryOperation = rpc.notes.retryNoteDeletion.useMutation();
+  const remove = useMutation(orpc.notes.delete.mutationOptions());
+  const retryOperation = useMutation(orpc.notes.retryNoteDeletion.mutationOptions());
 
   async function submit(retry: boolean) {
     if (cell.get().pending) return;

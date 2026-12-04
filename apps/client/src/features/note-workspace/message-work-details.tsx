@@ -1,8 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import type { NoteId, MessageId, VersionId } from '@study/contracts';
 import { Dialog, DialogPopup, DialogHeading, Loading, Notebook, WorkspaceSurface } from '@study/ui';
 import type { RefObject } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentProgress } from '../agent-progress';
@@ -45,11 +46,11 @@ export function MessageWorkDetails({
 
 function WorkContent({ target }: { target: MessageWorkTarget }) {
   const { t } = useI18n();
-  const provenance = rpc.notes.replyVersion.useQuery({
+  const provenance = useQuery(orpc.notes.replyVersion.queryOptions({ input: {
     noteId: target.noteId,
     messageId: target.messageId,
     versionId: target.versionId
-  });
+  } }));
   const receipt = provenance.isError ? undefined : provenance.data;
   const requestId = receipt?.state === 'available' ? receipt.requestId : undefined;
 

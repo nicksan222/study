@@ -1,11 +1,7 @@
-import { BunPath } from '@effect/platform-bun';
 import { test } from '@study/testing';
-import { Effect, Path } from 'effect';
 
 import { header } from './file-description.ts';
 import { lintFiles as lintSources, root } from './utils.ts';
-
-const { join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 
 // These fixtures exercise other policies; keep their module purposes documented.
 const lintFiles: typeof lintSources = async (
@@ -72,7 +68,7 @@ test.unit.stable(
     await import('@study/testing/resources');
   `
       ],
-      { cwd: join(root, 'apps/server') }
+      { cwd: `${root}apps/server` }
     );
 
     assert.strictEqual(result.exitCode, 0, result.stderr.toString() || result.stdout.toString());

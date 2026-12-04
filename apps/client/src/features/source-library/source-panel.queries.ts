@@ -1,6 +1,7 @@
 import type { SourceId, ContentSnapshotId, SourceCopyInput, Page, Source } from '@study/contracts';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { skipToken, useQuery } from '@tanstack/react-query';
+import { orpc } from '#client/lib/api/index.ts';
 
 import { localFamily, useLocalCell } from '../note-workspace/local-state';
 import { describeExtractionJob, isPublished } from './extraction-job';
@@ -11,10 +12,19 @@ export function useSourceExtraction(
   exact?: { revision: bigint; snapshotId: ContentSnapshotId },
   enabled = true
 ) {
-  const current = rpc.sources.currentExtraction.useQuery({ id }, { enabled: enabled && !exact });
-  const pinned = rpc.sources.extraction.useQuery(exact ? { sourceId: id, revision: exact.revision, snapshotId: exact.snapshotId } : undefined, {
-    enabled
-  });
+  const current = useQuery(
+    orpc.sources.currentExtraction.queryOptions({
+      input: enabled && !exact ? { id } : skipToken
+    })
+  );
+  const pinned = useQuery(
+    orpc.sources.extraction.queryOptions({
+      input:
+        enabled && exact
+          ? { sourceId: id, revision: exact.revision, snapshotId: exact.snapshotId }
+          : skipToken
+    })
+  );
 
   return exact ? pinned : current;
 }
@@ -23,11 +33,17 @@ const extractionWorkflows = ['source-ingestion/v1', 'source-correction/v1'];
 
 /** The bounded live workflow view follows the source's current request identity. */
 export function useSourceProcessingExecution(id: SourceId, enabled = true) {
-  const processing = rpc.sources.sourceProcessing.useQuery({ id }, { enabled });
+  const processing = useQuery(
+    orpc.sources.sourceProcessing.queryOptions({ input: enabled ? { id } : skipToken })
+  );
   const correlationId = processing.data?.requestId ?? undefined;
-  const executions = rpc.workflows.executions.useQuery(
-    { correlationId, workflows: extractionWorkflows, limit: 1 },
-    { enabled: enabled && correlationId !== undefined }
+  const executions = useQuery(
+    orpc.workflows.executions.queryOptions({
+      input:
+        enabled && correlationId !== undefined
+          ? { correlationId, workflows: extractionWorkflows, limit: 1 }
+          : skipToken
+    })
   );
 
   return {
@@ -57,9 +73,10 @@ function useExtractionCapability(
   enabled: boolean
 ) {
   const reason = enabled && source && source.kind !== 'link' ? capabilityReason(state) : undefined;
-  const capability = rpc.sources.importCapability.useQuery(
-    source ? { kind: source.kind, mime: source.mime } : undefined,
-    { enabled: reason !== undefined }
+  const capability = useQuery(
+    orpc.sources.importCapability.queryOptions({
+      input: source && reason !== undefined ? { kind: source.kind, mime: source.mime } : skipToken
+    })
   );
 
   return {
@@ -116,7 +133,7 @@ export function useSourceCopy(sourceId: SourceId) {
     setState({ pending: true, input });
 
     try {
-      const page = await rpc.pages.copySource.call(input);
+      const page = await orpc.pages.copySource.call(input);
 
       setState({ pending: false, input, page });
 

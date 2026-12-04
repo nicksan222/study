@@ -1,9 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import type { NoteId, PageId, ProjectId } from '@study/contracts';
 import { BackIcon } from '@study/icons';
 import { Notebook, WorkspaceDeskSurface as Desk, RichNoteSummary } from '@study/ui';
 import { useRef, useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -37,7 +38,7 @@ function TabLabel({ target }: { target: WorkbenchTarget }) {
 }
 
 function PageTab({ target }: { target: Extract<WorkbenchTarget, { kind: 'page' }> }) {
-  const material = rpc.pages.get.useQuery({ id: target.pageId });
+  const material = useQuery(orpc.pages.get.queryOptions({ input: { id: target.pageId } }));
 
   return material.data?.title ?? target.title;
 }

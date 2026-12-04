@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import type { ProjectId, NoteId } from '@study/contracts';
 import { toastManager, WorkspaceCard, WorkspaceSurface } from '@study/ui';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -5,7 +6,7 @@ import type { DragEvent, ClipboardEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 
 import { useListedSubject } from '#client/features/subjects/index.ts';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { preferredProject, searchProjectId } from '#client/lib/navigation/search-project.ts';
 
@@ -81,7 +82,7 @@ function NoteUploadRedirect({ project, children }: { project?: ProjectId; childr
 
 /** Combines authoritative note and deletion reads before allowing edits. */
 function useNoteWorkspace(id: NoteId) {
-  const state = rpc.notes.get.useQuery({ id: id });
+  const state = useQuery(orpc.notes.get.queryOptions({ input: { id: id } }));
   const search = useSearch({ from: '__root__' });
   const requested = searchProjectId(search.project);
   const requestedSubject = useListedSubject(requested);

@@ -1,16 +1,16 @@
 import type { SourceId } from '@study/contracts';
 import { downloadFile } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 
-import { rpc } from '#client/lib/api/rpc.ts';
-
-import { usePromiseAction } from '../note-workspace/promise-action';
+import { orpc } from '#client/lib/api/index.ts';
 
 export function useSourceExport(sourceId: SourceId, revision?: bigint) {
-  return usePromiseAction(async () => {
+  return useMutation({
+    mutationFn: async () => {
     const original =
       revision !== undefined
-        ? await rpc.sources.exportRevision.read({ sourceId, revision })
-        : await rpc.sources.sourceExport.read({ id: sourceId }).then((value) => ({
+        ? await orpc.sources.exportRevision.call({ sourceId, revision })
+        : await orpc.sources.sourceExport.call({ id: sourceId }).then((value) => ({
             name: value.source.name,
             mime: value.source.mime,
             bytes: value.bytes
@@ -20,5 +20,6 @@ export function useSourceExport(sourceId: SourceId, revision?: bigint) {
       original.name,
       new Blob([new Uint8Array(original.bytes)], { type: original.mime })
     );
+    }
   });
 }

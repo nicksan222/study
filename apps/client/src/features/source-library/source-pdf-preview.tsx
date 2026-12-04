@@ -2,7 +2,8 @@ import type { SourceId } from '@study/contracts';
 import { ErrorState, Loading, LoadingSkeleton, RetryButton } from '@study/ui';
 import { lazy, Suspense, useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { useQuery } from '@tanstack/react-query';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
 
@@ -13,7 +14,7 @@ const PdfViewer = lazy(() => import('./pdf-viewer'));
 /** A PDF original; a named material says which file is opening while its bytes load. */
 export function SourcePdfPreview({ sourceId, name }: { sourceId: SourceId; name?: string }) {
   const { t } = useI18n();
-  const original = rpc.sources.sourceExport.useQuery({ id: sourceId });
+  const original = useQuery(orpc.sources.sourceExport.queryOptions({ input: { id: sourceId } }));
   const [loaded, setLoaded] = useState<{ digest: string; file: Blob }>();
   const loading =
     name === undefined ? (

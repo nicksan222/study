@@ -1,6 +1,8 @@
 import type { SourceId, ContentSnapshotId } from '@study/contracts';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { skipToken, useQuery } from '@tanstack/react-query';
+
+import { orpc } from '#client/lib/api/index.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
 
 /** A bounded prefix stays one authoritative snapshot when revision ordering changes. */
@@ -9,9 +11,10 @@ export function useSourceHistory(sourceId: SourceId, open: boolean) {
     String(sourceId)
   );
   const limit = window.limit;
-  const history = rpc.sources.extractions.useQuery(
-    { sourceId, limit, before: window.cursor },
-    { enabled: open }
+  const history = useQuery(
+    orpc.sources.extractions.queryOptions({
+      input: open ? { sourceId, limit, before: window.cursor } : skipToken
+    })
   );
 
   useCursorRecovery(window, history.error);

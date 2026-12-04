@@ -1,7 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { CancelIcon } from '@study/icons';
 import { Button, ErrorState, IconButton, Thinking } from '@study/ui';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentProgress } from '../agent-progress';
@@ -12,11 +13,11 @@ import { workActivityState } from './work-state';
 
 export function PendingMessageWork(target: MessageWorkTarget) {
   const { t } = useI18n();
-  const provenance = rpc.notes.replyVersion.useQuery({
+  const provenance = useQuery(orpc.notes.replyVersion.queryOptions({ input: {
     noteId: target.noteId,
     messageId: target.messageId,
     versionId: target.versionId
-  });
+  } }));
   const requestId =
     provenance.isError || provenance.data?.state !== 'available'
       ? undefined
@@ -53,7 +54,7 @@ function PendingRequestWork({ requestId }: { requestId: string }) {
               variant="ghost-muted"
               onClick={async () => {
                 try {
-                  await rpc.workflows.executions.read({ correlationId: requestId, limit: 30 });
+                  await orpc.workflows.executions.call({ correlationId: requestId, limit: 30 });
                   work.refetch();
                   cancel.reset();
                 } catch {}
@@ -108,7 +109,7 @@ function PendingWorkStatus({
 }
 
 function usePendingRequestWork(requestId: string) {
-  const work = rpc.workflows.executions.useQuery({ correlationId: requestId, limit: 30 });
+  const work = useQuery(orpc.workflows.executions.queryOptions({ input: { correlationId: requestId, limit: 30 } }));
   const execution = work.isError ? undefined : work.data?.items[0];
   const cancel = useStopNoteWork();
   const stopping = cancel.isPending || execution?.status === 'cancelling';

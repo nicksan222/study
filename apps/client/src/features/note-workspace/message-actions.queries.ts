@@ -1,9 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import { StudyError } from '@study/contracts';
 import type { NoteId, MessageId, VersionId, ChatMessage } from '@study/contracts';
 import { useRef } from 'react';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useMessageConversion } from './conversion.queries';
@@ -83,7 +84,7 @@ export function useMessageActions({
   const origin = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLElement | null>(null);
   const patch = (value: Partial<State>) => cell.update((previous) => ({ ...previous, ...value }));
-  const selection = rpc.notes.noteSelection.useQuery({ noteId: message.noteId });
+  const selection = useQuery(orpc.notes.noteSelection.queryOptions({ input: { noteId: message.noteId } }));
   const version = message.versions.find((item) => item.id === versionId);
   const active = versionId === message.activeVersionId;
   const blocked = !!draft.attempt || !!draft.pending || version?.status !== 'complete';
@@ -99,7 +100,7 @@ export function useMessageActions({
       requestId = (await ask(attempt.askInput!)).requestId;
     } else {
       // These APIs target a message's active version, never a historical version.
-      const latest = await rpc.notes.message.read({ id: message.id });
+      const latest = await orpc.notes.message.call({ id: message.id });
 
       if (attempt.action !== 'activate' && latest.activeVersionId !== attempt.versionId)
         throw new StudyError('invalid_input', 'Active message version changed');
@@ -251,7 +252,7 @@ export function useMessageActions({
 
   async function review() {
     try {
-      const latest = await rpc.notes.message.read({ id: message.id });
+      const latest = await orpc.notes.message.call({ id: message.id });
       const current = latest.versions.find((item) => item.id === latest.activeVersionId);
 
       patch({

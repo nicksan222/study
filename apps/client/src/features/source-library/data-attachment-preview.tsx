@@ -2,9 +2,10 @@ import type { Source, SourcePreview } from '@study/contracts';
 import { DocumentSourceIcon } from '@study/icons';
 import { mediaSize } from '@study/localization';
 import { DelimitedGrid, Loading, SourceReader, StatusMessage } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Suspense } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { ContentReadError } from '../document-presentation';
@@ -17,7 +18,7 @@ const unavailableLabels = {
 
 export function DataAttachmentPreview({ source }: { source: Source }) {
   const { t } = useI18n();
-  const state = rpc.sources.preview.useQuery({ id: source.id });
+  const state = useQuery(orpc.sources.preview.queryOptions({ input: { id: source.id } }));
 
   if (state.error)
     return <ContentReadError error={state.error} retry={() => void state.refetch()} />;

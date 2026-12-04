@@ -1,10 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import type { NoteId, PageId, PageSummary, ProjectId } from '@study/contracts';
 import { DeleteIcon, HistoryIcon, OpenIcon, PageIcon } from '@study/icons';
 import { revealRichNoteHeading, richNoteHeadings, WorkspaceCard } from '@study/ui';
 import type { ReactNode, RefObject } from 'react';
 import { useMemo } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { NotePracticeGenerationAction } from '../practice';
@@ -39,7 +40,7 @@ export function WorkspaceContext({
   onDelete: () => void;
 }) {
   const { t } = useI18n();
-  const saved = rpc.notes.body.useQuery({ noteId: id });
+  const saved = useQuery(orpc.notes.body.queryOptions({ input: { noteId: id } }));
   const text = saved.data?.text ?? '';
   const started = text.trim() !== '' || pages.length > 0;
 

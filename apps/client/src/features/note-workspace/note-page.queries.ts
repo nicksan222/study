@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { StudyError } from '@study/contracts';
 import type {
   Document,
@@ -9,7 +10,7 @@ import type {
 } from '@study/contracts';
 import { useEffect, useMemo } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
 import { repeatRequest } from '#client/lib/study-client/repeat-request.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
@@ -21,12 +22,12 @@ type SaveInput = SavePageInput;
 
 export function useLinkedPages(noteId: NoteId) {
   const pagination = useCursorWindow<PageId>(String(noteId));
-  const query = rpc.pages.list.useQuery({
+  const query = useQuery(orpc.pages.list.queryOptions({ input: {
     noteId,
     cursor: pagination.cursor,
     limit: pagination.limit,
     archived: false
-  });
+  } }));
 
   useCursorRecovery(pagination, query.error);
 
@@ -128,10 +129,10 @@ async function persistPage(id: PageId, manual = false): Promise<void> {
   patch((current) => ({ ...current, pending: true, attempt: input, error: undefined }));
 
   try {
-    const outcome = await rpc.pages.save.call(input);
+    const outcome = await orpc.pages.save.call(input);
 
     if (outcome.outcome === 'conflict') {
-      const conflict = await rpc.pages.get.read({ id });
+      const conflict = await orpc.pages.get.call({ id });
 
       patch((current) => ({
         ...current,
