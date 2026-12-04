@@ -1,8 +1,8 @@
 import type { SourceId } from '@study/contracts';
 import { ErrorState, Loading, LoadingSkeleton, RetryButton } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { toStudyError } from '#client/lib/study-client/errors.ts';

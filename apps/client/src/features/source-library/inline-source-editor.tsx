@@ -42,7 +42,8 @@ export function EditSourceButton({ source }: { source: Source }) {
   const [, setDraft] = useSourceDraft(source.id);
   const revision = state.data?.revision;
 
-  if (state.error) return <ContentReadError error={state.error} retry={() => void state.refetch()} />;
+  if (state.error)
+    return <ContentReadError error={state.error} retry={() => void state.refetch()} />;
 
   return (
     <IconButton

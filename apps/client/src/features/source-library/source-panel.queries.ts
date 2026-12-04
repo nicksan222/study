@@ -1,6 +1,6 @@
 import type { SourceId, ContentSnapshotId, SourceCopyInput, Page, Source } from '@study/contracts';
-
 import { skipToken, useQuery } from '@tanstack/react-query';
+
 import { orpc } from '#client/lib/api/index.ts';
 
 import { localFamily, useLocalCell } from '../note-workspace/local-state';

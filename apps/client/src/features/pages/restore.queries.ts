@@ -1,5 +1,4 @@
 import type { RestorePageInput, Page, PageVersion } from '@study/contracts';
-
 import { useMutation } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

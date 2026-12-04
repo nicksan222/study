@@ -46,22 +46,22 @@ export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => 
   });
   const recover = useMutation({
     mutationFn: async () => {
-    const attempt = cell.get().attempt;
+      const attempt = cell.get().attempt;
 
-    if (!attempt) throw new StudyError('invalid_input', 'No source history removal to reconcile');
+      if (!attempt) throw new StudyError('invalid_input', 'No source history removal to reconcile');
 
-    const current = await orpc.sources.previewHistory.call({
-      sourceId,
-      keepLatest: attempt.keepLatest
-    });
-    const retained = new Set(current.candidates.map((item) => String(item.snapshotId)));
+      const current = await orpc.sources.previewHistory.call({
+        sourceId,
+        keepLatest: attempt.keepLatest
+      });
+      const retained = new Set(current.candidates.map((item) => String(item.snapshotId)));
 
-    if (attempt.candidates.some((item) => retained.has(String(item.snapshotId))))
-      throw new StudyError('invalid_input', 'Reviewed source history removal is not confirmed');
+      if (attempt.candidates.some((item) => retained.has(String(item.snapshotId))))
+        throw new StudyError('invalid_input', 'Reviewed source history removal is not confirmed');
 
-    finish('reconciled');
+      finish('reconciled');
 
-    return attempt;
+      return attempt;
     }
   });
 

@@ -1,9 +1,9 @@
 import type { PageVersionId, SelectionReference } from '@study/contracts';
 import { Button } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
 import { orpc } from '#client/lib/api/index.ts';
 
 /** Opens precisely the cited retained version or source extraction, never a current head. */
