@@ -51,6 +51,8 @@ async function open(rows: readonly Run[]) {
 
 const id = (value: string) => executionIdSchema.parse(value);
 
+const ids = (items: readonly { id: string }[]) => items.map((item) => item.id);
+
 describe('WorkflowsService', () => {
   test('filters find a correlated run behind newer unrelated runs in one bounded read', async () => {
     const { workflows } = await open(
@@ -91,10 +93,8 @@ describe('WorkflowsService', () => {
     const first = workflows.executions({ limit: 2 });
     const rest = workflows.executions({ limit: 10, before: first.next! });
 
-    expect([first, rest].map((page) => page.items.map((item) => item.id))).toStrictEqual([
-      ['e7', 'b2'],
-      ['f9', 'a1', 'c4']
-    ]);
+    expect(ids(first.items)).toStrictEqual(['e7', 'b2']);
+    expect(ids(rest.items)).toStrictEqual(['f9', 'a1', 'c4']);
     expect(rest.next).toBeNull();
   });
 
@@ -144,9 +144,12 @@ describe('WorkflowsService', () => {
     expect(read((tx) => workflows.attemptTerminal(tx, 'operation', 1))).toBe(true);
     expect(read((tx) => workflows.attemptTerminal(tx, 'operation', 2))).toBe(false);
     expect(read((tx) => workflows.attemptTerminal(tx, 'operation', 3))).toBe(false);
-    expect(
-      read((tx) => workflows.correlatedExecutions(tx, 'operation').map((item) => item.id))
-    ).toStrictEqual(['d', 'c', 'b', 'a']);
+    expect(ids(read((tx) => workflows.correlatedExecutions(tx, 'operation')))).toStrictEqual([
+      'd',
+      'c',
+      'b',
+      'a'
+    ]);
   });
 
   test('procedures are served over RPC', async () => {
@@ -155,9 +158,7 @@ describe('WorkflowsService', () => {
       workflows
     } = await open([run('done', { input: event('request') })]);
 
-    expect((await client.workflows.execution({ id: id('done') })).correlationId).toBe(
-      'request'
-    );
+    expect((await client.workflows.execution({ id: id('done') })).correlationId).toBe('request');
     expect((await client.workflows.executions({ limit: 5 })).items).toHaveLength(1);
     expect(await client.workflows.agentProgress({ executionId: id('done') })).toStrictEqual([]);
     await expect(
@@ -166,6 +167,8 @@ describe('WorkflowsService', () => {
     await expect(client.workflows.execution({ id: id('missing') })).rejects.toMatchObject({
       kind: 'not_found'
     });
-    await expect(workflows.interruptRetiredExecutions(['done', 'missing'])).resolves.toBeUndefined();
+    await expect(
+      workflows.interruptRetiredExecutions(['done', 'missing'])
+    ).resolves.toBeUndefined();
   });
 });

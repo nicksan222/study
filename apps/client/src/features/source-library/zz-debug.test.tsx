@@ -278,7 +278,7 @@ test.unit.stable.for(failureScenarios)(
     rpc.processing.mockReturnValue(processing(null));
     await new Promise((r) => setTimeout(r, 50)); process.stderr.write('T1\n');
     await view.notify(); process.stderr.write('NOTIFIED\n');
-    process.stderr.write('M1\n');
+    process.stderr.write('M1 ' + document.body.innerHTML.length + ' ' + document.body.textContent + '\n');
     process.stderr.write('F ' + String(setTimeout).slice(0, 80) + ' | ' + (setTimeout === window.setTimeout) + '\n');
     { const t0 = Date.now(); const iv = setInterval(() => process.stderr.write('TICK ' + (Date.now() - t0) + '\n'), 20); setTimeout(() => clearInterval(iv), 1500); }
     setTimeout(() => process.stderr.write('G fired\n'), 10);
