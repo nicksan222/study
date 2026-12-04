@@ -110,10 +110,10 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
-import { NoteOverviewService } from './authoring/note-overview.service.ts';
-import { NoteQuestionsService } from './authoring/note-questions.service.ts';
-import { NoteTitlesService } from './authoring/note-titles.service.ts';
-import { SectionTitlesService } from './authoring/section-titles.service.ts';
+import { NoteOverviewService } from './note-overview.service.ts';
+import { NoteQuestionsService } from './note-questions.service.ts';
+import { NoteTitlesService } from './note-titles.service.ts';
+import { SectionTitlesService } from './section-titles.service.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { requireNote } from './notes.repository.ts';
 

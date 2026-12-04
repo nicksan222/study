@@ -49,7 +49,7 @@ function parseJson(text: string): JsonValue {
 
 /** Assistant chat identities, compacted memory and durable tool receipts. */
 @Injectable()
-export class AssistantRepository {
+export class NoteAssistantRepository {
   latestChat(tx: Transaction): NoteId | null {
     return (
       tx.orm

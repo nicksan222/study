@@ -26,7 +26,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { NotesRepository, requireNote } from './notes.repository.ts';
-import { AssistantRepository } from './note-assistant.repository.ts';
+import { NoteAssistantRepository } from './note-assistant.repository.ts';
 import { plainPreview } from './support/assistant-text.ts';
 
 const changes = ['notes'] as const;
@@ -39,10 +39,10 @@ export interface AssistantState {
 
 /** Assistant chats, their compacted memory and the receipts of the actions their tools took. */
 @Injectable()
-export class AssistantService {
+export class NoteAssistantService {
   constructor(
     private readonly database: DatabaseService,
-    private readonly repository: AssistantRepository,
+    private readonly repository: NoteAssistantRepository,
     private readonly notes: NotesRepository,
     private readonly clock: Clock,
     private readonly settings: SettingsService

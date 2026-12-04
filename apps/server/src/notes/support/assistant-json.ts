@@ -14,15 +14,15 @@ function rebuild(schema: z.ZodType): z.ZodType {
         .string()
         .regex(digits)
         .transform((value) => BigInt(value))
-        .pipe(schema);
+        .pipe(schema as z.ZodType<unknown, bigint>);
     case 'object': {
       const object = schema as z.ZodObject;
       const shape = Object.fromEntries(
         Object.entries(object.shape).map(([key, value]) => [key, modelInput(value as z.ZodType)])
       );
 
-      const catchall = object._zod.def.catchall;
-      const rebuilt = z.object(shape).check(...(object._zod.def.checks ?? []));
+      const catchall = object._zod.def.catchall as z.ZodType | undefined;
+      const rebuilt = z.object(shape).check(...((object._zod.def.checks ?? []) as z.core.$ZodCheck<Record<string, unknown>>[]));
 
       return catchall ? rebuilt.catchall(modelInput(catchall)) : rebuilt;
     }
@@ -40,7 +40,7 @@ function rebuild(schema: z.ZodType): z.ZodType {
 
       return element === array.element
         ? schema
-        : z.array(element).check(...(array._zod.def.checks ?? []));
+        : z.array(element).check(...((array._zod.def.checks ?? []) as z.core.$ZodCheck<Record<string, unknown>>[]));
     }
     case 'union':
       return z.union((schema as z.ZodUnion).options.map((option) => modelInput(option as z.ZodType)));

@@ -2,16 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { notebookBodyCaptureKey, StudyError } from '@study/contracts';
 import type { ChatMessage, MessageId, VersionId } from '@study/contracts';
 
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
 import type {
   PublishSectionTitleInput,
   SectionTitleInput,
   SectionTitleSnapshot
-} from '../notes.service.ts';
-import { AuthoringRepository } from './authoring.repository.ts';
-import type { SectionVersion } from './authoring.repository.ts';
+} from './notes.service.ts';
+import { NoteAuthoringRepository } from './note-authoring.repository.ts';
+import type { SectionVersion } from './note-authoring.repository.ts';
 
 const changes = ['notes'] as const;
 
@@ -23,7 +23,7 @@ const correlationOf = (messageId: MessageId, versionId: VersionId) =>
 export class SectionTitlesService {
   constructor(
     private readonly database: DatabaseService,
-    private readonly repository: AuthoringRepository,
+    private readonly repository: NoteAuthoringRepository,
     private readonly outbox: OutboxService
   ) {}
 

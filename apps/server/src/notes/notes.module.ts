@@ -3,17 +3,17 @@ import { Module } from '@nestjs/common';
 import { PagesModule } from '../pages/pages.module.ts';
 import { SourcesModule } from '../sources/sources.module.ts';
 import { WorkflowsModule } from '../workflows/workflows.module.ts';
-import { NoteTitleAgent } from './authoring/agents/note-title.agent.ts';
-import { QuestionClassificationAgent } from './authoring/agents/question-classification.agent.ts';
-import { SectionTitleAgent } from './authoring/agents/section-title.agent.ts';
-import { AuthoringRepository } from './authoring/authoring.repository.ts';
-import { NoteOverviewService } from './authoring/note-overview.service.ts';
-import { NoteQuestionsService } from './authoring/note-questions.service.ts';
-import { NoteTitlesService } from './authoring/note-titles.service.ts';
-import { SectionTitlesService } from './authoring/section-titles.service.ts';
-import { NoteQuestionWorkflow } from './authoring/workflows/note-question.workflow.ts';
-import { NoteTitleWorkflow } from './authoring/workflows/note-title.workflow.ts';
-import { SectionTitleWorkflow } from './authoring/workflows/section-title.workflow.ts';
+import { NoteTitleAgent } from './agents/note-title.agent.ts';
+import { QuestionClassificationAgent } from './agents/question-classification.agent.ts';
+import { SectionTitleAgent } from './agents/section-title.agent.ts';
+import { NoteAuthoringRepository } from './note-authoring.repository.ts';
+import { NoteOverviewService } from './note-overview.service.ts';
+import { NoteQuestionsService } from './note-questions.service.ts';
+import { NoteTitlesService } from './note-titles.service.ts';
+import { SectionTitlesService } from './section-titles.service.ts';
+import { NoteQuestionWorkflow } from './workflows/note-question.workflow.ts';
+import { NoteTitleWorkflow } from './workflows/note-title.workflow.ts';
+import { SectionTitleWorkflow } from './workflows/section-title.workflow.ts';
 import { NoteContextRepository } from './note-context.repository.ts';
 import { NoteContextService } from './note-context.service.ts';
 import { NotesController } from './notes.controller.ts';
@@ -30,7 +30,7 @@ import { NoteDeletionWorkflow } from './workflows/note-deletion.workflow.ts';
     NoteContextService,
     NoteContextRepository,
     NoteDeletionWorkflow,
-    AuthoringRepository,
+    NoteAuthoringRepository,
     NoteTitlesService,
     NoteQuestionsService,
     SectionTitlesService,

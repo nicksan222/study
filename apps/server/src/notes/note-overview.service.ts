@@ -10,15 +10,15 @@ import {
 } from '@study/contracts';
 import type { NoteSummaries, NoteWorkInput, NoteWorkPage } from '@study/contracts';
 
-import { BackupParticipant } from '../../core/backups/backup-participant.ts';
-import type { BackupHooks } from '../../core/backups/backup-participant.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { parseStored } from '../../core/workflows/schema-json.ts';
-import { WorkflowsService } from '../../workflows/workflows.service.ts';
-import { AuthoringRepository } from './authoring.repository.ts';
-import type { ReplyRequestRow, RunContextRow } from './authoring.repository.ts';
-import { noteExcerpt } from './excerpt.ts';
+import { BackupParticipant } from '../core/backups/backup-participant.ts';
+import type { BackupHooks } from '../core/backups/backup-participant.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
+import { parseStored } from '../core/workflows/schema-json.ts';
+import { WorkflowsService } from '../workflows/workflows.service.ts';
+import { NoteAuthoringRepository } from './note-authoring.repository.ts';
+import type { ReplyRequestRow, RunContextRow } from './note-authoring.repository.ts';
+import { noteExcerpt } from './support/excerpt.ts';
 
 /** Lists notes with their background activity, and checks that a backup holds valid note records. */
 @Injectable()
@@ -26,7 +26,7 @@ import { noteExcerpt } from './excerpt.ts';
 export class NoteOverviewService implements BackupHooks {
   constructor(
     private readonly database: DatabaseService,
-    private readonly repository: AuthoringRepository,
+    private readonly repository: NoteAuthoringRepository,
     private readonly workflows: WorkflowsService
   ) {}
 

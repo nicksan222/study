@@ -7,13 +7,13 @@ import type {
   VersionId
 } from '@study/contracts';
 
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
-import type { QuestionSnapshot } from '../notes.service.ts';
-import { AuthoringRepository } from './authoring.repository.ts';
-import type { QuestionVersion } from './authoring.repository.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
+import { SettingsService } from '../settings/settings.service.ts';
+import type { QuestionSnapshot } from './notes.service.ts';
+import { NoteAuthoringRepository } from './note-authoring.repository.ts';
+import type { QuestionVersion } from './note-authoring.repository.ts';
 
 const changes = ['notes'] as const;
 
@@ -38,7 +38,7 @@ function questionEligible(message: ChatMessage): boolean {
 export class NoteQuestionsService {
   constructor(
     private readonly database: DatabaseService,
-    private readonly repository: AuthoringRepository,
+    private readonly repository: NoteAuthoringRepository,
     private readonly outbox: OutboxService,
     private readonly settings: SettingsService
   ) {}

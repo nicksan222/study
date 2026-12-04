@@ -3,12 +3,12 @@ import type { WorkflowContext } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
 import type { TitleSnapshot } from '@study/contracts';
 
-import { AgentRunner } from '../../../core/ai/agent-runner.service.ts';
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
+import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
+import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
+import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import { NoteTitleAgent } from '../agents/note-title.agent.ts';
 import { generatedTitle, NoteTitlesService } from '../note-titles.service.ts';
-import { exhausted, outcome, settled } from './step-outcome.ts';
+import { exhausted, outcome, settled } from './support/step-outcome.ts';
 
 type TitleEvent = OutboxEventOf<'NoteTitleRequested'>;
 

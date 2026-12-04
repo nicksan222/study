@@ -31,8 +31,8 @@ import {
   workflowEvents
 } from '@study/db';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import { activeMessageCondition } from '../notes.repository.ts';
+import type { Transaction } from '../core/database/database.service.ts';
+import { activeMessageCondition } from './notes.repository.ts';
 
 type MessageRow = typeof messages.$inferSelect;
 
@@ -72,7 +72,7 @@ const eventIdOf = sql<string>`json_extract(${workflow_instances.input}, '$.event
 
 /** Title, question, section title and overview rows of notes; every method runs inside the caller's transaction. */
 @Injectable()
-export class AuthoringRepository {
+export class NoteAuthoringRepository {
   note(tx: Transaction, id: NoteId): NoteRow | undefined {
     return tx.orm.select().from(notes).where(eq(notes.id, id)).get();
   }

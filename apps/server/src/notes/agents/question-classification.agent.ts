@@ -7,7 +7,7 @@ import {
 } from '@study/contracts';
 import type { QuestionClassification, QuestionInput } from '@study/contracts';
 
-import { Agent } from '../../../core/ai/agent.base.ts';
+import { Agent } from '../../core/ai/agent.base.ts';
 
 /** Tells explanation requests apart from statements and quoted or rhetorical questions. */
 @Injectable()
