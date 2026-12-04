@@ -1,6 +1,6 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-export const assistantToolNameSchema = Schema.Literals([
+export const assistantToolNameSchema = z.enum([
   'read_note_context',
   'edit_note_message',
   'list_note_sources',
@@ -49,4 +49,4 @@ export const assistantToolNameSchema = Schema.Literals([
   'unlink_note_subject'
 ]);
 
-export type AssistantToolName = typeof assistantToolNameSchema.Type;
+export type AssistantToolName = z.infer<typeof assistantToolNameSchema>;

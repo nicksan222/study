@@ -3,10 +3,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "test": "bun --bun vp test run --config ../../vite.config.ts --project server packages/contracts"
+    "test": "bun --bun vp test run --config ../../vite.config.ts --project contracts",
+    "typecheck": "bun --bun tsc --noEmit -p ."
   },
   "dependencies": {
     "@orpc/client": "1.17.3",

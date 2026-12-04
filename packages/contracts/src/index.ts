@@ -143,6 +143,81 @@ export {
   hasTextualContent,
   validDocumentHref
 } from './sources/entities/document.entity.ts';
+export type {
+  AcceptRestoreInput,
+  BackupInput,
+  ImportBackupInput
+} from './system/dto/backup-inputs.dto.ts';
+export {
+  acceptRestoreSchema,
+  backupInputSchema,
+  importBackupInputSchema
+} from './system/dto/backup-inputs.dto.ts';
+export type { SearchInput } from './system/dto/search.dto.ts';
+export { searchInputSchema } from './system/dto/search.dto.ts';
+export type {
+  BackupId,
+  BackupManifest,
+  BackupScope,
+  RestorePreview,
+  RestoreStatus,
+  RestoreToken
+} from './system/entities/backup.entity.ts';
+export {
+  backupBytesSchema,
+  backupDigestSchema,
+  backupIdSchema,
+  backupManifestSchema,
+  backupScopeSchema,
+  MAX_BACKUP_BYTES,
+  MAX_MANAGED_BACKUPS,
+  restorePreviewSchema,
+  restoreStates,
+  restoreStatusSchema,
+  restoreTokenSchema
+} from './system/entities/backup.entity.ts';
+export type { Health } from './system/entities/health.entity.ts';
+export { healthSchema } from './system/entities/health.entity.ts';
+export type {
+  SearchHit,
+  SearchKind,
+  SearchResult,
+  SearchTarget
+} from './system/entities/search.entity.ts';
+export {
+  searchHitSchema,
+  searchKindSchema,
+  searchResultSchema,
+  searchTargetSchema
+} from './system/entities/search.entity.ts';
+export type { CancelInstallInput } from './voice/dto/cancel-install.dto.ts';
+export { cancelInstallInputSchema } from './voice/dto/cancel-install.dto.ts';
+export type { DictationInput } from './voice/dto/transcribe.dto.ts';
+export { dictationInputSchema, MAX_DICTATION_SAMPLES } from './voice/dto/transcribe.dto.ts';
+export type { Transcription } from './voice/entities/transcription.entity.ts';
+export { transcriptionSchema } from './voice/entities/transcription.entity.ts';
+export type {
+  VoiceInstallationId,
+  VoiceModel,
+  VoiceStatus
+} from './voice/entities/voice-status.entity.ts';
+export {
+  voiceInstallationIdSchema,
+  voiceModelSchema,
+  voiceStatusSchema
+} from './voice/entities/voice-status.entity.ts';
+export type {
+  CancelExecutionInput,
+  CancellationMode,
+  ExecutionIdInput
+} from './workflows/dto/execution-inputs.dto.ts';
+export {
+  cancelExecutionInputSchema,
+  cancellationModeSchema,
+  executionIdInputSchema
+} from './workflows/dto/execution-inputs.dto.ts';
+export type { ExecutionsInput, ExecutionsPage } from './workflows/dto/execution-page.dto.ts';
+export { executionsInputSchema, executionsPageSchema } from './workflows/dto/execution-page.dto.ts';
 export type { AgentPhase } from './workflows/entities/agent-phase.entity.ts';
 export { agentPhaseSchema } from './workflows/entities/agent-phase.entity.ts';
 export type { ConfigurationWaitReason } from './workflows/entities/configuration-wait.entity.ts';
@@ -150,6 +225,19 @@ export {
   configurationWaitReasons,
   configurationWaitReasonSchema
 } from './workflows/entities/configuration-wait.entity.ts';
+export type {
+  Execution,
+  ExecutionCursor,
+  ExecutionId,
+  ExecutionStatus
+} from './workflows/entities/execution.entity.ts';
+export {
+  executionCursorSchema,
+  executionIdSchema,
+  executionSchema,
+  executionStatuses,
+  executionStatusSchema
+} from './workflows/entities/execution.entity.ts';
 export { wire } from './wire.ts';
 export type { ThemeColorKey } from './themes/keys.ts';
 export { themeColorKeys } from './themes/keys.ts';

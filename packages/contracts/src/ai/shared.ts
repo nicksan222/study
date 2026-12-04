@@ -1,5 +1,5 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-export const promptInputSchema = Schema.Struct({ prompt: Schema.String });
+export const promptInputSchema = z.object({ prompt: z.string() });
 
-export const textOutputSchema = Schema.String;
+export const textOutputSchema = z.string();

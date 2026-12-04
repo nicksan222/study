@@ -1,13 +1,13 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-import { projectIdSchema, noteIdSchema } from '../ids.ts';
+import { noteIdSchema, projectIdSchema } from '../ids.ts';
 
-export const projectSearchTargetSchema = Schema.Struct({
-  type: Schema.Literal('project'),
+export const projectSearchTargetSchema = z.object({
+  type: z.literal('project'),
   id: projectIdSchema
 });
 
-export const noteSearchTargetSchema = Schema.Struct({
-  type: Schema.Literal('note'),
+export const noteSearchTargetSchema = z.object({
+  type: z.literal('note'),
   noteId: noteIdSchema
 });

@@ -1,16 +1,17 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
 /** Derived study concepts retain original passage markers, never replacement evidence. */
-export const materialStudyNotesSchema = Schema.Struct({
-  notes: Schema.Array(
-    Schema.Struct({
-      text: Schema.String.check(Schema.isBetweenLength(1, 600)),
-      markers: Schema.Array(
-        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 4294967295 }))
-      ).check(
-        Schema.isBetweenLength(1, 8),
-        Schema.makeFilter((markers) => new Set(markers).size === markers.length)
-      )
-    })
-  ).check(Schema.isMaxLength(16))
+export const materialStudyNotesSchema = z.object({
+  notes: z
+    .array(
+      z.object({
+        text: z.string().min(1).max(600),
+        markers: z
+          .array(z.int().min(1).max(4294967295))
+          .min(1)
+          .max(8)
+          .refine((markers) => new Set(markers).size === markers.length)
+      })
+    )
+    .max(16)
 });

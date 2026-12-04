@@ -1,13 +1,11 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-export const sourcesInputSchema = Schema.Struct({
-  query: Schema.String.check(Schema.isMinLength(1))
+export const sourcesInputSchema = z.object({ query: z.string().min(1) });
+
+export const sourceEvidenceSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  text: z.string()
 });
 
-export const sourceEvidenceSchema = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  text: Schema.String
-});
-
-export const sourcesOutputSchema = Schema.Array(sourceEvidenceSchema);
+export const sourcesOutputSchema = z.array(sourceEvidenceSchema);

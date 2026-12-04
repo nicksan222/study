@@ -1,249 +1,247 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
 import { errorKindSchema } from './errors.ts';
 import {
   contentSnapshotIdSchema,
-  recordingIdSchema,
   materialIdSchema,
-  pageIdSchema,
-  pageAnnotationIdSchema,
   materialVersionIdSchema,
+  messageIdSchema,
+  noteIdSchema,
+  pageAnnotationIdSchema,
+  pageIdSchema,
   pageVersionIdSchema,
   projectIdSchema,
-  sourceIdSchema,
-  noteIdSchema,
-  messageIdSchema,
-  versionIdSchema,
   quizAttemptIdSchema,
-  quizQuestionIdSchema
+  quizQuestionIdSchema,
+  recordingIdSchema,
+  sourceIdSchema,
+  versionIdSchema
 } from './ids.ts';
-import { integrationImportIdSchema } from './integrations/schemas.ts';
-import { materialGenerationKindSchema } from './materials/schemas.ts';
+import { integrationImportIdSchema } from './integrations/entities/integration-import.entity.ts';
+import { materialGenerationKindSchema } from '__MATERIALS_KIND__';
+import { titleSnapshotSchema } from '__NOTES_TITLE__';
 import {
-  titleSnapshotSchema,
   transformSuggestionFieldSchema,
   transformSuggestionLanguageSchema
-} from './notes/schemas.ts';
+} from '__NOTES_SUGGESTION__';
+
+const requestIdSchema = z.string().min(1);
 
 const envelope = {
-  eventId: Schema.String,
-  causationId: Schema.NullOr(Schema.String),
-  correlationId: Schema.String,
-  inputVersion: Schema.Int.check(Schema.isGreaterThan(0)),
-  depth: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+  eventId: z.string(),
+  causationId: z.string().nullable(),
+  correlationId: z.string(),
+  inputVersion: z.int().gt(0),
+  depth: z.int().min(0)
 };
 
-export const sourceIndexedSchema = Schema.Struct({
+export const sourceIndexedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('SourceIndexed'),
-  projectId: Schema.NullOr(projectIdSchema),
+  type: z.literal('SourceIndexed'),
+  projectId: projectIdSchema.nullable(),
   sourceId: sourceIdSchema,
   documentId: contentSnapshotIdSchema
 });
 
-export const sourceDeletedSchema = Schema.Struct({
+export const sourceDeletedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('SourceDeleted'),
+  type: z.literal('SourceDeleted'),
   sourceId: sourceIdSchema
 });
 
-export const sourceProjectChangedSchema = Schema.Struct({
+export const sourceProjectChangedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('SourceProjectChanged'),
+  type: z.literal('SourceProjectChanged'),
   sourceId: sourceIdSchema
 });
 
-export const sourceProcessingFailedSchema = Schema.Struct({
+export const sourceProcessingFailedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('SourceProcessingFailed'),
+  type: z.literal('SourceProcessingFailed'),
   sourceId: sourceIdSchema,
-  requestId: Schema.String.check(Schema.isMinLength(1))
+  requestId: requestIdSchema
 });
 
-export const sourceProcessingRequestedSchema = Schema.Struct({
+export const sourceProcessingRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('SourceProcessingRequested'),
+  type: z.literal('SourceProcessingRequested'),
   sourceId: sourceIdSchema,
-  requestId: Schema.String.check(Schema.isMinLength(1))
+  requestId: requestIdSchema
 });
 
-export const sourceCorrectionRequestedSchema = Schema.Struct({
+export const sourceCorrectionRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('SourceCorrectionRequested'),
+  type: z.literal('SourceCorrectionRequested'),
   sourceId: sourceIdSchema,
-  requestId: Schema.String.check(Schema.isMinLength(1)),
+  requestId: requestIdSchema,
   documentId: contentSnapshotIdSchema,
-  ordinal: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  before: Schema.String,
-  after: Schema.String
+  ordinal: z.int().min(0),
+  before: z.string(),
+  after: z.string()
 });
 
-const sourcePublicationRequestedSchema = Schema.Union([
+const sourcePublicationRequestedSchema = z.discriminatedUnion('type', [
   sourceProcessingRequestedSchema,
   sourceCorrectionRequestedSchema
 ]);
 
-const sourceHistoryPrunedSchema = Schema.Struct({
+const sourceHistoryPrunedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('SourceHistoryPruned'),
+  type: z.literal('SourceHistoryPruned'),
   sourceId: sourceIdSchema,
-  snapshotIds: Schema.Array(contentSnapshotIdSchema)
+  snapshotIds: z.array(contentSnapshotIdSchema)
 });
 
-export const pageGenerationRequestedSchema = Schema.Struct({
+export const pageGenerationRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('PageGenerationRequested'),
-  requestId: Schema.String.check(Schema.isMinLength(1))
+  type: z.literal('PageGenerationRequested'),
+  requestId: requestIdSchema
 });
 
-const pageGenerationFailedSchema = Schema.Struct({
+const pageGenerationFailedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('PageGenerationFailed'),
-  requestId: Schema.String,
-  generationEventId: Schema.String,
+  type: z.literal('PageGenerationFailed'),
+  requestId: z.string(),
+  generationEventId: z.string(),
   errorKind: errorKindSchema
 });
 
-const pagePublishedSchema = Schema.Struct({
+const pagePublishedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('PagePublished'),
+  type: z.literal('PagePublished'),
   versionId: pageVersionIdSchema
 });
 
-export const materialGenerationRequestedSchema = Schema.Struct({
+export const materialGenerationRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('MaterialGenerationRequested'),
-  requestId: Schema.String.check(Schema.isMinLength(1)),
-  projectId: Schema.optional(projectIdSchema),
+  type: z.literal('MaterialGenerationRequested'),
+  requestId: requestIdSchema,
+  projectId: projectIdSchema.optional(),
   kind: materialGenerationKindSchema
 });
 
-export const materialGenerationFailedSchema = Schema.Struct({
+export const materialGenerationFailedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('MaterialGenerationFailed'),
-  requestId: Schema.String.check(Schema.isMinLength(1)),
-  projectId: Schema.optional(projectIdSchema),
+  type: z.literal('MaterialGenerationFailed'),
+  requestId: requestIdSchema,
+  projectId: projectIdSchema.optional(),
   kind: materialGenerationKindSchema,
-  generationEventId: Schema.String.check(Schema.isMinLength(1)),
+  generationEventId: z.string().min(1),
   errorKind: errorKindSchema
 });
 
-export const materialPublishedSchema = Schema.Struct({
+export const materialPublishedSchema = z.object({
   ...envelope,
-  generationRequestId: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
-  type: Schema.Literal('MaterialPublished'),
+  generationRequestId: requestIdSchema.optional(),
+  type: z.literal('MaterialPublished'),
   materialId: materialIdSchema,
   materialVersionId: materialVersionIdSchema
 });
 
-const pageAnnotationChangedSchema = Schema.Struct({
+const pageAnnotationChangedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('PageAnnotationChanged'),
+  type: z.literal('PageAnnotationChanged'),
   annotationId: pageAnnotationIdSchema,
   pageId: pageIdSchema,
-  revision: Schema.BigInt.check(
-    Schema.isBetweenBigInt({ minimum: 1n, maximum: 9223372036854775807n })
-  )
+  revision: z.bigint().min(1n).max(9223372036854775807n)
 });
 
-export const noteGenerationRequestedSchema = Schema.Struct({
+export const noteGenerationRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('NoteGenerationRequested'),
+  type: z.literal('NoteGenerationRequested'),
   noteId: noteIdSchema,
   messageId: messageIdSchema,
   versionId: versionIdSchema,
-  requestId: Schema.String.check(Schema.isMinLength(1)),
-  operation: Schema.Literals(['reply', 'rewrite'])
+  requestId: requestIdSchema,
+  operation: z.enum(['reply', 'rewrite'])
 });
 
-export const materialHistoryPruneRequestedSchema = Schema.Struct({
+export const materialHistoryPruneRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('MaterialHistoryPruneRequested'),
-  operationId: Schema.String.check(Schema.isBetweenLength(1, 200)),
-  attempt: Schema.Int
+  type: z.literal('MaterialHistoryPruneRequested'),
+  operationId: z.string().min(1).max(200),
+  attempt: z.int()
 });
 
-export const materialDeletionRequestedSchema = Schema.Struct({
+export const materialDeletionRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('MaterialDeletionRequested'),
+  type: z.literal('MaterialDeletionRequested'),
   materialId: materialIdSchema,
-  attempt: Schema.Int
+  attempt: z.int()
 });
 
-export const noteDeletionRequestedSchema = Schema.Struct({
+export const noteDeletionRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('NoteDeletionRequested'),
+  type: z.literal('NoteDeletionRequested'),
   noteId: noteIdSchema,
-  attempt: Schema.Int
+  attempt: z.int()
 });
 
-export const noteQuestionRequestedSchema = Schema.Struct({
+export const noteQuestionRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('NoteQuestionRequested'),
-  noteId: noteIdSchema,
-  messageId: messageIdSchema,
-  versionId: versionIdSchema
-});
-
-export const noteSectionTitleRequestedSchema = Schema.Struct({
-  ...envelope,
-  type: Schema.Literal('NoteSectionTitleRequested'),
+  type: z.literal('NoteQuestionRequested'),
   noteId: noteIdSchema,
   messageId: messageIdSchema,
   versionId: versionIdSchema
 });
 
-export const noteTitleRequestedSchema = Schema.Struct({
+export const noteSectionTitleRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('NoteTitleRequested'),
-  ...titleSnapshotSchema.fields
+  type: z.literal('NoteSectionTitleRequested'),
+  noteId: noteIdSchema,
+  messageId: messageIdSchema,
+  versionId: versionIdSchema
 });
 
-export const transformSuggestionRequestedSchema = Schema.Struct({
+export const noteTitleRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('TransformSuggestionRequested'),
+  type: z.literal('NoteTitleRequested'),
+  ...titleSnapshotSchema.shape
+});
+
+export const transformSuggestionRequestedSchema = z.object({
+  ...envelope,
+  type: z.literal('TransformSuggestionRequested'),
   noteId: noteIdSchema,
-  contextRequestId: Schema.String,
+  contextRequestId: z.string(),
   field: transformSuggestionFieldSchema,
   language: transformSuggestionLanguageSchema
 });
 
-export const practiceSlotRequestedSchema = Schema.Struct({
+export const practiceSlotRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('PracticeSlotRequested'),
-  slotId: Schema.String.check(Schema.isUUID()),
+  type: z.literal('PracticeSlotRequested'),
+  slotId: z.uuid(),
   projectId: projectIdSchema,
-  epoch: Schema.String.check(Schema.isUUID()),
-  generationAttempt: Schema.optional(
-    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }))
-  )
+  epoch: z.uuid(),
+  generationAttempt: z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional()
 });
 
-export const quizAnswerSubmittedSchema = Schema.Struct({
+export const quizAnswerSubmittedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('QuizAnswerSubmitted'),
+  type: z.literal('QuizAnswerSubmitted'),
   attemptId: quizAttemptIdSchema,
   questionId: quizQuestionIdSchema,
-  answerHash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
+  answerHash: z.string().regex(/^[0-9a-f]{64}$/)
 });
 
-export const recordingPostRequestedSchema = Schema.Struct({
+export const recordingPostRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('RecordingPostRequested'),
-  requestId: Schema.String.check(Schema.isMinLength(1)),
+  type: z.literal('RecordingPostRequested'),
+  requestId: requestIdSchema,
   recordingId: recordingIdSchema,
   noteId: noteIdSchema,
-  projectId: Schema.NullOr(projectIdSchema)
+  projectId: projectIdSchema.nullable()
 });
 
-export const integrationImportRequestedSchema = Schema.Struct({
+export const integrationImportRequestedSchema = z.object({
   ...envelope,
-  type: Schema.Literal('IntegrationImportRequested'),
+  type: z.literal('IntegrationImportRequested'),
   importId: integrationImportIdSchema,
-  attempt: Schema.Int.check(Schema.isGreaterThan(0))
+  attempt: z.int().gt(0)
 });
 
-export const workflowEventSchema = Schema.Union([
+export const workflowEventSchema = z.discriminatedUnion('type', [
   integrationImportRequestedSchema,
   sourceHistoryPrunedSchema,
   pageGenerationRequestedSchema,
@@ -272,8 +270,10 @@ export const workflowEventSchema = Schema.Union([
   practiceSlotRequestedSchema
 ]);
 
-export type SourcePublicationRequested = typeof sourcePublicationRequestedSchema.Type;
+export type SourcePublicationRequested = z.infer<typeof sourcePublicationRequestedSchema>;
 
-export type QuizAnswerSubmitted = typeof quizAnswerSubmittedSchema.Type;
+export type QuizAnswerSubmitted = z.infer<typeof quizAnswerSubmittedSchema>;
 
-export type WorkflowEvent = typeof workflowEventSchema.Type;
+export type WorkflowEvent = z.infer<typeof workflowEventSchema>;
+
+export type WorkflowEventType = WorkflowEvent['type'];

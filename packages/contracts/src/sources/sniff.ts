@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
 export const sourceKinds = [
   'audio',
@@ -17,19 +17,17 @@ export const sourceKinds = [
   'other'
 ] as const;
 
-export const sourceKindSchema = Schema.Literals(sourceKinds);
+export const sourceKindSchema = z.enum(sourceKinds);
 
-export type SourceKind = typeof sourceKindSchema.Type;
+export type SourceKind = z.infer<typeof sourceKindSchema>;
 
-const sourceOriginSchema = Schema.Literals(['attachment', 'import', 'note', 'recording', 'web']);
+export const sourceOriginSchema = z.enum(['attachment', 'import', 'note', 'recording', 'web']);
 
-export type SourceOrigin = typeof sourceOriginSchema.Type;
+export type SourceOrigin = z.infer<typeof sourceOriginSchema>;
 
 export const uploadedSourceOrigins: readonly SourceOrigin[] = ['attachment', 'import', 'recording'];
 
-const detectedSchema = Schema.Struct({ kind: sourceKindSchema, mime: Schema.String });
-
-export type Detected = typeof detectedSchema.Type;
+export type Detected = { readonly kind: SourceKind; readonly mime: string };
 
 const extensions: [string, SourceKind, string][] = [
   ['jpg', 'image', 'image/jpeg'],

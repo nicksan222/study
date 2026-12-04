@@ -1,11 +1,11 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-import { blockIdSchema } from './sources/schemas.ts';
+import { blockIdSchema } from './sources/entities/document.entity.ts';
 
-export const exportFormatSchema = Schema.Literals(['markdown', 'html', 'aid_json', 'csv']);
+export const exportFormatSchema = z.enum(['markdown', 'html', 'aid_json', 'csv']);
 
-export const exportOmissionSchema = Schema.Struct({
-  code: Schema.Literals([
+export const exportOmissionSchema = z.object({
+  code: z.enum([
     'image_not_embedded',
     'unsafe_link',
     'math_not_rendered',
@@ -13,7 +13,7 @@ export const exportOmissionSchema = Schema.Struct({
     'csv_structure',
     'source_fidelity'
   ]),
-  blockId: Schema.optional(blockIdSchema)
+  blockId: blockIdSchema.optional()
 });
 
 export const MAX_EXPORT_BYTES = 8 * 1024 * 1024;

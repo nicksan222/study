@@ -1,21 +1,20 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
 import { errorKindSchema } from '../errors.ts';
-import { executionIdSchema, executionSchema } from '../workflows/schemas.ts';
+import { agentPhaseSchema } from '../workflows/entities/agent-phase.entity.ts';
+import { executionIdSchema, executionStatusSchema } from '../workflows/entities/execution.entity.ts';
 
-export const agentRunIdSchema = Schema.String.check(Schema.isBetweenLength(1, 256)).pipe(
-  Schema.brand('AgentRunId')
-);
+export const agentRunIdSchema = z.string().min(1).max(256).brand<'AgentRunId'>();
 
-export const agentPhaseSchema = Schema.Literals(['generating', 'preparing', 'compacting']);
+export type AgentRunId = z.infer<typeof agentRunIdSchema>;
 
-const agentToolDetailSchema = Schema.Struct({
-  text: Schema.String.check(Schema.isMaxLength(12000)),
-  truncated: Schema.Boolean
+const agentToolDetailSchema = z.object({
+  text: z.string().max(12000),
+  truncated: z.boolean()
 });
 
 /** Semantic presentation belongs to the declared work, independently of internal identifiers. */
-export const procedurePurposeSchema = Schema.Literals([
+export const procedurePurposeSchema = z.enum([
   'procedure',
   'material',
   'draft',
@@ -34,93 +33,102 @@ export const procedurePurposeSchema = Schema.Literals([
   'grade'
 ]);
 
-export const procedureTraceSchema = Schema.Struct({
-  kind: Schema.Literals(['procedure', 'agent', 'operation']),
-  parentRunId: Schema.NullOr(agentRunIdSchema),
-  parentToolCallId: Schema.optional(Schema.String),
+export type ProcedurePurpose = z.infer<typeof procedurePurposeSchema>;
+
+export const procedureTraceSchema = z.object({
+  kind: z.enum(['procedure', 'agent', 'operation']),
+  parentRunId: agentRunIdSchema.nullable(),
+  parentToolCallId: z.string().optional(),
   purpose: procedurePurposeSchema,
-  attempt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-  startedAtMs: Schema.BigInt,
-  finishedAtMs: Schema.optional(Schema.BigInt),
-  input: Schema.optional(agentToolDetailSchema),
-  output: Schema.optional(agentToolDetailSchema)
+  attempt: z.int().min(1),
+  startedAtMs: z.bigint(),
+  finishedAtMs: z.bigint().optional(),
+  input: agentToolDetailSchema.optional(),
+  output: agentToolDetailSchema.optional()
 });
 
-const procedureUsageSchema = Schema.Struct({
-  input: Schema.Number,
-  output: Schema.Number,
-  requests: Schema.Number
+export type ProcedureTrace = z.infer<typeof procedureTraceSchema>;
+
+const procedureUsageSchema = z.object({
+  input: z.number(),
+  output: z.number(),
+  requests: z.number()
 });
 
-const toolIdentity = { toolCallId: Schema.String, toolName: Schema.String };
+const toolIdentity = { toolCallId: z.string(), toolName: z.string() };
 
-export const agentUpdateSchema = Schema.Union([
-  Schema.Struct({ type: Schema.Literal('text-delta'), text: Schema.String }),
-  Schema.Struct({
-    type: Schema.Literal('tool-start'),
+export const agentUpdateSchema = z.union([
+  z.object({ type: z.literal('text-delta'), text: z.string() }),
+  z.object({
+    type: z.literal('tool-start'),
     ...toolIdentity,
-    input: Schema.optional(agentToolDetailSchema)
+    input: agentToolDetailSchema.optional()
   }),
-  Schema.Struct({
-    type: Schema.Literal('tool-finish'),
+  z.object({
+    type: z.literal('tool-finish'),
     ...toolIdentity,
-    outcome: Schema.Literals(['success', 'failure', 'cancelled']),
-    output: Schema.optional(agentToolDetailSchema),
-    errorKind: Schema.optional(errorKindSchema)
+    outcome: z.enum(['success', 'failure', 'cancelled']),
+    output: agentToolDetailSchema.optional(),
+    errorKind: errorKindSchema.optional()
   })
 ]);
 
-export const agentObservationSchema = Schema.Struct({
+export type AgentUpdate = z.infer<typeof agentUpdateSchema>;
+
+export const agentObservationSchema = z.object({
   runId: agentRunIdSchema,
-  agentId: Schema.String,
-  phase: Schema.optional(agentPhaseSchema),
-  mode: Schema.Literals(['text', 'object']),
-  trace: Schema.optional(procedureTraceSchema),
-  event: Schema.Union([
+  agentId: z.string(),
+  phase: agentPhaseSchema.optional(),
+  mode: z.enum(['text', 'object']),
+  trace: procedureTraceSchema.optional(),
+  event: z.union([
     agentUpdateSchema,
-    Schema.Struct({ type: Schema.Literal('start') }),
-    Schema.Struct({
-      type: Schema.Literal('complete'),
-      output: Schema.optional(agentToolDetailSchema)
-    }),
-    Schema.Struct({ type: Schema.Literal('failed'), kind: errorKindSchema })
+    z.object({ type: z.literal('start') }),
+    z.object({ type: z.literal('complete'), output: agentToolDetailSchema.optional() }),
+    z.object({ type: z.literal('failed'), kind: errorKindSchema })
   ])
 });
 
-export const agentToolProgressSchema = Schema.Struct({
+export type AgentObservation = z.infer<typeof agentObservationSchema>;
+
+export const agentToolProgressSchema = z.object({
   ...toolIdentity,
-  status: Schema.Literals(['running', 'completed', 'failed', 'cancelled']),
-  input: Schema.optional(agentToolDetailSchema),
-  output: Schema.optional(agentToolDetailSchema),
-  errorKind: Schema.optional(errorKindSchema),
-  startedAtMs: Schema.optional(Schema.BigInt),
-  finishedAtMs: Schema.optional(Schema.BigInt)
+  status: z.enum(['running', 'completed', 'failed', 'cancelled']),
+  input: agentToolDetailSchema.optional(),
+  output: agentToolDetailSchema.optional(),
+  errorKind: errorKindSchema.optional(),
+  startedAtMs: z.bigint().optional(),
+  finishedAtMs: z.bigint().optional()
 });
 
-export const agentProgressSchema = Schema.Struct({
+export type AgentToolProgress = z.infer<typeof agentToolProgressSchema>;
+
+export const agentProgressSchema = z.object({
   runId: agentRunIdSchema,
   executionId: executionIdSchema,
-  executionStatus: executionSchema.fields.status,
-  agentId: Schema.String,
-  trace: Schema.optional(procedureTraceSchema),
-  usage: Schema.optional(procedureUsageSchema),
-  phase: Schema.optional(agentPhaseSchema),
-  mode: Schema.Literals(['text', 'object']),
-  status: Schema.Literals(['running', 'completed', 'failed', 'cancelled']),
-  failureKind: Schema.NullOr(errorKindSchema),
-  text: Schema.String,
-  tools: Schema.Array(agentToolProgressSchema),
-  revision: Schema.BigInt,
-  updatedAtMs: Schema.BigInt
+  executionStatus: executionStatusSchema,
+  agentId: z.string(),
+  trace: procedureTraceSchema.optional(),
+  usage: procedureUsageSchema.optional(),
+  phase: agentPhaseSchema.optional(),
+  mode: z.enum(['text', 'object']),
+  status: z.enum(['running', 'completed', 'failed', 'cancelled']),
+  failureKind: errorKindSchema.nullable(),
+  text: z.string(),
+  tools: z.array(agentToolProgressSchema),
+  revision: z.bigint(),
+  updatedAtMs: z.bigint()
 });
 
-export const agentProgressInputSchema = Schema.Union([
-  Schema.Struct({ executionId: executionIdSchema }),
-  Schema.Struct({ correlationId: Schema.String.check(Schema.isBetweenLength(1, 256)) })
+export type AgentProgress = z.infer<typeof agentProgressSchema>;
+
+export const agentProgressInputSchema = z.union([
+  z.object({ executionId: executionIdSchema }),
+  z.object({ correlationId: z.string().min(1).max(256) })
 ]);
+
+export type AgentProgressInput = z.infer<typeof agentProgressInputSchema>;
 
 export const agentProgressLimit = 100;
 
-export const agentProgressPageSchema = Schema.Array(agentProgressSchema).check(
-  Schema.isMaxLength(agentProgressLimit)
-);
+export const agentProgressPageSchema = z.array(agentProgressSchema).max(agentProgressLimit);
