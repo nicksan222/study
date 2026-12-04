@@ -8,7 +8,6 @@ import type { MaterialContentInput } from '@study/contracts';
 import { and, eq } from '@study/db';
 import * as s from '@study/db';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 /** Persist version-owned content bodies inside the caller transaction. */
 export function makeContent({ db: store }: StoreResources) {

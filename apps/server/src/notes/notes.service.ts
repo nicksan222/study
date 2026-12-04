@@ -468,7 +468,7 @@ export class NotesService {
   }
 
   noteWork(input: NoteWorkInput): NoteWorkPage {
-    throw new Error('Not implemented');
+    return this.overview.noteWork(input);
   }
 
   noteSummaries(): NoteSummaries {

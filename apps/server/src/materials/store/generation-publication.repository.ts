@@ -10,8 +10,8 @@ import {
 } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
+import { stringify } from '../../core/workflows/schema-json.ts';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { canonicalJson } from '../decoders/edit-intent.decoder.ts';
 import {
@@ -36,10 +36,7 @@ export function makeGenerationPublication(resources: StoreResources) {
   } = makeGenerationQueries(resources);
   const setCitations = makeSetCitations(resources);
 
-  const publicationCodec = Schema.fromJsonString(
-    Schema.toCodecJson(materialGenerationPublicationSchema)
-  );
-
+  
   function publishGeneration(
     input: z.output<typeof materialGenerationPublicationSchema> & {
       inputSnapshots: readonly (z.output<typeof resolvedContentInputSchema>)[];
@@ -54,7 +51,7 @@ export function makeGenerationPublication(resources: StoreResources) {
     const hash = new Bun.CryptoHasher('sha256')
       .update(
         canonicalJson(
-          Schema.encodeSync(publicationCodec)({
+          stringify({
             requestId: value.requestId,
             ...(value.title === undefined ? {} : { title: value.title }),
             content: value.content,

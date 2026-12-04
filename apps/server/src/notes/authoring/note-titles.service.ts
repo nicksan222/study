@@ -13,7 +13,7 @@ import type {
 import { Clock } from '../../core/clock/clock.service.ts';
 import { DatabaseService } from '../../core/database/database.service.ts';
 import type { Transaction } from '../../core/database/database.service.ts';
-import { decodeEvent } from '../../core/outbox/event-codec.ts';
+import { eventOf } from '../../core/outbox/outbox.decorators.ts';
 import { OutboxService } from '../../core/outbox/outbox.service.ts';
 import { NoteContextService } from '../context/note-context.service.ts';
 import { AuthoringRepository } from './authoring.repository.ts';
@@ -29,17 +29,20 @@ function stale(): never {
   throw new StudyError('invalid_input', 'title request is stale');
 }
 
-function sameHistory(current: readonly NoteMessageSnapshot[], captured: readonly NoteMessageSnapshot[]) {
+function sameHistory(
+  current: readonly NoteMessageSnapshot[],
+  captured: readonly NoteMessageSnapshot[]
+) {
   return (
     current.length === captured.length &&
     current.every((message, index) => {
-      const old = captured[index];
+      const then = captured[index];
 
       return (
-        old?.messageId === message.messageId &&
-        old.versionId === message.versionId &&
-        old.role === message.role &&
-        old.text === message.text
+        then?.messageId === message.messageId &&
+        then.versionId === message.versionId &&
+        then.role === message.role &&
+        then.text === message.text
       );
     })
   );
@@ -168,7 +171,7 @@ export class NoteTitlesService {
 
     if (!row || row.payload === '{}') throw new StudyError('not_found', 'title request not found');
 
-    const event = decodeEvent(JSON.parse(row.payload));
+    const event = eventOf({ event: JSON.parse(row.payload) });
 
     if (event.type !== 'NoteTitleRequested') return stale();
 

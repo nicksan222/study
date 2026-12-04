@@ -4,9 +4,22 @@ import { createStudyClient } from '@study/contracts';
 import type { StudyClient } from '@study/contracts';
 
 import { Clock } from '../../src/core/clock/clock.service.ts';
+import { studyOptions } from '../../src/core/config/study-options.ts';
 import type { StudyOptions } from '../../src/core/config/study-options.ts';
+import { VoiceModelsService } from '../../src/core/speech/voice-models.service.ts';
+import { VoiceModels } from '../../src/core/speech/voice-models.ts';
+import type { SpeechAsset, SpeechFetch } from '../../src/core/speech/voice-models.ts';
+import { selectSpeechRecognitionStrategy } from '../../src/voice/strategies/speech-recognition.strategy.ts';
+import { SPEECH_RECOGNITION } from '../../src/voice/voice.service.ts';
 
 export { OwnershipService } from '../../src/core/database/ownership.service.ts';
+export { denoisePcm } from '../../src/core/speech/denoise.ts';
+export { speechRecognitionStrategies } from '../../src/voice/strategies/speech-recognition.strategy.ts';
+
+/** Downloads and verifies `assets` into `root/ready`, as an explicit install would. */
+export function prepareSpeechFixture(root: string, assets: readonly SpeechAsset[]): Promise<void> {
+  return new VoiceModels(root, assets).install(new AbortController().signal);
+}
 
 /** A clock that only moves when a test moves it. */
 export class TestClock extends Clock {
@@ -33,6 +46,10 @@ export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath
   readonly clock?: Clock;
   /** Providers replaced for this application, such as a strategy that would reach the network. */
   readonly overrides?: readonly TestOverride[];
+  /** A registered speech model to dictate with instead of the default one. */
+  readonly speechModelId?: string;
+  /** Delivers speech model downloads instead of the network. */
+  readonly speechFetch?: SpeechFetch;
 }
 
 export interface TestOverride {
@@ -75,7 +92,7 @@ async function start(
   options: TestAppOptions & { readonly databasePath: string },
   owned: boolean
 ): Promise<TestApp> {
-  const { clock, overrides = [], ...settings } = options;
+  const { clock, overrides = [], speechModelId, speechFetch, ...settings } = options;
   // Loaded on first use: scripts that only take `OwnershipService` never evaluate feature decorators.
   const [{ AppModule }, { listen }] = await Promise.all([
     import('../../src/app.module.ts'),
@@ -84,6 +101,16 @@ async function start(
   let builder = Test.createTestingModule({ imports: [AppModule.forRoot(settings)] });
 
   if (clock) builder = builder.overrideProvider(Clock).useValue(clock);
+
+  if (speechModelId !== undefined)
+    builder = builder
+      .overrideProvider(SPEECH_RECOGNITION)
+      .useValue(selectSpeechRecognitionStrategy(speechModelId));
+
+  if (speechFetch)
+    builder = builder
+      .overrideProvider(VoiceModelsService)
+      .useValue(new VoiceModelsService(studyOptions(settings), speechFetch));
 
   for (const { provide, useValue } of overrides)
     builder = builder.overrideProvider(provide).useValue(useValue);

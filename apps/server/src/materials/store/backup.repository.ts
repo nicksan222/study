@@ -1,13 +1,11 @@
 /** @file Validates canonical retained Material payloads and inventories unfinished generation requests for backup preparation. */
 
 import { StudyError } from '@study/contracts';
-import { contentInputSchema } from '@study/contracts';
-import { materialCitationSchema } from '@study/contracts';
 import { materialVersionDetailSchema, materialGenerationPayloadSchema } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
+import { parseStored } from '../../core/workflows/schema-json.ts';
 import { bindStore } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { makeExactInputs } from './exact-inputs.repository.ts';
 import { makeReads } from './reads.repository.ts';
@@ -24,9 +22,7 @@ export const MaterialBackupStore = bindStore((resources) => ({
           )
             throw new StudyError('invalid_input', 'Backup requires completed learning cleanup');
 
-          const generation = Schema.decodeUnknownSync(
-            Schema.fromJsonString(Schema.toCodecJson(materialGenerationPayloadSchema))
-          );
+          const generation = (payload: string) => parseStored(materialGenerationPayloadSchema, payload);
 
           for (const row of db.orm.select().from(s.material_generation_requests).all())
             if (row.payload !== '{}') generation(row.payload);

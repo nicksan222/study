@@ -3,18 +3,14 @@
 import type { z } from 'zod';
 import { StudyError, errorKindSchema } from '@study/contracts';
 import { materialIdSchema } from '@study/contracts';
-import type { MaterialId } from '@study/contracts';
-import {
-  materialDeletionSchema,
-  materialDeletionPreviewSchema,
-  requestMaterialDeletionSchema
-} from '@study/contracts';
+import type { ErrorKind, MaterialId } from '@study/contracts';
+import type { requestMaterialDeletionSchema } from '@study/contracts';
 import { eq, inArray, sql } from '@study/db';
 import * as s from '@study/db';
+import { parseStored } from '../../core/workflows/schema-json.ts';
 import { impactToken } from '../codecs/impact-token.codec.ts';
 import { bindStore, unixSeconds } from './store-resources.repository.ts';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema, Option } from 'effect';
 
 import { makeContent } from './content.repository.ts';
 
@@ -37,9 +33,7 @@ function makeDeletion({ db, clock, timestampClock }: StoreResources) {
     return {
       materialId: row.material_id,
       operationId: row.operation_id,
-      materialIds: Schema.decodeUnknownSync(
-        Schema.fromJsonString(Schema.toCodecJson(Schema.Array(materialIdSchema)))
-      )(row.selection),
+      materialIds: parseStored(materialIdSchema.array(), row.selection),
       status: row.status,
       phase: row.phase,
       attempt: Number(row.attempt),
@@ -112,19 +106,19 @@ export const MaterialDeletionStore = bindStore((resources) => {
 
     return {
       queries: {
-        findMaterialDeletion: (id) => {
+        findMaterialDeletion: (id: MaterialId) => {
             const member = db.orm
               .select()
               .from(s.material_deletion_members)
               .where(eq(s.material_deletion_members.material_id, id))
               .get();
 
-            return member ? Option.some(status(id)) : Option.none();
+            return member ? status(id) : undefined;
           },
         materialDeletion: status
       },
       mutations: {
-        accept: (input) => {
+        accept: (input: z.output<typeof requestMaterialDeletionSchema> & { operationId: string }) => {
             const existing = db.orm
               .select()
               .from(s.material_deletion_members)
@@ -182,7 +176,7 @@ export const MaterialDeletionStore = bindStore((resources) => {
 
             return status(input.materialId);
           },
-        retry: (input) => {
+        retry: (input: { materialId: MaterialId; pendingTerminal: boolean }) => {
             const previous = status(input.materialId);
 
             if (
@@ -197,7 +191,7 @@ export const MaterialDeletionStore = bindStore((resources) => {
 
             return status(input.materialId);
           },
-        settle: (input) => {
+        settle: (input: { materialId: MaterialId; attempt: number; errorKind: ErrorKind | null }) => {
             const previous = status(input.materialId);
 
             if (previous.status === 'completed' || previous.attempt !== input.attempt)
@@ -216,7 +210,7 @@ export const MaterialDeletionStore = bindStore((resources) => {
 
             return status(input.materialId);
           },
-        scrub: (id) => {
+        scrub: (id: MaterialId) => {
             const deletion = status(id);
 
             const versions = db.orm

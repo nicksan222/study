@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import type { Type } from '@nestjs/common';
 import {
   detectedMime,
   documentSchema,
@@ -55,7 +56,7 @@ import type {
 import { text } from '@study/localization';
 import type { StaticMessageKey } from '@study/localization';
 
-import type { AgentBase } from '../core/ai/agent.base.ts';
+import type { AgentBase, AgentInput, AgentOutput } from '../core/ai/agent.base.ts';
 import { AI_CREDENTIALS, AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
 import type { AiCredentials, AiPreferences } from '../core/ai/ai.tokens.ts';
 import { Clock } from '../core/clock/clock.service.ts';
@@ -67,7 +68,7 @@ import { WorkflowControlService } from '../core/workflows/workflow-control.servi
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { PdfTextConversionAgent } from './agents/pdf-text-conversion.agent.ts';
 import { TextConversionAgent } from './agents/text-conversion.agent.ts';
-import type { VisionTranscription } from './agents/vision-transcription.agent.ts';
+import { VisionTranscriptionAgent } from './agents/vision-transcription.agent.ts';
 import { delimitedPreview } from './decoders/attachment-preview.decoder.ts';
 import { decoderPath } from './decoders/capability.decoder.ts';
 import { checkInput, DEFAULT_MAX_BYTES } from './decoders/common.decoder.ts';
@@ -80,8 +81,9 @@ import { sameBytes, SourcesRepository } from './sources.repository.ts';
 
 export type ConversionInput = { kind: 'text'; text: string } | { kind: 'pdf'; bytes: Uint8Array };
 
+/** Runs a conversion agent for the caller, which owns cancellation and progress. */
 export type ConversionContext = {
-  generate: <Input, Output>(agent: AgentBase, input: Input) => Promise<Output>;
+  generate: <A extends AgentBase>(agent: Type<A>, input: AgentInput<A>) => Promise<AgentOutput<A>>;
 };
 
 export type ConversionStrategyDescription = {
@@ -194,8 +196,6 @@ export class SourcesService {
     private readonly outbox: OutboxService,
     private readonly retirement: WorkflowRetirementService,
     private readonly control: WorkflowControlService,
-    private readonly textAgent: TextConversionAgent,
-    private readonly pdfAgent: PdfTextConversionAgent,
     @Optional() @Inject(AI_CREDENTIALS) private readonly credentials?: AiCredentials,
     @Optional() @Inject(AI_PREFERENCES) private readonly preferences?: AiPreferences
   ) {}
@@ -243,9 +243,7 @@ export class SourcesService {
       if (!textConversionInputSchema.safeParse({ text: input.text }).success)
         throw new StudyError('invalid_input', 'Invalid conversion input');
 
-      const markdown = await context.generate<{ text: string }, string>(this.textAgent, {
-        text: input.text
-      });
+      const markdown = await context.generate(TextConversionAgent, { text: input.text });
 
       return convertedDocument(
         decodeText({
@@ -260,9 +258,9 @@ export class SourcesService {
     const pageCount = await decodePdf(input.bytes).catch((cause: unknown) => {
       throw new StudyError('invalid_input', 'Cannot read PDF', { cause });
     });
-    const transcription = await context.generate<unknown, VisionTranscription>(this.pdfAgent, {
+    const transcription = await context.generate(PdfTextConversionAgent, {
       prompt: `Transcribe all ${pageCount} page(s) in order.`,
-      data: input.bytes,
+      data: input.bytes.toBase64(),
       mediaType: 'application/pdf'
     });
     let document: Document;
@@ -274,6 +272,22 @@ export class SourcesService {
     }
 
     return convertedDocument(document);
+  }
+
+  /** Transcribes one image into a single-page document with the vision agent. */
+  async transcribeImage(
+    image: { bytes: Uint8Array; mime: string },
+    context: ConversionContext
+  ): Promise<Document> {
+    checkInput(image.bytes, DEFAULT_MAX_BYTES);
+
+    const transcription = await context.generate(VisionTranscriptionAgent, {
+      prompt: 'Transcribe all 1 page(s) in order.',
+      data: image.bytes.toBase64(),
+      mediaType: image.mime
+    });
+
+    return visionDocument(transcription.pages, 1);
   }
 
   decodeImportedMarkdown(bytes: Uint8Array): Document {

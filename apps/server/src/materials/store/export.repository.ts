@@ -2,16 +2,14 @@
 
 import type { z } from 'zod';
 import {
-  MAX_EXPORT_BYTES,
   StudyError,
-  materialCitationSchema,
-  materialVersionIdSchema
+  materialCitationSchema
 } from '@study/contracts';
+import type { MaterialVersionId } from '@study/contracts';
 import * as s from '@study/db';
 import { and, asc, eq, gt } from '@study/db';
 import { exportBudget } from '../codecs/export-budget.codec.ts';
 import { bindStore } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { makeExactInputs } from './exact-inputs.repository.ts';
 import { makeReads } from './reads.repository.ts';
@@ -19,7 +17,7 @@ import { makeReads } from './reads.repository.ts';
 /** Resolves and budgets each citation before retaining it, with a one-Document cache. */
 export const MaterialExportCitationsStore = bindStore((resources) => ({
     queries: {
-      exportCitationSnapshot: ({ id, budget }) => {
+      exportCitationSnapshot: ({ id, budget }: { id: MaterialVersionId; budget: number }) => {
           const reads = makeReads(resources);
 
           reads.versionRow(id);

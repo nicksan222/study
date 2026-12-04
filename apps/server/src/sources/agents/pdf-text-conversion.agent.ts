@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import {
-  AgentRule,
-  visionTranscriptionInputSchema,
-  visionTranscriptionOutputSchema
-} from '@study/contracts';
+import { AgentRule, visionTranscriptionOutputSchema } from '@study/contracts';
 
 import { Agent } from '../../core/ai/agent.base.ts';
-import { visionTranscriptionInstructions } from './vision-transcription.agent.ts';
+import type { AgentPart } from '../../core/ai/agent.base.ts';
+import {
+  transcriptionParts,
+  visionTranscriptionInput,
+  visionTranscriptionInstructions
+} from './vision-transcription.agent.ts';
 import type {
   VisionTranscription,
   VisionTranscriptionInput
@@ -17,7 +18,7 @@ import type {
 export class PdfTextConversionAgent extends Agent<VisionTranscriptionInput, VisionTranscription> {
   readonly name = 'sources.pdf-text-conversion';
   readonly tier = 'tiny';
-  readonly input = visionTranscriptionInputSchema;
+  readonly input = visionTranscriptionInput;
   override readonly output = visionTranscriptionOutputSchema;
   override readonly rules = [AgentRule.Transcription.key];
 
@@ -25,7 +26,7 @@ export class PdfTextConversionAgent extends Agent<VisionTranscriptionInput, Visi
     return visionTranscriptionInstructions;
   }
 
-  prompt(input: VisionTranscriptionInput): string {
-    return input.prompt;
+  prompt(input: VisionTranscriptionInput): readonly AgentPart[] {
+    return transcriptionParts(input);
   }
 }

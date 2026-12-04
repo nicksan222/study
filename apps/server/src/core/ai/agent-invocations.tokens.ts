@@ -2,6 +2,8 @@ import type { ModelTier } from '@study/contracts';
 import type { LanguageModel } from 'ai';
 import type { z } from 'zod';
 
+import type { AgentPrompt } from './agent.base.ts';
+
 /** What is being invoked: an agent, or a tool by its name and input schema. */
 export interface InvocationTarget {
   readonly id?: string;
@@ -12,6 +14,8 @@ export interface InvocationTarget {
 export interface AgentInvocation {
   readonly definition: InvocationTarget;
   readonly input: unknown;
+  /** The user message an agent call sends; absent for tool calls. */
+  readonly prompt?: AgentPrompt;
 }
 
 /**

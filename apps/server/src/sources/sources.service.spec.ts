@@ -1,14 +1,19 @@
 import { sourceIdSchema } from '@study/contracts';
 import type { Source } from '@study/contracts';
 import { sql } from '@study/db';
+import { createAiMock } from '@study/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
+import type { TestApp, TestOverride } from '../../test/testing/create-test-app.ts';
+import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
+import { SettingsService } from '../settings/settings.service.ts';
+import { PdfTextConversionAgent } from './agents/pdf-text-conversion.agent.ts';
+import { VisionTranscriptionAgent } from './agents/vision-transcription.agent.ts';
 import { SourcesService } from './sources.service.ts';
 
 const apps: TestApp[] = [];
@@ -19,9 +24,17 @@ const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
 const missing = expect.objectContaining({ kind: 'not_found' });
 
-async function open() {
+const pdf = () => Bun.file(new URL('decoders/fixtures/two-pages.pdf', import.meta.url)).bytes();
+
+/** A PNG signature and header chunk: enough to be recognized as an image. */
+const png = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0,
+  1, 0, 0, 0, 1, 8, 6, 0, 0, 0
+]);
+
+async function open(overrides: readonly TestOverride[] = []) {
   const clock = new TestClock(1_000_000);
-  const app = await createTestApp({ clock });
+  const app = await createTestApp({ clock, overrides });
 
   apps.push(app);
 
@@ -164,6 +177,85 @@ describe('SourcesService', () => {
     expect(
       sources.currentExtraction({ id: source.id })?.document.blocks.map((block) => block.text)
     ).toStrictEqual(['Page', 'Text']);
+  });
+
+  test('transcribes a PDF with the preferred conversion strategy', async () => {
+    using mock = createAiMock();
+    const { app, sources } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+    const original = await pdf();
+
+    mock.next(app.get(PdfTextConversionAgent), {
+      input: {
+        prompt: 'Transcribe all 2 page(s) in order.',
+        data: original.toBase64(),
+        mediaType: 'application/pdf'
+      },
+      output: {
+        pages: [
+          { page: 1, blocks: [{ kind: 'heading', text: 'Cells' }] },
+          { page: 2, blocks: [{ kind: 'paragraph', text: 'Mitosis divides the nucleus.' }] }
+        ]
+      }
+    });
+    const source = sources.create({ name: 'cells.pdf', bytes: original, projectId: null });
+    const [run] = await settle(app, 'sources.ingestion');
+
+    expect(run?.status).toBe('fulfilled');
+    expect(
+      sources.currentExtraction({ id: source.id })?.document.blocks.map((block) => [
+        block.kind,
+        block.text,
+        block.anchor
+      ])
+    ).toStrictEqual([
+      ['heading', 'Cells', { type: 'page', page: 1 }],
+      ['paragraph', 'Mitosis divides the nucleus.', { type: 'page', page: 2 }]
+    ]);
+    mock.verify();
+  });
+
+  test('transcribes an image with the vision agent', async () => {
+    using mock = createAiMock();
+    const { app, sources } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+
+    mock.next(app.get(VisionTranscriptionAgent), {
+      input: {
+        prompt: 'Transcribe all 1 page(s) in order.',
+        data: png.toBase64(),
+        mediaType: 'image/png'
+      },
+      output: { pages: [{ page: 1, blocks: [{ kind: 'list_item', text: 'Prophase' }] }] }
+    });
+    const source = sources.create({ name: 'board.png', bytes: png, projectId: null });
+    const [run] = await settle(app, 'sources.ingestion');
+
+    expect(source.kind).toBe('image');
+    expect(run?.status).toBe('fulfilled');
+    expect(sources.currentExtraction({ id: source.id })?.document).toMatchObject({
+      blocks: [{ kind: 'list_item', text: 'Prophase', anchor: { type: 'page', page: 1 } }],
+      meta: { extractor: 'vision', pageCount: 1, provider: 'chatgpt' }
+    });
+    mock.verify();
+  });
+
+  test('a PDF fails without a model call when the preferred strategy is unavailable', async () => {
+    using mock = createAiMock();
+    const { app, sources } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+    const settings = app.get(SettingsService);
+
+    settings.saveWorkspacePreferences({
+      ...settings.workspacePreferences(),
+      textConversionStrategy: 'missing'
+    });
+    const source = sources.create({ name: 'cells.pdf', bytes: await pdf(), projectId: null });
+    const [run] = await settle(app, 'sources.ingestion');
+
+    expect(run?.status === 'rejected' && String(run.reason)).toContain(
+      'Conversion strategy is unavailable'
+    );
+    expect(events(app, 'SourceProcessingFailed', source)).toBe(1);
+    expect(sources.currentExtraction({ id: source.id })).toBeNull();
+    mock.verify();
   });
 
   test('corrections publish a corrected document and stale corrections are refused', async () => {

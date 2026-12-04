@@ -2,18 +2,12 @@
 
 import type { z } from 'zod';
 import * as input from '@study/contracts';
-import {
-  StudyError,
-  materialCitationSchema,
-  materialDetailSchema,
-  materialVersionDetailSchema
-} from '@study/contracts';
+import { StudyError } from '@study/contracts';
 import type { MaterialId } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
 import { unixSeconds as now } from './store-resources.repository.ts';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { makeExactInputs } from './exact-inputs.repository.ts';
 import { makeList } from './list.repository.ts';
@@ -56,11 +50,11 @@ export function makeMaterialsStore(resources: StoreResources) {
   return {
     queries: {
       count: count,
-      material: (value) => readMaterial(value.id)!,
+      material: (value: z.output<typeof input.materialInputSchema>) => readMaterial(value.id)!,
       materials: list
     },
     mutations: {
-      create: (value) => {
+      create: (value: z.output<typeof input.createInputSchema>) => {
           if ('sourceId' in value.content)
             throw new StudyError(
               'invalid_input',
@@ -69,18 +63,18 @@ export function makeMaterialsStore(resources: StoreResources) {
 
           return createMaterial(value);
         },
-      createVersion: (value) =>
+      createVersion: (value: z.output<typeof input.createVersionInputSchema>) =>
           materialIntegrity(() => required(readVersion(insertVersion(value.materialId, value)))),
-      archive: (value) => setArchived(value.id, true),
-      unarchive: (value) => setArchived(value.id, false),
-      publishVersion: (value) =>
+      archive: (value: z.output<typeof input.archiveInputSchema>) => setArchived(value.id, true),
+      unarchive: (value: z.output<typeof input.unarchiveInputSchema>) => setArchived(value.id, false),
+      publishVersion: (value: z.output<typeof input.publishVersionInputSchema>) =>
           materialIntegrity(() => {
             publish(value.id);
 
             return required(readVersion(value.id));
           }),
       setCitations: setCitations,
-      attach: (value) => {
+      attach: (value: z.output<typeof input.attachInputSchema>) => {
           materialIntegrity(() => attachMaterial(value.noteId, value.materialId));
 
           return value;

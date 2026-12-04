@@ -99,7 +99,11 @@ export function ApiProvider({
   );
 }
 
-const linkedQueryClients = new WeakMap<ClientLink<object>, QueryClient>();
+/** Shared across module instances, like the configured link, so reloaded modules find one cache. */
+const linkedQueryClients: WeakMap<ClientLink<object>, QueryClient> =
+  Reflect.get(globalThis, Symbol.for('study.api.queryClients')) ?? new WeakMap();
+
+Reflect.set(globalThis, Symbol.for('study.api.queryClients'), linkedQueryClients);
 
 /** Trees given `transport` share this cache, so the link's owner can refresh their reads. */
 export function linkQueryClient(transport: ClientLink<object>, queryClient: QueryClient): void {

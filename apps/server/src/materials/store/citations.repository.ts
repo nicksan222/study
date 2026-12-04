@@ -1,5 +1,6 @@
 /** @file Builds materials citations queries and mutations with bound store resources. */
 
+import type { z } from 'zod';
 import * as input from '@study/contracts';
 import * as tables from '@study/db';
 import { and, asc, eq, gt } from '@study/db';
@@ -15,7 +16,7 @@ export function makeMaterialCitationsStore(resources: StoreResources) {
 
   return {
     queries: {
-      citations: (value) => {
+      citations: (value: z.output<typeof input.citationsInputSchema>) => {
           versionRow(value.id);
 
           const rows = db.orm

@@ -1,6 +1,13 @@
 import type { Type } from '@nestjs/common';
 import type { AgentRuleKey, Language, ModelTier } from '@study/contracts';
+import type { FilePart, ImagePart, TextPart } from 'ai';
 import type { z } from 'zod';
+
+/** One part of a user message, in the `ai` SDK's content-part shapes. */
+export type AgentPart = TextPart | ImagePart | FilePart;
+
+/** The user message of a run: text, or text with the files and images it reads. */
+export type AgentPrompt = string | readonly AgentPart[];
 
 /**
  * A typed model task. Subclasses are injectable providers of the feature that owns the task and
@@ -8,6 +15,7 @@ import type { z } from 'zod';
  * the user rules that may refine it and the tool classes it may call.
  *
  * An agent without `output` answers in text; one with `output` answers with a validated object.
+ * `prompt` returns text, or message parts when the model must read a file or an image.
  */
 export abstract class Agent<Input = unknown, Output = string> {
   /** Stable name recorded with usage and progress. */
@@ -27,7 +35,7 @@ export abstract class Agent<Input = unknown, Output = string> {
   readonly tools: readonly Type[] = [];
 
   abstract instructions(language: Language): string;
-  abstract prompt(input: Input): string;
+  abstract prompt(input: Input): AgentPrompt;
 }
 
 export type AgentInput<A> = A extends Agent<infer I, unknown> ? I : never;

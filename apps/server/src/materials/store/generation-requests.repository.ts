@@ -8,7 +8,6 @@ import { eq } from '@study/db';
 import { decodeEvent } from '../../core/outbox/event-codec.ts';
 import { unixSeconds as now } from './store-resources.repository.ts';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { codec, makeGenerationQueries } from './generation-queries.repository.ts';
 import { required } from './reads.repository.ts';
@@ -34,7 +33,7 @@ export function makeGenerationRequests(resources: StoreResources) {
     const existing = readGeneration(value.requestId);
 
     if (existing) {
-      const same = Schema.toEquivalence(materialGenerationInputSchema);
+      const same = (left: unknown, right: unknown) => Bun.deepEquals(left, right);
 
       const canonical = (input: typeof request) => ({
         projectId: input.projectId,
@@ -75,7 +74,7 @@ export function makeGenerationRequests(resources: StoreResources) {
       .values({
         id: value.requestId,
         project_id: request.projectId ?? null,
-        payload: Schema.encodeSync(codec)({
+        payload: codec.encode({
           title,
           autoTitle,
           kind,

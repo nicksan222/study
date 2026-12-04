@@ -12,6 +12,7 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 
 import { Providers } from '#client/app/providers.tsx';
 import { createAppRouter } from '#client/app/router.ts';
+import { pageTestValues } from '#client/test/page-values.ts';
 import { authoredPage } from '#client/features/document-editing/test-support.ts';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
 
@@ -194,10 +195,13 @@ export function materialRpc({ vi }: Pick<test.unit.Context, 'vi'>) {
     'projects.list': vi
       .fn<StudyClient['projects.list']>()
       .mockReturnValue(Promise.resolve({ items: [], next: null })),
-    // Settings remains the production route; leave its unrelated appearance request pending.
-    'settings.appSettings': vi.fn().mockReturnValue(new Promise<never>(() => {})),
-    'themes.selectedTheme': vi.fn().mockReturnValue(new Promise<never>(() => {})),
-    'settings.appearancePreferences': vi.fn().mockReturnValue(new Promise<never>(() => {}))
+    'settings.appSettings': vi
+      .fn()
+      .mockReturnValue(Promise.resolve(pageTestValues()['settings.appSettings'])),
+    'themes.selectedTheme': vi.fn().mockReturnValue(Promise.resolve(null)),
+    'settings.appearancePreferences': vi
+      .fn()
+      .mockReturnValue(Promise.resolve(pageTestValues()['settings.appearancePreferences']))
   };
 }
 

@@ -1,19 +1,21 @@
 /** @file Persists bounded history intents, version barriers and exact publication ownership. */
 
 import type { z } from 'zod';
-import { StudyError, errorKindSchema } from '@study/contracts';
+import { StudyError, errorKindSchema, type ErrorKind } from '@study/contracts';
 import * as h from '@study/contracts';
 import { eq, and, desc, inArray } from '@study/db';
 import * as s from '@study/db';
 import { decodeEvent } from '../../core/outbox/event-codec.ts';
+import { parseStored, stringify } from '../../core/workflows/schema-json.ts';
 import { impactToken } from '../codecs/impact-token.codec.ts';
 import { bindStore, unixSeconds } from './store-resources.repository.ts';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema, Option } from 'effect';
 
 import { makeContent } from './content.repository.ts';
 import { makeHistoryBodyBytes } from './history-bytes.repository.ts';
 import { makeReads, required } from './reads.repository.ts';
+
+type OperationKey = z.output<typeof h.historyOperationKeySchema>;
 
 function historyPublications(db: StoreResources['db'], ids: z.output<typeof h.historyVersionIdsSchema>) {
   return db.orm
@@ -38,7 +40,10 @@ function makeHistory(resources: StoreResources) {
 
   const { removeContent } = makeContent(resources);
 
-  const idsCodec = Schema.fromJsonString(Schema.toCodecJson(h.historyVersionIdsSchema));
+  const idsCodec = {
+    parse: (value: string) => parseStored(h.historyVersionIdsSchema, value),
+    encode: (ids: readonly bigint[]) => stringify(ids)
+  };
 
   function status(operationId: string) {
     const row = required(
@@ -179,18 +184,18 @@ export const MaterialHistoryStore = bindStore((resources) => {
 
     return {
       queries: {
-        materialHistory: ({ operationId }) => status(operationId),
-        findMaterialHistory: ({ operationId }) =>
+        materialHistory: ({ operationId }: OperationKey) => status(operationId),
+        findMaterialHistory: ({ operationId }: OperationKey) =>
             db.orm
               .select()
               .from(s.material_history_prunes)
               .where(eq(s.material_history_prunes.operation_id, operationId))
               .get()
-              ? Option.some(status(operationId))
-              : Option.none()
+              ? status(operationId)
+              : undefined
       },
       mutations: {
-        accept: (input) => {
+        accept: (input: z.output<typeof h.requestHistoryPruneSchema>) => {
             const previous = db.orm
               .select()
               .from(s.material_history_prunes)
@@ -202,7 +207,7 @@ export const MaterialHistoryStore = bindStore((resources) => {
                 previous.token !== input.token ||
                 previous.material_id !== input.materialId ||
                 Number(previous.keep_latest) !== input.policy.keepLatest ||
-                previous.selection !== Schema.encodeSync(idsCodec)(input.candidateIds)
+                previous.selection !== idsCodec.encode(input.candidateIds)
               )
                 throw new StudyError('invalid_input', 'History operation scope changed');
 
@@ -218,7 +223,7 @@ export const MaterialHistoryStore = bindStore((resources) => {
                 material_id: input.materialId,
                 keep_latest: input.policy.keepLatest,
                 token: input.token,
-                selection: Schema.encodeSync(idsCodec)(input.candidateIds),
+                selection: idsCodec.encode(input.candidateIds),
                 status: 'pending',
                 created_at: unixSeconds(clock)
               })
@@ -232,7 +237,14 @@ export const MaterialHistoryStore = bindStore((resources) => {
 
             return status(input.operationId);
           },
-        retain: ({ operationId, requestIds, kind }) => {
+        retain: ({
+          operationId,
+          requestIds,
+          kind
+        }: OperationKey & {
+          requestIds: readonly string[];
+          kind: 'generation' | 'learning' | 'publication';
+        }) => {
             for (const requestId of requestIds) {
               const old = db.orm
                 .select()
@@ -257,8 +269,8 @@ export const MaterialHistoryStore = bindStore((resources) => {
                 .run();
             }
           },
-        scrub: ({ operationId }) => scrub(operationId),
-        retry: ({ operationId, pendingTerminal }) => {
+        scrub: ({ operationId }: OperationKey) => scrub(operationId),
+        retry: ({ operationId, pendingTerminal }: OperationKey & { pendingTerminal: boolean }) => {
             const old = status(operationId);
 
             if (old.status === 'failed' || (old.status === 'pending' && pendingTerminal))
@@ -270,7 +282,11 @@ export const MaterialHistoryStore = bindStore((resources) => {
 
             return status(operationId);
           },
-        settle: ({ operationId, attempt, errorKind }) => {
+        settle: ({
+          operationId,
+          attempt,
+          errorKind
+        }: OperationKey & { attempt: number; errorKind: ErrorKind | null }) => {
             const old = status(operationId);
 
             if (old.status === 'completed' || old.attempt !== attempt) return old;
@@ -305,7 +321,7 @@ export const MaterialHistoryPreviewStore = bindStore((resources) => ({
 
 export const MaterialHistoryOwnershipStore = bindStore(({ db }) => ({
     queries: {
-      materialHistoryOwnership: ({ operationId }) =>
+      materialHistoryOwnership: ({ operationId }: OperationKey) =>
           db.orm
             .select()
             .from(s.material_history_requests)
@@ -318,7 +334,7 @@ export const MaterialHistoryOwnershipStore = bindStore(({ db }) => ({
 
 export const MaterialHistoryPublicationStore = bindStore(({ db }) => ({
     queries: {
-      materialHistoryPublication: (ids) => historyPublications(db, ids).map((row) => row.correlationId)
+      materialHistoryPublication: (ids: z.output<typeof h.historyVersionIdsSchema>) => historyPublications(db, ids).map((row) => row.correlationId)
     },
     mutations: {}
   }));

@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { notebookBodyCaptureKey } from '@study/contracts';
 import type {
+  ExecutionCursor,
   MessageId,
   NoteId,
+  NoteWorkKind,
   NoteSummaries,
   QuestionClassification,
   QuestionVersionInput,
@@ -13,7 +15,9 @@ import {
   citations,
   desc,
   eq,
+  inArray,
   isNull,
+  or,
   message_section_titles,
   message_versions,
   messages,
@@ -46,6 +50,13 @@ export type ReplyRequestRow = typeof note_reply_requests.$inferSelect;
 
 export type StoredEventRow = typeof workflowEvents.$inferSelect;
 
+export type WorkRow = {
+  executionId: string;
+  kind: NoteWorkKind;
+  title: string | null;
+  requestId: string;
+};
+
 export type SummaryRow = Omit<NoteSummaries['items'][number], 'excerpt' | 'running'> & {
   text: string | null;
 };
@@ -53,6 +64,9 @@ export type SummaryRow = Omit<NoteSummaries['items'][number], 'excerpt' | 'runni
 const excerptSourceLength = 2000;
 
 const eventCorrelation = sql<string>`json_extract(${workflow_instances.input}, '$.event.correlationId')`;
+
+/** Qualified, so correlated subqueries name the outer note rather than their own `id`. */
+const ownerNote = sql`${notes}.${sql.identifier('id')}`;
 
 const eventIdOf = sql<string>`json_extract(${workflow_instances.input}, '$.event.eventId')`;
 
@@ -236,7 +250,7 @@ export class AuthoringRepository {
         generatedPageCount: sql<bigint>`(
           SELECT count(*) FROM note_pages sd
           JOIN pages d ON d.id = sd.page_id
-          WHERE sd.note_id = ${notes.id} AND d.archived_at IS NULL AND sd.archived_at IS NULL
+          WHERE sd.note_id = ${ownerNote} AND d.archived_at IS NULL AND sd.archived_at IS NULL
           AND NOT EXISTS(SELECT 1 FROM page_deletions deleted WHERE deleted.page_id=d.id)
           AND EXISTS (SELECT 1 FROM page_versions v WHERE v.page_id = d.id
             AND v.status = 'published' AND v.creator = 'agent'
@@ -246,34 +260,102 @@ export class AuthoringRepository {
           WHEN EXISTS (
             SELECT 1 FROM page_transform_requests gr
             JOIN workflow_instances w ON json_extract(w.input, '$.event.correlationId') = gr.id
-            WHERE gr.note_id = ${notes.id} AND gr.cancelled = 0 AND gr.result_version_id IS NULL
+            WHERE gr.note_id = ${ownerNote} AND gr.cancelled = 0 AND gr.result_version_id IS NULL
               AND w.status IN ('running', 'suspended')
           ) THEN 'generating'
           WHEN EXISTS (
             SELECT 1 FROM note_reply_requests rr
             JOIN workflow_instances w ON json_extract(w.input, '$.event.correlationId') = rr.request_id
-            WHERE rr.note_id = ${notes.id} AND w.status IN ('running', 'suspended')
+            WHERE rr.note_id = ${ownerNote} AND w.status IN ('running', 'suspended')
           ) THEN 'answering'
           WHEN EXISTS (
             SELECT 1 FROM messages msg JOIN message_parts part ON part.message_id = msg.id
             JOIN source_processing sp ON sp.source_id = part.source_id
             JOIN workflow_instances w ON json_extract(w.input, '$.event.correlationId') = sp.request_id
-            WHERE msg.note_id = ${notes.id} AND w.status IN ('running', 'suspended')
+            WHERE msg.note_id = ${ownerNote} AND w.status IN ('running', 'suspended')
               AND (sp.published_request_id IS NULL OR sp.published_request_id != sp.request_id)
           ) THEN 'processing' ELSE 'idle' END`,
         text: sql<string | null>`substr(COALESCE((
           SELECT v.text FROM ${messages} JOIN ${message_versions} v ON v.id = ${messages.active_version_id}
-          WHERE ${messages.note_id} = ${notes.id} AND ${messages.capture_key} = ${notebookBodyCaptureKey}
+          WHERE ${messages.note_id} = ${ownerNote} AND ${messages.capture_key} = ${notebookBodyCaptureKey}
             AND v.status = 'complete'
         ), (
           SELECT v.text FROM ${messages} JOIN ${message_versions} v ON v.id = ${messages.active_version_id}
-          WHERE ${messages.note_id} = ${notes.id} AND ${messages.role} = 'user'
+          WHERE ${messages.note_id} = ${ownerNote} AND ${messages.role} = 'user'
             AND ${messages.thread_root} IS NULL AND v.status = 'complete' AND trim(v.text) != ''
             AND ${activeMessageCondition()}
           ORDER BY ${messages.id} LIMIT 1
         )), 1, ${excerptSourceLength})`
       })
       .from(notes)
+      .all();
+  }
+
+  /** A note's unfinished runs, newest first, each with the request that owns it. */
+  workItems(tx: Transaction, noteId: NoteId, limit: number, before?: ExecutionCursor): WorkRow[] {
+    const event = (path: string) =>
+      sql`json_extract(${workflow_instances.input}, ${`$.event.${path}`})`;
+    const transform = sql`EXISTS (
+      SELECT 1 FROM page_transform_requests r WHERE r.note_id = ${noteId} AND r.id = ${eventCorrelation}
+    )`;
+    const reply = sql`EXISTS (
+      SELECT 1 FROM note_reply_requests r
+      WHERE r.note_id = ${noteId} AND r.request_id = ${eventCorrelation}
+    )`;
+    const attachment = sql`EXISTS (
+      SELECT 1 FROM messages m
+      JOIN message_parts p ON p.message_id = m.id
+      JOIN source_processing sp ON sp.source_id = p.source_id
+      WHERE m.note_id = ${noteId} AND sp.request_id = ${eventCorrelation}
+    )`;
+    const sectionTitle = sql`${event('type')} = 'NoteSectionTitleRequested'
+      AND EXISTS (SELECT 1 FROM messages
+        JOIN message_versions ON message_versions.id = messages.active_version_id
+        JOIN notes ON notes.id = messages.note_id
+        WHERE messages.id = CAST(${event('messageId')} AS INTEGER)
+          AND messages.note_id = ${noteId}
+          AND message_versions.id = CAST(${event('versionId')} AS INTEGER)
+          AND message_versions.message_id = messages.id AND message_versions.status = 'complete'
+          AND messages.format = 'text' AND notes.mode = 'notebook' AND notes.archived_at IS NULL
+          AND ${activeMessageCondition()}
+          AND NOT EXISTS (SELECT 1 FROM note_deletions d WHERE d.note_id = notes.id))
+      AND NOT EXISTS (SELECT 1 FROM message_section_titles completed_title
+        WHERE completed_title.version_id = CAST(${event('versionId')} AS INTEGER))`;
+    const title = sql`(${event('type')} = 'NoteTitleRequested'
+      AND ${event('noteId')} = ${String(noteId)}) OR (${sectionTitle})`;
+    const admission = sql`${workflow_instances}.rowid`;
+
+    return tx.orm
+      .select({
+        executionId: workflow_instances.id,
+        requestId: eventCorrelation,
+        kind: sql<NoteWorkKind>`CASE WHEN ${transform} THEN 'transform'
+          WHEN ${reply} THEN 'reply' WHEN ${attachment} THEN 'attachment' ELSE 'title' END`,
+        title: sql<string | null>`CASE WHEN ${transform} THEN (
+          SELECT json_extract(r.request, '$.title') FROM page_transform_requests r
+          WHERE r.note_id = ${noteId} AND r.id = ${eventCorrelation}
+        ) WHEN ${attachment} THEN (
+          SELECT p.source_name FROM messages m
+          JOIN message_parts p ON p.message_id = m.id
+          JOIN source_processing sp ON sp.source_id = p.source_id
+          WHERE m.note_id = ${noteId} AND sp.request_id = ${eventCorrelation}
+          ORDER BY p.id LIMIT 1
+        ) ELSE NULL END`
+      })
+      .from(workflow_instances)
+      .where(
+        and(
+          inArray(workflow_instances.status, ['pending', 'running', 'compensating', 'suspended']),
+          or(transform, reply, attachment, sql`(${title})`),
+          before === undefined
+            ? undefined
+            : sql`(${workflow_instances.created_at}, ${admission}) < (${before.createdAtMs},
+                (SELECT cursor.rowid FROM ${workflow_instances} cursor
+                 WHERE cursor.${sql.identifier(workflow_instances.id.name)} = ${before.id}))`
+        )
+      )
+      .orderBy(desc(workflow_instances.created_at), desc(admission))
+      .limit(limit)
       .all();
   }
 
@@ -336,7 +418,7 @@ export class AuthoringRepository {
     return tx.orm.select().from(message_versions).where(eq(message_versions.id, id)).get();
   }
 
-  private isDeleting(tx: Transaction, noteId: NoteId): boolean {
+  isDeleting(tx: Transaction, noteId: NoteId): boolean {
     return (
       tx.orm
         .select({ id: note_deletions.note_id })

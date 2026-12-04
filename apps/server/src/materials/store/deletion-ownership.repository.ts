@@ -1,16 +1,15 @@
 /** @file Content-free ownership needed to resume exact cleanup after restart. */
 
 import { StudyError } from '@study/contracts';
-import { materialIdSchema } from '@study/contracts';
+import type { MaterialId } from '@study/contracts';
 import { eq, inArray } from '@study/db';
 import * as s from '@study/db';
 import { decodeEvent } from '../../core/outbox/event-codec.ts';
 import { bindStore } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 export const MaterialDeletionOwnershipStore = bindStore(({ db }) => ({
     queries: {
-      materialDeletionOwnership: (id) => ({
+      materialDeletionOwnership: (id: MaterialId) => ({
           publicationIds: db.orm
             .select()
             .from(s.workflowEvents)
@@ -40,7 +39,15 @@ export const MaterialDeletionOwnershipStore = bindStore(({ db }) => ({
         })
     },
     mutations: {
-      retain: ({ deletionId, requestIds, kind }) => {
+      retain: ({
+        deletionId,
+        requestIds,
+        kind
+      }: {
+        deletionId: MaterialId;
+        requestIds: readonly string[];
+        kind: 'learning' | 'publication';
+      }) => {
           for (const requestId of requestIds) {
             const previous = db.orm
               .select()

@@ -12,8 +12,10 @@ import { StudyConfigModule } from '../config/config.module.ts';
 import { DatabaseModule } from '../database/database.module.ts';
 import { removeDatabase, temporaryDatabase } from '../workflows/testing/open-core-app.ts';
 import { AGENT_INVOCATIONS } from './agent-invocations.tokens.ts';
+import type { AgentInvocation, AgentInvocations } from './agent-invocations.tokens.ts';
 import { AgentRunner } from './agent-runner.service.ts';
 import { Agent } from './agent.base.ts';
+import type { AgentPart } from './agent.base.ts';
 import { AiCoreModule } from './ai.module.ts';
 import { ContextPreparationService } from './context-preparation/context-preparation.service.ts';
 import type { ContextPreparation } from './context-preparation/context-preparation.service.ts';
@@ -70,6 +72,29 @@ class TutorAgent extends Agent<{ question: string }> {
 
   prompt({ question }: { question: string }): string {
     return question;
+  }
+}
+
+const readingSchema = z.object({ text: z.string() });
+
+/** Reads a PDF and a page image, given as base64, as file and image message parts. */
+@Injectable()
+class ReadingAgent extends Agent<{ pdf: string; image: string }, z.infer<typeof readingSchema>> {
+  readonly name = 'testing-reading';
+  readonly tier = 'tiny' as const;
+  readonly input = z.object({ pdf: z.base64(), image: z.base64() });
+  override readonly output = readingSchema;
+
+  instructions(): string {
+    return 'Transcribe the attachments.';
+  }
+
+  prompt({ pdf, image }: { pdf: string; image: string }): readonly AgentPart[] {
+    return [
+      { type: 'text', text: 'Transcribe both attachments.' },
+      { type: 'file', data: pdf, mediaType: 'application/pdf', filename: 'notes.pdf' },
+      { type: 'image', image, mediaType: 'image/png' }
+    ];
   }
 }
 
@@ -153,10 +178,35 @@ describe('AgentRunner', () => {
   let path: string;
   let module: TestingModule;
   let mock: ReturnType<typeof createAiMock>;
+  let invocations: AgentInvocation[];
+  let prompts: unknown[];
 
   beforeEach(async () => {
     path = temporaryDatabase();
     mock = createAiMock();
+    invocations = [];
+    prompts = [];
+
+    const runtime: AgentInvocations = {
+      async model(tier, call) {
+        invocations.push(call);
+
+        const model = await mock.runtime.model(tier, call);
+
+        if (!model || typeof model === 'string' || model.specificationVersion !== 'v4')
+          return model;
+
+        return {
+          ...model,
+          doGenerate(options: Parameters<typeof model.doGenerate>[0]) {
+            prompts.push(options.prompt);
+
+            return model.doGenerate(options);
+          }
+        };
+      },
+      executeTool: mock.runtime.executeTool
+    };
 
     @Global()
     @Module({
@@ -168,13 +218,13 @@ describe('AgentRunner', () => {
 
     @Module({
       imports: [AiCoreModule],
-      providers: [GlossaryTool, DefineAgent, TutorAgent, NotesAgent]
+      providers: [GlossaryTool, DefineAgent, TutorAgent, NotesAgent, ReadingAgent]
     })
     class TutoringModule {}
 
     module = await Test.createTestingModule({ imports: [StorageModule, TutoringModule] })
       .overrideProvider(AGENT_INVOCATIONS)
-      .useValue(mock.runtime)
+      .useValue(runtime)
       .compile();
     module.useLogger(false);
     await module.init();
@@ -213,6 +263,53 @@ describe('AgentRunner', () => {
       module.get(AgentRunner).run(TutorAgent, { question: 'What is mitosis?' })
     ).resolves.toBe('Mitosis divides the nucleus.');
     expect(module.get(GlossaryTool).lookups).toEqual(['mitosis']);
+    mock.verify();
+  });
+
+  test('sends file and image parts in the user message', async () => {
+    const agent = module.get(ReadingAgent);
+    const pdf = new TextEncoder().encode('%PDF-1.7').toBase64();
+    const image = Uint8Array.of(0x89, 0x50, 0x4e, 0x47).toBase64();
+
+    mock.next(agent, { input: { pdf, image }, output: { text: 'Two pages' } });
+
+    await expect(module.get(AgentRunner).run(ReadingAgent, { pdf, image })).resolves.toEqual({
+      text: 'Two pages'
+    });
+    expect(invocations.map((call) => call.prompt)).toEqual([agent.prompt({ pdf, image })]);
+    expect(prompts).toMatchObject([
+      [
+        { role: 'system' },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Transcribe both attachments.' },
+            {
+              type: 'file',
+              data: { type: 'data', data: pdf },
+              mediaType: 'application/pdf',
+              filename: 'notes.pdf'
+            },
+            { type: 'file', data: { type: 'data', data: image }, mediaType: 'image/png' }
+          ]
+        }
+      ]
+    ]);
+    mock.verify();
+  });
+
+  test('sends a text prompt as the user message', async () => {
+    mock.next(module.get(DefineAgent), {
+      input: { term: 'mitosis' },
+      output: { term: 'mitosis', definition: 'Division of a nucleus' }
+    });
+
+    await module.get(AgentRunner).run(DefineAgent, { term: 'mitosis' });
+
+    expect(invocations.map((call) => call.prompt)).toEqual(['Define mitosis']);
+    expect(prompts).toMatchObject([
+      [{ role: 'system' }, { role: 'user', content: [{ type: 'text', text: 'Define mitosis' }] }]
+    ]);
     mock.verify();
   });
 

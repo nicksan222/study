@@ -2,14 +2,14 @@
 
 import { StudyError } from '@study/contracts';
 import { DrizzleQueryError } from '@study/db';
-import { Schema } from 'effect';
+import { ZodError } from 'zod';
 
 /** SQLite owns the last word on snapshot integrity; classify by code, never trigger text. */
 export function materialIntegrity<T>(work: () => T): T {
   try {
     return work();
   } catch (error) {
-    if (Schema.isSchemaError(error))
+    if (error instanceof ZodError)
       throw new StudyError('invalid_input', 'Invalid material input', { cause: error });
 
     let cause: unknown = error;

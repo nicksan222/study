@@ -15,7 +15,6 @@ import { and, eq, desc } from '@study/db';
 import * as s from '@study/db';
 import { unixSeconds as now } from './store-resources.repository.ts';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { makeContent } from './content.repository.ts';
 import { makeExactInputs } from './exact-inputs.repository.ts';

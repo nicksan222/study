@@ -8,6 +8,7 @@ import type {
   SourcePublicationRequested
 } from '@study/contracts';
 
+import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import { decoderPath } from '../decoders/capability.decoder.ts';
@@ -17,7 +18,9 @@ import { fetchLink } from '../decoders/link.decoder.ts';
 import { decodeOffice } from '../decoders/office.decoder.ts';
 import { decodeSpreadsheet } from '../decoders/spreadsheet.decoder.ts';
 import { decodeText } from '../decoders/text.decoder.ts';
+import { SettingsService } from '../../settings/settings.service.ts';
 import { decodingKind, SourcesService } from '../sources.service.ts';
+import type { ConversionContext } from '../sources.service.ts';
 
 /** What the decoder reads: the retained bytes, or for a link the page fetched for it. */
 interface DecodingInput {
@@ -25,6 +28,14 @@ interface DecodingInput {
   readonly kind: SourceKind;
   readonly mime: string;
   readonly uri: string | null;
+}
+
+/** A fetched link page as journaled, its bytes in base64. */
+interface FetchedPage {
+  readonly url: string;
+  readonly name: string;
+  readonly mime: string;
+  readonly bytes: string;
 }
 
 /**
@@ -37,7 +48,11 @@ interface DecodingInput {
 })
 @Workflow('sources.ingestion')
 export class SourceIngestionWorkflow {
-  constructor(private readonly sources: SourcesService) {}
+  constructor(
+    private readonly sources: SourcesService,
+    private readonly settings: SettingsService,
+    private readonly agents: AgentRunner
+  ) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<string> {
     const event = eventOf(input) as OutboxEventOf<'SourceProcessingRequested'>;
@@ -63,71 +78,99 @@ export class SourceIngestionWorkflow {
         })
       )
       .catch(exhausted);
-    const decoded = fetched.ok
+    const strategy = fetched.ok
       ? await ctx
-          .step('decode-source', ({ signal }) =>
-            outcome(async () => {
-              assertCurrent(this.sources, event);
-              const snapshot = this.sources.sourceSnapshot({
-                id: event.sourceId,
-                revision: event.inputVersion
-              });
-              const page = fetched.value;
-              const source: DecodingInput = page
-                ? {
-                    bytes: Uint8Array.fromBase64(page.bytes),
-                    uri: page.url,
-                    ...decodingKind(
-                      page.name,
-                      Uint8Array.fromBase64(page.bytes),
-                      page.mime,
-                      page.mime
-                    )
-                  }
-                : snapshot;
+          .step('resolve-conversion-strategy', () =>
+            outcome(() => {
+              if (this.decodingInput(event, fetched.value).kind !== 'pdf') return null;
 
-              return encodeDocument(await decode(source, signal));
+              const { textConversionStrategy } = this.settings.workspacePreferences();
+
+              return this.sources.conversionStrategyForInput(textConversionStrategy, 'pdf').id;
             })
           )
           .catch(exhausted)
       : fetched;
+    const decoded = strategy.ok
+      ? await ctx
+          .step('decode-source', ({ signal }) =>
+            outcome(async () => {
+              assertCurrent(this.sources, event);
+              const source = this.decodingInput(event, fetched.ok ? fetched.value : null);
+
+              return encodeDocument(await this.decode(source, strategy.value, signal));
+            })
+          )
+          .catch(exhausted)
+      : strategy;
 
     return settle(ctx, this.sources, event, decoded);
   }
-}
 
-/** Decodes locally; sources that need a vision model cannot be processed yet. */
-async function decode(input: DecodingInput, signal: AbortSignal): Promise<Document> {
-  const path = decoderPath(input);
+  /** The retained capture, or for a link the page fetched for it. */
+  private decodingInput(
+    event: OutboxEventOf<'SourceProcessingRequested'>,
+    page: FetchedPage | null
+  ): DecodingInput {
+    if (!page)
+      return this.sources.sourceSnapshot({ id: event.sourceId, revision: event.inputVersion });
 
-  try {
-    if (path === 'html') {
-      checkInput(input.bytes, DEFAULT_MAX_BYTES);
+    const bytes = Uint8Array.fromBase64(page.bytes);
 
-      return decodeHtml({ bytes: input.bytes, url: input.uri ?? undefined });
-    }
-
-    if (path === 'text') {
-      checkInput(input.bytes, DEFAULT_MAX_BYTES);
-
-      return decodeText(input);
-    }
-
-    if (path === 'office') {
-      checkInput(input.bytes, DEFAULT_MAX_BYTES, signal);
-
-      if (input.kind === 'spreadsheet') return await decodeSpreadsheet(input.bytes, signal);
-
-      return await decodeOffice(
-        { bytes: input.bytes, kind: input.kind as 'document' | 'slides' },
-        signal
-      );
-    }
-  } catch (cause) {
-    throw orStudyError('internal', 'Source decoding failed')(cause);
+    return { bytes, uri: page.url, ...decodingKind(page.name, bytes, page.mime, page.mime) };
   }
 
-  throw new StudyError('unsupported', 'Source type cannot be processed');
+  /** Decodes locally, or transcribes a PDF or an image with the model. */
+  private async decode(
+    input: DecodingInput,
+    strategy: string | null,
+    signal: AbortSignal
+  ): Promise<Document> {
+    const path = decoderPath(input);
+
+    if (path === 'vision') {
+      const context: ConversionContext = {
+        generate: (agent, data) =>
+          this.agents.run(agent, data, { signal, maxRetries: 0, recordInput: false })
+      };
+
+      if (input.kind !== 'pdf') return this.sources.transcribeImage(input, context);
+
+      if (strategy === null)
+        throw new StudyError('config', 'PDF conversion strategy is unavailable');
+
+      return this.sources.convertDocument(strategy, { kind: 'pdf', bytes: input.bytes }, context);
+    }
+
+    try {
+      if (path === 'html') {
+        checkInput(input.bytes, DEFAULT_MAX_BYTES);
+
+        return decodeHtml({ bytes: input.bytes, url: input.uri ?? undefined });
+      }
+
+      if (path === 'text') {
+        checkInput(input.bytes, DEFAULT_MAX_BYTES);
+
+        return decodeText(input);
+      }
+
+      if (path === 'office') {
+        checkInput(input.bytes, DEFAULT_MAX_BYTES, signal);
+
+        if (input.kind === 'spreadsheet') return await decodeSpreadsheet(input.bytes, signal);
+
+        return await decodeOffice(
+          { bytes: input.bytes, kind: input.kind as 'document' | 'slides' },
+          signal
+        );
+      }
+    } catch (cause) {
+      throw orStudyError('internal', 'Source decoding failed')(cause);
+    }
+
+    throw new StudyError('unsupported', 'Source type cannot be processed');
+  }
 }
 
 /** A journaled step outcome: a domain failure is recorded once instead of being retried. */

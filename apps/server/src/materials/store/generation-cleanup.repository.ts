@@ -1,30 +1,21 @@
 /** @file Proves exact generation ownership for accepted deletion and history scopes. */
 
-import type { z } from 'zod';
+import { z } from 'zod';
 import { StudyError } from '@study/contracts';
 import { materialIdSchema, materialVersionIdSchema } from '@study/contracts';
 import { eq, inArray } from '@study/db';
 import * as s from '@study/db';
 import { bindStore } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { makeGenerationRetirement } from './generation-retirement.repository.ts';
 
-const deletionScopeSchema = Schema.Struct({
-  kind: Schema.Literal('deletion'),
-  id: materialIdSchema
-});
+const deletionScopeSchema = z.object({ kind: z.literal('deletion'), id: materialIdSchema });
 
-const historyScopeSchema = Schema.Struct({ kind: Schema.Literal('history'), id: Schema.String });
+const historyScopeSchema = z.object({ kind: z.literal('history'), id: z.string() });
 
-const scopeSchema = Schema.Union([deletionScopeSchema, historyScopeSchema]);
-
-const prepareSchema = Schema.Union([
+const prepareSchema = z.union([
   deletionScopeSchema,
-  Schema.Struct({
-    ...historyScopeSchema.fields,
-    versionIds: Schema.Array(materialVersionIdSchema)
-  })
+  historyScopeSchema.extend({ versionIds: z.array(materialVersionIdSchema) })
 ]);
 
 export const MaterialGenerationCleanupStore = bindStore((resources) => {

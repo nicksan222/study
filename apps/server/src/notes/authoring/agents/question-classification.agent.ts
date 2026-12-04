@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, Language, questionClassificationSchema, questionInputSchema } from '@study/contracts';
+import {
+  AgentRule,
+  Language,
+  questionClassificationSchema,
+  questionInputSchema
+} from '@study/contracts';
 import type { QuestionClassification, QuestionInput } from '@study/contracts';
 
 import { Agent } from '../../../core/ai/agent.base.ts';

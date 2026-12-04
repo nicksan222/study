@@ -4,13 +4,11 @@ import type { z } from 'zod';
 import * as input from '@study/contracts';
 import {
   StudyError,
-  materialVersionDetailSchema,
   materialVersionSummarySchema
 } from '@study/contracts';
 import * as s from '@study/db';
 import { and, desc, eq, lt } from '@study/db';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { makeReads } from './reads.repository.ts';
 
@@ -62,7 +60,7 @@ export function makeMaterialVersionsStore(resources: StoreResources) {
 
   return {
     queries: {
-      materialVersion: (value) => readVersion(value.id)!,
+      materialVersion: (value: z.output<typeof input.materialVersionInputSchema>) => readVersion(value.id)!,
       materialVersions: listVersions
     },
     mutations: {}

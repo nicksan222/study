@@ -7,7 +7,6 @@ import type { materialGenerationHistorySchema as generationHistorySchema } from 
 import { and, asc, desc, eq, inArray, or, sql } from '@study/db';
 import * as s from '@study/db';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { materialNoveltyItems } from '../decoders/generation-novelty.decoder.ts';
 

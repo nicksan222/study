@@ -9,16 +9,15 @@ import type { ContentInput } from '@study/contracts';
 import { materialCitationSchema } from '@study/contracts';
 import { and, asc, eq } from '@study/db';
 import * as s from '@study/db';
+import { stringify } from '../../core/workflows/schema-json.ts';
 import { contentInputColumns } from './store-resources.repository.ts';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
-const citationCodec = Schema.fromJsonString(Schema.toCodecJson(materialCitationSchema));
 
 type Owner = { kind: 'version'; id: MaterialVersionId } | { kind: 'request'; id: string };
 
 function materialInputValue(row: typeof s.material_evidence_inputs.$inferSelect): ContentInput {
-  const decode = Schema.decodeUnknownSync(contentInputSchema);
+  const decode = (value: unknown) => contentInputSchema.parse(value);
 
   if (row.note_context_id !== null) return decode({ kind: 'note', contextId: row.note_context_id });
 
@@ -129,7 +128,7 @@ export function makeExactInputs({ db }: StoreResources) {
       if (inputId === undefined)
         throw new StudyError('invalid_input', 'Citation is outside exact learning inputs');
 
-      const encoded = JSON.parse(Schema.encodeSync(citationCodec)(value));
+      const encoded = JSON.parse(stringify(materialCitationSchema.parse(value)));
 
       orm
         .insert(s.material_evidence_citations)

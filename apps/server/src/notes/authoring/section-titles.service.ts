@@ -54,8 +54,7 @@ export class SectionTitlesService {
 
     const input = { messageId: message.id, expectedActiveVersionId: version.id };
 
-    if (!this.repository.sectionVersion(tx, input.messageId, input.expectedActiveVersionId))
-      return;
+    if (!this.repository.sectionVersion(tx, input.messageId, input.expectedActiveVersionId)) return;
 
     const snapshot = this.snapshot(tx, input);
 

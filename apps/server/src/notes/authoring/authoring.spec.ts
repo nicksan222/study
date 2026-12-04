@@ -1,0 +1,225 @@
+import { eq, note_deletions, workflowEvents } from '@study/db';
+import { createAiMock } from '@study/testing';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
+import type { TestApp } from '../../../test/testing/create-test-app.ts';
+import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
+import { DatabaseService } from '../../core/database/database.service.ts';
+import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
+import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
+import { NotesService } from '../notes.service.ts';
+import { NoteTitleAgent } from './agents/note-title.agent.ts';
+import { QuestionClassificationAgent } from './agents/question-classification.agent.ts';
+import { SectionTitleAgent } from './agents/section-title.agent.ts';
+import { noteExcerpt } from './excerpt.ts';
+import { NoteOverviewService } from './note-overview.service.ts';
+import { NoteQuestionsService } from './note-questions.service.ts';
+import { generatedTitle, NoteTitlesService } from './note-titles.service.ts';
+import { SectionTitlesService } from './section-titles.service.ts';
+
+const apps: TestApp[] = [];
+
+async function open() {
+  const ai = createAiMock();
+  const app = await createTestApp({
+    clock: new TestClock(1_000_000),
+    overrides: [{ provide: AGENT_INVOCATIONS, useValue: ai.runtime }]
+  });
+
+  apps.push(app);
+
+  return {
+    app,
+    ai,
+    notes: app.get(NotesService),
+    database: app.get(DatabaseService),
+    async settle(workflow: string) {
+      await app.get(OutboxDispatcher).dispatch();
+      const control = app.get(WorkflowControlService);
+      const runs = await control.list({ workflow });
+
+      await Promise.allSettled(runs.map((run) => control.result(run.id)));
+
+      return runs.length;
+    }
+  };
+}
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+
+const invalid = expect.objectContaining({ kind: 'invalid_input' });
+
+describe('note authoring', () => {
+  test('generates a title for the captured history and skips stale requests', async () => {
+    const { app, ai, notes, settle } = await open();
+    const note = notes.create({ title: 'Draft' });
+
+    notes.postMessage({ noteId: note.id, text: 'How do cells divide?', requestReply: false });
+    const generation = ai.next(app.get(NoteTitleAgent), {
+      input: {
+        prompt: JSON.stringify({
+          title: 'Draft',
+          messages: [{ role: 'user', text: 'How do cells divide?' }]
+        })
+      },
+      output: ' Cell Division ',
+      hold: true
+    });
+
+    const request = notes.requestTitle({ noteId: note.id });
+
+    expect(request.noteId).toBe(note.id);
+    await app.get(OutboxDispatcher).dispatch();
+    await generation.called;
+    expect(notes.noteWork({ noteId: note.id, limit: 10 })).toStrictEqual({
+      items: [
+        expect.objectContaining({
+          kind: 'title',
+          title: null,
+          requestId: request.requestId,
+          execution: expect.objectContaining({ workflow: 'notes.title', status: 'running' })
+        })
+      ],
+      next: null
+    });
+    generation.release();
+    expect(await settle('notes.title')).toBe(1);
+    expect(notes.noteWork({ noteId: note.id, limit: 10 }).items).toStrictEqual([]);
+    expect(notes.get({ id: note.id })).toMatchObject({
+      title: 'Cell Division',
+      titleSource: 'generated'
+    });
+
+    notes.requestTitle({ noteId: note.id });
+    notes.rename({ id: note.id, title: 'Mine' });
+    expect(await settle('notes.title')).toBe(2);
+    expect(notes.get({ id: note.id })).toMatchObject({ title: 'Mine', titleSource: 'user' });
+    expect(() => notes.publishTitle({ requestId: request.requestId, title: 'Late' })).toThrow(
+      invalid
+    );
+    ai.verify();
+  });
+
+  test('requests one automatic title per provisional revision', async () => {
+    const { app, notes, database } = await open();
+    const titles = app.get(NoteTitlesService);
+    const note = notes.createUntitledNote({});
+    const named = notes.create({ title: 'Named' });
+
+    notes.postMessage({ noteId: note.id, text: 'Photosynthesis', requestReply: false });
+    notes.postMessage({ noteId: named.id, text: 'Respiration', requestReply: false });
+    database.transaction(['notes'], (tx) => titles.scheduleAutomaticTitle(tx, named.id));
+    database.transaction(['notes'], (tx) => titles.scheduleAutomaticTitle(tx, note.id));
+    database.transaction(['notes'], (tx) => titles.scheduleAutomaticTitle(tx, note.id));
+
+    const events = () =>
+      database.read((tx) =>
+        tx.orm
+          .select()
+          .from(workflowEvents)
+          .where(eq(workflowEvents.type, 'NoteTitleRequested'))
+          .all()
+      ).length;
+
+    expect(events()).toBe(1);
+  });
+
+  test('rejects empty and oversized generated titles', () => {
+    expect(generatedTitle('  Mitosis ')).toBe('Mitosis');
+    expect(() => generatedTitle(' ')).toThrow(invalid);
+    expect(() => generatedTitle('x'.repeat(201))).toThrow(invalid);
+  });
+
+  test('classifies a note once per version and respects manual classification', async () => {
+    const { app, ai, notes, database, settle } = await open();
+    const questions = app.get(NoteQuestionsService);
+    const note = notes.create({ title: 'Biology' });
+    const message = notes.postMessage({
+      noteId: note.id,
+      text: 'How do cells divide?',
+      requestReply: false
+    });
+
+    ai.next(app.get(QuestionClassificationAgent), {
+      input: { text: 'How do cells divide?' },
+      output: { kind: 'question' }
+    });
+    database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
+    database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
+    expect(await settle('notes.question')).toBe(1);
+    expect(notes.message({ id: message.id }).question).toMatchObject({
+      kind: 'question',
+      origin: 'automatic',
+      versionId: message.activeVersionId
+    });
+
+    const version = { messageId: message.id, expectedActiveVersionId: message.activeVersionId! };
+
+    expect(notes.questionSnapshot(version)).toMatchObject({
+      text: 'How do cells divide?',
+      manual: false,
+      kind: 'question',
+      scheduled: true
+    });
+    ai.verify();
+  });
+
+  test('names an untitled notebook section once', async () => {
+    const { app, ai, notes, database, settle } = await open();
+    const sections = app.get(SectionTitlesService);
+    const note = notes.create({ title: 'Biology' });
+    const message = notes.postMessage({
+      noteId: note.id,
+      text: 'Mitosis splits one nucleus into two.',
+      requestReply: false
+    });
+    const version = { messageId: message.id, expectedActiveVersionId: message.activeVersionId! };
+
+    ai.next(app.get(SectionTitleAgent), {
+      input: { prompt: JSON.stringify({ text: 'Mitosis splits one nucleus into two.' }) },
+      output: ' Mitosis '
+    });
+    database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
+    expect(await settle('notes.section-title')).toBe(1);
+    expect(notes.sectionTitleSnapshot(version)).toMatchObject({
+      title: 'Mitosis',
+      requestEventIds: [`section-title/${message.id}/${message.activeVersionId}`]
+    });
+
+    database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
+    expect(notes.sectionTitleSnapshot(version).requestEventIds).toHaveLength(1);
+    expect(() => notes.publishSectionTitle({ ...version, title: ' ' })).toThrow(invalid);
+    ai.verify();
+  });
+
+  test('summarizes notes and validates backups', async () => {
+    const { app, notes, database } = await open();
+    const overview = app.get(NoteOverviewService);
+    const note = notes.create({ title: 'Chemistry' });
+
+    notes.postMessage({
+      noteId: note.id,
+      text: '# Atoms\n\nMatter is **made** of atoms.',
+      requestReply: false
+    });
+    expect(notes.noteSummaries().items).toStrictEqual([
+      expect.objectContaining({
+        id: note.id,
+        generatedPageCount: 0n,
+        activity: 'idle',
+        excerpt: 'Matter is made of atoms.'
+      })
+    ]);
+    expect(noteExcerpt('   ')).toBeNull();
+    expect(database.read((tx) => overview.validateBackup(tx))).toBe(true);
+
+    notes.delete({ id: note.id });
+    expect(database.read((tx) => tx.orm.select().from(note_deletions).all())).toHaveLength(1);
+    const validate = () => database.read((tx) => notes.validateBackup(tx));
+
+    expect(validate).toThrow(invalid);
+  });
+});

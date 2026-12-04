@@ -24,7 +24,7 @@ import type { AgentEnvironment } from './agent-environment.ts';
 import { AGENT_INVOCATIONS } from './agent-invocations.tokens.ts';
 import type { AgentInvocations } from './agent-invocations.tokens.ts';
 import { Agent } from './agent.base.ts';
-import type { AgentInput, AgentOutput } from './agent.base.ts';
+import type { AgentInput, AgentOutput, AgentPrompt } from './agent.base.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
 import { defaultChatGptModels } from './model-policy.ts';
@@ -140,7 +140,7 @@ export class AgentRunner implements OnApplicationBootstrap {
     if (!parsed.success)
       throw new StudyError('invalid_input', 'Invalid agent input', { cause: parsed.error });
 
-    let prompt: string;
+    let prompt: AgentPrompt;
 
     try {
       prompt = options.prompt ?? agent.prompt(parsed.data);
@@ -217,7 +217,7 @@ export class AgentRunner implements OnApplicationBootstrap {
   private async callOptions(
     agent: Agent<unknown, unknown>,
     input: unknown,
-    prompt: string,
+    prompt: AgentPrompt,
     maxSteps: number,
     environment: AgentEnvironment,
     signal: AbortSignal
@@ -225,7 +225,7 @@ export class AgentRunner implements OnApplicationBootstrap {
     const [language, model, override] = await Promise.all([
       this.preferences.language(),
       this.preferences.modelFor(agent.tier),
-      this.invocations.model(agent.tier, { definition: agent, input })
+      this.invocations.model(agent.tier, { definition: agent, input, prompt })
     ]);
     const rules = await this.rules(agent);
     const capabilities = agent.tools.flatMap(toolCapabilities);
@@ -238,7 +238,9 @@ export class AgentRunner implements OnApplicationBootstrap {
       model: override ?? agent.tier,
       label: agent.name,
       instructions: withCapabilities(withRules(agent.instructions(language), rules), capabilities),
-      prompt,
+      ...(typeof prompt === 'string'
+        ? { prompt }
+        : { messages: [{ role: 'user' as const, content: [...prompt] }] }),
       tools: agent.tools.filter((tool) => !isProviderTool(tool)),
       caller: { request: environment },
       maxSteps,

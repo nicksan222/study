@@ -1,19 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import {
   anchorSchema,
+  executionIdSchema,
   noteContextIntentSchema,
   replySnapshotSchema,
   runSelectionContextSchema,
   selectionTargetsSchema,
   StudyError
 } from '@study/contracts';
-import type { NoteSummaries } from '@study/contracts';
+import type { NoteSummaries, NoteWorkInput, NoteWorkPage } from '@study/contracts';
 
 import { BackupParticipant } from '../../core/backups/backup-participant.ts';
 import type { BackupHooks } from '../../core/backups/backup-participant.ts';
 import { DatabaseService } from '../../core/database/database.service.ts';
 import type { Transaction } from '../../core/database/database.service.ts';
 import { parseStored } from '../../core/workflows/schema-json.ts';
+import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import { AuthoringRepository } from './authoring.repository.ts';
 import type { ReplyRequestRow, RunContextRow } from './authoring.repository.ts';
 import { noteExcerpt } from './excerpt.ts';
@@ -24,8 +26,31 @@ import { noteExcerpt } from './excerpt.ts';
 export class NoteOverviewService implements BackupHooks {
   constructor(
     private readonly database: DatabaseService,
-    private readonly repository: AuthoringRepository
+    private readonly repository: AuthoringRepository,
+    private readonly workflows: WorkflowsService
   ) {}
+
+  /** A page of the note's unfinished background work, newest first. */
+  noteWork(input: NoteWorkInput): NoteWorkPage {
+    return this.database.read((tx) => {
+      if (!this.repository.note(tx, input.noteId) || this.repository.isDeleting(tx, input.noteId))
+        throw new StudyError('not_found', 'Note is unavailable');
+
+      const rows = this.repository.workItems(tx, input.noteId, input.limit, input.before);
+      const items = rows.map(({ executionId, ...item }) => ({
+        ...item,
+        execution: this.workflows.executionInTransaction(tx, executionIdSchema.parse(executionId))
+      }));
+      const last = items.at(-1)?.execution;
+      const cursor = last ? { id: last.id, createdAtMs: last.createdAtMs } : null;
+      const more =
+        cursor !== null &&
+        rows.length === input.limit &&
+        this.repository.workItems(tx, input.noteId, 1, cursor).length > 0;
+
+      return { items, next: more ? cursor : null };
+    });
+  }
 
   noteSummaries(): NoteSummaries {
     return {
@@ -50,7 +75,8 @@ export class NoteOverviewService implements BackupHooks {
     for (const selection of this.repository.selections(tx))
       selectionTargetsSchema.parse(JSON.parse(selection));
 
-    for (const row of this.repository.runContexts(tx)) this.validateCapture(tx, row, requireRetired);
+    for (const row of this.repository.runContexts(tx))
+      this.validateCapture(tx, row, requireRetired);
 
     for (const row of this.repository.replyRequests(tx)) this.validateReply(tx, row);
 

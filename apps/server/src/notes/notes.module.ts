@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { PagesModule } from '../pages/pages.module.ts';
 import { SourcesModule } from '../sources/sources.module.ts';
+import { WorkflowsModule } from '../workflows/workflows.module.ts';
 import { NoteTitleAgent } from './authoring/agents/note-title.agent.ts';
 import { QuestionClassificationAgent } from './authoring/agents/question-classification.agent.ts';
 import { SectionTitleAgent } from './authoring/agents/section-title.agent.ts';
@@ -21,7 +22,7 @@ import { NotesService } from './notes.service.ts';
 import { NoteDeletionWorkflow } from './workflows/note-deletion.workflow.ts';
 
 @Module({
-  imports: [PagesModule, SourcesModule],
+  imports: [PagesModule, SourcesModule, WorkflowsModule],
   controllers: [NotesController],
   providers: [
     NotesService,

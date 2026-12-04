@@ -13,7 +13,6 @@ import type {
 import { eq, and, asc, desc, sql, inArray } from '@study/db';
 import * as s from '@study/db';
 import type { StoreResources } from './store-resources.repository.ts';
-import { Schema } from 'effect';
 
 import { makeExactInputs } from './exact-inputs.repository.ts';
 
@@ -303,7 +302,7 @@ export function makeReads(resources: StoreResources) {
       .where(inArray(s.materials.id, ids))
       .all();
 
-    const decodeVersionId = Schema.decodeUnknownSync(materialVersionIdSchema);
+    const decodeVersionId = (value: unknown) => materialVersionIdSchema.parse(value);
 
     const versionIds = rows.flatMap((r) =>
       [r.publishedId, r.draftId]
