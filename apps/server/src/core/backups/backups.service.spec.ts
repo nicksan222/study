@@ -10,6 +10,7 @@ import { Clock } from '../clock/clock.service.ts';
 import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { BackupParticipant } from './backup-participant.ts';
+import { BackupSnapshotsStore } from './backup-snapshots.store.ts';
 import { BackupsService } from './backups.service.ts';
 import { activatePendingRestore } from './restore-activation.ts';
 
@@ -48,7 +49,14 @@ async function open(path: string) {
   const db = await Db.open(path);
   const module = await Test.createTestingModule({
     imports: [DiscoveryModule],
-    providers: [{ provide: Db, useValue: db }, Clock, ScopeOwner, Content, BackupsService]
+    providers: [
+      { provide: Db, useValue: db },
+      Clock,
+      ScopeOwner,
+      Content,
+      BackupSnapshotsStore,
+      BackupsService
+    ]
   }).compile();
 
   module.useLogger(false);

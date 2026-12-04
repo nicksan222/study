@@ -7,7 +7,9 @@ import { seedDatabase } from './seed.ts';
 import { testDatabase } from './test-database.ts';
 
 async function readDirectory(path: string): Promise<string[]> {
-  return (await Array.fromAsync(new Bun.Glob('*').scan({ cwd: path, dot: true, onlyFiles: false }))).sort();
+  return (
+    await Array.fromAsync(new Bun.Glob('*').scan({ cwd: path, dot: true, onlyFiles: false }))
+  ).sort();
 }
 
 test.unit.stable(
@@ -27,9 +29,7 @@ test.unit.stable(
       await seedDatabase(location.path);
       db = await location.open();
       expect(db.orm.select().from(projects).all()).toHaveLength(5);
-      expect(db.orm.all(sql`SELECT * FROM projects WHERE name = 'Private subject'`)).toEqual(
-        []
-      );
+      expect(db.orm.all(sql`SELECT * FROM projects WHERE name = 'Private subject'`)).toEqual([]);
 
       const imported = db.orm.select().from(sources).all();
 
@@ -106,29 +106,24 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'refuses an owned database without modifying it',
-  async (context) => {
-    const { expect } = context;
-    const location = await testDatabase(context);
-    const db = await location.open();
+test.unit.stable('refuses an owned database without modifying it', async (context) => {
+  const { expect } = context;
+  const location = await testDatabase(context);
+  const db = await location.open();
 
-    db.close();
+  db.close();
 
-    const before = new Uint8Array(await Bun.file(location.path).arrayBuffer());
-    const owner = await new OwnershipService().acquire(location.path);
+  const before = new Uint8Array(await Bun.file(location.path).arrayBuffer());
+  const owner = await new OwnershipService().acquire(location.path);
 
-    try {
-      await expect(seedDatabase(location.path)).rejects.toMatchObject({ kind: 'transient' });
-      expect(new Uint8Array(await Bun.file(location.path).arrayBuffer())).toEqual(before);
-      expect(await readDirectory(location.dir)).toEqual([
-        location.path.split('/').at(-1)
-      ]);
-    } finally {
-      await owner.release();
-    }
+  try {
+    await expect(seedDatabase(location.path)).rejects.toMatchObject({ kind: 'transient' });
+    expect(new Uint8Array(await Bun.file(location.path).arrayBuffer())).toEqual(before);
+    expect(await readDirectory(location.dir)).toEqual([location.path.split('/').at(-1)]);
+  } finally {
+    await owner.release();
   }
-);
+});
 
 test.unit.stable(
   'creates a missing parent directory and leaves no staging database',
@@ -139,9 +134,7 @@ test.unit.stable(
 
     await seedDatabase(path);
     expect(await Bun.file(path).exists()).toBe(true);
-    expect(await readDirectory(`${location.dir}/nested`)).toEqual([
-      'study.sqlite'
-    ]);
+    expect(await readDirectory(`${location.dir}/nested`)).toEqual(['study.sqlite']);
     expect(await Db.validateSnapshot(path)).toBeTruthy();
   }
 );
@@ -173,27 +166,24 @@ test.unit.stable(
   }
 );
 
-test.unit.stable(
-  'reset does not migrate the database being discarded',
-  async (context) => {
-    const { expect } = context;
-    const location = await testDatabase(context);
-    const db = await location.open();
+test.unit.stable('reset does not migrate the database being discarded', async (context) => {
+  const { expect } = context;
+  const location = await testDatabase(context);
+  const db = await location.open();
 
-    db.exec('DROP TABLE __drizzle_migrations; CREATE TABLE __drizzle_migrations (unrelated TEXT)');
-    db.close();
+  db.exec('DROP TABLE __drizzle_migrations; CREATE TABLE __drizzle_migrations (unrelated TEXT)');
+  db.close();
 
-    await seedDatabase(location.path);
+  await seedDatabase(location.path);
 
-    const seeded = await location.open();
+  const seeded = await location.open();
 
-    try {
-      expect(seeded.orm.select().from(projects).all()).toHaveLength(5);
-    } finally {
-      seeded.close();
-    }
+  try {
+    expect(seeded.orm.select().from(projects).all()).toHaveLength(5);
+  } finally {
+    seeded.close();
   }
-);
+});
 
 test.unit.stable(
   'busy SQLite writers prevent replacement and retain the original content',
@@ -233,9 +223,7 @@ test.unit.stable(
       retained.close();
     }
 
-    expect(await readDirectory(location.dir)).toEqual([
-      location.path.split('/').at(-1)
-    ]);
+    expect(await readDirectory(location.dir)).toEqual([location.path.split('/').at(-1)]);
   }
 );
 

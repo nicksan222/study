@@ -46,7 +46,7 @@ export async function seedDatabase(
     const candidate = `${staging}/study.sqlite`;
     const summary = await buildDatabase(candidate, projects);
 
-    // Recover committed WAL pages before replacement; closing removes the old sidecars.
+    // Recover committed WAL pages before replacement; closing removes the stale sidecars.
     if (await Bun.file(ownership.path).exists()) await Db.checkpointFile(ownership.path);
     else await $`rm -f ${ownership.path + '-wal'} ${ownership.path + '-shm'}`.quiet();
 

@@ -77,9 +77,9 @@ test.unit.stable(
     expect(await fs.exists(path.join(context.path, 'packages/integrations/.env.secret'))).toBe(
       false
     );
-    expect(
-      await fs.exists(path.join(context.path, 'packages/integrations/node_modules'))
-    ).toBe(false);
+    expect(await fs.exists(path.join(context.path, 'packages/integrations/node_modules'))).toBe(
+      false
+    );
 
     for (const generated of [
       'tooling/.turbo',

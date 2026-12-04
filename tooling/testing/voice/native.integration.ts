@@ -149,7 +149,6 @@ for (const strategy of speechRecognitionStrategies) {
 
     if (model.id === 'parakeet-tdt-v3' && regressionDirectory)
       test('preserves full text at the reported mel-frame boundaries', () =>
-        verifyParakeetFrameBoundary(expect, recognizer, regressionDirectory)
-      );
+        verifyParakeetFrameBoundary(expect, recognizer, regressionDirectory));
   });
 }

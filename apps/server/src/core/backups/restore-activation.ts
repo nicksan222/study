@@ -1,7 +1,6 @@
 /** Applies an accepted restore before the database is opened; never replaces an open connection. */
 
 import { backupIdSchema, MAX_BACKUP_BYTES } from '@study/contracts';
-import { Db } from '@study/db';
 
 import { digest, readJournal, writeJournal } from './backup-artifact.ts';
 import type { Journal } from './backup-artifact.ts';
@@ -18,6 +17,8 @@ import {
   rename,
   restrict
 } from './backup-files.ts';
+import { openSnapshot, validateSnapshotSchema, withSnapshot } from './backup-snapshots.store.ts';
+import type { Snapshot } from './backup-snapshots.store.ts';
 
 const partial =
   /^(scratch|previous)\.sqlite\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/i;
@@ -75,10 +76,10 @@ export async function activatePendingRestore(path: string): Promise<void> {
     await removeDatabase(staged);
   };
 
-  let current: Db | undefined;
+  let current: Snapshot | undefined;
 
   try {
-    current = await Db.openSnapshot(path);
+    current = await openSnapshot(path);
   } catch {
     return abandon('activation-failed');
   }
@@ -93,7 +94,7 @@ export async function activatePendingRestore(path: string): Promise<void> {
 
     await verifyStaged(staged, journal);
     await removeDatabase(previous);
-    await current.snapshot(previous, MAX_BACKUP_BYTES);
+    await current.copy(previous, MAX_BACKUP_BYTES);
     await restrict(previous, 0o600);
     current.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;');
     current.close();
@@ -115,12 +116,8 @@ export async function activatePendingRestore(path: string): Promise<void> {
 async function verifyStaged(staged: string, journal: Journal): Promise<void> {
   if (digest(await boundedRead(staged, MAX_BACKUP_BYTES)) !== journal.sha256) throw invalidBackup();
 
-  await Db.validateSnapshot(staged);
-  const snapshot = await Db.openSnapshot(staged);
-
-  try {
+  await validateSnapshotSchema(staged);
+  await withSnapshot(staged, (snapshot) => {
     if (snapshot.contentIdentity() !== journal.restored) throw invalidBackup();
-  } finally {
-    snapshot.close();
-  }
+  });
 }

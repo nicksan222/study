@@ -13,7 +13,6 @@ import type { SeedHarness } from './harnesses/index.ts';
 import { seedDatabase } from './seed.ts';
 import { testDatabase } from './test-database.ts';
 
-
 function createSmallCourse(seed: SeedHarness) {
   const project = createProject(seed, { name: 'Small course', color: 'blue', examInDays: 21 });
   const source = createSource(

@@ -46,11 +46,7 @@ export default defineRule({
             });
       },
       NewExpression(node: any) {
-        if (
-          spec &&
-          node.callee?.type === 'Identifier' &&
-          injectable.test(node.callee.name)
-        )
+        if (spec && node.callee?.type === 'Identifier' && injectable.test(node.callee.name))
           context.report({
             node,
             message: 'Resolve providers from Test.createTestingModule instead of constructing them.'

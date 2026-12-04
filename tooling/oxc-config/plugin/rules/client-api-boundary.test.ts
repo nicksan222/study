@@ -45,10 +45,8 @@ test.unit.stable(
 import { notesQuery } from '#client/lib/api/rpc.ts';
 export const hooks = [useQuery(notesQuery), useMutation];`,
       'apps/client/src/lib/api/re-export.ts': "export { useQuery } from '@tanstack/react-query';",
-      'apps/client/src/lib/api/hooks.ts':
-        'export function useQuery(options) { return options; }',
-      'apps/client/src/pages/notes/wrapper.tsx':
-        'export const useMutation = (options) => options;',
+      'apps/client/src/lib/api/hooks.ts': 'export function useQuery(options) { return options; }',
+      'apps/client/src/pages/notes/wrapper.tsx': 'export const useMutation = (options) => options;',
       'apps/client/src/pages/notes/core.tsx': "import { QueryClient } from '@tanstack/query-core';"
     });
 

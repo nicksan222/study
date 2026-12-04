@@ -106,7 +106,9 @@ function constructorProperty(member: any, name: string | null | undefined): any 
   if (member.type !== 'MethodDefinition' || member.kind !== 'constructor') return null;
 
   return member.value.params
-    .map((parameter: any) => (parameter.type === 'TSParameterProperty' ? parameter.parameter : null))
+    .map((parameter: any) =>
+      parameter.type === 'TSParameterProperty' ? parameter.parameter : null
+    )
     .find((declared: any) => declared?.type === 'Identifier' && declared.name === name);
 }
 

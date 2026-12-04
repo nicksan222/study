@@ -71,7 +71,9 @@ test.unit.stable(
       fetch(request, server) {
         origins.push(request.headers.get('origin'));
 
-        return server.upgrade(request) ? undefined : new Response('Upgrade required', { status: 426 });
+        return server.upgrade(request)
+          ? undefined
+          : new Response('Upgrade required', { status: 426 });
       },
       websocket: {
         message(socket, message) {
