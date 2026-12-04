@@ -1,0 +1,134 @@
+import { Injectable } from '@nestjs/common';
+import {
+  createNoteInputSchema,
+  noteIdInputSchema,
+  notePageInputSchema,
+  projectNoteInputSchema,
+  renameNoteInputSchema,
+  threadInputSchema
+} from '@study/contracts';
+import type { Note, NotePage, ThreadPage } from '@study/contracts';
+import type { z } from 'zod';
+
+import { ProjectsService } from '../../projects/projects.service.ts';
+import { NotesService } from '../notes.service.ts';
+import { AssistantTool } from '../support/assistant-tool.ts';
+
+const membership = {
+  when: 'Change which subjects contain a note.',
+  limits:
+    'Resolve both exact IDs first. Notes may belong to several subjects. Preserves messages and pages; retries are safe.'
+};
+
+/** Notebook notes the Assistant can list, read, create, rename and file under subjects. */
+@Injectable()
+export class AssistantNotesTools {
+  constructor(
+    private readonly notes: NotesService,
+    private readonly projects: ProjectsService
+  ) {}
+
+  @AssistantTool({
+    name: 'list_notes',
+    description: 'List notebook notes with optional subject membership filter.',
+    inputSchema: notePageInputSchema,
+    mutates: false,
+    when: 'Find study notes and resolve their IDs.',
+    examples: ['Show my biology study notes.'],
+    limits:
+      'At most 100 per page. Pass next as before until null. Omit project for all notebooks; project=null finds unassigned notebooks. Assistant chats are separate.'
+  })
+  listNotes(input: z.infer<typeof notePageInputSchema>): NotePage {
+    return this.notes.list(input);
+  }
+
+  @AssistantTool({
+    name: 'read_note',
+    description: 'Read a notebook note title and subject memberships.',
+    inputSchema: noteIdInputSchema,
+    mutates: false,
+    when: 'Inspect a known note before changing it.',
+    examples: ['Which subjects is this note linked to?'],
+    limits:
+      'Requires an exact listed note ID. Use read_note_history for messages and list_pages for linked pages.'
+  })
+  readNote({ id }: z.infer<typeof noteIdInputSchema>): Note {
+    return this.notes.notebookNote(id);
+  }
+
+  @AssistantTool({
+    name: 'create_note',
+    description: 'Create a named notebook note or reuse an exact name in the same subject.',
+    inputSchema: createNoteInputSchema,
+    mutates: true,
+    when: 'The user asks to create a study note.',
+    examples: ['Create a note called Exam revision in Biology.'],
+    limits:
+      'Title must contain 1–200 characters after trimming. Reuses the earliest notebook with the same exact name and requested subject (or no subject), so retries do not duplicate it. Does not start model work or create messages.'
+  })
+  createNote(input: z.infer<typeof createNoteInputSchema>): Note {
+    return this.notes.ensureNote(input);
+  }
+
+  @AssistantTool({
+    name: 'rename_note',
+    description: 'Rename an existing notebook note.',
+    inputSchema: renameNoteInputSchema,
+    mutates: true,
+    when: 'The user asks to change a note title.',
+    examples: ['Rename this note to Week 2 revision.'],
+    limits:
+      'Resolve the exact note ID first. Title must contain 1–200 characters. Preserves history and linked content.'
+  })
+  renameNote(input: z.infer<typeof renameNoteInputSchema>): Note {
+    this.notes.notebookNote(input.id);
+
+    return this.notes.rename(input);
+  }
+
+  @AssistantTool({
+    name: 'read_note_history',
+    description: 'Read a page of saved messages in a notebook note or thread.',
+    inputSchema: threadInputSchema,
+    mutates: false,
+    when: 'Review notes, questions and replies from a note.',
+    examples: ['What did we cover in my last biology note?'],
+    limits:
+      'At most 100 messages per page. Pass next as before for older messages until null. Read each message’s activeVersionId to identify its current text; message versions are historical variants. Optional threadRoot restricts a thread. Does not include linked page bodies.'
+  })
+  readNoteHistory(input: z.infer<typeof threadInputSchema>): ThreadPage {
+    this.notes.notebookNote(input.noteId);
+
+    return this.notes.thread(input);
+  }
+
+  @AssistantTool({
+    name: 'link_note_subject',
+    description: 'Link a notebook note to a subject.',
+    inputSchema: projectNoteInputSchema,
+    mutates: true,
+    examples: ['Link this note to Biology.'],
+    ...membership
+  })
+  linkNoteSubject(input: z.infer<typeof projectNoteInputSchema>): boolean {
+    this.notes.notebookNote(input.noteId);
+    this.projects.addNote(input);
+
+    return true;
+  }
+
+  @AssistantTool({
+    name: 'unlink_note_subject',
+    description: 'Unlink a notebook note from a subject.',
+    inputSchema: projectNoteInputSchema,
+    mutates: true,
+    examples: ['Unlink this note from Biology.'],
+    ...membership
+  })
+  unlinkNoteSubject(input: z.infer<typeof projectNoteInputSchema>): boolean {
+    this.notes.notebookNote(input.noteId);
+    this.projects.removeNote(input);
+
+    return true;
+  }
+}

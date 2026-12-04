@@ -2,7 +2,7 @@
 
 import type { ContentInput } from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
 
 /** Second-resolution timestamp source. */
 export interface TimestampSource {

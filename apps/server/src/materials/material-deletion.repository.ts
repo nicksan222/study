@@ -7,12 +7,12 @@ import type { ErrorKind, MaterialId } from '@study/contracts';
 import type { requestMaterialDeletionSchema } from '@study/contracts';
 import { eq, inArray, sql } from '@study/db';
 import * as s from '@study/db';
-import { parseStored } from '../../core/workflows/schema-json.service.ts';
-import { impactToken } from '../codecs/impact-token.codec.ts';
-import { bindStore, unixSeconds } from './store-resources.repository.ts';
-import type { StoreResources } from './store-resources.repository.ts';
+import { parseStored } from '../core/workflows/schema-json.service.ts';
+import { impactToken } from './codecs/impact-token.codec.ts';
+import { bindStore, unixSeconds } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeContent } from './content.repository.ts';
+import { makeContent } from './material-content.repository.ts';
 
 function makeDeletion({ db, clock, timestampClock }: StoreResources) {
   function status(id: MaterialId) {
@@ -44,17 +44,17 @@ function makeDeletion({ db, clock, timestampClock }: StoreResources) {
   }
 
   function replayScope(input: z.output<typeof requestMaterialDeletionSchema>) {
-    const previous = status(input.materialId);
+    const prior = status(input.materialId);
     const requested = [input.materialId];
 
     if (
-      previous.materialId !== input.materialId ||
-      requested.length !== previous.materialIds.length ||
-      requested.some((id) => !previous.materialIds.includes(id))
+      prior.materialId !== input.materialId ||
+      requested.length !== prior.materialIds.length ||
+      requested.some((id) => !prior.materialIds.includes(id))
     )
       throw new StudyError('invalid_input', 'Overlapping deletion has a different scope');
 
-    return previous;
+    return prior;
   }
 
   function preview(id: MaterialId) {
@@ -177,35 +177,35 @@ export const MaterialDeletionStore = bindStore((resources) => {
             return status(input.materialId);
           },
         retry: (input: { materialId: MaterialId; pendingTerminal: boolean }) => {
-            const previous = status(input.materialId);
+            const prior = status(input.materialId);
 
             if (
-              previous.status === 'failed' ||
-              (previous.status === 'pending' && input.pendingTerminal)
+              prior.status === 'failed' ||
+              (prior.status === 'pending' && input.pendingTerminal)
             )
               db.orm
                 .update(s.material_deletions)
-                .set({ status: 'pending', error_kind: null, attempt: previous.attempt + 1 })
-                .where(eq(s.material_deletions.material_id, previous.materialId))
+                .set({ status: 'pending', error_kind: null, attempt: prior.attempt + 1 })
+                .where(eq(s.material_deletions.material_id, prior.materialId))
                 .run();
 
             return status(input.materialId);
           },
         settle: (input: { materialId: MaterialId; attempt: number; errorKind: ErrorKind | null }) => {
-            const previous = status(input.materialId);
+            const prior = status(input.materialId);
 
-            if (previous.status === 'completed' || previous.attempt !== input.attempt)
-              return previous;
+            if (prior.status === 'completed' || prior.attempt !== input.attempt)
+              return prior;
 
             db.orm
               .update(s.material_deletions)
               .set({
                 status: input.errorKind === null ? 'completed' : 'failed',
-                phase: input.errorKind === null ? 'completed' : previous.phase,
+                phase: input.errorKind === null ? 'completed' : prior.phase,
                 error_kind: input.errorKind,
                 completed_at: input.errorKind === null ? unixSeconds(clock) : null
               })
-              .where(eq(s.material_deletions.material_id, previous.materialId))
+              .where(eq(s.material_deletions.material_id, prior.materialId))
               .run();
 
             return status(input.materialId);

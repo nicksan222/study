@@ -9,9 +9,9 @@ import type { ContentInput } from '@study/contracts';
 import { materialCitationSchema } from '@study/contracts';
 import { and, asc, eq } from '@study/db';
 import * as s from '@study/db';
-import { stringify } from '../../core/workflows/schema-json.service.ts';
-import { contentInputColumns } from './store-resources.repository.ts';
-import type { StoreResources } from './store-resources.repository.ts';
+import { stringify } from '../core/workflows/schema-json.service.ts';
+import { contentInputColumns } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
 
 type Owner = { kind: 'version'; id: MaterialVersionId } | { kind: 'request'; id: string };

@@ -32,6 +32,8 @@ let startDraft: typeof __MockType2.startDraft;
 
 let startDrafts: typeof __MockType2.startDrafts;
 
+let dismissStartDraft: typeof __MockType2.dismissStartDraft;
+
 let starterTransfer: typeof starterTransferCell;
 
 let api: ReturnType<typeof createMockState>['api'];
@@ -136,10 +138,16 @@ test.unit.beforeEach(async ({ mock }) => {
   startDraftKey = __mockModule2.startDraftKey;
   startDraft = __mockModule2.startDraft;
   startDrafts = __mockModule2.startDrafts;
+  dismissStartDraft = __mockModule2.dismissStartDraft;
   ({ starterTransfer } = await import('./body-autosave.queries'));
 });
 
-test.unit.beforeEach(({ vi }) => vi.resetAllMocks());
+// Starter drafts live for the whole client session, so every case begins by discarding them.
+test.unit.beforeEach(({ vi }) => {
+  vi.resetAllMocks();
+
+  for (const scope of startDrafts.get()) dismissStartDraft(scope);
+});
 test.unit.afterEach(({ cleanup }) => {
   cleanup();
 });

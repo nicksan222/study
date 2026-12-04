@@ -8,11 +8,11 @@ import {
 import type { MaterialVersionId } from '@study/contracts';
 import * as s from '@study/db';
 import { and, asc, eq, gt } from '@study/db';
-import { exportBudget } from '../codecs/export-budget.codec.ts';
-import { bindStore } from './store-resources.repository.ts';
+import { exportBudget } from './codecs/export-budget.codec.ts';
+import { bindStore } from './material-store-resources.repository.ts';
 
-import { makeExactInputs } from './exact-inputs.repository.ts';
-import { makeReads } from './reads.repository.ts';
+import { makeExactInputs } from './material-exact-inputs.repository.ts';
+import { makeReads } from './material-reads.repository.ts';
 
 /** Resolves and budgets each citation before retaining it, with a one-Document cache. */
 export const MaterialExportCitationsStore = bindStore((resources) => ({

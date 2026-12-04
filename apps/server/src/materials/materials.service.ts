@@ -68,7 +68,7 @@ import { exportBudget } from './codecs/export-budget.codec.ts';
 import { impactToken } from './codecs/impact-token.codec.ts';
 import { serializeMaterialVersion } from './codecs/material-export.codec.ts';
 import { MaterialsRepository } from './materials.repository.ts';
-import { materialIntegrity } from './store/transactions.repository.ts';
+import { materialIntegrity } from './material-transactions.repository.ts';
 
 const changes = ['materials'] as const;
 
@@ -729,11 +729,11 @@ export class MaterialsService {
   // History pruning
 
   previewHistoryPrune(scope: HistoryScope): Promise<HistoryPreview> {
-    return Promise.resolve(this.database.read((tx) => this.historyPreview(tx, scope)));
+    return Promise.try(() => this.database.read((tx) => this.historyPreview(tx, scope)));
   }
 
   requestHistoryPrune(input: RequestHistoryPrune): Promise<HistoryPrune> {
-    return Promise.resolve(
+    return Promise.try(() =>
       this.database.transaction(changes, (tx) => {
         const stores = this.repository.stores(tx);
         const store = stores.history;
@@ -781,17 +781,17 @@ export class MaterialsService {
   retryHistoryPrune(input: { operationId: string }): HistoryPrune {
     return this.database.transaction(changes, (tx) => {
       const store = this.repository.stores(tx).history;
-      const previous = store.materialHistory(input);
+      const prior = store.materialHistory(input);
       const state = store.retry({
         ...input,
         pendingTerminal: this.repository.attemptTerminal(
           tx,
-          previous.operationId,
-          previous.attempt
+          prior.operationId,
+          prior.attempt
         )
       });
 
-      if (state.attempt !== previous.attempt) this.emitHistory(tx, state);
+      if (state.attempt !== prior.attempt) this.emitHistory(tx, state);
 
       return state;
     });
@@ -863,25 +863,25 @@ export class MaterialsService {
   // Deletion
 
   previewDeletion(input: { materialId: MaterialId }): Promise<MaterialDeletionPreview> {
-    return Promise.resolve(
+    return Promise.try(() =>
       this.database.read((tx) => this.deletionPreview(tx, input.materialId))
     );
   }
 
   requestDeletion(input: RequestMaterialDeletion): Promise<MaterialDeletion> {
-    return Promise.resolve(
+    return Promise.try(() =>
       this.database.transaction(changes, (tx) => {
         const stores = this.repository.stores(tx);
-        const previous = stores.deletion.findMaterialDeletion(input.materialId);
+        const prior = stores.deletion.findMaterialDeletion(input.materialId);
 
         if (
-          previous === undefined &&
+          prior === undefined &&
           this.deletionPreview(tx, input.materialId).token !== input.token
         )
           throw new StudyError('invalid_input', 'Deletion preview changed');
 
         const base =
-          previous === undefined
+          prior === undefined
             ? stores.deletionPreview.materialDeletionPreview(input.materialId)
             : null;
         const status = stores.deletion.accept({
@@ -890,7 +890,7 @@ export class MaterialsService {
           operationId: crypto.randomUUID()
         });
 
-        if (previous !== undefined) return status;
+        if (prior !== undefined) return status;
 
         stores.cleanup.prepare({ kind: 'deletion', id: status.materialId });
         stores.deletionOwnership.retain({
@@ -925,17 +925,17 @@ export class MaterialsService {
   retryDeletion(input: { materialId: MaterialId }): MaterialDeletion {
     return this.database.transaction(changes, (tx) => {
       const store = this.repository.stores(tx).deletion;
-      const previous = store.materialDeletion(input.materialId);
+      const prior = store.materialDeletion(input.materialId);
       const status = store.retry({
         materialId: input.materialId,
         pendingTerminal: this.repository.attemptTerminal(
           tx,
-          previous.operationId,
-          previous.attempt
+          prior.operationId,
+          prior.attempt
         )
       });
 
-      if (status.attempt !== previous.attempt) this.emitDeletion(tx, status);
+      if (status.attempt !== prior.attempt) this.emitDeletion(tx, status);
 
       return status;
     });

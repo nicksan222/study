@@ -10,19 +10,19 @@ import {
 } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
-import { stringify } from '../../core/workflows/schema-json.service.ts';
-import type { StoreResources } from './store-resources.repository.ts';
+import { stringify } from '../core/workflows/schema-json.service.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { canonicalJson } from '../decoders/edit-intent.decoder.ts';
+import { canonicalJson } from './decoders/edit-intent.decoder.ts';
 import {
   assertQuestionSpec,
   assertQuizConfig
-} from '../decoders/question-spec.decoder.ts';
+} from './decoders/question-spec.decoder.ts';
 
-import { makeGenerationQueries } from './generation-queries.repository.ts';
-import { makeSetCitations } from './library.repository.ts';
-import { required } from './reads.repository.ts';
-import { makeWrites } from './writes.repository.ts';
+import { makeGenerationQueries } from './material-generation-queries.repository.ts';
+import { makeSetCitations } from './material-library.repository.ts';
+import { required } from './material-reads.repository.ts';
+import { makeWrites } from './material-writes.repository.ts';
 
 export function makeGenerationPublication(resources: StoreResources) {
   const { db } = resources;

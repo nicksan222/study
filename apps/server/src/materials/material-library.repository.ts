@@ -6,14 +6,14 @@ import { StudyError } from '@study/contracts';
 import type { MaterialId } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
-import { unixSeconds as now } from './store-resources.repository.ts';
-import type { StoreResources } from './store-resources.repository.ts';
+import { unixSeconds as now } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeExactInputs } from './exact-inputs.repository.ts';
-import { makeList } from './list.repository.ts';
-import { makeReads, required } from './reads.repository.ts';
-import { materialIntegrity } from './transactions.repository.ts';
-import { makeWrites } from './writes.repository.ts';
+import { makeExactInputs } from './material-exact-inputs.repository.ts';
+import { makeList } from './material-list.repository.ts';
+import { makeReads, required } from './material-reads.repository.ts';
+import { materialIntegrity } from './material-transactions.repository.ts';
+import { makeWrites } from './material-writes.repository.ts';
 
 /** The service validates canonical evidence through its public owner before this write. */
 export function makeSetCitations(resources: StoreResources) {

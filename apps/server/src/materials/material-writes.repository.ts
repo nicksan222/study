@@ -13,13 +13,13 @@ import type {
 } from '@study/contracts';
 import { and, eq, desc } from '@study/db';
 import * as s from '@study/db';
-import { unixSeconds as now } from './store-resources.repository.ts';
-import type { StoreResources } from './store-resources.repository.ts';
+import { unixSeconds as now } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeContent } from './content.repository.ts';
-import { makeExactInputs } from './exact-inputs.repository.ts';
-import { makeReads, required } from './reads.repository.ts';
-import { materialIntegrity } from './transactions.repository.ts';
+import { makeContent } from './material-content.repository.ts';
+import { makeExactInputs } from './material-exact-inputs.repository.ts';
+import { makeReads, required } from './material-reads.repository.ts';
+import { materialIntegrity } from './material-transactions.repository.ts';
 
 export function makeWrites(resources: StoreResources) {
   const { db: store, timestampClock } = resources;

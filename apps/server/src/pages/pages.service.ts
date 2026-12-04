@@ -163,7 +163,7 @@ export class PagesService {
       const value = mergeRequestSchema.parse(input);
       const store = this.repository.on(tx);
       const contextRequestId = `merge/${value.key}`;
-      const old = store.findTransform({ requestId: `document/${contextRequestId}` });
+      const existing = store.findTransform({ requestId: `document/${contextRequestId}` });
       const result = store.requestTransform({
         contextRequestId,
         title: value.title,
@@ -173,7 +173,7 @@ export class PagesService {
         merge: value
       });
 
-      if (old) return result.request;
+      if (existing) return result.request;
 
       const context = this.mergeContextIn(tx, { requestId: result.request.id });
 
@@ -571,11 +571,11 @@ export class PagesService {
 
   retryTransformInTransaction(tx: Transaction, input: TransformRetry): TransformSnapshot {
     const store = this.repository.on(tx);
-    const old = store.transform(input);
+    const existing = store.transform(input);
 
-    if (old.cancelled) throw new StudyError('cancelled', 'Page generation is cancelled');
+    if (existing.cancelled) throw new StudyError('cancelled', 'Page generation is cancelled');
 
-    if (old.resultVersionId !== null || old.eventId === input.retryId) return old;
+    if (existing.resultVersionId !== null || existing.eventId === input.retryId) return existing;
 
     const request = store.changeTransform({
       ...input,

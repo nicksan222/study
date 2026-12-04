@@ -6,9 +6,9 @@ import { materialQuestionInputSchema } from '@study/contracts';
 import type { materialGenerationHistorySchema as generationHistorySchema } from '@study/contracts';
 import { and, asc, desc, eq, inArray, or, sql } from '@study/db';
 import * as s from '@study/db';
-import type { StoreResources } from './store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { materialNoveltyItems } from '../decoders/generation-novelty.decoder.ts';
+import { materialNoveltyItems } from './decoders/generation-novelty.decoder.ts';
 
 function historyIsLimited(
   versions: readonly { id: (typeof s.material_versions.$inferSelect)['id'] }[],

@@ -135,10 +135,11 @@ test.unit.stable(
 test.unit.stable(
   'follows same-owner exact URL changes, current selection and browser history without falling back from missing versions',
   async ({ screen, expect, act, vi, render, rpcHandlersTransport }) => {
+    // Unsaved-edit state is kept per page for the client's lifetime, so this case owns page 42.
     const rpc = materialRpc({ vi });
-    const current = authoredPage(41n, 'URL current body', 103n);
-    const a = authoredPage(41n, 'URL exact A', 91n).version!;
-    const b = authoredPage(41n, 'URL exact B', 92n).version!;
+    const current = authoredPage(42n, 'URL current body', 103n);
+    const a = authoredPage(42n, 'URL exact A', 91n).version!;
+    const b = authoredPage(42n, 'URL exact B', 92n).version!;
 
     rpc['pages.get'].mockResolvedValue(current);
     rpc['pages.version'].mockImplementation(({ id }) =>
@@ -152,7 +153,7 @@ test.unit.stable(
     );
     const view = mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
-      '/practice/study-notes/41?pageVersion=91',
+      '/practice/study-notes/42?pageVersion=91',
       rpc
     );
 
@@ -161,7 +162,7 @@ test.unit.stable(
       act(async () => {
         await view.router.navigate({
           to: '/practice/study-notes/$pageId',
-          params: { pageId: '41' },
+          params: { pageId: '42' },
           search: { pageVersion }
         });
       });
@@ -177,8 +178,6 @@ test.unit.stable(
     });
     expect(await screen.findByText('URL exact B')).toBeVisible();
     await go({ act });
-    await new Promise((r) => setTimeout(r, 1000));
-    console.error('DBG', view.router.state.location.href, document.body.textContent?.slice(0, 400), view.rpc['pages.get'].mock.calls.length);
     expect(await screen.findByText('URL current body')).toBeVisible();
     await go({ act }, '91');
     expect(await screen.findByText('URL exact A')).toBeVisible();

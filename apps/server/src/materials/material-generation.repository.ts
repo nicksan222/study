@@ -5,12 +5,13 @@ import type {
   materialGenerationHistoryReferencesSchema,
   materialGenerationSnapshotSchema
 } from '@study/contracts';
-import type { StoreResources } from './store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeGenerationHistory } from './generation-history.repository.ts';
-import { makeGenerationPublication } from './generation-publication.repository.ts';
-import { makeGenerationQueries, type Scope as GenerationScope } from './generation-queries.repository.ts';
-import { makeGenerationRequests } from './generation-requests.repository.ts';
+import { makeGenerationHistory } from './material-generation-history.repository.ts';
+import { makeGenerationPublication } from './material-generation-publication.repository.ts';
+import { makeGenerationQueries } from './material-generation-queries.repository.ts';
+import type { Scope as GenerationScope } from './material-generation-queries.repository.ts';
+import { makeGenerationRequests } from './material-generation-requests.repository.ts';
 
 export function makeMaterialGenerationStore(resources: StoreResources) {
   const { cancelGeneration, setGenerationScope } = makeGenerationQueries(resources);

@@ -69,8 +69,6 @@ function sameInput(left: ExactPageInput, right: ExactPageInput) {
 
 // Reads
 
-
-
 function pageReads(ctx: StoreContext) {
   const orm = ctx.orm;
 
@@ -323,9 +321,6 @@ function pageReads(ctx: StoreContext) {
 
 // Evidence
 
-
-
-
 function pageEvidence(ctx: StoreContext) {
   const reads = pageReads(ctx);
 
@@ -506,8 +501,6 @@ function pageEvidence(ctx: StoreContext) {
 
 // Revisions
 
-
-
 function pageRevisions(ctx: StoreContext) {
   const reads = pageReads(ctx);
   const evidence = pageEvidence(ctx);
@@ -522,7 +515,7 @@ function pageRevisions(ctx: StoreContext) {
     body: z.infer<typeof documentSchema>,
     parents: readonly PageVersionId[],
     inputs: readonly ExactPageInput[],
-    citations: readonly (z.infer<typeof c.pageCitationSchema>)[],
+    citations: readonly z.infer<typeof c.pageCitationSchema>[],
     operation: PageVersion['operation'] = 'original',
     creator: PageVersion['creator'] = 'user',
     instruction: string | null = null,
@@ -622,9 +615,6 @@ function pageRevisions(ctx: StoreContext) {
 
 // Editing
 
-
-
-
 type GeneratedMetadata = Pick<
   z.infer<typeof e.createGeneratedSchema>,
   'operation' | 'instruction' | 'language'
@@ -644,9 +634,7 @@ function rekeyBlocks(document: z.infer<typeof documentSchema>, key: string) {
     ...document,
     blocks: document.blocks.map((b) => ({
       ...b,
-      id: blockIdSchema.parse(
-        new CryptoHasher('sha256').update(key + ':' + b.id).digest('hex')
-      )
+      id: blockIdSchema.parse(new CryptoHasher('sha256').update(key + ':' + b.id).digest('hex'))
     }))
   };
 }
@@ -958,9 +946,6 @@ function pageEditing(ctx: StoreContext) {
 
 // Generation
 
-
-
-
 function pageGeneration(ctx: StoreContext) {
   const reads = pageReads(ctx);
   const revisions = pageRevisions(ctx);
@@ -976,11 +961,12 @@ function pageGeneration(ctx: StoreContext) {
 
   function publishGenerated(v: z.infer<typeof e.publishSchema>) {
     const hash = intentHash(e.publishSchema, v);
-    const old = reads.generationRequest(v.requestId);
+    const existing = reads.generationRequest(v.requestId);
 
-    if (old && old.intent_hash !== hash) invalid('Generation request already has another intent');
+    if (existing && existing.intent_hash !== hash)
+      invalid('Generation request already has another intent');
 
-    if (!old) {
+    if (!existing) {
       v.inputs.forEach((i) => assertInput(i));
       assertCitations(v.citations);
       orm
@@ -1103,8 +1089,6 @@ function pageGeneration(ctx: StoreContext) {
 }
 
 // History
-
-
 
 function pageHistory(ctx: StoreContext) {
   const reads = pageReads(ctx);
@@ -1315,9 +1299,6 @@ function pageHistory(ctx: StoreContext) {
 
 // Proposals
 
-
-
-
 function pageProposals(ctx: StoreContext) {
   const reads = pageReads(ctx);
   const revisions = pageRevisions(ctx);
@@ -1408,15 +1389,17 @@ function pageProposals(ctx: StoreContext) {
         ? intentHash(e.applyProposalSchema, e.applyProposalSchema.parse(v))
         : intentHash(e.keepProposalSchema, e.keepProposalSchema.parse(v))
     );
-    const old = orm
+    const existing = orm
       .select()
       .from(s.page_proposal_receipts)
       .where(eq(s.page_proposal_receipts.key, v.key))
       .get();
 
     if (
-      old &&
-      (old.request_id !== v.requestId || old.operation !== operation || old.intent !== intent)
+      existing &&
+      (existing.request_id !== v.requestId ||
+        existing.operation !== operation ||
+        existing.intent !== intent)
     )
       invalid('Proposal key already has another intent');
 
@@ -1424,7 +1407,7 @@ function pageProposals(ctx: StoreContext) {
       orm.select().from(s.page_proposals).where(eq(s.page_proposals.request_id, v.requestId)).get()
     );
 
-    return { intent, p, old };
+    return { intent, p, existing };
   }
 
   function outcome(
@@ -1444,9 +1427,9 @@ function pageProposals(ctx: StoreContext) {
   }
 
   function applyProposal(v: z.infer<typeof e.applyProposalSchema> & { relevantValid?: boolean }) {
-    const { intent, p, old } = receipt(v, 'apply');
+    const { intent, p, existing } = receipt(v, 'apply');
 
-    if (old) return outcome(p, old, true);
+    if (existing) return outcome(p, existing, true);
 
     const captured = proposal(v);
     const proposed = reads.version(p.proposed_version_id);
@@ -1514,9 +1497,9 @@ function pageProposals(ctx: StoreContext) {
   }
 
   function keepProposal(v: z.infer<typeof e.keepProposalSchema>) {
-    const { intent, p, old } = receipt(v, 'keep');
+    const { intent, p, existing } = receipt(v, 'keep');
 
-    if (old) return outcome(p, old, true);
+    if (existing) return outcome(p, existing, true);
 
     assertIncomplete(v.requestId, 'keep');
     const captured = proposal(v);
@@ -1553,9 +1536,9 @@ function pageProposals(ctx: StoreContext) {
   }
 
   function findProposalReceipt(v: Application & { operation: 'apply' | 'keep' }) {
-    const { p, old } = receipt(v, v.operation);
+    const { p, existing } = receipt(v, v.operation);
 
-    return old ? outcome(p, old, true) : null;
+    return existing ? outcome(p, existing, true) : null;
   }
 
   return { proposal, proposeGenerated, applyProposal, keepProposal, findProposalReceipt };
@@ -1671,7 +1654,7 @@ function pageTransforms(ctx: StoreContext) {
   function finishTransform(
     value: z.infer<typeof c.transformPublicationSchema> & { versionId: PageVersionId }
   ) {
-    const old = transform(value);
+    const existing = transform(value);
     const hash = intentHash(c.transformPublicationSchema, {
       ...value,
       citations: [...value.citations].sort((a, b) => a.marker - b.marker)
@@ -1682,13 +1665,13 @@ function pageTransforms(ctx: StoreContext) {
       .where(eq(requests.id, value.requestId))
       .get();
 
-    if (old.resultVersionId !== null && committed?.hash !== hash)
+    if (existing.resultVersionId !== null && committed?.hash !== hash)
       throw new StudyError('invalid_input', 'Page result differs from its publication receipt');
 
-    if (old.cancelled || old.eventId !== value.generationEventId)
+    if (existing.cancelled || existing.eventId !== value.generationEventId)
       throw new StudyError('cancelled', 'Page generation is no longer active');
 
-    if (old.resultVersionId !== null && old.resultVersionId !== value.versionId)
+    if (existing.resultVersionId !== null && existing.resultVersionId !== value.versionId)
       throw new StudyError('invalid_input', 'Page generation already published');
 
     orm
@@ -1706,15 +1689,15 @@ function pageTransforms(ctx: StoreContext) {
   }
 
   function changeTransform(value: TransformChange) {
-    const old = transform(value);
+    const existing = transform(value);
 
-    if (old.resultVersionId !== null) return old;
+    if (existing.resultVersionId !== null) return existing;
 
     orm
       .update(requests)
       .set({
-        event_id: value.eventId ?? old.eventId,
-        cancelled: value.cancel || old.cancelled,
+        event_id: value.eventId ?? existing.eventId,
+        cancelled: value.cancel || existing.cancelled,
         error_kind: value.errorKind
       })
       .where(eq(requests.id, value.requestId))
@@ -1843,7 +1826,11 @@ function pageMembership(ctx: StoreContext) {
 
     for (const row of orm.select().from(s.page_versions).all())
       if (
-        !orm.select().from(s.page_retirements).where(eq(s.page_retirements.version_id, row.id)).get()
+        !orm
+          .select()
+          .from(s.page_retirements)
+          .where(eq(s.page_retirements.version_id, row.id))
+          .get()
       )
         reads.version(row.id);
 

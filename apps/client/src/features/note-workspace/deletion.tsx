@@ -27,16 +27,19 @@ export const deletionAttempt = localFamily((_id: NoteId): DeletionAttempt => ({
 }));
 
 export function useDeletionReceipt(id: NoteId, enabled = true) {
-  const query = useQuery(orpc.notes.noteDeletion.queryOptions({ input: { id }, enabled }));
-  const absent = query.error != null && toStudyError(query.error).kind === 'not_found';
+  return useQuery({
+    ...orpc.notes.noteDeletion.queryOptions({ input: { id }, enabled }),
+    // No receipt is the normal answer for a live notebook; as data it survives every refetch.
+    queryFn: async ({ signal }) => {
+      try {
+        return await orpc.notes.noteDeletion.call({ id }, { signal });
+      } catch (error) {
+        if (toStudyError(error).kind === 'not_found') return null;
 
-  return {
-    ...query,
-    data: absent ? null : query.data,
-    error: absent ? undefined : query.error,
-    isSuccess: absent || query.isSuccess,
-    isError: !absent && query.isError
-  };
+        throw error;
+      }
+    }
+  });
 }
 
 /** Local attempt ownership survives navigation; authoritative receipts come from the server. */

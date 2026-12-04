@@ -4,11 +4,11 @@ import { StudyError } from '@study/contracts';
 import { materialVersionDetailSchema, materialGenerationPayloadSchema } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { parseStored } from '../../core/workflows/schema-json.service.ts';
-import { bindStore } from './store-resources.repository.ts';
+import { parseStored } from '../core/workflows/schema-json.service.ts';
+import { bindStore } from './material-store-resources.repository.ts';
 
-import { makeExactInputs } from './exact-inputs.repository.ts';
-import { makeReads } from './reads.repository.ts';
+import { makeExactInputs } from './material-exact-inputs.repository.ts';
+import { makeReads } from './material-reads.repository.ts';
 
 export const MaterialBackupStore = bindStore((resources) => ({
     queries: {

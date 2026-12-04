@@ -5,9 +5,9 @@ import { StudyError } from '@study/contracts';
 import { materialIdSchema, materialVersionIdSchema } from '@study/contracts';
 import { eq, inArray } from '@study/db';
 import * as s from '@study/db';
-import { bindStore } from './store-resources.repository.ts';
+import { bindStore } from './material-store-resources.repository.ts';
 
-import { makeGenerationRetirement } from './generation-retirement.repository.ts';
+import { makeGenerationRetirement } from './material-generation-retirement.repository.ts';
 
 const deletionScopeSchema = z.object({ kind: z.literal('deletion'), id: materialIdSchema });
 

@@ -4,10 +4,10 @@ import type { z } from 'zod';
 import * as input from '@study/contracts';
 import * as tables from '@study/db';
 import { and, asc, eq, gt } from '@study/db';
-import type { StoreResources } from './store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeExactInputs } from './exact-inputs.repository.ts';
-import { makeReads } from './reads.repository.ts';
+import { makeExactInputs } from './material-exact-inputs.repository.ts';
+import { makeReads } from './material-reads.repository.ts';
 
 export function makeMaterialCitationsStore(resources: StoreResources) {
   const { db } = resources;

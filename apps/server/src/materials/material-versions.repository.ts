@@ -8,9 +8,9 @@ import {
 } from '@study/contracts';
 import * as s from '@study/db';
 import { and, desc, eq, lt } from '@study/db';
-import type { StoreResources } from './store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeReads } from './reads.repository.ts';
+import { makeReads } from './material-reads.repository.ts';
 
 export function makeMaterialVersionsStore(resources: StoreResources) {
   const { db: store } = resources;

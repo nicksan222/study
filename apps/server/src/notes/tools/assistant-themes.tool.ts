@@ -1,0 +1,100 @@
+import { Injectable } from '@nestjs/common';
+import { selectThemeInputSchema, themeIdInputSchema, themePageInputSchema } from '@study/contracts';
+import type { ThemePage } from '@study/contracts';
+import { serializeTheme, themeFileSchema } from '@study/theme';
+import type { ThemeFile } from '@study/theme';
+import { z } from 'zod';
+
+import { ThemesService } from '../../themes/themes.service.ts';
+import { AssistantTool } from '../support/assistant-tool.ts';
+
+const noInput = z.strictObject({});
+
+/** Themes the Assistant can list, read, select, save and delete. */
+@Injectable()
+export class AssistantThemesTools {
+  constructor(private readonly themes: ThemesService) {}
+
+  @AssistantTool({
+    name: 'list_themes',
+    description: 'List available themes, following next with before for more pages.',
+    inputSchema: themePageInputSchema,
+    mutates: false,
+    when: 'Discover available interface themes.',
+    examples: ['Which themes can I use?'],
+    limits: 'Returns theme metadata, at most 100 entries per page.'
+  })
+  listThemes(input: z.infer<typeof themePageInputSchema>): ThemePage {
+    return this.themes.list(input);
+  }
+
+  @AssistantTool({
+    name: 'read_theme',
+    description: 'Read the full definition of a theme.',
+    inputSchema: themeIdInputSchema,
+    mutates: false,
+    when: 'Inspect theme colors before editing.',
+    examples: ['What colors does my theme use?'],
+    limits: 'Use a theme ID from list_themes. Does not select the theme.'
+  })
+  readTheme({ id }: z.infer<typeof themeIdInputSchema>): ThemeFile {
+    return this.themes.theme(id);
+  }
+
+  @AssistantTool({
+    name: 'selected_theme',
+    description: 'Read the selected theme ID, or null for the default.',
+    inputSchema: noInput,
+    mutates: false,
+    when: 'Find the currently selected theme.',
+    examples: ['Which theme is active?'],
+    limits: 'Light, dark and system appearance are separate general settings.'
+  })
+  selectedTheme(): string | null {
+    return this.themes.selectedTheme();
+  }
+
+  @AssistantTool({
+    name: 'select_theme',
+    description: 'Select an existing theme, or restore the default using null.',
+    inputSchema: selectThemeInputSchema,
+    mutates: true,
+    when: 'The user asks to switch themes.',
+    examples: ['Switch to my Ocean theme.'],
+    limits: 'Read available IDs first. Does not change light/dark/system mode.'
+  })
+  selectTheme(input: z.infer<typeof selectThemeInputSchema>): boolean {
+    this.themes.select(input);
+
+    return true;
+  }
+
+  @AssistantTool({
+    name: 'save_theme',
+    description: 'Create or replace a custom theme using its complete validated definition.',
+    inputSchema: themeFileSchema,
+    mutates: true,
+    when: 'The user requests a custom theme or edits to an existing one.',
+    examples: ['Make my custom theme a little warmer.'],
+    limits:
+      'Read an existing theme first and preserve unrelated tokens. Built-in themes cannot be overwritten; use a new custom ID.'
+  })
+  saveTheme(theme: ThemeFile): ThemeFile {
+    return this.themes.save({ json: serializeTheme(theme) });
+  }
+
+  @AssistantTool({
+    name: 'delete_theme',
+    description: 'Delete a custom theme; a deleted active theme falls back to the default.',
+    inputSchema: themeIdInputSchema,
+    mutates: true,
+    when: 'The user explicitly asks to delete a named custom theme.',
+    examples: ['Delete my Ocean theme.'],
+    limits: 'Resolve its exact ID first. Built-in themes cannot be deleted. Deletion is permanent.'
+  })
+  deleteTheme(input: z.infer<typeof themeIdInputSchema>): boolean {
+    this.themes.delete(input);
+
+    return true;
+  }
+}

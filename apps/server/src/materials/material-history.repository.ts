@@ -1,19 +1,19 @@
 /** @file Persists bounded history intents, version barriers and exact publication ownership. */
 
 import type { z } from 'zod';
-import { StudyError, errorKindSchema, type ErrorKind } from '@study/contracts';
+import { StudyError, errorKindSchema, workflowEventSchema } from '@study/contracts';
+import type { ErrorKind } from '@study/contracts';
 import * as h from '@study/contracts';
 import { eq, and, desc, inArray } from '@study/db';
 import * as s from '@study/db';
-import { decodeEvent } from '../../core/outbox/event-codec.ts';
-import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
-import { impactToken } from '../codecs/impact-token.codec.ts';
-import { bindStore, unixSeconds } from './store-resources.repository.ts';
-import type { StoreResources } from './store-resources.repository.ts';
+import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+import { impactToken } from './codecs/impact-token.codec.ts';
+import { bindStore, unixSeconds } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeContent } from './content.repository.ts';
-import { makeHistoryBodyBytes } from './history-bytes.repository.ts';
-import { makeReads, required } from './reads.repository.ts';
+import { makeContent } from './material-content.repository.ts';
+import { makeHistoryBodyBytes } from './material-history-bytes.repository.ts';
+import { makeReads, required } from './material-reads.repository.ts';
 
 type OperationKey = z.output<typeof h.historyOperationKeySchema>;
 
@@ -26,7 +26,7 @@ function historyPublications(db: StoreResources['db'], ids: z.output<typeof h.hi
     .filter((row) => {
       if (row.payload === '{}') return false;
 
-      const event = decodeEvent(row.payload);
+      const event = parseStored(workflowEventSchema, row.payload);
 
       return event.type === 'MaterialPublished' && ids.includes(event.materialVersionId);
     });
@@ -196,18 +196,18 @@ export const MaterialHistoryStore = bindStore((resources) => {
       },
       mutations: {
         accept: (input: z.output<typeof h.requestHistoryPruneSchema>) => {
-            const previous = db.orm
+            const prior = db.orm
               .select()
               .from(s.material_history_prunes)
               .where(eq(s.material_history_prunes.operation_id, input.operationId))
               .get();
 
-            if (previous) {
+            if (prior) {
               if (
-                previous.token !== input.token ||
-                previous.material_id !== input.materialId ||
-                Number(previous.keep_latest) !== input.policy.keepLatest ||
-                previous.selection !== idsCodec.encode(input.candidateIds)
+                prior.token !== input.token ||
+                prior.material_id !== input.materialId ||
+                Number(prior.keep_latest) !== input.policy.keepLatest ||
+                prior.selection !== idsCodec.encode(input.candidateIds)
               )
                 throw new StudyError('invalid_input', 'History operation scope changed');
 
@@ -246,14 +246,14 @@ export const MaterialHistoryStore = bindStore((resources) => {
           kind: 'generation' | 'learning' | 'publication';
         }) => {
             for (const requestId of requestIds) {
-              const old = db.orm
+              const stored = db.orm
                 .select()
                 .from(s.material_history_requests)
                 .where(eq(s.material_history_requests.request_id, requestId))
                 .get();
 
-              if (old && old.operation_id !== operationId) {
-                if (status(old.operation_id).status !== 'completed')
+              if (stored && stored.operation_id !== operationId) {
+                if (status(stored.operation_id).status !== 'completed')
                   throw new StudyError(
                     'invalid_input',
                     'History cleanup overlaps an active operation'
@@ -271,12 +271,12 @@ export const MaterialHistoryStore = bindStore((resources) => {
           },
         scrub: ({ operationId }: OperationKey) => scrub(operationId),
         retry: ({ operationId, pendingTerminal }: OperationKey & { pendingTerminal: boolean }) => {
-            const old = status(operationId);
+            const stored = status(operationId);
 
-            if (old.status === 'failed' || (old.status === 'pending' && pendingTerminal))
+            if (stored.status === 'failed' || (stored.status === 'pending' && pendingTerminal))
               db.orm
                 .update(s.material_history_prunes)
-                .set({ status: 'pending', error_kind: null, attempt: old.attempt + 1 })
+                .set({ status: 'pending', error_kind: null, attempt: stored.attempt + 1 })
                 .where(eq(s.material_history_prunes.operation_id, operationId))
                 .run();
 
@@ -287,9 +287,9 @@ export const MaterialHistoryStore = bindStore((resources) => {
           attempt,
           errorKind
         }: OperationKey & { attempt: number; errorKind: ErrorKind | null }) => {
-            const old = status(operationId);
+            const stored = status(operationId);
 
-            if (old.status === 'completed' || old.attempt !== attempt) return old;
+            if (stored.status === 'completed' || stored.attempt !== attempt) return stored;
 
             db.orm
               .update(s.material_history_prunes)

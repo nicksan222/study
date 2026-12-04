@@ -3,17 +3,21 @@
 import type { z } from 'zod';
 import type { ErrorKind, ProjectId } from '@study/contracts';
 import type { materialGenerationInputSchema } from '@study/contracts';
-import { StudyError, contentInputKey, materialGenerationPayloadSchema } from '@study/contracts';
+import {
+  StudyError,
+  contentInputKey,
+  materialGenerationPayloadSchema,
+  workflowEventSchema
+} from '@study/contracts';
 import * as s from '@study/db';
 import { and, desc, eq, isNull, sql } from '@study/db';
-import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
-import { decodeEvent } from '../../core/outbox/event-codec.ts';
-import { unixSeconds as now } from './store-resources.repository.ts';
-import type { StoreResources } from './store-resources.repository.ts';
+import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+import { unixSeconds as now } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeExactInputs } from './exact-inputs.repository.ts';
-import { required } from './reads.repository.ts';
-import { makeWrites } from './writes.repository.ts';
+import { makeExactInputs } from './material-exact-inputs.repository.ts';
+import { required } from './material-reads.repository.ts';
+import { makeWrites } from './material-writes.repository.ts';
 
 export const codec = {
   parse: (payload: string) => parseStored(materialGenerationPayloadSchema, payload),
@@ -137,7 +141,7 @@ export function makeGenerationQueries(resources: StoreResources) {
       .where(eq(s.workflowEvents.correlationId, requestId))
       .orderBy(desc(s.workflowEvents.createdAt), desc(s.workflowEvents.eventId))
       .all()
-      .map((event) => decodeEvent(event.payload));
+      .map((event) => parseStored(workflowEventSchema, event.payload));
     const failures = events.filter((event) => event.type === 'MaterialGenerationFailed');
     const failedAttempts = new Set(failures.map((failure) => failure.generationEventId));
     const pending = events.some(
@@ -236,7 +240,7 @@ export function makeGenerationQueries(resources: StoreResources) {
   function assertGenerationEvent(request: GenerationRequest, eventId: string) {
     const row = generationEventRow(eventId);
 
-    const event = decodeEvent(row.payload);
+    const event = parseStored(workflowEventSchema, row.payload);
 
     if (
       event.type !== 'MaterialGenerationRequested' ||

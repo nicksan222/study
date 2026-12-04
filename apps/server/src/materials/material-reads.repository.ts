@@ -12,9 +12,9 @@ import type {
 } from '@study/contracts';
 import { eq, and, asc, desc, sql, inArray } from '@study/db';
 import * as s from '@study/db';
-import type { StoreResources } from './store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeExactInputs } from './exact-inputs.repository.ts';
+import { makeExactInputs } from './material-exact-inputs.repository.ts';
 
 type QuizQuestionDetailDto = Extract<
   MaterialVersionDetailDto,

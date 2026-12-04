@@ -1,0 +1,147 @@
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
+import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
+import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
+import { MaterialsService } from './materials.service.ts';
+
+const apps: TestApp[] = [];
+
+async function open() {
+  const clock = new TestClock(1_000_000);
+  const app = await createTestApp({ clock });
+
+  apps.push(app);
+
+  return { app, clock, materials: app.get(MaterialsService) };
+}
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+
+const invalid = expect.objectContaining({ kind: 'invalid_input' });
+
+const decoder = new TextDecoder();
+
+const flashcards = {
+  kind: 'flashcards' as const,
+  cards: [
+    { front: '=SUM(A1)', back: 'Formula "quoted"' },
+    { front: 'Plain', back: 'Answer' }
+  ]
+};
+
+describe('MaterialsService', () => {
+  test('creates, lists, archives and versions materials', async () => {
+    const { materials, clock } = await open();
+    const first = materials.create({ title: 'Cards', content: flashcards, publish: true });
+
+    clock.adjust(1000);
+    const second = materials.create({ title: 'More cards', content: flashcards, publish: true });
+
+    expect(materials.get({ id: first.id }).title).toBe('Cards');
+    expect(materials.count({ archived: false })).toBe(2n);
+    expect(materials.list({ limit: 1, archived: false }).items.map((item) => item.id)).toStrictEqual([second.id]);
+
+    const next = materials.createVersion({
+      materialId: first.id,
+      content: { kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] },
+      publish: true
+    });
+
+    expect(materials.versions({ materialId: first.id, limit: 10 }).items.map((item) => item.id)).toContain(
+      next.id
+    );
+    expect(materials.archive({ id: first.id }).archived_at).not.toBeNull();
+    expect(materials.unarchive({ id: first.id }).archived_at).toBeNull();
+    expect(() => materials.create({ title: ' ', content: flashcards })).toThrow(invalid);
+  });
+
+  test('exports flashcards as formula-safe CSV and typed aid JSON', async () => {
+    const { materials } = await open();
+    const material = materials.create({ title: 'Cards', content: flashcards, publish: true });
+    const version = materials.versions({ materialId: material.id, limit: 10 }).items[0]!;
+    const csv = materials.exportMaterialVersion({ id: version.id, format: 'csv' });
+    const text = decoder.decode(csv.bytes);
+
+    expect(csv.mediaType).toBe('text/csv; charset=utf-8');
+    expect(csv.omissions).toStrictEqual([{ code: 'csv_structure' }]);
+    expect(text.split('\r\n')[0]).toBe('"cardId","front","back","versionId","inputs","citations"');
+    expect(text).toContain(`"'=SUM(A1)","Formula ""quoted"""`);
+
+    const json = materials.exportMaterialVersion({ id: version.id, format: 'aid_json' });
+
+    expect(json.filename).toBe(`material-${version.id}.json`);
+    expect(decoder.decode(json.bytes)).toContain('"schemaVersion":1');
+  });
+
+  test('deletion requires the previewed token and completes through its workflow', async () => {
+    const { app, materials } = await open();
+    const material = materials.create({ title: 'Doomed', content: flashcards, publish: true });
+    const kept = materials.create({ title: 'Kept', content: flashcards, publish: true });
+    const preview = await materials.previewDeletion({ materialId: material.id });
+
+    await expect(
+      materials.requestDeletion({ materialId: material.id, token: `${preview.token}x` })
+    ).rejects.toThrow(invalid);
+
+    const requested = await materials.requestDeletion({
+      materialId: material.id,
+      token: preview.token
+    });
+
+    expect(requested.status).toBe('pending');
+    await app.get(OutboxDispatcher).dispatch();
+    const control = app.get(WorkflowControlService);
+    const runs = await control.list({ workflow: 'materials.deletion' });
+
+    expect(runs).toHaveLength(1);
+    await Promise.all(runs.map((run) => control.result(run.id)));
+    expect(materials.deletion({ materialId: material.id }).status).toBe('completed');
+    expect(materials.count({ archived: false })).toBe(1n);
+    expect(materials.get({ id: kept.id }).title).toBe('Kept');
+  });
+
+  test('history preview protects the latest versions', async () => {
+    const { materials } = await open();
+    const material = materials.create({ title: 'Cards', content: flashcards, publish: true });
+
+    materials.createVersion({ materialId: material.id, content: flashcards, publish: true });
+    materials.createVersion({ materialId: material.id, content: flashcards, publish: true });
+    const preview = await materials.previewHistoryPrune({
+      materialId: material.id,
+      policy: { keepLatest: 1 }
+    });
+
+    expect(preview.candidateIds).toHaveLength(2);
+    expect(preview.protected).toHaveLength(1);
+    expect(preview.token).not.toBe('');
+  });
+
+  test('exports quiz answers as formula-safe CSV', async () => {
+    const { materials } = await open();
+    const material = materials.create({
+      title: 'Quiz',
+      content: {
+        kind: 'quiz',
+        questions: [
+          {
+            kind: 'open',
+            prompt: '+1 why?',
+            explanation: 'Because',
+            referenceAnswer: 'It follows'
+          }
+        ]
+      },
+      publish: true
+    });
+    const version = materials.versions({ materialId: material.id, limit: 10 }).items[0]!;
+    const csv = decoder.decode(
+      materials.exportMaterialVersion({ id: version.id, format: 'csv' }).bytes
+    );
+
+    expect(csv).toContain(`"'+1 why?"`);
+  });
+});

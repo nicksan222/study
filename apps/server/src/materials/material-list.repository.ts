@@ -8,10 +8,10 @@ import type {
 } from '@study/contracts';
 import * as s from '@study/db';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from '@study/db';
-import type { StoreResources } from './store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { makeReads, required } from './reads.repository.ts';
-import { makeWrites } from './writes.repository.ts';
+import { makeReads, required } from './material-reads.repository.ts';
+import { makeWrites } from './material-writes.repository.ts';
 
 type Input = z.output<typeof materialsInputSchema>;
 

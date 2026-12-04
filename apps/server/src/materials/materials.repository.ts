@@ -5,29 +5,29 @@ import { and, eq, sql, workflow_instances } from '@study/db';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
-import { MaterialBackupStore } from './store/backup.repository.ts';
-import { makeMaterialCitationsStore } from './store/citations.repository.ts';
-import { MaterialDeletionOwnershipStore } from './store/deletion-ownership.repository.ts';
+import { MaterialBackupStore } from './material-backup.repository.ts';
+import { makeMaterialCitationsStore } from './material-citations.repository.ts';
+import { MaterialDeletionOwnershipStore } from './material-deletion-ownership.repository.ts';
 import {
   MaterialDeletionPreviewStore,
   MaterialDeletionStore
-} from './store/deletion.repository.ts';
-import { MaterialExportCitationsStore } from './store/export.repository.ts';
-import { MaterialGenerationCleanupStore } from './store/generation-cleanup.repository.ts';
+} from './material-deletion.repository.ts';
+import { MaterialExportCitationsStore } from './material-export.repository.ts';
+import { MaterialGenerationCleanupStore } from './material-generation-cleanup.repository.ts';
 import {
   makeMaterialActiveGenerationsStore,
   makeMaterialGenerationStore
-} from './store/generation.repository.ts';
+} from './material-generation.repository.ts';
 import {
   MaterialHistoryOwnershipStore,
   MaterialHistoryPreviewStore,
   MaterialHistoryPublicationStore,
   MaterialHistoryStore
-} from './store/history.repository.ts';
-import { makeMaterialsStore } from './store/library.repository.ts';
-import { bindStore } from './store/store-resources.repository.ts';
-import type { StoreResources } from './store/store-resources.repository.ts';
-import { makeMaterialVersionsStore } from './store/versions.repository.ts';
+} from './material-history.repository.ts';
+import { makeMaterialsStore } from './material-library.repository.ts';
+import { bindStore } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
+import { makeMaterialVersionsStore } from './material-versions.repository.ts';
 
 const stores = {
   library: bindStore(makeMaterialsStore),
@@ -71,9 +71,23 @@ export class MaterialsRepository {
   stores(tx: Transaction): Stores {
     const resources: StoreResources = { db: tx, clock: this.clock, timestampClock: this.clock };
 
-    return Object.fromEntries(
-      Object.entries(stores).map(([name, bind]) => [name, bind(resources)])
-    ) as unknown as Stores;
+    return {
+      library: stores.library(resources),
+      versions: stores.versions(resources),
+      citations: stores.citations(resources),
+      generation: stores.generation(resources),
+      activeGenerations: stores.activeGenerations(resources),
+      exportCitations: stores.exportCitations(resources),
+      backup: stores.backup(resources),
+      deletion: stores.deletion(resources),
+      deletionPreview: stores.deletionPreview(resources),
+      deletionOwnership: stores.deletionOwnership(resources),
+      cleanup: stores.cleanup(resources),
+      history: stores.history(resources),
+      historyPreview: stores.historyPreview(resources),
+      historyOwnership: stores.historyOwnership(resources),
+      historyPublication: stores.historyPublication(resources)
+    };
   }
 
   correlatedRuns(tx: Transaction, correlationId: string, eventId?: string): CorrelatedRun[] {

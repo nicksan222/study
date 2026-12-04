@@ -111,7 +111,7 @@ function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
 
   return {
     ...rpc,
-    'notes.notes': () => Promise.resolve({ items: [], next: null }),
+    'notes.list': () => Promise.resolve({ items: [], next: null }),
     'sources.list': vi
       .fn<StudyClient['sources.list']>()
       .mockReturnValue(Promise.resolve({ items: [], next: null })),
@@ -606,7 +606,7 @@ test.unit.stable(
     });
     const rpc = {
       ...rpcFixture({ vi }),
-      'notes.notes': () => Promise.resolve({ items: [notebook], next: null }),
+      'notes.list': () => Promise.resolve({ items: [notebook], next: null }),
       'notes.captureStudyEvidence': () => pending.promise.then(() => input)
     };
     const user = userEvent.setup();

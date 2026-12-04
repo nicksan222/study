@@ -2,15 +2,15 @@
 
 import type { z } from 'zod';
 import type { ErrorKind } from '@study/contracts';
-import { StudyError, materialGenerationInputSchema } from '@study/contracts';
+import { StudyError, materialGenerationInputSchema, workflowEventSchema } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
-import { decodeEvent } from '../../core/outbox/event-codec.ts';
-import { unixSeconds as now } from './store-resources.repository.ts';
-import type { StoreResources } from './store-resources.repository.ts';
+import { parseStored } from '../core/workflows/schema-json.service.ts';
+import { unixSeconds as now } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
-import { codec, makeGenerationQueries } from './generation-queries.repository.ts';
-import { required } from './reads.repository.ts';
+import { codec, makeGenerationQueries } from './material-generation-queries.repository.ts';
+import { required } from './material-reads.repository.ts';
 
 export function makeGenerationRequests(resources: StoreResources) {
   const { db, clock } = resources;
@@ -158,7 +158,7 @@ export function makeGenerationRequests(resources: StoreResources) {
       .get();
 
     if (row) {
-      const existing = decodeEvent(row.payload);
+      const existing = parseStored(workflowEventSchema, row.payload);
 
       if (
         existing.type !== 'MaterialGenerationFailed' ||
