@@ -1,5 +1,4 @@
-import type { NoteDto, noteSummariesSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { Note, NoteSummaries } from '@study/contracts';
 import { NoteIcon, DeleteIcon, MergeIcon, CloseIcon, PageIcon } from '@study/icons';
 import { age } from '@study/localization';
 import { Button, useNowMinute, IconButton, Sidebar as SidebarUI, Spinner } from '@study/ui';
@@ -8,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { NoteMergeDialog, NoteBatchDeleteDialog } from '#client/features/note-workspace/index.ts';
 import type { SelectedNote } from '#client/features/note-workspace/index.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
@@ -20,7 +20,7 @@ type Props = Pick<SidebarModel, 'project' | 'subjects' | 'notes'> & {
   selectedNote: string | null;
 };
 
-type Progress = (typeof noteSummariesSchema.Type)['items'][number];
+type Progress = NoteSummaries['items'][number];
 
 export function RichSidebarNotes(props: Props) {
   return <SidebarNoteList key={String(props.project)} {...props} />;
@@ -147,12 +147,12 @@ function SidebarNoteList(props: Props) {
 
 type SelectionControls = {
   items: readonly SelectedNote[] | null;
-  start: (note: NoteDto) => void;
-  toggle: (note: NoteDto) => void;
+  start: (note: Note) => void;
+  toggle: (note: Note) => void;
 };
 
 type RowProps = Props & {
-  note: NoteDto;
+  note: Note;
   progress?: Progress;
   selection: SelectionControls;
 };
@@ -189,7 +189,7 @@ function NoteLink({ note, project, subjects, selectedNote, progress, selection }
   );
 }
 
-function noteDestination(note: NoteDto, project: Props['project'], selection: SelectionControls) {
+function noteDestination(note: Note, project: Props['project'], selection: SelectionControls) {
   if (selection.items !== null)
     return <button type="button" aria-label={note.title} onClick={() => selection.toggle(note)} />;
 
@@ -253,7 +253,7 @@ function NoteProgress({ progress }: { progress: Progress }) {
   );
 }
 
-function canMergeNotes(selected: readonly SelectedNote[], notes: readonly NoteDto[]) {
+function canMergeNotes(selected: readonly SelectedNote[], notes: readonly Note[]) {
   if (selected.length < 2 || selected.length > 20) return false;
 
   const archived = new Set(notes.filter((note) => note.archivedAt != null).map((note) => note.id));

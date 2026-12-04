@@ -1,7 +1,6 @@
 import { StudyError } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Option } from 'effect';
 
 import {
   importedSource,
@@ -27,13 +26,11 @@ test.unit.stable(
   async ({ userEvent, expect, within, waitFor, screen, vi, render, rpcHandlersTransport }) => {
     const rpc = materialRpc({ vi });
 
-    rpc['sources.deleteSource'].mockImplementation(() =>
-      Effect.sync(() => {
-        rpc['sources.source'].mockReturnValue(Effect.fail(new StudyError('not_found', 'Deleted')));
+    rpc['sources.delete'].mockImplementation(async () => {
+      rpc['sources.get'].mockRejectedValue(new StudyError('not_found', 'Deleted'));
 
-        return true;
-      })
-    );
+      return true;
+    });
     const { router } = mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
       '/sources/7?sourceRevision=1&sourceSnapshot=1101',
@@ -58,8 +55,8 @@ test.unit.stable(
     await user.type(name, importedSource.name);
     await user.click(confirm);
     await locationIs({ waitFor }, router, '/notes');
-    expect(rpc['sources.deleteSource']).toHaveBeenCalledExactlyOnceWith({ id: importedSource.id });
-    expect(rpc['sources.findSource']).not.toHaveBeenCalled();
+    expect(rpc['sources.delete']).toHaveBeenCalledExactlyOnceWith({ id: importedSource.id });
+    expect(rpc['sources.find']).not.toHaveBeenCalled();
   }
 );
 
@@ -68,16 +65,14 @@ test.unit.stable(
   async ({ userEvent, expect, within, screen, vi, render, rpcHandlersTransport }) => {
     const rpc = materialRpc({ vi });
 
-    rpc['sources.previewDeletion'].mockReturnValue(
-      Effect.succeed({
-        sourceId: importedSource.id,
-        name: importedSource.name,
-        revisionCount: 2n,
-        extractionCount: 3n,
-        blockedBy: ['exact_inputs', 'image_assets'],
-        retainedCopies: 'authored_outputs_and_raw_note_records'
-      })
-    );
+    rpc['sources.previewDeletion'].mockResolvedValue({
+      sourceId: importedSource.id,
+      name: importedSource.name,
+      revisionCount: 2n,
+      extractionCount: 3n,
+      blockedBy: ['exact_inputs', 'image_assets'],
+      retainedCopies: 'authored_outputs_and_raw_note_records'
+    });
     mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
       '/sources/7?sourceRevision=1&sourceSnapshot=1101',
@@ -98,7 +93,7 @@ test.unit.stable(
     ).toBeDisabled();
     await user.click(within(dialog).getByRole('button', { name: catalogs.english.Cancel }));
     expect(screen.getByText('Historical extraction')).toBeInTheDocument();
-    expect(rpc['sources.deleteSource']).not.toHaveBeenCalled();
+    expect(rpc['sources.delete']).not.toHaveBeenCalled();
   }
 );
 
@@ -107,16 +102,12 @@ test.unit.stable(
   async ({ userEvent, within, waitFor, expect, screen, vi, render, rpcHandlersTransport }) => {
     const rpc = materialRpc({ vi });
 
-    rpc['sources.deleteSource'].mockReturnValue(
-      Effect.fail(new StudyError('transient', 'Lost response'))
-    );
-    rpc['sources.findSource'].mockImplementation(() =>
-      Effect.sync(() => {
-        rpc['sources.source'].mockReturnValue(Effect.fail(new StudyError('not_found', 'Deleted')));
+    rpc['sources.delete'].mockRejectedValue(new StudyError('transient', 'Lost response'));
+    rpc['sources.find'].mockImplementation(async () => {
+      rpc['sources.get'].mockRejectedValue(new StudyError('not_found', 'Deleted'));
 
-        return Option.none();
-      })
-    );
+      return null;
+    });
     const { router } = mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
       '/sources/7?sourceRevision=1&sourceSnapshot=1101',
@@ -132,7 +123,7 @@ test.unit.stable(
       within(dialog).getByRole('button', { name: catalogs.english.SourceDeleteConfirm })
     );
     await locationIs({ waitFor }, router, '/notes');
-    expect(rpc['sources.findSource']).toHaveBeenCalledExactlyOnceWith({ id: importedSource.id });
-    expect(rpc['sources.deleteSource']).toHaveBeenCalledTimes(1);
+    expect(rpc['sources.find']).toHaveBeenCalledExactlyOnceWith({ id: importedSource.id });
+    expect(rpc['sources.delete']).toHaveBeenCalledTimes(1);
   }
 );

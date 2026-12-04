@@ -5,7 +5,6 @@ import type {
   ArchivedNoteItem,
   NoteArchiveTarget
 } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { PageIcon, RestoreIcon } from '@study/icons';
 import {
   RetryButton,
@@ -19,6 +18,7 @@ import {
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { PageNotebookDeletion } from '../document-editing';

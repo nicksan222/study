@@ -26,7 +26,7 @@ test.unit.stable.for([
           report: null,
           studyNotes: {
             key: '2d514865-431d-4d4e-935d-b034fb0cbb66',
-            projectId: projectIdSchema.make(9007199254740993n),
+            projectId: projectIdSchema.parse(9007199254740993n),
             title: 'Field observations',
             instruction: '',
             language: locale,

@@ -1,11 +1,10 @@
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Option } from 'effect';
 
 test.unit.stable(
   'redirects Home to the note starter with the selected project',
   async ({ page, rpc, waitFor, expect }) => {
-    rpc.given({ 'projects.findProject': Option.none() });
+    rpc.given({ 'projects.find': null });
     const { router } = await page.open('/home?project=9007199254740993');
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/notes'));

@@ -4,18 +4,18 @@ import {
   historyPreviewSchema,
   historyPruneSchema
 } from '@study/contracts';
-import type { StudyClient } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 import { toastManager } from '@study/ui';
-import { Effect, Schema } from 'effect';
+
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 import { materialId, versionId } from './identity';
 import { MaterialLifecycle } from './material-lifecycle';
 import { locationIs, materialRpc, mountLibraryRoute } from './test/support';
 
 function prunePreview() {
-  return Schema.decodeUnknownSync(historyPreviewSchema)({
+  return historyPreviewSchema.parse({
     materialId: 41n,
     policy: { keepLatest: 10 },
     token: 'a'.repeat(64),
@@ -37,7 +37,7 @@ test.unit.stable(
   'recovers failed durable deletion on a fresh reader whose content is already fenced',
   async ({ userEvent, screen, within, expect, vi, render, rpcHandlersTransport, waitFor }) => {
     const rpc = materialRpc({ vi });
-    const operation = Schema.decodeUnknownSync(materialDeletionSchema)({
+    const operation = materialDeletionSchema.parse({
       materialId: 41n,
       operationId: 'delete-41',
       materialIds: [41n],
@@ -48,17 +48,15 @@ test.unit.stable(
       completedAt: null
     });
 
-    rpc['materials.material'].mockReturnValue(Effect.fail(new StudyError('not_found', 'Retired')));
-    rpc['materials.deletion'].mockReturnValue(Effect.succeed(operation));
-    rpc['materials.retryDeletion'].mockImplementation(() =>
-      Effect.sync(() => {
-        const pending = { ...operation, status: 'pending' as const, attempt: 2, errorKind: null };
+    rpc['materials.get'].mockRejectedValue(new StudyError('not_found', 'Retired'));
+    rpc['materials.deletion'].mockReturnValue(Promise.resolve(operation));
+    rpc['materials.retryDeletion'].mockImplementation(async () => {
+      const pending = { ...operation, status: 'pending' as const, attempt: 2, errorKind: null };
 
-        rpc['materials.deletion'].mockReturnValue(Effect.succeed(pending));
+      rpc['materials.deletion'].mockReturnValue(Promise.resolve(pending));
 
-        return pending;
-      })
-    );
+      return pending;
+    });
     const { router } = mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
       '/materials/41',
@@ -77,9 +75,9 @@ test.unit.stable(
     expect(rpc['materials.retryDeletion']).toHaveBeenCalledExactlyOnceWith({
       materialId: materialId('41')
     });
-    expect(rpc['materials.materialVersion']).not.toHaveBeenCalled();
+    expect(rpc['materials.version']).not.toHaveBeenCalled();
     rpc['materials.deletion'].mockReturnValue(
-      Effect.succeed({ ...operation, status: 'completed', phase: 'completed', completedAt: 2n })
+      Promise.resolve({ ...operation, status: 'completed', phase: 'completed', completedAt: 2n })
     );
     await user.click(
       within(recovery).getByRole('button', { name: catalogs.english.LibraryRefresh })
@@ -95,17 +93,17 @@ test.unit.stable(
     const rpc = {
       'materials.previewHistoryPrune': vi
         .fn<StudyClient['materials.previewHistoryPrune']>()
-        .mockReturnValue(Effect.succeed(preview)),
+        .mockReturnValue(Promise.resolve(preview)),
       'materials.requestHistoryPrune': vi
         .fn<StudyClient['materials.requestHistoryPrune']>()
-        .mockReturnValueOnce(Effect.fail(new StudyError('internal', 'Response lost')))
+        .mockRejectedValueOnce(new StudyError('internal', 'Response lost'))
     };
 
     // Subsequent requests emulate the durable server receipt, including replay of the same input.
     rpc['materials.requestHistoryPrune'].mockImplementation(
       ({ operationId, materialId, policy, candidateIds }) =>
-        Effect.succeed(
-          Schema.decodeUnknownSync(historyPruneSchema)({
+        Promise.resolve(
+          historyPruneSchema.parse({
             operationId,
             materialId,
             policy,
@@ -173,7 +171,7 @@ test.unit.stable(
     expect(screen.queryByText(catalogs.english.PageCleanupCompleted)).toBeNull();
     expect(screen.queryByRole('button', { name: catalogs.english.PageConfirmPrune })).toBeNull();
     rpc['materials.previewHistoryPrune'].mockReturnValue(
-      Effect.succeed({
+      Promise.resolve({
         ...preview,
         token: 'b'.repeat(64),
         candidateIds: [versionId('100')],
@@ -211,7 +209,7 @@ test.unit.stable(
   'keeps a failed prune receipt in review and never announces it as queued or successful',
   async ({ vi, rpcHandlersTransport, render, userEvent, screen, within, expect }) => {
     const preview = prunePreview();
-    const failed = Schema.decodeUnknownSync(historyPruneSchema)({
+    const failed = historyPruneSchema.parse({
       operationId: 'failed-prune',
       materialId: preview.materialId,
       policy: preview.policy,
@@ -224,10 +222,10 @@ test.unit.stable(
     const rpc = {
       'materials.previewHistoryPrune': vi
         .fn<StudyClient['materials.previewHistoryPrune']>()
-        .mockReturnValue(Effect.succeed(preview)),
+        .mockReturnValue(Promise.resolve(preview)),
       'materials.requestHistoryPrune': vi
         .fn<StudyClient['materials.requestHistoryPrune']>()
-        .mockReturnValue(Effect.succeed(failed))
+        .mockReturnValue(Promise.resolve(failed))
     };
 
     const harness = rpcHandlersTransport(rpc);

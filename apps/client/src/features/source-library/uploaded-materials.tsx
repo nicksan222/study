@@ -1,5 +1,4 @@
 import type { ProjectId, Source, SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { AddIcon, SourcesIcon } from '@study/icons';
 import { age } from '@study/localization';
 import {
@@ -19,6 +18,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,

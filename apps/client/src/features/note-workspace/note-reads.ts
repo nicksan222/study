@@ -1,6 +1,6 @@
-import type { MessageId, NoteId, ProjectId, notePageInputSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { MessageId, NoteId, ProjectId, NotePageInput } from '@study/contracts';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useCursorWindow } from '#client/lib/cursor-window.tsx';
 
 type Window<Cursor> = ReturnType<typeof useCursorWindow<Cursor>>;
@@ -31,7 +31,7 @@ export function useThreadPage(noteId: NoteId) {
 }
 
 export function useNoteList(project?: ProjectId | null) {
-  const pagination = useCursorWindow<NonNullable<typeof notePageInputSchema.Type.before>>(
+  const pagination = useCursorWindow<NonNullable<NotePageInput['before']>>(
     project === undefined ? 'all' : project === null ? 'unassigned' : String(project)
   );
   const state = rpc.notes.list.useQuery({

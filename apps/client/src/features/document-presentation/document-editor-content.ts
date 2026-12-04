@@ -1,9 +1,8 @@
 import { sourceIdSchema, createBlock, blockContentSchema } from '@study/contracts';
-import type { documentSchema, BlockContent, Inline } from '@study/contracts';
+import type { Document, BlockContent, Inline } from '@study/contracts';
 import type { StructuredEditorValue as Node } from '@study/ui';
-import { Schema } from 'effect';
 
-export type EditableDocument = typeof documentSchema.Type;
+export type EditableDocument = Document;
 
 type ListContent = Extract<BlockContent, { type: 'list_item' }>;
 
@@ -240,7 +239,8 @@ function canonicalTextInline(node: Node): Extract<Inline, { type: 'text' | 'link
       ...(formatting.length ? { marks: formatting } : {})
     };
 
-    if (Schema.is(blockContentSchema)({ type: 'paragraph', inlines: [linked] })) return linked;
+    if (blockContentSchema.safeParse({ type: 'paragraph', inlines: [linked] }).success)
+      return linked;
   }
 
   return { type: 'text', text: node.text ?? '', marks: formatting };
@@ -339,7 +339,7 @@ function readImage(node: Node): BlockContent {
 
   return {
     type: 'image',
-    sourceId: Schema.decodeUnknownSync(sourceIdSchema)(BigInt(attributes.sourceId)),
+    sourceId: sourceIdSchema.parse(BigInt(attributes.sourceId)),
     revision: attributes.revision,
     alt: attributes.alt ?? '',
     ...imageDimensions(attributes)
@@ -383,11 +383,7 @@ export function editorToDocument(editor: Node, original: EditableDocument): Edit
 
       if (retained) seen.add(retained.id);
 
-      return createBlock(
-        Schema.decodeUnknownSync(blockContentSchema)(content),
-        retained?.anchor,
-        retained?.id
-      );
+      return createBlock(blockContentSchema.parse(content), retained?.anchor, retained?.id);
     })
   };
 }

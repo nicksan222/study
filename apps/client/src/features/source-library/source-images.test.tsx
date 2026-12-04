@@ -1,10 +1,15 @@
-import { StudyError, contentSnapshotIdSchema, createBlock } from '@study/contracts';
-import { configureRpcTransport } from '@study/contracts/react';
+import {
+  StudyError,
+  contentSnapshotIdSchema,
+  createBlock,
+  exactExtractionSchema,
+  revisionExportSchema
+} from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
 
 import { Providers } from '#client/app/providers.tsx';
+import { configureRpcTransport } from '#client/lib/api/rpc.ts';
 
 import { authoredPage } from '../document-editing/test-support';
 import { importedSource, materialRpc } from '../material-library/test/support';
@@ -31,17 +36,15 @@ for (const context of ['current', 'historical', 'materials'] as const)
       });
       const body = { ...base.document, blocks: [figure, neighbor] };
 
-      rpc['sources.currentExtraction'].mockReturnValue(
-        Effect.succeed({
-          sourceId,
-          revision: 2n,
-          snapshotId: base.snapshotId,
-          name: 'current.png',
-          document: body
-        })
-      );
+      rpc['sources.currentExtraction'].mockResolvedValue({
+        sourceId,
+        revision: 2n,
+        snapshotId: base.snapshotId,
+        name: 'current.png',
+        document: body
+      });
       rpc['sources.extraction'].mockImplementation((input) =>
-        Effect.succeed({ ...input, name: 'old.png', document: body })
+        Promise.resolve(exactExtractionSchema.parse({ ...input, name: 'old.png', document: body }))
       );
       let fail = true;
 
@@ -49,15 +52,17 @@ for (const context of ['current', 'historical', 'materials'] as const)
         if (input.revision === 1n && fail) {
           fail = false;
 
-          return Effect.fail(new StudyError('transient', 'Interrupted image'));
+          return Promise.reject(new StudyError('transient', 'Interrupted image'));
         }
 
-        return Effect.succeed({
-          ...input,
-          name: 'retained.png',
-          mime: 'image/png',
-          bytes: new Uint8Array([Number(input.revision)])
-        });
+        return Promise.resolve(
+          revisionExportSchema.parse({
+            ...input,
+            name: 'retained.png',
+            mime: 'image/png',
+            bytes: new Uint8Array([Number(input.revision)])
+          })
+        );
       });
 
       const revoke = vi.fn();
@@ -121,7 +126,7 @@ for (const context of ['current', 'historical', 'materials'] as const)
           ...props,
           exact: {
             revision: 1n,
-            snapshotId: Schema.decodeUnknownSync(contentSnapshotIdSchema)(999n)
+            snapshotId: contentSnapshotIdSchema.parse(999n)
           }
         };
 

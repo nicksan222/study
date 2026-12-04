@@ -5,14 +5,13 @@ import type {
   MaterialDetailDto,
   MaterialVersionDetailDto
 } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { FlashcardsIcon, GraduationCapIcon } from '@study/icons';
 import { Button, ErrorState, Loading, Practice, SubjectWorkspace } from '@study/ui';
 import { Link, useLoaderData, useParams, useSearch } from '@tanstack/react-router';
-import { Schema } from 'effect';
 
 import { materialId } from '#client/features/material-library/index.ts';
 import { SubjectIdentity, useListedSubject } from '#client/features/subjects/index.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { preferredProject, projectSearch } from '#client/lib/navigation/search-project.ts';
 
@@ -97,9 +96,7 @@ function MaterialContent({
 }) {
   const { t } = useI18n();
   const search = useSearch({ from: '__root__' });
-  const historicalId = Schema.decodeUnknownSync(materialVersionIdSchema)(
-    BigInt(search.version ?? '1')
-  );
+  const historicalId = materialVersionIdSchema.parse(BigInt(search.version ?? '1'));
   const historical = rpc.materials.version.useQuery(
     { id: historicalId },
     { enabled: search.version !== undefined }

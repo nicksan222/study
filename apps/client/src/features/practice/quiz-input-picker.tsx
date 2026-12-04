@@ -1,5 +1,4 @@
-import type { PageId, ContentInput, summarySchema } from '@study/contracts';
-import type { rpc } from '@study/contracts/react';
+import type { PageId, ContentInput, PageSummary } from '@study/contracts';
 import { PageIcon } from '@study/icons';
 import {
   RetryButton,
@@ -12,6 +11,7 @@ import {
 } from '@study/ui';
 import type { Dispatch, SetStateAction } from 'react';
 
+import type { rpc } from '#client/lib/api/rpc.ts';
 import type { useCursorWindow } from '#client/lib/cursor-window.tsx';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -106,7 +106,7 @@ function PageInput({
   onChange,
   disabled
 }: {
-  page: typeof summarySchema.Type;
+  page: PageSummary;
   inputs: ContentInput[];
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
@@ -147,7 +147,7 @@ function InputSelectionActions({
   onChange,
   disabled
 }: {
-  rows: readonly (typeof summarySchema.Type)[];
+  rows: readonly PageSummary[];
   inputs: ContentInput[];
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;

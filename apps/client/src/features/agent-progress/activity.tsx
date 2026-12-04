@@ -1,4 +1,4 @@
-import type { agentProgressInputSchema, agentProgressSchema } from '@study/contracts';
+import type { AgentProgressInput, AgentProgress } from '@study/contracts';
 import { AiActivity } from '@study/ui';
 import type { ReactNode } from 'react';
 
@@ -7,10 +7,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { runPurposeLabels } from './labels';
 import { useAgentProgress } from './use-agent-progress';
 
-export type AgentActivityStatus =
-  | (typeof agentProgressSchema.Type)['status']
-  | 'waiting'
-  | 'stopping';
+export type AgentActivityStatus = AgentProgress['status'] | 'waiting' | 'stopping';
 
 /** Sidebar work names only its current phase; history belongs in the details dialog. */
 export function AgentActivity({
@@ -18,7 +15,7 @@ export function AgentActivity({
   status,
   action,
   ...input
-}: typeof agentProgressInputSchema.Type & {
+}: AgentProgressInput & {
   label: string;
   status: AgentActivityStatus;
   action?: ReactNode;
@@ -57,7 +54,7 @@ function activityState(status: AgentActivityStatus) {
 }
 
 function activityLabel(
-  current: typeof agentProgressSchema.Type | undefined,
+  current: AgentProgress | undefined,
   fallback: string,
   t: ReturnType<typeof useI18n>['t']
 ) {

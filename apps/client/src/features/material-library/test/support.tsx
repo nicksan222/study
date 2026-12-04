@@ -1,4 +1,5 @@
 import {
+  exactExtractionSchema,
   StudyError,
   materialDetailSchema,
   materialSummarySchema,
@@ -6,15 +7,14 @@ import {
   defaultWorkspacePreferences,
   sourceSchema
 } from '@study/contracts';
-import { configureRpcTransport } from '@study/contracts/react';
-import type { StudyClient } from '@study/contracts/react/testing';
 import type { test } from '@study/testing';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { Effect, Option, Schema } from 'effect';
 
 import { Providers } from '#client/app/providers.tsx';
 import { createAppRouter } from '#client/app/router.ts';
 import { authoredPage } from '#client/features/document-editing/test-support.ts';
+import { configureRpcTransport } from '#client/lib/api/rpc.ts';
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 export function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -25,7 +25,7 @@ export function deferred<T>() {
   return { promise, resolve };
 }
 
-export const importedSource = Schema.decodeUnknownSync(sourceSchema)({
+export const importedSource = sourceSchema.parse({
   id: 7n,
   name: 'original.html',
   kind: 'web',
@@ -40,7 +40,7 @@ export const importedSource = Schema.decodeUnknownSync(sourceSchema)({
 });
 
 export function learningVersion(id = 101n, owner = 41n, text = 'Historical extraction') {
-  return Schema.decodeUnknownSync(materialVersionDetailSchema)({
+  return materialVersionDetailSchema.parse({
     id,
     material_id: owner,
     number: id === 101n ? 1n : 2n,
@@ -68,7 +68,7 @@ function exactDocument(id = 101n, text = 'Historical extraction') {
 function material(id = 41n) {
   const version = learningVersion(102n, id, `Current extraction ${id}`);
 
-  return Schema.decodeUnknownSync(materialDetailSchema)({
+  return materialDetailSchema.parse({
     id,
     title: `Material ${id}`,
     kind: 'flashcards',
@@ -83,19 +83,19 @@ function material(id = 41n) {
 }
 
 export function summary(id = 41n) {
-  return Schema.decodeUnknownSync(materialSummarySchema)(material(id));
+  return materialSummarySchema.parse(material(id));
 }
 
 export function materialRpc({ vi }: Pick<test.unit.Context, 'vi'>) {
   return {
-    'pages.count': vi.fn<StudyClient['pages.count']>().mockReturnValue(Effect.succeed(0n)),
-    'materials.count': vi.fn<StudyClient['materials.count']>().mockReturnValue(Effect.succeed(1n)),
+    'pages.count': vi.fn<StudyClient['pages.count']>().mockReturnValue(Promise.resolve(0n)),
+    'materials.count': vi.fn<StudyClient['materials.count']>().mockReturnValue(Promise.resolve(1n)),
     'pages.create': vi.fn<StudyClient['pages.create']>(),
-    'pages.pages': vi
-      .fn<StudyClient['pages.pages']>()
-      .mockReturnValue(Effect.succeed({ items: [], nextCursor: null })),
-    'pages.page': vi.fn<StudyClient['pages.page']>().mockReturnValue(
-      Effect.succeed({
+    'pages.list': vi
+      .fn<StudyClient['pages.list']>()
+      .mockReturnValue(Promise.resolve({ items: [], nextCursor: null })),
+    'pages.get': vi.fn<StudyClient['pages.get']>().mockReturnValue(
+      Promise.resolve({
         ...authoredPage(41n, 'Historical extraction', 101n),
         title: 'Material 41'
       })
@@ -103,44 +103,44 @@ export function materialRpc({ vi }: Pick<test.unit.Context, 'vi'>) {
     'pages.version': vi
       .fn<StudyClient['pages.version']>()
       .mockImplementation(({ id }) =>
-        Effect.succeed(authoredPage(41n, 'Historical extraction', id).version!)
+        Promise.resolve(authoredPage(41n, 'Historical extraction', id).version!)
       ),
     'pages.versions': vi
       .fn<StudyClient['pages.versions']>()
-      .mockReturnValue(Effect.succeed({ items: [], nextCursor: null })),
+      .mockReturnValue(Promise.resolve({ items: [], nextCursor: null })),
     'pages.updateMetadata': vi.fn<StudyClient['pages.updateMetadata']>(),
     'materials.activeMaterialGenerations': vi
       .fn<StudyClient['materials.activeMaterialGenerations']>()
-      .mockReturnValue(Effect.succeed([])),
-    'materials.materials': vi
-      .fn<StudyClient['materials.materials']>()
-      .mockReturnValue(Effect.succeed({ items: [summary()], nextCursor: null })),
-    'materials.material': vi
-      .fn<StudyClient['materials.material']>()
-      .mockReturnValue(Effect.succeed(material())),
-    'materials.materialVersion': vi
-      .fn<StudyClient['materials.materialVersion']>()
+      .mockReturnValue(Promise.resolve([])),
+    'materials.list': vi
+      .fn<StudyClient['materials.list']>()
+      .mockReturnValue(Promise.resolve({ items: [summary()], nextCursor: null })),
+    'materials.get': vi
+      .fn<StudyClient['materials.get']>()
+      .mockReturnValue(Promise.resolve(material())),
+    'materials.version': vi
+      .fn<StudyClient['materials.version']>()
       .mockImplementation(({ id }) =>
-        Effect.succeed(
+        Promise.resolve(
           learningVersion(id, 41n, id === 101n ? 'Historical extraction' : 'Current extraction 41')
         )
       ),
     'materials.deletion': vi
       .fn<StudyClient['materials.deletion']>()
-      .mockReturnValue(Effect.fail(new StudyError('not_found', 'No deletion'))),
+      .mockRejectedValue(new StudyError('not_found', 'No deletion')),
     'materials.retryDeletion': vi.fn<StudyClient['materials.retryDeletion']>(),
     'system.search': vi
       .fn<StudyClient['system.search']>()
-      .mockReturnValue(Effect.succeed({ hits: [] })),
-    'materials.materialVersions': vi
-      .fn<StudyClient['materials.materialVersions']>()
-      .mockReturnValue(Effect.succeed({ items: [], nextCursor: null })),
+      .mockReturnValue(Promise.resolve({ hits: [] })),
+    'materials.versions': vi
+      .fn<StudyClient['materials.versions']>()
+      .mockReturnValue(Promise.resolve({ items: [], nextCursor: null })),
     'materials.exportMaterialVersion': vi.fn<StudyClient['materials.exportMaterialVersion']>(),
     'settings.workspacePreferences': vi
       .fn<StudyClient['settings.workspacePreferences']>()
-      .mockReturnValue(Effect.succeed(defaultWorkspacePreferences)),
+      .mockReturnValue(Promise.resolve(defaultWorkspacePreferences)),
     'sources.previewHistory': vi.fn<StudyClient['sources.previewHistory']>().mockReturnValue(
-      Effect.succeed({
+      Promise.resolve({
         sourceId: importedSource.id,
         name: importedSource.name,
         keepLatest: 1,
@@ -152,7 +152,7 @@ export function materialRpc({ vi }: Pick<test.unit.Context, 'vi'>) {
     ),
     'sources.retireHistory': vi.fn<StudyClient['sources.retireHistory']>(),
     'sources.previewDeletion': vi.fn<StudyClient['sources.previewDeletion']>().mockReturnValue(
-      Effect.succeed({
+      Promise.resolve({
         sourceId: importedSource.id,
         name: importedSource.name,
         revisionCount: 1n,
@@ -161,45 +161,44 @@ export function materialRpc({ vi }: Pick<test.unit.Context, 'vi'>) {
         retainedCopies: 'authored_outputs_and_raw_note_records'
       })
     ),
-    'sources.deleteSource': vi.fn<StudyClient['sources.deleteSource']>(),
-    'sources.findSource': vi.fn<StudyClient['sources.findSource']>(),
-    'sources.sources': vi
-      .fn<StudyClient['sources.sources']>()
-      .mockReturnValue(Effect.succeed({ items: [], next: null })),
+    'sources.delete': vi.fn<StudyClient['sources.delete']>(),
+    'sources.find': vi.fn<StudyClient['sources.find']>(),
+    'sources.list': vi
+      .fn<StudyClient['sources.list']>()
+      .mockReturnValue(Promise.resolve({ items: [], next: null })),
     'sources.addLink': vi
       .fn<StudyClient['sources.addLink']>()
-      .mockReturnValue(Effect.succeed(importedSource)),
-    'sources.createSource': vi.fn<StudyClient['sources.createSource']>(),
-    'sources.source': vi
-      .fn<StudyClient['sources.source']>()
-      .mockReturnValue(Effect.succeed(importedSource)),
+      .mockReturnValue(Promise.resolve(importedSource)),
+    'sources.create': vi.fn<StudyClient['sources.create']>(),
+    'sources.get': vi
+      .fn<StudyClient['sources.get']>()
+      .mockReturnValue(Promise.resolve(importedSource)),
     'sources.extractions': vi
       .fn<StudyClient['sources.extractions']>()
-      .mockReturnValue(Effect.succeed({ items: [], next: null })),
+      .mockReturnValue(Promise.resolve({ items: [], next: null })),
     'sources.currentExtraction': vi.fn<StudyClient['sources.currentExtraction']>(),
     'sources.extraction': vi
       .fn<StudyClient['sources.extraction']>()
       .mockImplementation(({ sourceId, revision, snapshotId }) =>
-        Effect.succeed({
-          sourceId,
-          revision,
-          snapshotId,
-          name: importedSource.name,
-          document: exactDocument(101n).document
-        })
+        Promise.resolve(
+          exactExtractionSchema.parse({
+            sourceId,
+            revision,
+            snapshotId,
+            name: importedSource.name,
+            document: exactDocument(101n).document
+          })
+        )
       ),
     'sources.exportRevision': vi.fn<StudyClient['sources.exportRevision']>(),
     'sources.sourceExport': vi.fn<StudyClient['sources.sourceExport']>(),
-    'projects.findProject': vi
-      .fn<StudyClient['projects.findProject']>()
-      .mockReturnValue(Effect.succeed(Option.none())),
-    'projects.projects': vi
-      .fn<StudyClient['projects.projects']>()
-      .mockReturnValue(Effect.succeed({ items: [], next: null })),
+    'projects.list': vi
+      .fn<StudyClient['projects.list']>()
+      .mockReturnValue(Promise.resolve({ items: [], next: null })),
     // Settings remains the production route; leave its unrelated appearance request pending.
-    'settings.appSettings': vi.fn().mockReturnValue(Effect.never),
-    'themes.selectedTheme': vi.fn().mockReturnValue(Effect.never),
-    'settings.appearancePreferences': vi.fn().mockReturnValue(Effect.never)
+    'settings.appSettings': vi.fn().mockReturnValue(new Promise<never>(() => {})),
+    'themes.selectedTheme': vi.fn().mockReturnValue(new Promise<never>(() => {})),
+    'settings.appearancePreferences': vi.fn().mockReturnValue(new Promise<never>(() => {}))
   };
 }
 

@@ -1,9 +1,8 @@
-import { RegistryContext, useAtom } from '@effect/atom-react';
-import type { SourceId, ContentSnapshotId, sourceCopySchema, Page, Source } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Atom } from 'effect/reactivity';
-import { useContext } from 'react';
+import type { SourceId, ContentSnapshotId, SourceCopyInput, Page, Source } from '@study/contracts';
 
+import { rpc } from '#client/lib/api/rpc.ts';
+
+import { localFamily, useLocalCell } from '../note-workspace/local-state';
 import { describeExtractionJob, isPublished } from './extraction-job';
 
 /** Current and pinned extraction reads never borrow another revision's body. */
@@ -83,26 +82,24 @@ export function useExtractionJob(id: SourceId, source?: Source, enabled = true) 
   });
 }
 
-type Input = typeof sourceCopySchema.Type;
+type Input = SourceCopyInput;
 
 type CopyState = { pending: boolean; input?: Input; page?: Page; error?: unknown };
 
-const copies = Atom.family((_id: SourceId) =>
-  Atom.make<CopyState>({ pending: false }).pipe(Atom.keepAlive)
-);
+const copies = localFamily((_id: SourceId): CopyState => ({ pending: false }));
 
 /** An immutable draft request survives reconnects until its receipt is acknowledged. */
 export function useSourceCopy(sourceId: SourceId) {
-  const atom = copies(sourceId);
-  const registry = useContext(RegistryContext);
-  const [state, setState] = useAtom(atom);
+  const cell = copies(sourceId);
+  const state = useLocalCell(cell);
+  const setState = cell.set;
 
   async function copy(extraction: {
     revision: bigint;
     snapshotId: Input['snapshotId'];
     name: string;
   }) {
-    const current = registry.get(atom);
+    const current = cell.get();
 
     if (current.pending) return;
 
@@ -132,7 +129,7 @@ export function useSourceCopy(sourceId: SourceId) {
   }
 
   function acknowledge() {
-    const current = registry.get(atom);
+    const current = cell.get();
 
     if (current.page && !current.pending) setState({ pending: false });
   }

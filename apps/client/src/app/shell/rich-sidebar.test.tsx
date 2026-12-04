@@ -6,8 +6,6 @@ import {
   createMemoryHistory,
   RouterProvider
 } from '@tanstack/react-router';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 
 import type * as __StudyMockType0 from '#client/app/shell/rich-sidebar.tsx';
 
@@ -24,10 +22,7 @@ test.unit.beforeEach(async ({ mock }) => {
 
 let preferences = defaultWorkspacePreferences;
 
-function fixture(
-  { rpcTestTransport }: Pick<test.unit.Context, 'rpcTestTransport'>,
-  registry?: AtomRegistry.AtomRegistry
-) {
+function fixture({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTestTransport'>) {
   return rpcTestTransport(async (tag) => {
     if (tag === 'settings.workspacePreferences') return preferences;
 
@@ -53,11 +48,11 @@ function fixture(
       };
 
     throw new Error(tag);
-  }, registry);
+  });
 }
 
 const notes = [1n, 2n, 3n].map((id) =>
-  Schema.decodeUnknownSync(noteSchema)({
+  noteSchema.parse({
     id,
     title: 'Note ' + id,
     titleSource: 'user',
@@ -132,14 +127,13 @@ test.unit.stable(
   'shows one draft before saved notes and reveals the next retained draft after dismissal',
   async ({ render, screen, expect, userEvent, rpcTestTransport }) => {
     const { startDraft, startDrafts } = await import('#client/features/note-workspace/index.ts');
-    const registry = AtomRegistry.make();
-    const view = fixture({ rpcTestTransport }, registry);
+    const view = fixture({ rpcTestTransport });
     const olderDraft = startDraft('unassigned');
     const recentDraft = startDraft('2');
 
-    registry.set(olderDraft, 'Previous draft');
-    registry.set(recentDraft, 'Latest draft');
-    registry.set(startDrafts, ['2', 'unassigned']);
+    olderDraft.set('Previous draft');
+    recentDraft.set('Latest draft');
+    startDrafts.set(['2', 'unassigned']);
     const route = createRootRoute({
       component: () => (
         <RichSidebarNotes notes={notes} subjects={[]} project={undefined} selectedNote={null} />
@@ -162,13 +156,15 @@ test.unit.stable(
       expect(screen.queryByRole('link', { name: /Previous draft/ })).toBeNull();
       expect(draft.closest('.study-saved-notes')?.querySelector('a')).toBe(draft);
       expect(firstNote).toBeVisible();
-      expect(registry.get(olderDraft)).toBe('Previous draft');
+      expect(olderDraft.get()).toBe('Previous draft');
       await userEvent.setup().click(screen.getByRole('button', { name: 'SidebarDismissDraft' }));
       expect(await screen.findByRole('link', { name: /Previous draft/ })).toBeVisible();
       expect(screen.queryByRole('link', { name: /Latest draft/ })).toBeNull();
-      expect(registry.get(recentDraft)).toBe('');
+      expect(recentDraft.get()).toBe('');
     } finally {
-      registry.dispose();
+      olderDraft.set('');
+      recentDraft.set('');
+      startDrafts.set([]);
     }
   }
 );

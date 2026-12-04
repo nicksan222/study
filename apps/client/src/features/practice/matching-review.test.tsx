@@ -2,7 +2,6 @@ import { quizAttemptCompletedSchema } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 import { MatchingReviewView as MatchingReview } from '@study/ui';
-import { Schema } from 'effect';
 
 import { ClientPracticePresentation } from './presentation';
 
@@ -17,7 +16,7 @@ const y = '44444444-4444-4444-8444-444444444444';
 test.unit.stable(
   'matching review shows corrections only for mismatched associations',
   ({ expect, render, screen, within }) => {
-    const attempt = Schema.decodeUnknownSync(quizAttemptCompletedSchema)({
+    const attempt = quizAttemptCompletedSchema.parse({
       id: 1n,
       versionId: 2n,
       materialId: 3n,

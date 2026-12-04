@@ -1,7 +1,5 @@
-import { StudyError } from '@study/contracts';
-import { integrationPlanSchema } from '@study/contracts';
-import type { integrationWarningSchema } from '@study/contracts';
-import { Schema } from 'effect';
+import { integrationPlanSchema, StudyError } from '@study/contracts';
+import type { IntegrationNote, IntegrationWarning } from '@study/contracts';
 
 import type { IntegrationProvider } from '#integrations/capabilities';
 import { integrationFiles } from '#integrations/files';
@@ -12,7 +10,9 @@ function note(path: string, content: string) {
   let original: string;
 
   try {
-    original = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(content, 'base64'));
+    original = new TextDecoder('utf-8', { fatal: true }).decode(
+      Uint8Array.from(atob(content), (character) => character.charCodeAt(0))
+    );
   } catch (cause) {
     throw new StudyError('invalid_input', 'Invalid UTF-8 vault note', { cause });
   }
@@ -41,8 +41,8 @@ export const obsidianProvider: IntegrationProvider = {
           .filter((file) => !file.path.split('/').some((part) => part.startsWith('.')))
           .sort((a, b) => a.path.localeCompare(b.path, 'en'));
         const paths = files.map((file) => file.path);
-        const warnings: (typeof integrationWarningSchema.Type)[] = [];
-        const notes: (typeof integrationPlanSchema.Type.notes)[number][] = [];
+        const warnings: IntegrationWarning[] = [];
+        const notes: IntegrationNote[] = [];
 
         for (const file of files.filter((entry) => /\.md$/i.test(entry.path))) {
           const parsed = note(file.path, file.content);
@@ -73,7 +73,7 @@ export const obsidianProvider: IntegrationProvider = {
         ))
           warnings.push({ code: 'unsupported_file', path: file.path, target: null });
 
-        return Schema.decodeUnknownSync(integrationPlanSchema)({
+        return integrationPlanSchema.parse({
           notes,
           files: files.filter((file) => used.has(file.path)),
           warnings

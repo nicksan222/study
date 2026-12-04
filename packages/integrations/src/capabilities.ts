@@ -1,15 +1,12 @@
 /** Independent capabilities keep provider code separate from Study's execution and storage. */
-import type { integrationInputSchema, integrationPlanSchema } from '@study/contracts';
-import type { Document } from '@study/contracts';
+import type { Document, IntegrationInput, IntegrationPlan } from '@study/contracts';
 
 export type ImportCapability = {
-  plan(input: typeof integrationInputSchema.Type): typeof integrationPlanSchema.Type;
+  plan(input: IntegrationInput): IntegrationPlan;
 };
 
 export type ExportCapability = {
-  encode(
-    input: readonly { key: string; title: string; document: Document }[]
-  ): typeof integrationInputSchema.Type;
+  encode(input: readonly { key: string; title: string; document: Document }[]): IntegrationInput;
 };
 
 export type IntegrationProvider = {

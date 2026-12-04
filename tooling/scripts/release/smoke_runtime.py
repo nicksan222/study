@@ -54,8 +54,8 @@ with tempfile.TemporaryDirectory() as temporary:
         )
     database = Path(temporary) / "study.sqlite"
     result = subprocess.run(
-        [str(bun), str(runtime / "server/main.js")],
-        input="", text=True, capture_output=True, timeout=60, cwd=temporary,
+        [str(bun), "src/main.ts"],
+        input="", text=True, capture_output=True, timeout=60, cwd=runtime / "server/apps/server",
         env=dict(os.environ, STUDY_DATABASE=str(database)),
     )
     if result.returncode:
@@ -67,8 +67,8 @@ with tempfile.TemporaryDirectory() as temporary:
     if not database.is_file():
         raise RuntimeError("Packaged server did not create its database")
     reopened = subprocess.run(
-        [str(bun), str(runtime / "server/main.js")],
-        input="", text=True, capture_output=True, timeout=60, cwd=temporary,
+        [str(bun), "src/main.ts"],
+        input="", text=True, capture_output=True, timeout=60, cwd=runtime / "server/apps/server",
         env=dict(os.environ, STUDY_DATABASE=str(database)),
     )
     if reopened.returncode:

@@ -1,10 +1,10 @@
 import type { Source, SourcePreview } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { DocumentSourceIcon } from '@study/icons';
 import { mediaSize } from '@study/localization';
 import { DelimitedGrid, Loading, SourceReader, StatusMessage } from '@study/ui';
 import { Suspense } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { ContentReadError } from '../document-presentation';

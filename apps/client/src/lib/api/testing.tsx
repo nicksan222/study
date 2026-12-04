@@ -1,5 +1,5 @@
 /** In-memory transports for component tests, addressed by `feature.procedure` tags. */
-import type { InferContractRouterInputs, InferContractRouterOutputs } from '@orpc/contract';
+import type { InferContractRouterOutputs } from '@orpc/contract';
 import { contract, encodeFailure, policyOf, procedureAt, StudyError } from '@study/contracts';
 import type { Contract, Failure } from '@study/contracts';
 import { useLayoutEffect } from 'react';
@@ -8,9 +8,7 @@ import type { ReactNode } from 'react';
 import type { RpcTransport } from './client.ts';
 import type { LiveListener } from './live.ts';
 import { configureRpcTransport, RpcProvider } from './rpc.ts';
-import type { LivePolicy } from './rpc.ts';
-
-type Inputs = InferContractRouterInputs<Contract>;
+import type { Inputs, LivePolicy } from './rpc.ts';
 
 type Outputs = InferContractRouterOutputs<Contract>;
 

@@ -1,17 +1,17 @@
 import type { PageVersionId, PageSummary } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { Button, DangerDialog, Loading, VersionDeletionList } from '@study/ui';
 import type { ItemDeletionActions } from '@study/ui';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,
   useCursorWindow
 } from '#client/lib/cursor-window.tsx';
-import { useNativeAction } from '#client/lib/effect/native.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { useNativeAction } from '#client/lib/native-task.ts';
 
 import { ContentReadError } from '../document-presentation';
 

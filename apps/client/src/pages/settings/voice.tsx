@@ -1,8 +1,8 @@
 import type { VoiceSettings as Preferences } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { RetryButton, Loading, Settings } from '@study/ui';
 
 import { VoiceLanguageRow, VoiceModelControls } from '#client/features/voice/index.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useSettingsPatchAutosave } from '#client/lib/settings-autosave.ts';
 

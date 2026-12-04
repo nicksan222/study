@@ -1,38 +1,56 @@
 import { test } from '@study/testing';
-import { Effect, Exit, Fiber, Schema, Stream } from 'effect';
-import { LanguageModel, Tool, Toolkit } from 'effect/ai';
+import { generateText, streamText } from 'ai';
+import { z } from 'zod';
 
 const agent = {
   id: 'counter',
   mode: 'object' as const,
-  input: Schema.Struct({ text: Schema.String }),
-  output: Schema.Struct({ count: Schema.Int })
+  input: z.object({ text: z.string() }),
+  output: z.object({ count: z.int() })
 };
 
-const tool = { input: Schema.Struct({ id: Schema.Int }), output: Schema.String };
+const tool = { input: z.object({ id: z.int() }), output: z.string() };
+
+const bigintString = z.codec(z.string().regex(/^-?\d+$/), z.bigint(), {
+  decode: (value) => BigInt(value),
+  encode: (value) => value.toString()
+});
 
 type Mock = ReturnType<test.unit.Context['createAiMock']>;
+
+type Model = Awaited<ReturnType<Mock['runtime']['model']>>;
 
 const resolveModel = (
   mock: Mock,
   definition: Parameters<Mock['runtime']['model']>[1]['definition'],
   input = { text: 'one' }
-) => Effect.runPromise(mock.runtime.model('tiny', { definition, input }));
+) => mock.runtime.model('tiny', { definition, input });
 
-type Model = Awaited<ReturnType<typeof resolveModel>>;
+const generate = (model: Model, abortSignal?: AbortSignal) =>
+  generateText({ model, prompt: 'Count', maxRetries: 0, abortSignal });
 
-const generate = (model: Model) =>
-  Effect.runPromise(LanguageModel.generateText({ prompt: [] }).pipe(Effect.provide(model)));
+const stream = async (model: Model, abortSignal?: AbortSignal) => {
+  let failure: unknown;
+  const result = streamText({
+    model,
+    prompt: 'Count',
+    maxRetries: 0,
+    abortSignal,
+    onError: ({ error }) => {
+      failure = error;
+    }
+  });
+  const parts = await Array.fromAsync(result.fullStream);
 
-const stream = (model: Model) =>
-  Effect.runPromise(
-    LanguageModel.streamText({ prompt: [] }).pipe(Stream.runCollect, Effect.provide(model))
-  );
+  if (failure !== undefined) throw failure;
+
+  return parts;
+};
 
 const streamedText = (parts: Awaited<ReturnType<typeof stream>>) =>
   parts
     .filter((part) => part.type === 'text-delta')
-    .map((part) => part.delta)
+    .map((part) => part.text)
     .join('');
 
 test.unit.stable(
@@ -113,28 +131,38 @@ test.unit.stable(
   }
 );
 
+const failed = () => 'aborted';
+
 test.unit.stable.for([
   [
     'generated',
-    (model: Model) => LanguageModel.generateText({ prompt: [] }).pipe(Effect.provide(model))
+    (model: Model, signal: AbortSignal) => generate(model, signal).then(() => 'succeeded', failed)
   ],
   [
     'streamed',
-    (model: Model) =>
-      LanguageModel.streamText({ prompt: [] }).pipe(Stream.runCollect, Effect.provide(model))
+    (model: Model, signal: AbortSignal) =>
+      stream(model, signal).then(
+        (parts) =>
+          parts.some((part) => part.type === 'abort') &&
+          parts.every((part) => part.type !== 'finish')
+            ? 'aborted'
+            : 'succeeded',
+        failed
+      )
   ]
 ] as const)(
-  'interrupting a held %s provider call settles its expectation without a success',
+  'aborting a held %s provider call settles its expectation without a success',
   async ([, call], { createAiMock, expect }) => {
     const mock = createAiMock();
     const expected = mock.next(agent, { input: { text: 'one' }, output: { count: 1 }, hold: true });
     const model = await resolveModel(mock, agent);
-    const fiber = await Effect.runPromise(Effect.forkDetach(call(model)));
+    const controller = new AbortController();
+    const running = call(model, controller.signal);
 
     await expected.called;
-    await Effect.runPromise(Fiber.interrupt(fiber));
+    controller.abort();
     await expected.aborted;
-    expect(Exit.hasInterrupts(await Effect.runPromise(Fiber.await(fiber)))).toBe(true);
+    expect(await running).toBe('aborted');
     mock.verify();
   }
 );
@@ -143,33 +171,26 @@ test.unit.stable(
   'tool mocks return decoded schema values and never invoke an actual tool',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
-    const bigintTool = {
-      input: Schema.BigIntFromString,
-      output: Schema.Struct({ id: Schema.BigIntFromString })
-    };
+    const bigintTool = { input: bigintString, output: z.object({ id: bigintString }) };
     let actualCalls = 0;
 
     mock.next(bigintTool, { input: 1n, output: { id: 2n } });
-    const result = await Effect.runPromise(
-      mock.runtime.executeTool({ definition: bigintTool, input: 1n }, () => {
-        actualCalls++;
+    const result = await mock.runtime.executeTool({ definition: bigintTool, input: 1n }, () => {
+      actualCalls++;
 
-        return Effect.succeed({ id: 99n });
-      })
-    );
+      return Promise.resolve({ id: 99n });
+    });
 
     expect(result).toEqual({ id: 2n });
     expect(actualCalls).toBe(0);
     mock.verify();
-    const unexpected = await Effect.runPromise(
-      Effect.flip(
-        mock.runtime.executeTool({ definition: tool, input: { id: 1 } }, () => {
-          actualCalls++;
+    const unexpected = await mock.runtime
+      .executeTool({ definition: tool, input: { id: 1 } }, () => {
+        actualCalls++;
 
-          return Effect.succeed('must not run');
-        })
-      )
-    );
+        return Promise.resolve('must not run');
+      })
+      .catch((error: unknown) => error);
 
     expect(unexpected).toBeInstanceOf(Error);
     expect(actualCalls).toBe(0);
@@ -178,24 +199,26 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'Effect interruption cancels a held tool expectation without executing its thunk',
+  'aborting a held tool expectation does not execute the actual tool',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
     const held = mock.next(tool, { input: { id: 1 }, output: 'done', hold: true });
+    const controller = new AbortController();
     let actual = false;
-    const fiber = await Effect.runPromise(
-      Effect.forkDetach(
-        mock.runtime.executeTool({ definition: tool, input: { id: 1 } }, () => {
-          actual = true;
+    const running = mock.runtime.executeTool(
+      { definition: tool, input: { id: 1 } },
+      () => {
+        actual = true;
 
-          return Effect.succeed('actual');
-        })
-      )
+        return Promise.resolve('actual');
+      },
+      controller.signal
     );
 
     await held.called;
-    await Effect.runPromise(Fiber.interrupt(fiber));
+    controller.abort();
     await held.aborted;
+    await expect(running).rejects.toThrow();
     expect(actual).toBe(false);
     mock.verify();
   }
@@ -207,8 +230,8 @@ test.unit.stable(
     const mock = createAiMock();
     const other = {
       ...agent,
-      input: Schema.Struct({ text: Schema.String }),
-      output: Schema.Struct({ count: Schema.Int })
+      input: z.object({ text: z.string() }),
+      output: z.object({ count: z.int() })
     };
 
     mock.next(agent, { input: { text: 'one' }, output: { count: 1 } });
@@ -226,25 +249,13 @@ test.unit.stable(
   'bigint agent outputs cross the JSON codec boundary and stream through model events',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
-    const definition = { ...agent, output: Schema.Struct({ count: Schema.BigIntFromString }) };
+    const definition = { ...agent, output: z.object({ count: bigintString }) };
 
     mock.next(definition, { input: { text: 'one' }, output: { count: 3n } });
     const model = await resolveModel(mock, definition);
     const parts = await stream(model);
 
-    expect(
-      Schema.decodeUnknownSync(Schema.toCodecJson(definition.output))(
-        JSON.parse(streamedText(parts))
-      )
-    ).toEqual({ count: 3n });
-    const structured = await Effect.runPromise(
-      LanguageModel.generateObject({
-        prompt: [],
-        schema: definition.output
-      }).pipe(Effect.provide(model))
-    );
-
-    expect(structured.value).toEqual({ count: 3n });
+    expect(z.decode(definition.output, JSON.parse(streamedText(parts)))).toEqual({ count: 3n });
     expect(parts.at(-1)?.type).toBe('finish');
     mock.verify();
   }
@@ -258,11 +269,10 @@ test.unit.stable(
 
     mock.failNext(agent, { input: { text: 'one' }, error: failure });
     const model = await resolveModel(mock, agent);
-    const rejected = await Promise.resolve(generate(model)).catch((error: unknown) => error);
 
-    expect(rejected).toMatchObject({ cause: failure });
+    await expect(generate(model)).rejects.toBe(failure);
     mock.next(agent, { input: { text: 'one' }, output: { count: 5 } });
-    await expect(generate(model)).rejects.toMatchObject({ cause: failure });
+    await expect(generate(model)).rejects.toBe(failure);
     const later = await resolveModel(mock, agent);
 
     expect((await generate(later)).text).toBe('{"count":5}');
@@ -286,10 +296,10 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'text agents use native text generation and streaming',
+  'text agents answer through generated and streamed text',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
-    const definition = { ...agent, mode: 'text' as const, output: Schema.String };
+    const definition = { ...agent, mode: 'text' as const, output: z.string() };
 
     mock.next(definition, { input: { text: 'one' }, output: 'A literal answer' });
     const model = await resolveModel(mock, definition);
@@ -305,62 +315,43 @@ test.unit.stable(
   'scripted tool calls precede the output and run the real tool behind their hold',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
-    const definition = { ...agent, mode: 'text' as const, output: Schema.String };
+    const definition = { ...agent, mode: 'text' as const, output: z.string() };
     const planned = mock.next(definition, {
       input: { text: 'one' },
       output: 'Counted.',
       tools: [{ name: 'count', params: { id: 1 }, hold: true }]
     });
     const model = await resolveModel(mock, definition);
-    const count = Tool.make('count', {
-      parameters: Schema.Struct({ id: Schema.Int }),
-      success: Schema.String
-    });
-    const toolkit = Toolkit.make(count);
-    const first = await Effect.runPromise(
-      toolkit.pipe(
-        Effect.flatMap((tools) =>
-          LanguageModel.streamText({
-            prompt: [],
-            toolkit: tools,
-            disableToolCallResolution: true
-          }).pipe(Stream.runCollect)
-        ),
-        Effect.provide(toolkit.toLayer({ count: () => Effect.succeed('unused') })),
-        Effect.provide(model)
-      )
-    );
+    const first = await model.doStream({ prompt: [] });
+    const parts = await Array.fromAsync(first.stream);
 
-    expect(first.map((part) => part.type)).toEqual(['tool-call', 'finish']);
-    expect(first[0]).toMatchObject({ name: 'count', params: { id: 1 } });
+    expect(parts.map((part) => part.type)).toEqual(['stream-start', 'tool-call', 'finish']);
+    expect(parts[1]).toMatchObject({ toolName: 'count', input: '{"id":1}' });
     expect(() => mock.verify()).toThrow('AI mock verification failed');
-    const execution = Effect.runPromise(
-      mock.runtime.executeTool({ definition: tool, input: { id: 1 } }, () => Effect.succeed('real'))
+    const execution = mock.runtime.executeTool({ definition: tool, input: { id: 1 } }, () =>
+      Promise.resolve('real')
     );
 
     await planned.tools[0]?.called;
     planned.tools[0]?.release();
     expect(await execution).toBe('real');
-    const answer = await Effect.runPromise(
-      LanguageModel.generateText({
-        prompt: [
-          {
-            role: 'tool',
-            content: [
-              {
-                type: 'tool-result',
-                id: 'counter-tool-0',
-                name: 'count',
-                isFailure: false,
-                result: 'real'
-              }
-            ]
-          }
-        ]
-      }).pipe(Effect.provide(model))
-    );
+    const answer = await model.doGenerate({
+      prompt: [
+        {
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              toolCallId: 'counter-tool-0',
+              toolName: 'count',
+              output: { type: 'text', value: 'real' }
+            }
+          ]
+        }
+      ]
+    });
 
-    expect(answer.text).toBe('Counted.');
+    expect(answer.content).toEqual([{ type: 'text', text: 'Counted.' }]);
     mock.verify();
   }
 );

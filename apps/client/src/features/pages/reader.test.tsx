@@ -3,12 +3,16 @@ import type { Page } from '@study/contracts';
 import { test } from '@study/testing';
 import type { ReactNode } from 'react';
 
+import type * as Harness from '#client/lib/api/testing.tsx';
+
 import type * as __MockType0 from '../document-editing/test-support';
 import type * as __MockType1 from './reader';
 
 let authoredPage: typeof __MockType0.authoredPage;
 
 let AuthoredPageReader: typeof __MockType1.AuthoredPageReader;
+
+let rpcHandlersTransport: typeof Harness.rpcHandlersTransport;
 
 test.unit.beforeEach(async ({ mock }) => {
   mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
@@ -47,6 +51,8 @@ test.unit.beforeEach(async ({ mock }) => {
   const __mockModule1 = await import('./reader');
 
   AuthoredPageReader = __mockModule1.AuthoredPageReader;
+  // Module mocks reload the client, so the harness must share that fresh RPC context.
+  ({ rpcHandlersTransport } = await import('#client/lib/api/testing.tsx'));
 });
 
 test.unit.afterEach(({ cleanup, vi }) => {
@@ -56,11 +62,7 @@ test.unit.afterEach(({ cleanup, vi }) => {
 });
 
 function mount(
-  {
-    vi,
-    rpcHandlersTransport,
-    render
-  }: Pick<test.unit.Context, 'vi' | 'rpcHandlersTransport' | 'render'>,
+  { vi, render }: Pick<test.unit.Context, 'vi' | 'render'>,
   initialVersion?: string,
   refreshedPage?: Promise<void>
 ) {
@@ -72,14 +74,14 @@ function mount(
 
     return {
       outcome: 'saved' as const,
-      submittedVersionId: pageVersionIdSchema.make(31n),
-      currentVersionId: pageVersionIdSchema.make(31n),
-      expectedVersionId: pageVersionIdSchema.make(30n),
+      submittedVersionId: pageVersionIdSchema.parse(31n),
+      currentVersionId: pageVersionIdSchema.parse(31n),
+      expectedVersionId: pageVersionIdSchema.parse(30n),
       replayed: false
     };
   });
   const rpc = {
-    'pages.page': vi.fn(async () => {
+    'pages.get': vi.fn(async () => {
       if (value !== current) await refreshedPage;
 
       return value;
@@ -107,8 +109,8 @@ function mount(
 
 test.unit.stable(
   'version arrows replace content in the same editor and keep old content read-only',
-  async ({ screen, waitFor, expect, fireEvent, vi, rpcHandlersTransport, render }) => {
-    mount({ vi, rpcHandlersTransport, render });
+  async ({ screen, waitFor, expect, fireEvent, vi, render }) => {
+    mount({ vi, render });
     await screen.findByRole('region', { name: 'editor' });
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'NotePreviousVersion' })).toBeEnabled()
@@ -134,9 +136,9 @@ test.unit.stable(
 
 test.unit.stable(
   'an old-version deep link uses the editor and can make that content current',
-  async ({ screen, fireEvent, waitFor, expect, vi, rpcHandlersTransport, render }) => {
+  async ({ screen, fireEvent, waitFor, expect, vi, render }) => {
     const refreshed = Promise.withResolvers<void>();
-    const { rpc, old } = mount({ vi, rpcHandlersTransport, render }, '20', refreshed.promise);
+    const { rpc, old } = mount({ vi, render }, '20', refreshed.promise);
 
     await screen.findByDisplayValue('Old text');
     fireEvent.click(screen.getByRole('button', { name: 'PageMakeCurrent' }));
@@ -144,7 +146,7 @@ test.unit.stable(
     expect(rpc['pages.restore'].mock.calls[0]).toEqual([
       {
         pageId: 2n,
-        expectedVersionId: pageVersionIdSchema.make(30n),
+        expectedVersionId: pageVersionIdSchema.parse(30n),
         restoreVersionId: old.id,
         key: expect.any(String)
       }
@@ -162,8 +164,8 @@ test.unit.stable(
 
 test.unit.stable(
   'updates the selected version when the deep link changes in place',
-  async ({ screen, expect, vi, rpcHandlersTransport, render }) => {
-    const { current, view, harness } = mount({ vi, rpcHandlersTransport, render }, '20');
+  async ({ screen, expect, vi, render }) => {
+    const { current, view, harness } = mount({ vi, render }, '20');
 
     await screen.findByDisplayValue('Old text');
     view.rerender(

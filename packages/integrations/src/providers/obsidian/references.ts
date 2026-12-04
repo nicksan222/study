@@ -1,8 +1,8 @@
-import type { integrationNoteSchema, integrationWarningSchema } from '@study/contracts';
+import type { IntegrationNote, IntegrationWarning } from '@study/contracts';
 
-type Warning = typeof integrationWarningSchema.Type;
+type Warning = IntegrationWarning;
 
-type Link = (typeof integrationNoteSchema.Type.links)[number];
+type Link = IntegrationNote['links'][number];
 
 function relativePath(from: string, target: string) {
   const parts = from.split('/').slice(0, -1);

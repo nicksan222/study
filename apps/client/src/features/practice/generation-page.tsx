@@ -1,9 +1,4 @@
-import type {
-  ErrorKind,
-  materialGenerationSnapshotSchema,
-  MaterialVersionId
-} from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { ErrorKind, MaterialGenerationSnapshot, MaterialVersionId } from '@study/contracts';
 import { StopIcon } from '@study/icons';
 import { sourceCount } from '@study/localization';
 import {
@@ -17,6 +12,7 @@ import {
 } from '@study/ui';
 import { Link, Navigate, useParams, useSearch } from '@tanstack/react-router';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentActivityHistory } from '../agent-progress';
@@ -24,7 +20,7 @@ import { PracticeSurface } from './landing';
 import { generationKinds } from './sidebar-generations';
 import { useGenerationControls } from './sidebar-generations.queries';
 
-type Generation = typeof materialGenerationSnapshotSchema.Type;
+type Generation = MaterialGenerationSnapshot;
 
 const failures = {
   auth: 'PracticeGenerationFailureAuth',

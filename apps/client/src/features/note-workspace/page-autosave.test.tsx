@@ -4,11 +4,10 @@ import {
   chatMessageSchema,
   defaultWorkspacePreferences
 } from '@study/contracts';
-import { RpcProvider, configureRpcTransport } from '@study/contracts/react';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 import type { ReactNode } from 'react';
+
+import { RpcProvider, configureRpcTransport } from '#client/lib/api/rpc.ts';
 
 let usePageAutosave: typeof __MockType0.usePageAutosave;
 
@@ -19,12 +18,12 @@ let preferences: ReturnType<typeof createMockState>['preferences'];
 
 let api: ReturnType<typeof createMockState>['api'];
 
-const id = noteIdSchema.make(1n);
+const id = noteIdSchema.parse(1n);
 
 const target: PageTarget = { kind: 'new', captureKey: 'page-test-capture' };
 
 function message(text: string, versionId = 10n, basedOn: bigint | null = null) {
-  return Schema.decodeUnknownSync(chatMessageSchema)({
+  return chatMessageSchema.parse({
     id: 2n,
     noteId: id,
     captureKey: 'page-test-capture',
@@ -53,14 +52,10 @@ function message(text: string, versionId = 10n, basedOn: bigint | null = null) {
   });
 }
 
-const registries: AtomRegistry.AtomRegistry[] = [];
-
 function mount(
   { rpcTestTransport, renderHook }: Pick<test.unit.Context, 'rpcTestTransport' | 'renderHook'>,
-  page: PageTarget = target,
-  registry = AtomRegistry.make()
+  page: PageTarget = target
 ) {
-  registries.push(registry);
   const fixture = rpcTestTransport(async (tag, input) => {
     if (tag === 'notes.postMessage') return api.post(input);
 
@@ -73,12 +68,10 @@ function mount(
 
   configureRpcTransport(fixture.transport);
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <RpcProvider transport={fixture.transport} registry={registry}>
-      {children}
-    </RpcProvider>
+    <RpcProvider transport={fixture.transport}>{children}</RpcProvider>
   );
 
-  return { registry, ...renderHook(() => usePageAutosave(id, page), { wrapper }) };
+  return renderHook(() => usePageAutosave(id, page), { wrapper });
 }
 
 function createMockState(mock: test.Mock) {
@@ -108,7 +101,6 @@ test.unit.beforeEach(({ vi }) => {
 });
 test.unit.afterEach(({ cleanup, vi }) => {
   cleanup();
-  registries.splice(0).forEach((registry) => registry.dispose());
   vi.useRealTimers();
 });
 
@@ -169,7 +161,7 @@ test.unit.stable(
       await vi.advanceTimersByTimeAsync(3000);
     });
     first.unmount();
-    const next = mount({ rpcTestTransport, renderHook }, target, first.registry);
+    const next = mount({ rpcTestTransport, renderHook }, target);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9000);

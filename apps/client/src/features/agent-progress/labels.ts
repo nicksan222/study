@@ -1,7 +1,7 @@
-import type { AssistantToolName, agentProgressSchema } from '@study/contracts';
+import type { AssistantToolName, AgentProgress } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
 
-type Trace = NonNullable<(typeof agentProgressSchema.Type)['trace']>;
+type Trace = NonNullable<AgentProgress['trace']>;
 
 export const runPurposeLabels = {
   procedure: 'AgentRunProcedure',

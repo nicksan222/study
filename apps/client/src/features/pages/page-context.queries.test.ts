@@ -1,6 +1,7 @@
 import { noteIdSchema, pageIdSchema, pageVersionIdSchema } from '@study/contracts';
-import { configureRpcTransport } from '@study/contracts/react';
 import { test } from '@study/testing';
+
+import { configureRpcTransport } from '#client/lib/api/rpc.ts';
 
 import { attachPageToNote } from './page-context.queries';
 
@@ -13,9 +14,9 @@ const createApi = ({ vi }: Pick<test.unit.Context, 'vi'>) => ({
 let api: ReturnType<typeof createApi>;
 
 const input = {
-  pageId: pageIdSchema.make(4n),
-  versionId: pageVersionIdSchema.make(8n),
-  noteId: noteIdSchema.make(2n)
+  pageId: pageIdSchema.parse(4n),
+  versionId: pageVersionIdSchema.parse(8n),
+  noteId: noteIdSchema.parse(2n)
 };
 
 const target = {
@@ -40,7 +41,7 @@ test.unit.stable(
   'adds the exact document version using the current selection revision while preserving other context',
   async ({ expect }) => {
     const existing = {
-      input: { kind: 'page', versionId: pageVersionIdSchema.make(7n) },
+      input: { kind: 'page', versionId: pageVersionIdSchema.parse(7n) },
       scope: { kind: 'document' }
     };
 

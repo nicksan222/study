@@ -1,6 +1,6 @@
 import type { SourceId, ContentSnapshotId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
 
 /** A bounded prefix stays one authoritative snapshot when revision ordering changes. */

@@ -1,9 +1,8 @@
 import { saveModelTierSchema, apiKeyInputSchema } from '@study/contracts';
-import { configureRpcTransport } from '@study/contracts/react';
 import { catalogs, createLocalization } from '@study/localization';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
+import { configureRpcTransport } from '#client/lib/api/rpc.ts';
 import type * as Host from '#client/lib/host.ts';
 import type * as __StudyMockType0 from '#client/pages/settings/ai/index.tsx';
 
@@ -97,7 +96,7 @@ function mount(
 
     if (tag === 'auth.finishSignIn') {
       const value = await operations.finishChatGptSignIn(
-        Schema.decodeUnknownSync(Schema.Struct({ attemptId: Schema.String }))(input).attemptId
+        (input as { attemptId: string }).attemptId
       );
 
       await fixture.notify();
@@ -106,17 +105,15 @@ function mount(
     }
 
     if (tag === 'auth.cancelSignIn')
-      return operations.cancelChatGptSignIn(
-        Schema.decodeUnknownSync(Schema.Struct({ attemptId: Schema.String }))(input).attemptId
-      );
+      return operations.cancelChatGptSignIn((input as { attemptId: string }).attemptId);
 
     if (tag === 'auth.signOut') return operations.signOutChatGpt();
 
     if (tag === 'settings.saveModelTier')
-      return operations.saveAiSettings(Schema.decodeUnknownSync(saveModelTierSchema)(input));
+      return operations.saveAiSettings(saveModelTierSchema.parse(input));
 
     if (tag === 'auth.saveApiKey')
-      return operations.saveProviderApiKey(Schema.decodeUnknownSync(apiKeyInputSchema)(input));
+      return operations.saveProviderApiKey(apiKeyInputSchema.parse(input));
 
     throw new Error(tag);
   });

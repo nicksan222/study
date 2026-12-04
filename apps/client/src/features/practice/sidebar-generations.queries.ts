@@ -1,10 +1,8 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
-import { rpc } from '@study/contracts/react';
-import { Atom } from 'effect/reactivity';
-import { useContext } from 'react';
+import { localFamily, useLocalCell } from '#client/features/note-workspace/local-state.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 
-const generationRetry = Atom.family((_requestId: string) =>
-  Atom.make<{ key: string; acknowledged: boolean } | null>(null).pipe(Atom.keepAlive)
+const generationRetry = localFamily(
+  (_requestId: string): { key: string; acknowledged: boolean } | null => null
 );
 
 /** Stop and retry share one request; retrying clears a stale stop failure. */
@@ -25,9 +23,8 @@ export function useGenerationControls(requestId: string) {
 
 /** An uncertain transport receipt retains its intent across navigation and caller remounts. */
 function useGenerationRetry(requestId: string) {
-  const registry = useContext(RegistryContext);
-  const atom = generationRetry(requestId);
-  const attempt = useAtomValue(atom);
+  const cell = generationRetry(requestId);
+  const attempt = useLocalCell(cell);
   const operation = rpc.materials.retryMaterialGeneration.useMutation();
   const execution = rpc.workflows.executions.useQuery(
     attempt ? { correlationId: requestId, eventId: attempt.key, limit: 30 } : undefined
@@ -44,10 +41,10 @@ function useGenerationRetry(requestId: string) {
 
       const key = attempt && !failed ? attempt.key : crypto.randomUUID();
 
-      registry.set(atom, { key, acknowledged: false });
+      cell.set({ key, acknowledged: false });
       void operation.mutate({ requestId, retryId: key }).then(
         () =>
-          registry.update(atom, (current) =>
+          cell.update((current) =>
             current?.key === key ? { ...current, acknowledged: true } : current
           ),
         () => {}

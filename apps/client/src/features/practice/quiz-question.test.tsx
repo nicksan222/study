@@ -1,8 +1,7 @@
-import { quizAttemptInProgressSchema } from '@study/contracts';
+import { quizAttemptInProgressSchema, type QuizAttemptInProgress } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 import type { PracticeResultQuestionModel } from '@study/ui';
-import { Schema } from 'effect';
 
 import type { AiReadiness } from '#client/lib/ai-readiness.ts';
 import type * as __MockType0 from '#client/lib/i18n.tsx';
@@ -15,7 +14,7 @@ let QuizQuestion: typeof __MockType1.QuizQuestion;
 
 let readiness: { value: AiReadiness };
 
-const attempt = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+const attempt = quizAttemptInProgressSchema.parse({
   id: 1n,
   versionId: 2n,
   materialId: 3n,
@@ -81,7 +80,7 @@ test.unit.stable(
   'keeps open answers editable and submits trimmed text',
   async ({ vi, userEvent, render, screen, expect }) => {
     const submit = vi.fn();
-    const question = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const question = quizAttemptInProgressSchema.parse({
       ...attempt,
       questions: [
         { id: 4n, position: 0n, kind: 'open', prompt: 'Explain prime numbers.', answer: null }
@@ -103,7 +102,7 @@ test.unit.stable(
   'blank answers restore saved text and submit with Enter without leaking the answer',
   async ({ vi, userEvent, render, screen, expect }) => {
     const submit = vi.fn();
-    const question = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const question = quizAttemptInProgressSchema.parse({
       ...attempt,
       questions: [
         {
@@ -132,7 +131,7 @@ test.unit.stable(
   'confirming an IME composition does not submit a blank answer',
   ({ vi, render, screen, expect, fireEvent }) => {
     const submit = vi.fn();
-    const question = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const question = quizAttemptInProgressSchema.parse({
       ...attempt,
       questions: [
         {
@@ -163,7 +162,7 @@ test.unit.stable(
     const termB = '22222222-2222-4222-8222-222222222222';
     const definitionA = '33333333-3333-4333-8333-333333333333';
     const definitionB = '44444444-4444-4444-8444-444444444444';
-    const question = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const question = quizAttemptInProgressSchema.parse({
       ...attempt,
       questions: [
         {
@@ -218,7 +217,7 @@ test.unit.stable(
   'true or false restores a single radio response and uses localized labels',
   async ({ vi, userEvent, render, expect, screen }) => {
     const submit = vi.fn();
-    const question = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const question = quizAttemptInProgressSchema.parse({
       ...attempt,
       questions: [
         {
@@ -248,7 +247,7 @@ test.unit.stable(
 test.unit.stable(
   'Italian true or false controls localize canonical truth tokens',
   ({ render, expect, screen }) => {
-    const question = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const question = quizAttemptInProgressSchema.parse({
       ...attempt,
       questions: [
         {
@@ -279,7 +278,7 @@ test.unit.stable(
   'ordering restores saved permutations and moves steps with keyboard buttons',
   async ({ vi, userEvent, render, expect, screen }) => {
     const submit = vi.fn();
-    const question = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const question = quizAttemptInProgressSchema.parse({
       ...attempt,
       questions: [
         {
@@ -319,7 +318,7 @@ test.unit.stable(
   async ({ vi, userEvent, render, screen, expect }) => {
     readiness.value = 'setup';
     const submit = vi.fn();
-    const question = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const question = quizAttemptInProgressSchema.parse({
       ...attempt,
       questions: [{ id: 4n, position: 0n, kind: 'open', prompt: 'Explain cells.', answer: null }]
     }).questions[0]!;
@@ -350,7 +349,7 @@ test.unit.stable(
 );
 
 function gradedQuestion(
-  question: (typeof quizAttemptInProgressSchema.Type)['questions'][number]
+  question: QuizAttemptInProgress['questions'][number]
 ): PracticeResultQuestionModel {
   const base = {
     ...question,
@@ -399,7 +398,7 @@ test.unit.stable(
   'keeps every editor and the action button mounted through saving, pending grading and feedback',
   async ({ vi, render, expect }) => {
     const common = { id: 4n, position: 0n, prompt: 'A stable question', answer: null };
-    const questions = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const questions = quizAttemptInProgressSchema.parse({
       ...attempt,
       questions: [
         ...(['single_choice', 'multiple_choice', 'true_false'] as const).map((kind) => ({

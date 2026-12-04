@@ -6,10 +6,10 @@ import {
   materialVersionSummarySchema,
   defaultWorkspacePreferences
 } from '@study/contracts';
-import type { StudyClient } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
+
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 import { materialId, versionId } from './identity';
 import { learningVersion, materialRpc, mountLibraryRoute } from './test/support';
@@ -19,7 +19,7 @@ test.unit.stable(
   async ({ expect, within, screen, vi, render, rpcHandlersTransport }) => {
     const rpc = materialRpc({ vi });
 
-    rpc['materials.materialVersion'].mockReturnValue(Effect.succeed(learningVersion(101n, 99n)));
+    rpc['materials.version'].mockReturnValue(Promise.resolve(learningVersion(101n, 99n)));
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/materials/41?version=101', rpc);
     expect(await within(await screen.findByRole('main')).findByRole('alert')).toHaveTextContent(
       catalogs.english.ReaderUnavailable
@@ -27,7 +27,7 @@ test.unit.stable(
     expect(screen.queryByText(/Historical extraction/)).toBeNull();
     expect(screen.queryByText(/Current extraction 41/)).toBeNull();
     expect(screen.queryByRole('button', { name: catalogs.english.ReaderOriginal })).toBeNull();
-    expect(rpc['materials.materialVersion']).toHaveBeenCalledExactlyOnceWith({
+    expect(rpc['materials.version']).toHaveBeenCalledExactlyOnceWith({
       id: versionId('101')
     });
     expect(rpc['sources.sourceExport']).not.toHaveBeenCalled();
@@ -38,17 +38,17 @@ test.unit.stable(
   'loads history only on opening, refreshes the bounded prefix and preserves collection on selection',
   async ({ userEvent, screen, expect, within, vi, render, rpcHandlersTransport }) => {
     const rpc = materialRpc({ vi });
-    const decode = Schema.decodeUnknownSync(materialVersionSummarySchema);
+    const decode = (value: unknown) => materialVersionSummarySchema.parse(value);
     const current = decode(learningVersion(102n));
     const old = decode({ ...learningVersion(), availability: 'unavailable' });
 
-    rpc['materials.materialVersions']
-      .mockReturnValueOnce(Effect.succeed({ items: [current], nextCursor: versionId('102') }))
-      .mockReturnValueOnce(Effect.succeed({ items: [current, old], nextCursor: null }));
-    rpc['materials.materialVersion'].mockImplementation(({ id }) =>
+    rpc['materials.versions']
+      .mockReturnValueOnce(Promise.resolve({ items: [current], nextCursor: versionId('102') }))
+      .mockReturnValueOnce(Promise.resolve({ items: [current, old], nextCursor: null }));
+    rpc['materials.version'].mockImplementation(({ id }) =>
       id === versionId('101')
-        ? Effect.fail(new StudyError('not_found', 'Historical version unavailable'))
-        : Effect.succeed(learningVersion(102n, 41n, 'Current extraction 41'))
+        ? Promise.reject(new StudyError('not_found', 'Historical version unavailable'))
+        : Promise.resolve(learningVersion(102n, 41n, 'Current extraction 41'))
     );
     const { router } = mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
@@ -58,7 +58,7 @@ test.unit.stable(
     const user = userEvent.setup();
 
     await screen.findByText(/Current extraction 41/);
-    expect(rpc['materials.materialVersions']).not.toHaveBeenCalled();
+    expect(rpc['materials.versions']).not.toHaveBeenCalled();
     const summary = screen.getByText(catalogs.english.ReaderHistory);
 
     expect(summary.closest('details')).not.toHaveAttribute('open');
@@ -72,12 +72,12 @@ test.unit.stable(
     });
 
     expect(historic).toHaveTextContent(catalogs.english.ReaderUnavailable);
-    expect(rpc['materials.materialVersions']).toHaveBeenNthCalledWith(1, {
+    expect(rpc['materials.versions']).toHaveBeenNthCalledWith(1, {
       materialId: materialId('41'),
       cursor: undefined,
       limit: 30
     });
-    expect(rpc['materials.materialVersions']).toHaveBeenNthCalledWith(2, {
+    expect(rpc['materials.versions']).toHaveBeenNthCalledWith(2, {
       materialId: materialId('41'),
       cursor: undefined,
       limit: 60
@@ -112,7 +112,7 @@ test.unit.stable(
 test.unit.stable(
   'opens deletion through reader Actions and recovers accepted cleanup after the reader becomes fenced',
   async ({ vi, userEvent, screen, expect, within, render, rpcHandlersTransport }) => {
-    const preview = Schema.decodeUnknownSync(materialDeletionPreviewSchema)({
+    const preview = materialDeletionPreviewSchema.parse({
       materialId: 41n,
       token: 'delete-preview',
       descendants: [],
@@ -127,7 +127,7 @@ test.unit.stable(
       privateRequestIds: [],
       retainedCopies: 'unselected_materials_and_published_messages_including_recordings'
     });
-    const operation = Schema.decodeUnknownSync(materialDeletionSchema)({
+    const operation = materialDeletionSchema.parse({
       materialId: 41n,
       operationId: 'delete-41',
       materialIds: [41n],
@@ -141,13 +141,13 @@ test.unit.stable(
       ...materialRpc({ vi }),
       'materials.previewDeletion': vi
         .fn<StudyClient['materials.previewDeletion']>()
-        .mockReturnValue(Effect.succeed(preview)),
+        .mockReturnValue(Promise.resolve(preview)),
       'materials.requestDeletion': vi
         .fn<StudyClient['materials.requestDeletion']>()
-        .mockReturnValue(Effect.succeed(operation))
+        .mockReturnValue(Promise.resolve(operation))
     };
 
-    rpc['materials.deletion'].mockReturnValue(Effect.succeed(operation));
+    rpc['materials.deletion'].mockReturnValue(Promise.resolve(operation));
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/materials/41', rpc);
     const user = userEvent.setup();
 
@@ -168,7 +168,7 @@ test.unit.stable(
     });
     expect(rpc['materials.requestDeletion']).not.toHaveBeenCalled();
     // Accepted deletion retires content before the next live reader snapshot.
-    rpc['materials.material'].mockReturnValue(Effect.fail(new StudyError('not_found', 'Retired')));
+    rpc['materials.get'].mockRejectedValue(new StudyError('not_found', 'Retired'));
     await user.click(dialog.getByRole('button', { name: catalogs.english.PageConfirmDelete }));
     const confirmation = within(await screen.findByRole('alertdialog'));
 
@@ -187,7 +187,7 @@ test.unit.stable(
       token: 'delete-preview'
     });
     rpc['materials.deletion'].mockReturnValue(
-      Effect.succeed({ ...operation, status: 'completed', phase: 'completed', completedAt: 2n })
+      Promise.resolve({ ...operation, status: 'completed', phase: 'completed', completedAt: 2n })
     );
     await user.click(recovery.getByRole('button', { name: catalogs.english.LibraryRefresh }));
     await recovery.findByText(catalogs.english.PageCleanupCompleted);
@@ -202,11 +202,11 @@ test.unit.stable(
     const rpc = materialRpc({ vi });
 
     rpc['settings.workspacePreferences'].mockReturnValue(
-      Effect.succeed({ ...defaultWorkspacePreferences, defaultExportFormat: 'csv' })
+      Promise.resolve({ ...defaultWorkspacePreferences, defaultExportFormat: 'csv' })
     );
-    rpc['materials.materialVersion'].mockReturnValue(
-      Effect.succeed(
-        Schema.decodeUnknownSync(materialVersionDetailSchema)({
+    rpc['materials.version'].mockReturnValue(
+      Promise.resolve(
+        materialVersionDetailSchema.parse({
           ...learningVersion(),
           kind: 'flashcards',
           content: { kind: 'flashcards', cards: [] }
@@ -214,7 +214,7 @@ test.unit.stable(
       )
     );
     rpc['materials.exportMaterialVersion'].mockReturnValue(
-      Effect.succeed({
+      Promise.resolve({
         versionId: versionId('101'),
         format: 'csv',
         filename: 'cards.csv',

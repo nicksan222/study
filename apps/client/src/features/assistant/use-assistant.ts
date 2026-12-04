@@ -1,10 +1,10 @@
 import { StudyError } from '@study/contracts';
-import type { NoteId, ChatMessage, Note, executionSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NoteId, ChatMessage, Note, Execution } from '@study/contracts';
 import { useEffect } from 'react';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import type { AiReadiness } from '#client/lib/ai-readiness.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 
 import { useAssistantReply, useAssistantThread } from './assistant.queries';
 import { useAssistantDraft, useAssistantSelection } from './note';
@@ -145,7 +145,7 @@ function useReplyState(noteId: NoteId | undefined) {
   };
 }
 
-function cancellable(execution: typeof executionSchema.Type | undefined) {
+function cancellable(execution: Execution | undefined) {
   return !!execution?.canCancel && execution.status !== 'cancelling';
 }
 
@@ -171,10 +171,7 @@ function pendingReply(message: ChatMessage) {
   );
 }
 
-function replyBusy(
-  message: ChatMessage | undefined,
-  execution: typeof executionSchema.Type | undefined
-) {
+function replyBusy(message: ChatMessage | undefined, execution: Execution | undefined) {
   return (
     !!message && (!execution || ['running', 'suspended', 'cancelling'].includes(execution.status))
   );

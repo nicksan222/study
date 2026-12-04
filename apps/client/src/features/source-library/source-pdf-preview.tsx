@@ -1,15 +1,14 @@
 import type { SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { ErrorState, Loading, LoadingSkeleton, RetryButton } from '@study/ui';
-import { Schema } from 'effect';
 import { lazy, Suspense, useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
 
-const PdfViewer = lazy(() => import('./pdf-viewer'));
+import { digestHex } from './digest';
 
-const encodeDigest = Schema.encodeSync(Schema.Uint8ArrayFromHex);
+const PdfViewer = lazy(() => import('./pdf-viewer'));
 
 /** A PDF original; a named material says which file is opening while its bytes load. */
 export function SourcePdfPreview({ sourceId, name }: { sourceId: SourceId; name?: string }) {
@@ -36,7 +35,7 @@ export function SourcePdfPreview({ sourceId, name }: { sourceId: SourceId; name?
   if (!original.data) return loading;
 
   // Live reads can deliver fresh byte arrays for the same original.
-  const digest = encodeDigest(original.data.source.sha256);
+  const digest = digestHex(original.data.source.sha256);
 
   if (loaded?.digest !== digest) {
     const file = new Blob([new Uint8Array(original.data.bytes)], { type: 'application/pdf' });

@@ -14,7 +14,9 @@ class World {
   attempts = 0;
   blocking = true;
   failing = true;
+  followed = 0;
   readonly entered = Promise.withResolvers<void>();
+  readonly gate = Promise.withResolvers<void>();
 }
 
 const WORLD = Symbol('WORLD');
@@ -54,15 +56,31 @@ class DurableWorkflow {
   }
 }
 
+@Workflow('testing.gated')
+class GatedWorkflow {
+  constructor(@Inject(WORLD) private readonly world: World) {}
+
+  async run(ctx: WorkflowContext): Promise<void> {
+    await ctx.step('wait', () => {
+      this.world.entered.resolve();
+
+      return this.world.gate.promise;
+    });
+    await ctx.step('follow', () => {
+      this.world.followed++;
+    });
+  }
+}
+
 @Workflow('testing.reporting')
 class ReportingWorkflow {
   constructor(private readonly progress: AgentProgressService) {}
 
   async run(ctx: WorkflowContext): Promise<void> {
     await ctx.step('answer', ({ attempt }) => {
-      const owner = { instanceId: ctx.id, step: 'answer', attempt };
+      const owner = { instanceId: ctx.workflowId, step: 'answer', attempt };
       const report = (event: Parameters<AgentProgressService['observe']>[1]['event']) =>
-        this.progress.observe(owner, { runId: `${ctx.id}:answer`, agentId: 'tutor', mode: 'text', event });
+        this.progress.observe(owner, { runId: `${ctx.workflowId}:answer`, agentId: 'tutor', mode: 'text', event });
 
       report({ type: 'start' });
       report({ type: 'text-delta', text: 'Hello' });
@@ -73,7 +91,9 @@ class ReportingWorkflow {
 }
 
 function fixture(world: World) {
-  @Module({ providers: [{ provide: WORLD, useValue: world }, DurableWorkflow, ReportingWorkflow] })
+  @Module({
+    providers: [{ provide: WORLD, useValue: world }, DurableWorkflow, GatedWorkflow, ReportingWorkflow]
+  })
   class FixtureModule {}
 
   return FixtureModule;
@@ -118,17 +138,20 @@ describe('WorkflowControlService', () => {
     ]);
   });
 
-  test('cancel stops a running step and reports the run as cancelled', async () => {
+  test('cancel ends a run before its next step and cannot be retried', async () => {
     const world = new World();
     const control = (await open(world)).get(WorkflowControlService);
-    const { id } = await control.start(DurableWorkflow, { topic: 'atoms' });
+    const { id } = await control.start(GatedWorkflow, undefined);
 
     await world.entered.promise;
     await expect(control.cancel(id, 'Stopped by the learner')).resolves.toMatchObject({
       accepted: true
     });
+    world.gate.resolve();
+
     await expect(control.result(id)).rejects.toThrow();
     expect((await control.status(id)).status).toBe('cancelled');
+    expect(world.followed).toBe(0);
     await expect(control.retry(id)).rejects.toMatchObject({ kind: 'invalid_input' });
   });
 

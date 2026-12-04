@@ -1,8 +1,7 @@
-import { StudyError, chatMessageSchema } from '@study/contracts';
+import { StudyError, chatMessageSchema, versionIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
 import { ChatMessageActionToolbar } from '@study/ui';
 import type * as Router from '@tanstack/react-router';
-import { Schema } from 'effect';
 import type { ReactNode } from 'react';
 
 import type * as __MockType0 from '#client/lib/ai-readiness.ts';
@@ -72,7 +71,7 @@ function note(
   answerRequestId?: string,
   answerArchived = false
 ) {
-  return Schema.decodeUnknownSync(chatMessageSchema)({
+  return chatMessageSchema.parse({
     id: 2n,
     noteId: 1n,
     role: 'user',
@@ -252,7 +251,7 @@ test.unit.stable.for(['pending', 'complete'] as const)(
     const message = note('question', 2n, 'answer-in-place');
     const answerVersion = {
       ...message.versions[0]!,
-      id: Schema.decodeUnknownSync(chatMessageSchema.fields.activeVersionId)(4n)!,
+      id: versionIdSchema.parse(4n),
       number: 2n,
       origin: 'answer' as const,
       status,
@@ -285,11 +284,7 @@ test.unit.stable(
   ({ expect, screen, rpcTestTransport, render }) => {
     const message = note();
 
-    mount(
-      { rpcTestTransport, render },
-      message,
-      Schema.decodeUnknownSync(chatMessageSchema.fields.activeVersionId)(9n)!
-    );
+    mount({ rpcTestTransport, render }, message, versionIdSchema.parse(9n));
     expect(screen.getByRole('button', { name: 'NoteMarkAsQuestion' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'NoteAnswerQuestion' })).toBeNull();
   }

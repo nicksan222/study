@@ -1,7 +1,7 @@
 import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import type { Section } from '#client/lib/navigation/route-contract.ts';
 
 export function useSidebarSearch({

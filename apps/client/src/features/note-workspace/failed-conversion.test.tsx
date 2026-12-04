@@ -1,7 +1,6 @@
 import { chatMessageSchema } from '@study/contracts';
 import { test } from '@study/testing';
 import type * as Router from '@tanstack/react-router';
-import { Schema } from 'effect';
 import type { ReactNode } from 'react';
 
 import type * as __MockType0 from '#client/lib/ai-readiness.ts';
@@ -14,7 +13,7 @@ let FailedMessageConversion: typeof __MockType1.FailedMessageConversion;
 
 let api: ReturnType<typeof createMockState>['api'];
 
-const message = Schema.decodeUnknownSync(chatMessageSchema)({
+const message = chatMessageSchema.parse({
   id: 2n,
   noteId: 1n,
   role: 'user',
@@ -150,7 +149,7 @@ test.unit.stable.for(['retry', 'discard'] as const)(
 test.unit.stable(
   'keeps recovery retries blocked while another version has active work',
   async ({ render, waitFor, expect, screen }) => {
-    const busy = Schema.decodeUnknownSync(chatMessageSchema)({
+    const busy = chatMessageSchema.parse({
       ...message,
       versions: [
         ...message.versions,

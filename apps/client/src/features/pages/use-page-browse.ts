@@ -1,6 +1,6 @@
 import type { PageId, ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
 
 /** Published-page browsers share navigation, owner filters and unavailable-anchor recovery. */

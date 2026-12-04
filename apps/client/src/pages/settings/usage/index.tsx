@@ -1,5 +1,4 @@
 import type { UsageQuery } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { RefreshIcon } from '@study/icons';
 import {
   RetryButton,
@@ -13,6 +12,7 @@ import {
 } from '@study/ui';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { UsageReportView } from './report';

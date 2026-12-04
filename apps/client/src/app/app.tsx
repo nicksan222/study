@@ -1,13 +1,13 @@
-import type { ProtocolTransport } from '@study/contracts/react';
 import { RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import type { RpcTransport } from '../lib/api/client.ts';
 import { Providers } from './providers';
 import { createAppRouter } from './router';
 import { ServerConnection } from './server-connection';
 import { DesktopUpdates } from './shell/desktop-updates';
 
-export function App({ transport }: { transport?: ProtocolTransport } = {}) {
+export function App({ transport }: { transport?: RpcTransport } = {}) {
   const [router] = useState(createAppRouter);
 
   return (

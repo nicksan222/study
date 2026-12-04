@@ -1,9 +1,9 @@
 import type { NoteId, ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { age } from '@study/localization';
 import { Button, Notebook, RetryButton, StateMessage, useNowMinute } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 

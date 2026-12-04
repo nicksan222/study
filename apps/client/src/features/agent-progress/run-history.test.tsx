@@ -1,17 +1,17 @@
 import { agentRunIdSchema, executionIdSchema } from '@study/contracts';
-import type { agentProgressSchema } from '@study/contracts';
+import type { AgentProgress } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
 import { RunHistory } from './run-history';
 
-type Run = typeof agentProgressSchema.Type;
+type Run = AgentProgress;
 
 const en = catalogs.english;
 
 const base: Run = {
-  runId: agentRunIdSchema.make('root'),
-  executionId: executionIdSchema.make('execution'),
+  runId: agentRunIdSchema.parse('root'),
+  executionId: executionIdSchema.parse('execution'),
   executionStatus: 'completed',
   agentId: 'internal-id',
   mode: 'object',
@@ -67,8 +67,8 @@ test.unit.stable(
   'new running steps open as history arrives while an explicit collapse is retained',
   async ({ react, expect }) => {
     const running: Run = { ...base, status: 'running' };
-    const next: Run = { ...running, runId: agentRunIdSchema.make('next') };
-    const incoming: Run = { ...running, runId: agentRunIdSchema.make('incoming') };
+    const next: Run = { ...running, runId: agentRunIdSchema.parse('next') };
+    const incoming: Run = { ...running, runId: agentRunIdSchema.parse('incoming') };
     const view = react.render(<RunHistory runs={[running, next]} />);
 
     await react.user.click(
@@ -98,19 +98,19 @@ test.unit.stable(
     const root: Run = { ...base, status: 'running' };
     const plan: Run = {
       ...base,
-      runId: agentRunIdSchema.make('plan'),
+      runId: agentRunIdSchema.parse('plan'),
       trace: { ...base.trace!, purpose: 'plan', parentRunId: base.runId }
     };
     const draft: Run = {
       ...base,
       status: 'running',
-      runId: agentRunIdSchema.make('draft'),
+      runId: agentRunIdSchema.parse('draft'),
       trace: { ...base.trace!, purpose: 'draft', parentRunId: base.runId }
     };
     const agent: Run = {
       ...base,
       status: 'running',
-      runId: agentRunIdSchema.make('agent'),
+      runId: agentRunIdSchema.parse('agent'),
       trace: { ...base.trace!, kind: 'agent', purpose: 'flashcards', parentRunId: draft.runId }
     };
 
@@ -144,12 +144,12 @@ test.unit.stable(
     const { screen } = react;
     const child: Run = {
       ...base,
-      runId: agentRunIdSchema.make('nested'),
+      runId: agentRunIdSchema.parse('nested'),
       trace: { ...base.trace!, purpose: 'plan', parentRunId: base.runId }
     };
     const grandchild: Run = {
       ...base,
-      runId: agentRunIdSchema.make('deeper'),
+      runId: agentRunIdSchema.parse('deeper'),
       trace: { ...base.trace!, purpose: 'draft', parentRunId: child.runId }
     };
 
@@ -183,7 +183,7 @@ test.unit.stable(
     const { screen } = react;
     const child: Run = {
       ...base,
-      runId: agentRunIdSchema.make('child'),
+      runId: agentRunIdSchema.parse('child'),
       trace: {
         ...base.trace!,
         kind: 'agent',
@@ -237,8 +237,8 @@ test.unit.stable.extend('locale', 'italian')(
           { ...base, trace: undefined, usage: undefined, text: 'Legacy draft', status: 'failed' },
           {
             ...base,
-            runId: agentRunIdSchema.make('orphan'),
-            trace: { ...base.trace!, parentRunId: agentRunIdSchema.make('expired') }
+            runId: agentRunIdSchema.parse('orphan'),
+            trace: { ...base.trace!, parentRunId: agentRunIdSchema.parse('expired') }
           }
         ]}
       />

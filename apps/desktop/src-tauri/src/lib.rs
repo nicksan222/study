@@ -62,17 +62,16 @@ pub fn run() {
                     resources.join(if cfg!(windows) { "bun.exe" } else { "bun" })
                 }
             });
-            let entry = path_override("STUDY_SERVER_ENTRY", || {
+            let directory = path_override("STUDY_SERVER_DIR", || {
                 if cfg!(debug_assertions) {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                        .join("../../../apps/server/src/runtime/main.ts")
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../server")
                 } else {
-                    resources.join("server/main.js")
+                    resources.join("server/apps/server")
                 }
             });
             let database = path_override("STUDY_DATABASE", || data.join("study.sqlite"));
             let server =
-                tauri::async_runtime::block_on(server::Server::start(&bun, &entry, &database))
+                tauri::async_runtime::block_on(server::Server::start(&bun, &directory, &database))
                     .map_err(|e| std::io::Error::other(e.message))?;
             tracing::info!("private server is ready");
             app.manage(server);

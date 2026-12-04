@@ -4,7 +4,6 @@ import {
   summarySchema as materialSummarySchema
 } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 import type { ReactNode } from 'react';
 
 import type * as __MockType0 from './description';
@@ -16,7 +15,7 @@ let History: typeof __MockType1.History;
 
 let rpc: ReturnType<typeof createMockState>['rpc'];
 
-const message = Schema.decodeUnknownSync(chatMessageSchema)({
+const message = chatMessageSchema.parse({
   id: 71n,
   noteId: 501n,
   format: 'document',
@@ -54,7 +53,7 @@ function mount(
     'notes.thread': rpc.thread,
     'notes.messageVersionCitations': rpc.citations,
     'notes.noteSelection': rpc.selection,
-    'sources.source': rpc.source
+    'sources.get': rpc.source
   });
 
   return render(children, { wrapper: fixture.wrapper });
@@ -213,7 +212,7 @@ test.unit.stable.for(['text', undefined] as const)(
   'renders Markdown inline for %s quick captures',
   async (format, { vi, expect, within, screen, rpcHandlersTransport, render }) => {
     const markdown = '# A quick thought **with emphasis** and [a link](https://example.com)';
-    const quick = Schema.decodeUnknownSync(chatMessageSchema)({
+    const quick = chatMessageSchema.parse({
       ...message,
       format,
       description: null,
@@ -246,7 +245,7 @@ test.unit.stable.for(['text', undefined] as const)(
 test.unit.stable(
   'places real document attachments in time order alongside plain notes and opens their material',
   async ({ vi, within, expect, fireEvent, rpcHandlersTransport, render }) => {
-    const material = Schema.decodeUnknownSync(materialSummarySchema)({
+    const material = materialSummarySchema.parse({
       id: 90n,
       projectIds: [],
       title: 'Working page',
@@ -264,7 +263,7 @@ test.unit.stable(
     };
     const later = {
       ...earlier,
-      id: Schema.decodeUnknownSync(chatMessageSchema)({ ...message, id: 72n }).id,
+      id: chatMessageSchema.parse({ ...message, id: 72n }).id,
       createdAt: 3n,
       versions: [{ ...message.versions[0]!, text: 'After the document' }]
     };

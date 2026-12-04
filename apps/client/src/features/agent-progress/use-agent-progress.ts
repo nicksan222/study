@@ -1,8 +1,9 @@
-import type { agentProgressInputSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { AgentProgressInput } from '@study/contracts';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 /** Persisted progress snapshots follow background workflow revisions. */
-export function useAgentProgress(input: typeof agentProgressInputSchema.Type) {
+export function useAgentProgress(input: AgentProgressInput) {
   const state = rpc.workflows.agentProgress.useQuery(input);
 
   return { ...state, runs: state.data ?? [] };

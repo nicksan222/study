@@ -1,7 +1,7 @@
 import { defaultWorkspacePreferences } from '@study/contracts';
 import type { WorkspacePreferences } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useSettingsAutosave } from '#client/lib/settings-autosave.ts';
 
 /** Product interaction defaults remain available while the authoritative preferences load. */

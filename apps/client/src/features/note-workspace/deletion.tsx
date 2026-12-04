@@ -1,6 +1,4 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
 import type { NoteId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   Button,
   DangerDialog,
@@ -11,20 +9,22 @@ import {
   toastManager,
   WorkspaceSurface
 } from '@study/ui';
-import { Atom } from 'effect/reactivity';
-import { useContext, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
 
+import { localFamily, useLocalCell } from './local-state';
 import type { SelectedNote } from './selected-note';
 import { NoteError, NoteReadError } from './status';
 
 type DeletionAttempt = { started: boolean; pending: boolean; announced?: string };
 
-export const deletionAttempt = Atom.family((_id: NoteId) =>
-  Atom.make<DeletionAttempt>({ started: false, pending: false }).pipe(Atom.keepAlive)
-);
+export const deletionAttempt = localFamily((_id: NoteId): DeletionAttempt => ({
+  started: false,
+  pending: false
+}));
 
 export function useDeletionReceipt(id: NoteId, enabled = true) {
   const query = rpc.notes.noteDeletion.useQuery({ id }, { enabled });
@@ -42,27 +42,26 @@ export function useDeletionReceipt(id: NoteId, enabled = true) {
 /** Local attempt ownership survives navigation; authoritative receipts come from the server. */
 function useNoteDeletion(id: NoteId, enabled = true) {
   const { t } = useI18n();
-  const registry = useContext(RegistryContext);
-  const atom = deletionAttempt(id);
-  const attempt = useAtomValue(atom);
+  const cell = deletionAttempt(id);
+  const attempt = useLocalCell(cell);
   const state = useDeletionReceipt(id, enabled);
   const notificationOwner = useRef(false);
   const remove = rpc.notes.delete.useMutation();
   const retryOperation = rpc.notes.retryNoteDeletion.useMutation();
 
   async function submit(retry: boolean) {
-    if (registry.get(atom).pending) return;
+    if (cell.get().pending) return;
 
     notificationOwner.current = true;
-    registry.update(atom, (previous) => ({ ...previous, started: true, pending: true }));
+    cell.update((previous) => ({ ...previous, started: true, pending: true }));
 
     try {
       await (retry ? retryOperation.mutate({ id }) : remove.mutate({ id }));
     } catch (error) {
       if (toStudyError(error).kind === 'invalid_input')
-        registry.update(atom, (previous) => ({ ...previous, started: false }));
+        cell.update((previous) => ({ ...previous, started: false }));
     } finally {
-      registry.update(atom, (previous) => ({ ...previous, pending: false }));
+      cell.update((previous) => ({ ...previous, pending: false }));
     }
   }
 
@@ -85,13 +84,13 @@ function useNoteDeletion(id: NoteId, enabled = true) {
     if (
       !notificationOwner.current ||
       receipt?.status !== 'completed' ||
-      registry.get(atom).announced === receipt.operationId
+      cell.get().announced === receipt.operationId
     )
       return;
 
-    registry.update(atom, (previous) => ({ ...previous, announced: receipt.operationId }));
+    cell.update((previous) => ({ ...previous, announced: receipt.operationId }));
     toastManager.add({ title: t('NoteDeleted'), type: 'success' });
-  }, [state.data, attempt.started, t, registry, atom]);
+  }, [state.data, attempt.started, t, cell]);
 
   return {
     state,

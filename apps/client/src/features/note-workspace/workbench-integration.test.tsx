@@ -1,4 +1,4 @@
-import type { createSchema as createManualPageSchema } from '@study/contracts';
+import type { CreatePageInput } from '@study/contracts';
 import {
   noteIdSchema,
   contentSnapshotIdSchema,
@@ -7,7 +7,6 @@ import {
 } from '@study/contracts';
 import { test } from '@study/testing';
 import { WorkspaceCard } from '@study/ui';
-import { Schema } from 'effect';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -36,8 +35,8 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
   return rpcHandlersTransport({
     'pages.create': rpc.create,
     'pages.copySource': rpc.copy,
-    'sources.source': async () => ({
-      id: sourceIdSchema.make(41n),
+    'sources.get': async () => ({
+      id: sourceIdSchema.parse(41n),
       name: 'Current extraction 41',
       sizeBytes: 1n,
       kind: 'text',
@@ -50,15 +49,15 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
       createdAt: 1n
     }),
     'sources.currentExtraction': async () => ({
-      sourceId: sourceIdSchema.make(41n),
+      sourceId: sourceIdSchema.parse(41n),
       revision: 3n,
-      snapshotId: contentSnapshotIdSchema.make(141n),
+      snapshotId: contentSnapshotIdSchema.parse(141n),
       name: 'Current extraction 41',
       document: material(41n, 'Current extraction 41').version!.document
     }),
-    'sources.sources': async () => ({ items: [], next: null }),
-    'pages.page': rpc.material,
-    'pages.pages': rpc.materials,
+    'sources.list': async () => ({ items: [], next: null }),
+    'pages.get': rpc.material,
+    'pages.list': rpc.materials,
     'notes.thread': rpc.thread,
     'notes.body': async () => ({ text: 'Notebook body', versionId: null }),
     'notes.noteAssistant': rpc.assistant,
@@ -71,8 +70,8 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
     }),
     'notes.postMessage': rpc.post,
     'notes.noteSelection': async () => ({ revision: 0n, targets: [] }),
-    'notes.note': async () => ({
-      id: noteIdSchema.make(12n),
+    'notes.get': async () => ({
+      id: noteIdSchema.parse(12n),
       title: 'Notebook',
       projectIds: [],
       titleSource: 'user',
@@ -83,7 +82,7 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
   });
 }
 
-const noteId = noteIdSchema.make(12n);
+const noteId = noteIdSchema.parse(12n);
 
 let created: ReturnType<typeof material> | undefined;
 
@@ -165,7 +164,7 @@ test.unit.beforeEach(({ vi }) => {
   rpc.material.mockImplementation(async ({ id }: { id: bigint }) =>
     created?.id === id ? created : material(id)
   );
-  rpc.create.mockImplementation(async (input: typeof createManualPageSchema.Type) => {
+  rpc.create.mockImplementation(async (input: CreatePageInput) => {
     const base = material(52n);
     const version = {
       ...base.version!,
@@ -173,7 +172,7 @@ test.unit.beforeEach(({ vi }) => {
       document: input.document
     };
 
-    created = Schema.decodeUnknownSync(materialDetailSchema)({
+    created = materialDetailSchema.parse({
       ...base,
       title: input.title,
       version
@@ -197,7 +196,7 @@ function ImportedPanel() {
   return id ? (
     <NotePagePanel pageId={id} />
   ) : (
-    <SourcePanel sourceId={sourceIdSchema.make(41n)} onOpenPage={(next) => setId(next.id)} />
+    <SourcePanel sourceId={sourceIdSchema.parse(41n)} onOpenPage={(next) => setId(next.id)} />
   );
 }
 
@@ -211,9 +210,9 @@ test.unit.stable(
     await waitFor(() => expect(rpc.copy).toHaveBeenCalledTimes(1));
     expect(rpc.copy.mock.calls[0]![0]).toEqual({
       title: 'Current extraction 41',
-      sourceId: sourceIdSchema.make(41n),
+      sourceId: sourceIdSchema.parse(41n),
       revision: 3n,
-      snapshotId: contentSnapshotIdSchema.make(141n),
+      snapshotId: contentSnapshotIdSchema.parse(141n),
       createKey: expect.any(String)
     });
     await waitFor(() =>

@@ -1,6 +1,4 @@
-import { useAtom } from '@effect/atom-react';
 import type { Source, SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { EditIcon } from '@study/icons';
 import {
   Button,
@@ -12,13 +10,14 @@ import {
   Textarea,
   toastManager
 } from '@study/ui';
-import { Atom } from 'effect/reactivity';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { ContentReadError } from '../document-presentation';
+import { localFamily, useLocalCell } from '../note-workspace/local-state';
 
 type Draft = {
   revision: number;
@@ -28,12 +27,12 @@ type Draft = {
 };
 
 /** The expected revision travels with unsaved text when switching between materials. */
-const drafts = Atom.family((_id: SourceId) =>
-  Atom.make<Draft | undefined>(undefined).pipe(Atom.keepAlive)
-);
+const drafts = localFamily((_id: SourceId): Draft | undefined => undefined);
 
 function useSourceDraft(id: SourceId) {
-  return useAtom(drafts(id));
+  const cell = drafts(id);
+
+  return [useLocalCell(cell), cell.set] as const;
 }
 
 export function EditSourceButton({ source }: { source: Source }) {

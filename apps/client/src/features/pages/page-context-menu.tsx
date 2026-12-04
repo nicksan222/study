@@ -1,5 +1,4 @@
 import type { ProjectId, PageSummary } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   ArchiveIcon,
   RestoreArchiveIcon,
@@ -24,6 +23,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 

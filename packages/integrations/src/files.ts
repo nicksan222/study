@@ -1,10 +1,13 @@
-import { StudyError } from '@study/contracts';
-import { MAX_INTEGRATION_BYTES, integrationInputSchema } from '@study/contracts';
-import { Schema } from 'effect';
+import { MAX_INTEGRATION_BYTES, integrationInputSchema, StudyError } from '@study/contracts';
+import type { IntegrationInput } from '@study/contracts';
+
+function base64ByteLength(content: string) {
+  return (content.length / 4) * 3 - (content.endsWith('==') ? 2 : content.endsWith('=') ? 1 : 0);
+}
 
 /** Portable relative paths only; no adapter may read the host filesystem. */
-export function integrationFiles(input: typeof integrationInputSchema.Type) {
-  const parsed = Schema.decodeUnknownSync(integrationInputSchema)(input);
+export function integrationFiles(input: IntegrationInput) {
+  const parsed = integrationInputSchema.parse(input);
   const files = new Map<string, (typeof parsed.files)[number]>();
   let size = 0;
 
@@ -21,7 +24,7 @@ export function integrationFiles(input: typeof integrationInputSchema.Type) {
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.content))
       throw new StudyError('invalid_input', 'Invalid integration file encoding');
 
-    size += Buffer.byteLength(file.content, 'base64');
+    size += base64ByteLength(file.content);
 
     if (size > MAX_INTEGRATION_BYTES)
       throw new StudyError('invalid_input', 'Integration exceeds transfer limit');

@@ -1,5 +1,4 @@
-import type { NoteId, noteWorkPageSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NoteId, NoteWorkPage } from '@study/contracts';
 import { WorkActivityIcon, CancelIcon } from '@study/icons';
 import {
   LoadMoreButton,
@@ -14,6 +13,7 @@ import {
 } from '@study/ui';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentProgress } from '../agent-progress';
@@ -33,7 +33,7 @@ const kindLabels = {
 /** Shows committed work for this notebook independently of the selected dialog. */
 export function NotePendingWork({ id }: { id: NoteId }) {
   const { t } = useI18n();
-  const [before, setBefore] = useState<typeof noteWorkPageSchema.Type.next>();
+  const [before, setBefore] = useState<NoteWorkPage['next']>();
   const state = rpc.notes.noteWork.useQuery({ noteId: id, limit: 20, before: before ?? undefined });
   const next = state.data?.next;
   const visible = state.data?.items.filter((item) => item.kind !== 'attachment');

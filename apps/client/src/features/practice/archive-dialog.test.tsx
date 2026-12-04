@@ -4,12 +4,11 @@ import {
   materialSummarySchema,
   materialVersionDetailSchema
 } from '@study/contracts';
-import type { StudyClient } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
 
 import { learningVersion, materialRpc } from '#client/features/material-library/test/support.tsx';
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 import { ArchivedPracticeAction } from './archive-dialog';
 
@@ -35,12 +34,12 @@ function fixture(kind: 'quiz' | 'flashcards', id: bigint) {
           ]
         }
       : { kind, cards: [{ cardId: 11n, front: 'Smallest prime?', back: 'Two.' }] };
-  const version = Schema.decodeUnknownSync(materialVersionDetailSchema)({
+  const version = materialVersionDetailSchema.parse({
     ...learningVersion(102n, id),
     kind,
     content
   });
-  const detail = Schema.decodeUnknownSync(materialDetailSchema)({
+  const detail = materialDetailSchema.parse({
     id,
     kind,
     title: kind === 'quiz' ? 'Number theory quiz' : 'Prime flashcards',
@@ -52,7 +51,7 @@ function fixture(kind: 'quiz' | 'flashcards', id: bigint) {
     latestPublishedVersion: version,
     latestDraftVersion: null
   });
-  const summary = Schema.decodeUnknownSync(materialSummarySchema)({
+  const summary = materialSummarySchema.parse({
     ...detail,
     latestVersion: version
   });
@@ -77,41 +76,42 @@ function mount(
   let restored = false;
   const rpc = {
     ...base,
-    'materials.materials': vi
-      .fn<StudyClient['materials.materials']>()
+    'materials.list': vi
+      .fn<StudyClient['materials.list']>()
       .mockImplementation(({ cursor, limit }) =>
-        Effect.succeed({
+        Promise.resolve({
           items: empty
             ? []
-            : paginated && !cursor && limit <= 30
+            : paginated && !cursor && limit !== undefined && limit <= 30
               ? [extra.summary]
               : restored
                 ? [cards.summary]
                 : [quiz.summary, cards.summary],
-          nextCursor: paginated && !cursor && limit <= 30 ? extra.summary.id : null
+          nextCursor:
+            paginated && !cursor && limit !== undefined && limit <= 30 ? extra.summary.id : null
         })
       ),
-    'materials.material': vi
-      .fn<StudyClient['materials.material']>()
+    'materials.get': vi
+      .fn<StudyClient['materials.get']>()
       .mockImplementation(({ id }) =>
-        Effect.succeed(
+        Promise.resolve(
           id === cards.detail.id
             ? cards.detail
             : { ...quiz.detail, archived_at: restored ? null : 2n }
         )
       ),
-    'materials.unarchive': vi.fn<StudyClient['materials.unarchive']>().mockImplementation(() =>
-      Effect.sync(() => {
+    'materials.unarchive': vi
+      .fn<StudyClient['materials.unarchive']>()
+      .mockImplementation(async () => {
         restored = true;
 
         return { ...quiz.detail, archived_at: null };
       })
-    )
   };
 
   const transport = rpcHandlersTransport(rpc);
 
-  render(<ArchivedPracticeAction projectId={project ? projectIdSchema.make(1n) : undefined} />, {
+  render(<ArchivedPracticeAction projectId={project ? projectIdSchema.parse(1n) : undefined} />, {
     wrapper: transport.wrapper
   });
 
@@ -125,7 +125,7 @@ test.unit.stable(
     const user = userEvent.setup();
     const trigger = screen.getByRole('button', { name: en.PracticeArchived });
 
-    expect(rpc['materials.materials']).not.toHaveBeenCalled();
+    expect(rpc['materials.list']).not.toHaveBeenCalled();
     await user.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: en.PracticeArchived });
 
@@ -143,7 +143,7 @@ test.unit.stable(
       expect(within(dialog).queryByRole('button', { name: /Number theory quiz/ })).toBeNull()
     );
     expect(rpc['materials.unarchive']).toHaveBeenCalledExactlyOnceWith({ id: 41n });
-    expect(rpc['materials.materials']).toHaveBeenCalledWith({
+    expect(rpc['materials.list']).toHaveBeenCalledWith({
       projectId: 1n,
       archived: true,
       cursor: undefined,
@@ -168,7 +168,7 @@ test.unit.stable(
     expect(
       await within(dialog).findByRole('button', { name: /Prime flashcards/ })
     ).toBeInTheDocument();
-    expect(rpc['materials.materials']).toHaveBeenLastCalledWith({
+    expect(rpc['materials.list']).toHaveBeenLastCalledWith({
       projectId: undefined,
       archived: true,
       cursor: undefined,
@@ -204,8 +204,8 @@ test.unit.stable(
     expect(empty).toHaveClass('ui-selection-empty');
     expect(empty).toHaveAttribute('aria-live', 'polite');
     expect(within(dialog).queryByRole('button', { name: en.PracticeRestore })).toBeNull();
-    rpc['materials.materials'].mockReturnValue(
-      Effect.succeed({ items: [fixture('flashcards', 42n).summary], nextCursor: null })
+    rpc['materials.list'].mockReturnValue(
+      Promise.resolve({ items: [fixture('flashcards', 42n).summary], nextCursor: null })
     );
     await notify();
     expect(

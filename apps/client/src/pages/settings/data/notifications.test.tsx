@@ -1,8 +1,9 @@
-import { RegistryContext } from '@effect/atom-react';
 import { test } from '@study/testing';
 import { toastManager } from '@study/ui';
-import { AtomRegistry } from 'effect/reactivity';
 
+import { RpcProvider } from '#client/lib/api/rpc.ts';
+import type * as RpcModule from '#client/lib/api/rpc.ts';
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import type * as __StudyMockType0 from '#client/pages/settings/data/data-owner.queries.ts';
 import type * as __StudyMockType1 from '#client/pages/settings/data/notifications.tsx';
 
@@ -12,7 +13,8 @@ let BackupNotifications: typeof __StudyMockType1.BackupNotifications;
 
 test.unit.beforeEach(async ({ mock }) => {
   mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-  mock('@study/contracts/react', () => ({
+  mock('#client/lib/api/rpc.ts', async (load) => ({
+    ...(await load<typeof RpcModule>()),
     rpc: {
       system: {
         restoreStatus: {
@@ -34,14 +36,14 @@ test.unit.beforeEach(async ({ mock }) => {
 test.unit.stable(
   'announces only the confirmed operation and does not replay it on later discovery',
   async ({ vi, render, act, waitFor, expect }) => {
-    const registry = AtomRegistry.make();
-    const owner = dataOwner(registry);
+    const transport = rpcTestTransport(async () => undefined).transport;
+    const owner = dataOwner(transport);
     const toast = vi.spyOn(toastManager, 'add').mockReturnValue('receipt');
 
     render(
-      <RegistryContext.Provider value={registry}>
+      <RpcProvider transport={transport}>
         <BackupNotifications />
-      </RegistryContext.Provider>
+      </RpcProvider>
     );
     await act(async () => {
       await owner.refresh();
@@ -57,6 +59,5 @@ test.unit.stable(
       await owner.refresh();
     });
     expect(toast).toHaveBeenCalledTimes(1);
-    registry.dispose();
   }
 );

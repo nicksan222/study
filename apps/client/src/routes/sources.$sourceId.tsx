@@ -1,6 +1,7 @@
 import { sourceIdSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { createFileRoute } from '@tanstack/react-router';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 import { SourcePage } from '../features/source-library';
 import { routeId } from '../lib/navigation/route-contract';

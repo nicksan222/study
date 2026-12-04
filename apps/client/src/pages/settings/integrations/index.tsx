@@ -1,4 +1,4 @@
-import type { integrationImportSchema, integrationWarningSchema } from '@study/contracts';
+import type { IntegrationImport, IntegrationWarning } from '@study/contracts';
 import { UploadIcon } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
 import { RetryButton, Button, Disclosure, ErrorState, Input, Loading, Settings } from '@study/ui';
@@ -11,7 +11,7 @@ import { useIntegrations } from './use-integrations';
 
 type Model = ReturnType<typeof useIntegrations>;
 
-type Run = typeof integrationImportSchema.Type;
+type Run = IntegrationImport;
 
 const statuses = {
   preview: 'IntegrationPreview',
@@ -34,7 +34,7 @@ const warnings = {
   missing_attachment: 'IntegrationMissingAttachment',
   embedded_note: 'IntegrationEmbeddedNote',
   unsupported_file: 'IntegrationUnsupportedFile'
-} as const satisfies Record<typeof integrationWarningSchema.Type.code, StaticMessageKey>;
+} as const satisfies Record<IntegrationWarning['code'], StaticMessageKey>;
 
 export function IntegrationsSettings() {
   const model = useIntegrations();

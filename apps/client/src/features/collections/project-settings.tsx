@@ -1,6 +1,5 @@
 import { StudyError } from '@study/contracts';
 import type { ProjectId, Project } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   RetryButton,
   Button,
@@ -16,6 +15,7 @@ import {
 } from '@study/ui';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   useCursorRecovery,
   useCursorWindow,

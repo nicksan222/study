@@ -5,17 +5,16 @@ import {
   materialVersionDetailSchema,
   defaultQuizSettings
 } from '@study/contracts';
-import type { quizAttemptSchema } from '@study/contracts';
-import type { StudyClient } from '@study/contracts/react/testing';
+import type { QuizAttempt } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
 
 import {
   learningVersion,
   materialRpc,
   mountLibraryRoute
 } from '#client/features/material-library/test/support.tsx';
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 const en = catalogs.english;
 
@@ -31,7 +30,7 @@ const choice = {
   answer: { type: 'choice', choiceIds: [5n] }
 };
 
-const initial = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+const initial = quizAttemptInProgressSchema.parse({
   id: 70n,
   versionId: 102n,
   materialId: 41n,
@@ -43,7 +42,7 @@ const initial = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
   ]
 });
 
-const completed = Schema.decodeUnknownSync(quizAttemptCompletedSchema)({
+const completed = quizAttemptCompletedSchema.parse({
   ...initial,
   id: 71n,
   status: 'completed',
@@ -74,7 +73,7 @@ const completed = Schema.decodeUnknownSync(quizAttemptCompletedSchema)({
   ]
 });
 
-function summary(attempt: typeof quizAttemptSchema.Type) {
+function summary(attempt: QuizAttempt) {
   return {
     materialId: attempt.materialId,
     attempt: {
@@ -100,15 +99,15 @@ function mount(
 
   if (italian)
     rpc['settings.appSettings'].mockReturnValue(
-      Effect.succeed({ language: 2, appearance: 2, zoomPercent: 100, onboarded: true })
+      Promise.resolve({ language: 2, appearance: 2, zoomPercent: 100, onboarded: true })
     );
 
-  const version = Schema.decodeUnknownSync(materialVersionDetailSchema)({
+  const version = materialVersionDetailSchema.parse({
     ...learningVersion(102n),
     kind: 'quiz',
     content: { kind: 'quiz', questions: completed.questions }
   });
-  const material = Schema.decodeUnknownSync(materialDetailSchema)({
+  const material = materialDetailSchema.parse({
     id: 41n,
     kind: 'quiz',
     title: 'Number theory',
@@ -121,14 +120,14 @@ function mount(
     latestDraftVersion: null
   });
 
-  rpc['materials.material'].mockReturnValue(Effect.succeed(material));
+  rpc['materials.get'].mockReturnValue(Promise.resolve(material));
   const transport = {
     ...rpc,
     'settings.quizSettings': vi
       .fn<StudyClient['settings.quizSettings']>()
-      .mockReturnValue(Effect.succeed(defaultQuizSettings)),
+      .mockReturnValue(Promise.resolve(defaultQuizSettings)),
     'learning.attempts': vi.fn<StudyClient['learning.attempts']>().mockReturnValue(
-      Effect.succeed({
+      Promise.resolve({
         items: empty ? [] : [summary(initial), summary(completed)],
         nextCursor: null
       })
@@ -136,7 +135,7 @@ function mount(
     'learning.attempt': vi
       .fn<StudyClient['learning.attempt']>()
       .mockImplementation(({ attemptId }) =>
-        Effect.succeed(attemptId === completed.id ? completed : initial)
+        Promise.resolve(attemptId === completed.id ? completed : initial)
       ),
     'learning.startQuiz': vi.fn<StudyClient['learning.startQuiz']>(),
     'learning.answerQuestion': vi.fn<StudyClient['learning.answerQuestion']>(),
@@ -257,8 +256,8 @@ test.unit.stable.for([
     const { rpc } = mount({ vi, render, rpcHandlersTransport }, false, italian);
 
     rpc['learning.attempt'].mockReturnValue(
-      Effect.succeed(
-        Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+      Promise.resolve(
+        quizAttemptInProgressSchema.parse({
           ...initial,
           questions: [
             {

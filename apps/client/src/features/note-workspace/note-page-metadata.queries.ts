@@ -1,6 +1,7 @@
 import type { Page } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useState } from 'react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 export function usePageMetadata(page: Page) {
   const [title, setTitle] = useState(page.title);

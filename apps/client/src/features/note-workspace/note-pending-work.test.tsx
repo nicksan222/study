@@ -1,7 +1,6 @@
 import { noteIdSchema, executionIdSchema } from '@study/contracts';
-import type { noteWorkItemSchema } from '@study/contracts';
+import type { NoteWorkItem } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __MockType0 from './note-pending-work';
 
@@ -9,14 +8,14 @@ let NotePendingWork: typeof __MockType0.NotePendingWork;
 
 let api: ReturnType<typeof createMockState>['api'];
 
-const id = Schema.decodeUnknownSync(noteIdSchema)(1n);
+const id = noteIdSchema.parse(1n);
 
-const row: typeof noteWorkItemSchema.Type = {
+const row: NoteWorkItem = {
   kind: 'reply',
   title: null,
   requestId: 'reply-request',
   execution: {
-    id: Schema.decodeUnknownSync(executionIdSchema)('reply-run'),
+    id: executionIdSchema.parse('reply-run'),
     workflow: 'reply',
     correlationId: 'reply-request',
     status: 'running',

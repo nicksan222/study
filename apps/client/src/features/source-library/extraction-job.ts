@@ -1,16 +1,10 @@
 import { isRetryable } from '@study/contracts';
-import type {
-  executionSchema,
-  importCapabilitySchema,
-  sourceProcessingJobSchema
-} from '@study/contracts';
+import type { Execution, ImportCapability, SourceProcessingJob } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
 
-type Execution = typeof executionSchema.Type;
+type Processing = SourceProcessingJob;
 
-type Processing = typeof sourceProcessingJobSchema.Type;
-
-type Capability = typeof importCapabilitySchema.Type;
+type Capability = ImportCapability;
 
 const statusLabels = {
   loading: 'MaterialExtractionLoading',

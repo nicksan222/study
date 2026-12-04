@@ -8,7 +8,7 @@ import { useDocumentEditorImages } from './editor-images.queries';
 test.unit.stable(
   'resolves the exact revision and revokes its preview after availability fails',
   async ({ waitFor, expect, act, vi, rpcTestTransport, render }) => {
-    const sourceId = sourceIdSchema.make(17n);
+    const sourceId = sourceIdSchema.parse(17n);
     const exportRevision = vi.fn().mockResolvedValue({
       sourceId,
       revision: 1n,
@@ -31,7 +31,7 @@ test.unit.stable(
     const images = createRef<ReturnType<typeof useDocumentEditorImages>>();
 
     function Probe() {
-      const latest = useDocumentEditorImages(document, contentSnapshotIdSchema.make(1n));
+      const latest = useDocumentEditorImages(document, contentSnapshotIdSchema.parse(1n));
 
       useImperativeHandle(images, () => latest, [latest]);
 

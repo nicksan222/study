@@ -1,14 +1,14 @@
 import { projectIdSchema } from '@study/contracts';
-import type { integrationImportIdSchema, integrationImportSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { IntegrationImport, IntegrationImportId } from '@study/contracts';
 import { useState } from 'react';
 
-import { useNativeAction } from '#client/lib/effect/native.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
+import { useNativeAction } from '#client/lib/native-task.ts';
 import { routeId } from '#client/lib/navigation/route-contract.ts';
 
 import { vaultFiles } from './files';
 
-type ImportId = typeof integrationImportIdSchema.Type;
+type ImportId = IntegrationImportId;
 
 export function useIntegrations() {
   const imports = rpc.integrations.imports.useQuery({ limit: 100 });
@@ -79,7 +79,7 @@ export function useIntegrations() {
         })
         .catch(() => {});
     },
-    act: (state: typeof integrationImportSchema.Type, operation: 'start' | 'cancel' | 'retry') => {
+    act: (state: IntegrationImport, operation: 'start' | 'cancel' | 'retry') => {
       const run =
         operation === 'cancel'
           ? cancel.mutateAsync({ id: state.id })
@@ -87,7 +87,7 @@ export function useIntegrations() {
             ? retry.mutateAsync({ id: state.id })
             : start.mutateAsync({
                 id: state.id,
-                excludedKeys: excluded,
+                excludedKeys: [...excluded],
                 projectId: project === 'none' ? undefined : routeId(projectIdSchema, project)
               });
 

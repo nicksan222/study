@@ -1,7 +1,8 @@
 import { StudyError } from '@study/contracts';
 import type { ContentSnapshotId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 import type { EditableDocument } from './document-editor-content';
 

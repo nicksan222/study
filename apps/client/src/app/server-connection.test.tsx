@@ -3,9 +3,9 @@ import { test } from '@study/testing';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { useNativeAction } from '#client/lib/effect/native.ts';
 import * as host from '#client/lib/host.ts';
 import { LanguageProvider } from '#client/lib/i18n.tsx';
+import { useNativeAction } from '#client/lib/native-task.ts';
 
 import { ServerConnection } from './server-connection';
 

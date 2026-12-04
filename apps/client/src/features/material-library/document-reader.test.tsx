@@ -4,10 +4,9 @@ import {
   blockIdSchema,
   canonicalText
 } from '@study/contracts';
-import type { BlockContent, documentSchema } from '@study/contracts';
+import type { BlockContent, Document } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __MockType0 from '#client/lib/i18n.tsx';
 
@@ -19,10 +18,10 @@ let DocumentReader: typeof __MockType1.DocumentReader;
 
 const text = (value: string) => [{ type: 'text' as const, text: value, marks: [] }];
 
-function document(contents: BlockContent[]): typeof documentSchema.Type {
+function document(contents: BlockContent[]): Document {
   return {
     blocks: contents.map((content, index) => ({
-      id: Schema.decodeUnknownSync(blockIdSchema)(`b${index}`),
+      id: blockIdSchema.parse(`b${index}`),
       kind: content.type,
       content,
       text: canonicalText(content),
@@ -118,7 +117,7 @@ test.unit.stable(
   ({ render, expect, screen }) => {
     const image: BlockContent = {
       type: 'image',
-      sourceId: Schema.decodeUnknownSync(sourceIdSchema)(1n),
+      sourceId: sourceIdSchema.parse(1n),
       revision: 2,
       alt: 'Historical figure'
     };

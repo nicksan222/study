@@ -1,12 +1,11 @@
 import { materialGenerationSnapshotSchema, projectIdSchema } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
-const project = Schema.decodeUnknownSync(projectIdSchema)(3n);
+const project = projectIdSchema.parse(3n);
 
 const generation = (errorKind: 'invalid_input' | null) =>
-  Schema.decodeUnknownSync(materialGenerationSnapshotSchema)({
+  materialGenerationSnapshotSchema.parse({
     id: 'cards-request',
     projectId: project,
     title: 'Membrane transport',

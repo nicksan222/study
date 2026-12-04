@@ -1,5 +1,4 @@
 import type { VersionId, ChatMessage } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { anchorLabel, text } from '@study/localization';
 import type { Locale } from '@study/localization';
 import {
@@ -12,6 +11,7 @@ import {
 import { useCallback } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CapturedInputLink } from '../source-library';

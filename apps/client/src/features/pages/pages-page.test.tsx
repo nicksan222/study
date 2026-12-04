@@ -2,9 +2,13 @@ import { pageIdSchema, pageVersionIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
 import type { ReactNode } from 'react';
 
+import type * as Harness from '#client/lib/api/testing.tsx';
+
 import type * as Subject from './pages-page';
 
 let PracticeStudyNotes: typeof Subject.PracticeStudyNotes;
+
+let rpcTestTransport: typeof Harness.rpcTestTransport;
 
 const mockApi = (mock: test.Mock) => ({ pages: mock.fn() });
 
@@ -26,6 +30,8 @@ test.unit.beforeEach(async ({ mock }) => {
   }));
   mock('#client/features/pages/merge', () => ({ PageMerges: () => null }));
   ({ PracticeStudyNotes } = await import('./pages-page'));
+  // Module mocks reload the client, so the harness must share that fresh RPC context.
+  ({ rpcTestTransport } = await import('#client/lib/api/testing.tsx'));
 });
 
 test.unit.afterEach(({ cleanup, vi }) => {
@@ -35,12 +41,12 @@ test.unit.afterEach(({ cleanup, vi }) => {
 
 test.unit.stable(
   'pages open directly without a selection button',
-  async ({ rpcTestTransport, render, screen, expect }) => {
+  async ({ render, screen, expect }) => {
     const pages = [1n, 2n].map((id) => ({
-      id: pageIdSchema.make(id),
+      id: pageIdSchema.parse(id),
       title: id === 1n ? 'First' : 'Second',
       description: null,
-      headVersionId: pageVersionIdSchema.make(id),
+      headVersionId: pageVersionIdSchema.parse(id),
       sections: 0,
       createdAt: 1n,
       updatedAt: 1n,
@@ -52,7 +58,7 @@ test.unit.stable(
       Promise.resolve({ items: archived ? [] : pages, nextCursor: null })
     );
     const harness = rpcTestTransport(async (tag, input) => {
-      if (tag === 'pages.pages')
+      if (tag === 'pages.list')
         return api.pages(
           typeof input === 'object' && input !== null && 'archived' in input
             ? input.archived
@@ -74,10 +80,10 @@ test.unit.stable(
 
 test.unit.stable(
   'archived pages can be browsed without selecting them for another merge',
-  async ({ rpcTestTransport, userEvent, render, screen, expect }) => {
+  async ({ userEvent, render, screen, expect }) => {
     api.pages.mockResolvedValue({ items: [], nextCursor: null });
     const harness = rpcTestTransport(async (tag, input) => {
-      if (tag === 'pages.pages')
+      if (tag === 'pages.list')
         return api.pages(
           typeof input === 'object' && input !== null && 'archived' in input
             ? input.archived

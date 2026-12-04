@@ -1,5 +1,4 @@
 import { test } from '@study/testing';
-import { Stream } from 'effect';
 
 import { DictationAudio } from './recognition-stream';
 
@@ -26,17 +25,15 @@ test.unit.stable(
       audio.push([1]);
       audio.push([2]);
       audio.close();
-      const results = Stream.toAsyncIterable(
-        audio.recognize(async ([value], signal) => {
-          if (value === 1) return { text: ' First words ' };
+      const results = audio.recognize(async ([value], signal) => {
+        if (value === 1) return { text: ' First words ' };
 
-          replyStarted.resolve(signal);
+        replyStarted.resolve(signal);
 
-          return new Promise((_resolve, reject) => {
-            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-          });
-        }, controller.signal)
-      )[Symbol.asyncIterator]();
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      }, controller.signal);
 
       await expect(results.next()).resolves.toEqual({ value: 'First words', done: false });
       const failed = expect(results.next()).rejects.toBeDefined();

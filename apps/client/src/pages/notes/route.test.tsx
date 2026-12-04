@@ -11,9 +11,9 @@ test.unit.beforeEach(async ({ mock }) => {
 
 test.unit.beforeEach(({ rpc }) => {
   rpc.given({
-    'notes.note': {
-      id: noteIdSchema.make(9007199254740993n),
-      projectIds: [projectIdSchema.make(9007199254740995n)],
+    'notes.get': {
+      id: noteIdSchema.parse(9007199254740993n),
+      projectIds: [projectIdSchema.parse(9007199254740995n)],
       title: 'Cell division',
       titleSource: 'user',
       archivedAt: null,

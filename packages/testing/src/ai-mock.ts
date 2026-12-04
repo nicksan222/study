@@ -1,31 +1,35 @@
-import { Effect, Layer, Schema, Stream } from 'effect';
-import { AiError, LanguageModel, Model, Response } from 'effect/ai';
+import type { LanguageModel } from 'ai';
+import { z } from 'zod';
 
 import { createControlledOperation } from './controlled-operation.ts';
 
-type PureCodec = Schema.ConstraintCodec<unknown, unknown, never, never>;
+type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
+
+type ModelV4 = Extract<LanguageModel, { readonly specificationVersion: 'v4' }>;
+
+type CallOptions = Parameters<ModelV4['doGenerate']>[0];
+
+type GenerateResult = Awaited<ReturnType<ModelV4['doGenerate']>>;
+
+type StreamPart =
+  Awaited<ReturnType<ModelV4['doStream']>>['stream'] extends ReadableStream<infer P> ? P : never;
 
 interface Target {
   readonly id?: string;
-  readonly input: PureCodec;
-  readonly output: PureCodec;
+  readonly input: z.ZodType;
+  readonly output: z.ZodType;
   readonly mode?: 'text' | 'object';
 }
 
 interface Invocation {
-  readonly definition: {
-    readonly id?: string;
-    readonly input: Schema.ConstraintDecoder<unknown>;
-    readonly output: Schema.ConstraintDecoder<unknown>;
-    readonly mode?: 'text' | 'object';
-  };
+  readonly definition: Target;
   readonly input: unknown;
 }
 
 /** A provider tool call the model requests before answering; the real tool executes it. */
 interface ScriptedTool {
   readonly name: string;
-  readonly params: Schema.Json;
+  readonly params: Json;
   readonly hold?: boolean;
 }
 
@@ -38,8 +42,8 @@ interface ScriptedCall {
 interface Plan {
   readonly definition: Target;
   readonly tools: readonly (ScriptedTool & { readonly call: ScriptedCall })[];
-  readonly inputSchema: PureCodec;
-  readonly outputSchema: PureCodec;
+  readonly inputSchema: z.ZodType;
+  readonly outputSchema: z.ZodType;
   readonly id?: string;
   state: 'queued' | 'reserved' | 'running' | 'settled';
   consume(input: unknown, signal?: AbortSignal): Promise<MockResult>;
@@ -47,28 +51,29 @@ interface Plan {
 
 interface MockResult {
   readonly value: unknown;
-  readonly json: Schema.Json;
+  readonly json: Json;
 }
 
-const strict = { onExcessProperty: 'error' } as const;
-
-function codec<S extends PureCodec>(schema: S) {
-  const json = Schema.toCodecJson(schema);
-
+/** Values cross the provider boundary as JSON; anything the schema would drop or alter is rejected. */
+function codec<S extends z.ZodType>(schema: S) {
   return {
-    encode(value: unknown) {
-      const decoded = Schema.decodeUnknownSync(Schema.toType(schema), strict)(value);
+    encode(value: unknown): Json {
+      const encoded = z.encode(schema, value as z.output<S>);
+      const json = JSON.parse(JSON.stringify(encoded)) as Json;
 
-      return structuredClone(Schema.encodeSync(json, strict)(decoded));
+      if (!Bun.deepEquals(z.decode(schema, json as z.input<S>), value, true))
+        throw new TypeError('Value does not survive the target schema unchanged');
+
+      return json;
     },
-    decode(value: Schema.Json): S['Type'] {
-      return Schema.decodeUnknownSync(json, strict)(value);
+    decode(value: Json): z.output<S> {
+      return z.decode(schema, value as z.input<S>);
     }
   };
 }
 
 /** Object field order is irrelevant; arrays, absent fields and exact scalar values are not. */
-function canonical(value: Schema.Json): string {
+function canonical(value: Json): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
 
   if (value !== null && typeof value === 'object')
@@ -93,10 +98,9 @@ function sameTarget(plan: Plan, call: Invocation) {
 /**
  * Typed one-shot expectations for actual agent/tool definitions and decoded schema values.
  * Internal provider retries reuse their invocation's outcome. Unexpected and unused calls
- * fail verification; using scopes verify automatically. Registration requires concrete,
- * context-free schema codecs so fixture values can cross the provider JSON boundary.
- * Hold/release synchronizes tests
- * with real execution without sleeps or prompt matching.
+ * fail verification; using scopes verify automatically. Registered values must round-trip
+ * through their schema's JSON encoding so they can cross the provider boundary.
+ * Hold/release synchronizes tests with real execution without sleeps or prompt matching.
  *
  * @example
  * using mock = createAiMock();
@@ -121,22 +125,22 @@ export function createAiMock() {
 
   function register<T extends Target>(
     target: T,
-    input: T['input']['Type'],
+    input: z.output<T['input']>,
     perform: () => MockResult,
     hold = false,
     tools: readonly ScriptedTool[] = []
   ) {
-    const inputCodec = codec(target.input);
+    const inputCodec = codec<T['input']>(target.input);
     const expectedInput = canonical(inputCodec.encode(input));
-    const operation = createControlledOperation<{ readonly input: T['input']['Type'] }, MockResult>(
-      perform,
-      {
-        hold,
-        onSettled: () => {
-          plan.state = 'settled';
-        }
+    const operation = createControlledOperation<
+      { readonly input: z.output<T['input']> },
+      MockResult
+    >(perform, {
+      hold,
+      onSettled: () => {
+        plan.state = 'settled';
       }
-    );
+    });
 
     const scripted = tools.map((tool) => {
       const call: ScriptedCall = {
@@ -160,7 +164,7 @@ export function createAiMock() {
       id: target.id,
       state: 'queued',
       async consume(actual, signal) {
-        let encoded: Schema.Json;
+        let encoded: Json;
 
         try {
           encoded = inputCodec.encode(actual);
@@ -209,95 +213,97 @@ export function createAiMock() {
     return reserve(call).consume(call.input, signal);
   }
 
-  function model(call: Invocation) {
+  function model(call: Invocation): ModelV4 {
     const plan = reserve(call);
     let outcome: Promise<MockResult> | undefined;
-    const text = Effect.tryPromise({
-      try: async (signal) => {
-        signal.throwIfAborted();
-        // Provider retries belong to this logical invocation, never the next expectation.
-        outcome ??= plan.consume(call.input, signal);
-        const { json: encoded } = await outcome;
 
-        signal.throwIfAborted();
+    async function text(signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      // Provider retries belong to this logical invocation, never the next expectation.
+      outcome ??= plan.consume(call.input, signal);
+      const { json: encoded } = await outcome;
 
-        if (call.definition.mode !== 'object' && typeof encoded !== 'string')
-          return fail('Text agent mock output must encode as a string');
+      signal?.throwIfAborted();
 
-        return typeof encoded === 'string' && call.definition.mode !== 'object'
-          ? encoded
-          : JSON.stringify(encoded);
-      },
-      catch: (cause) =>
-        cause instanceof AiError.AiError
-          ? cause
-          : Object.assign(
-              AiError.make({
-                module: 'study-testing',
-                method: 'generateText',
-                reason: new AiError.UnknownError({
-                  description: cause instanceof Error ? cause.message : String(cause)
-                })
-              }),
-              { cause }
-            )
-    });
-    const usage = new Response.Usage({ inputTokens: { total: 0 }, outputTokens: { total: 0 } });
-    const finish = Response.makePart('finish', { reason: 'stop', usage });
+      if (call.definition.mode !== 'object' && typeof encoded !== 'string')
+        return fail('Text agent mock output must encode as a string');
+
+      return typeof encoded === 'string' && call.definition.mode !== 'object'
+        ? encoded
+        : JSON.stringify(encoded);
+    }
+
+    const usage: GenerateResult['usage'] = {
+      inputTokens: { total: 0, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
+      outputTokens: { total: 0, text: undefined, reasoning: undefined }
+    };
+
     // Scripted calls are requested once, before any tool result is in the prompt.
-    const parts = (options: LanguageModel.ProviderOptions) =>
-      text.pipe(
-        Effect.map((output) => {
-          const answered = options.prompt.content.some((message) => message.role === 'tool');
+    async function respond(options: CallOptions): Promise<GenerateResult> {
+      const output = await text(options.abortSignal);
+      const answered = options.prompt.some((message) => message.role === 'tool');
 
-          if (answered || plan.tools.every((tool) => tool.call.state !== 'queued'))
-            return [Response.makePart('text', { text: output }), finish];
+      if (answered || plan.tools.every((tool) => tool.call.state !== 'queued'))
+        return {
+          content: [{ type: 'text', text: output }],
+          finishReason: { unified: 'stop', raw: undefined },
+          usage,
+          warnings: []
+        };
 
-          return [
-            ...plan.tools.map((tool, index) => {
-              tool.call.state = 'requested';
-              requested.push(tool.call);
+      return {
+        content: plan.tools.map((tool, index) => {
+          tool.call.state = 'requested';
+          requested.push(tool.call);
 
-              return Response.makePart('tool-call', {
-                id: `${plan.id ?? 'agent'}-tool-${index}`,
-                name: tool.name,
-                params: tool.params,
-                providerExecuted: false
-              });
-            }),
-            Response.makePart('finish', { reason: 'tool-calls', usage })
-          ];
-        })
-      );
+          return {
+            type: 'tool-call',
+            toolCallId: `${plan.id ?? 'agent'}-tool-${index}`,
+            toolName: tool.name,
+            input: JSON.stringify(tool.params)
+          };
+        }),
+        finishReason: { unified: 'tool-calls', raw: undefined },
+        usage,
+        warnings: []
+      };
+    }
 
-    return Model.make(
-      'study-testing' as string,
-      'typed-mock',
-      Layer.effect(
-        LanguageModel.LanguageModel,
-        LanguageModel.make({
-          generateText: parts,
-          streamText: (options) =>
-            Stream.unwrap(
-              parts(options).pipe(
-                Effect.map((response) =>
-                  Stream.fromArray(
-                    response.flatMap((part): Array<Response.StreamPartEncoded> =>
-                      part.type === 'text'
-                        ? [
-                            Response.makePart('text-start', { id: 'output' }),
-                            Response.makePart('text-delta', { id: 'output', delta: part.text }),
-                            Response.makePart('text-end', { id: 'output' })
-                          ]
-                        : [part]
-                    )
-                  )
-                )
-              )
-            )
-        })
-      )
-    );
+    return {
+      specificationVersion: 'v4',
+      provider: 'study-testing',
+      modelId: 'typed-mock',
+      supportedUrls: {},
+      doGenerate: respond,
+      async doStream(options) {
+        const response = await respond(options);
+        const parts: StreamPart[] = [
+          { type: 'stream-start', warnings: [] },
+          ...response.content.flatMap((part): StreamPart[] =>
+            part.type === 'text'
+              ? [
+                  { type: 'text-start', id: 'output' },
+                  { type: 'text-delta', id: 'output', delta: part.text },
+                  { type: 'text-end', id: 'output' }
+                ]
+              : part.type === 'tool-call'
+                ? [part]
+                : []
+          ),
+          { type: 'finish', finishReason: response.finishReason, usage: response.usage }
+        ];
+
+        return {
+          stream: new ReadableStream({
+            start(controller) {
+              for (const part of parts) controller.enqueue(part);
+
+              controller.close();
+            }
+          })
+        };
+      }
+    };
   }
 
   function verify() {
@@ -320,8 +326,8 @@ export function createAiMock() {
     next<T extends Target>(
       target: T,
       options: {
-        readonly input: NoInfer<T['input']['Type']>;
-        readonly output: NoInfer<T['output']['Type']>;
+        readonly input: NoInfer<z.output<T['input']>>;
+        readonly output: NoInfer<z.output<T['output']>>;
         readonly hold?: boolean;
         /** Requested in one provider round before the output; each runs the real tool in order. */
         readonly tools?: readonly ScriptedTool[];
@@ -341,7 +347,7 @@ export function createAiMock() {
     failNext<T extends Target>(
       target: T,
       options: {
-        readonly input: NoInfer<T['input']['Type']>;
+        readonly input: NoInfer<z.output<T['input']>>;
         readonly error: Error;
         readonly hold?: boolean;
       }
@@ -359,21 +365,17 @@ export function createAiMock() {
       );
     },
     runtime: {
-      model: (_tier: unknown, call: Invocation) =>
-        Effect.try({ try: () => model(call), catch: (error) => error }),
-      executeTool: (call: Invocation, actual: () => Effect.Effect<unknown, unknown>) => {
+      model: async (_tier: unknown, call: Invocation) => model(call),
+      async executeTool(call: Invocation, actual: () => Promise<unknown>, signal?: AbortSignal) {
         const scripted = requested.shift();
 
-        if (scripted)
-          return Effect.tryPromise({
-            try: (signal) => scripted.operation.run(undefined, signal),
-            catch: (error) => error
-          }).pipe(Effect.andThen(Effect.suspend(actual)));
+        if (scripted) {
+          await scripted.operation.run(undefined, signal);
 
-        return Effect.tryPromise({
-          try: (signal) => consume(call, signal).then((result) => result.value),
-          catch: (error) => error
-        });
+          return actual();
+        }
+
+        return (await consume(call, signal)).value;
       }
     },
     verify,

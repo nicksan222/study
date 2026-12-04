@@ -1,7 +1,6 @@
 import { StudyError } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect } from 'effect';
 
 import { authoredPage } from '../document-editing/test-support';
 import {
@@ -33,19 +32,19 @@ function historyFixture({ vi }: Pick<test.unit.Context, 'vi'>) {
     semantics: 'retire_extractions_keep_original_revisions' as const
   };
 
-  rpc['sources.previewHistory'].mockReturnValue(Effect.succeed(preview));
-  rpc['sources.currentExtraction'].mockReturnValue(
-    Effect.succeed({
-      sourceId: importedSource.id,
-      revision: 2n,
-      snapshotId: current.snapshotId,
-      name: importedSource.name,
-      document: current.document
-    })
-  );
-  rpc['sources.extraction'].mockReturnValue(
-    Effect.succeed({ ...candidate, name: importedSource.name, document: old.document })
-  );
+  rpc['sources.previewHistory'].mockResolvedValue(preview);
+  rpc['sources.currentExtraction'].mockResolvedValue({
+    sourceId: importedSource.id,
+    revision: 2n,
+    snapshotId: current.snapshotId,
+    name: importedSource.name,
+    document: current.document
+  });
+  rpc['sources.extraction'].mockResolvedValue({
+    ...candidate,
+    name: importedSource.name,
+    document: old.document
+  });
 
   return { rpc, old, current, preview };
 }
@@ -75,7 +74,7 @@ test.unit.stable(
   async ({ userEvent, expect, screen, within, waitFor, render, rpcHandlersTransport, vi }) => {
     const { rpc, preview } = historyFixture({ vi });
 
-    rpc['sources.retireHistory'].mockReturnValue(Effect.succeed(preview));
+    rpc['sources.retireHistory'].mockResolvedValue(preview);
     mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
       '/sources/7?sourceRevision=1&sourceSnapshot=1101',
@@ -103,9 +102,7 @@ test.unit.stable(
   async ({ userEvent, within, expect, act, screen, waitFor, render, rpcHandlersTransport, vi }) => {
     const { rpc, preview } = historyFixture({ vi });
 
-    rpc['sources.retireHistory'].mockReturnValue(
-      Effect.fail(new StudyError('transient', 'Lost response'))
-    );
+    rpc['sources.retireHistory'].mockRejectedValue(new StudyError('transient', 'Lost response'));
     const { router } = mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
       '/sources/7?sourceRevision=1&sourceSnapshot=1101',
@@ -129,9 +126,11 @@ test.unit.stable(
     await user.click(within(reopened).getByRole('button', { name: t.SourceHistoryRecover }));
     expect(await within(reopened).findByText(t.SourceHistoryFailed)).toBeVisible();
     expect(within(reopened).getByRole('button', { name: t.SourceHistoryConfirm })).toBeDisabled();
-    rpc['sources.previewHistory'].mockReturnValue(
-      Effect.succeed({ ...preview, candidates: [], token: 'c'.repeat(64) })
-    );
+    rpc['sources.previewHistory'].mockResolvedValue({
+      ...preview,
+      candidates: [],
+      token: 'c'.repeat(64)
+    });
     await user.click(within(reopened).getByRole('button', { name: t.SourceHistoryRecover }));
     expect(await screen.findByText(t.SourceHistoryReconciled)).toBeVisible();
     expect(rpc['sources.retireHistory']).toHaveBeenCalledTimes(1);
@@ -142,9 +141,10 @@ test.unit.stable(
   async ({ userEvent, screen, expect, within, render, rpcHandlersTransport, vi }) => {
     const { rpc, old, preview } = historyFixture({ vi });
 
-    rpc['sources.previewHistory'].mockReturnValue(
-      Effect.succeed({ ...preview, blockedSnapshotIds: [old.snapshotId] })
-    );
+    rpc['sources.previewHistory'].mockResolvedValue({
+      ...preview,
+      blockedSnapshotIds: [old.snapshotId]
+    });
     mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
       '/sources/7?sourceRevision=1&sourceSnapshot=1101',

@@ -1,9 +1,10 @@
 import type { Page } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
+
+import { usePromiseAction } from '../note-workspace/promise-action';
 
 export function usePageRetirement(
   page: Page,
@@ -25,7 +26,7 @@ export function usePageRetirement(
   );
   const inspect = mode === 'deletion' ? deletion : history;
   const preview = inspect.isSuccess && !inspect.isFetching ? inspect.data : undefined;
-  const retire = usePromiseMutation(async () => {
+  const retire = usePromiseAction(async () => {
     if (!preview) return;
 
     if (mode === 'deletion') {

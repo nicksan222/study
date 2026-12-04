@@ -1,6 +1,5 @@
 import { askResultSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type { AssistantHarness } from '#client/test/assistant.tsx';
 
@@ -243,7 +242,7 @@ test.unit.stable(
     fireEvent.change(input, { target: { value: 'Same text' } });
     await act(async () => {
       finish(
-        Schema.decodeUnknownSync(askResultSchema)({
+        askResultSchema.parse({
           noteId: 91n,
           messageId: 2n,
           versionId: 2n,

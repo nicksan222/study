@@ -1,30 +1,24 @@
 import { noteIdSchema } from '@study/contracts';
 import type { Note } from '@study/contracts';
-import { endpoints } from '@study/contracts';
-import type { ProtocolTransport } from '@study/contracts/react';
-import { rpc, RpcProvider, useIndependentMutation } from '@study/contracts/react';
 import { test } from '@study/testing';
-import { Effect } from 'effect';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+
+import type { RpcTransport } from '#client/lib/api/client.ts';
+import { rpc, RpcProvider, useIndependentMutation } from '#client/lib/api/rpc.ts';
 
 test.unit.stable(
   'snapshot fixtures reject unplanned endpoints instead of inventing empty data',
   async ({ rpcValuesTransport, expect }) => {
     const fixture = rpcValuesTransport({});
-    const result = await Effect.runPromise(
-      fixture.transport
-        .execute(endpoints.notes.get.rpc, {
-          id: noteIdSchema.make(91n)
-        })
-        .pipe(Effect.result)
-    );
 
-    expect(result).toMatchObject({ failure: { kind: 'unsupported' } });
+    await expect(
+      fixture.transport.call(['notes', 'get'], { id: noteIdSchema.parse(91n) })
+    ).rejects.toMatchObject({ kind: 'unsupported' });
   }
 );
 
-const id = noteIdSchema.make(9007199254740993n);
+const id = noteIdSchema.parse(9007199254740993n);
 
 const note = (title: string): Note => ({
   id,
@@ -41,12 +35,12 @@ test.unit.stable(
   async ({ createRpcScenario, renderHook, waitFor, expect, act }) => {
     const scenario = createRpcScenario();
 
-    scenario.given({ 'notes.note': note('Original') });
+    scenario.given({ 'notes.get': note('Original') });
     scenario.handle({
-      'notes.renameNote': ({ title }) => {
+      'notes.rename': ({ title }) => {
         const renamed = note(title);
 
-        scenario.given({ 'notes.note': renamed });
+        scenario.given({ 'notes.get': renamed });
 
         return renamed;
       }
@@ -65,7 +59,7 @@ test.unit.stable(
     });
     await waitFor(() => expect(view.result.current.query.data?.title).toBe('Saved'));
     await act(async () => {
-      await scenario.update({ 'notes.note': note('External change') });
+      await scenario.update({ 'notes.get': note('External change') });
     });
     expect(view.result.current.query.data?.title).toBe('External change');
     scenario.verify();
@@ -77,9 +71,7 @@ test.unit.stable(
   async ({ createRpcScenario, expect }) => {
     const scenario = createRpcScenario();
 
-    await Effect.runPromise(
-      scenario.transport.execute(endpoints.notes.get.rpc, { id }).pipe(Effect.result)
-    );
+    await scenario.transport.call(['notes', 'get'], { id }).catch(() => undefined);
     expect(() => scenario.verify()).toThrow('Unplanned test RPC');
   }
 );
@@ -168,15 +160,14 @@ test.unit.stable(
   async ({ renderHook, act, waitFor, expect }) => {
     const completions = new Map<number, (value: string) => void>();
     let calls = 0;
-    const invoke = (input: number) =>
-      Effect.promise(() => {
-        calls++;
-        const task = deferred<string>();
+    const invoke = (input: number) => {
+      calls++;
+      const task = deferred<string>();
 
-        completions.set(input, task.resolve);
+      completions.set(input, task.resolve);
 
-        return task.promise;
-      });
+      return task.promise;
+    };
     const view = renderHook(() => useIndependentMutation(invoke));
     let first!: Promise<string>;
     let second!: Promise<string>;
@@ -220,8 +211,7 @@ test.unit.stable(
   'mutation reset clears submitted variables without cancelling the caller result',
   async ({ renderHook, act, waitFor, expect }) => {
     const task = deferred<string>();
-    const effect = Effect.promise(() => task.promise);
-    const invoke = (_secret: string) => effect;
+    const invoke = (_secret: string) => task.promise;
     const view = renderHook(() => useIndependentMutation(invoke));
     let result!: Promise<string>;
 
@@ -245,8 +235,7 @@ test.unit.stable(
   'late mutation completion cannot publish into a replacement transport context',
   async ({ rpcTestTransport, renderHook, act, waitFor, expect }) => {
     const task = deferred<string>();
-    const effect = Effect.promise(() => task.promise);
-    const invoke = (_input: string) => effect;
+    const invoke = (_input: string) => task.promise;
     const first = rpcTestTransport(async () => undefined);
     const second = rpcTestTransport(async () => undefined);
     let replace!: () => void;
@@ -286,12 +275,12 @@ test.unit.stable(
   async ({ rpcTestTransport, renderHook, waitFor, expect }) => {
     const fixture = rpcTestTransport(async () => ({ items: [], next: null }));
     const captured: unknown[] = [];
-    const transport: ProtocolTransport = {
-      execute: fixture.transport.execute,
-      subscribe(definition, input) {
+    const transport: RpcTransport = {
+      call: fixture.transport.call,
+      watch(path, input, listener) {
         captured.push(input);
 
-        return fixture.transport.subscribe(definition, input);
+        return fixture.transport.watch(path, input, listener);
       }
     };
     const input = { limit: 30 };
@@ -334,14 +323,13 @@ test.unit.stable(
     const defect = new Error('Remote mutation defect');
     let calls = 0;
     const fixture = rpcTestTransport(async () => undefined);
-    const transport: ProtocolTransport = {
+    const transport: RpcTransport = {
       ...fixture.transport,
-      execute: () =>
-        Effect.suspend(() => {
-          calls++;
+      call: async () => {
+        calls++;
 
-          return Effect.die(defect);
-        })
+        throw defect;
+      }
     };
     const view = renderHook(() => rpc.notes.rename.useMutation(), {
       wrapper: ({ children }) => <RpcProvider transport={transport}>{children}</RpcProvider>
@@ -350,17 +338,12 @@ test.unit.stable(
     await act(async () => {
       await expect(
         view.result.current.mutateAsync({ id, title: 'Uncertain' })
-      ).rejects.toMatchObject({
-        _tag: 'MutationDefect',
-        cause: defect
-      });
+      ).rejects.toMatchObject({ kind: 'internal', cause: defect });
     });
     expect(view.result.current.isError).toBe(true);
     const error = view.result.current.error;
 
-    if (error && '_tag' in error && error._tag === 'MutationDefect')
-      expect(error.cause).toBe(defect);
-    else throw new Error('Expected a typed mutation defect');
+    expect(error).toMatchObject({ kind: 'internal', cause: defect });
 
     expect(view.result.current.pending).toBe(0);
     view.rerender();

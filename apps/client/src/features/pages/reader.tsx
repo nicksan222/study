@@ -1,8 +1,8 @@
 import { pageVersionIdSchema } from '@study/contracts';
 import type { PageId, PageVersionId, Page, PageVersion } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Schema } from 'effect';
 import { useCallback, useState } from 'react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 import { NotePagePanel } from '../note-workspace';
 import { MakePageCurrent } from './make-page-current';
@@ -26,9 +26,7 @@ export function AuthoredPageReader({
 
 function PageReaderContent({ id, initialVersion }: { id: PageId; initialVersion?: string }) {
   const [selected, setSelected] = useState<PageVersionId | undefined>(() =>
-    initialVersion
-      ? Schema.decodeUnknownSync(pageVersionIdSchema)(BigInt(initialVersion))
-      : undefined
+    initialVersion ? pageVersionIdSchema.parse(BigInt(initialVersion)) : undefined
   );
 
   const current = rpc.pages.get.useQuery({ id });

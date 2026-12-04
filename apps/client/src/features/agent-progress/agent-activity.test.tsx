@@ -1,5 +1,5 @@
 import { agentRunIdSchema, executionIdSchema } from '@study/contracts';
-import type { agentProgressSchema } from '@study/contracts';
+import type { AgentProgress } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
@@ -7,9 +7,9 @@ import { AgentActivity } from './activity';
 
 const en = catalogs.english;
 
-const run: typeof agentProgressSchema.Type = {
-  runId: agentRunIdSchema.make('structured'),
-  executionId: executionIdSchema.make('run'),
+const run: AgentProgress = {
+  runId: agentRunIdSchema.parse('structured'),
+  executionId: executionIdSchema.parse('run'),
   executionStatus: 'running',
   agentId: 'internal-technical-agent',
   mode: 'object',

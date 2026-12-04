@@ -130,21 +130,13 @@
     "packages/contracts": {
       "name": "@study/contracts",
       "dependencies": {
-        "@effect/atom-react": "4.0.7",
+        "@orpc/client": "1.17.3",
         "@orpc/contract": "1.17.3",
-        "effect": "4.0.7",
         "zod": "4.6.7",
       },
       "devDependencies": {
-        "@study/testing": "*",
         "fast-check": "4.10.2",
       },
-      "peerDependencies": {
-        "react": "^19.3.1",
-      },
-      "optionalPeers": [
-        "react",
-      ],
     },
     "packages/db": {
       "name": "@study/db",
@@ -174,10 +166,6 @@
       "name": "@study/integrations",
       "dependencies": {
         "@study/contracts": "*",
-        "effect": "4.0.7",
-      },
-      "devDependencies": {
-        "@study/testing": "*",
       },
     },
     "packages/localization": {
@@ -190,15 +178,14 @@
     "packages/testing": {
       "name": "@study/testing",
       "dependencies": {
-        "effect": "4.0.7",
+        "ai": "7.1.0",
+        "zod": "4.6.7",
       },
       "devDependencies": {
         "@axe-core/playwright": "4.14.0",
-        "@effect/platform-bun": "4.0.7",
         "@testing-library/jest-dom": "^7.0.1",
         "@testing-library/react": "^16.3.3",
         "@testing-library/user-event": "^14.6.8",
-        "effect": "4.0.7",
         "playwright": "1.65.0",
         "react": "^19.3.0",
         "react-dom": "^19.3.0",
@@ -212,10 +199,7 @@
         "@csstools/css-parser-algorithms": "4.0.2",
         "@csstools/css-tokenizer": "4.0.2",
         "@study/contracts": "*",
-        "effect": "4.0.7",
-      },
-      "devDependencies": {
-        "@study/testing": "*",
+        "zod": "4.6.7",
       },
     },
     "packages/ui": {

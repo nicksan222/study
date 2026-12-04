@@ -1,5 +1,4 @@
-import { rpc } from '@study/contracts/react';
-
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useSearchProject } from '#client/lib/navigation/search-project.ts';
 
 export function usePage() {

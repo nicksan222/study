@@ -3,13 +3,12 @@ import {
   automaticProjectIcon,
   defaultWorkspacePreferences
 } from '@study/contracts';
-import { configureRpcTransport } from '@study/contracts/react';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Option, Schema } from 'effect';
 
 import type * as __StudyMockType1 from '#client/app/app.tsx';
 import type * as __StudyMockType0 from '#client/features/note-workspace/start.tsx';
+import { configureRpcTransport } from '#client/lib/api/rpc.ts';
 
 function createApi(mock: test.Mock) {
   return {
@@ -86,7 +85,7 @@ const summary = (item: {
     published_at: 0n
   };
 
-  return Schema.decodeUnknownSync(materialSummarySchema)({
+  return materialSummarySchema.parse({
     ...item,
     created_at: 0n,
     archived_at: null,
@@ -141,12 +140,12 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
 
     if (tag === 'projects.findProject') {
       await api.findProject(input);
-      const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.BigInt }))(input);
+      const { id } = input as { id: bigint };
       const project = [...subjects, ...(created ? [created] : [])].find(
         (project) => project.id === id
       );
 
-      return project ? Option.some({ ...project, icon: automaticProjectIcon }) : Option.none();
+      return project ? { ...project, icon: automaticProjectIcon } : null;
     }
 
     return undefined;

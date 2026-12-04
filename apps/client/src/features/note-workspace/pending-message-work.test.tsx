@@ -1,6 +1,5 @@
 import { noteIdSchema, messageIdSchema, versionIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __MockType0 from './pending-message-work';
 
@@ -9,9 +8,9 @@ let PendingMessageWork: typeof __MockType0.PendingMessageWork;
 let api: ReturnType<typeof createMockState>['api'];
 
 const target = {
-  noteId: Schema.decodeUnknownSync(noteIdSchema)(1n),
-  messageId: Schema.decodeUnknownSync(messageIdSchema)(2n),
-  versionId: Schema.decodeUnknownSync(versionIdSchema)(3n)
+  noteId: noteIdSchema.parse(1n),
+  messageId: messageIdSchema.parse(2n),
+  versionId: versionIdSchema.parse(3n)
 };
 
 const execution = {

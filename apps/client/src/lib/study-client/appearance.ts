@@ -1,4 +1,4 @@
-import { rpc } from '@study/contracts/react';
+import { rpc } from '#client/lib/api/rpc.ts';
 
 /** Startup preloading is bounded; mounted appearance settings own live reconciliation. */
 export async function loadAppearance(signal?: AbortSignal) {

@@ -1,4 +1,4 @@
-import type { BlockContent, Inline, documentSchema } from '@study/contracts';
+import type { BlockContent, Inline, Document } from '@study/contracts';
 import { MaterialLibrary } from '@study/ui';
 import { Fragment, createElement } from 'react';
 import type { ReactNode } from 'react';
@@ -167,7 +167,7 @@ function Content({ content }: { content: BlockContent }) {
   }
 }
 
-export function DocumentReader({ document }: { document: typeof documentSchema.Type }) {
+export function DocumentReader({ document }: { document: Document }) {
   const { t } = useI18n();
   const preferences = useWorkspacePreferences();
 
@@ -193,9 +193,9 @@ export const omissionLabels = {
   provider_structure: 'ReaderOmitProvider',
   structure: 'ReaderOmitStructure',
   unsupported_markup: 'ReaderOmitMarkup'
-} as const satisfies Record<(typeof documentSchema.Type)['meta']['omissions'][number], string>;
+} as const satisfies Record<Document['meta']['omissions'][number], string>;
 
-export function DocumentOmissions({ document }: { document: typeof documentSchema.Type }) {
+export function DocumentOmissions({ document }: { document: Document }) {
   const { t } = useI18n();
 
   return (

@@ -1,6 +1,5 @@
 import { StudyError, noteIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __MockType0 from './note-title';
 
@@ -8,7 +7,7 @@ let NoteTitleEdit: typeof __MockType0.NoteTitleEdit;
 
 let api: ReturnType<typeof createMockState>['api'];
 
-const id = Schema.decodeUnknownSync(noteIdSchema)(9007199254740993n);
+const id = noteIdSchema.parse(9007199254740993n);
 
 function createMockState(mock: test.Mock) {
   return {

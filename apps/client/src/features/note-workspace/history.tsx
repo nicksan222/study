@@ -1,4 +1,4 @@
-import type { NoteId, VersionId, chatMessageSchema, PageSummary } from '@study/contracts';
+import type { NoteId, VersionId, ChatMessage as Message, PageSummary } from '@study/contracts';
 import { HistoryIcon } from '@study/icons';
 import {
   Button,
@@ -40,8 +40,6 @@ import { PendingMessageWork } from './pending-message-work';
 import { QuestionActions } from './question-actions';
 import { messageSectionTitle } from './section-title';
 import { NoteReadError } from './status';
-
-type Message = typeof chatMessageSchema.Type;
 
 type HistoryProps = {
   id: NoteId;

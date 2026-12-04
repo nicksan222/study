@@ -1,9 +1,9 @@
 import { StudyError, noteIdSchema, editOutcomeSchema, plainBlock } from '@study/contracts';
-import { RpcProvider, configureRpcTransport } from '@study/contracts/react';
+import type { EditOutcome } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 import type { ReactNode } from 'react';
+
+import { RpcProvider, configureRpcTransport } from '#client/lib/api/rpc.ts';
 
 import type * as __MockType1 from '../document-editing/test-support';
 import type * as __MockType2 from './note-page.queries';
@@ -19,7 +19,7 @@ let useLinkedPages: typeof __MockType2.useLinkedPages;
 let api: ReturnType<typeof createMockState>['api'];
 
 const saveReceipt = (outcome: 'saved' | 'conflict', submitted: bigint, expected = 10n) =>
-  Schema.decodeUnknownSync(editOutcomeSchema)({
+  editOutcomeSchema.parse({
     outcome,
     replayed: false,
     expectedVersionId: expected,
@@ -27,7 +27,7 @@ const saveReceipt = (outcome: 'saved' | 'conflict', submitted: bigint, expected 
     currentVersionId: outcome === 'conflict' ? 11n : submitted
   });
 
-const id = noteIdSchema.make(1n);
+const id = noteIdSchema.parse(1n);
 
 function initializeDocument() {
   return (text: string) => ({
@@ -44,32 +44,26 @@ function initializeMaterial() {
 
 let material: ReturnType<typeof initializeMaterial>;
 
-const registries: AtomRegistry.AtomRegistry[] = [];
-
 function mount<T>(
   { rpcTestTransport, renderHook }: Pick<test.unit.Context, 'rpcTestTransport' | 'renderHook'>,
-  hook: () => T,
-  registry = AtomRegistry.make()
+  hook: () => T
 ) {
-  registries.push(registry);
   const fixture = rpcTestTransport(async (tag, input) => {
     if (tag === 'pages.save') return api.save(input);
 
-    if (tag === 'pages.page') return api.material(input);
+    if (tag === 'pages.get') return api.material(input);
 
-    if (tag === 'pages.pages') return api.list(input);
+    if (tag === 'pages.list') return api.list(input);
 
     throw new Error(`Unexpected ${tag}`);
   });
 
   configureRpcTransport(fixture.transport);
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <RpcProvider transport={fixture.transport} registry={registry}>
-      {children}
-    </RpcProvider>
+    <RpcProvider transport={fixture.transport}>{children}</RpcProvider>
   );
 
-  return { registry, ...renderHook(hook, { wrapper }) };
+  return renderHook(hook, { wrapper });
 }
 
 function createMockState(mock: test.Mock) {
@@ -105,7 +99,6 @@ test.unit.beforeEach(({ vi }) => {
 });
 test.unit.afterEach(({ cleanup, vi }) => {
   cleanup();
-  registries.splice(0).forEach((registry) => registry.dispose());
   vi.useRealTimers();
 });
 
@@ -118,7 +111,7 @@ async function settle({ act, vi }: Pick<test.unit.Context, 'act' | 'vi'>) {
 test.unit.stable(
   'autosaves typed pages and flushes trailing edits after the tab closes',
   async ({ act, vi, expect, rpcTestTransport, renderHook }) => {
-    let finish!: (value: typeof editOutcomeSchema.Type) => void;
+    let finish!: (value: EditOutcome) => void;
 
     api.save
       .mockReturnValueOnce(

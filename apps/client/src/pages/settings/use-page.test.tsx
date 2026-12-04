@@ -91,10 +91,10 @@ test.unit.stable(
 );
 
 test.unit.stable.for([
-  [undefined, projectIdSchema.make(41n), projectIdSchema.make(41n), true] as const,
-  ['41', undefined, projectIdSchema.make(41n), true] as const,
-  [undefined, projectIdSchema.make(41n), projectIdSchema.make(42n), false] as const,
-  [undefined, undefined, projectIdSchema.make(41n), false] as const
+  [undefined, projectIdSchema.parse(41n), projectIdSchema.parse(41n), true] as const,
+  ['41', undefined, projectIdSchema.parse(41n), true] as const,
+  [undefined, projectIdSchema.parse(41n), projectIdSchema.parse(42n), false] as const,
+  [undefined, undefined, projectIdSchema.parse(41n), false] as const
 ])(
   'redirects only when deleting the resolved workspace or URL subject (%s, %s, %s)',
   ([scope, workspace, deleted, redirect], { act, expect, rpcTestTransport, renderHook }) => {
@@ -118,10 +118,10 @@ test.unit.stable(
     router.scope = { project: '41' };
     router.navigate.mockClear();
     const { result } = setup({ rpcTestTransport, renderHook }, () =>
-      usePage(undefined, 'projects', projectIdSchema.make(42n))
+      usePage(undefined, 'projects', projectIdSchema.parse(42n))
     );
 
-    act(() => result.current.onProjectDeleted(projectIdSchema.make(41n)));
+    act(() => result.current.onProjectDeleted(projectIdSchema.parse(41n)));
     expect(router.navigate).toHaveBeenCalledExactlyOnceWith({
       to: '.',
       search: expect.any(Function),

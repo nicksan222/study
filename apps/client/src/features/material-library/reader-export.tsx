@@ -1,9 +1,9 @@
-import type { exportOmissionSchema, MaterialVersionDetailDto } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { MaterialVersionFile, MaterialVersionDetailDto } from '@study/contracts';
 import { DownloadIcon } from '@study/icons';
 import { Button, downloadFile, ErrorState, MaterialLibrary, SelectControl } from '@study/ui';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
@@ -16,7 +16,7 @@ const exportOmissionLabels = {
   source_fidelity: 'ExportOmitSource'
 } as const;
 
-type Omission = typeof exportOmissionSchema.Type;
+type Omission = MaterialVersionFile['omissions'][number];
 
 /** Serializers supported by retained material versions. */
 const formats = ['aid_json', 'csv'] as const;

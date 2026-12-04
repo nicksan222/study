@@ -1,5 +1,4 @@
 import type { MaterialId, ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { ArchiveIcon, QuizIcon, FlashcardsIcon, RestoreIcon } from '@study/icons';
 import {
   Button,
@@ -12,6 +11,7 @@ import {
 import { useState } from 'react';
 
 import { MaterialVersionContent } from '#client/features/material-library/index.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useArchivedMaterials, useMaterialArchive } from './practice.queries';

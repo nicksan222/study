@@ -1,14 +1,14 @@
-import type { ProjectId, transformSnapshotSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { ProjectId, TransformSnapshot } from '@study/contracts';
 import { PageIcon } from '@study/icons';
 import { AiActivity, Button, PageOverview, RetryButton, StatusMessage } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { ContentReadError } from '../document-presentation';
+import { usePromiseAction } from '../note-workspace/promise-action';
 
 export function PageMerges({ project }: { project?: ProjectId }) {
   const { t } = useI18n();
@@ -34,14 +34,8 @@ export function PageMerges({ project }: { project?: ProjectId }) {
   );
 }
 
-function MergeProgress({
-  item,
-  project
-}: {
-  item: typeof transformSnapshotSchema.Type;
-  project?: ProjectId;
-}) {
-  const mutation = usePromiseMutation((action: 'cancel' | 'retry') =>
+function MergeProgress({ item, project }: { item: TransformSnapshot; project?: ProjectId }) {
+  const mutation = usePromiseAction((action: 'cancel' | 'retry') =>
     action === 'cancel'
       ? rpc.pages.cancelTransform.call({ requestId: item.id })
       : rpc.pages.retryTransform.call({ requestId: item.id, retryId: crypto.randomUUID() })
@@ -75,7 +69,7 @@ function MergeProgressOutcome({
   result,
   project
 }: {
-  item: typeof transformSnapshotSchema.Type;
+  item: TransformSnapshot;
   result: ReturnType<typeof rpc.pages.version.useQuery>;
   project?: ProjectId;
 }) {
@@ -105,7 +99,7 @@ function MergeProgressActions({
   busy,
   run
 }: {
-  item: typeof transformSnapshotSchema.Type;
+  item: TransformSnapshot;
   busy: boolean;
   run: (action: 'cancel' | 'retry') => void;
 }) {

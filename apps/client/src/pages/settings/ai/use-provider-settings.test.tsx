@@ -1,6 +1,5 @@
 import { saveModelTierSchema, apiKeyInputSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import { useProviderSettings } from './use-provider-settings';
 
@@ -39,10 +38,10 @@ function mount({
 }: Pick<test.unit.Context, 'rpcTestTransport' | 'renderHook'>) {
   const fixture = rpcTestTransport(async (tag, input) => {
     if (tag === 'settings.saveModelTier')
-      return operations.saveAiSettings(Schema.decodeUnknownSync(saveModelTierSchema)(input));
+      return operations.saveAiSettings(saveModelTierSchema.parse(input));
 
     if (tag === 'auth.saveApiKey')
-      return operations.saveProviderApiKey(Schema.decodeUnknownSync(apiKeyInputSchema)(input));
+      return operations.saveProviderApiKey(apiKeyInputSchema.parse(input));
 
     throw new Error(tag);
   });

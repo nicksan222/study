@@ -1,6 +1,7 @@
 import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
+import { configureApp } from '../../../bootstrap.ts';
 import { CoreModule } from '../../core.module.ts';
 
 export interface CoreApp {
@@ -34,7 +35,7 @@ export async function openCoreApp(path: string, imports: readonly Type<unknown>[
   }).compile();
   const app: INestApplication = module.createNestApplication({ logger: false, abortOnError: false });
 
-  await app.init();
+  await configureApp(app).init();
 
   let closed: Promise<void> | undefined;
 

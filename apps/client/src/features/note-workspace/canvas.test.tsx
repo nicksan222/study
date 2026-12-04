@@ -1,8 +1,6 @@
 import { StudyError, noteIdSchema, chatMessageSchema } from '@study/contracts';
 import { test } from '@study/testing';
 import { TooltipProvider } from '@study/ui';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 import { useMemo } from 'react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -28,9 +26,9 @@ let rewriteNote: typeof __MockType5.rewriteNote;
 
 let rpc: ReturnType<typeof createMockState>['rpc'];
 
-const id = Schema.decodeUnknownSync(noteIdSchema)(501n);
+const id = noteIdSchema.parse(501n);
 
-const message = Schema.decodeUnknownSync(chatMessageSchema)({
+const message = chatMessageSchema.parse({
   id: 71n,
   noteId: id,
   role: 'user',
@@ -67,31 +65,24 @@ const message = Schema.decodeUnknownSync(chatMessageSchema)({
   citations: []
 });
 
-const clients: AtomRegistry.AtomRegistry[] = [];
-
 function CanvasProvider({
   rpcHandlersTransport,
-  registry,
   children
 }: {
   rpcHandlersTransport: test.unit.Context['rpcHandlersTransport'];
-  registry: AtomRegistry.AtomRegistry;
   children: ReactNode;
 }) {
   const fixture = useMemo(
     () =>
-      rpcHandlersTransport(
-        {
-          'sources.conversionStrategies': rpc.strategies,
-          'notes.convertMessage': rpc.convert,
-          'notes.message': rpc.message,
-          'notes.setItemArchived': rpc.archive,
-          'notes.noteSelection': async () => ({ revision: 8n, targets: [] }),
-          'workflows.executions': async () => ({ items: [], next: null })
-        },
-        registry
-      ),
-    [registry, rpcHandlersTransport]
+      rpcHandlersTransport({
+        'sources.conversionStrategies': rpc.strategies,
+        'notes.convertMessage': rpc.convert,
+        'notes.message': rpc.message,
+        'notes.setItemArchived': rpc.archive,
+        'notes.noteSelection': async () => ({ revision: 8n, targets: [] }),
+        'workflows.executions': async () => ({ items: [], next: null })
+      }),
+    [rpcHandlersTransport]
   );
 
   return <fixture.wrapper>{children}</fixture.wrapper>;
@@ -99,19 +90,11 @@ function CanvasProvider({
 
 function mount(
   { render, rpcHandlersTransport }: Pick<test.unit.Context, 'render' | 'rpcHandlersTransport'>,
-  node: ReactNode,
-  client = AtomRegistry.make()
+  node: ReactNode
 ) {
-  if (!clients.includes(client)) clients.push(client);
-
-  return {
-    client,
-    ...render(
-      <CanvasProvider registry={client} rpcHandlersTransport={rpcHandlersTransport}>
-        {node}
-      </CanvasProvider>
-    )
-  };
+  return render(
+    <CanvasProvider rpcHandlersTransport={rpcHandlersTransport}>{node}</CanvasProvider>
+  );
 }
 
 const actions = (versionId = message.activeVersionId!, value = message) => (
@@ -175,8 +158,6 @@ test.unit.beforeEach(({ vi }) => {
 });
 test.unit.afterEach(({ cleanup }) => {
   cleanup();
-
-  for (const client of clients.splice(0)) client.dispose();
 });
 
 test.unit.stable.for([
@@ -256,7 +237,7 @@ test.unit.stable(
       expect(editNote).toHaveBeenCalledWith({ messageId: message.id, text: 'Edited note' })
     );
     first.unmount();
-    mount({ render, rpcHandlersTransport }, actions(), first.client);
+    mount({ render, rpcHandlersTransport }, actions());
     expect(screen.getByRole('button', { name: 'NoteSaveNote' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'NoteBackToNotebook' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'NoteDiscardEdits' })).toBeDisabled();
@@ -323,7 +304,7 @@ test.unit.stable(
     });
     await screen.findByText('NoteItemActionUncertain');
     first.unmount();
-    mount({ render, rpcHandlersTransport }, actions(), first.client);
+    mount({ render, rpcHandlersTransport }, actions());
     expect(screen.getByRole('button', { name: 'NoteImprove', hidden: true })).toBeDisabled();
     expect(rewriteNote).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
@@ -381,7 +362,6 @@ test.unit.stable(
   'retains exact retry identity for an Ask operation already stored before the capture-only UI',
   async ({ vi, expect, screen, fireEvent, waitFor, render, rpcHandlersTransport }) => {
     vi.mocked(ask).mockResolvedValue({ requestId: 'ask-exact' } as Awaited<ReturnType<typeof ask>>);
-    const client = AtomRegistry.make();
     const input = {
       noteId: id,
       expectedSelectionRevision: 8n,
@@ -394,7 +374,7 @@ test.unit.stable(
       })
     };
 
-    client.set(messageActionDraft(id, message.id), {
+    messageActionDraft(id, message.id).set({
       text: '',
       instruction: '',
       error: new StudyError('transient', 'Unconfirmed'),
@@ -406,11 +386,11 @@ test.unit.stable(
         askInput: input
       }
     });
-    const first = mount({ render, rpcHandlersTransport }, actions(), client);
+    const first = mount({ render, rpcHandlersTransport }, actions());
 
     expect(screen.queryByRole('button', { name: 'NoteAsk' })).toBeNull();
     first.unmount();
-    mount({ render, rpcHandlersTransport }, actions(), client);
+    mount({ render, rpcHandlersTransport }, actions());
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(ask).toHaveBeenCalledExactlyOnceWith(input));
   }
@@ -596,7 +576,7 @@ test.unit.stable(
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(editNote).not.toHaveBeenCalled();
     first.unmount();
-    mount({ render, rpcHandlersTransport }, <VersionedNote />, first.client);
+    mount({ render, rpcHandlersTransport }, <VersionedNote />);
     fireEvent.click(screen.getByRole('button', { name: 'NoteImprove', hidden: true }));
     fireEvent.click(await screen.findByRole('button', { name: 'NoteCancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -686,14 +666,15 @@ test.unit.stable(
     expect(window.getSelection()!.focusOffset).toBe(7);
     fireEvent.click(screen.getByRole('button', { name: 'NoteBackToNotebook' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(
-      first.client.get(messageActionDraft(id, message.id))?.pausedEdit?.position?.rich
-    ).toEqual({ kind: 'text', anchor: 4, head: 8 });
+    expect(messageActionDraft(id, message.id).get().pausedEdit?.position?.rich).toEqual({
+      kind: 'text',
+      anchor: 4,
+      head: 8
+    });
     first.unmount();
     mount(
       { render, rpcHandlersTransport },
-      <VersionedNote value={{ ...message, format: 'document' }} />,
-      first.client
+      <VersionedNote value={{ ...message, format: 'document' }} />
     );
     fireEvent.click(screen.getByRole('button', { name: 'NoteContinueEditing' }));
     const resumed = await screen.findByRole('textbox', { name: 'NoteEditNote' });
@@ -873,7 +854,7 @@ test.unit.stable(
     fireEvent.click(await screen.findByRole('button', { name: 'NoteConvertText' }));
     await screen.findByRole('button', { name: 'Retry' });
     view.rerender(
-      <CanvasProvider registry={view.client} rpcHandlersTransport={rpcHandlersTransport}>
+      <CanvasProvider rpcHandlersTransport={rpcHandlersTransport}>
         {actions(message.versions[0].id)}
       </CanvasProvider>
     );

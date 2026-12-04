@@ -1,16 +1,16 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
 import type { ProjectId, NoteId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { toastManager, WorkspaceCard, WorkspaceSurface } from '@study/ui';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { DragEvent, ClipboardEvent, ReactNode } from 'react';
-import { useContext, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useListedSubject } from '#client/features/subjects/index.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { preferredProject, searchProjectId } from '#client/lib/navigation/search-project.ts';
 
 import { NoteDeletion, NoteDeleteDialog, deletionAttempt, useDeletionReceipt } from './deletion';
+import { useLocalCell } from './local-state';
 import { NoteLayoutControls } from './note-layout-controls';
 import { NoteOpenError, NoteOpening, useListedNote } from './opening';
 import { NoteStart } from './start';
@@ -90,9 +90,8 @@ function useNoteWorkspace(id: NoteId) {
     : requestedSubject?.id;
   const owner = useListedSubject(project);
   const listed = useListedNote(id, project);
-  const cache = useContext(RegistryContext);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const attempt = useAtomValue(deletionAttempt(id));
+  const attempt = useLocalCell(deletionAttempt(id));
   const deletePending = attempt.pending;
   const deletion = useDeletionReceipt(id, true);
   const completed = deletion.data?.status === 'completed';
@@ -103,11 +102,11 @@ function useNoteWorkspace(id: NoteId) {
 
   useEffect(() => {
     if (state.isSuccess) {
-      const created = cache.get(creationFlow);
+      const created = creationFlow.get();
 
-      if (created?.id === id) cache.set(creationFlow, {});
+      if (created?.id === id) creationFlow.set({});
     }
-  }, [cache, id, state.isSuccess]);
+  }, [id, state.isSuccess]);
 
   return {
     state,

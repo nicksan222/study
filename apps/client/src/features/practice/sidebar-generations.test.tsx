@@ -4,8 +4,7 @@ import {
   materialGenerationSnapshotSchema,
   executionIdSchema
 } from '@study/contracts';
-import type { executionSchema } from '@study/contracts';
-import type { StudyClient } from '@study/contracts/react/testing';
+import type { Execution } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 import {
@@ -14,16 +13,17 @@ import {
   createRouter,
   RouterContextProvider
 } from '@tanstack/react-router';
-import { Effect, Schema } from 'effect';
 import type { ReactNode } from 'react';
+
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 import { PracticeSidebarGenerations } from './sidebar-generations';
 
 const en = catalogs.english;
 
-const project = Schema.decodeUnknownSync(projectIdSchema)(1n);
+const project = projectIdSchema.parse(1n);
 
-const generation = Schema.decodeUnknownSync(materialGenerationSnapshotSchema)({
+const generation = materialGenerationSnapshotSchema.parse({
   id: 'quiz-request',
   projectId: project,
   title: 'Cell division quiz',
@@ -44,28 +44,28 @@ function mount(
   failed = false
 ) {
   const current = failed ? { ...generation, errorKind: 'invalid_input' as const } : generation;
-  let executions: readonly (typeof executionSchema.Type)[] = [];
+  let executions: Execution[] = [];
   let active = true;
   const stop = vi.fn<StudyClient['materials.cancelMaterialGeneration']>().mockImplementation(() => {
-    if (fail) return Effect.fail(new StudyError('transient', 'Offline'));
+    if (fail) return Promise.reject(new StudyError('transient', 'Offline'));
 
     active = false;
 
-    return Effect.succeed({ ...generation, cancelled: true });
+    return Promise.resolve({ ...generation, cancelled: true });
   });
   const list = vi
     .fn<StudyClient['materials.activeMaterialGenerations']>()
-    .mockImplementation(() => Effect.succeed(active ? [current] : []));
+    .mockImplementation(() => Promise.resolve(active ? [current] : []));
   const retry = vi
     .fn<StudyClient['materials.retryMaterialGeneration']>()
-    .mockImplementation(() => Effect.succeed(current));
+    .mockImplementation(() => Promise.resolve(current));
   const runs = vi
     .fn<StudyClient['workflows.executions']>()
-    .mockImplementation(() => Effect.succeed({ items: executions, next: null }));
+    .mockImplementation(() => Promise.resolve({ items: executions, next: null }));
   const rpc = {
     'materials.retryMaterialGeneration': retry,
     'workflows.executions': runs,
-    'workflows.agentProgress': () => Effect.succeed([]),
+    'workflows.agentProgress': () => Promise.resolve([]),
     'materials.activeMaterialGenerations': list,
     'materials.cancelMaterialGeneration': stop
   };
@@ -192,7 +192,7 @@ test.unit.stable(
     const fixture = mount({ vi, rpcHandlersTransport, render }, false, true);
 
     fixture.retry.mockImplementationOnce(() =>
-      Effect.fail(new StudyError('transient', 'Lost receipt'))
+      Promise.reject(new StudyError('transient', 'Lost receipt'))
     );
     await user.click(await screen.findByRole('button', { name: en.Retry }));
     expect(
@@ -213,7 +213,7 @@ test.unit.stable(
     expect(screen.queryByRole('button', { name: en.Retry })).not.toBeInTheDocument();
     fixture.setExecutions([
       {
-        id: executionIdSchema.make('retry-run'),
+        id: executionIdSchema.parse('retry-run'),
         workflow: 'material-generation/v1',
         correlationId: generation.id,
         status: 'completed',
@@ -240,7 +240,7 @@ test.unit.stable(
     const fixture = mount({ vi, rpcHandlersTransport, render }, false, true);
 
     fixture.retry.mockImplementationOnce(() =>
-      Effect.fail(new StudyError('transient', 'Lost receipt'))
+      Promise.reject(new StudyError('transient', 'Lost receipt'))
     );
     await user.click(await screen.findByRole('button', { name: en.Retry }));
     await screen.findByRole('status', { name: en.PracticeGenerationRetryStatus });
@@ -249,7 +249,7 @@ test.unit.stable(
     fixture.mounted.rerender(<></>);
     fixture.setExecutions([
       {
-        id: executionIdSchema.make('admitted-retry'),
+        id: executionIdSchema.parse('admitted-retry'),
         workflow: 'material-generation/v1',
         correlationId: generation.id,
         status: 'running',
@@ -283,18 +283,18 @@ test.unit.stable(
     const fixture = mount({ vi, rpcHandlersTransport, render }, false, true);
     const receipt = Promise.withResolvers<typeof generation>();
 
-    fixture.retry.mockImplementationOnce(() => Effect.promise(() => receipt.promise));
+    fixture.retry.mockImplementationOnce(() => receipt.promise);
     await user.click(await screen.findByRole('button', { name: en.Retry }));
     await waitFor(() => expect(fixture.retry).toHaveBeenCalledTimes(1));
     const first = fixture.retry.mock.calls[0]![0];
 
     fixture.runs.mockImplementation(({ eventId }) =>
-      Effect.succeed({
+      Promise.resolve({
         items:
           eventId === first.retryId
             ? [
                 {
-                  id: executionIdSchema.make('older-failed-retry'),
+                  id: executionIdSchema.parse('older-failed-retry'),
                   workflow: 'material-generation/v1',
                   correlationId: generation.id,
                   status: 'completed',
@@ -316,7 +316,7 @@ test.unit.stable(
     );
     await fixture.notify();
     fixture.retry.mockImplementationOnce(() =>
-      Effect.fail(new StudyError('transient', 'Lost newer receipt'))
+      Promise.reject(new StudyError('transient', 'Lost newer receipt'))
     );
     await user.click(await screen.findByRole('button', { name: en.Retry }));
     await screen.findByRole('status', { name: en.PracticeGenerationRetryStatus });

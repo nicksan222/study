@@ -5,6 +5,7 @@ import type { ContractRouterClient } from '@orpc/contract';
 import type { Contract } from './contract.ts';
 import { isFailure, StudyError } from './errors.ts';
 import { rpcPath } from './protocol.ts';
+import { wireJsonSerializers } from './wire.ts';
 
 export type StudyClient = ContractRouterClient<Contract>;
 
@@ -17,6 +18,7 @@ export interface StudyClientOptions {
 /** Typed HTTP client; server failures reject as `StudyError` with their public kind. */
 export function createStudyClient({ url, fetch: send }: StudyClientOptions): StudyClient {
   const link = new RPCLink({
+    customJsonSerializers: wireJsonSerializers,
     url: async () => `${typeof url === 'string' ? url : await url()}${rpcPath}`,
     ...(send ? { fetch: (request: Request) => send(request) } : {}),
     interceptors: [

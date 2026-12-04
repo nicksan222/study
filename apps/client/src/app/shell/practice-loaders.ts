@@ -1,7 +1,7 @@
 import { materialIdSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 
 import { MaterialRouteError, materialId } from '#client/features/material-library/index.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import type { AppSearch, PageMetadata } from '#client/lib/navigation/route-contract.ts';
 import { sidebarOwner } from '#client/lib/study-client/sidebar-owner.queries.ts';
 

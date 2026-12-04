@@ -1,6 +1,5 @@
 import { materialVersionIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import { materialId, versionId } from './identity';
 
@@ -13,6 +12,6 @@ test.unit.stable(
     }
 
     expect(materialId('12')).toBe(12n);
-    expect(versionId('42')).toBe(Schema.decodeUnknownSync(materialVersionIdSchema)(42n));
+    expect(versionId('42')).toBe(materialVersionIdSchema.parse(42n));
   }
 );

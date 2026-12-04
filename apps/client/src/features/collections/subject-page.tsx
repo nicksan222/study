@@ -8,7 +8,6 @@ import type {
   SourceOrigin,
   MaterialKind
 } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   PageIcon,
   NoteIcon,
@@ -40,6 +39,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   useCursorRecovery,
   useCursorWindow,

@@ -2,13 +2,12 @@ import { projectSchema, automaticProjectIcon } from '@study/contracts';
 import type { ProjectIcon } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import { SubjectIconEditor } from './subject-icon-editor';
 
 const en = catalogs.english;
 
-const project = Schema.decodeUnknownSync(projectSchema)({
+const project = projectSchema.parse({
   id: 91n,
   name: 'Cell Biology',
   icon: automaticProjectIcon,

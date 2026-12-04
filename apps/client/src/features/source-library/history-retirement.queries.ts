@@ -1,28 +1,24 @@
-import { RegistryContext, useAtom } from '@effect/atom-react';
 import { StudyError } from '@study/contracts';
-import type {
-  SourceId,
-  sourceHistoryPreviewSchema,
-  sourceHistoryRetireSchema
-} from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Atom } from 'effect/reactivity';
-import { useContext, useState } from 'react';
+import type { SourceHistoryPreview, SourceHistoryRetire, SourceId } from '@study/contracts';
+import { useState } from 'react';
 
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 
-type Preview = typeof sourceHistoryPreviewSchema.Type;
+import { localFamily, useLocalCell } from '../note-workspace/local-state';
+import { usePromiseAction } from '../note-workspace/promise-action';
 
-type Input = typeof sourceHistoryRetireSchema.Type;
+type Preview = SourceHistoryPreview;
+
+type Input = SourceHistoryRetire;
 
 type State = { attempt?: Preview; notice?: 'removed' | 'reconciled' };
 
-const attempts = Atom.family((_id: SourceId) => Atom.make<State>({}).pipe(Atom.keepAlive));
+const attempts = localFamily((_id: SourceId): State => ({}));
 
 export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => void) {
-  const atom = attempts(sourceId);
-  const registry = useContext(RegistryContext);
-  const [state, setState] = useAtom(atom);
+  const cell = attempts(sourceId);
+  const state = useLocalCell(cell);
+  const setState = cell.set;
   const [open, setOpen] = useState(false);
   const [keep, setKeep] = useState('1');
   const keepLatest = Number(keep);
@@ -38,15 +34,15 @@ export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => 
     setState({ notice });
   }
 
-  const remove = usePromiseMutation(async (input: Input) => {
+  const remove = usePromiseAction(async (input: Input) => {
     const result = await rpc.sources.retireHistory.call(input);
 
     finish('removed');
 
     return result;
   });
-  const recover = usePromiseMutation(async () => {
-    const attempt = registry.get(atom).attempt;
+  const recover = usePromiseAction(async () => {
+    const attempt = cell.get().attempt;
 
     if (!attempt) throw new StudyError('invalid_input', 'No source history removal to reconcile');
 
@@ -67,7 +63,7 @@ export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => 
   function show() {
     remove.reset();
     recover.reset();
-    const prior = registry.get(atom);
+    const prior = cell.get();
 
     if (prior.attempt) setKeep(String(prior.attempt.keepLatest));
 
@@ -79,7 +75,7 @@ export function useSourceHistoryRetirement(sourceId: SourceId, onRetired: () => 
     const value = preview.data;
 
     if (
-      registry.get(atom).attempt ||
+      cell.get().attempt ||
       !value ||
       preview.isFetching ||
       preview.isError ||

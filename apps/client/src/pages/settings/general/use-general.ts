@@ -1,6 +1,6 @@
 import { Language } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useLanguage } from '#client/lib/i18n.tsx';
 
 import { useAppSettingsPatch } from './app-settings';

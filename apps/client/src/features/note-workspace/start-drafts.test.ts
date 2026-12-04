@@ -1,5 +1,4 @@
 import { test } from '@study/testing';
-import { AtomRegistry } from 'effect/reactivity';
 
 import {
   openStartDraft,
@@ -12,21 +11,18 @@ import {
 test.unit.stable(
   'reuses one draft per subject and retains independent unassigned content',
   ({ expect }) => {
-    const cache = AtomRegistry.make();
-
-    openStartDraft(cache, '1');
-    cache.set(startDraft(startDraftKey('1')), 'Math notes');
-    openStartDraft(cache, '2');
-    cache.set(startDraft(startDraftKey('2')), 'History notes');
-    openStartDraft(cache);
-    openStartDraft(cache, '1');
-    expect(cache.get(startDrafts)).toEqual(['unassigned', '2', '1']);
-    expect(cache.get(startDraft(startDraftKey('1')))).toBe('Math notes');
-    expect(cache.get(startDraft(startDraftKey('2')))).toBe('History notes');
-    dismissStartDraft(cache, '1');
-    expect(cache.get(startDraft(startDraftKey('1')))).toBe('');
-    expect(cache.get(startDraft(startDraftKey('2')))).toBe('History notes');
-    expect(cache.get(startDrafts)).toEqual(['unassigned', '2']);
-    cache.dispose();
+    openStartDraft('1');
+    startDraft(startDraftKey('1')).set('Math notes');
+    openStartDraft('2');
+    startDraft(startDraftKey('2')).set('History notes');
+    openStartDraft();
+    openStartDraft('1');
+    expect(startDrafts.get()).toEqual(['unassigned', '2', '1']);
+    expect(startDraft(startDraftKey('1')).get()).toBe('Math notes');
+    expect(startDraft(startDraftKey('2')).get()).toBe('History notes');
+    dismissStartDraft('1');
+    expect(startDraft(startDraftKey('1')).get()).toBe('');
+    expect(startDraft(startDraftKey('2')).get()).toBe('History notes');
+    expect(startDrafts.get()).toEqual(['unassigned', '2']);
   }
 );

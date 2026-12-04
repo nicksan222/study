@@ -1,0 +1,72 @@
+import { applyDecorators, SetMetadata } from '@nestjs/common';
+import { AgentFunction } from '@nestjs/ai';
+import type { Type } from '@nestjs/common';
+import type { z } from 'zod';
+
+/** What the model is told about a tool when it explains what it can do. */
+export interface ToolCapability {
+  readonly name: string;
+  readonly description: string;
+  /** The tool changes local data. */
+  readonly mutates: boolean;
+  readonly when: string;
+  readonly examples: readonly string[];
+  readonly limits: string;
+}
+
+export interface AgentToolOptions<Input> extends Omit<ToolCapability, 'name'> {
+  /** 1 to 64 characters out of `A-Z a-z 0-9 _ -`. */
+  readonly name: string;
+  readonly inputSchema: z.ZodType<Input>;
+}
+
+export const TOOL_CAPABILITY = Symbol('TOOL_CAPABILITY');
+
+/**
+ * Makes a provider method a model tool, called as `(input, context: AgentFunctionContext)`.
+ * A thrown error is reported to the model as the tool's failure; the run continues.
+ */
+export function AgentTool<Input>(options: AgentToolOptions<Input>): MethodDecorator {
+  const { inputSchema, ...capability } = options;
+
+  return applyDecorators(
+    AgentFunction({ name: options.name, description: options.description, inputSchema }),
+    SetMetadata(TOOL_CAPABILITY, capability satisfies ToolCapability)
+  );
+}
+
+/** A tool class the provider runs itself, such as web search: no method, only a capability. */
+export interface ProviderTool {
+  readonly capability: ToolCapability;
+  readonly providerTool: 'web_search';
+}
+
+export function isProviderTool(type: Type): type is Type & ProviderTool {
+  return 'providerTool' in type && 'capability' in type;
+}
+
+/** The capabilities declared by the `@AgentTool()` methods of a tool class, or by a provider tool. */
+export function toolCapabilities(type: Type): readonly ToolCapability[] {
+  if (isProviderTool(type)) return [type.capability];
+
+  const capabilities: ToolCapability[] = [];
+
+  for (
+    let prototype: object | null = type.prototype as object;
+    prototype && prototype !== Object.prototype;
+    prototype = Object.getPrototypeOf(prototype) as object | null
+  ) {
+    for (const key of Object.getOwnPropertyNames(prototype)) {
+      const method = Object.getOwnPropertyDescriptor(prototype, key)?.value as unknown;
+
+      if (typeof method !== 'function') continue;
+
+      const capability = Reflect.getMetadata(TOOL_CAPABILITY, method) as ToolCapability | undefined;
+
+      if (capability && !capabilities.some(({ name }) => name === capability.name))
+        capabilities.push(capability);
+    }
+  }
+
+  return capabilities;
+}

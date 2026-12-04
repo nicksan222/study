@@ -1,9 +1,9 @@
 import type { ModelUpdate } from '@study/contracts';
-import type { ProtocolTransport } from '@study/contracts/react';
-import { rpc } from '@study/contracts/react';
 import { toastManager } from '@study/ui';
 import { useEffect, useRef, useState } from 'react';
 
+import type { RpcTransport } from '#client/lib/api/client.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 const tierLabels = {
@@ -24,7 +24,7 @@ function noticeCopy(t: ReturnType<typeof useI18n>['t'], update: ModelUpdate) {
 }
 
 /** Deliver the next durable notice using the shared toast viewport. */
-export function ModelUpdateNotifications({ transport }: { transport: ProtocolTransport }) {
+export function ModelUpdateNotifications({ transport }: { transport: RpcTransport }) {
   const { data } = rpc.settings.modelUpdates.useQuery({});
   const { mutate } = rpc.settings.dismissModelUpdate.useMutation();
   const { mutate: apply } = rpc.settings.applyModelUpdate.useMutation();

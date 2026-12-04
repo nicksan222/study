@@ -19,11 +19,11 @@ import {
 } from './ids.ts';
 import { integrationImportIdSchema } from './integrations/entities/integration-import.entity.ts';
 import { materialGenerationKindSchema } from './materials/entities/material-generation.entity.ts';
-import { titleSnapshotSchema } from './notes/entities/title.entity.ts';
 import {
   transformSuggestionFieldSchema,
   transformSuggestionLanguageSchema
 } from './notes/dto/suggest-transform-field.dto.ts';
+import { titleSnapshotSchema } from './notes/entities/title.entity.ts';
 
 const requestIdSchema = z.string().min(1);
 

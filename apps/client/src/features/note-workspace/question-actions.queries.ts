@@ -1,8 +1,8 @@
 import { isRetryable } from '@study/contracts';
-import type { VersionId, ChatMessage, executionSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { VersionId, ChatMessage, Execution } from '@study/contracts';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { toStudyError } from '#client/lib/study-client/errors.ts';
 
 /** Shares version-bound question mutations and polls only active answer executions. */
@@ -145,6 +145,6 @@ function questionRetryNeedsAi(
   return !!answer.error || (!!mark.error && mark.variables === 'question');
 }
 
-function answerExecutionRetryable(execution: typeof executionSchema.Type | undefined) {
+function answerExecutionRetryable(execution: Execution | undefined) {
   return execution?.outcome === 'failure' || execution?.status === 'cancelled';
 }

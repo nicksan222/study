@@ -1,9 +1,8 @@
 import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useNavigate } from '@tanstack/react-router';
-import { Option } from 'effect';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
 import { searchResultLocation } from '#client/lib/navigation/search-results.ts';
@@ -167,7 +166,7 @@ function useSidebarSubjects(requested: ProjectId | undefined) {
   const selected = rpc.projects.find.useQuery(
     requested === undefined ? undefined : { id: requested }
   );
-  const selectedProject = selected.data && Option.getOrUndefined(selected.data);
+  const selectedProject = selected.data ?? undefined;
   const current = projects.data?.items ?? noSubjects;
   const subjects =
     selectedProject && !current.some((item) => item.id === selectedProject.id)

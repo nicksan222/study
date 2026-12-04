@@ -1,4 +1,4 @@
-import type { agentProgressInputSchema, agentProgressSchema } from '@study/contracts';
+import type { AgentProgressInput, AgentProgress } from '@study/contracts';
 import { agentProgressLimit } from '@study/contracts';
 import {
   Dialog,
@@ -17,7 +17,7 @@ import type { AgentActivityStatus as Status } from './activity';
 import { RunHistory } from './run-history';
 import { useAgentProgress } from './use-agent-progress';
 
-type Run = typeof agentProgressSchema.Type;
+type Run = AgentProgress;
 
 /** The same persisted history opens on demand, outside the sidebar's compact status. */
 export function AgentActivityDetails({
@@ -27,7 +27,7 @@ export function AgentActivityDetails({
   children,
   footer,
   ...input
-}: typeof agentProgressInputSchema.Type & {
+}: AgentProgressInput & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -56,7 +56,7 @@ export function AgentActivityDetails({
 export function AgentActivityHistory({
   status,
   ...input
-}: typeof agentProgressInputSchema.Type & { status: Status }) {
+}: AgentProgressInput & { status: Status }) {
   const { t } = useI18n();
   const progress = useAgentProgress(input);
   const runs = progress.runs.map((run) => settleRun(run, status));

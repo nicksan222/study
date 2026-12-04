@@ -1,13 +1,9 @@
-import { BunFileSystem } from '@effect/platform-bun';
-import { BunPath } from '@effect/platform-bun';
-import { Effect, FileSystem, Path } from 'effect';
+import { $ } from 'bun';
 import { createServer } from 'vite-plus';
 import type { ViteDevServer } from 'vite-plus';
 
 import { developmentDatabasePath } from './database-path.ts';
 import { studyRpcProxy } from './rpc-proxy.ts';
-
-const { dirname, resolve } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 
 const [major = 0, minor = 0, patch = 0] =
   process.versions.bun?.split(/[.-]/).slice(0, 3).map(Number) ?? [];
@@ -17,24 +13,46 @@ if (major < 1 || (major === 1 && (minor < 4 || (minor === 4 && patch < 4))))
     'Study requires Bun 1.4.4 or newer. Run bun upgrade, then bun install --frozen-lockfile.'
   );
 
-const { App, serve } = await import('@study/server/runtime');
-
-const root = resolve(import.meta.dirname, '../../..');
+const root = Bun.fileURLToPath(new URL('../../..', import.meta.url));
 
 const database = developmentDatabasePath();
 
-await Effect.runPromise(
-  Effect.provide(
-    Effect.flatMap(FileSystem.FileSystem, (fs) =>
-      fs.makeDirectory(dirname(database), { recursive: true })
-    ),
-    BunFileSystem.layer
-  )
-);
+await $`mkdir -p ${Bun.fileURLToPath(new URL('.', Bun.pathToFileURL(database)))}`;
 
-const app = await App.open({ path: database });
+const server = Bun.spawn([process.execPath, 'src/main.ts'], {
+  cwd: `${root}/apps/server`,
+  env: { ...process.env, STUDY_DATABASE: database },
+  stdin: 'pipe',
+  stdout: 'pipe',
+  stderr: 'inherit'
+});
 
-let server: Awaited<ReturnType<typeof serve>> | undefined;
+/** Reads the server's `{"url":...}` announcement, then forwards the rest of its output. */
+async function announcedUrl(): Promise<string> {
+  const reader = server.stdout.pipeThrough(new TextDecoderStream()).getReader();
+  let buffered = '';
+
+  for (;;) {
+    const { done, value } = await reader.read();
+
+    if (done) throw new Error(`The server exited before listening (code ${await server.exited}).`);
+
+    buffered += value;
+    const newline = buffered.indexOf('\n');
+
+    if (newline < 0) continue;
+
+    const { url } = JSON.parse(buffered.slice(0, newline)) as { url: string };
+
+    process.stdout.write(buffered.slice(newline + 1));
+    void (async () => {
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
+        process.stdout.write(chunk.value);
+    })();
+
+    return url;
+  }
+}
 
 let web: ViteDevServer | undefined;
 
@@ -45,22 +63,19 @@ const close = () =>
     try {
       await web?.close();
     } finally {
-      try {
-        await server?.close();
-      } finally {
-        await app.close();
-      }
+      await server.stdin.end();
+      await server.exited;
     }
   })());
 
 try {
-  server = await serve(app);
-  await app.workers.start();
+  const url = await announcedUrl();
+
   web = await createServer({
     // Watch mode must not observe Vite's disposable bundled configuration files.
     configLoader: 'native',
-    configFile: resolve(root, 'apps/client/vite.config.ts'),
-    server: { proxy: studyRpcProxy(server.url) }
+    configFile: `${root}/apps/client/vite.config.ts`,
+    server: { proxy: studyRpcProxy(url) }
   });
   await web.listen();
   web.printUrls();
@@ -69,6 +84,13 @@ try {
 
   throw error;
 }
+
+void server.exited.then((code) => {
+  if (closing === undefined) {
+    process.exitCode = code || 1;
+    void web?.close();
+  }
+});
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {

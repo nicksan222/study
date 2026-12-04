@@ -1,4 +1,4 @@
-import type { materialProgressSchema } from '@study/contracts';
+import type { MaterialProgress } from '@study/contracts';
 import { FlashcardsIcon, QuizIcon } from '@study/icons';
 import { age } from '@study/localization';
 import { Button, useNowMinute, ErrorState, Loading, Sidebar } from '@study/ui';
@@ -32,7 +32,7 @@ export function LibraryListView({
   search: AppSearch;
   reload: () => void;
   selectedMaterial?: string;
-  progress?: readonly (typeof materialProgressSchema.Type)[];
+  progress?: readonly MaterialProgress[];
 }) {
   const { t, locale, date, count } = useI18n();
   const now = useNowMinute();

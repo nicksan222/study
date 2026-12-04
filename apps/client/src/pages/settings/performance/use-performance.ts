@@ -1,7 +1,7 @@
 import type { ConcurrencySettings } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   useSettingsAutosave,
   validSettingsNumber,

@@ -3,7 +3,7 @@ import { parseComponentValue } from '@csstools/css-parser-algorithms';
 import { tokenize } from '@csstools/css-tokenizer';
 import { themeFileSchema as themeFileShape } from '@study/contracts';
 import type { ThemeColorKey } from '@study/contracts';
-import { Schema } from 'effect';
+import type { z } from 'zod';
 
 function isCssColor(color: string | undefined): boolean {
   const node = color !== undefined && parseComponentValue(tokenize({ css: color }));
@@ -12,16 +12,16 @@ function isCssColor(color: string | undefined): boolean {
 }
 
 /** Theme file whose colors are each one context-free CSS color, so a value cannot inject other declarations. */
-export const themeFileSchema = themeFileShape.check(
-  Schema.makeFilter((file) =>
+export const themeFileSchema = themeFileShape
+  .strict()
+  .refine((file) =>
     [file.colors, file.light, file.dark].every((colors) =>
       Object.values(colors ?? {}).every(isCssColor)
     )
-  )
-);
+  );
 
 /** Portable, versioned theme file. Omitted roles use the application palette. */
-export type ThemeFile = typeof themeFileSchema.Type;
+export type ThemeFile = z.infer<typeof themeFileSchema>;
 
 export type ThemeColors = NonNullable<ThemeFile['colors']>;
 
@@ -120,13 +120,17 @@ function copyTheme(theme: ThemeDefinition): ThemeDefinition {
 
 export class ThemeFileError extends Error {}
 
-const decodeThemeFile = Schema.decodeUnknownSync(themeFileSchema);
-
 export function parseTheme(json: string): ThemeFile {
   try {
     if (json.length > 65536) throw new RangeError('Theme file is too large');
 
-    return decodeThemeFile(JSON.parse(json), { onExcessProperty: 'error' });
+    return themeFileSchema.parse(
+      JSON.parse(json, (key: string, value: unknown) => {
+        if (key === '__proto__') throw new TypeError('Theme file contains a prototype key');
+
+        return value;
+      })
+    );
   } catch (cause) {
     throw new ThemeFileError('Invalid theme file', { cause });
   }

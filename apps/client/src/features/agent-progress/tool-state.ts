@@ -1,9 +1,6 @@
-import type { agentProgressSchema, agentToolProgressSchema } from '@study/contracts';
+import type { AgentProgress, AgentToolProgress } from '@study/contracts';
 
-export function settledAgentTool(
-  tool: typeof agentToolProgressSchema.Type,
-  run: typeof agentProgressSchema.Type
-): typeof agentToolProgressSchema.Type {
+export function settledAgentTool(tool: AgentToolProgress, run: AgentProgress): AgentToolProgress {
   if (tool.status !== 'running') return tool;
 
   if (run.status === 'cancelled' || run.executionStatus === 'cancelled')

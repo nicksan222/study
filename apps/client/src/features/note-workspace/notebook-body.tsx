@@ -1,8 +1,8 @@
 import type { NoteId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { Loading, WritingSurface } from '@study/ui';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useBodyAutosave } from './body-autosave.queries';

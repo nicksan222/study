@@ -1,9 +1,9 @@
 import type { NoteId, PageId, ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { BackIcon } from '@study/icons';
 import { Notebook, WorkspaceDeskSurface as Desk, RichNoteSummary } from '@study/ui';
 import { useRef, useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 

@@ -1,10 +1,10 @@
 import { contentInputKey, materialVersionIdSchema } from '@study/contracts';
 import type { ContentInput, NoteId, PageId, PageVersionId, MaterialId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { NoteIcon, OpenIcon, PageIcon, SourcesIcon } from '@study/icons';
 import { ErrorState, WorkspaceCard } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 export function MaterialSources({
@@ -16,7 +16,7 @@ export function MaterialSources({
 }) {
   const { t } = useI18n();
   const state = rpc.materials.version.useQuery(
-    { id: materialVersionIdSchema.make(BigInt(version ?? '1')) },
+    { id: materialVersionIdSchema.parse(BigInt(version ?? '1')) },
     { enabled: version !== undefined }
   );
   const inputs = state.data?.material_id === materialId ? state.data.inputs : [];

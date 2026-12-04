@@ -1,7 +1,6 @@
 import { createBlock, contentSnapshotIdSchema, sourceIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
 import type { RichNoteEditorHandle, RichNoteSelection, StructuredEditorLabels } from '@study/ui';
-import { Schema } from 'effect';
 import { useImperativeHandle } from 'react';
 import type { ReactNode, Ref } from 'react';
 
@@ -86,7 +85,7 @@ for (const contentChanged of [false, true]) {
           }),
           createBlock({
             type: 'image',
-            sourceId: Schema.decodeUnknownSync(sourceIdSchema)(42n),
+            sourceId: sourceIdSchema.parse(42n),
             revision: 1,
             alt: 'Preview'
           })
@@ -94,7 +93,7 @@ for (const contentChanged of [false, true]) {
       };
       const props = {
         document,
-        snapshotId: Schema.decodeUnknownSync(contentSnapshotIdSchema)(1n),
+        snapshotId: contentSnapshotIdSchema.parse(1n),
         targetKey: 1n,
         onChange() {}
       };

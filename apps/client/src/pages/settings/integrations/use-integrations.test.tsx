@@ -1,7 +1,6 @@
 import { integrationImportIdSchema } from '@study/contracts';
-import type { integrationImportSchema } from '@study/contracts';
+import type { IntegrationImport } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 import type { ReactNode } from 'react';
 
 import { IntegrationsSettings } from './index';
@@ -42,9 +41,9 @@ function fixture({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTestTransport
   });
 }
 
-function previewState(): typeof integrationImportSchema.Type {
+function previewState(): IntegrationImport {
   return {
-    id: Schema.decodeUnknownSync(integrationImportIdSchema)('00000000-0000-4000-8000-000000000001'),
+    id: integrationImportIdSchema.parse('00000000-0000-4000-8000-000000000001'),
     providerId: 'obsidian',
     sourceKey: 'Biology',
     status: 'preview',

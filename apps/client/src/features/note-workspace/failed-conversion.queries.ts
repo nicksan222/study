@@ -1,9 +1,10 @@
 import { StudyError } from '@study/contracts';
 import type { ChatMessage, MessageVersion } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
+
+import { usePromiseAction } from './promise-action';
 
 /** Retries retained conversion inputs or explicitly removes the failed empty version. */
 export function useFailedConversion(message: ChatMessage, version: MessageVersion) {
@@ -12,7 +13,7 @@ export function useFailedConversion(message: ChatMessage, version: MessageVersio
     version.generationRequestId ? { requestId: version.generationRequestId } : undefined
   );
   const conversion = snapshot.data?.generation?.conversion;
-  const mutation = usePromiseMutation(async (action: 'retry' | 'discard') => {
+  const mutation = usePromiseAction(async (action: 'retry' | 'discard') => {
     if (action === 'discard') {
       await rpc.notes.deleteMessageVersion.call({ messageId: message.id, versionId: version.id });
 

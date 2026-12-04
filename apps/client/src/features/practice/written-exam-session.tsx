@@ -40,8 +40,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SubjectIdentity, useListedSubject } from '#client/features/subjects/index.ts';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { toStudyError } from '#client/lib/api/errors.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
 
 import { EvidenceList } from './material-sources';
 import { PracticeWorkspace } from './workspace';
@@ -64,7 +64,7 @@ type Action = 'answer' | 'hint' | 'finish' | 'submit-and-finish';
 function requestStep(
   kind: Action,
   concept: string,
-  history: readonly ExamTurn[],
+  history: ExamTurn[],
   current: Prompt,
   draft: string
 ): Step | undefined {
@@ -79,16 +79,13 @@ function requestStep(
   if (!draft) return undefined;
 
   const entry = { ...current, answer: draft };
-  const [first, ...rest] = history;
-  const submitted = first ? ([first, ...rest, entry] as const) : ([entry] as const);
-
-  return { kind: kind === 'answer' ? 'answer' : 'finish', concept, history: submitted };
+  return { kind: kind === 'answer' ? 'answer' : 'finish', concept, history: [...history, entry] };
 }
 
 function useExamConversation(opening: ExamOpening) {
   const readiness = useAiReadiness('medium', 'chatgpt');
   const turn = useWrittenExamRequest();
-  const [history, setHistory] = useState<readonly ExamTurn[]>([]);
+  const [history, setHistory] = useState<ExamTurn[]>([]);
   const [current, setCurrent] = useState<Prompt>({ question: opening.question });
   const [summary, setSummary] = useState<Summary>();
   const [answer, setAnswer] = useState('');

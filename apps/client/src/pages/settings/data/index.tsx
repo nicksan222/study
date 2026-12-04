@@ -1,5 +1,5 @@
 import { MAX_MANAGED_BACKUPS, restoreStatusSchema } from '@study/contracts';
-import type { BackupId, RestorePreview } from '@study/contracts';
+import type { BackupId, RestorePreview, RestoreStatus } from '@study/contracts';
 import { ArchiveIcon, DownloadIcon, RefreshIcon, DeleteIcon, UploadIcon } from '@study/icons';
 import { mediaSize } from '@study/localization';
 import {
@@ -12,7 +12,6 @@ import {
   Settings,
   StatusMessage
 } from '@study/ui';
-import { Schema } from 'effect';
 import { useRef, useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -399,6 +398,9 @@ function BackupFeedback({ state, owner }: ReturnType<typeof useDataSettings>) {
   );
 }
 
+const isRestoreStatus = (value: unknown): value is RestoreStatus =>
+  restoreStatusSchema.safeParse(value).success;
+
 /** Only a new certain receipt for the reviewed backup completes restore confirmation. */
 function restoreConfirmed(
   reviewed: RestorePreview,
@@ -408,7 +410,7 @@ function restoreConfirmed(
   return (
     outcome.receipt !== before &&
     !outcome.uncertain &&
-    Schema.is(restoreStatusSchema)(outcome.receipt) &&
+    isRestoreStatus(outcome.receipt) &&
     outcome.receipt.state === 'restart-required' &&
     outcome.receipt.backupId === reviewed.backup.id
   );

@@ -5,8 +5,6 @@ import {
   defaultWorkspacePreferences
 } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 
 import type * as __MockType0 from './workbench.queries';
 
@@ -20,24 +18,18 @@ const threadApi = (mock: test.Mock) => ({ thread: mock.fn() });
 
 let api: ReturnType<typeof threadApi>;
 
-const id = noteIdSchema.make(1n);
+const id = noteIdSchema.parse(1n);
 
-const otherId = noteIdSchema.make(2n);
-
-const caches: AtomRegistry.AtomRegistry[] = [];
+const otherId = noteIdSchema.parse(2n);
 
 function mount({
   rpcTestTransport,
   renderHook
 }: Pick<test.unit.Context, 'rpcTestTransport' | 'renderHook'>) {
-  const client = AtomRegistry.make();
-
-  caches.push(client);
-  const fixture = rpcTestTransport(async () => api.thread(), client);
+  const fixture = rpcTestTransport(async () => api.thread());
   const wrapper = fixture.wrapper;
 
   return {
-    client,
     notify: fixture.notify,
     ...renderHook(({ noteId }) => useWorkbench(noteId), {
       wrapper,
@@ -47,7 +39,7 @@ function mount({
 }
 
 function persistedPage(captureKey: string) {
-  return Schema.decodeUnknownSync(chatMessageSchema)({
+  return chatMessageSchema.parse({
     id: 3n,
     noteId: id,
     captureKey,
@@ -96,16 +88,15 @@ test.unit.beforeEach(({ vi }) => {
 
 test.unit.afterEach(({ cleanup }) => {
   cleanup();
-  caches.splice(0).forEach((cache) => cache.dispose());
 });
 
 test.unit.stable(
-  'opens a persisted material once and refreshes a legacy page without converting a quick note',
+  'opens a persisted material once and refreshes a page message without converting a quick note',
   async ({ waitFor, expect, act, rpcTestTransport, renderHook }) => {
     const view = mount({ rpcTestTransport, renderHook });
     const target = {
       kind: 'page' as const,
-      pageId: pageIdSchema.make(8n),
+      pageId: pageIdSchema.parse(8n),
       title: 'Document'
     };
 
@@ -117,7 +108,7 @@ test.unit.stable(
     act(() => view.result.current.open(target));
     await waitFor(() => expect(view.result.current.visible).toBe(true));
     expect(view.result.current.tabs).toHaveLength(1);
-    const message = persistedPage('legacy-page');
+    const message = persistedPage('page-message');
 
     act(() => view.result.current.open({ kind: 'message', message }));
     api.thread.mockResolvedValue({ items: [{ ...message, description: 'Updated' }], next: null });
@@ -144,7 +135,7 @@ test.unit.stable(
       act(() =>
         view.result.current.open({
           kind: 'page',
-          pageId: pageIdSchema.make(BigInt(identities.length + 1)),
+          pageId: pageIdSchema.parse(BigInt(identities.length + 1)),
           title
         })
       );
@@ -179,7 +170,7 @@ test.unit.stable(
     act(() =>
       view.result.current.open({
         kind: 'page',
-        pageId: pageIdSchema.make(1n),
+        pageId: pageIdSchema.parse(1n),
         title: 'First note page'
       })
     );
@@ -192,7 +183,7 @@ test.unit.stable(
     act(() =>
       view.result.current.open({
         kind: 'page',
-        pageId: pageIdSchema.make(2n),
+        pageId: pageIdSchema.parse(2n),
         title: 'Second note page'
       })
     );
@@ -238,7 +229,7 @@ test.unit.stable(
     await waitFor(() => expect(view.result.current.cardVisible).toBe(false));
     const target = {
       kind: 'page' as const,
-      pageId: pageIdSchema.make(88n),
+      pageId: pageIdSchema.parse(88n),
       title: 'Existing document'
     };
 

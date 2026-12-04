@@ -1,5 +1,12 @@
 /** React facade over the contract: live queries, one-shot reads and independent mutations. */
-import type { InferContractRouterInputs, InferContractRouterOutputs } from '@orpc/contract';
+import type {
+  AnySchema,
+  ContractProcedure,
+  ErrorMap,
+  InferContractRouterOutputs,
+  InferSchemaOutput,
+  Meta
+} from '@orpc/contract';
 import { contract, isRetryable, policyOf, StudyError } from '@study/contracts';
 import type { Contract, Failure, Kinded } from '@study/contracts';
 import {
@@ -15,6 +22,7 @@ import {
 import type { ReactNode } from 'react';
 
 import type { RpcTransport } from './client.ts';
+import { toStudyError } from './errors.ts';
 import type { LiveEvent } from './live.ts';
 
 export type AsyncResult<A, E> =
@@ -275,6 +283,11 @@ export function configureRpcTransport(transport: RpcTransport) {
   };
 }
 
+/** The mounted transport; client-side owners keyed by it are isolated per connection. */
+export function useRpcScope(): RpcTransport {
+  return useRpcContext().transport;
+}
+
 function transportForRead(): RpcTransport {
   if (!imperative) throw new Error('RPC transport is not configured');
 
@@ -393,7 +406,28 @@ export function useIndependentMutation<I, A>(invoke: (input: I) => Promise<A>) {
     setVariables(undefined);
   }, []);
 
-  return { result, pending, variables, mutate, mutateAsync, reset };
+  return {
+    ...presentation(result),
+    isPending: pending > 0,
+    pending,
+    variables,
+    mutate,
+    mutateAsync,
+    reset
+  };
+}
+
+/** An independent mutation over any promise-returning action; rejections become `StudyError`. */
+export function usePromiseMutation<Output, Input = void>(run: (input: Input) => Promise<Output>) {
+  const invoke = useCallback(
+    (input: Input) =>
+      run(input).catch((cause: unknown) => {
+        throw toStudyError(cause);
+      }),
+    [run]
+  );
+
+  return useIndependentMutation(invoke);
 }
 
 const disabledState: LiveState<never> = {
@@ -494,9 +528,7 @@ function bind(path: readonly string[], kind: 'query' | 'mutation'): object {
     useMutation() {
       const { transport } = useRpcContext();
       const invoke = useMemo(() => (input: unknown) => transport.call(path, input), [transport]);
-      const state = useIndependentMutation(invoke);
-
-      return { ...state, ...presentation(state.result), isPending: state.pending > 0 };
+      return useIndependentMutation(invoke);
     }
   };
 }
@@ -527,7 +559,19 @@ export interface MutationEndpoint<I, O> {
   readonly useMutation: () => MutationState<I, O>;
 }
 
-type Inputs = InferContractRouterInputs<Contract>;
+/** Inputs are the decoded schema shape, so identifiers must already be branded. */
+export type Inputs = {
+  readonly [F in keyof Contract]: {
+    readonly [P in keyof Contract[F]]: Contract[F][P] extends ContractProcedure<
+      infer I,
+      AnySchema,
+      ErrorMap,
+      Meta
+    >
+      ? InferSchemaOutput<I>
+      : never;
+  };
+};
 
 type Outputs = InferContractRouterOutputs<Contract>;
 

@@ -12,7 +12,7 @@ import { sidebarModel } from '#client/test/sidebar-model.ts';
 import { SidebarView } from './sidebar.view';
 
 const biology = {
-  id: projectIdSchema.make(1n),
+  id: projectIdSchema.parse(1n),
   name: 'Biology',
   icon: automaticProjectIcon,
   examOn: null,

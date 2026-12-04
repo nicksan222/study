@@ -1,4 +1,4 @@
-import { rpc } from '@study/contracts/react';
+import { rpc } from '#client/lib/api/rpc.ts';
 
 /** Shares the same canonical live endpoints with account settings and model readiness. */
 export function useAiConfiguration(configured = true) {

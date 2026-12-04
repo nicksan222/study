@@ -1,5 +1,4 @@
 import { Appearance, Language } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   Onboarding,
   OnboardingNotebook,
@@ -13,6 +12,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { AiAccountSettings } from '#client/pages/settings/ai/index.tsx';
 import { AppearanceStatus } from '#client/pages/settings/appearance-status.tsx';

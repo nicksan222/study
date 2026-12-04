@@ -1,15 +1,20 @@
 import { createAiMock } from '@study/testing';
-import { Schema } from 'effect';
+import { z } from 'zod';
+
+const bigintString = z.codec(z.string().regex(/^-?\d+$/), z.bigint(), {
+  decode: (value) => BigInt(value),
+  encode: (value) => value.toString()
+});
 
 function typeAssertions() {
   const mock = createAiMock();
   const agent = {
     id: 'structured',
     mode: 'object' as const,
-    input: Schema.Struct({ prompt: Schema.String }),
-    output: Schema.Struct({ count: Schema.Int })
+    input: z.strictObject({ prompt: z.string() }),
+    output: z.strictObject({ count: z.int() })
   };
-  const tool = { input: Schema.Struct({ id: Schema.BigIntFromString }), output: Schema.Boolean };
+  const tool = { input: z.strictObject({ id: bigintString }), output: z.boolean() };
   const plan = mock.next(agent, { input: { prompt: 'text' }, output: { count: 1 } });
   const called: Promise<{ readonly input: { readonly prompt: string } }> = plan.called;
 

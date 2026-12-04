@@ -9,12 +9,11 @@ import {
   materialVersionDetailSchema,
   defaultQuizSettings
 } from '@study/contracts';
-import type { StudyClient } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
 
 import type * as __MockType0 from '#client/features/material-library/test/support.tsx';
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 let learningVersion: typeof __MockType0.learningVersion;
 
@@ -36,7 +35,7 @@ const question = {
   ]
 };
 
-const initial = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+const initial = quizAttemptInProgressSchema.parse({
   id: 70n,
   versionId: 102n,
   materialId: 41n,
@@ -45,12 +44,12 @@ const initial = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
   questions: [question]
 });
 
-const answered = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+const answered = quizAttemptInProgressSchema.parse({
   ...initial,
   questions: [{ ...question, answer: { type: 'choice', choiceIds: [5n] } }]
 });
 
-const completed = Schema.decodeUnknownSync(quizAttemptCompletedSchema)({
+const completed = quizAttemptCompletedSchema.parse({
   ...answered,
   status: 'completed',
   finishedAt: 2n,
@@ -102,12 +101,12 @@ function practiceRpc(
             { cardId: 12n, front: 'Name the smallest prime.', back: 'Two.' }
           ]
         };
-  const version = Schema.decodeUnknownSync(materialVersionDetailSchema)({
+  const version = materialVersionDetailSchema.parse({
     ...learningVersion(102n),
     kind,
     content
   });
-  const material = Schema.decodeUnknownSync(materialDetailSchema)({
+  const material = materialDetailSchema.parse({
     id: 41n,
     kind,
     title: 'Number theory',
@@ -120,7 +119,7 @@ function practiceRpc(
     latestDraftVersion: null
   });
 
-  rpc['materials.material'].mockReturnValue(Effect.succeed(material));
+  rpc['materials.get'].mockReturnValue(Promise.resolve(material));
 
   let persistedAttempt: typeof initial | typeof completed = initial;
   const handlers = {
@@ -128,56 +127,52 @@ function practiceRpc(
     fixture: material,
     'settings.quizSettings': vi
       .fn<StudyClient['settings.quizSettings']>()
-      .mockReturnValue(Effect.succeed(defaultQuizSettings)),
+      .mockReturnValue(Promise.resolve(defaultQuizSettings)),
     'settings.saveQuizSettings': vi
       .fn<StudyClient['settings.saveQuizSettings']>()
-      .mockImplementation((input) => Effect.succeed(input)),
+      .mockImplementation(() => Promise.resolve({})),
     'materials.archive': vi
       .fn<StudyClient['materials.archive']>()
-      .mockReturnValue(Effect.succeed({ ...material, archived_at: 2n })),
+      .mockReturnValue(Promise.resolve({ ...material, archived_at: 2n })),
     'materials.unarchive': vi
       .fn<StudyClient['materials.unarchive']>()
-      .mockReturnValue(Effect.succeed(material)),
+      .mockReturnValue(Promise.resolve(material)),
     'learning.dueCards': vi
       .fn<StudyClient['learning.dueCards']>()
-      .mockReturnValue(Effect.succeed({ items: [], nextCursor: null })),
+      .mockReturnValue(Promise.resolve({ items: [], nextCursor: null })),
     'learning.attempts': vi
       .fn<StudyClient['learning.attempts']>()
-      .mockReturnValue(Effect.succeed({ items: [], nextCursor: null })),
+      .mockReturnValue(Promise.resolve({ items: [], nextCursor: null })),
     'learning.startQuiz': vi
       .fn<StudyClient['learning.startQuiz']>()
-      .mockReturnValue(Effect.succeed(initial)),
+      .mockReturnValue(Promise.resolve(initial)),
     'learning.attempt': vi
       .fn<StudyClient['learning.attempt']>()
-      .mockImplementation(() => Effect.succeed(persistedAttempt)),
+      .mockImplementation(() => Promise.resolve(persistedAttempt)),
     'learning.answerQuestion': vi
       .fn<StudyClient['learning.answerQuestion']>()
-      .mockImplementation(() =>
-        Effect.sync(() => {
-          persistedAttempt = answered;
-          handlers['learning.attempt'].mockReturnValue(Effect.succeed(answered));
+      .mockImplementation(async () => {
+        persistedAttempt = answered;
+        handlers['learning.attempt'].mockReturnValue(Promise.resolve(answered));
 
-          return answered;
-        })
-      ),
-    'learning.finishQuiz': vi.fn<StudyClient['learning.finishQuiz']>().mockImplementation(() =>
-      Effect.sync(() => {
+        return answered;
+      }),
+    'learning.finishQuiz': vi
+      .fn<StudyClient['learning.finishQuiz']>()
+      .mockImplementation(async () => {
         persistedAttempt = completed;
-        handlers['learning.attempt'].mockReturnValue(Effect.succeed(completed));
+        handlers['learning.attempt'].mockReturnValue(Promise.resolve(completed));
 
         return completed;
-      })
-    ),
+      }),
     'learning.answerPracticeQuestion': vi
       .fn<StudyClient['learning.answerPracticeQuestion']>()
-      .mockImplementation(() =>
-        Effect.sync(() => {
-          persistedAttempt = answered;
-          handlers['learning.attempt'].mockReturnValue(Effect.succeed(answered));
+      .mockImplementation(async () => {
+        persistedAttempt = answered;
+        handlers['learning.attempt'].mockReturnValue(Promise.resolve(answered));
 
-          return answered;
-        })
-      ),
+        return answered;
+      }),
     'learning.reviewCard': vi.fn<StudyClient['learning.reviewCard']>()
   };
 
@@ -229,7 +224,7 @@ test.unit.stable(
     const rpc = practiceRpc({ vi });
 
     rpc['learning.attempt'].mockReturnValue(
-      Effect.succeed({ ...initial, materialId: Schema.decodeUnknownSync(materialIdSchema)(99n) })
+      Promise.resolve({ ...initial, materialId: materialIdSchema.parse(99n) })
     );
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);
 
@@ -245,7 +240,7 @@ test.unit.stable(
   'keeps a failed card rating on the revealed card and leaves successful ratings to the scheduler',
   async ({ userEvent, expect, screen, waitFor, vi, render, rpcHandlersTransport }) => {
     const rpc = practiceRpc({ vi }, 'flashcards');
-    const review = Schema.decodeUnknownSync(reviewedCardSchema)({
+    const review = reviewedCardSchema.parse({
       snapshot: {
         version_id: 102n,
         material_id: 41n,
@@ -278,8 +273,8 @@ test.unit.stable(
     });
 
     rpc['learning.reviewCard']
-      .mockReturnValueOnce(Effect.fail(new StudyError('transient', 'temporarily unavailable')))
-      .mockReturnValue(Effect.succeed(review));
+      .mockRejectedValueOnce(new StudyError('transient', 'temporarily unavailable'))
+      .mockReturnValue(Promise.resolve(review));
     const user = userEvent.setup();
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/flashcards/41', rpc);
@@ -337,7 +332,9 @@ test.unit.stable(
     const rpc = practiceRpc({ vi });
     const slotId = '123e4567-e89b-42d3-a456-426614174000';
 
-    rpc['learning.attempt'].mockReturnValue(Effect.succeed({ ...initial, practiceSlotId: slotId }));
+    rpc['learning.attempt'].mockReturnValue(
+      Promise.resolve({ ...initial, practiceSlotId: slotId })
+    );
     const user = userEvent.setup();
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);
@@ -375,7 +372,7 @@ test.unit.stable(
   'reviews only cards returned by the persisted due-card queue',
   async ({ expect, screen, vi, render, rpcHandlersTransport }) => {
     const rpc = practiceRpc({ vi }, 'flashcards', true);
-    const card = Schema.decodeUnknownSync(dueCardSchema)({
+    const card = dueCardSchema.parse({
       snapshot: {
         version_id: 102n,
         material_id: 41n,
@@ -388,7 +385,7 @@ test.unit.stable(
       due: 0n
     });
 
-    rpc['learning.dueCards'].mockReturnValue(Effect.succeed({ items: [card], nextCursor: null }));
+    rpc['learning.dueCards'].mockReturnValue(Promise.resolve({ items: [card], nextCursor: null }));
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/flashcards/41', rpc);
 
     expect(await screen.findByText('Name the smallest prime.')).toBeInTheDocument();
@@ -419,7 +416,7 @@ test.unit.stable(
     const rpc = practiceRpc({ vi });
 
     rpc['learning.attempts'].mockReturnValue(
-      Effect.succeed({
+      Promise.resolve({
         items: [
           {
             materialId: initial.materialId,
@@ -463,13 +460,13 @@ test.unit.stable(
   'keeps the selected subject after archiving material shared by multiple subjects',
   async ({ userEvent, screen, waitFor, expect, vi, render, rpcHandlersTransport }) => {
     const rpc = practiceRpc({ vi });
-    const material = Schema.decodeUnknownSync(materialDetailSchema)({
+    const material = materialDetailSchema.parse({
       ...rpc.fixture,
       projectIds: [1n, 2n]
     });
 
-    rpc['materials.material'].mockReturnValue(Effect.succeed(material));
-    rpc['materials.archive'].mockReturnValue(Effect.succeed({ ...material, archived_at: 2n }));
+    rpc['materials.get'].mockReturnValue(Promise.resolve(material));
+    rpc['materials.archive'].mockReturnValue(Promise.resolve({ ...material, archived_at: 2n }));
     const user = userEvent.setup();
     const { router } = mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
@@ -489,7 +486,7 @@ test.unit.stable(
   async ({ userEvent, screen, expect, vi, render, rpcHandlersTransport }) => {
     const rpc = practiceRpc({ vi });
 
-    rpc['learning.attempt'].mockReturnValue(Effect.succeed(answered));
+    rpc['learning.attempt'].mockReturnValue(Promise.resolve(answered));
     const user = userEvent.setup();
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);
@@ -517,7 +514,7 @@ test.unit.stable(
   'keeps preferences in Settings and shows exact practice sources without Archived',
   async ({ userEvent, screen, expect, within, vi, render, rpcHandlersTransport }) => {
     const rpc = practiceRpc({ vi });
-    const version = Schema.decodeUnknownSync(materialVersionDetailSchema)({
+    const version = materialVersionDetailSchema.parse({
       ...rpc.fixture.latestPublishedVersion,
       inputs: [
         { kind: 'page', versionId: 8n },
@@ -525,7 +522,7 @@ test.unit.stable(
       ]
     });
 
-    rpc['materials.materialVersion'].mockReturnValue(Effect.succeed(version));
+    rpc['materials.version'].mockReturnValue(Promise.resolve(version));
     const user = userEvent.setup();
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41', rpc);
@@ -546,7 +543,7 @@ test.unit.stable(
       )
     ).not.toBeInTheDocument();
     expect(rpc['pages.version']).toHaveBeenCalledWith({ id: 8n });
-    expect(rpc['sources.source']).toHaveBeenCalledWith({ id: 7n });
+    expect(rpc['sources.get']).toHaveBeenCalledWith({ id: 7n });
     expect(
       within(screen.getByRole('complementary', { name: en.PracticeActions }))
         .getAllByRole('link')
@@ -579,7 +576,7 @@ test.unit.stable(
       'La membrana regola gli scambi.\nMantiene condizioni adatte alla cellula.';
     const referenceAnswer =
       'La membrana è selettivamente permeabile.\nControlla il passaggio delle sostanze.';
-    const result = Schema.decodeUnknownSync(quizAttemptCompletedSchema)({
+    const result = quizAttemptCompletedSchema.parse({
       ...completed,
       questions: [
         {
@@ -598,7 +595,7 @@ test.unit.stable(
       ]
     });
 
-    rpc['learning.attempt'].mockReturnValue(Effect.succeed(result));
+    rpc['learning.attempt'].mockReturnValue(Promise.resolve(result));
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);
 
     const review = await screen.findByRole('region', { name: en.PracticeResults });
@@ -626,7 +623,7 @@ test.unit.stable(
   'distinguishes pending grading from unanswered text across the listed results',
   async ({ screen, expect, within, vi, render, rpcHandlersTransport }) => {
     const rpc = practiceRpc({ vi });
-    const result = Schema.decodeUnknownSync(quizAttemptCompletedSchema)({
+    const result = quizAttemptCompletedSchema.parse({
       ...completed,
       scoring: { complete: false, gradedCount: 0, questionCount: 2, earned: 0, score: null },
       questions: [
@@ -657,7 +654,7 @@ test.unit.stable(
       ]
     });
 
-    rpc['learning.attempt'].mockReturnValue(Effect.succeed(result));
+    rpc['learning.attempt'].mockReturnValue(Promise.resolve(result));
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);
     const review = await screen.findByRole('region', { name: en.PracticeResults });
     const [graded, unanswered] = within(review).getAllByRole('listitem');
@@ -696,14 +693,12 @@ for (const [score, verdict] of [
         ]
       };
 
-      rpc['learning.attempt'].mockReturnValue(Effect.succeed(active));
-      rpc['learning.answerQuestion'].mockImplementation(() =>
-        Effect.sync(() => {
-          rpc['learning.attempt'].mockReturnValue(Effect.succeed(saved));
+      rpc['learning.attempt'].mockReturnValue(Promise.resolve(active));
+      rpc['learning.answerQuestion'].mockImplementation(async () => {
+        rpc['learning.attempt'].mockReturnValue(Promise.resolve(saved));
 
-          return saved;
-        })
-      );
+        return saved;
+      });
       mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);
       await user.click(await screen.findByRole('radio', { name: /Two/ }));
       await user.click(screen.getByRole('button', { name: en.SubmitAnswer }));
@@ -723,7 +718,7 @@ test.unit.stable(
   'uses the committed answer receipt while the live attempt snapshot is delayed',
   async ({ vi, render, rpcHandlersTransport, userEvent, screen, expect }) => {
     const rpc = practiceRpc({ vi });
-    const saved = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const saved = quizAttemptInProgressSchema.parse({
       ...answered,
       feedbackTiming: 'immediate',
       results: completed.questions
@@ -735,17 +730,13 @@ test.unit.stable(
     });
 
     rpc['learning.attempt'].mockImplementation(() =>
-      hold
-        ? Effect.promise(() => snapshot)
-        : Effect.succeed({ ...initial, feedbackTiming: 'immediate' })
+      hold ? snapshot : Promise.resolve({ ...initial, feedbackTiming: 'immediate' })
     );
-    rpc['learning.answerQuestion'].mockImplementation(() =>
-      Effect.sync(() => {
-        hold = true;
+    rpc['learning.answerQuestion'].mockImplementation(async () => {
+      hold = true;
 
-        return saved;
-      })
-    );
+      return saved;
+    });
     const user = userEvent.setup();
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);
@@ -773,12 +764,12 @@ test.unit.stable(
       prompt: 'Explain prime numbers.',
       answer: null
     };
-    const before = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const before = quizAttemptInProgressSchema.parse({
       ...initial,
       feedbackTiming: 'immediate',
       questions: [textQuestion]
     });
-    const saved = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const saved = quizAttemptInProgressSchema.parse({
       ...before,
       questions: [{ ...textQuestion, answer: { type: 'open', answer: 'They are even.' } }],
       results: [
@@ -793,7 +784,7 @@ test.unit.stable(
         }
       ]
     });
-    const graded = Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+    const graded = quizAttemptInProgressSchema.parse({
       ...saved,
       results: [
         {
@@ -810,16 +801,12 @@ test.unit.stable(
       release = resolve;
     });
 
-    rpc['learning.attempt'].mockImplementation(() =>
-      hold ? Effect.promise(() => snapshot) : Effect.succeed(before)
-    );
-    rpc['learning.answerQuestion'].mockImplementation(() =>
-      Effect.sync(() => {
-        hold = true;
+    rpc['learning.attempt'].mockImplementation(() => (hold ? snapshot : Promise.resolve(before)));
+    rpc['learning.answerQuestion'].mockImplementation(async () => {
+      hold = true;
 
-        return saved;
-      })
-    );
+      return saved;
+    });
     const user = userEvent.setup();
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?attempt=70', rpc);

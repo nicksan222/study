@@ -1,9 +1,9 @@
 import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { useNewSubjectDialog } from '#client/features/collections/index.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import type { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
 

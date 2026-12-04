@@ -1,17 +1,17 @@
 import type { WrittenExamInput } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useEffect, useRef } from 'react';
 
-import { useNativeAction } from '#client/lib/effect/native.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
+
+import { useAction } from './action.ts';
 
 export type TrackExamRequest = (controller: AbortController | undefined) => void;
 
 /** Abort an exam request when its owning screen goes away. */
 export function useWrittenExamRequest(track?: TrackExamRequest) {
   const active = useRef<AbortController | undefined>(undefined);
-  const action = useNativeAction(
-    ({ input, signal }: { input: WrittenExamInput; signal: AbortSignal }) =>
-      rpc.materials.writtenExam.call(input, { signal })
+  const action = useAction(({ input, signal }: { input: WrittenExamInput; signal: AbortSignal }) =>
+    rpc.materials.writtenExam.call(input, { signal })
   );
 
   useEffect(() => () => active.current?.abort(), []);

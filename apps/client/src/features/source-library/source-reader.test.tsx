@@ -1,7 +1,6 @@
 import { StudyError } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect } from 'effect';
 
 import { materialRpc, mountLibraryRoute, importedSource } from '../material-library/test/support';
 test.unit.stable(
@@ -9,8 +8,8 @@ test.unit.stable(
   async ({ expect, within, screen, vi, render, rpcHandlersTransport }) => {
     const rpc = materialRpc({ vi });
 
-    rpc['sources.extraction'].mockReturnValue(
-      Effect.fail(new StudyError('not_found', 'Revision unavailable'))
+    rpc['sources.extraction'].mockRejectedValue(
+      new StudyError('not_found', 'Revision unavailable')
     );
     mountLibraryRoute(
       { render, rpcHandlersTransport, vi },
@@ -27,7 +26,7 @@ test.unit.stable(
       revision: 1n,
       snapshotId: 1101n
     });
-    expect(rpc['materials.materialVersion']).not.toHaveBeenCalled();
+    expect(rpc['materials.version']).not.toHaveBeenCalled();
     expect(rpc['sources.currentExtraction']).not.toHaveBeenCalled();
     expect(rpc['sources.exportRevision']).not.toHaveBeenCalled();
     expect(rpc['sources.sourceExport']).not.toHaveBeenCalled();
@@ -51,15 +50,13 @@ test.unit.stable(
     const rpc = materialRpc({ vi });
     const bytes = new Uint8Array([0, 128, 255]);
 
-    rpc['sources.exportRevision'].mockReturnValue(
-      Effect.succeed({
-        sourceId: importedSource.id,
-        revision: 1n,
-        name: importedSource.name,
-        mime: importedSource.mime,
-        bytes
-      })
-    );
+    rpc['sources.exportRevision'].mockResolvedValue({
+      sourceId: importedSource.id,
+      revision: 1n,
+      name: importedSource.name,
+      mime: importedSource.mime,
+      bytes
+    });
     const createObjectURL = vi
       .fn<(blob: Blob) => string>()
       .mockReturnValue('blob:historical-original');
@@ -135,8 +132,8 @@ test.unit.stable(
   async ({ screen, userEvent, expect, within, vi, render, rpcHandlersTransport }) => {
     const rpc = materialRpc({ vi });
 
-    rpc['sources.exportRevision'].mockReturnValue(
-      Effect.fail(new StudyError('not_found', 'Original unavailable'))
+    rpc['sources.exportRevision'].mockRejectedValue(
+      new StudyError('not_found', 'Original unavailable')
     );
     mountLibraryRoute(
       { render, rpcHandlersTransport, vi },

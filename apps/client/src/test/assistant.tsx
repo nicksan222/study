@@ -5,8 +5,7 @@ import {
   defaultWorkspacePreferences,
   noteSchema
 } from '@study/contracts';
-import type { ChatMessage } from '@study/contracts';
-import { rpcTestTransport } from '@study/contracts/react/testing';
+import type { AskResult, AssistantAskInput, ChatMessage } from '@study/contracts';
 import type { test } from '@study/testing';
 import {
   createMemoryHistory,
@@ -15,7 +14,8 @@ import {
   RouterProvider
 } from '@tanstack/react-router';
 import { render } from '@testing-library/react';
-import { Schema } from 'effect';
+
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 
 import { readyVoiceStatus } from './page-values';
 
@@ -25,7 +25,7 @@ function message(
   id: bigint,
   pending = false
 ): ChatMessage {
-  return Schema.decodeUnknownSync(chatMessageSchema)({
+  return chatMessageSchema.parse({
     id,
     noteId: 91n,
     role,
@@ -60,9 +60,7 @@ export function createAssistantHarness(mock: test.Mock) {
     context: mock.fn(),
     newChat: mock.fn(),
     thread: mock.fn(),
-    ask: mock.fn<
-      (input: typeof assistantAskInputSchema.Type) => Promise<typeof askResultSchema.Type>
-    >(),
+    ask: mock.fn<(input: AssistantAskInput) => Promise<AskResult>>(),
     provenance: mock.fn(),
     progress: mock.fn(),
     executions: mock.fn(),
@@ -73,7 +71,7 @@ export function createAssistantHarness(mock: test.Mock) {
   let messages: ChatMessage[] = [];
 
   api.note.mockImplementation(async (input) =>
-    Schema.decodeUnknownSync(noteSchema)({
+    noteSchema.parse({
       id: input.id ?? 91n,
       projectIds: [],
       title: 'Assistant',
@@ -91,7 +89,7 @@ export function createAssistantHarness(mock: test.Mock) {
     lastCompactedAtMs: null
   });
   api.newChat.mockResolvedValue(
-    Schema.decodeUnknownSync(noteSchema)({
+    noteSchema.parse({
       id: 92n,
       projectIds: [],
       title: 'Assistant',
@@ -108,7 +106,7 @@ export function createAssistantHarness(mock: test.Mock) {
   api.ask.mockImplementation(async (input) => {
     messages = [message('user', input.text, 1n), message('assistant', '', 2n, true)];
 
-    return Schema.decodeUnknownSync(askResultSchema)({
+    return askResultSchema.parse({
       requestId: 'reply',
       noteId: 91n,
       messageId: 2n,
@@ -131,8 +129,7 @@ export function createAssistantHarness(mock: test.Mock) {
       'notes.assistantContext': api.context,
       'notes.newAssistantNote': api.newChat,
       'notes.thread': api.thread,
-      'notes.assistantAsk': (input) =>
-        api.ask(Schema.decodeUnknownSync(assistantAskInputSchema)(input)),
+      'notes.assistantAsk': (input) => api.ask(assistantAskInputSchema.parse(input)),
       'notes.replyVersion': api.provenance,
       'workflows.agentProgress': api.progress,
       'notes.reanswer': api.reanswer,
@@ -142,8 +139,8 @@ export function createAssistantHarness(mock: test.Mock) {
       'voice.status': async () => readyVoiceStatus,
       'settings.voiceSettings': async () => ({ filterSilence: true }),
       'voice.transcribe': api.transcribe,
-      'projects.projects': async () => ({ items: [], next: null }),
-      'notes.notes': async () => ({ items: [], next: null }),
+      'projects.list': async () => ({ items: [], next: null }),
+      'notes.list': async () => ({ items: [], next: null }),
       'settings.workspacePreferences': async () => defaultWorkspacePreferences
     };
     const fixture = rpcTestTransport(async (tag, input) => {

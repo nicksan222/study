@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
+import { transformReportSchema } from '../pages/entities/page-transform.entity.ts';
 import { blockContentSchema } from '../sources/entities/document.entity.ts';
 import type { BlockContent } from '../sources/entities/document.entity.ts';
-import { transformReportSchema } from '../pages/entities/page-transform.entity.ts';
 
 const transformReportNoteSchema = transformReportSchema.shape.notes.element;
 

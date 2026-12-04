@@ -1,5 +1,4 @@
 import type { ProjectId, MaterialVersionDetailDto } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { SelectedIcon, RetryIcon } from '@study/icons';
 import { cardCount } from '@study/localization';
 import { Button, ErrorState, FlashcardReviewView, Loading, Practice } from '@study/ui';
@@ -7,10 +6,11 @@ import type { FlashcardRating } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 
-import { useNativeAction } from '#client/lib/effect/native.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
+import { useAction } from './action.ts';
 import { ClientPracticePresentation } from './presentation';
 import { OperationError } from './quiz';
 
@@ -121,7 +121,7 @@ function ReviewCards({
   const [completed, setCompleted] = useState(0);
   const focus = useRef<HTMLDivElement>(null);
   const card = queue[0];
-  const rating = useNativeAction(async (rating: FlashcardRating) => {
+  const rating = useAction(async (rating: FlashcardRating) => {
     if (!card) return;
 
     await rpc.learning.reviewCard.call({ versionId: version.id, cardId: card.cardId, rating });

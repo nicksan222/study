@@ -1,7 +1,7 @@
-import { noteIdSchema, chatMessageSchema } from '@study/contracts';
-import { rpc as protocol } from '@study/contracts/react';
+import { noteIdSchema, chatMessageSchema, messageVersionCitationsSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
+
+import { rpc as protocol } from '#client/lib/api/rpc.ts';
 
 import type * as __MockType0 from '../document-editing/test-support';
 import type * as __MockType1 from './history';
@@ -15,11 +15,11 @@ let WorkspaceContext: typeof __MockType2.WorkspaceContext;
 
 let rpc: ReturnType<typeof createMockState>['rpc'];
 
-const id = Schema.decodeUnknownSync(noteIdSchema)(51n);
+const id = noteIdSchema.parse(51n);
 
-const other = Schema.decodeUnknownSync(noteIdSchema)(52n);
+const other = noteIdSchema.parse(52n);
 
-const message = Schema.decodeUnknownSync(chatMessageSchema)({
+const message = chatMessageSchema.parse({
   id: 71n,
   noteId: id,
   role: 'user',
@@ -71,9 +71,10 @@ function Provider({
   children
 }: Pick<test.unit.Context, 'rpcHandlersTransport'> & { children: React.ReactNode }) {
   const fixture = rpcHandlersTransport({
-    'pages.pages': rpc.materials,
+    'pages.list': rpc.materials,
     'notes.thread': ({ noteId, before, limit }) => rpc.thread(noteId, before, limit),
-    'notes.messageVersionCitations': async (input) => ({ ...input, citations: [] }),
+    'notes.messageVersionCitations': async (input) =>
+      messageVersionCitationsSchema.parse({ ...input, citations: [] }),
     'notes.noteWork': async () => ({ items: [], next: null }),
     'notes.body': async () => ({ text: '', versionId: null })
   });
@@ -162,12 +163,12 @@ test.unit.afterEach(({ cleanup, vi }) => {
 test.unit.stable(
   'keeps mixed captures and authored documents navigable while hiding attachment-only captures',
   async ({ screen, within, expect, vi, userEvent, render, rpcHandlersTransport }) => {
-    const attached = Schema.decodeUnknownSync(chatMessageSchema)({
+    const attached = chatMessageSchema.parse({
       ...message,
       parts: [{ id: 101n, sourceId: 201n, sourceName: 'Lecture notes.pdf', sourceKind: 'pdf' }]
     });
 
-    const fileOnly = Schema.decodeUnknownSync(chatMessageSchema)({
+    const fileOnly = chatMessageSchema.parse({
       ...attached,
       id: 97n,
       parts: [{ id: 103n, sourceId: 203n, sourceName: 'Only a file.pdf', sourceKind: 'pdf' }],

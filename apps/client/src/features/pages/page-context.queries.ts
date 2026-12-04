@@ -1,5 +1,6 @@
 import type { NoteId, PageId, PageVersionId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 /** Pins an exact page version without replacing the note's other selected context. */
 export async function attachPageToNote({

@@ -8,7 +8,6 @@ import {
   createRouter,
   RouterProvider
 } from '@tanstack/react-router';
-import { Schema } from 'effect';
 
 import type * as __StudyMockType0 from '#client/app/shell/sidebar-note-actions.tsx';
 
@@ -51,7 +50,7 @@ test.unit.beforeEach(async ({ mock }) => {
   SidebarNoteActions = __studyMockModule0.SidebarNoteActions;
 });
 
-const id = Schema.decodeUnknownSync(noteIdSchema)(9007199254740993n);
+const id = noteIdSchema.parse(9007199254740993n);
 
 const en = catalogs.english;
 
@@ -178,7 +177,7 @@ test.unit.stable(
 );
 
 function receipt(status: 'failed' | 'completed') {
-  return Schema.decodeUnknownSync(noteDeletionSchema)({
+  return noteDeletionSchema.parse({
     noteId: id,
     operationId: 'delete-test',
     status,

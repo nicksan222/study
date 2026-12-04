@@ -18,9 +18,11 @@ pub struct Server {
     pub connection: Connection,
 }
 impl Server {
-    pub async fn start(bun: &Path, entry: &Path, database: &Path) -> Result<Self, NativeError> {
+    /// Runs `src/main.ts` from the server package directory, which owns its TypeScript settings.
+    pub async fn start(bun: &Path, directory: &Path, database: &Path) -> Result<Self, NativeError> {
         let mut child = Command::new(bun)
-            .arg(entry)
+            .arg("src/main.ts")
+            .current_dir(directory)
             .env("STUDY_DATABASE", database)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -86,13 +88,14 @@ mod tests {
     #[tokio::test]
     async fn process_starts_without_token_and_exits_after_stdin_closes() {
         let dir = tempfile::tempdir().unwrap();
-        let script = dir.path().join("server.sh");
+        let script = dir.path().join("src/main.ts");
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
         std::fs::write(
             &script,
             "test -z \"${STUDY_SERVER_TOKEN+x}\" || exit 1\nprintf '{\"url\":\"http://127.0.0.1:4321/\"}\\n'\ncat >/dev/null\n",
         )
         .unwrap();
-        let server = Server::start("/bin/sh".as_ref(), &script, &dir.path().join("db"))
+        let server = Server::start("/bin/sh".as_ref(), dir.path(), &dir.path().join("db"))
             .await
             .unwrap();
         // Discovery exposes only the loopback URL, without its trailing slash.
@@ -105,10 +108,11 @@ mod tests {
     #[tokio::test]
     async fn process_rejects_non_loopback_readiness() {
         let dir = tempfile::tempdir().unwrap();
-        let script = dir.path().join("server.sh");
+        let script = dir.path().join("src/main.ts");
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
         std::fs::write(&script, "printf '{\"url\":\"http://example.com:80\"}\\n'\n").unwrap();
         assert!(
-            Server::start("/bin/sh".as_ref(), &script, &dir.path().join("db"))
+            Server::start("/bin/sh".as_ref(), dir.path(), &dir.path().join("db"))
                 .await
                 .is_err()
         );

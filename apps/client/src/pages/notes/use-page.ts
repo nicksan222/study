@@ -1,14 +1,15 @@
 import { noteIdSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useParams, useSearch, useNavigate } from '@tanstack/react-router';
 import { useEffect } from 'react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 /** Keep the router-validated bigint identity and authoritative subject ownership. */
 export function usePage() {
   const { noteId } = useParams({ strict: false });
   const { project } = useSearch({ from: '__root__' });
   const state = rpc.notes.get.useQuery(
-    { id: noteIdSchema.make(BigInt(noteId ?? '1')) },
+    { id: noteIdSchema.parse(BigInt(noteId ?? '1')) },
     { enabled: noteId !== undefined }
   );
   const navigate = useNavigate();

@@ -1,9 +1,9 @@
 import type { MaterialId, MaterialVersionId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { Button, ErrorState, Loading, MaterialLibrary } from '@study/ui';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   useCursorRecovery,
   useCursorWindow,

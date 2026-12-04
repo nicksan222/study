@@ -1,4 +1,3 @@
-import { rpc } from '@study/contracts/react';
 import {
   Button,
   Dialog,
@@ -12,6 +11,7 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import type { SelectedNote } from './selected-note';

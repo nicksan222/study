@@ -1,9 +1,9 @@
 import { RetryButton, Button, Settings } from '@study/ui';
 
 import { useDesktopInstallation } from '#client/lib/desktop-updates.ts';
-import { useNativeAsync } from '#client/lib/effect/native.ts';
 import { hostCapabilities, desktopUpdateStatus, checkDesktopUpdate } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { useNativeAsync } from '#client/lib/native-task.ts';
 
 function useUpdates() {
   const status = useNativeAsync(desktopUpdateStatus, hostCapabilities().updates);

@@ -1,8 +1,8 @@
 import { defaultQuizSettings, practiceGenerationSettings } from '@study/contracts';
 import type { QuizSettings, SpecializedPracticeKind } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { RetryButton, ErrorState, Loading, Settings } from '@study/ui';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 function useQuizSettings(kind?: SpecializedPracticeKind) {

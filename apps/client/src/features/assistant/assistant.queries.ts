@@ -1,6 +1,7 @@
 import type { MessageId, NoteId, ChatMessage } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useState } from 'react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 /** Route preparation is a bounded one-shot read; mounted views always open live snapshots. */
 export async function loadAssistant() {

@@ -1,4 +1,4 @@
-import type { ContentSnapshotId, documentSchema } from '@study/contracts';
+import type { ContentSnapshotId, Document } from '@study/contracts';
 import { Button, ErrorState, StructuredEditor } from '@study/ui';
 import { useMemo } from 'react';
 
@@ -8,8 +8,6 @@ import { useWorkspacePreferences } from '#client/lib/study-client/workspace-pref
 import { documentToEditor } from './document-editor-content';
 import { useDocumentEditorImages } from './editor-images.queries';
 import { useStructuredEditorLabels } from './structured-editor-labels';
-
-type Document = typeof documentSchema.Type;
 
 export function RetainedDocumentPreview({
   document,

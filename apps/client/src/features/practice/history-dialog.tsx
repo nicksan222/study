@@ -1,10 +1,9 @@
 import type {
   MaterialId,
   QuizAttemptId,
-  quizAttemptSchema,
-  quizAttemptInProgressSchema
+  QuizAttempt,
+  QuizAttemptInProgress
 } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { OpenIcon, HistoryIcon } from '@study/icons';
 import { questionNumber, reviewProgress } from '@study/localization';
 import {
@@ -20,6 +19,7 @@ import {
 import { Link, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AttemptState } from './attempt-state';
@@ -27,7 +27,7 @@ import { useAttempts } from './practice.queries';
 import { PracticeQueryState } from './query-state';
 import { QuizResults } from './quiz-results';
 
-type InProgress = typeof quizAttemptInProgressSchema.Type;
+type InProgress = QuizAttemptInProgress;
 
 type Question = InProgress['questions'][number];
 
@@ -171,13 +171,7 @@ function AttemptPreview({
   );
 }
 
-function AttemptPreviewContent({
-  attempt,
-  close
-}: {
-  attempt: typeof quizAttemptSchema.Type;
-  close: () => void;
-}) {
+function AttemptPreviewContent({ attempt, close }: { attempt: QuizAttempt; close: () => void }) {
   if (attempt.status === 'in_progress') return <SavedAttempt attempt={attempt} close={close} />;
 
   return <QuizResults attempt={attempt} presentation="preview" />;

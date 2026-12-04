@@ -7,9 +7,10 @@ import {
   chatMessageSchema,
   noteSchema,
   projectSchema,
-  endpoints,
+  replyVersionInputSchema,
   blockIdSchema
 } from '@study/contracts';
+import type { Note, NoteDeletion } from '@study/contracts';
 import { test } from '@study/testing';
 import { toastManager } from '@study/ui';
 import {
@@ -20,8 +21,6 @@ import {
   stringifySearchWith,
   RouterProvider
 } from '@tanstack/react-router';
-import { Effect, Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 import type { ReactNode } from 'react';
 
 import type * as __MockType0 from '../document-editing/test-support';
@@ -60,7 +59,7 @@ function initializePickerPage() {
           ...value.version!.document,
           blocks: value.version!.document.blocks.map((block) => ({
             ...block,
-            id: Schema.decodeUnknownSync(blockIdSchema)('b0')
+            id: blockIdSchema.parse('b0')
           }))
         }
       }
@@ -80,104 +79,75 @@ let NoteWorkspace: typeof __MockType10.NoteWorkspace;
 
 let rpc: ReturnType<typeof createMockState>['rpc'];
 
-function testFixture(
-  { rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandlersTransport'>,
-  client: AtomRegistry.AtomRegistry
-) {
-  return rpcHandlersTransport(
-    {
-      'notes.note': async (input) => ({
-        title: 'Notebook',
-        titleSource: 'user',
-        archivedAt: null,
-        projectIds: [],
-        createdAt: 1n,
-        updatedAt: 1n,
-        ...(await rpc.note(input))
-      }),
-      'projects.projects': rpc.projects,
-      'notes.deleteNote': async (input) => {
-        const value = await rpc.remove(input);
+function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandlersTransport'>) {
+  return rpcHandlersTransport({
+    'notes.get': async (input) => ({
+      title: 'Notebook',
+      titleSource: 'user',
+      archivedAt: null,
+      projectIds: [],
+      createdAt: 1n,
+      updatedAt: 1n,
+      ...(await rpc.note(input))
+    }),
+    'projects.list': rpc.projects,
+    'notes.delete': async (input) => {
+      const value = await rpc.remove(input);
 
-        rpc.deletion.mockResolvedValue(value);
+      rpc.deletion.mockResolvedValue(value);
 
-        return value;
-      },
-      'notes.messageVersionCitations': async (input) => ({
-        ...Schema.decodeUnknownSync(
-          Schema.toType(endpoints.notes.messageVersionCitations.rpc.payloadSchema)
-        )(input),
-        ...(await rpc.citations(input))
-      }),
-      'notes.replyVersion': rpc.provenance,
-      'notes.noteDeletion': rpc.deletion,
-      'notes.retryNoteDeletion': async (input) => {
-        const value = await rpc.retryDeletion(input);
-
-        rpc.deletion.mockResolvedValue(value);
-
-        return value;
-      },
-      'notes.createUntitledNote': async (input) => ({
-        title: 'Notebook',
-        titleSource: 'user',
-        archivedAt: null,
-        projectIds: [],
-        createdAt: 1n,
-        updatedAt: 1n,
-        ...(await rpc.create(input))
-      }),
-      'notes.notes': rpc.notes,
-      'notes.noteSelection': rpc.selection,
-      'notes.updateNoteSelection': rpc.updateSelection,
-      'notes.inspectNoteContext': rpc.context,
-      'notes.thread': rpc.thread,
-      'notes.body': rpc.body,
-      'notes.saveBody': rpc.saveBody,
-      'pages.pages': rpc.materials,
-      'pages.version': rpc.version,
-      'pages.versions': () => Effect.succeed({ items: [], nextCursor: null }),
-      'pages.page': rpc.document,
-      'sources.sources': () => Effect.succeed({ items: [], next: null }),
-      'workflows.executions': rpc.executions
+      return value;
     },
-    client
-  );
+    'notes.messageVersionCitations': async (input) => ({
+      ...replyVersionInputSchema.parse(input),
+      ...(await rpc.citations(input))
+    }),
+    'notes.replyVersion': rpc.provenance,
+    'notes.noteDeletion': rpc.deletion,
+    'notes.retryNoteDeletion': async (input) => {
+      const value = await rpc.retryDeletion(input);
+
+      rpc.deletion.mockResolvedValue(value);
+
+      return value;
+    },
+    'notes.createUntitledNote': async (input) => ({
+      title: 'Notebook',
+      titleSource: 'user',
+      archivedAt: null,
+      projectIds: [],
+      createdAt: 1n,
+      updatedAt: 1n,
+      ...(await rpc.create(input))
+    }),
+    'notes.list': rpc.notes,
+    'notes.noteSelection': rpc.selection,
+    'notes.updateNoteSelection': rpc.updateSelection,
+    'notes.inspectNoteContext': rpc.context,
+    'notes.thread': rpc.thread,
+    'notes.body': rpc.body,
+    'notes.saveBody': rpc.saveBody,
+    'pages.list': rpc.materials,
+    'pages.version': rpc.version,
+    'pages.versions': async () => ({ items: [], nextCursor: null }),
+    'pages.get': rpc.document,
+    'sources.list': async () => ({ items: [], next: null }),
+    'workflows.executions': rpc.executions
+  });
 }
 
-const id = Schema.decodeUnknownSync(noteIdSchema)(9007199254740993n);
+const id = noteIdSchema.parse(9007199254740993n);
 
 const selection = (revision = 8n, targets: readonly unknown[] = []) =>
-  Schema.decodeUnknownSync(noteSelectionSchema)({ revision, targets });
-
-const caches: AtomRegistry.AtomRegistry[] = [];
-
-function cache() {
-  const client = AtomRegistry.make();
-
-  caches.push(client);
-
-  return client;
-}
-
-const fixtures = new WeakMap<
-  AtomRegistry.AtomRegistry,
-  ReturnType<test.unit.Context['rpcHandlersTransport']>
->();
-
-const notify = (client: AtomRegistry.AtomRegistry) =>
-  fixtures.get(client)?.notify() ?? Promise.resolve([]);
+  noteSelectionSchema.parse({ revision, targets });
 
 function mount(
   { render, rpcHandlersTransport }: Pick<test.unit.Context, 'render' | 'rpcHandlersTransport'>,
   children: ReactNode,
-  client = cache(),
   search = '',
   path = '/'
 ) {
-  const fixture = testFixture({ rpcHandlersTransport }, client);
-
-  fixtures.set(client, fixture);
+  const fixture = testFixture({ rpcHandlersTransport });
   const Provider = fixture.wrapper;
   const root = createRootRoute({
     validateSearch: (value) => value as { id?: string; project?: string },
@@ -193,7 +163,6 @@ function mount(
   });
 
   return {
-    client,
     router,
     notify: fixture.notify,
     ...render(<RouterProvider router={router} />)
@@ -299,15 +268,13 @@ test.unit.afterEach(({ cleanup, vi }) => {
   cleanup();
   window.sessionStorage.clear();
   vi.restoreAllMocks();
-
-  for (const client of caches.splice(0)) client.dispose();
 });
 
 test.unit.stable.for(['pending', 'failed', 'completed'] as const)(
   'recovers a cold deleted page with a %s receipt',
   async (status, { fireEvent, screen, waitFor, expect, render, rpcHandlersTransport }) => {
     rpc.note.mockRejectedValue(new StudyError('not_found', 'Deleted'));
-    const receipt = Schema.decodeUnknownSync(noteDeletionSchema)({
+    const receipt = noteDeletionSchema.parse({
       noteId: id,
       operationId: 'delete-1',
       status,
@@ -318,12 +285,7 @@ test.unit.stable.for(['pending', 'failed', 'completed'] as const)(
 
     rpc.deletion.mockResolvedValue(receipt);
     rpc.retryDeletion.mockResolvedValue({ ...receipt, status: 'pending', attempt: 2 });
-    const view = mount(
-      { render, rpcHandlersTransport },
-      <NoteWorkspace id={id} />,
-      cache(),
-      '?project=42'
-    );
+    const view = mount({ render, rpcHandlersTransport }, <NoteWorkspace id={id} />, '?project=42');
 
     if (status === 'failed') {
       fireEvent.click(await screen.findByRole('button', { name: 'NoteRetryDelete' }));
@@ -359,7 +321,7 @@ test.unit.stable(
     editNotebook(await screen.findByRole('textbox', { name: 'NoteCompose' }), 'First capture');
     await screen.findByText('NoteCreationUncertain');
     first.unmount();
-    mount({ render, rpcHandlersTransport }, <NoteWorkspace />, first.client);
+    mount({ render, rpcHandlersTransport }, <NoteWorkspace />);
     await screen.findByText('NoteCreationUncertain');
     expect(screen.queryByRole('button', { name: 'NoteCreationReviewed' })).not.toBeInTheDocument();
     await waitFor(() => expect(rpc.notes.mock.calls.length).toBeGreaterThanOrEqual(2));
@@ -399,7 +361,7 @@ test.unit.stable(
   'exposes contextual version groups',
   async ({ screen, expect, fireEvent, within, render, rpcHandlersTransport }) => {
     const message = (messageId: bigint) =>
-      Schema.decodeUnknownSync(chatMessageSchema)({
+      chatMessageSchema.parse({
         id: messageId,
         noteId: id,
         role: 'user',
@@ -444,9 +406,9 @@ test.unit.stable(
 test.unit.stable(
   'uses the routed project filter before pagination and trusts the server page',
   async ({ expect, screen, fireEvent, waitFor, render, rpcHandlersTransport }) => {
-    const project = Schema.decodeUnknownSync(projectIdSchema)(9007199254740995n);
+    const project = projectIdSchema.parse(9007199254740995n);
     const cursor = { updatedAt: 2n, id };
-    const item = Schema.decodeUnknownSync(noteSchema)({
+    const item = noteSchema.parse({
       id,
       title: 'Server-selected note',
       titleSource: 'user',
@@ -459,10 +421,8 @@ test.unit.stable(
     rpc.notes
       .mockResolvedValueOnce({ items: [item], next: cursor })
       .mockResolvedValue({ items: [], next: null });
-    const client = cache();
-
-    client.set(creationFlow, { uncertain: true });
-    mount({ render, rpcHandlersTransport }, <NoteWorkspace />, client, `?project=${project}`);
+    creationFlow.set({ uncertain: true });
+    mount({ render, rpcHandlersTransport }, <NoteWorkspace />, `?project=${project}`);
     expect(await screen.findByText('Server-selected note')).toBeInTheDocument();
     expect(rpc.notes).toHaveBeenCalledWith({ limit: 30, project, before: undefined });
     fireEvent.click(screen.getByRole('button', { name: 'LibraryMore' }));
@@ -475,7 +435,7 @@ test.unit.stable(
 test.unit.stable(
   'renders question and answer in one entry and keeps the question toggle beside deletion',
   async ({ expect, screen, within, fireEvent, render, rpcHandlersTransport }) => {
-    const message = Schema.decodeUnknownSync(chatMessageSchema)({
+    const message = chatMessageSchema.parse({
       id: 61n,
       noteId: id,
       role: 'user',
@@ -536,7 +496,7 @@ test.unit.stable(
 );
 
 function citationMessage() {
-  return Schema.decodeUnknownSync(chatMessageSchema)({
+  return chatMessageSchema.parse({
     id: 61n,
     noteId: id,
     role: 'user',
@@ -566,7 +526,7 @@ test.unit.stable.for(['pending', 'writing'] as const)(
   'keeps %s rewrite content and citation evidence on the displayed parent version',
   async (status, { expect, screen, waitFor, fireEvent, render, rpcHandlersTransport }) => {
     const saved = citationMessage();
-    const message = Schema.decodeUnknownSync(chatMessageSchema)({
+    const message = chatMessageSchema.parse({
       ...saved,
       versions: saved.versions.map((version, index) =>
         index === 0
@@ -664,13 +624,11 @@ test.unit.stable(
 test.unit.stable(
   'hides captured instructions after a failed exact-context read while retaining retry identity',
   async ({ expect, screen, act, waitFor, fireEvent, render, rpcHandlersTransport }) => {
-    const client = cache();
-
-    mount({ render, rpcHandlersTransport }, <CapturedContext requestId="capture-1" />, client);
+    const view = mount({ render, rpcHandlersTransport }, <CapturedContext requestId="capture-1" />);
     expect(await screen.findByText('Clarify')).toBeVisible();
     rpc.context.mockRejectedValue(new StudyError('not_found', 'Retired context'));
     await act(async () => {
-      await notify(client);
+      await view.notify();
     });
     await waitFor(() => expect(screen.queryByText('Clarify')).toBeNull());
     expect(rpc.context.mock.calls.every(([input]) => input.requestId === 'capture-1')).toBe(true);
@@ -696,7 +654,7 @@ test.unit.stable(
 test.unit.stable(
   'opens work details from the menu and recovers the exact reply context after failure',
   async ({ screen, expect, fireEvent, act, waitFor, render, rpcHandlersTransport }) => {
-    const message = Schema.decodeUnknownSync(chatMessageSchema)({
+    const message = chatMessageSchema.parse({
       id: 61n,
       noteId: id,
       role: 'assistant',
@@ -725,9 +683,7 @@ test.unit.stable(
 
     rpc.thread.mockResolvedValue({ items: [message], next: null });
     rpc.provenance.mockResolvedValue({ state: 'available', requestId: 'capture-1' });
-    const client = cache();
-
-    mount({ render, rpcHandlersTransport }, <History id={id} />, client);
+    const view = mount({ render, rpcHandlersTransport }, <History id={id} />);
     const reply = await screen.findByText('Retained reply', { selector: 'p' });
 
     expect(rpc.provenance).not.toHaveBeenCalled();
@@ -741,7 +697,7 @@ test.unit.stable(
     rpc.provenance.mockRejectedValue(new StudyError('not_found', 'Retired reply context'));
 
     await act(async () => {
-      await notify(client);
+      await view.notify();
     });
     await waitFor(() => expect(screen.queryByText('Clarify')).toBeNull());
     expect(screen.getByText('NoteReadUnavailable')).toBeVisible();
@@ -763,7 +719,7 @@ test.unit.stable(
 test.unit.stable(
   'starts from a notebook draft, retaining later typing until creation is confirmed',
   async ({ waitFor, expect, screen, act, render, rpcHandlersTransport }) => {
-    const creation = deferred<typeof noteSchema.Type>();
+    const creation = deferred<Note>();
 
     rpc.create.mockReturnValue(creation.promise);
     rpc.note.mockResolvedValue({
@@ -774,20 +730,18 @@ test.unit.stable(
       updatedAt: 1n
     });
     rpc.deletion.mockRejectedValue(new StudyError('not_found', 'No deletion'));
-    const view = mount({ render, rpcHandlersTransport }, <NoteWorkspace />, cache(), '', '/notes');
+    const view = mount({ render, rpcHandlersTransport }, <NoteWorkspace />, '', '/notes');
     const input = await screen.findByRole('textbox', { name: 'NoteCompose' });
 
     editNotebook(input, 'Cell cycle lecture');
     await waitFor(() => expect(rpc.create).toHaveBeenCalledTimes(1));
     editNotebook(input, 'Cell cycle lecture — checkpoint question');
     await waitFor(() =>
-      expect(view.client.get(startDraft(startDraftKey()))).toBe(
-        'Cell cycle lecture — checkpoint question'
-      )
+      expect(startDraft(startDraftKey()).get()).toBe('Cell cycle lecture — checkpoint question')
     );
-    await act(async () => creation.resolve({ id } as typeof noteSchema.Type));
+    await act(async () => creation.resolve({ id } as Note));
     await waitFor(() => expect(view.router.state.location.pathname).toBe(`/notes/${id}`));
-    expect(view.client.get(starterTransfer(id))).toMatchObject({
+    expect(starterTransfer(id).get()).toMatchObject({
       submitted: 'Cell cycle lecture',
       text: 'Cell cycle lecture — checkpoint question'
     });
@@ -807,7 +761,7 @@ test.unit.stable(
     editNotebook(await screen.findByRole('textbox', { name: 'NoteCompose' }), 'Keep these notes');
     await screen.findByText('NoteCreationUncertain');
     first.unmount();
-    mount({ render, rpcHandlersTransport }, <NoteWorkspace />, first.client);
+    mount({ render, rpcHandlersTransport }, <NoteWorkspace />);
     expect(await screen.findByRole('textbox', { name: 'NoteCompose' })).toHaveTextContent(
       'Keep these notes'
     );
@@ -844,7 +798,7 @@ test.unit.stable(
 
     try {
       await act(async () => editNotebook(input, 'First capture with another line'));
-      expect(view.client.get(startDraft(startDraftKey()))).toBe('First capture with another line');
+      expect(startDraft(startDraftKey()).get()).toBe('First capture with another line');
       await act(async () => vi.advanceTimersByTimeAsync(1_000));
       expect(screen.getByText('NoteAutosaving')).toBeVisible();
       expect(rpc.create).toHaveBeenCalledTimes(1);
@@ -1022,14 +976,14 @@ test.unit.stable(
 test.unit.stable.for(['', '?project=9007199254740997'])(
   'uses the active note authoritative owner in the direct path breadcrumb %s',
   async (search, { screen, expect, within, fireEvent, render, rpcHandlersTransport }) => {
-    const owner = Schema.decodeUnknownSync(projectSchema)({
+    const owner = projectSchema.parse({
       id: 9007199254740995n,
       name: 'Biology',
       examOn: null,
       createdAt: 1n,
       updatedAt: 1n
     });
-    const other = Schema.decodeUnknownSync(projectSchema)({
+    const other = projectSchema.parse({
       id: 9007199254740997n,
       name: 'History',
       examOn: null,
@@ -1049,7 +1003,6 @@ test.unit.stable.for(['', '?project=9007199254740997'])(
     const view = mount(
       { render, rpcHandlersTransport },
       <NoteWorkspace id={id} />,
-      cache(),
       search,
       `/notes/${id}`
     );
@@ -1124,11 +1077,7 @@ test.unit.stable(
     await waitFor(() => expect(screen.queryByText('NoteDeleting')).toBeNull());
     expect(view.container.querySelector('[contenteditable="true"]')).toBeNull();
     view.unmount();
-    const remounted = mount(
-      { render, rpcHandlersTransport },
-      <NoteWorkspace id={id} />,
-      view.client
-    );
+    const remounted = mount({ render, rpcHandlersTransport }, <NoteWorkspace id={id} />);
 
     await act(async () => {});
     expect(remounted.container.querySelector('[contenteditable="true"]')).toBeNull();
@@ -1139,7 +1088,7 @@ test.unit.stable(
   'does not replay a deletion success notification when reopening a completed note',
   async ({ vi, screen, fireEvent, waitFor, expect, act, render, rpcHandlersTransport }) => {
     rpc.deletion.mockRejectedValue(new StudyError('not_found', 'No deletion'));
-    const completion = deferred<typeof noteDeletionSchema.Type>();
+    const completion = deferred<NoteDeletion>();
 
     rpc.remove.mockReturnValue(completion.promise);
     const notify = vi.spyOn(toastManager, 'add');
@@ -1156,7 +1105,7 @@ test.unit.stable(
     fireEvent.click(confirm);
     await waitFor(() => expect(rpc.remove).toHaveBeenCalledTimes(1));
     view.unmount();
-    const receipt = Schema.decodeUnknownSync(noteDeletionSchema)({
+    const receipt = noteDeletionSchema.parse({
       operationId: 'unobserved-completion',
       noteId: id,
       status: 'completed',
@@ -1169,8 +1118,7 @@ test.unit.stable(
     rpc.deletion.mockResolvedValue(receipt);
     mount(
       { render, rpcHandlersTransport },
-      <NoteDeleteDialog id={id} open onOpenChange={() => {}} />,
-      view.client
+      <NoteDeleteDialog id={id} open onOpenChange={() => {}} />
     );
     await screen.findByText('NoteDeleted');
     expect(notify).not.toHaveBeenCalled();
@@ -1183,12 +1131,12 @@ test.unit.stable(
     rpc.note.mockResolvedValue({
       id,
       title: 'Notebook',
-      projectIds: [projectIdSchema.make(42n)],
+      projectIds: [projectIdSchema.parse(42n)],
       createdAt: 1n,
       updatedAt: 1n
     });
     rpc.deletion.mockRejectedValue(new StudyError('not_found', 'No deletion'));
-    const completion = deferred<typeof noteDeletionSchema.Type>();
+    const completion = deferred<NoteDeletion>();
 
     rpc.remove.mockReturnValue(completion.promise);
     const notify = vi.spyOn(toastManager, 'add');
@@ -1206,7 +1154,7 @@ test.unit.stable(
     await waitFor(() => expect(confirm).toBeEnabled());
     fireEvent.click(confirm);
     await waitFor(() => expect(rpc.remove).toHaveBeenCalledExactlyOnceWith({ id }));
-    const receipt = Schema.decodeUnknownSync(noteDeletionSchema)({
+    const receipt = noteDeletionSchema.parse({
       noteId: id,
       operationId: 'owned-workspace-delete',
       status: 'completed',

@@ -1,10 +1,10 @@
 import type { WorkspacePreferences } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import type { StaticMessageKey } from '@study/localization';
 import { RetryButton, Loading, Settings } from '@study/ui';
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { validSettingsNumber, isPersistedNumberDraft } from '#client/lib/settings-autosave.ts';
 import { useWorkspacePreferenceControls } from '#client/lib/study-client/workspace-preferences.queries.ts';

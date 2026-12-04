@@ -13,9 +13,9 @@ import type { TestAPI, TestContext, TestFunction, TestOptions } from 'vite-plus/
 
 import { createAiMock } from './ai-mock.ts';
 import { testPolicy } from './config.ts';
-import { runTestEffect, pollUntil, observeUntil } from './effect.ts';
 import { createMockScope } from './mock.ts';
 import type { MockScope } from './mock.ts';
+import { observeUntil, pollUntil } from './observe.ts';
 import { spawnScopedProcess, spawnTestProcessSync } from './process.ts';
 import {
   temporaryDirectory as acquireDirectory,
@@ -262,7 +262,6 @@ const preparedNativeTest = nativeTest
   .extend('spawnTestProcess', { scope: 'worker' }, () => spawnTestProcess)
   .extend('waitFor', () => waitFor)
   .extend('withinTestDeadline', () => withinTestDeadline)
-  .extend('runTestEffect', () => runTestEffect)
   .extend('pollUntil', () => pollUntil)
   .extend('observeUntil', () => observeUntil)
   .extend('temporaryDirectory', () => temporaryDirectory)

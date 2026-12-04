@@ -10,12 +10,11 @@ import type {
   PageVersionId,
   ProjectId,
   ContentInput,
-  materialGenerationInputSchema,
+  MaterialGenerationInput,
   WrittenExamInput,
   QuizSettings,
-  studyNotesRequestSchema
+  StudyNotesRequest
 } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   PageIcon,
   MatchingIcon,
@@ -56,11 +55,12 @@ import {
 import { AiActionButton as AiButton } from '#client/lib/ai-action-button.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { toStudyError } from '#client/lib/api/errors.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
-import { useNativeAction } from '#client/lib/effect/native.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
 
+import { useAction } from './action.ts';
 import { GenerationWatcher } from './generation-watcher';
 import { MaterialInputPicker } from './material-input-picker';
 import { NoteInputPicker } from './note-input-picker';
@@ -387,7 +387,7 @@ function useExamOpening(opened: (opening: ExamOpening) => void, track: TrackExam
 function useStudyNotesGeneration(accepted: () => void, fallbackTitle: string) {
   const pending = useRef<{ intent: string; key: string } | undefined>(undefined);
 
-  return useNativeAction(async (draft: Omit<typeof studyNotesRequestSchema.Type, 'key'>) => {
+  return useAction(async (draft: Omit<StudyNotesRequest, 'key'>) => {
     const input = { ...draft, title: draft.title.trim() || fallbackTitle };
     const intent = JSON.stringify({
       ...input,
@@ -441,7 +441,7 @@ function useGeneration(
   const readiness = useGenerationReadiness(isExam);
   const preferences = useGenerationQuizSettings(kind);
   const exam = useExamOpening(examOpened, trackRequest);
-  const start = useNativeAction(async (input: typeof materialGenerationInputSchema.Type) => {
+  const start = useAction(async (input: MaterialGenerationInput) => {
     const result = await rpc.materials.requestMaterialGeneration.call(input);
 
     accepted(result.id);
@@ -462,9 +462,7 @@ function useGeneration(
     if (!canStart || projectId === undefined || submission.isBlocked()) return;
 
     if (kind === 'exam') {
-      const selected = [inputs[0]!, ...inputs.slice(1)] as const;
-
-      void exam.startExam({ projectId, inputs: selected });
+      void exam.startExam({ projectId, inputs: [...inputs] });
 
       return;
     }

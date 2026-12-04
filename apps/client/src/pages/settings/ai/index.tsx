@@ -1,5 +1,6 @@
-import { rpc } from '@study/contracts/react';
 import { useEffect, useEffectEvent } from 'react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 import { AiModelSettingsView, AiAccountSettingsView } from './ai.view';
 import { useAiSettings } from './use-ai-settings';

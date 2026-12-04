@@ -1,0 +1,18 @@
+import { Workflow } from '@nestjs/workflows';
+import type { WorkflowContext } from '@nestjs/workflows';
+
+/** Recorded with the run, so it must be JSON: bigints and dates travel as strings. */
+export interface <%= classify(name) %>Input {
+  readonly id: string;
+}
+
+/**
+ * Durable <%= dasherize(name) %> run. Each `ctx.step` result is journaled once; after a restart the
+ * run resumes from its first unfinished step.
+ */
+@Workflow('<%= feature %>.<%= dasherize(name) %>')
+export class <%= classify(name) %>Workflow {
+  async run(ctx: WorkflowContext, input: <%= classify(name) %>Input): Promise<string> {
+    return ctx.step('<%= dasherize(name) %>', () => input.id);
+  }
+}

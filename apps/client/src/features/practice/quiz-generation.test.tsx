@@ -1,4 +1,5 @@
 import {
+  materialGenerationSchema,
   StudyError,
   materialDetailSchema,
   materialVersionDetailSchema,
@@ -8,12 +9,11 @@ import {
   studyNotesInstructionLimit,
   defaultQuizSettings
 } from '@study/contracts';
-import type { StudyClient } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Option, Schema } from 'effect';
 
 import type * as __MockType0 from '#client/features/material-library/test/support.tsx';
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 import type * as Host from '#client/lib/host.ts';
 import { readyVoiceStatus } from '#client/test/page-values.ts';
 
@@ -32,10 +32,10 @@ const en = catalogs.english;
 function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
   const rpc = materialRpc({ vi });
 
-  rpc['projects.projects'].mockReturnValue(
-    Effect.succeed({
+  rpc['projects.list'].mockReturnValue(
+    Promise.resolve({
       items: [
-        Schema.decodeUnknownSync(projectSchema)({
+        projectSchema.parse({
           id: 1n,
           name: 'Mathematics',
           examOn: null,
@@ -46,12 +46,7 @@ function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
       next: null
     })
   );
-  rpc['projects.findProject'].mockImplementation(() =>
-    rpc['projects.projects']({ limit: 100 }).pipe(
-      Effect.map((page) => Option.fromNullishOr(page.items[0]))
-    )
-  );
-  const version = Schema.decodeUnknownSync(materialVersionDetailSchema)({
+  const version = materialVersionDetailSchema.parse({
     ...learningVersion(102n),
     inputs: linked
       ? [
@@ -74,7 +69,7 @@ function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
       ]
     }
   });
-  const material = Schema.decodeUnknownSync(materialDetailSchema)({
+  const material = materialDetailSchema.parse({
     id: 41n,
     kind: 'quiz',
     title: 'Number theory',
@@ -87,10 +82,10 @@ function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
     latestDraftVersion: null
   });
 
-  rpc['pages.pages'].mockReturnValue(
-    Effect.succeed({
+  rpc['pages.list'].mockReturnValue(
+    Promise.resolve({
       items: [
-        Schema.decodeUnknownSync(summarySchema)({
+        summarySchema.parse({
           id: 8n,
           projectIds: [1n],
           title: 'Prime numbers notes',
@@ -105,35 +100,35 @@ function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
       nextCursor: null
     })
   );
-  rpc['materials.material'].mockReturnValue(Effect.succeed(material));
-  rpc['materials.materialVersion'].mockReturnValue(
-    Effect.succeed({
+  rpc['materials.get'].mockReturnValue(Promise.resolve(material));
+  rpc['materials.version'].mockReturnValue(
+    Promise.resolve({
       ...version,
-      id: Schema.decodeUnknownSync(materialVersionDetailSchema)({ ...version, id: 200n }).id,
-      material_id: Schema.decodeUnknownSync(materialDetailSchema)({ ...material, id: 42n }).id
+      id: materialVersionDetailSchema.parse({ ...version, id: 200n }).id,
+      material_id: materialDetailSchema.parse({ ...material, id: 42n }).id
     })
   );
 
   return {
     ...rpc,
-    'notes.notes': () => Effect.succeed({ items: [], next: null }),
-    'sources.sources': vi
-      .fn<StudyClient['sources.sources']>()
-      .mockReturnValue(Effect.succeed({ items: [], next: null })),
+    'notes.notes': () => Promise.resolve({ items: [], next: null }),
+    'sources.list': vi
+      .fn<StudyClient['sources.list']>()
+      .mockReturnValue(Promise.resolve({ items: [], next: null })),
     'settings.quizSettings': vi
       .fn<StudyClient['settings.quizSettings']>()
       .mockReturnValue(
-        Effect.succeed({ ...defaultQuizSettings, questionCount: 3, choiceCount: 2 })
+        Promise.resolve({ ...defaultQuizSettings, questionCount: 3, choiceCount: 2 })
       ),
     'materials.requestMaterialGeneration': vi
       .fn<StudyClient['materials.requestMaterialGeneration']>()
       .mockImplementation((input) =>
-        Effect.succeed({ id: 'generation-1', ...input, inputs: [...input.inputs] })
+        Promise.resolve(materialGenerationSchema.parse({ id: 'generation-1', ...input }))
       ),
     'materials.materialGeneration': vi
       .fn<StudyClient['materials.materialGeneration']>()
       .mockImplementation(() =>
-        Effect.succeed({
+        Promise.resolve({
           id: 'generation-1',
           projectId: material.projectIds[0],
           title: 'Number theory',
@@ -141,7 +136,7 @@ function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
           inputs: version.inputs,
           cancelled: false,
           errorKind: null,
-          resultVersionId: Schema.decodeUnknownSync(materialVersionDetailSchema)({
+          resultVersionId: materialVersionDetailSchema.parse({
             ...version,
             id: 200n
           }).id
@@ -176,8 +171,8 @@ test.unit.stable(
     const user = userEvent.setup();
     const rpc = {
       ...rpcFixture({ vi }),
-      'voice.status': () => Effect.succeed(readyVoiceStatus),
-      'settings.voiceSettings': () => Effect.succeed({ filterSilence: true })
+      'voice.status': () => Promise.resolve(readyVoiceStatus),
+      'settings.voiceSettings': () => Promise.resolve({ filterSilence: true })
     };
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
@@ -204,17 +199,17 @@ test.unit.stable(
   async ({ userEvent, waitFor, act, expect, screen, within, vi, render, rpcHandlersTransport }) => {
     const user = userEvent.setup();
     const recognition = Promise.withResolvers<{ text: string }>();
-    const transcribe = vi.fn(() => Effect.promise(() => recognition.promise));
+    const transcribe = vi.fn(() => recognition.promise);
     const rpc = {
       ...rpcFixture({ vi }),
-      'voice.status': () => Effect.succeed(readyVoiceStatus),
+      'voice.status': () => Promise.resolve(readyVoiceStatus),
       'voice.transcribe': transcribe,
-      'settings.voiceSettings': () => Effect.succeed({ filterSilence: true })
+      'settings.voiceSettings': () => Promise.resolve({ filterSilence: true })
     };
 
     const request = rpc['materials.requestMaterialGeneration'];
 
-    request.mockImplementationOnce(() => Effect.fail(new StudyError('transient', 'Try again')));
+    request.mockImplementationOnce(() => Promise.reject(new StudyError('transient', 'Try again')));
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
     await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
     const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
@@ -313,7 +308,7 @@ test.unit.stable(
     const rpc = rpcFixture({ vi });
 
     rpc['materials.requestMaterialGeneration'].mockImplementationOnce(() =>
-      Effect.fail(new StudyError('internal', 'Not available'))
+      Promise.reject(new StudyError('internal', 'Not available'))
     );
     const user = userEvent.setup();
 
@@ -411,9 +406,9 @@ test.unit.stable(
   'generates flashcards from explicitly loaded pages with optional filtering',
   async ({ userEvent, waitFor, expect, screen, within, vi, render, rpcHandlersTransport }) => {
     const rpc = rpcFixture({ vi }, false);
-    const first = rpc['pages.pages'].getMockImplementation()!;
-    const original = rpc['materials.materialVersion'].getMockImplementation()!;
-    const extra = Schema.decodeUnknownSync(summarySchema)({
+    const first = rpc['pages.list'].getMockImplementation()!;
+    const original = rpc['materials.version'].getMockImplementation()!;
+    const extra = summarySchema.parse({
       id: 9n,
       projectIds: [1n],
       title: 'Index notes',
@@ -425,21 +420,17 @@ test.unit.stable(
       sections: 0
     });
 
-    rpc['pages.pages'].mockImplementation((input) =>
-      input.cursor || input.limit > 30
-        ? first(input).pipe(
-            Effect.map((page) => ({ items: [...page.items, extra], nextCursor: null }))
-          )
-        : first(input).pipe(Effect.map((page) => ({ ...page, nextCursor: extra.id })))
+    rpc['pages.list'].mockImplementation((input) =>
+      input.cursor || (input.limit ?? 0) > 30
+        ? first(input).then((page) => ({ items: [...page.items, extra], nextCursor: null }))
+        : first(input).then((page) => ({ ...page, nextCursor: extra.id }))
     );
-    rpc['materials.materialVersion'].mockImplementation((input) =>
-      original(input).pipe(
-        Effect.map((version) => ({
-          ...version,
-          kind: 'flashcards' as const,
-          content: { kind: 'flashcards' as const, cards: [] }
-        }))
-      )
+    rpc['materials.version'].mockImplementation((input) =>
+      original(input).then((version) => ({
+        ...version,
+        kind: 'flashcards' as const,
+        content: { kind: 'flashcards' as const, cards: [] }
+      }))
     );
     const user = userEvent.setup();
 
@@ -487,7 +478,7 @@ test.unit.stable(
   async ({ userEvent, screen, within, waitFor, expect, vi, render, rpcHandlersTransport }) => {
     const rpc = rpcFixture({ vi });
 
-    rpc['materials.materialGeneration'].mockReturnValue(Effect.never);
+    rpc['materials.materialGeneration'].mockReturnValue(new Promise<never>(() => {}));
     const user = userEvent.setup();
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
@@ -519,9 +510,9 @@ test.unit.stable(
     const request = rpc['materials.requestMaterialGeneration'].getMockImplementation()!;
 
     rpc['materials.requestMaterialGeneration'].mockImplementation((input) =>
-      Effect.promise(() => accepted.promise).pipe(Effect.andThen(request(input)))
+      accepted.promise.then(() => request(input))
     );
-    rpc['materials.materialGeneration'].mockReturnValue(Effect.never);
+    rpc['materials.materialGeneration'].mockReturnValue(new Promise<never>(() => {}));
     const user = userEvent.setup();
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
@@ -566,7 +557,7 @@ for (const [kind, label, saved] of [
 
       if (saved)
         rpc['settings.quizSettings'].mockReturnValue(
-          Effect.succeed({
+          Promise.resolve({
             ...defaultQuizSettings,
             questionCount: 3,
             choiceCount: 2,
@@ -604,8 +595,8 @@ test.unit.stable(
   async ({ userEvent, screen, within, expect, waitFor, vi, render, rpcHandlersTransport }) => {
     const pending = Promise.withResolvers<void>();
     const input = { kind: 'note' as const, contextId: 'be1f8dca-8824-4f7a-81ee-14bac106e224' };
-    const notebook = noteSchema.make({
-      id: Schema.decodeUnknownSync(noteSchema.fields.id)(7n),
+    const notebook = noteSchema.parse({
+      id: noteSchema.shape.id.parse(7n),
       title: 'Field notebook',
       titleSource: 'user',
       archivedAt: null,
@@ -615,8 +606,8 @@ test.unit.stable(
     });
     const rpc = {
       ...rpcFixture({ vi }),
-      'notes.notes': () => Effect.succeed({ items: [notebook], next: null }),
-      'notes.captureStudyEvidence': () => Effect.promise(() => pending.promise.then(() => input))
+      'notes.notes': () => Promise.resolve({ items: [notebook], next: null }),
+      'notes.captureStudyEvidence': () => pending.promise.then(() => input)
     };
     const user = userEvent.setup();
 
@@ -684,8 +675,8 @@ test.unit.stable(
   'keeps page deselections when changing another page on the next window',
   async ({ userEvent, screen, within, expect, vi, render, rpcHandlersTransport }) => {
     const rpc = rpcFixture({ vi });
-    const original = rpc['pages.pages'].getMockImplementation()!;
-    const other = Schema.decodeUnknownSync(summarySchema)({
+    const original = rpc['pages.list'].getMockImplementation()!;
+    const other = summarySchema.parse({
       id: 9n,
       projectIds: [1n],
       title: 'Second window page',
@@ -697,10 +688,10 @@ test.unit.stable(
       sections: 0
     });
 
-    rpc['pages.pages'].mockImplementation((input) =>
+    rpc['pages.list'].mockImplementation((input) =>
       input.cursor
-        ? Effect.succeed({ items: [other], nextCursor: null })
-        : original(input).pipe(Effect.map((page) => ({ ...page, nextCursor: other.id })))
+        ? Promise.resolve({ items: [other], nextCursor: null })
+        : original(input).then((page) => ({ ...page, nextCursor: other.id }))
     );
     const user = userEvent.setup();
 
@@ -712,7 +703,7 @@ test.unit.stable(
 
     for (const limit of [60, 90, 100]) {
       await user.click(await dialog.findByRole('button', { name: en.LibraryMore }));
-      expect(rpc['pages.pages']).toHaveBeenCalledWith(expect.objectContaining({ limit }));
+      expect(rpc['pages.list']).toHaveBeenCalledWith(expect.objectContaining({ limit }));
     }
 
     await user.click(await dialog.findByRole('button', { name: en.LibraryMore }));

@@ -1,8 +1,8 @@
-import type { ErrorKind, MessageId, executionSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { ErrorKind, MessageId, Execution } from '@study/contracts';
 
 import { useAgentProgress } from '#client/features/agent-progress/index.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 
 /** Whether an agent run is the assistant answering, rather than compaction or other work. */
 export const isReplyRun = (run: { agentId: string }) =>
@@ -40,7 +40,7 @@ export function useReply(requestId: string, messageId: MessageId) {
 }
 
 /** A reply waiting on provider configuration resumes by itself once setup is fixed. */
-function replyOutcome(execution: typeof executionSchema.Type | undefined) {
+function replyOutcome(execution: Execution | undefined) {
   if (!execution)
     return { failed: false, waiting: false, stopped: false, failure: 'reply' as const };
 

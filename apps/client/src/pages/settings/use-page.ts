@@ -1,10 +1,10 @@
 import { Appearance } from '@study/contracts';
 import type { ProjectId, AppearancePreferencesPatch } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import type { Appearance as AppearanceMode } from '@study/theme';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { applyAppearance } from '#client/lib/appearance.ts';
 import type { loadAppearance } from '#client/lib/study-client/appearance.ts';
 

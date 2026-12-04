@@ -1,6 +1,5 @@
 import { noteIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __MockType0 from '../document-editing/test-support';
 import type * as __MockType2 from './note-page-card';
@@ -75,7 +74,7 @@ test.unit.stable(
 test.unit.stable(
   'archives the exact authored page membership in this note',
   async ({ vi, render, screen, expect, fireEvent, userEvent, rpcHandlersTransport }) => {
-    const noteId = Schema.decodeUnknownSync(noteIdSchema)(15n);
+    const noteId = noteIdSchema.parse(15n);
     const archive = vi.fn().mockResolvedValue(undefined);
 
     archiveHandler = archive;

@@ -1,6 +1,7 @@
 import { pageIdSchema, pageVersionIdSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { createFileRoute } from '@tanstack/react-router';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 import { PageReaderPage } from '../features/pages';
 import { routeId } from '../lib/navigation/route-contract';

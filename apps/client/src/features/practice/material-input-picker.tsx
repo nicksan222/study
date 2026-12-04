@@ -1,10 +1,10 @@
 import { contentInputKey, hasTextualContent } from '@study/contracts';
 import type { ContentInput, ProjectId, Source, SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { ErrorState, Loading, RetryButton, Settings } from '@study/ui';
 import type { Dispatch, SetStateAction } from 'react';
 
 import { useExtractionJob } from '#client/features/source-library/index.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,

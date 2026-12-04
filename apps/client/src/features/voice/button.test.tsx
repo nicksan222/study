@@ -78,7 +78,7 @@ test.unit.beforeEach(async ({ mock }) => {
     mutateAsync: async () => setModelState('ready')
   });
 
-  mock('@study/contracts/react', () => ({
+  mock('#client/lib/api/rpc.ts', () => ({
     rpc: {
       settings: { voiceSettings: { useQuery: () => ({ data: { chunkSeconds: 30 } }) } },
       voice: {

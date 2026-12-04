@@ -1,21 +1,23 @@
-import { RegistryContext, useAtomInitialValues, useAtomValue } from '@effect/atom-react';
-import { StudyError, documentSchema } from '@study/contracts';
-import type { PageId, PageVersionId, NoteId, saveSchema, Page } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Schema } from 'effect';
-import { Atom } from 'effect/reactivity';
-import type { AtomRegistry } from 'effect/reactivity';
-import { useContext, useEffect, useMemo } from 'react';
+import { StudyError } from '@study/contracts';
+import type {
+  Document,
+  PageId,
+  PageVersionId,
+  NoteId,
+  SavePageInput,
+  Page
+} from '@study/contracts';
+import { useEffect, useMemo } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
 import { repeatRequest } from '#client/lib/study-client/repeat-request.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
-type Document = typeof documentSchema.Type;
+import { equalDocument } from './equal-document';
+import { localFamily, useLocalCell } from './local-state';
 
-type SaveInput = typeof saveSchema.Type;
-
-const equalDocument = Schema.toEquivalence(documentSchema);
+type SaveInput = SavePageInput;
 
 export function useLinkedPages(noteId: NoteId) {
   const pagination = useCursorWindow<PageId>(String(noteId));
@@ -41,9 +43,7 @@ type Draft = {
   conflict?: Page;
 };
 
-const drafts = Atom.family((_id: PageId) =>
-  Atom.make<Draft | undefined>(undefined).pipe(Atom.keepAlive)
-);
+const drafts = localFamily<PageId, Draft | undefined>(() => undefined);
 
 function initialDraft(page: Page): Draft {
   if (!page.version)
@@ -57,30 +57,28 @@ function initialDraft(page: Page): Draft {
   };
 }
 
-/** Pages owns versioned content; local atoms hold unsaved edits and retry receipts. */
+/** Pages owns versioned content; local cells hold unsaved edits and retry receipts. */
 export function useNotePageAutosave(page: Page) {
   const { autosaveIntervalSeconds } = useWorkspacePreferences();
-  const registry = useContext(RegistryContext);
   const initial = useMemo(() => initialDraft(page), [page]);
-  const atom = drafts(page.id);
+  const cell = drafts(page.id);
 
-  useAtomInitialValues([[atom, registry.get(atom) ?? initial]]);
-  const stored = useAtomValue(atom);
+  if (cell.get() === undefined) cell.set(initial);
+  const stored = useLocalCell(cell);
   const draft = stored ?? initial;
 
   const id = page.id;
 
   useEffect(() => {
-    const stop = repeatRequest(() => persistPage(registry, id), autosaveIntervalSeconds * 1000);
+    const stop = repeatRequest(() => persistPage(id), autosaveIntervalSeconds * 1000);
 
     return () => {
       stop();
-      void persistPage(registry, id);
+      void persistPage(id);
     };
-  }, [registry, id, autosaveIntervalSeconds]);
+  }, [id, autosaveIntervalSeconds]);
   useEffect(() => {
-    registry.set(
-      atom,
+    cell.set(
       ((current) =>
         current &&
         !current.pending &&
@@ -89,9 +87,9 @@ export function useNotePageAutosave(page: Page) {
         page.version !== null &&
         page.version.id > current.versionId
           ? initialDraft(page)
-          : current)(registry.get(atom))
+          : current)(cell.get())
     );
-  }, [registry, atom, page]);
+  }, [cell, page]);
 
   return {
     document: draft.document,
@@ -99,11 +97,10 @@ export function useNotePageAutosave(page: Page) {
     dirty: !equalDocument(draft.document, draft.saved),
     error: draft.error,
     conflict: draft.conflict,
-    change: (document: Document) =>
-      registry.set(atom, { ...(registry.get(atom) ?? initial), document }),
-    save: () => persistPage(registry, id, true),
+    change: (document: Document) => cell.set({ ...(cell.get() ?? initial), document }),
+    save: () => persistPage(id, true),
     acceptSavedVersion: () => {
-      if (draft.conflict) registry.set(atom, initialDraft(draft.conflict));
+      if (draft.conflict) cell.set(initialDraft(draft.conflict));
     }
   };
 }
@@ -112,13 +109,9 @@ function saveBlocked(draft: Draft, manual: boolean) {
   return draft.pending || (!manual && draft.error !== undefined) || draft.conflict !== undefined;
 }
 
-async function persistPage(
-  registry: AtomRegistry.AtomRegistry,
-  id: PageId,
-  manual = false
-): Promise<void> {
-  const atom = drafts(id);
-  const draft = registry.get(atom);
+async function persistPage(id: PageId, manual = false): Promise<void> {
+  const cell = drafts(id);
+  const draft = cell.get();
 
   if (!draft || saveBlocked(draft, manual)) return;
 
@@ -130,8 +123,7 @@ async function persistPage(
     key: crypto.randomUUID(),
     document: draft.document
   };
-  const patch = (update: (current: Draft) => Draft) =>
-    registry.set(atom, update(registry.get(atom) ?? draft));
+  const patch = (update: (current: Draft) => Draft) => cell.set(update(cell.get() ?? draft));
 
   patch((current) => ({ ...current, pending: true, attempt: input, error: undefined }));
 
@@ -159,7 +151,7 @@ async function persistPage(
       attempt: undefined,
       error: undefined
     }));
-    await persistPage(registry, id);
+    await persistPage(id);
   } catch (error) {
     patch((current) => ({ ...current, pending: false, error }));
   }

@@ -1,11 +1,11 @@
-import type { MaterialId, quizAttemptSchema } from '@study/contracts';
-import type { rpc } from '@study/contracts/react';
+import type { MaterialId, QuizAttempt } from '@study/contracts';
 import { Button, ErrorState, Loading } from '@study/ui';
 import type { ReactNode } from 'react';
 
+import type { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-type Attempt = typeof quizAttemptSchema.Type;
+type Attempt = QuizAttempt;
 
 export function AttemptState({
   state,

@@ -1,7 +1,7 @@
-import { rpc } from '@study/contracts/react';
 import { toastManager } from '@study/ui';
 import { useEffect, useRef } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 export function GenerationWatcher({ id, settled }: { id: string; settled: (id: string) => void }) {

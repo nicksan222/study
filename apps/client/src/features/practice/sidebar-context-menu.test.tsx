@@ -1,11 +1,10 @@
 import { materialSummarySchema } from '@study/contracts';
-import { RpcProvider } from '@study/contracts/react';
-import type { StudyClient } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
 
 import { summary } from '#client/features/material-library/test/support.tsx';
+import { RpcProvider } from '#client/lib/api/rpc.ts';
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 import { LibraryListView } from '../library/library-list.view';
 
@@ -14,12 +13,14 @@ for (const kind of ['quiz', 'flashcards'] as const) {
     `${kind} sidebar items expose scoped destinations and archive without opening the row`,
     async ({ userEvent, vi, rpcHandlersTransport, renderInRouter, screen, expect, waitFor }) => {
       const user = userEvent.setup();
-      const material = Schema.decodeUnknownSync(materialSummarySchema)({
+      const material = materialSummarySchema.parse({
         ...summary(),
         kind,
         title: 'Cell biology'
       });
-      const archive = vi.fn<StudyClient['materials.archive']>().mockReturnValue(Effect.never);
+      const archive = vi
+        .fn<StudyClient['materials.archive']>()
+        .mockReturnValue(new Promise<never>(() => {}));
       const rpc = { 'materials.archive': archive };
 
       const fixture = rpcHandlersTransport(rpc);

@@ -10,8 +10,8 @@ test.unit.stable(
   'renders intermediate text and tool activity, replaces reconnect snapshots, and releases the viewer',
   async ({ rpcTestTransport, render, screen, expect, act }) => {
     const run = {
-      runId: agentRunIdSchema.make('agent'),
-      executionId: executionIdSchema.make('run'),
+      runId: agentRunIdSchema.parse('agent'),
+      executionId: executionIdSchema.parse('run'),
       executionStatus: 'running',
       agentId: 'reply',
       mode: 'text',
@@ -28,7 +28,7 @@ test.unit.stable(
 
     let snapshots: unknown = [run];
     const fixture = rpcTestTransport(async () => snapshots);
-    const mounted = render(<AgentProgress executionId={executionIdSchema.make('run')} />, {
+    const mounted = render(<AgentProgress executionId={executionIdSchema.parse('run')} />, {
       wrapper: fixture.wrapper
     });
     const receive = async (value: unknown) => {
@@ -74,8 +74,8 @@ test.unit.stable(
   async ({ rpcTestTransport, render, waitFor, expect, screen }) => {
     const fixture = rpcTestTransport(async () => [
       {
-        runId: agentRunIdSchema.make('structured'),
-        executionId: executionIdSchema.make('run'),
+        runId: agentRunIdSchema.parse('structured'),
+        executionId: executionIdSchema.parse('run'),
         executionStatus: 'running',
         agentId: 'quiz',
         mode: 'object',
@@ -88,7 +88,7 @@ test.unit.stable(
       }
     ]);
 
-    render(<AgentProgress executionId={executionIdSchema.make('run')} />, {
+    render(<AgentProgress executionId={executionIdSchema.parse('run')} />, {
       wrapper: fixture.wrapper
     });
     await waitFor(() => expect(screen.queryByText('{"unfinished":')).not.toBeInTheDocument());

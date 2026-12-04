@@ -1,6 +1,5 @@
 import { noteIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as NotePageModule from './use-page.ts';
 
@@ -21,7 +20,7 @@ test.unit.beforeEach(async ({ mock }) => {
 test.unit.stable(
   'preserves validated identity beyond JavaScript number precision and clears it on index',
   ({ rpcTestTransport, renderHook, expect }) => {
-    const id = Schema.decodeUnknownSync(noteIdSchema)(9007199254740993n);
+    const id = noteIdSchema.parse(9007199254740993n);
 
     noteId = id;
     const fixture = rpcTestTransport(async () => new Promise(() => {}));

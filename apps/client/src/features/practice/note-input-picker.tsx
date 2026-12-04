@@ -1,18 +1,18 @@
 import type { ContentInput, NoteId, ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { NoteIcon } from '@study/icons';
 import { ErrorState, Loading, RetryButton, Settings, useNowMinute } from '@study/ui';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,
   useCursorWindow
 } from '#client/lib/cursor-window.tsx';
-import { useNativeAction } from '#client/lib/effect/native.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
+import { useAction } from './action.ts';
 import { matchesSourceQuery, useSourceAge } from './source-row-details';
 
 type NoteInput = Extract<ContentInput, { kind: 'note' }>;
@@ -43,7 +43,7 @@ export function NoteInputPicker({
     limit: window.limit,
     before: window.cursor
   });
-  const capture = useNativeAction(async (noteId: NoteId) => {
+  const capture = useAction(async (noteId: NoteId) => {
     const input = await rpc.notes.captureStudyEvidence.call({ noteId, projectId: project });
 
     setCaptures((previous) => new Map(previous).set(noteId, input));

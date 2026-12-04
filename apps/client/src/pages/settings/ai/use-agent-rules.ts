@@ -1,8 +1,8 @@
 import { AgentRule } from '@study/contracts';
 import type { AgentRules } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useSettingsAutosave } from '#client/lib/settings-autosave.ts';
 
 /** Keeps task drafts until a confirmed save, including across refetches and failed mutations. */

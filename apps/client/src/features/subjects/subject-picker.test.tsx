@@ -1,13 +1,12 @@
 import { projectSchema } from '@study/contracts';
 import { test } from '@study/testing';
 import { Sidebar } from '@study/ui';
-import { Schema } from 'effect';
 import { useState } from 'react';
 
 import { SubjectIdentity } from './subject-identity';
 
 const subjects = [
-  Schema.decodeUnknownSync(projectSchema)({
+  projectSchema.parse({
     id: 1n,
     name: 'Cell Biology',
     icon: { kind: 'monogram', value: 'BIO', color: 'neutral' },
@@ -15,7 +14,7 @@ const subjects = [
     createdAt: 1n,
     updatedAt: 1n
   }),
-  Schema.decodeUnknownSync(projectSchema)({
+  projectSchema.parse({
     id: 2n,
     name: 'History of Art',
     icon: { kind: 'automatic', color: 'neutral' },

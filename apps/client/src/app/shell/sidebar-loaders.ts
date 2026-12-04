@@ -1,5 +1,4 @@
-import { rpc } from '@study/contracts/react';
-
+import { rpc } from '#client/lib/api/rpc.ts';
 import type { AppSearch } from '#client/lib/navigation/route-contract.ts';
 
 /** Preloading is a bounded one-shot read; mounted views always reconcile independently. */

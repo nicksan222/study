@@ -1,6 +1,5 @@
 import { StudyError, noteIdSchema, archivedNoteItemSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __MockType0 from '../document-editing/test-support';
 import type * as __MockType1 from './archive';
@@ -12,7 +11,7 @@ let ArchivePanel: typeof __MockType1.ArchivePanel;
 
 let useItemArchive: typeof __MockType2.useItemArchive;
 
-const id = Schema.decodeUnknownSync(noteIdSchema)(7n);
+const id = noteIdSchema.parse(7n);
 
 function initializeDocument() {
   return authoredPage(31n, 'Archived physics content', 41n);
@@ -21,7 +20,7 @@ function initializeDocument() {
 let document: ReturnType<typeof initializeDocument>;
 
 function initializeItem() {
-  return Schema.decodeUnknownSync(archivedNoteItemSchema)({
+  return archivedNoteItemSchema.parse({
     target: { kind: 'page', id: document.id },
     name: 'Physics',
     archivedAt: 1n
@@ -71,7 +70,7 @@ function setup(
   const rpc = {
     'notes.archivedItems': vi.fn().mockResolvedValue(items),
     'notes.setItemArchived': vi.fn().mockResolvedValue(undefined),
-    'pages.page': vi.fn().mockResolvedValue(document),
+    'pages.get': vi.fn().mockResolvedValue(document),
     'pages.previewDeletion': vi.fn().mockResolvedValue({
       pageId: document.id,
       token: 'preview',
@@ -90,7 +89,7 @@ function setup(
 test.unit.stable(
   'previews archived content read-only and restores the note membership',
   async ({ fireEvent, screen, expect, waitFor, vi, rpcHandlersTransport, render }) => {
-    const archivedFile = Schema.decodeUnknownSync(archivedNoteItemSchema)({
+    const archivedFile = archivedNoteItemSchema.parse({
       target: { kind: 'source', id: 21n },
       name: 'Old attachment.pdf',
       archivedAt: 1n

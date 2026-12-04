@@ -1,10 +1,11 @@
 import { canConvertMessage } from '@study/contracts';
-import type { VersionId, convertMessageInputSchema, ChatMessage } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { VersionId, ConvertMessageInput, ChatMessage } from '@study/contracts';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+
+import { usePromiseAction } from './promise-action';
 
 /** Discovers eligible methods and retains immutable request variables for transport retries. */
 export function useMessageConversion(message: ChatMessage, versionId: VersionId) {
@@ -15,7 +16,7 @@ export function useMessageConversion(message: ChatMessage, versionId: VersionId)
     (strategy) => strategy.id === preferences.textConversionStrategy
   );
   const available = !!strategy && canConvertMessage(message, versionId, strategy.supportedInputs);
-  const mutation = usePromiseMutation((input: typeof convertMessageInputSchema.Type) =>
+  const mutation = usePromiseAction((input: ConvertMessageInput) =>
     rpc.notes.convertMessage.call(input)
   );
 

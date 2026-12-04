@@ -1,8 +1,6 @@
 import { chatMessageSchema } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 
 import { readyVoiceStatus } from '#client/test/page-values.ts';
 
@@ -11,7 +9,7 @@ import type * as NoteQueries from './note-workspace.queries';
 
 const copy = catalogs.english;
 
-const message = Schema.decodeUnknownSync(chatMessageSchema)({
+const message = chatMessageSchema.parse({
   id: 1n,
   noteId: 2n,
   role: 'user',
@@ -72,7 +70,6 @@ test.unit.stable.for([
     { rpcTestTransport, render, screen, userEvent, expect, vi, waitFor, within }
   ) => {
     const { messageActionDraft } = await import('./message-actions.queries');
-    const registry = AtomRegistry.make();
     const recognition = Promise.withResolvers<{ text: string }>();
     const transcribe = vi.fn(() => recognition.promise);
     const fixture = rpcTestTransport(async (tag) => {
@@ -87,9 +84,9 @@ test.unit.stable.for([
       if (tag === 'notes.message') return message;
 
       throw new Error(`Unexpected ${tag}`);
-    }, registry);
+    });
 
-    registry.set(messageActionDraft(message.noteId, message.id), {
+    messageActionDraft(message.noteId, message.id).set({
       mode,
       targetVersionId: message.activeVersionId!,
       targetText: 'Original field notes',

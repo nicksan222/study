@@ -1,4 +1,3 @@
-import { rpc } from '@study/contracts/react';
 import { CancelIcon, CopyIcon, ErrorIcon, MicrophoneIcon } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
 import {
@@ -22,6 +21,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { captureMicrophone, microphoneAvailable } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 

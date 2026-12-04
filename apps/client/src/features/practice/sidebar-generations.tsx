@@ -1,5 +1,4 @@
-import type { ProjectId, materialGenerationSnapshotSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { ProjectId, MaterialGenerationSnapshot } from '@study/contracts';
 import {
   CloseIcon,
   QuizIcon,
@@ -22,13 +21,14 @@ import {
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import type { Subjects } from '#client/lib/study-client/types.ts';
 
 import { AgentActivity, AgentActivityDetails } from '../agent-progress';
 import { useGenerationControls } from './sidebar-generations.queries';
 
-type Generation = typeof materialGenerationSnapshotSchema.Type;
+type Generation = MaterialGenerationSnapshot;
 
 export const generationKinds = {
   flashcards: {

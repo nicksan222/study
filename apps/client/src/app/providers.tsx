@@ -1,13 +1,13 @@
 import { Language } from '@study/contracts';
-import type { ProtocolTransport } from '@study/contracts/react';
-import { RpcProvider, configureRpcTransport, rpc } from '@study/contracts/react';
 import { ToastProvider, TooltipProvider } from '@study/ui';
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import { AssistantProvider } from '#client/features/assistant/index.ts';
 
-import { createRpcTransport } from '../lib/effect/rpc';
+import { createRpcTransport } from '../lib/api/client.ts';
+import type { RpcTransport } from '../lib/api/client.ts';
+import { configureRpcTransport, RpcProvider, rpc } from '../lib/api/rpc.ts';
 import type { Locale } from '../lib/i18n';
 import { LanguageProvider, useLanguage, useI18n } from '../lib/i18n';
 
@@ -25,7 +25,7 @@ export function Providers({
   renderApp = (content) => content
 }: {
   children: ReactNode;
-  transport?: ProtocolTransport;
+  transport?: RpcTransport;
   locale?: Locale;
   renderApp?: (content: ReactNode) => ReactNode;
 }) {

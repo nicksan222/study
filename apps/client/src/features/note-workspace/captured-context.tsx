@@ -1,6 +1,5 @@
 import { selectionReferenceKey } from '@study/contracts';
-import type { runSelectionContextSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { RunSelectionContext } from '@study/contracts';
 import {
   PageIcon,
   PrivateContextIcon,
@@ -11,6 +10,7 @@ import {
 } from '@study/icons';
 import { Loading, Notebook, RichNoteContent } from '@study/ui';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CapturedInputLink } from '../source-library';
@@ -30,7 +30,7 @@ export function CapturedContext({ requestId }: { requestId: string }) {
   );
 }
 
-function ContextSnapshot({ context }: { context: typeof runSelectionContextSchema.Type }) {
+function ContextSnapshot({ context }: { context: RunSelectionContext }) {
   const { t } = useI18n();
 
   return (

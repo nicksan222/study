@@ -4,7 +4,7 @@ import { useSearch } from '@tanstack/react-router';
 
 /** A subject from search already validated by `validateSearch`, as a project ID. */
 export const searchProjectId = (project: string | undefined) =>
-  project ? projectIdSchema.make(BigInt(project)) : undefined;
+  project ? projectIdSchema.parse(BigInt(project)) : undefined;
 
 /** The search that scopes a link to a subject, or to no subject. */
 export const projectSearch = (project: ProjectId | string | null | undefined) =>

@@ -1,10 +1,10 @@
 import { quizAttemptIdSchema } from '@study/contracts';
 import type { ProjectId, MaterialDetailDto } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { ArchiveIcon, OpenIcon, PageIcon, StartIcon, RetryIcon } from '@study/icons';
 import { ErrorState, WorkspaceCard } from '@study/ui';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { preferredProject, projectSearch } from '#client/lib/navigation/search-project.ts';
 
@@ -75,7 +75,7 @@ function useShownVersion(
   search: { attempt?: string; version?: string }
 ): string | undefined {
   const attempt = rpc.learning.attempt.useQuery(
-    { attemptId: quizAttemptIdSchema.make(BigInt(search.attempt ?? '1')) },
+    { attemptId: quizAttemptIdSchema.parse(BigInt(search.attempt ?? '1')) },
     { enabled: search.attempt !== undefined }
   );
 

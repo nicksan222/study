@@ -1,5 +1,4 @@
-import { rpc } from '@study/contracts/react';
-
+import { rpc } from '#client/lib/api/rpc.ts';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
 
 /** Initial reads belong to the shared route transition; refetches retain the overview. */

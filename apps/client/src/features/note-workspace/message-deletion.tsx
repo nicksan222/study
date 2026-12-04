@@ -1,14 +1,14 @@
 import type { VersionId, ChatMessage } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { RemoveFromPageIcon, DeleteIcon } from '@study/icons';
 import { DangerDialog, IconButton, Notebook } from '@study/ui';
 import type { ItemDeletionActions } from '@study/ui';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
+import { usePromiseAction } from './promise-action';
 import { NoteError } from './status';
 
 /** Keeps whole-item removal and exact-version removal as separate confirmed intents. */
@@ -30,7 +30,7 @@ export function MessageDeletion({
   const { t } = useI18n();
   const [target, setTarget] = useState<'item' | VersionId>();
   const last = message.versions.filter((version) => version.status === 'complete').length < 2;
-  const remove = usePromiseMutation(async (intent: 'item' | VersionId) => {
+  const remove = usePromiseAction(async (intent: 'item' | VersionId) => {
     if (intent === 'item') {
       await rpc.notes.deleteMessage.call({ id: message.id });
       onDeleted?.();

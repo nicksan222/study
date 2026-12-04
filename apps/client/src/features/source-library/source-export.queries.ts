@@ -1,11 +1,12 @@
 import type { SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { downloadFile } from '@study/ui';
 
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
+
+import { usePromiseAction } from '../note-workspace/promise-action';
 
 export function useSourceExport(sourceId: SourceId, revision?: bigint) {
-  return usePromiseMutation(async () => {
+  return usePromiseAction(async () => {
     const original =
       revision !== undefined
         ? await rpc.sources.exportRevision.read({ sourceId, revision })

@@ -9,13 +9,9 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "bun --bun vp test run --config ../../vite.config.ts --project server packages/integrations"
+    "test": "bun --bun vp test run src"
   },
   "dependencies": {
-    "@study/contracts": "*",
-    "effect": "4.0.7"
-  },
-  "devDependencies": {
-    "@study/testing": "*"
+    "@study/contracts": "*"
   }
 }

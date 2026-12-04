@@ -1,10 +1,10 @@
-import type { aiProviderSchema } from '@study/contracts';
+import type { AiProvider } from '@study/contracts';
 import { Button, Input, Settings, toastManager } from '@study/ui';
 import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-type Provider = typeof aiProviderSchema.Type;
+type Provider = AiProvider;
 
 /** Draft keys stay in this input; saved keys are never fetched back into the browser. */
 export function ProviderKeyRow({

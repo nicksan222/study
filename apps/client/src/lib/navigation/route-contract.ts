@@ -6,7 +6,6 @@ import {
   projectIdSchema
 } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
-import { Schema } from 'effect';
 
 import type { SidebarRouteConfig } from './sidebar-config';
 
@@ -45,15 +44,15 @@ export function decimalId(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     /^[1-9][0-9]{0,18}$/.test(value) &&
-    Schema.is(projectIdSchema)(BigInt(value))
+    projectIdSchema.safeParse(BigInt(value)).success
   );
 }
 
 /** A route identity as a branded ID; anything that is not a decimal ID is rejected. */
-export function routeId<Id>(schema: { make: (id: bigint) => Id }, value: string): Id {
+export function routeId<Id>(schema: { parse: (id: bigint) => Id }, value: string): Id {
   if (!decimalId(value)) throw new Error('Invalid route identity');
 
-  return schema.make(BigInt(value));
+  return schema.parse(BigInt(value));
 }
 
 function versionReference(value: unknown, valid: (id: bigint) => boolean) {
@@ -65,12 +64,21 @@ function versionReference(value: unknown, valid: (id: bigint) => boolean) {
 }
 
 export function validateSearch(search: Record<string, unknown>): AppSearch {
-  const attempt = versionReference(search.attempt, Schema.is(quizAttemptIdSchema));
-  const version = versionReference(search.version, Schema.is(materialVersionIdSchema));
-  const pageVersion = versionReference(search.pageVersion, Schema.is(pageVersionIdSchema));
+  const attempt = versionReference(
+    search.attempt,
+    (id: bigint) => quizAttemptIdSchema.safeParse(id).success
+  );
+  const version = versionReference(
+    search.version,
+    (id: bigint) => materialVersionIdSchema.safeParse(id).success
+  );
+  const pageVersion = versionReference(
+    search.pageVersion,
+    (id: bigint) => pageVersionIdSchema.safeParse(id).success
+  );
   const sourceSnapshot = versionReference(
     search.sourceSnapshot,
-    Schema.is(contentSnapshotIdSchema)
+    (id: bigint) => contentSnapshotIdSchema.safeParse(id).success
   );
   const sourceRevision = versionReference(search.sourceRevision, (revision) => revision > 0n);
 

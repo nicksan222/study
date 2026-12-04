@@ -1,7 +1,7 @@
-import { rpc } from '@study/contracts/react';
 import { CancelIcon } from '@study/icons';
 import { Button, ErrorState, IconButton, Thinking } from '@study/ui';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentProgress } from '../agent-progress';

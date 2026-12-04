@@ -1,8 +1,3 @@
-import { BunFileSystem } from '@effect/platform-bun';
-import { Effect, FileSystem, Schedule } from 'effect';
-
-const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
-
 type Cleanup = () => unknown | Promise<unknown>;
 
 type Managed = { close(): void | Promise<void> };
@@ -95,6 +90,27 @@ export function createTestResources(stack = new AsyncDisposableStack()): TestRes
   };
 }
 
+function temporaryRoot(executable: boolean | undefined) {
+  if (executable && process.platform === 'linux') return '/tmp';
+
+  const root = Bun.env.TMPDIR ?? Bun.env.TEMP ?? Bun.env.TMP ?? '/tmp';
+
+  return root.replace(/[\\/]+$/, '');
+}
+
+async function remove(path: string, attempts: number) {
+  for (let attempt = 1; ; attempt++) {
+    const { exitCode, stderr } = await Bun.$`rm -rf ${path}`.nothrow().quiet();
+
+    if (exitCode === 0) return;
+
+    if (attempt >= attempts)
+      throw new Error(`Could not remove temporary directory ${path}: ${stderr.toString()}`);
+
+    await Bun.sleep(100);
+  }
+}
+
 /** Scoped fixture storage; executable files avoid Linux CI's noexec SQLite TMPDIR. */
 export async function temporaryDirectory(
   options: {
@@ -104,30 +120,14 @@ export async function temporaryDirectory(
     waitForWindowsHandles?: boolean;
   } = {}
 ) {
-  if (options.directory)
-    await Effect.runPromise(fs.makeDirectory(options.directory, { recursive: true }));
+  const root = options.directory ?? temporaryRoot(options.executable);
+  const path = `${root}/${options.prefix ?? 'study-test-'}${crypto.randomUUID()}`;
 
-  const path = await Effect.runPromise(
-    fs.makeTempDirectory({
-      prefix: options.prefix ?? 'study-test-',
-      directory:
-        options.directory ??
-        (options.executable && process.platform === 'linux' ? '/tmp' : undefined)
-    })
-  );
+  await Bun.$`mkdir -p ${root}`.quiet();
+  await Bun.$`mkdir ${path}`.quiet();
 
-  const remove = fs.remove(path, { recursive: true, force: true });
   // WebView2 can release profile files after the owning application has exited.
-  const cleanup =
-    options.waitForWindowsHandles && process.platform === 'win32'
-      ? remove.pipe(
-          Effect.retry({
-            schedule: Schedule.spaced('100 millis'),
-            times: 30,
-            while: (error) => error.reason._tag === 'Busy'
-          })
-        )
-      : remove;
+  const attempts = options.waitForWindowsHandles && process.platform === 'win32' ? 31 : 1;
 
-  return { path, [Symbol.asyncDispose]: () => Effect.runPromise(cleanup) };
+  return { path, [Symbol.asyncDispose]: () => remove(path, attempts) };
 }

@@ -1,17 +1,17 @@
 import { projectIdSchema, summarySchema } from '@study/contracts';
-import type { rpc } from '@study/contracts/react';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
+
+import type { rpc } from '#client/lib/api/rpc.ts';
 
 import { usePageBrowse } from './use-page-browse';
 
 test.unit.stable(
   'changing the page browser owner discards a slower previous-owner snapshot',
   async ({ vi, rpcHandlersTransport, renderHook, waitFor, expect, act }) => {
-    const first = projectIdSchema.make(1n);
-    const second = projectIdSchema.make(2n);
+    const first = projectIdSchema.parse(1n);
+    const second = projectIdSchema.parse(2n);
     const page = (id: bigint) =>
-      Schema.decodeUnknownSync(summarySchema)({
+      summarySchema.parse({
         id,
         title: `Page ${id}`,
         description: null,
@@ -31,7 +31,7 @@ test.unit.stable(
 
       return { items: [page(input.projectId ?? second)], nextCursor: null };
     });
-    const harness = rpcHandlersTransport({ 'pages.pages': read });
+    const harness = rpcHandlersTransport({ 'pages.list': read });
     const view = renderHook(({ project }) => usePageBrowse(project), {
       initialProps: { project: first },
       wrapper: harness.wrapper

@@ -1,11 +1,11 @@
-import { RegistryContext } from '@effect/atom-react';
 import { backupIdSchema, restoreTokenSchema } from '@study/contracts';
-import type { BackupManifest, RestorePreview, restoreStatusSchema } from '@study/contracts';
+import type { BackupManifest, RestorePreview, RestoreStatus } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 import type { ReactNode } from 'react';
 
+import { RpcProvider } from '#client/lib/api/rpc.ts';
+import type * as RpcModule from '#client/lib/api/rpc.ts';
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import type * as __StudyMockType1 from '#client/pages/settings/data/data-owner.queries.ts';
 import type * as __StudyMockType0 from '#client/pages/settings/data/files.ts';
 
@@ -39,7 +39,8 @@ test.unit.beforeEach(async ({ mock }) => {
     ...(await load<typeof MockModule0>()),
     downloadBackup: mock.fn()
   }));
-  mock('@study/contracts/react', () => ({
+  mock('#client/lib/api/rpc.ts', async (load) => ({
+    ...(await load<typeof RpcModule>()),
     rpc: {
       system: {
         listBackups: { read: rpc.list },
@@ -63,7 +64,7 @@ test.unit.beforeEach(async ({ mock }) => {
   useDataSettings = __studyMockModule1.useDataSettings;
 });
 
-const id = Schema.decodeUnknownSync(backupIdSchema)('11111111-1111-4111-8111-111111111111');
+const id = backupIdSchema.parse('11111111-1111-4111-8111-111111111111');
 
 const scope = {
   materials: 1,
@@ -99,7 +100,7 @@ const backup: BackupManifest = {
 };
 
 const preview: RestorePreview = {
-  token: Schema.decodeUnknownSync(restoreTokenSchema)(id),
+  token: restoreTokenSchema.parse(id),
   backup,
   current: scope,
   target: 'c'.repeat(64),
@@ -110,14 +111,14 @@ const preview: RestorePreview = {
   blockedByCurrentBarriers: false
 };
 
-const idle: typeof restoreStatusSchema.Type = {
+const idle: RestoreStatus = {
   state: 'idle',
   backupId: null,
   recoveryCopy: false
 };
 
 function client() {
-  return AtomRegistry.make();
+  return rpcTestTransport(async () => undefined).transport;
 }
 
 test.unit.beforeEach(({ vi }) => {
@@ -160,7 +161,7 @@ test.unit.stable(
         })
     );
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <RegistryContext.Provider value={shared}>{children}</RegistryContext.Provider>
+      <RpcProvider transport={shared}>{children}</RpcProvider>
     );
     const first = renderHook(useDataSettings, { wrapper });
 
@@ -228,7 +229,7 @@ test.unit.stable(
     expect(rpc.accept).not.toHaveBeenCalled();
     rpc.preview.mockResolvedValue({
       ...preview,
-      token: Schema.decodeUnknownSync(restoreTokenSchema)('22222222-2222-4222-8222-222222222222')
+      token: restoreTokenSchema.parse('22222222-2222-4222-8222-222222222222')
     });
     await owner.preview(id);
     await owner.accept(old);
@@ -290,7 +291,7 @@ test.unit.stable(
     rpc.list.mockResolvedValue(
       Array.from({ length: 8 }, (_, index) => ({
         ...backup,
-        id: Schema.decodeUnknownSync(backupIdSchema)(`11111111-1111-4111-8111-11111111111${index}`)
+        id: backupIdSchema.parse(`11111111-1111-4111-8111-11111111111${index}`)
       }))
     );
     await owner.refresh();
@@ -477,7 +478,7 @@ test.unit.stable(
   async ({ renderHook, waitFor, expect, act }) => {
     const shared = client();
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <RegistryContext.Provider value={shared}>{children}</RegistryContext.Provider>
+      <RpcProvider transport={shared}>{children}</RpcProvider>
     );
     const first = renderHook(useDataSettings, { wrapper });
 

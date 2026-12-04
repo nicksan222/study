@@ -1,9 +1,9 @@
 import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { SelectedIcon, UnselectedIcon } from '@study/icons';
 import { Loading, PageOverview, SearchField } from '@study/ui';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   useCursorRecovery,
   useCursorWindow,

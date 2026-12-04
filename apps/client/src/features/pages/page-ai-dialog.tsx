@@ -5,10 +5,10 @@ import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { ContentReadError } from '../document-presentation';
 import type { SelectedNote } from '../note-workspace';
+import { usePromiseAction } from '../note-workspace/promise-action';
 import { NotePicker } from './note-picker';
 import { PageActionDialog } from './page-action-dialog';
 import { attachPageToNote } from './page-context.queries';
@@ -25,7 +25,7 @@ export function PageAiDialog({
   const { t } = useI18n();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<SelectedNote[]>([]);
-  const mutation = usePromiseMutation(async (input: Parameters<typeof attachPageToNote>[0]) => {
+  const mutation = usePromiseAction(async (input: Parameters<typeof attachPageToNote>[0]) => {
     await attachPageToNote(input);
     await navigate({
       to: '/notes/$noteId',

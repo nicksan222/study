@@ -1,7 +1,6 @@
 import { workspacePreferencesSchema, defaultWorkspacePreferences } from '@study/contracts';
 import type { WorkspacePreferences } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import {
   useWorkspacePreferences,
@@ -28,7 +27,7 @@ function wrapper({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTestTransport
     if (tag === 'settings.workspacePreferences') return saved ?? api.read();
 
     if (tag === 'settings.saveWorkspacePreferences') {
-      const preferences = Schema.decodeUnknownSync(workspacePreferencesSchema)(input);
+      const preferences = workspacePreferencesSchema.parse(input);
 
       saved = preferences;
       await api.save(preferences);

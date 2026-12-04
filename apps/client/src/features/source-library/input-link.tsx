@@ -1,8 +1,9 @@
-import type { PageVersionId, selectionReferenceSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { PageVersionId, SelectionReference } from '@study/contracts';
 import { Button } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 /** Opens precisely the cited retained version or source extraction, never a current head. */
 
@@ -11,7 +12,7 @@ export function CapturedInputLink({
   name,
   action = false
 }: {
-  input: typeof selectionReferenceSchema.Type;
+  input: SelectionReference;
   name: string;
   action?: boolean;
 }) {

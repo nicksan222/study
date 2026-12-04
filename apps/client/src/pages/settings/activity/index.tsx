@@ -1,5 +1,4 @@
-import type { executionCursorSchema, executionSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { Execution, ExecutionCursor } from '@study/contracts';
 import { CancelledIcon, CompletedIcon, ErrorIcon, QueuedIcon } from '@study/icons';
 import { duration, elapsed, joined } from '@study/localization';
 import { Badge, Button, Loading, RetryButton, Settings, Spinner, useNowMinute } from '@study/ui';
@@ -8,11 +7,10 @@ import { useState } from 'react';
 import type { AgentActivityStatus } from '#client/features/agent-progress/index.tsx';
 import { AgentActivityDetails } from '#client/features/agent-progress/index.tsx';
 import { workflowLabel } from '#client/features/agent-progress/index.tsx';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-type Execution = typeof executionSchema.Type;
-
-type Cursor = typeof executionCursorSchema.Type;
+type Cursor = ExecutionCursor;
 
 /** Historical execution identity keeps the inspector available after work leaves the sidebar. */
 export function AiActivitySettings() {

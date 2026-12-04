@@ -24,7 +24,7 @@ test.unit.beforeEach(async ({ mock }) => {
   refreshes = 0;
   const mutation = () => ({ isPending: false, isError: false, reset() {} });
 
-  mock('@study/contracts/react', () => ({
+  mock('#client/lib/api/rpc.ts', () => ({
     rpc: {
       voice: {
         status: {

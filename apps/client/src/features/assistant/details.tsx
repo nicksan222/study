@@ -1,5 +1,4 @@
-import type { ChatMessage, Note, NoteId, projectSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { ChatMessage, Note, NoteId, Project } from '@study/contracts';
 import {
   AddIcon,
   BookIcon,
@@ -24,6 +23,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useState } from 'react';
 import type { ComponentType } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolContext } from './tool-details';
@@ -50,7 +50,7 @@ export function AssistantDetails({
   deleteDialog: DeleteChatDialog
 }: {
   model: Model;
-  subject?: typeof projectSchema.Type;
+  subject?: Project;
   deleteDialog: DeleteDialog;
 }) {
   const { t } = useI18n();

@@ -1,8 +1,8 @@
-import { rpc } from '@study/contracts/react';
 import { RetryButton, ErrorState } from '@study/ui';
 import { Activity, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { reportServerConnected } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 

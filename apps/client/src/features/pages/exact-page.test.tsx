@@ -1,8 +1,8 @@
 import { StudyError, sourceIdSchema, createBlock, revisionExportSchema } from '@study/contracts';
-import type { StudyClient } from '@study/contracts/react/testing';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Schema } from 'effect';
+
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 import { authoredPage } from '../document-editing/test-support';
 import { deferred } from '../material-library/test/support';
@@ -15,7 +15,7 @@ test.unit.stable(
     const document = authoredPage(41n).version!;
     const block = createBlock({
       type: 'image',
-      sourceId: Schema.decodeUnknownSync(sourceIdSchema)(7n),
+      sourceId: sourceIdSchema.parse(7n),
       revision: 1,
       alt: 'Retained figure'
     });
@@ -23,7 +23,7 @@ test.unit.stable(
       ...document,
       document: { ...document.document, blocks: [block] }
     };
-    const image = Schema.decodeUnknownSync(revisionExportSchema)({
+    const image = revisionExportSchema.parse({
       sourceId: 7n,
       revision: 1n,
       name: 'figure.png',
@@ -32,17 +32,17 @@ test.unit.stable(
     });
     const pending = deferred<typeof image>();
     const rpc = {
-      'pages.page': () => Effect.succeed(page),
-      'pages.versions': () => Effect.succeed({ items: [], nextCursor: null }),
+      'pages.get': () => Promise.resolve(page),
+      'pages.versions': () => Promise.resolve({ items: [], nextCursor: null }),
       'pages.version': vi
         .fn<StudyClient['pages.version']>()
-        .mockReturnValueOnce(Effect.fail(new StudyError('transient', 'Document read interrupted')))
-        .mockReturnValue(Effect.succeed(value)),
+        .mockRejectedValueOnce(new StudyError('transient', 'Document read interrupted'))
+        .mockResolvedValue(value),
       'sources.exportRevision': vi
         .fn<StudyClient['sources.exportRevision']>()
-        .mockReturnValueOnce(Effect.fail(new StudyError('transient', 'Image read interrupted')))
-        .mockReturnValueOnce(Effect.promise(() => pending.promise))
-        .mockReturnValue(Effect.succeed({ ...image, bytes: new Uint8Array([2]) }))
+        .mockRejectedValueOnce(new StudyError('transient', 'Image read interrupted'))
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValue({ ...image, bytes: new Uint8Array([2]) })
     };
 
     const create = vi
@@ -119,7 +119,7 @@ test.unit.stable(
   async ({ vi, rpcHandlersTransport, render, screen, userEvent, expect, waitFor }) => {
     const page = authoredPage(41n, 'Current page', 20n);
     const base = authoredPage(41n).version!;
-    const asset = Schema.decodeUnknownSync(revisionExportSchema)({
+    const asset = revisionExportSchema.parse({
       sourceId: 7n,
       revision: 1n,
       name: 'figure.png',
@@ -134,28 +134,26 @@ test.unit.stable(
     });
     const neighbor = createBlock({
       type: 'image',
-      sourceId: Schema.decodeUnknownSync(sourceIdSchema)(8n),
+      sourceId: sourceIdSchema.parse(8n),
       revision: 1,
       alt: 'Available neighbor'
     });
     const document = { ...base, document: { ...base.document, blocks: [first, neighbor] } };
     let interrupted = true;
     const rpc = {
-      'pages.page': () => Effect.succeed(page),
-      'pages.versions': () => Effect.succeed({ items: [], nextCursor: null }),
-      'pages.version': vi
-        .fn<StudyClient['pages.version']>()
-        .mockReturnValue(Effect.succeed(document)),
+      'pages.get': () => Promise.resolve(page),
+      'pages.versions': () => Promise.resolve({ items: [], nextCursor: null }),
+      'pages.version': vi.fn<StudyClient['pages.version']>().mockResolvedValue(document),
       'sources.exportRevision': vi
         .fn<StudyClient['sources.exportRevision']>()
         .mockImplementation(({ sourceId }) => {
           if (sourceId === asset.sourceId && interrupted) {
             interrupted = false;
 
-            return Effect.fail(new StudyError('transient', 'Interrupted'));
+            return Promise.reject(new StudyError('transient', 'Interrupted'));
           }
 
-          return Effect.succeed({ ...asset, sourceId });
+          return Promise.resolve(revisionExportSchema.parse({ ...asset, sourceId }));
         })
     };
 

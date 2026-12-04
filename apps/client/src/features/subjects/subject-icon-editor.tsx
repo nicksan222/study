@@ -6,7 +6,6 @@ import {
   projectEmojis
 } from '@study/contracts';
 import type { Project, ProjectIcon } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { EditIcon } from '@study/icons';
 import {
   Button,
@@ -24,9 +23,9 @@ import {
   ToggleGroup,
   toastManager
 } from '@study/ui';
-import { Schema } from 'effect';
 import { useId, useRef, useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { subjectColors, subjectSymbols } from './subject-icon-options';
@@ -79,7 +78,7 @@ function useIconDraft(project: Project) {
     mode,
     letters,
     setLetters,
-    valid: Schema.is(projectIconSchema)(icon),
+    valid: projectIconSchema.safeParse(icon).success,
     unchanged:
       icon.kind === project.icon.kind &&
       icon.color === project.icon.color &&

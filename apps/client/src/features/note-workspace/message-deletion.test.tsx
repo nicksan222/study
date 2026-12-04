@@ -1,13 +1,12 @@
 import { chatMessageSchema } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import { MessageDeletion } from './message-deletion';
 
 const en = catalogs.english;
 
-const message = Schema.decodeUnknownSync(chatMessageSchema)({
+const message = chatMessageSchema.parse({
   id: 41n,
   noteId: 7n,
   role: 'user',

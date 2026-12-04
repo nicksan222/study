@@ -1,12 +1,13 @@
-import type { noteWorkItemSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NoteWorkItem } from '@study/contracts';
 
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
 
-export type NoteWorkItem = typeof noteWorkItemSchema.Type;
+import { usePromiseAction } from './promise-action';
+
+export type { NoteWorkItem };
 
 export function useStopNoteWork() {
-  return usePromiseMutation(async (item: NoteWorkItem) => {
+  return usePromiseAction(async (item: NoteWorkItem) => {
     if (item.kind === 'transform')
       await rpc.pages.cancelTransform.call({ requestId: item.requestId });
     else await rpc.workflows.cancelExecution.call({ id: item.execution.id, mode: 'safe' });

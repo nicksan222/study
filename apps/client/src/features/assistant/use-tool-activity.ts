@@ -1,5 +1,6 @@
 import type { ChatMessage } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 import { settledAgentTool } from '../agent-progress';
 import { useAssistantReply } from './assistant.queries';

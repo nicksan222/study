@@ -10,7 +10,7 @@ function createMocks(mock: test.Mock) {
 
 let api: ReturnType<typeof createMocks>;
 
-const project = projectIdSchema.make(2n);
+const project = projectIdSchema.parse(2n);
 
 let cache: ReturnType<test.unit.Context['rpcTestTransport']>;
 

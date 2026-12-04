@@ -1,15 +1,18 @@
 import { StudyError, projectSchema } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
+
+import type * as Testing from '#client/lib/api/testing.tsx';
 
 import type * as Module from './project-settings';
 
 let ProjectSettings: typeof Module.ProjectSettings;
 
+let rpcHandlersTransport: typeof Testing.rpcHandlersTransport;
+
 let api: ReturnType<typeof createApi>;
 
-const first = Schema.decodeUnknownSync(projectSchema)({
+const first = projectSchema.parse({
   id: 9007199254740993n,
   name: 'Biology',
   icon: { kind: 'automatic', color: 'neutral' },
@@ -20,7 +23,7 @@ const first = Schema.decodeUnknownSync(projectSchema)({
 
 const second = {
   ...first,
-  id: Schema.decodeUnknownSync(projectSchema)({ ...first, id: 92n }).id,
+  id: projectSchema.parse({ ...first, id: 92n }).id,
   name: 'Math 101'
 };
 
@@ -33,15 +36,16 @@ test.unit.beforeEach(async ({ mock }) => {
   api.list.mockResolvedValue([first, second]);
   mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
   ({ ProjectSettings } = await import('./project-settings'));
+  ({ rpcHandlersTransport } = await import('#client/lib/api/testing.tsx'));
 });
 
 function mount(
-  { rpcHandlersTransport, render }: Pick<test.unit.Context, 'rpcHandlersTransport' | 'render'>,
+  { render }: Pick<test.unit.Context, 'render'>,
   initialProject: ProjectId | null = second.id
 ) {
   const harness = rpcHandlersTransport({
-    'projects.projects': async () => ({ items: await api.list(), next: null }),
-    'projects.project': async ({ id }) => {
+    'projects.list': async () => ({ items: await api.list(), next: null }),
+    'projects.get': async ({ id }) => {
       const items = await api.list();
       const item = items.find((value: typeof first) => value.id === id);
 
@@ -49,8 +53,8 @@ function mount(
 
       return item;
     },
-    'projects.renameProject': api.rename,
-    'projects.deleteProject': api.remove,
+    'projects.rename': api.rename,
+    'projects.delete': api.remove,
     'projects.setIcon': api.icon
   });
 
@@ -63,13 +67,13 @@ function mount(
 
 test.unit.stable(
   'edits the exact selected subject and refreshes canonical sidebar data after renaming',
-  async ({ screen, expect, fireEvent, waitFor, rpcHandlersTransport, render }) => {
+  async ({ screen, expect, fireEvent, waitFor, render }) => {
     api.rename.mockImplementation(async () => {
       api.list.mockResolvedValue([first, { ...second, name: 'Linear algebra' }]);
 
       return true;
     });
-    mount({ rpcHandlersTransport, render });
+    mount({ render });
     const name = await screen.findByRole('textbox', { name: 'ProjectName' });
 
     expect(name).toHaveValue('Math 101');
@@ -84,10 +88,10 @@ test.unit.stable(
 
 test.unit.stable(
   'keeps unsaved names with their subject when navigating between list and details',
-  async ({ userEvent, fireEvent, screen, expect, rpcHandlersTransport, render }) => {
+  async ({ userEvent, fireEvent, screen, expect, render }) => {
     const user = userEvent.setup();
 
-    mount({ rpcHandlersTransport, render });
+    mount({ render });
     fireEvent.change(await screen.findByRole('textbox', { name: 'ProjectName' }), {
       target: { value: 'Draft algebra' }
     });
@@ -102,9 +106,9 @@ test.unit.stable(
 
 test.unit.stable(
   'keeps the submitted name available after a failed rename',
-  async ({ fireEvent, screen, waitFor, expect, rpcHandlersTransport, render }) => {
+  async ({ fireEvent, screen, waitFor, expect, render }) => {
     api.rename.mockRejectedValue(new StudyError('transient', 'Offline'));
-    mount({ rpcHandlersTransport, render });
+    mount({ render });
     fireEvent.change(await screen.findByRole('textbox', { name: 'ProjectName' }), {
       target: { value: 'Draft algebra' }
     });
@@ -118,9 +122,9 @@ test.unit.stable(
 
 test.unit.stable(
   'opens the icon editor for the selected subject and persists its exact identity',
-  async ({ fireEvent, screen, within, waitFor, expect, rpcHandlersTransport, render }) => {
+  async ({ fireEvent, screen, within, waitFor, expect, render }) => {
     api.icon.mockImplementation(async (input) => ({ ...second, icon: input.icon }));
-    mount({ rpcHandlersTransport, render });
+    mount({ render });
     fireEvent.click(await screen.findByRole('button', { name: 'SubjectIconChange' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'SubjectIconTitle' }));
 
@@ -140,13 +144,13 @@ test.unit.stable(
 
 test.unit.stable(
   'requires exact-name confirmation and removes only the selected subject',
-  async ({ fireEvent, screen, within, expect, waitFor, rpcHandlersTransport, render }) => {
+  async ({ fireEvent, screen, within, expect, waitFor, render }) => {
     api.remove.mockImplementation(async () => {
       api.list.mockResolvedValue([first]);
 
       return true;
     });
-    mount({ rpcHandlersTransport, render });
+    mount({ render });
     fireEvent.click(await screen.findByRole('button', { name: 'ProjectSettingsDelete' }));
     const dialog = within(screen.getByRole('alertdialog'));
 
@@ -162,9 +166,9 @@ test.unit.stable(
 
 test.unit.stable(
   'shows a useful empty state without editable fields when no subjects exist',
-  async ({ expect, screen, rpcHandlersTransport, render }) => {
+  async ({ expect, screen, render }) => {
     api.list.mockResolvedValue([]);
-    mount({ rpcHandlersTransport, render });
+    mount({ render });
     expect(await screen.findByText('NoProjectsYet')).toBeVisible();
     expect(screen.queryByRole('textbox', { name: 'ProjectName' })).not.toBeInTheDocument();
   }
@@ -172,8 +176,8 @@ test.unit.stable(
 
 test.unit.stable(
   'opens the subjects index first and drills into the chosen subject',
-  async ({ expect, screen, fireEvent, rpcHandlersTransport, render }) => {
-    mount({ rpcHandlersTransport, render }, null);
+  async ({ expect, screen, fireEvent, render }) => {
+    mount({ render }, null);
     expect(await screen.findByRole('button', { name: 'Biology' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Math 101' })).toBeVisible();
     expect(screen.queryByRole('textbox', { name: 'ProjectName' })).not.toBeInTheDocument();

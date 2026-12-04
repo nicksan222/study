@@ -1,7 +1,6 @@
 import { workspacePreferencesSchema, defaultWorkspacePreferences } from '@study/contracts';
 import type { WorkspacePreferences } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __StudyMockType0 from '#client/pages/settings/workspace-settings.tsx';
 
@@ -48,7 +47,7 @@ function mount(
     if (tag === 'sources.conversionStrategies') return api.strategies();
 
     if (tag === 'settings.saveWorkspacePreferences') {
-      const value = Schema.decodeUnknownSync(workspacePreferencesSchema)(input);
+      const value = workspacePreferencesSchema.parse(input);
 
       await api.save(value);
 

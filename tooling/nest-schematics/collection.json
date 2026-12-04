@@ -1,0 +1,26 @@
+{
+  "$schema": "../../node_modules/@angular-devkit/schematics/collection-schema.json",
+  "extends": ["@nestjs/schematics"],
+  "schematics": {
+    "agent": {
+      "factory": "./agent/index.ts#main",
+      "description": "Create a model agent provider in a feature.",
+      "schema": "./agent/schema.json"
+    },
+    "tool": {
+      "factory": "./tool/index.ts#main",
+      "description": "Create an agent tool provider in a feature.",
+      "schema": "./tool/schema.json"
+    },
+    "workflow": {
+      "factory": "./workflow/index.ts#main",
+      "description": "Create a durable workflow in a feature.",
+      "schema": "./workflow/schema.json"
+    },
+    "repository": {
+      "factory": "./repository/index.ts#main",
+      "description": "Create a transaction-scoped repository in a feature.",
+      "schema": "./repository/schema.json"
+    }
+  }
+}

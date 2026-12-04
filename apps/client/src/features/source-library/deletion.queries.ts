@@ -1,14 +1,14 @@
 import type { Source, SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Option } from 'effect';
 import { useState } from 'react';
 
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { rpc } from '#client/lib/api/rpc.ts';
+
+import { usePromiseAction } from '../note-workspace/promise-action';
 
 export function useSourceDeletion(source: Source, onDeleted: () => void) {
   const [open, setOpen] = useState(false);
   const preview = rpc.sources.previewDeletion.useQuery({ id: source.id }, { enabled: open });
-  const remove = usePromiseMutation(async () => {
+  const remove = usePromiseAction(async () => {
     await deleteSourceRecovering(source.id);
     setOpen(false);
     onDeleted();
@@ -30,7 +30,7 @@ async function deleteSourceRecovering(id: SourceId) {
     let absent = false;
 
     try {
-      absent = Option.isNone(await rpc.sources.find.read({ id }));
+      absent = (await rpc.sources.find.read({ id })) === null;
     } catch {
       /* Keep the original failure when availability cannot be checked. */
     }

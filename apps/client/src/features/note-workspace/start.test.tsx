@@ -15,12 +15,10 @@ import {
   Outlet,
   RouterProvider
 } from '@tanstack/react-router';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 
 import type * as __MockType0 from '#client/app/shell/sidebar-note-drafts.tsx';
 
-import type { starterTransfer as starterTransferAtom } from './body-autosave.queries';
+import type { starterTransfer as starterTransferCell } from './body-autosave.queries';
 import type * as __MockType1 from './start';
 import type * as __MockType2 from './start-drafts.queries';
 
@@ -34,32 +32,25 @@ let startDraft: typeof __MockType2.startDraft;
 
 let startDrafts: typeof __MockType2.startDrafts;
 
-let starterTransfer: typeof starterTransferAtom;
+let starterTransfer: typeof starterTransferCell;
 
 let api: ReturnType<typeof createMockState>['api'];
 
-const id = Schema.decodeUnknownSync(noteIdSchema)(10n);
-
-const clients: AtomRegistry.AtomRegistry[] = [];
+const id = noteIdSchema.parse(10n);
 
 function mount({
   rpcHandlersTransport,
   render
 }: Pick<test.unit.Context, 'rpcHandlersTransport' | 'render'>) {
-  const cache = AtomRegistry.make();
-  const fixture = rpcHandlersTransport(
-    {
-      'notes.createUntitledNote': ({ project, initialMessage }) =>
-        api.create(project, initialMessage),
-      'notes.notes': async () => ({ items: [], next: null }),
-      'projects.projects': async () => ({ items: [], next: null }),
-      'settings.workspacePreferences': async () => defaultWorkspacePreferences
-    },
-    cache
-  );
+  const fixture = rpcHandlersTransport({
+    'notes.createUntitledNote': ({ project, initialMessage }) =>
+      api.create(project, initialMessage),
+    'notes.list': async () => ({ items: [], next: null }),
+    'projects.list': async () => ({ items: [], next: null }),
+    'settings.workspacePreferences': async () => defaultWorkspacePreferences
+  });
   const Provider = fixture.wrapper;
 
-  clients.push(cache);
   const root = createRootRoute({
     validateSearch: (search: Record<string, unknown>) => ({
       project: typeof search.project === 'string' ? search.project : undefined
@@ -102,7 +93,7 @@ function mount({
     </Provider>
   );
 
-  return { cache, router, ...view };
+  return { router, ...view };
 }
 
 function createMockState(mock: test.Mock) {
@@ -151,13 +142,12 @@ test.unit.beforeEach(async ({ mock }) => {
 test.unit.beforeEach(({ vi }) => vi.resetAllMocks());
 test.unit.afterEach(({ cleanup }) => {
   cleanup();
-  clients.splice(0).forEach((cache) => cache.dispose());
 });
 
 test.unit.stable(
   'switching subjects before the idle save preserves independent drafts',
   async ({ screen, fireEvent, act, expect, waitFor, rpcHandlersTransport, render }) => {
-    const { cache, router } = mount({ rpcHandlersTransport, render });
+    const { router } = mount({ rpcHandlersTransport, render });
     const input = await screen.findByRole('textbox', { name: 'NoteCompose' });
 
     fireEvent.change(input, { target: { value: 'Math draft' } });
@@ -174,10 +164,10 @@ test.unit.stable(
     await waitFor(() =>
       expect(screen.getByRole('textbox', { name: 'NoteCompose' })).toHaveValue('Math draft')
     );
-    expect(cache.get(startDrafts)).toEqual(['2', '1']);
+    expect(startDrafts.get()).toEqual(['2', '1']);
     expect(api.create).not.toHaveBeenCalled();
-    expect(cache.get(startDraft(startDraftKey('1')))).toBe('Math draft');
-    expect(cache.get(startDraft(startDraftKey('2')))).toBe('History draft');
+    expect(startDraft(startDraftKey('1')).get()).toBe('Math draft');
+    expect(startDraft(startDraftKey('2')).get()).toBe('History draft');
   }
 );
 
@@ -192,7 +182,7 @@ test.unit.stable(
           resolve = accept;
         })
     );
-    const { cache } = mount({ rpcHandlersTransport, render });
+    mount({ rpcHandlersTransport, render });
     const input = await screen.findByRole('textbox', { name: 'NoteCompose' });
 
     fireEvent.change(input, { target: { value: 'Lecture notes' } });
@@ -205,7 +195,7 @@ test.unit.stable(
     fireEvent.change(input, { target: { value: 'Newer notes' } });
     await act(async () =>
       resolve(
-        Schema.decodeUnknownSync(noteSchema)({
+        noteSchema.parse({
           id,
           title: 'Lecture',
           titleSource: 'user',
@@ -218,9 +208,9 @@ test.unit.stable(
     );
     await screen.findByText('Saved note');
     expect(api.create).toHaveBeenCalledTimes(1);
-    expect(cache.get(startDraft(startDraftKey('1')))).toBe('');
-    expect(cache.get(startDrafts)).toEqual([]);
-    expect(cache.get(starterTransfer(id))).toMatchObject({
+    expect(startDraft(startDraftKey('1')).get()).toBe('');
+    expect(startDrafts.get()).toEqual([]);
+    expect(starterTransfer(id).get()).toMatchObject({
       submitted: 'Lecture notes',
       text: 'Newer notes'
     });

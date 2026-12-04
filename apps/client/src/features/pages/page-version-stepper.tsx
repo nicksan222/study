@@ -1,9 +1,9 @@
 import type { PageId, PageVersionId, PageVersion } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { PreviousVersionIcon, NextVersionIcon } from '@study/icons';
 import { IconButton, Notebook } from '@study/ui';
 import { useEffect } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import {
   useCursorRecovery,
   useCursorWindow,

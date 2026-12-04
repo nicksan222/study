@@ -1,24 +1,23 @@
-import { RegistryContext } from '@effect/atom-react';
 import { MAX_MANAGED_BACKUPS } from '@study/contracts';
 import type {
   BackupId,
   BackupManifest,
   RestorePreview,
-  acceptRestoreSchema,
-  restoreStatusSchema
+  AcceptRestoreInput,
+  RestoreStatus
 } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import type { AtomRegistry } from 'effect/reactivity';
-import { useContext, useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+
+import { rpc, useRpcScope } from '#client/lib/api/rpc.ts';
 
 import { downloadBackup, encodeBackupFile } from './files';
 
-type Status = typeof restoreStatusSchema.Type;
+type Status = RestoreStatus;
 
 type Submission = {
   kind: 'create' | 'import' | 'delete' | 'accept' | 'discard';
   id?: BackupId;
-  acceptance?: typeof acceptRestoreSchema.Type;
+  acceptance?: AcceptRestoreInput;
   fileName?: string;
 };
 
@@ -37,7 +36,7 @@ type State = {
   reconciled: boolean;
 };
 
-const owners = new WeakMap<AtomRegistry.AtomRegistry, DataOwner>();
+const owners = new WeakMap<object, DataOwner>();
 
 class DataOwner {
   state: State = {
@@ -208,7 +207,7 @@ class DataOwner {
     )
       return;
 
-    const acceptance: typeof acceptRestoreSchema.Type = {
+    const acceptance: AcceptRestoreInput = {
       token: expected.token,
       backupId: expected.backup.id,
       sha256: expected.backup.sha256,
@@ -233,19 +232,20 @@ class DataOwner {
   };
 }
 
-export function dataOwner(client: AtomRegistry.AtomRegistry) {
-  let owner = owners.get(client);
+/** One owner per mounted RPC provider. */
+export function dataOwner(scope: object) {
+  let owner = owners.get(scope);
 
   if (!owner) {
     owner = new DataOwner();
-    owners.set(client, owner);
+    owners.set(scope, owner);
   }
 
   return owner;
 }
 
 export function useDataSettings() {
-  const owner = dataOwner(useContext(RegistryContext));
+  const owner = dataOwner(useRpcScope());
   const state = useSyncExternalStore(owner.subscribe, owner.snapshot, owner.snapshot);
 
   useEffect(() => {
@@ -256,5 +256,5 @@ export function useDataSettings() {
 }
 
 export function useBackupOwner() {
-  return dataOwner(useContext(RegistryContext));
+  return dataOwner(useRpcScope());
 }

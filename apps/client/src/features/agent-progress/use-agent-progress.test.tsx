@@ -19,7 +19,7 @@ test.unit.stable(
       return [];
     });
     const view = renderHook(
-      ({ id }) => useAgentProgress({ executionId: executionIdSchema.make(id) }),
+      ({ id }) => useAgentProgress({ executionId: executionIdSchema.parse(id) }),
       {
         initialProps: { id: 'first' },
         wrapper: fixture.wrapper

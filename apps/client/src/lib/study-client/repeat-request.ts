@@ -1,18 +1,21 @@
-import { Effect } from 'effect';
-import type { Duration } from 'effect';
-
-import { runRequest } from '../effect/runtime';
-import { toStudyError } from './errors';
-
 /** Runs serialized periodic transport work until its owner releases it. */
-export function repeatRequest(action: () => Promise<void>, interval: Duration.Input): () => void {
+export function repeatRequest(action: () => Promise<void>, intervalMs: number): () => void {
   const controller = new AbortController();
-  const operation = Effect.sleep(interval).pipe(
-    Effect.andThen(Effect.tryPromise({ try: action, catch: toStudyError })),
-    Effect.forever
-  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
-  void runRequest(operation, controller.signal).catch(() => undefined);
+  const schedule = () => {
+    if (controller.signal.aborted) return;
+    timer = setTimeout(() => {
+      void action()
+        .catch(() => undefined)
+        .then(schedule);
+    }, intervalMs);
+  };
 
-  return () => controller.abort();
+  schedule();
+
+  return () => {
+    controller.abort();
+    clearTimeout(timer);
+  };
 }

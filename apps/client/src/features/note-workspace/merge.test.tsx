@@ -1,6 +1,5 @@
 import { noteSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __MockType0 from './merge';
 
@@ -31,7 +30,7 @@ test.unit.afterEach(({ cleanup }) => cleanup());
 test.unit.stable(
   'retries the reviewed note set with the same merge identity and opens the committed result',
   async ({ rpcTestTransport, vi, render, fireEvent, screen, expect, waitFor, cleanup }) => {
-    const note = Schema.decodeUnknownSync(noteSchema)({
+    const note = noteSchema.parse({
       id: 3n,
       title: 'Combined',
       titleSource: 'provisional',
@@ -40,8 +39,8 @@ test.unit.stable(
       createdAt: 1n,
       updatedAt: 1n
     });
-    const first = Schema.decodeUnknownSync(noteSchema)({ ...note, id: 1n, title: 'First' });
-    const second = Schema.decodeUnknownSync(noteSchema)({ ...note, id: 2n, title: 'Second' });
+    const first = noteSchema.parse({ ...note, id: 1n, title: 'First' });
+    const second = noteSchema.parse({ ...note, id: 2n, title: 'Second' });
     const { wrapper: Provider } = rpcTestTransport(async (_tag, input) => api.merge(input));
     const onMerged = vi.fn();
     const onOpenChange = vi.fn();

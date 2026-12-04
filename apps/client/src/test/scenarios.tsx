@@ -1,11 +1,3 @@
-import { configureRpcTransport } from '@study/contracts/react';
-import type { RpcFixtureValues } from '@study/contracts/react/testing';
-import {
-  rpcTestTransport,
-  rpcHandlersTransport,
-  rpcValuesTransport,
-  createRpcScenario
-} from '@study/contracts/react/testing';
 import { createReactHarness } from '@study/testing/react';
 import { test as baseTest, createTestApi, createMockScope } from '@study/testing/vitest';
 import { TooltipProvider, ToastProvider } from '@study/ui';
@@ -30,6 +22,14 @@ import {
 import { userEvent } from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
+import { configureRpcTransport } from '#client/lib/api/rpc.ts';
+import {
+  createRpcScenario,
+  rpcHandlersTransport,
+  rpcTestTransport,
+  rpcValuesTransport
+} from '#client/lib/api/testing.tsx';
+import type { RpcFixtureValues } from '#client/lib/api/testing.tsx';
 import { LanguageProvider, useI18n } from '#client/lib/i18n.tsx';
 import type { Locale } from '#client/lib/i18n.tsx';
 

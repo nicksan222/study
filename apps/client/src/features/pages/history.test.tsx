@@ -1,7 +1,6 @@
-import { StudyError } from '@study/contracts';
+import { StudyError, exactExtractionSchema } from '@study/contracts';
 import { catalogs, createLocalization } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect } from 'effect';
 
 import { authoredPage } from '../document-editing/test-support';
 import {
@@ -33,10 +32,10 @@ test.unit.stable(
     const versions = deferred<typeof history>();
     const user = userEvent.setup();
 
-    rpc['pages.page'].mockReturnValue(Effect.succeed(current));
-    rpc['pages.versions'].mockReturnValue(Effect.promise(() => versions.promise));
+    rpc['pages.get'].mockResolvedValue(current);
+    rpc['pages.versions'].mockReturnValue(versions.promise);
     rpc['pages.version'].mockImplementation(({ id }) =>
-      Effect.succeed(id === old.id ? old : current.version!)
+      Promise.resolve(id === old.id ? old : current.version!)
     );
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/study-notes/41', rpc);
     const main = within(await screen.findByRole('main'));
@@ -52,7 +51,7 @@ test.unit.stable(
     expect(main.queryByText('Current authored body')).toBeNull();
     await waitFor(() => expect(rpc['pages.version']).toHaveBeenCalledWith({ id: old.id }));
     expect(rpc['sources.currentExtraction']).not.toHaveBeenCalled();
-    expect(rpc['materials.materialVersion']).not.toHaveBeenCalled();
+    expect(rpc['materials.version']).not.toHaveBeenCalled();
     const next = main.getByRole('button', { name: t.NoteNextVersion });
 
     await waitFor(() => expect(next).toBeEnabled());
@@ -70,31 +69,29 @@ test.unit.stable(
     const corrected = authoredPage(41n, 'Corrected extraction', 1002n).version!;
     const current = authoredPage(41n, 'Replacement extraction', 2001n).version!;
 
-    rpc['sources.currentExtraction'].mockReturnValue(
-      Effect.succeed({
-        sourceId,
-        revision: 2n,
-        snapshotId: current.snapshotId,
-        name: importedSource.name,
-        document: current.document
-      })
-    );
-    rpc['sources.extractions'].mockReturnValue(
-      Effect.succeed({
-        items: [
-          { sourceId, revision: 2n, snapshotId: current.snapshotId, createdAt: 3n },
-          { sourceId, revision: 1n, snapshotId: corrected.snapshotId, createdAt: 2n },
-          { sourceId, revision: 1n, snapshotId: oldest.snapshotId, createdAt: 1n }
-        ],
-        next: null
-      })
-    );
+    rpc['sources.currentExtraction'].mockResolvedValue({
+      sourceId,
+      revision: 2n,
+      snapshotId: current.snapshotId,
+      name: importedSource.name,
+      document: current.document
+    });
+    rpc['sources.extractions'].mockResolvedValue({
+      items: [
+        { sourceId, revision: 2n, snapshotId: current.snapshotId, createdAt: 3n },
+        { sourceId, revision: 1n, snapshotId: corrected.snapshotId, createdAt: 2n },
+        { sourceId, revision: 1n, snapshotId: oldest.snapshotId, createdAt: 1n }
+      ],
+      next: null
+    });
     rpc['sources.extraction'].mockImplementation((input) =>
-      Effect.succeed({
-        ...input,
-        name: importedSource.name,
-        document: input.snapshotId === oldest.snapshotId ? oldest.document : corrected.document
-      })
+      Promise.resolve(
+        exactExtractionSchema.parse({
+          ...input,
+          name: importedSource.name,
+          document: input.snapshotId === oldest.snapshotId ? oldest.document : corrected.document
+        })
+      )
     );
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/sources/7', rpc);
     const main = within(await screen.findByRole('main'));
@@ -128,7 +125,7 @@ test.unit.stable(
       snapshotId: corrected.snapshotId
     });
     expect(rpc['pages.create']).not.toHaveBeenCalled();
-    expect(rpc['materials.materialVersion']).not.toHaveBeenCalled();
+    expect(rpc['materials.version']).not.toHaveBeenCalled();
     await user.click(main.getByRole('button', { name: t.ReaderHistory }));
     await user.click(history().getByRole('button', { name: t.ReaderCurrent }));
     expect(await main.findByText('Replacement extraction')).toBeVisible();
@@ -143,15 +140,15 @@ test.unit.stable(
     const a = authoredPage(41n, 'URL exact A', 91n).version!;
     const b = authoredPage(41n, 'URL exact B', 92n).version!;
 
-    rpc['pages.page'].mockReturnValue(Effect.succeed(current));
+    rpc['pages.get'].mockResolvedValue(current);
     rpc['pages.version'].mockImplementation(({ id }) =>
       id === a.id
-        ? Effect.succeed(a)
+        ? Promise.resolve(a)
         : id === b.id
-          ? Effect.succeed(b)
+          ? Promise.resolve(b)
           : id === current.version!.id
-            ? Effect.succeed(current.version!)
-            : Effect.fail(new StudyError('not_found', 'Retired'))
+            ? Promise.resolve(current.version!)
+            : Promise.reject(new StudyError('not_found', 'Retired'))
     );
     const view = mountLibraryRoute(
       { render, rpcHandlersTransport, vi },

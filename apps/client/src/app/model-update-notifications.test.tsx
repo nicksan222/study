@@ -22,7 +22,7 @@ let dismiss: (notice: ModelUpdate) => Promise<unknown>;
 let ModelUpdateNotifications: typeof NotificationComponent.ModelUpdateNotifications;
 
 test.unit.beforeEach(async ({ mock }) => {
-  mock('@study/contracts/react', () => ({
+  mock('#client/lib/api/rpc.ts', () => ({
     rpc: {
       settings: {
         modelUpdates: { useQuery: () => ({ data }) },

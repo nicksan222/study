@@ -1,5 +1,6 @@
 import { test } from '@study/testing';
 
+import type * as NativeServer from '#client/lib/api/native.ts';
 import type * as __StudyMockType0 from '#client/lib/host.ts';
 
 function createNative(mock: test.Mock) {
@@ -26,7 +27,7 @@ let installDesktopUpdate: typeof __StudyMockType0.installDesktopUpdate;
 
 let prepareSignInBrowser: typeof __StudyMockType0.prepareSignInBrowser;
 
-let rpcBaseUrl: typeof __StudyMockType0.rpcBaseUrl;
+let serverUrl: typeof NativeServer.serverUrl;
 
 let serverOnThisDevice: typeof __StudyMockType0.serverOnThisDevice;
 
@@ -45,7 +46,7 @@ test.unit.beforeEach(async ({ mock }) => {
   hostCapabilities = __studyMockModule0.hostCapabilities;
   installDesktopUpdate = __studyMockModule0.installDesktopUpdate;
   prepareSignInBrowser = __studyMockModule0.prepareSignInBrowser;
-  rpcBaseUrl = __studyMockModule0.rpcBaseUrl;
+  ({ serverUrl } = await import('./api/native.ts'));
   serverOnThisDevice = __studyMockModule0.serverOnThisDevice;
   signInOptions = __studyMockModule0.signInOptions;
 });
@@ -59,7 +60,7 @@ test.unit.beforeEach(() => {
 test.unit.stable(
   'browser RPC uses its reachable origin and exposes no native capabilities',
   async ({ expect }) => {
-    expect(await rpcBaseUrl()).toBe(window.location.origin);
+    expect(await serverUrl()).toBe(window.location.origin);
     expect(hostCapabilities()).toEqual({ updates: false, diagnostics: false });
     expect(native.invoke).not.toHaveBeenCalled();
   }
@@ -70,7 +71,7 @@ test.unit.stable(
   async ({ expect }) => {
     native.enabled = true;
     native.invoke.mockResolvedValue({ baseUrl: 'http://127.0.0.1:43891' });
-    expect(await rpcBaseUrl()).toBe('http://127.0.0.1:43891');
+    expect(await serverUrl()).toBe('http://127.0.0.1:43891');
     expect(native.invoke).toHaveBeenCalledExactlyOnceWith('server_connection');
     expect(hostCapabilities()).toEqual({ updates: true, diagnostics: true });
   }
@@ -92,7 +93,7 @@ test.unit.stable(
   async ({ expect }) => {
     native.enabled = true;
     native.invoke.mockRejectedValue(new Error('server unavailable'));
-    await expect(rpcBaseUrl()).rejects.toThrow('server unavailable');
+    await expect(serverUrl()).rejects.toThrow('server unavailable');
   }
 );
 

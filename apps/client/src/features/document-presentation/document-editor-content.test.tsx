@@ -4,7 +4,6 @@ import { createLocalization, structuredEditorLabels } from '@study/localization'
 import { test } from '@study/testing';
 import { StructuredEditor } from '@study/ui';
 import type { StructuredEditorInstance } from '@study/ui';
-import { Schema } from 'effect';
 import type { ComponentProps } from 'react';
 import { useState } from 'react';
 
@@ -79,7 +78,7 @@ test.unit.stable(
       { type: 'math', expression: 'E=mc²' },
       {
         type: 'image',
-        sourceId: Schema.decodeUnknownSync(sourceIdSchema)(17n),
+        sourceId: sourceIdSchema.parse(17n),
         revision: 3,
         alt: 'Original figure'
       }
@@ -233,7 +232,7 @@ test.unit.stable(
 
     expect(result.blocks.find((block) => block.content.type === 'image')?.content).toEqual({
       type: 'image',
-      sourceId: sourceIdSchema.make(17n),
+      sourceId: sourceIdSchema.parse(17n),
       revision: 1,
       alt: 'Diagram'
     });
@@ -325,7 +324,7 @@ test.unit.stable(
       blocks: [
         createBlock({
           type: 'image',
-          sourceId: sourceIdSchema.make(17n),
+          sourceId: sourceIdSchema.parse(17n),
           revision: 1,
           alt: 'Original'
         }),
@@ -355,7 +354,7 @@ test.unit.stable(
 
     expect(saved.blocks[0]!.content).toEqual({
       type: 'image',
-      sourceId: sourceIdSchema.make(17n),
+      sourceId: sourceIdSchema.parse(17n),
       revision: 1,
       alt: 'New description'
     });
@@ -482,7 +481,7 @@ test.unit.stable(
         }),
         createBlock({
           type: 'image',
-          sourceId: Schema.decodeUnknownSync(sourceIdSchema)(42n),
+          sourceId: sourceIdSchema.parse(42n),
           revision: 1,
           alt: 'Diagram',
           width: 120,

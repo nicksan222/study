@@ -1,4 +1,4 @@
-import type { exactExtractionSchema, Source, SourceId } from '@study/contracts';
+import type { ExactExtraction, Source, SourceId } from '@study/contracts';
 import {
   CompletedIcon,
   DataStorageIcon,
@@ -32,7 +32,7 @@ import { ExtractionDetails } from './extraction-job-view';
 import { OriginalDownload } from './original-download';
 import { ProcessingRetry } from './processing-retry';
 
-type Extraction = typeof exactExtractionSchema.Type;
+type Extraction = ExactExtraction;
 
 const workingStatuses = new Set<ExtractionJob['status']>([
   'loading',

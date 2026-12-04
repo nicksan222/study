@@ -1,7 +1,6 @@
 import { agentRulesSchema, defaultAgentRules } from '@study/contracts';
 import type { AgentRules } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __StudyMockType0 from '#client/pages/settings/ai/agent-rules.tsx';
 
@@ -38,7 +37,7 @@ function mount({
     if (tag === 'settings.agentRules') return api.read();
 
     if (tag === 'settings.saveAgentRules') {
-      const value = Schema.decodeUnknownSync(agentRulesSchema)(input);
+      const value = agentRulesSchema.parse(input);
 
       await api.save(value);
 

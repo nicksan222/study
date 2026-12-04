@@ -1,12 +1,10 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
 import { defaultAppearancePreferences } from '@study/contracts';
 import type { NoteId, PageId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Atom } from 'effect/reactivity';
-import { useContext } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
+import { localFamily, useLocalCell } from './local-state';
 import { useThreadPage } from './note-reads';
 import { pageIdentity } from './page-autosave.queries';
 import type { PageTarget } from './page-autosave.queries';
@@ -31,9 +29,11 @@ type Workbench = {
   cardHidden: boolean;
 };
 
-const workbenchState = Atom.family((_id: NoteId) =>
-  Atom.make<Workbench>({ tabs: [], visible: false, cardHidden: true }).pipe(Atom.keepAlive)
-);
+const workbenchState = localFamily((_id: NoteId): Workbench => ({
+  tabs: [],
+  visible: false,
+  cardHidden: true
+}));
 
 const hasTab = (value: Workbench, identity: string | undefined) =>
   value.tabs.some((tab) => workbenchIdentity(tab) === identity);
@@ -65,14 +65,13 @@ function showEditor(value: Workbench, dock: 'side' | 'bottom'): Workbench {
 
 /** Retains page tabs and unsent pages across note navigation without mixing them with chat drafts. */
 export function useWorkbench(id: NoteId) {
-  const cache = useContext(RegistryContext);
   const preferences = useWorkspacePreferences();
   const appearance =
     rpc.settings.appearancePreferences.useQuery({}).data ?? defaultAppearancePreferences;
-  const atom = workbenchState(id);
-  const model = useAtomValue(atom);
+  const cell = workbenchState(id);
+  const model = useLocalCell(cell);
   const messages = useThreadPage(id).data?.items ?? [];
-  const update = (change: (value: Workbench) => Workbench) => cache.update(atom, change);
+  const update = (change: (value: Workbench) => Workbench) => cell.update(change);
   const expanded = model.expanded ?? preferences.expandPages;
 
   const tabs = model.tabs.map((tab) => {

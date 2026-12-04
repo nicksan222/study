@@ -18,7 +18,7 @@ export const Route = createFileRoute('/notes/$noteId')({
     parse: ({ noteId }) => {
       if (!decimalId(noteId)) throw notFound();
 
-      return { noteId: noteIdSchema.make(BigInt(noteId)) };
+      return { noteId: noteIdSchema.parse(BigInt(noteId)) };
     },
     stringify: ({ noteId }) => ({ noteId: String(noteId) })
   },

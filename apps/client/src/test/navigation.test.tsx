@@ -58,11 +58,11 @@ test.unit.stable(
       'notes.noteWork': { items: [], next: null },
       'notes.noteSelection': { revision: 0n, targets: [] },
       'notes.archivedItems': [],
-      'notes.note': {
-        id: noteIdSchema.make(42n),
+      'notes.get': {
+        id: noteIdSchema.parse(42n),
         title: 'Existing note',
         titleSource: 'user',
-        projectIds: [projectIdSchema.make(1n)],
+        projectIds: [projectIdSchema.parse(1n)],
         archivedAt: null,
         createdAt: 1n,
         updatedAt: 1n

@@ -1,8 +1,8 @@
 import { noteIdSchema, pageIdSchema, materialIdSchema } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { useMatches, useParams, useSearch } from '@tanstack/react-router';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 
 /**
@@ -50,10 +50,10 @@ function ownerInput<Id>(
 /** Only the read for the owner's kind runs; without an identity nothing is read. */
 function useOwner(identity: OwnerIdentity | undefined) {
   const reads = {
-    note: rpc.notes.get.useQuery(ownerInput(identity, 'note', (id) => noteIdSchema.make(id))),
-    page: rpc.pages.get.useQuery(ownerInput(identity, 'page', (id) => pageIdSchema.make(id))),
+    note: rpc.notes.get.useQuery(ownerInput(identity, 'note', (id) => noteIdSchema.parse(id))),
+    page: rpc.pages.get.useQuery(ownerInput(identity, 'page', (id) => pageIdSchema.parse(id))),
     material: rpc.materials.get.useQuery(
-      ownerInput(identity, 'material', (id) => materialIdSchema.make(id))
+      ownerInput(identity, 'material', (id) => materialIdSchema.parse(id))
     )
   };
 

@@ -1,5 +1,6 @@
 import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+
+import { rpc } from '#client/lib/api/rpc.ts';
 
 /** Counts every retained item, independently of search and loaded sidebar pages. */
 export function useSidebarCounts({

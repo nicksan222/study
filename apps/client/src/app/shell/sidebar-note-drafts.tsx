@@ -1,8 +1,6 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
 import { CreateNoteIcon, CloseIcon } from '@study/icons';
 import { IconButton, Sidebar } from '@study/ui';
 import { Link, useLocation, useNavigate, useSearch } from '@tanstack/react-router';
-import { useContext } from 'react';
 
 import {
   startDrafts,
@@ -11,6 +9,7 @@ import {
   startDraft,
   creationFlow
 } from '#client/features/note-workspace/index.ts';
+import { useLocalCell } from '#client/features/note-workspace/local-state.ts';
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
@@ -21,7 +20,7 @@ type Props = Pick<SidebarModel, 'project' | 'subjects'>;
 
 /** Unsent work stays above saved notes, scoped like the rest of the sidebar. */
 export function SidebarNoteDrafts({ project, subjects }: Props) {
-  const drafts = useAtomValue(startDrafts);
+  const drafts = useLocalCell(startDrafts);
   const scope = project ? drafts.find((draft) => draft === String(project)) : drafts[0];
 
   return scope ? <DraftRow key={scope} scope={scope} subjects={subjects} /> : null;
@@ -29,13 +28,12 @@ export function SidebarNoteDrafts({ project, subjects }: Props) {
 
 function DraftRow({ scope, subjects }: { scope: string; subjects: Props['subjects'] }) {
   const { t } = useI18n();
-  const cache = useContext(RegistryContext);
   const navigate = useNavigate();
   const location = useLocation();
   const search = useSearch({ from: '__root__' });
   const project = scope === 'unassigned' ? undefined : scope;
-  const draft = { data: useAtomValue(startDraft(startDraftKey(project))) };
-  const flow = { data: useAtomValue(creationFlow) };
+  const draft = { data: useLocalCell(startDraft(startDraftKey(project))) };
+  const flow = { data: useLocalCell(creationFlow) };
   const owner = subjects.find((subject) => String(subject.id) === project);
   const active = /^\/notes\/?$/.test(location.pathname) && search.project === project;
   const label = draft.data.trim().split('\n')[0] || t('NewNote');
@@ -65,7 +63,7 @@ function DraftRow({ scope, subjects }: { scope: string; subjects: Props['subject
           label={t('SidebarDismissDraft')}
           disabled={blocked}
           onClick={() => {
-            dismissStartDraft(cache, project);
+            dismissStartDraft(project);
 
             if (active) void navigate({ to: '/notes', search: projectSearch(project) });
           }}

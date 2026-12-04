@@ -50,16 +50,6 @@ export function serverOnThisDevice(origin = window.location.origin): boolean {
   return isTauri() || loopbackHosts.has(new URL(origin).hostname);
 }
 
-export async function rpcBaseUrl(): Promise<string> {
-  if (isTauri()) {
-    const connection = await invoke<{ baseUrl: string }>('server_connection');
-
-    return connection.baseUrl;
-  }
-
-  return window.location.origin;
-}
-
 /** Custom-scheme origins need a hierarchical base for internal router rewrites. */
 export function routerOrigin(): string | undefined {
   return typeof window !== 'undefined' &&
@@ -107,5 +97,5 @@ export function reportServerConnected() {
   if (isTauri()) void invoke('report_server_connected').catch(() => {});
 }
 
-export { microphoneAvailable, captureMicrophone } from './effect/native.ts';
-export type { MicrophoneCapture } from './effect/native.ts';
+export { microphoneAvailable, captureMicrophone } from './microphone/microphone.ts';
+export type { MicrophoneCapture } from './microphone/microphone.ts';

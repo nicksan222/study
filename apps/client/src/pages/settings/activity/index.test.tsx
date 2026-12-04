@@ -1,15 +1,13 @@
 import { executionIdSchema, StudyError } from '@study/contracts';
-import type { executionSchema } from '@study/contracts';
+import type { Execution } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
 import { AiActivitySettings } from './index';
 
-type Execution = typeof executionSchema.Type;
-
 function execution(id: string, workflow: string, state: Partial<Execution> = {}): Execution {
   return {
-    id: executionIdSchema.make(id),
+    id: executionIdSchema.parse(id),
     workflow,
     status: 'completed',
     outcome: 'success',

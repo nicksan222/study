@@ -1,6 +1,4 @@
-import { BunFileSystem, BunPath } from '@effect/platform-bun';
 import { test } from '@study/testing';
-import { Effect, FileSystem, Path } from 'effect';
 
 import { createMockScope } from '../src/mock.ts';
 import type * as MockDependency from './mock-dependency.ts';
@@ -27,10 +25,6 @@ test.unit.stable(
     expect(subject.read()).toBe('original');
   }
 );
-
-const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
-
-const paths = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 
 test.unit.stable(
   'mock fixture scopes dynamic module mocks and clears the module cache',
@@ -87,28 +81,20 @@ test.unit.stable(
   'mock fixture cleans module mocks after a failed test callback',
   async ({ task: _task, temporaryDirectory, spawnTestProcess, expect }) => {
     await using directory = await temporaryDirectory({ prefix: 'study-mock-scope-' });
-    const fixture = paths.join(directory.path, 'mock-scope.test.mjs');
-    const config = paths.join(directory.path, 'vite.config.mjs');
-    const restored = paths.join(directory.path, 'restored');
+    const fixture = `${directory.path}/mock-scope.test.mjs`;
+    const config = `${directory.path}/vite.config.mjs`;
+    const restored = `${directory.path}/restored`;
     const runner = Bun.fileURLToPath(
       new URL('../../../node_modules/vitest/vitest.mjs', import.meta.url)
     );
-    const setup = Bun.fileURLToPath(
-      new URL('../../../apps/server/test/testing/setup.ts', import.meta.url)
-    );
+    const setup = Bun.fileURLToPath(new URL('../src/setup.ts', import.meta.url));
 
-    await Effect.runPromise(
-      fs.symlink(
-        Bun.fileURLToPath(new URL('../../../node_modules', import.meta.url)),
-        paths.join(directory.path, 'node_modules')
-      )
-    );
+    const modules = Bun.fileURLToPath(new URL('../../../node_modules', import.meta.url));
+
+    await Bun.$`ln -s ${modules} ${directory.path}/node_modules`.quiet();
+    await Bun.write(`${directory.path}/dependency.mjs`, `export const value = 'original';`);
     await Bun.write(
-      paths.join(directory.path, 'dependency.mjs'),
-      `export const value = 'original';`
-    );
-    await Bun.write(
-      paths.join(directory.path, 'subject.mjs'),
+      `${directory.path}/subject.mjs`,
       `import { value } from './dependency.mjs'; export const read = () => value;`
     );
     await Bun.write(

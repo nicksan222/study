@@ -13,8 +13,8 @@ import {
   StatusMessage
 } from '@study/ui';
 
+import { toStudyError } from '#client/lib/api/errors.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
 
 import { useMaterialLifecycle, useDeletionRecovery } from './material-lifecycle.queries';
 

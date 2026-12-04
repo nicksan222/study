@@ -1,5 +1,4 @@
-import type { projectSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { Project } from '@study/contracts';
 import {
   ContextSettingsIcon,
   FileSourceIcon,
@@ -27,6 +26,7 @@ import {
   useTextDictation
 } from '#client/features/voice/index.ts';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AssistantMessage } from './message';
@@ -37,7 +37,7 @@ type Model = ReturnType<typeof useAssistant>;
 
 type ComposerModel = Model & ReturnType<typeof useAssistantComposer>;
 
-type Subject = typeof projectSchema.Type;
+type Subject = Project;
 
 /**
  * The page variant offers starting points for the chat's subject; the notebook-scoped

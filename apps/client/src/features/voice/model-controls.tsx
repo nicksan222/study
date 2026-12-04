@@ -1,10 +1,9 @@
-import { failureSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { isFailure } from '@study/contracts';
 import { DownloadIcon } from '@study/icons';
 import { Button, DialogBody, DialogFooter, RetryButton, Loading, Settings } from '@study/ui';
-import { Schema } from 'effect';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { serverOnThisDevice } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -21,7 +20,7 @@ function useModelControls() {
   const remove = rpc.voice.remove.useMutation();
   const state = status.data?.state;
   const busy = cancel.isPending || remove.isPending;
-  const cancelled = Schema.is(failureSchema)(install.error) && install.error.kind === 'cancelled';
+  const cancelled = isFailure(install.error) && install.error.kind === 'cancelled';
   const error =
     status.isError || (install.isError && !cancelled) || cancel.isError || remove.isError;
 

@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/schema",
+  "$id": "StudyWorkflowSchematic",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "<feature>/<name>: the file is created in the feature folder and registered in its module.",
+      "$default": { "$source": "argv", "index": 0 }
+    },
+    "path": { "type": "string", "format": "path" },
+    "sourceRoot": { "type": "string" },
+    "language": { "type": "string" },
+    "flat": { "type": "boolean" },
+    "spec": { "type": "boolean" },
+    "specFileSuffix": { "type": "string" },
+    "format": { "type": "boolean" },
+    "skipImport": { "type": "boolean", "default": false, "description": "Do not register the class in a module." }
+  },
+  "required": ["name"]
+}

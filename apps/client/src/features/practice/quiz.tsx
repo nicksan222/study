@@ -1,13 +1,17 @@
-import { quizAttemptIdSchema, defaultQuizSettings, quizAnswerSchema } from '@study/contracts';
+import {
+  quizAttemptIdSchema,
+  type QuizAttemptId,
+  defaultQuizSettings,
+  quizAnswerSchema
+} from '@study/contracts';
 import type {
   ProjectId,
   QuizQuestionId,
-  answerQuestionInputSchema,
-  quizAttemptInProgressSchema,
-  quizAttemptSchema,
+  AnswerQuestionInput,
+  QuizAttemptInProgress,
+  QuizAttempt,
   MaterialVersionDetailDto
 } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   CompletedIcon,
   FileSourceIcon,
@@ -19,13 +23,13 @@ import {
 import { questionNumber, questionCount } from '@study/localization';
 import { Button, ErrorState, Practice, QuizSessionView, QuizFinishView } from '@study/ui';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Schema } from 'effect';
 import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
-import { useNativeAction } from '#client/lib/effect/native.ts';
+import { canonicalInput, rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
+import { useAction } from './action.ts';
 import { AttemptState } from './attempt-state';
 import { ClientPracticePresentation } from './presentation';
 import { QuizGenerationAction } from './quiz-generation';
@@ -47,7 +51,7 @@ export function Quiz({ version, projectId }: QuizSetupProps) {
     return (
       <QuizAttempt
         key={search.attempt}
-        id={Schema.decodeUnknownSync(quizAttemptIdSchema)(BigInt(search.attempt))}
+        id={quizAttemptIdSchema.parse(BigInt(search.attempt))}
         material={version.material_id}
       />
     );
@@ -62,7 +66,7 @@ function QuizStart({ version, projectId }: QuizSetupProps) {
   const { t, locale } = useI18n();
   const preferences = rpc.settings.quizSettings.useQuery({});
   const configuration = preferences.data ?? defaultQuizSettings;
-  const start = useNativeAction(async () => {
+  const start = useAction(async () => {
     const attempt = await rpc.learning.startQuiz.call({ versionId: version.id, configuration });
 
     await navigate({
@@ -186,7 +190,7 @@ function QuizAttempt({
   id,
   material
 }: {
-  id: typeof quizAttemptIdSchema.Type;
+  id: QuizAttemptId;
   material: MaterialVersionDetailDto['material_id'];
 }) {
   const state = rpc.learning.attempt.useQuery({ attemptId: id });
@@ -194,7 +198,7 @@ function QuizAttempt({
   const heading = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [response, setResponse] = useState<ResponseState | null>(null);
-  const answer = useNativeAction(async (input: typeof answerQuestionInputSchema.Type) => {
+  const answer = useAction(async (input: AnswerQuestionInput) => {
     const index =
       committed.attempt?.questions.findIndex((question) => question.id === input.questionId) ?? -1;
     const submitted = {
@@ -261,9 +265,7 @@ function QuizAttempt({
   );
 }
 
-type Attempt = typeof quizAttemptSchema.Type;
-
-const encodeAnswer = Schema.encodeSync(Schema.toCodecJson(quizAnswerSchema));
+type Attempt = QuizAttempt;
 
 /** Keeps a committed mutation visible until its live query observes the saved answer. */
 function useCommittedAttempt(live: Attempt | undefined) {
@@ -292,7 +294,7 @@ function acknowledgesReceipt(
   const key = (attempt: Attempt) => {
     const answer = attempt.questions.find((question) => question.id === receipt.questionId)?.answer;
 
-    return answer ? JSON.stringify(encodeAnswer(answer)) : null;
+    return answer ? canonicalInput(answer) : null;
   };
 
   return key(live) === key(receipt.attempt);
@@ -312,14 +314,14 @@ function AttemptQuestions({
   answerError,
   finishError
 }: {
-  attempt: typeof quizAttemptInProgressSchema.Type;
+  attempt: QuizAttemptInProgress;
   selected: number | null;
   response: ResponseState | null;
   continueAfterFeedback: () => void;
   select: (index: number | null) => void;
   heading: RefObject<HTMLDivElement | null>;
   pending: boolean;
-  submit: (input: typeof answerQuestionInputSchema.Type) => void;
+  submit: (input: AnswerQuestionInput) => void;
   finishing: boolean;
   finish: () => void;
   answerError: boolean;
@@ -381,7 +383,7 @@ function reviewAction(
 }
 
 function questionResponse(
-  attempt: typeof quizAttemptInProgressSchema.Type,
+  attempt: QuizAttemptInProgress,
   response: ResponseState | null,
   next: () => void
 ) {
@@ -442,7 +444,7 @@ function QuizOutline({ version }: { version: MaterialVersionDetailDto }) {
 /** Returns localized saved text or selected choice labels for review, leaving unanswered questions empty. */
 function savedAnswer(
   t: ReturnType<typeof useI18n>['t'],
-  question: (typeof quizAttemptInProgressSchema.Type)['questions'][number]
+  question: QuizAttemptInProgress['questions'][number]
 ) {
   const answer = question.answer;
 
@@ -483,7 +485,7 @@ function QuizFinish({
   finish,
   finishError
 }: {
-  attempt: typeof quizAttemptInProgressSchema.Type;
+  attempt: QuizAttemptInProgress;
   select: (index: number | null) => void;
   finishing: boolean;
   finish: () => void;

@@ -19,7 +19,7 @@ test.unit.stable(
   'offers creation and scoped destinations on otherwise unhandled content',
   async ({ renderInRouter, fireEvent, screen, expect, userEvent, waitFor }) => {
     renderInRouter(
-      <DefaultContextMenu project={projectIdSchema.make(2n)}>
+      <DefaultContextMenu project={projectIdSchema.parse(2n)}>
         <p>Workspace</p>
       </DefaultContextMenu>
     );

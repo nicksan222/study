@@ -1,9 +1,9 @@
 import type { PageId, ProjectId, PageSummary } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { PageIcon } from '@study/icons';
 import { Button, Dialog, DialogTrigger, Loading, SelectionSurface as Surface } from '@study/ui';
 import { useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 

@@ -9,10 +9,14 @@ import {
   Outlet
 } from '@tanstack/react-router';
 
+import type * as Harness from '#client/lib/api/testing.tsx';
+
 import { authoredPage } from '../document-editing/test-support';
 import type * as Subject from './page-context-menu';
 
 let PageContextMenu: typeof Subject.PageContextMenu;
+
+let rpcTestTransport: typeof Harness.rpcTestTransport;
 
 const mockApi = (mock: test.Mock) => ({ remove: mock.fn() });
 
@@ -24,6 +28,8 @@ test.unit.beforeEach(async ({ mock }) => {
   api = mockApi(mock);
   mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
   ({ PageContextMenu } = await import('./page-context-menu'));
+  // Module mocks reload the client, so the harness must share that fresh RPC context.
+  ({ rpcTestTransport } = await import('#client/lib/api/testing.tsx'));
 });
 
 test.unit.afterEach(({ cleanup, vi }) => {
@@ -31,12 +37,9 @@ test.unit.afterEach(({ cleanup, vi }) => {
   vi.resetAllMocks();
 });
 
-function mount({
-  rpcTestTransport,
-  render
-}: Pick<test.unit.Context, 'rpcTestTransport' | 'render'>) {
+function mount({ render }: Pick<test.unit.Context, 'render'>) {
   const harness = rpcTestTransport(async (tag, input) => {
-    if (tag === 'pages.page') return document;
+    if (tag === 'pages.get') return document;
 
     if (tag === 'pages.delete') return api.remove(input);
 
@@ -47,7 +50,7 @@ function mount({
     getParentRoute: () => root,
     path: '/',
     component: () => (
-      <PageContextMenu page={document} project={projectIdSchema.make(2n)}>
+      <PageContextMenu page={document} project={projectIdSchema.parse(2n)}>
         <a href="/practice/study-notes/5">Example document</a>
       </PageContextMenu>
     )
@@ -73,8 +76,8 @@ function mount({
 
 test.unit.stable(
   'provides shared page actions and requires the existing delete confirmation before any removal',
-  async ({ fireEvent, screen, expect, userEvent, rpcTestTransport, render }) => {
-    mount({ rpcTestTransport, render });
+  async ({ fireEvent, screen, expect, userEvent, render }) => {
+    mount({ render });
 
     fireEvent.contextMenu(await screen.findByRole('link', { name: 'Example document' }));
     expect(await screen.findByRole('menuitem', { name: 'PageAskAI' })).toBeEnabled();

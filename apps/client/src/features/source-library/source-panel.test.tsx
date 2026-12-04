@@ -4,29 +4,32 @@ import {
   contentSnapshotIdSchema,
   executionIdSchema
 } from '@study/contracts';
-import type { executionSchema } from '@study/contracts';
-import type { StudyClient } from '@study/contracts/react/testing';
+import type { Execution } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Deferred, Effect } from 'effect';
 import { useLayoutEffect } from 'react';
+
+import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 import { authoredPage } from '../document-editing/test-support';
 import { importedSource, materialRpc, mountLibraryRoute } from '../material-library/test/support';
 import { useSourceProcessingExecution, useSourceCopy } from './source-panel.queries';
 import { SourcePdfPreview } from './source-pdf-preview';
 
-const source = sourceIdSchema.make(7n);
+const source = sourceIdSchema.parse(7n);
 
 test.unit.stable(
   'shows loading, a missing PDF original and a recoverable original read error',
   async ({ act, expect, render, rpcHandlersTransport, screen, userEvent, vi }) => {
     const copy = catalogs.english;
-    const read = await Effect.runPromise(Deferred.make<never, StudyError>());
+    let failRead!: (error: StudyError) => void;
+    const read = new Promise<never>((_, reject) => {
+      failRead = reject;
+    });
     const sourceExport = vi
       .fn<StudyClient['sources.sourceExport']>()
-      .mockReturnValueOnce(Deferred.await(read))
-      .mockReturnValue(Effect.fail(new StudyError('transient', 'Original read interrupted')));
+      .mockReturnValueOnce(read)
+      .mockRejectedValue(new StudyError('transient', 'Original read interrupted'));
     const harness = rpcHandlersTransport({ 'sources.sourceExport': sourceExport });
 
     render(
@@ -35,9 +38,7 @@ test.unit.stable(
       </harness.wrapper>
     );
     expect(await screen.findByRole('status')).toHaveTextContent(copy.PdfLoading);
-    await act(() =>
-      Effect.runPromise(Deferred.fail(read, new StudyError('not_found', 'Original missing')))
-    );
+    await act(async () => failRead(new StudyError('not_found', 'Original missing')));
     expect(await screen.findByRole('alert', { name: copy.PdfMissing })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: copy.Retry }));
     expect(await screen.findByRole('alert', { name: copy.PdfFileReadFailed })).toBeInTheDocument();
@@ -63,11 +64,9 @@ test.unit.beforeEach(({ vi }) => {
   rpc = createRpc({ vi });
 });
 
-function execution(
-  overrides: Partial<typeof executionSchema.Type> = {}
-): typeof executionSchema.Type {
+function execution(overrides: Partial<Execution> = {}): Execution {
   return {
-    id: executionIdSchema.make('ingestion'),
+    id: executionIdSchema.parse('ingestion'),
     workflow: 'source-ingestion/v1',
     correlationId: 'request-1',
     status: 'completed',
@@ -82,7 +81,7 @@ function execution(
 }
 
 function processing(requestId: string | null) {
-  return Effect.succeed({
+  return Promise.resolve({
     sourceId: source,
     revision: 1,
     requestId,
@@ -117,12 +116,12 @@ test.unit.stable(
     const exact = {
       name: 'Original extraction',
       revision: 1n,
-      snapshotId: contentSnapshotIdSchema.make(11n)
+      snapshotId: contentSnapshotIdSchema.parse(11n)
     };
 
     rpc.copy
-      .mockReturnValueOnce(Effect.fail(new StudyError('transient', 'Lost copy response')))
-      .mockReturnValueOnce(Effect.succeed(authoredPage(20n)));
+      .mockRejectedValueOnce(new StudyError('transient', 'Lost copy response'))
+      .mockResolvedValueOnce(authoredPage(20n));
     const view = render(
       <harness.wrapper>
         <Probe />
@@ -149,7 +148,7 @@ test.unit.stable(
       state().copy({
         name: 'Replacement',
         revision: 2n,
-        snapshotId: contentSnapshotIdSchema.make(12n)
+        snapshotId: contentSnapshotIdSchema.parse(12n)
       })
     );
     expect(rpc.copy.mock.calls[1]?.[0]).toEqual(attempt);
@@ -157,12 +156,12 @@ test.unit.stable(
     await act(() => state().copy(exact));
     expect(rpc.copy).toHaveBeenCalledTimes(2);
     act(() => state().acknowledge());
-    rpc.copy.mockReturnValueOnce(Effect.succeed(authoredPage(21n)));
+    rpc.copy.mockResolvedValueOnce(authoredPage(21n));
     await act(() =>
       state().copy({
         name: 'Replacement',
         revision: 2n,
-        snapshotId: contentSnapshotIdSchema.make(12n)
+        snapshotId: contentSnapshotIdSchema.parse(12n)
       })
     );
     expect(rpc.copy.mock.calls[2]?.[0]).toMatchObject({ revision: 2n, snapshotId: 12n });
@@ -179,19 +178,17 @@ test.unit.stable(
     });
 
     rpc.processing.mockReturnValue(processing('request-1'));
-    rpc.executions.mockReturnValue(
-      Effect.succeed({
-        items: [execution({ workflow: 'conversation-attachment-wake/v1' })],
-        next: null
-      })
-    );
+    rpc.executions.mockResolvedValue({
+      items: [execution({ workflow: 'conversation-attachment-wake/v1' })],
+      next: null
+    });
     const view = renderHook(() => useSourceProcessingExecution(source), {
       wrapper: harness.wrapper
     });
 
     await waitFor(() => expect(rpc.executions).toHaveBeenCalled());
     expect(view.result.current.data).toBeUndefined();
-    rpc.executions.mockReturnValue(Effect.succeed({ items: [execution()], next: null }));
+    rpc.executions.mockResolvedValue({ items: [execution()], next: null });
     await act(() => harness.notify());
     await waitFor(() => expect(view.result.current.data?.failureKind).toBe('unsupported'));
     rpc.processing.mockReturnValue(processing('request-2'));
@@ -250,7 +247,7 @@ test.unit.stable.for(failureScenarios)(
     const client = {
       ...materialRpc({ vi }),
       'sources.importCapability': () =>
-        Effect.succeed({
+        Promise.resolve({
           kind: 'text' as const,
           recognized: true,
           status: 'supported' as const,
@@ -263,8 +260,8 @@ test.unit.stable.for(failureScenarios)(
     };
 
     rpc.processing.mockReturnValue(processing('request-1'));
-    rpc.executions.mockReturnValue(Effect.succeed({ items: [execution(overrides)], next: null }));
-    client['sources.currentExtraction'].mockReturnValue(Effect.succeed(null));
+    rpc.executions.mockResolvedValue({ items: [execution(overrides)], next: null });
+    client['sources.currentExtraction'].mockResolvedValue(null);
     const view = mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/sources/7', client);
 
     expect(await screen.findByText(label)).toBeInTheDocument();
@@ -286,7 +283,7 @@ test.unit.stable.for(failureScenarios)(
       client['sources.extraction']({
         sourceId: importedSource.id,
         revision: 1n,
-        snapshotId: contentSnapshotIdSchema.make(101n)
+        snapshotId: contentSnapshotIdSchema.parse(101n)
       })
     );
     await act(async () => {

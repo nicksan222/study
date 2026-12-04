@@ -40,7 +40,10 @@ describe('model schemas', () => {
       })
     ).toThrow();
     expect(() =>
-      materialGenerationPublicationSchema.parse({ ...value, citations: [{ ...citation, marker: 0n }] })
+      materialGenerationPublicationSchema.parse({
+        ...value,
+        citations: [{ ...citation, marker: 0n }]
+      })
     ).toThrow();
     expect(
       materialGenerationPublicationSchema.parse({ ...value, citations: [] }).citations
@@ -82,7 +85,10 @@ describe('model schemas', () => {
       ]
     ])
       expect(() =>
-        materialQuizContentInputSchema.parse({ kind: 'quiz', questions: [{ ...question, choices }] })
+        materialQuizContentInputSchema.parse({
+          kind: 'quiz',
+          questions: [{ ...question, choices }]
+        })
       ).toThrow();
   });
 

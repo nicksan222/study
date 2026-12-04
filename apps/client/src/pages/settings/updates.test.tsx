@@ -1,4 +1,3 @@
-import { RegistryProvider } from '@effect/atom-react';
 import { test } from '@study/testing';
 import { toastManager } from '@study/ui';
 
@@ -169,10 +168,10 @@ test.unit.stable(
       });
     });
     render(
-      <RegistryProvider>
+      <>
         <DesktopUpdates />
         <UpdatesSettings />
-      </RegistryProvider>
+      </>
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Check for updates' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Install and restart' }));

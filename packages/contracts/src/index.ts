@@ -1065,7 +1065,7 @@ export {
   executionStatuses,
   executionStatusSchema
 } from './workflows/entities/execution.entity.ts';
-export { wire } from './wire.ts';
+export { wire, wireJsonSerializers } from './wire.ts';
 export type { AiProvider } from './auth/entities/ai-provider.entity.ts';
 export { aiProviderSchema } from './auth/entities/ai-provider.entity.ts';
 export type { SignInAttempt, SignInStatus } from './auth/entities/sign-in.entity.ts';

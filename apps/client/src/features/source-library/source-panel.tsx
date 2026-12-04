@@ -1,5 +1,4 @@
-import type { SourceId, ContentSnapshotId, Page, documentSchema, Source } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { SourceId, ContentSnapshotId, Page, Document, Source } from '@study/contracts';
 import { CopyIcon, DockBesideIcon, OptionsIcon, DeleteIcon, InfoIcon } from '@study/icons';
 import {
   IconButton,
@@ -19,6 +18,7 @@ import {
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceIcons } from '#client/lib/source-icons.ts';
 import { InTopbarActions, usePageTopbar, useTopbarActionsContainer } from '#client/lib/topbar.tsx';
@@ -95,7 +95,7 @@ function originalRevision(
   return exact?.revision ?? (inMaterials || kind === 'pdf' ? undefined : current?.revision);
 }
 
-function SourceExtractionNotes({ document }: { document?: typeof documentSchema.Type }) {
+function SourceExtractionNotes({ document }: { document?: Document }) {
   const { t } = useI18n();
 
   if (!document?.meta.omissions.length) return null;
@@ -396,7 +396,7 @@ function MaterialTopbarActions({
 }: {
   source: Source;
   managed: boolean;
-  document?: typeof documentSchema.Type;
+  document?: Document;
   pinned: boolean;
   details?: ReactNode;
   onDeleted: () => void;

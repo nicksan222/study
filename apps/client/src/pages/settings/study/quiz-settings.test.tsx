@@ -1,7 +1,6 @@
 import { quizSettingsSchema, defaultQuizSettings } from '@study/contracts';
 import type { QuizSettings as QuizPreferences } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __StudyMockType0 from '#client/pages/settings/study/quiz-settings.tsx';
 
@@ -27,7 +26,7 @@ function mount(
     if (tag === 'settings.quizSettings') return api.read();
 
     if (tag === 'settings.saveQuizSettings') {
-      const value = Schema.decodeUnknownSync(quizSettingsSchema)(input);
+      const value = quizSettingsSchema.parse(input);
 
       await api.save(value);
 

@@ -1,8 +1,6 @@
-import { documentSchema } from '@study/contracts';
 import type { ContentSnapshotId } from '@study/contracts';
 import type { RichNoteEditorHandle } from '@study/ui';
 import { StructuredEditor } from '@study/ui';
-import { Schema } from 'effect';
 import { useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 
@@ -18,9 +16,8 @@ import {
   useStructuredEditorLabels
 } from '../document-presentation';
 import type { EditableDocument } from '../document-presentation';
+import { equalDocument } from './equal-document';
 import { useEditorDictation } from './use-editor-dictation';
-
-const equalDocument = Schema.toEquivalence(documentSchema);
 
 /** Adapts the shared editor to Study's canonical, versioned document format. */
 export function CanonicalDocumentEditor({

@@ -1,6 +1,5 @@
-import { failureSchema } from '@study/contracts';
+import { isFailure } from '@study/contracts';
 import { LoadMoreButton, Button } from '@study/ui';
-import { Schema } from 'effect';
 import { useCallback, useEffect, useState } from 'react';
 
 import { useI18n } from './i18n';
@@ -65,7 +64,7 @@ export function useCursorRecovery(
   useEffect(() => {
     if (
       cursor !== undefined &&
-      Schema.is(failureSchema)(error) &&
+      isFailure(error) &&
       (error.kind === 'not_found' || error.kind === 'invalid_input')
     )
       reset();

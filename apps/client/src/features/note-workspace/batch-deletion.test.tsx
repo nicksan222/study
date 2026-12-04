@@ -1,7 +1,6 @@
 import { StudyError, noteIdSchema } from '@study/contracts';
 import type { NoteId } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type * as __MockType0 from './deletion';
 
@@ -9,11 +8,11 @@ let NoteBatchDeleteDialog: typeof __MockType0.NoteBatchDeleteDialog;
 
 let rpc: ReturnType<typeof createMockState>['rpc'];
 
-const first = Schema.decodeUnknownSync(noteIdSchema)(1n);
+const first = noteIdSchema.parse(1n);
 
-const second = Schema.decodeUnknownSync(noteIdSchema)(2n);
+const second = noteIdSchema.parse(2n);
 
-const third = Schema.decodeUnknownSync(noteIdSchema)(3n);
+const third = noteIdSchema.parse(3n);
 
 const notes = [
   { id: first, title: 'First note' },
@@ -56,21 +55,24 @@ function mount(
 
   const receipts = new Map<NoteId, unknown>();
   const fixture = rpcHandlersTransport({
-    'notes.noteDeletion': async ({ id }) => {
+    'notes.noteDeletion': async (input) => {
+      const id = noteIdSchema.parse(input.id);
       const value = receipts.get(id) ?? (await rpc.read(id));
 
       if (value == null) throw new StudyError('not_found', 'No deletion');
 
       return value;
     },
-    'notes.deleteNote': async ({ id }) => {
+    'notes.delete': async (input) => {
+      const id = noteIdSchema.parse(input.id);
       const value = await rpc.remove(id);
 
       receipts.set(id, value);
 
       return value;
     },
-    'notes.retryNoteDeletion': async ({ id }) => {
+    'notes.retryNoteDeletion': async (input) => {
+      const id = noteIdSchema.parse(input.id);
       const value = await rpc.retry(id);
 
       receipts.set(id, value);

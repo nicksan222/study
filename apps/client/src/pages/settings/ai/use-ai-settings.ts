@@ -1,14 +1,12 @@
-import type { signInAttemptSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { SignInAttempt } from '@study/contracts';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { prepareSignInBrowser, signInOptions } from '#client/lib/host.ts';
 import type { SignInBrowser } from '#client/lib/host.ts';
 import type { AiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
 
 import { useProviderSettings } from './use-provider-settings';
-
-type SignInAttempt = typeof signInAttemptSchema.Type;
 
 export function useAiSettings() {
   const status = rpc.auth.status.useQuery({});

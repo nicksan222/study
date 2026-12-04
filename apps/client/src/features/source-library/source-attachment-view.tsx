@@ -1,6 +1,5 @@
 import { isDelimitedSource } from '@study/contracts';
-import type { exactExtractionSchema, Source } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { ExactExtraction, Source } from '@study/contracts';
 import {
   AttachmentPreview,
   attachmentReaderKind,
@@ -10,15 +9,16 @@ import {
   StateMessage,
   useAttachmentPreviewUrl
 } from '@study/ui';
-import { Schema } from 'effect';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
 import { ContentReadError } from '../document-presentation';
 import { DataAttachmentPreview } from './data-attachment-preview';
+import { digestHex } from './digest';
 import type { ExtractionJob } from './extraction-job';
 import { ExtractionFailureNotice } from './material-info';
 import { OriginalDownload } from './original-download';
@@ -28,9 +28,7 @@ type PreviewKind = NonNullable<ReturnType<typeof attachmentReaderKind>> | 'data'
 
 type OriginalKind = Exclude<PreviewKind, 'data' | 'text'>;
 
-type Extraction = typeof exactExtractionSchema.Type;
-
-const encodeDigest = Schema.encodeSync(Schema.Uint8ArrayFromHex);
+type Extraction = ExactExtraction;
 
 type AttachmentProps = {
   source: Source;
@@ -134,7 +132,7 @@ function OriginalFile({ source, kind }: { source: Source; kind: Exclude<Original
 
   return (
     <OriginalMedia
-      key={encodeDigest(original.data.source.sha256)}
+      key={digestHex(original.data.source.sha256)}
       kind={kind}
       source={source}
       bytes={bytes}

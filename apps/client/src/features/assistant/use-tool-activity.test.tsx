@@ -1,11 +1,10 @@
 import { agentProgressPageSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type { AssistantHarness } from '#client/test/assistant.tsx';
 
 function progress(status: 'running' | 'completed' | 'failed' | 'cancelled' = 'completed') {
-  return Schema.decodeUnknownSync(agentProgressPageSchema)([
+  return agentProgressPageSchema.parse([
     {
       runId: 'tools-run',
       executionId: 'execution',
@@ -150,7 +149,7 @@ test.unit.stable(
     const tool = data[0]!.tools[0]!;
 
     api.progress.mockResolvedValue(
-      Schema.decodeUnknownSync(agentProgressPageSchema)([
+      agentProgressPageSchema.parse([
         {
           ...data[0],
           tools: [

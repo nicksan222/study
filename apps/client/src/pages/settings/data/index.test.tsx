@@ -1,8 +1,7 @@
 import { backupIdSchema, restoreTokenSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import type * as __StudyMockType1 from '#client/pages/settings/data/data-owner.queries.ts';
 import type * as __StudyMockType0 from '#client/pages/settings/data/index.tsx';
 
@@ -34,7 +33,7 @@ test.unit.beforeEach(async ({ mock }) => {
   useDataSettings = __studyMockModule1.useDataSettings;
 });
 
-const id = Schema.decodeUnknownSync(backupIdSchema)('11111111-1111-4111-8111-111111111111');
+const id = backupIdSchema.parse('11111111-1111-4111-8111-111111111111');
 
 const scope = {
   materials: 1,
@@ -70,7 +69,7 @@ const backup = {
 };
 
 function model({ vi }: Pick<test.unit.Context, 'vi'>) {
-  const owner = dataOwner(AtomRegistry.make());
+  const owner = dataOwner(rpcTestTransport(async () => undefined).transport);
 
   vi.spyOn(owner, 'refresh').mockResolvedValue(undefined);
   vi.spyOn(owner, 'create').mockResolvedValue(undefined);
@@ -91,7 +90,7 @@ function model({ vi }: Pick<test.unit.Context, 'vi'>) {
     reconciled: true,
     status: { state: 'idle' as const, backupId: null, recoveryCopy: false },
     preview: {
-      token: Schema.decodeUnknownSync(restoreTokenSchema)(id),
+      token: restoreTokenSchema.parse(id),
       backup,
       current: scope,
       target: 'c'.repeat(64),
@@ -148,7 +147,7 @@ test.unit.stable(
     });
     value.state.preview = {
       ...value.state.preview!,
-      token: Schema.decodeUnknownSync(restoreTokenSchema)('22222222-2222-4222-8222-222222222222')
+      token: restoreTokenSchema.parse('22222222-2222-4222-8222-222222222222')
     };
     supply({ vi }, value);
     rerender(<DataSettings />);

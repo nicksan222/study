@@ -1,4 +1,4 @@
-import type { agentProgressInputSchema } from '@study/contracts';
+import type { AgentProgressInput } from '@study/contracts';
 import { GenerationPreview, Trace } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -22,7 +22,7 @@ const progressLabels = {
 export function AgentProgress({
   variant = 'inline',
   ...input
-}: typeof agentProgressInputSchema.Type & { variant?: 'inline' | 'compact' }) {
+}: AgentProgressInput & { variant?: 'inline' | 'compact' }) {
   const { t } = useI18n();
   const { runs } = useAgentProgress(input);
 

@@ -1,6 +1,5 @@
 import { agentProgressPageSchema } from '@study/contracts';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 
 import type { AssistantHarness } from '#client/test/assistant.tsx';
 
@@ -43,7 +42,7 @@ test.unit.stable(
 
     await waitFor(() => expect(api.progress).toHaveBeenCalled());
     const update = (text: string) =>
-      Schema.decodeUnknownSync(agentProgressPageSchema)([
+      agentProgressPageSchema.parse([
         {
           runId: 'r',
           executionId: 'run',

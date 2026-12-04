@@ -44,8 +44,7 @@ export const matchingAssociationsSchema = z
   .max(8)
   .refine(
     (associations) =>
-      new Set(associations.map((association) => association.termId)).size ===
-        associations.length &&
+      new Set(associations.map((association) => association.termId)).size === associations.length &&
       new Set(associations.map((association) => association.definitionId)).size ===
         associations.length
   );

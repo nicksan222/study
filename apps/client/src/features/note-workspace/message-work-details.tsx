@@ -1,8 +1,8 @@
 import type { NoteId, MessageId, VersionId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { Dialog, DialogPopup, DialogHeading, Loading, Notebook, WorkspaceSurface } from '@study/ui';
 import type { RefObject } from 'react';
 
+import { rpc } from '#client/lib/api/rpc.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentProgress } from '../agent-progress';
