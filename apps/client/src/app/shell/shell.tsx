@@ -1,6 +1,7 @@
 import type { Project } from '@study/contracts';
 import { BookIcon } from '@study/icons';
 import { Shell as PageShell, Sidebar as SidebarUI } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Outlet, useMatches, useSearch, useParams } from '@tanstack/react-router';
 import type { ReactNode, Ref } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import { NewSubjectContext, useNewSubjectState } from '#client/features/collecti
 import { WrittenExamProvider } from '#client/features/practice/index.ts';
 import { MaterialUploadProvider, useNoMaterials } from '#client/features/source-library/index.ts';
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { TopbarScope, useTopbar } from '#client/lib/topbar.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
@@ -393,7 +394,7 @@ function useContextMenuScope(
   scope: 'global' | 'project' | undefined,
   context: ReturnType<typeof useSidebarContext>
 ) {
-  const subjects = rpc.projects.list.useQuery({ limit: 100 });
+  const subjects = useQuery(orpc.projects.list.queryOptions({ input: { limit: 100 } }));
   const subject =
     scope === 'global'
       ? undefined

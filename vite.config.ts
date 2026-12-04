@@ -91,9 +91,10 @@ export default defineConfig({
         }
       },
       {
+        oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
         test: {
           name: 'tooling',
-          setupFiles: ['packages/testing/src/setup.ts'],
+          setupFiles: ['packages/testing/src/setup.ts', 'apps/server/test/testing/reflect.ts'],
           exclude: [
             '**/*.browser.test.ts',
             '**/test-results/**',

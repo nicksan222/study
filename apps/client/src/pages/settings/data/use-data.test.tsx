@@ -1,11 +1,12 @@
+import type { ClientLink } from '@orpc/client';
 import { backupIdSchema, restoreTokenSchema } from '@study/contracts';
 import type { BackupManifest, RestorePreview, RestoreStatus } from '@study/contracts';
 import { test } from '@study/testing';
+import { QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
-import { RpcProvider } from '#client/lib/api/rpc.ts';
-import type * as RpcModule from '#client/lib/api/rpc.ts';
-import { rpcTestTransport } from '#client/lib/api/testing.tsx';
+import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { createTestQueryClient } from '#client/lib/api/testing.tsx';
 import type * as __StudyMockType1 from '#client/pages/settings/data/data-owner.queries.ts';
 import type * as __StudyMockType0 from '#client/pages/settings/data/files.ts';
 
@@ -38,22 +39,6 @@ test.unit.beforeEach(async ({ mock }) => {
   mock('#client/pages/settings/data/files.ts', async (load) => ({
     ...(await load<typeof MockModule0>()),
     downloadBackup: mock.fn()
-  }));
-  mock('#client/lib/api/rpc.ts', async (load) => ({
-    ...(await load<typeof RpcModule>()),
-    rpc: {
-      system: {
-        listBackups: { read: rpc.list },
-        restoreStatus: { read: rpc.status },
-        createBackup: { call: rpc.create },
-        importBackup: { call: rpc.import },
-        deleteBackup: { call: rpc.delete },
-        previewRestore: { call: rpc.preview },
-        acceptRestore: { call: rpc.accept },
-        discardRestoreRecovery: { call: rpc.discard },
-        readBackup: { read: rpc.read }
-      }
-    }
   }));
   const __studyMockModule0 = await import('./files');
 
@@ -117,8 +102,33 @@ const idle: RestoreStatus = {
   recoveryCopy: false
 };
 
+const procedures: Record<string, keyof typeof rpc> = {
+  listBackups: 'list',
+  restoreStatus: 'status',
+  createBackup: 'create',
+  importBackup: 'import',
+  deleteBackup: 'delete',
+  previewRestore: 'preview',
+  acceptRestore: 'accept',
+  discardRestoreRecovery: 'discard',
+  readBackup: 'read'
+};
+
+/** Routes `system` calls to the `rpc` mocks and returns a fresh query cache to scope the owner. */
 function client() {
-  return rpcTestTransport(async () => undefined).transport;
+  const link: ClientLink<object> = {
+    async call(path, input) {
+      const name = procedures[path[1] ?? ''];
+
+      if (path[0] !== 'system' || !name) throw new Error(`Unexpected call: ${path.join('.')}`);
+
+      return rpc[name](input);
+    }
+  };
+
+  configureRpcTransport(link);
+
+  return createTestQueryClient();
 }
 
 test.unit.beforeEach(({ vi }) => {
@@ -161,7 +171,7 @@ test.unit.stable(
         })
     );
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <RpcProvider transport={shared}>{children}</RpcProvider>
+      <QueryClientProvider client={shared}>{children}</QueryClientProvider>
     );
     const first = renderHook(useDataSettings, { wrapper });
 
@@ -478,7 +488,7 @@ test.unit.stable(
   async ({ renderHook, waitFor, expect, act }) => {
     const shared = client();
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <RpcProvider transport={shared}>{children}</RpcProvider>
+      <QueryClientProvider client={shared}>{children}</QueryClientProvider>
     );
     const first = renderHook(useDataSettings, { wrapper });
 

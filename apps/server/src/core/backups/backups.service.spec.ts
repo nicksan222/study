@@ -4,9 +4,10 @@ import { Test } from '@nestjs/testing';
 import { backupScopeSchema, StudyError } from '@study/contracts';
 import type { BackupScope } from '@study/contracts';
 import { Db } from '@study/db';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { Clock } from '../clock/clock.service.ts';
+import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { BackupParticipant } from './backup-participant.ts';
 import { BackupsService } from './backups.service.ts';
@@ -43,8 +44,6 @@ class Content {
   }
 }
 
-const directory = (Bun.env.TMPDIR ?? '/tmp').replace(/\/$/, '');
-
 async function open(path: string) {
   const db = await Db.open(path);
   const module = await Test.createTestingModule({
@@ -63,7 +62,7 @@ describe('BackupsService', () => {
   let app: Awaited<ReturnType<typeof open>>;
 
   beforeEach(async () => {
-    path = `${directory}/study-${crypto.randomUUID()}.sqlite`;
+    path = temporaryDatabase();
     app = await open(path);
   });
 

@@ -1,8 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { CryptoHasher } from 'bun';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vite-plus/test';
 
 import { STUDY_OPTIONS, studyOptions } from '../config/study-options.ts';
+import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
 import { SPEECH_FETCH, VoiceModelsService } from './voice-models.service.ts';
 
 const payload = new TextEncoder().encode('verified model');
@@ -13,8 +14,6 @@ const asset = {
   size: payload.length,
   sha256: new CryptoHasher('sha256').update(payload).digest('hex')
 };
-
-const directory = (Bun.env.TMPDIR ?? '/tmp').replace(/\/$/, '');
 
 async function voiceModels(databasePath: string, request: () => Promise<Response>) {
   const module = await Test.createTestingModule({
@@ -29,8 +28,8 @@ async function voiceModels(databasePath: string, request: () => Promise<Response
 }
 
 describe('VoiceModelsService', () => {
-  const database = `${directory}/study-${crypto.randomUUID()}.sqlite`;
-  const signal = new AbortController().signal;
+  const database = temporaryDatabase();
+  const signal = AbortSignal.any([]);
 
   afterEach(() => Bun.$`rm -rf ${database}.voice`.quiet());
 
@@ -43,7 +42,11 @@ describe('VoiceModelsService', () => {
     });
     const models = service.model('', [asset]);
 
-    expect(await models.status()).toEqual({ state: 'missing', downloadedBytes: 0, totalBytes: payload.length });
+    expect(await models.status()).toEqual({
+      state: 'missing',
+      downloadedBytes: 0,
+      totalBytes: payload.length
+    });
     expect(requests).toBe(0);
 
     await models.install(signal);
@@ -55,7 +58,10 @@ describe('VoiceModelsService', () => {
   });
 
   it('rejects files that fail the integrity check and leaves nothing staged', async () => {
-    const service = await voiceModels(database, async () => new Response(new Uint8Array(payload.length)));
+    const service = await voiceModels(
+      database,
+      async () => new Response(new Uint8Array(payload.length))
+    );
     const models = service.model('models/test', [asset]);
 
     await expect(models.install(signal)).rejects.toMatchObject({ kind: 'invalid_input' });
@@ -63,22 +69,25 @@ describe('VoiceModelsService', () => {
     expect(await Bun.file(`${models.root}/installing/test.gguf`).exists()).toBe(false);
   });
 
-  it('cancels an install that is aborted', async () => {
-    const controller = new AbortController();
+  it('cancels an install that is aborted and downloads nothing', async () => {
+    let requests = 0;
     const service = await voiceModels(database, async () => {
-      controller.abort();
+      requests += 1;
 
       return new Response(payload);
     });
+    const models = service.model('', [asset]);
 
-    await expect(service.model('', [asset]).install(controller.signal)).rejects.toMatchObject({
-      kind: 'cancelled'
-    });
+    await expect(models.install(AbortSignal.abort())).rejects.toMatchObject({ kind: 'cancelled' });
+    expect(requests).toBe(0);
+    expect((await models.status()).state).toBe('missing');
   });
 
   it('has no model directory for an in-memory database', async () => {
     const service = await voiceModels(':memory:', async () => new Response(payload));
 
-    expect(() => service.model('', [asset])).toThrow(expect.objectContaining({ kind: 'unsupported' }));
+    expect(() => service.model('', [asset])).toThrow(
+      expect.objectContaining({ kind: 'unsupported' })
+    );
   });
 });

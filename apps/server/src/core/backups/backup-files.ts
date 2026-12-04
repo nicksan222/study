@@ -6,7 +6,8 @@ import { $ } from 'bun';
 /** POSIX file modes; Windows has none. */
 const posix = process.platform !== 'win32';
 
-export const invalidBackup = () => new StudyError('invalid_input', 'Invalid or incompatible backup');
+export const invalidBackup = () =>
+  new StudyError('invalid_input', 'Invalid or incompatible backup');
 
 export const join = (directory: string, name: string) =>
   `${directory}${/[\\/]$/.test(directory) ? '' : '/'}${name}`;

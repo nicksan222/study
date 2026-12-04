@@ -1,6 +1,4 @@
-import { BunPath } from '@effect/platform-bun';
 import { test } from '@study/testing';
-import { Effect, Path } from 'effect';
 
 import { localModelPaths } from './local-model-file.ts';
 
@@ -12,22 +10,16 @@ const model = {
   ]
 };
 
-test.unit.stable('native voice fixtures use registered assets and portable paths', ({ expect }) => {
-  for (const [layer, directory, separator] of [
-    [BunPath.layerWin32, 'C:\\Study models', '\\'],
-    [BunPath.layerPosix, '/tmp/Study models', '/']
-  ] as const) {
-    const path = Effect.runSync(Effect.provide(Path.Path, layer));
-    const prefix = [directory, model.id, 'ready'].join(separator);
+test.unit.stable('native voice fixtures use registered assets', ({ expect }) => {
+  const directory = '/tmp/Study models';
 
-    for (const asset of model.assets)
-      expect(localModelPaths(model, asset.url, directory, path)).toEqual([
-        [prefix, asset.filename].join(separator),
-        [directory, asset.filename].join(separator)
-      ]);
+  for (const asset of model.assets)
+    expect(localModelPaths(model, asset.url, directory)).toEqual([
+      `${directory}/${model.id}/ready/${asset.filename}`,
+      `${directory}/${asset.filename}`
+    ]);
 
-    expect(
-      localModelPaths(model, 'https://voice.invalid/unpinned/speech.gguf', directory, path)
-    ).toBeUndefined();
-  }
+  expect(
+    localModelPaths(model, 'https://voice.invalid/unpinned/speech.gguf', directory)
+  ).toBeUndefined();
 });

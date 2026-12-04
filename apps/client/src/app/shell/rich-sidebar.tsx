@@ -2,12 +2,13 @@ import type { Note, NoteSummaries } from '@study/contracts';
 import { NoteIcon, DeleteIcon, MergeIcon, CloseIcon, PageIcon } from '@study/icons';
 import { age } from '@study/localization';
 import { Button, useNowMinute, IconButton, Sidebar as SidebarUI, Spinner } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 
 import { NoteMergeDialog, NoteBatchDeleteDialog } from '#client/features/note-workspace/index.ts';
 import type { SelectedNote } from '#client/features/note-workspace/index.ts';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
@@ -28,7 +29,7 @@ export function RichSidebarNotes(props: Props) {
 
 function SidebarNoteList(props: Props) {
   const { t } = useI18n();
-  const progress = rpc.notes.noteSummaries.useQuery({});
+  const progress = useQuery(orpc.notes.noteSummaries.queryOptions({ input: {} }));
   const summaries = new Map(progress.data?.items.map((item) => [item.id, item]));
   const selectionToolbar = useRef<HTMLDivElement>(null);
   const noteRows = useRef<HTMLDivElement>(null);

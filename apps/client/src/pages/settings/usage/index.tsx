@@ -10,9 +10,10 @@ import {
   ToggleGroup,
   Usage
 } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { UsageReportView } from './report';
@@ -22,7 +23,9 @@ export function UsageSettings() {
   const [days, setDays] = useState<UsageQuery['days']>(30);
   const [provider, setProvider] = useState('');
   const [group, setGroup] = useState('models');
-  const query = rpc.settings.usage.useQuery({ days, ...(provider ? { provider } : {}) });
+  const query = useQuery(
+    orpc.settings.usage.queryOptions({ input: { days, ...(provider ? { provider } : {}) } })
+  );
   const report = query.data;
 
   return (

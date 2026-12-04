@@ -1,6 +1,11 @@
 /** The managed backup file format and the restore journal. */
 
-import { backupDigestSchema, backupIdSchema, backupManifestSchema, restoreTokenSchema } from '@study/contracts';
+import {
+  backupDigestSchema,
+  backupIdSchema,
+  backupManifestSchema,
+  restoreTokenSchema
+} from '@study/contracts';
 import type { BackupManifest } from '@study/contracts';
 import { MAX_BACKUP_BYTES } from '@study/contracts';
 import { CryptoHasher } from 'bun';
@@ -37,7 +42,10 @@ export function encodeArtifact(manifest: BackupManifest, sqlite: Uint8Array): Ui
   return result;
 }
 
-export function decodeArtifact(bytes: Uint8Array): { manifest: BackupManifest; sqlite: Uint8Array } {
+export function decodeArtifact(bytes: Uint8Array): {
+  manifest: BackupManifest;
+  sqlite: Uint8Array;
+} {
   if (
     bytes.length > maxArtifact ||
     bytes.length < magic.length + 4 ||

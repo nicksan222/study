@@ -41,13 +41,17 @@ export class SpeechService {
       if (cancellation.aborted) throw new StudyError('cancelled', 'Dictation was cancelled');
 
       if (!output)
-        throw new StudyError('model_unavailable', 'Speech recognition process exited without a result');
+        throw new StudyError(
+          'model_unavailable',
+          'Speech recognition process exited without a result'
+        );
 
       const result = decode(output);
 
       if ('kind' in result) throw new StudyError(result.kind, 'Speech recognition failed');
 
-      if (exit !== 0) throw new StudyError('model_unavailable', 'Speech recognition process failed');
+      if (exit !== 0)
+        throw new StudyError('model_unavailable', 'Speech recognition process failed');
 
       return result;
     } catch (cause) {
@@ -66,8 +70,12 @@ function decode(output: string): z.output<typeof workerResult> {
   try {
     return workerResult.parse(JSON.parse(output));
   } catch (cause) {
-    throw new StudyError('model_unavailable', 'Speech recognition process returned an invalid result', {
-      cause
-    });
+    throw new StudyError(
+      'model_unavailable',
+      'Speech recognition process returned an invalid result',
+      {
+        cause
+      }
+    );
   }
 }

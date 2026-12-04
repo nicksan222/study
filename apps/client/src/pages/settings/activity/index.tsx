@@ -1,13 +1,15 @@
-import type { Execution, ExecutionCursor } from '@study/contracts';
+import type { Execution, ExecutionCursor, ExecutionsPage } from '@study/contracts';
 import { CancelledIcon, CompletedIcon, ErrorIcon, QueuedIcon } from '@study/icons';
 import { duration, elapsed, joined } from '@study/localization';
 import { Badge, Button, Loading, RetryButton, Settings, Spinner, useNowMinute } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { AgentActivityStatus } from '#client/features/agent-progress/index.tsx';
 import { AgentActivityDetails } from '#client/features/agent-progress/index.tsx';
 import { workflowLabel } from '#client/features/agent-progress/index.tsx';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 type Cursor = ExecutionCursor;
@@ -16,7 +18,9 @@ type Cursor = ExecutionCursor;
 export function AiActivitySettings() {
   const { t } = useI18n();
   const [cursors, setCursors] = useState<readonly (Cursor | undefined)[]>([undefined]);
-  const query = rpc.workflows.executions.useQuery({ limit: 30, before: cursors.at(-1) });
+  const query = useQuery(
+    orpc.workflows.executions.queryOptions({ input: { limit: 30, before: cursors.at(-1) } })
+  );
   const [selection, setSelection] = useState<Execution>();
   const items = query.data?.items ?? [];
   // Keep the selected snapshot across pagination and refreshes; use live state when still present.
@@ -47,7 +51,7 @@ export function AiActivitySettings() {
   );
 }
 
-type HistoryQuery = ReturnType<typeof rpc.workflows.executions.useQuery>;
+type HistoryQuery = UseQueryResult<ExecutionsPage>;
 
 function ActivityList({
   query,

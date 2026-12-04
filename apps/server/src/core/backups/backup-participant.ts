@@ -1,6 +1,5 @@
 import { DiscoveryService } from '@nestjs/core';
 import type { BackupScope } from '@study/contracts';
-import type { DbTransaction } from '@study/db';
 
 import type { Transaction } from '../database/database.service.ts';
 
@@ -20,13 +19,4 @@ export interface BackupHooks {
   sanitizeBackup?(tx: Transaction): void;
   backupScope?(tx: Transaction): BackupScope;
   backupRestoreBlocked?(scope: BackupScope): boolean;
-}
-
-/** A transaction over a detached snapshot: no revisions, no change hints. */
-export function snapshotTransaction(db: DbTransaction): Transaction {
-  return {
-    orm: db.orm,
-    exec: (statement) => db.exec(statement),
-    transaction: (_changes, work) => db.transaction((inner) => work(snapshotTransaction(inner)))
-  };
 }

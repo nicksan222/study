@@ -1,18 +1,12 @@
-import { BunFileSystem } from '@effect/platform-bun';
-import { BunPath } from '@effect/platform-bun';
 import { Db, eq } from '@study/db';
 import { themes } from '@study/db';
 import { defaultThemeId, parseTheme, renderThemeCss } from '@study/theme';
-import { Effect, FileSystem, Path } from 'effect';
+import { $ } from 'bun';
 
-const { join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
-
-const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
-
-const dir = await Effect.runPromise(fs.makeTempDirectory({ prefix: 'study-theme-css-' }));
+const dir = (await $`mktemp -d -t study-theme-css-XXXXXX`.text()).trim();
 
 try {
-  const db = await Db.open(join(dir, 'study.db'));
+  const db = await Db.open(`${dir}/study.db`);
 
   try {
     const row = db.orm.select().from(themes).where(eq(themes.id, defaultThemeId)).get();
@@ -29,7 +23,7 @@ try {
 
     const expected = `${current.slice(0, boundary).trimEnd()}\n\n${renderThemeCss(theme)}`;
 
-    const check = process.argv.includes('--check');
+    const check = Bun.argv.includes('--check');
 
     if (check && current !== expected) throw new Error('Theme CSS is stale. Run bun gen.');
 
@@ -38,5 +32,5 @@ try {
     db.close();
   }
 } finally {
-  await Effect.runPromise(fs.remove(dir, { recursive: true, force: true }));
+  await $`rm -rf ${dir}`;
 }

@@ -13,7 +13,7 @@
 import { test } from '@study/testing';
 
 import { buildContext } from './environment.ts';
-import { fs, path, run } from './filesystem.ts';
+import { fs, path } from './filesystem.ts';
 
 test.unit.stable(
   'default build context resolves the workspace from the server package',
@@ -33,7 +33,7 @@ test.unit.stable(
       ).toMatchObject({
         name: '@study/client'
       });
-      expect(await run(fs.exists(path.join(context.path, 'bun.lock')))).toBe(true);
+      expect(await fs.exists(path.join(context.path, 'bun.lock'))).toBe(true);
     } finally {
       process.chdir(previousDirectory);
     }
@@ -65,7 +65,7 @@ test.unit.stable(
     ]) {
       const target = path.join(root, file);
 
-      await run(fs.makeDirectory(path.dirname(target), { recursive: true }));
+      await fs.makeDirectory(path.dirname(target));
       await Bun.write(target, file);
     }
 
@@ -74,11 +74,11 @@ test.unit.stable(
     expect(
       await Bun.file(path.join(context.path, 'packages/integrations/src/provider.ts')).text()
     ).toBe('packages/integrations/src/provider.ts');
-    expect(await run(fs.exists(path.join(context.path, 'packages/integrations/.env.secret')))).toBe(
+    expect(await fs.exists(path.join(context.path, 'packages/integrations/.env.secret'))).toBe(
       false
     );
     expect(
-      await run(fs.exists(path.join(context.path, 'packages/integrations/node_modules')))
+      await fs.exists(path.join(context.path, 'packages/integrations/node_modules'))
     ).toBe(false);
 
     for (const generated of [
@@ -88,9 +88,9 @@ test.unit.stable(
       'packages/db/.fallow',
       'packages/db/__pycache__'
     ])
-      expect(await run(fs.exists(path.join(context.path, generated)))).toBe(false);
+      expect(await fs.exists(path.join(context.path, generated))).toBe(false);
 
-    expect(await run(fs.exists(path.join(context.path, 'bun.lock')))).toBe(true);
+    expect(await fs.exists(path.join(context.path, 'bun.lock'))).toBe(true);
   }
 );
 

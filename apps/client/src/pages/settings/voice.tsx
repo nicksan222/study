@@ -1,21 +1,22 @@
 import type { VoiceSettings as Preferences } from '@study/contracts';
 import { RetryButton, Loading, Settings } from '@study/ui';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { VoiceLanguageRow, VoiceModelControls } from '#client/features/voice/index.ts';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useSettingsPatchAutosave } from '#client/lib/settings-autosave.ts';
 
 export function VoiceSettings() {
   const { t } = useI18n();
-  const preferences = rpc.settings.voiceSettings.useQuery({});
-  const write = rpc.settings.saveVoiceSettings.useMutation();
+  const preferences = useQuery(orpc.settings.voiceSettings.queryOptions({ input: {} }));
+  const write = useMutation(orpc.settings.saveVoiceSettings.mutationOptions());
   const save = useSettingsPatchAutosave<Preferences>(async (patch) => {
     await write.mutateAsync(patch);
     preferences.refetch();
   });
   const busy = save.pending || preferences.isFetching;
-  const disabled = busy || preferences.stale || !preferences.data;
+  const disabled = busy || preferences.isError || !preferences.data;
 
   return (
     <Settings.Section title={t('VoiceTitle')} busy={busy}>

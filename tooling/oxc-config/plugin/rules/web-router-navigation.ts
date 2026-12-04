@@ -21,6 +21,7 @@ import { defineRule } from 'vite-plus/lint/plugins';
 
 import { moduleEdges } from '../architecture-imports.ts';
 import { declarations } from '../syntax.ts';
+import type { Declarations } from '../syntax.ts';
 import { webFile } from '../web-files.ts';
 import { nativeGlobal } from './native-global.ts';
 

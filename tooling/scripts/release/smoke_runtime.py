@@ -16,7 +16,7 @@ for manifest in (source / "server/node_modules").rglob("package.json"):
     name = json.loads(manifest.read_text()).get("name", "")
     if name in ("mermaid", "@huggingface/transformers", "sqlite-vec") or name.startswith(("@mermaid-js/", "onnxruntime-")):
         raise RuntimeError(f"Retired model or diagram dependency in runtime: {manifest}")
-if any((source / "server/apps/server/src/platform/ai/diagram").rglob("*.ts")):
+if any((source / "server/apps/server/src/core/ai/diagram").rglob("*.ts")):
     raise RuntimeError("Retired diagram worker in runtime")
 
 if sys.platform.startswith("linux"):
@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as temporary:
     shutil.copytree(source / "server", runtime / "server", symlinks=True)
     # Probe the production library, pinned ABI and backend setup without installing a model.
     speech = subprocess.run(
-        [str(bun), str(runtime / "server/apps/server/src/platform/speech/worker.ts"), "--probe"],
+        [str(bun), str(runtime / "server/apps/server/src/core/speech/speech-worker.ts"), "--probe"],
         text=True, capture_output=True, timeout=60, cwd=temporary,
     )
     try:

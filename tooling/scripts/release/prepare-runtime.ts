@@ -55,6 +55,10 @@ for (const path of [
   await $`cp -R ${root}${path} ${target}`;
 }
 
+// The desktop host runs `bun src/main.ts` from the staged server package directory.
+if (!(await Bun.file(`${server}/apps/server/src/main.ts`).exists()))
+  throw new Error('Server entry apps/server/src/main.ts was not staged');
+
 await $`${process.execPath} install --production --frozen-lockfile --ignore-scripts --filter @study/server ${
   process.platform === 'linux' ? ['--libc', 'glibc'] : []
 }`.cwd(server);

@@ -1,7 +1,8 @@
 import type { AppSettings } from '@study/contracts';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { client, orpc } from '#client/lib/api/index.ts';
 
 type AppSettingsPatch = Partial<
   Pick<AppSettings, 'language' | 'appearance' | 'zoomPercent' | 'onboarded'>
@@ -9,7 +10,7 @@ type AppSettingsPatch = Partial<
 
 /** Partial preference edits reread immediately so unrelated committed fields are preserved. */
 export function useAppSettingsPatch() {
-  const save = rpc.settings.saveAppSettings.useMutation();
+  const save = useMutation(orpc.settings.saveAppSettings.mutationOptions());
   const [reads, setReads] = useState(0);
   const [failedRead, setFailedRead] = useState(false);
   const mutateAsync = async (patch: AppSettingsPatch) => {
@@ -18,7 +19,7 @@ export function useAppSettingsPatch() {
     let current: AppSettings;
 
     try {
-      current = await rpc.settings.appSettings.read({});
+      current = await client.settings.appSettings({});
     } catch (error) {
       setFailedRead(true);
 

@@ -22,13 +22,17 @@ export class VoiceModelsService {
     @Inject(STUDY_OPTIONS) options: StudyOptions,
     @Optional() @Inject(SPEECH_FETCH) private readonly request?: SpeechFetch
   ) {
-    this.directory = options.databasePath === ':memory:' ? undefined : `${options.databasePath}.voice`;
+    this.directory =
+      options.databasePath === ':memory:' ? undefined : `${options.databasePath}.voice`;
   }
 
   /** The installer for the model kept at `path` inside the voice directory. */
   model(path: string, assets: readonly SpeechAsset[]): VoiceModels {
     if (!this.directory)
-      throw new StudyError('unsupported', 'Local dictation needs a persistent application directory');
+      throw new StudyError(
+        'unsupported',
+        'Local dictation needs a persistent application directory'
+      );
 
     const root = path ? `${this.directory}/${path}` : this.directory;
     let models = this.models.get(root);

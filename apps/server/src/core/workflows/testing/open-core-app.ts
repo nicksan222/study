@@ -16,9 +16,7 @@ export interface CoreApp {
 
 /** A fresh database path; `removeDatabase` deletes it with its journal files. */
 export function temporaryDatabase(): string {
-  const directory = (Bun.env.TMPDIR ?? '/tmp').replace(/\/$/, '');
-
-  return `${directory}/study-${crypto.randomUUID()}.sqlite`;
+  return `/tmp/study-${crypto.randomUUID()}.sqlite`;
 }
 
 export async function removeDatabase(path: string): Promise<void> {

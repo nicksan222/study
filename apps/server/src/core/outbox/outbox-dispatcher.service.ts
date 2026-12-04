@@ -3,16 +3,6 @@ import type { OnApplicationBootstrap, OnModuleDestroy, Type } from '@nestjs/comm
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { WorkflowClient } from '@nestjs/workflows';
 import type { WorkflowEvent, WorkflowEventType } from '@study/contracts';
-import {
-  and,
-  asc,
-  eq,
-  lt,
-  sql,
-  workflowEvents,
-  workflowReceipts,
-  workflow_instances
-} from '@study/db';
 import { CryptoHasher } from 'bun';
 
 import { Clock } from '../clock/clock.service.ts';
@@ -25,6 +15,8 @@ import { onOutboxEventDecorator, startsOnDecorator } from './outbox.decorators.t
 import type { Subscription } from './outbox.decorators.ts';
 import { OUTBOX_OPTIONS } from './outbox.module-definition.ts';
 import type { OutboxModuleOptions } from './outbox.module-definition.ts';
+import { OutboxRepository } from './outbox.repository.ts';
+import type { StoredEvent } from './outbox.repository.ts';
 
 const maxDepth = 8;
 
@@ -114,6 +106,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
 
   constructor(
     private readonly database: DatabaseService,
+    private readonly events: OutboxRepository,
     private readonly feed: ChangeFeedService,
     private readonly client: WorkflowClient,
     private readonly discovery: DiscoveryService,
@@ -184,34 +177,24 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
         full = this.database.transaction(['workflows'], (tx) =>
           this.triggers.some((trigger) => this.start(tx, trigger, started))
         );
-
-        for (const result of await Promise.allSettled(started))
-          if (result.status === 'rejected')
-            this.logger.error('Starting a triggered workflow failed', result.reason);
+        await this.settle(started);
       }
 
       for (const handler of this.handlers) await this.handle(handler);
     } while (this.again && !this.abort.signal.aborted);
   }
 
-  private pending(tx: Transaction, subscription: Subscription, limit: number) {
-    return tx.orm
-      .select()
-      .from(workflowEvents)
-      .where(
-        and(
-          eq(workflowEvents.type, subscription.event),
-          lt(workflowEvents.depth, maxDepth),
-          sql`NOT EXISTS (SELECT 1 FROM workflow_retired_correlations r WHERE r.correlation_id = ${workflowEvents.correlationId} AND r.event_type = ${workflowEvents.type})`,
-          sql`NOT EXISTS (SELECT 1 FROM ${workflowReceipts} WHERE ${workflowReceipts.eventId} = ${workflowEvents.eventId} AND ${workflowReceipts.subscription} = ${subscription.subscription} AND ${workflowReceipts.workflowVersion} = ${subscription.version} AND ${workflowReceipts.inputVersion} = ${workflowEvents.inputVersion})`
-        )
-      )
-      .orderBy(asc(workflowEvents.createdAt), asc(workflowEvents.eventId))
-      .limit(limit)
-      .all();
+  private async settle(started: readonly Promise<unknown>[]): Promise<void> {
+    for (const result of await Promise.allSettled(started))
+      if (result.status === 'rejected')
+        this.logger.error('Starting a triggered workflow failed', result.reason);
   }
 
-  private decode(row: typeof workflowEvents.$inferSelect): WorkflowEvent | undefined {
+  private pending(tx: Transaction, subscription: Subscription): StoredEvent[] {
+    return this.events.pending(tx, subscription.event, subscription, maxDepth, this.batchSize);
+  }
+
+  private decode(row: StoredEvent): WorkflowEvent | undefined {
     try {
       return decodeEvent(JSON.parse(row.payload));
     } catch (error) {
@@ -222,18 +205,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   private receipt(tx: Transaction, event: WorkflowEvent, subscription: Subscription, id: string) {
-    tx.orm
-      .insert(workflowReceipts)
-      .values({
-        eventId: event.eventId,
-        subscription: subscription.subscription,
-        workflowVersion: subscription.version,
-        inputVersion: event.inputVersion,
-        executionId: id,
-        createdAt: this.clock.now()
-      })
-      .onConflictDoNothing()
-      .run();
+    this.events.receipt(tx, event, subscription, id, this.clock.now());
   }
 
   /**
@@ -250,7 +222,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
       if (!enabled) return false;
     }
 
-    const rows = this.pending(tx, trigger, this.batchSize);
+    const rows = this.pending(tx, trigger);
 
     let delivered = 0;
 
@@ -266,7 +238,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
       // with its receipt; the returned promise settles after commit and reports failures.
       started.push(this.client.start(trigger.workflow, input, { id, transaction: tx }));
 
-      if (!this.exists(tx, id)) continue;
+      if (!this.events.hasInstance(tx, id)) continue;
 
       this.receipt(tx, event, trigger, id);
       delivered++;
@@ -285,7 +257,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     if (failure?.waiting) return;
 
     for (;;) {
-      const rows = this.database.read((tx) => this.pending(tx, handler, this.batchSize));
+      const rows = this.database.read((tx) => this.pending(tx, handler));
 
       for (const row of rows) {
         if (this.abort.signal.aborted) return;
@@ -326,16 +298,6 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     this.logger.error(`Outbox handler ${handler.subscription} failed; retrying later`, error);
     this.failures.set(handler.subscription, { attempts, waiting: true });
     this.timers.add(timer);
-  }
-
-  private exists(tx: Transaction, id: string): boolean {
-    return (
-      tx.orm
-        .select({ id: workflow_instances.id })
-        .from(workflow_instances)
-        .where(eq(workflow_instances.id, id))
-        .get() !== undefined
-    );
   }
 
   private discover(): void {

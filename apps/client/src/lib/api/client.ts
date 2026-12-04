@@ -37,26 +37,33 @@ export function createServerLink(options: ServerLinkOptions = {}): ClientLink<ob
   });
 }
 
-let active: ClientLink<object> | undefined;
+/**
+ * The configured link lives on `globalThis`, so every instance of this module (tests reload
+ * modules between cases) routes through the same one.
+ */
+const slot: { active?: ClientLink<object> } =
+  Reflect.get(globalThis, Symbol.for('study.api.link')) ?? {};
+
+Reflect.set(globalThis, Symbol.for('study.api.link'), slot);
 
 /**
  * Route every call through `link`, such as a test fake or a link to another server; the returned
  * function restores the link that was active before.
  */
 export function configureRpcTransport(link: ClientLink<object>): () => void {
-  const previous = active;
+  const previous = slot.active;
 
-  active = link;
+  slot.active = link;
 
   return () => {
-    if (active === link) active = previous;
+    if (slot.active === link) slot.active = previous;
   };
 }
 
 export function currentTransport(): ClientLink<object> {
-  active ??= createServerLink();
+  slot.active ??= createServerLink();
 
-  return active;
+  return slot.active;
 }
 
 /** Typed contract client; calls go to the link configured when they start. */

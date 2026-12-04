@@ -11,6 +11,8 @@ import {
 } from './harnesses/index.ts';
 import type { SeedHarness } from './harnesses/index.ts';
 import { seedDatabase } from './seed.ts';
+import { testDatabase } from './test-database.ts';
+
 
 function createSmallCourse(seed: SeedHarness) {
   const project = createProject(seed, { name: 'Small course', color: 'blue', examInDays: 21 });
@@ -42,10 +44,11 @@ function createSmallCourse(seed: SeedHarness) {
   });
 }
 
-test.server.stable(
+test.unit.stable(
   'creator sequences reuse library fixtures across any number of notes',
-  async ({ databases, expect }) => {
-    const location = await databases();
+  async (context) => {
+    const { expect } = context;
+    const location = await testDatabase(context);
 
     const summary = await seedDatabase(location.path, [createSmallCourse]);
 
@@ -67,10 +70,11 @@ test.server.stable(
   }
 );
 
-test.server.stable(
+test.unit.stable(
   'cross-project fixture references abort the candidate and preserve the existing database',
-  async ({ databases, expect }) => {
-    const location = await databases();
+  async (context) => {
+    const { expect } = context;
+    const location = await testDatabase(context);
     const db = await location.open();
     const before = db.contentIdentity();
 
@@ -107,10 +111,11 @@ test.server.stable(
   }
 );
 
-test.server.stable(
+test.unit.stable(
   'notes can mix multiple turns and omit unrelated fixture kinds',
-  async ({ databases, expect }) => {
-    const location = await databases();
+  async (context) => {
+    const { expect } = context;
+    const location = await testDatabase(context);
 
     await seedDatabase(location.path, [
       (seed) => {

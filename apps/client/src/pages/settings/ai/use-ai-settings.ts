@@ -1,7 +1,8 @@
 import type { SignInAttempt } from '@study/contracts';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { prepareSignInBrowser, signInOptions } from '#client/lib/host.ts';
 import type { SignInBrowser } from '#client/lib/host.ts';
 import type { AiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
@@ -9,10 +10,10 @@ import type { AiConfiguration } from '#client/lib/study-client/ai-settings.queri
 import { useProviderSettings } from './use-provider-settings';
 
 export function useAiSettings() {
-  const status = rpc.auth.status.useQuery({});
-  const providers = rpc.auth.providers.useQuery({});
-  const settings = rpc.settings.llmSettings.useQuery({});
-  const catalogQuery = rpc.settings.modelCatalog.useQuery({});
+  const status = useQuery(orpc.auth.status.queryOptions({ input: {} }));
+  const providers = useQuery(orpc.auth.providers.queryOptions({ input: {} }));
+  const settings = useQuery(orpc.settings.llmSettings.queryOptions({ input: {} }));
+  const catalogQuery = useQuery(orpc.settings.modelCatalog.queryOptions({ input: {} }));
   const catalog = catalogQuery.data;
   const data = configurationData(status.data, providers.data, settings.data);
   const [attempt, setAttempt] = useState<SignInAttempt>();
@@ -22,10 +23,10 @@ export function useAiSettings() {
   const browser = useRef<SignInBrowser | undefined>(undefined);
   const owned = useRef<SignInAttempt | undefined>(undefined);
   const mounted = useRef(true);
-  const start = rpc.auth.startSignIn.useMutation();
-  const finish = rpc.auth.finishSignIn.useMutation();
-  const cancel = rpc.auth.cancelSignIn.useMutation();
-  const signOut = rpc.auth.signOut.useMutation();
+  const start = useMutation(orpc.auth.startSignIn.mutationOptions());
+  const finish = useMutation(orpc.auth.finishSignIn.mutationOptions());
+  const cancel = useMutation(orpc.auth.cancelSignIn.mutationOptions());
+  const signOut = useMutation(orpc.auth.signOut.mutationOptions());
   const models = useProviderSettings(data);
 
   function closeBrowser() {
@@ -55,7 +56,7 @@ export function useAiSettings() {
     data,
     catalog: catalog?.models,
     catalogError: catalogQuery.isError,
-    retryCatalog: catalogQuery.retry,
+    retryCatalog: () => void catalogQuery.refetch(),
     suggestions: catalog?.suggestions,
     recommendations: catalog?.recommendations,
     signInUnsupported: unsupported(start.error) || unsupported(startError),
@@ -68,7 +69,7 @@ export function useAiSettings() {
       models.pending
     ].some(Boolean),
     error:
-      queries.some((query) => query.isError || query.stale) ||
+      queries.some((query) => query.isError) ||
       mutations.some((mutation) => mutation.isError) ||
       models.error ||
       browserError,

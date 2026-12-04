@@ -16,9 +16,10 @@ import type { CoreApp } from './testing/open-core-app.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
 import { WorkflowRetirementService } from './workflow-retirement.service.ts';
 
-/** Shared with the workflow, standing in for a step that is still publishing. */
+/** Shared with the workflow, standing in for a step that publishes until released. */
 class Publication {
   readonly entered = Promise.withResolvers<number>();
+  readonly released = Promise.withResolvers<void>();
 }
 
 const PUBLICATION = Symbol('PUBLICATION');
@@ -43,10 +44,11 @@ class SourcePurgeWorkflow {
       ({ attempt, signal }) => {
         this.publication.entered.resolve(attempt);
 
-        return aborted(signal);
+        return Promise.race([this.publication.released.promise, aborted(signal)]);
       },
       { retry: false }
     );
+    await ctx.step('confirm', () => undefined);
   }
 }
 
@@ -98,9 +100,13 @@ async function publishing(event: WorkflowEvent) {
     attempt
   };
   const assertActive = (candidate: AgentRunOwner) =>
-    database.transaction([], (tx) => app.get(WorkflowRetirementService).assertActive(tx, candidate));
+    database.transaction([], (tx) =>
+      app.get(WorkflowRetirementService).assertActive(tx, candidate)
+    );
+  const emit = (next: WorkflowEvent) =>
+    database.transaction([], (tx) => app.get(OutboxService).emit(tx, next));
 
-  return { app, database, owner, assertActive };
+  return { app, database, publication, owner, assertActive, emit };
 }
 
 const fenced = expect.objectContaining({ kind: 'cancelled' });
@@ -125,7 +131,7 @@ describe('WorkflowRetirementService', () => {
 
   test('a retired correlation fences its runs, refuses its events and loses its content', async () => {
     const event = deleted('retire', 'correlation-retire');
-    const { app, database, owner, assertActive } = await publishing(event);
+    const { app, database, publication, owner, assertActive, emit } = await publishing(event);
     const retirement = app.get(WorkflowRetirementService);
 
     const retired = database.transaction(['workflows'], (tx) =>
@@ -134,11 +140,13 @@ describe('WorkflowRetirementService', () => {
 
     expect(retired).toEqual([owner.instanceId]);
     expect(() => assertActive(owner)).toThrow(fenced);
-    expect(() =>
-      database.transaction([], (tx) =>
-        app.get(OutboxService).emit(tx, deleted('again', event.correlationId))
-      )
-    ).toThrow(fenced);
+    expect(() => emit(deleted('again', event.correlationId))).toThrow(fenced);
+
+    const control = app.get(WorkflowControlService);
+
+    await expect(control.terminate(owner.instanceId)).resolves.toMatchObject({ accepted: true });
+    publication.released.resolve();
+    await expect(control.result(owner.instanceId)).rejects.toThrow();
 
     database.transaction(['workflows'], (tx) => retirement.scrub(tx, [event.correlationId]));
 
@@ -157,9 +165,5 @@ describe('WorkflowRetirementService', () => {
 
     expect(stored?.payload).toBe('{}');
     expect(run?.input).toBeNull();
-
-    await app.get(WorkflowControlService).terminate(owner.instanceId);
-
-    await expect(app.get(WorkflowControlService).result(owner.instanceId)).rejects.toBeDefined();
   });
 });

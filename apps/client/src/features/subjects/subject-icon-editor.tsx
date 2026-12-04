@@ -23,9 +23,10 @@ import {
   ToggleGroup,
   toastManager
 } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { subjectColors, subjectSymbols } from './subject-icon-options';
@@ -35,7 +36,7 @@ import { SubjectIdentity } from './subject-identity';
 /** Persists the canonical icon before refreshing every subject presentation. */
 function useSubjectIconMutation(project: Project, onSaved: () => void) {
   const { t } = useI18n();
-  const mutation = rpc.projects.setIcon.useMutation();
+  const mutation = useMutation(orpc.projects.setIcon.mutationOptions());
   const fence = useSubjectIconFence(project.id);
 
   return {
@@ -44,7 +45,7 @@ function useSubjectIconMutation(project: Project, onSaved: () => void) {
       if (!fence.acquire()) return;
 
       void mutation
-        .mutate({ id: project.id, icon })
+        .mutateAsync({ id: project.id, icon })
         .then(() => {
           toastManager.add({ title: t('SubjectIconSaved'), type: 'success' });
           onSaved();

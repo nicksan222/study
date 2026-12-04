@@ -75,7 +75,7 @@ export class DatabaseService implements OnApplicationShutdown {
     return this.db.transaction(readRevisions);
   }
 
-  /** Restore changes identity even if the restored counters equal previously observed values. */
+  /** Restore changes identity even if the restored counters equal values already observed. */
   rotateRevisionGeneration(generation: string = crypto.randomUUID()): void {
     if (this.revisions().generation === generation) return;
 
@@ -86,11 +86,6 @@ export class DatabaseService implements OnApplicationShutdown {
       db.orm.run(sql`DELETE FROM reactive_revisions WHERE revision > 0`);
     });
     this.feed.publish(allDependencies);
-  }
-
-  /** Statements that must run outside a transaction, such as pragmas. */
-  exec(statement: string): void {
-    this.db.exec(statement);
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -146,7 +141,11 @@ function assertSynchronous<T>(value: T): T {
 }
 
 function totalChanges(db: DbTransaction): bigint {
-  return db.orm.get<{ n: bigint }>(sql`SELECT total_changes() AS n`)!.n;
+  const row: { n: bigint } | undefined = db.orm.get(sql`SELECT total_changes() AS n`);
+
+  if (!row) throw new Error('SQLite returned no total_changes() row');
+
+  return row.n;
 }
 
 function runTracked<T>(

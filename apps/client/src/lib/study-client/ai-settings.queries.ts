@@ -1,10 +1,14 @@
-import { rpc } from '#client/lib/api/rpc.ts';
+import { useQuery } from '@tanstack/react-query';
+
+import { orpc } from '#client/lib/api/index.ts';
 
 /** Shares the same canonical live endpoints with account settings and model readiness. */
 export function useAiConfiguration(configured = true) {
-  const status = rpc.auth.status.useQuery({});
-  const providers = rpc.auth.providers.useQuery({}, { enabled: configured });
-  const settings = rpc.settings.llmSettings.useQuery({}, { enabled: configured });
+  const status = useQuery(orpc.auth.status.queryOptions({ input: {} }));
+  const providers = useQuery(orpc.auth.providers.queryOptions({ input: {}, enabled: configured }));
+  const settings = useQuery(
+    orpc.settings.llmSettings.queryOptions({ input: {}, enabled: configured })
+  );
   const queries = [status, providers, settings];
 
   return {
@@ -15,7 +19,6 @@ export function useAiConfiguration(configured = true) {
         : undefined,
     isPending: queries.some((query) => query.isPending),
     isError: queries.some((query) => query.isError),
-    stale: queries.some((query) => query.stale),
     refetch: () => queries.forEach((query) => query.refetch())
   };
 }

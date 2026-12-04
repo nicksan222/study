@@ -125,10 +125,8 @@ async function fixture({
         Bun.file(`${root}tooling/scripts/development/${source}`)
       );
 
-    await $`mkdir -p ${path}/node_modules/@effect`.quiet();
-
-    for (const dependency of ['turbo', 'effect', '@effect/platform-bun'])
-      await $`ln -sfn ${root}node_modules/${dependency} ${path}/node_modules/${dependency}`.quiet();
+    await $`mkdir -p ${path}/node_modules`.quiet();
+    await $`ln -sfn ${root}node_modules/turbo ${path}/node_modules/turbo`.quiet();
 
     return execute(['bun', 'run', name, ...args]);
   }

@@ -13,7 +13,7 @@
 import { spawnScopedProcess } from '@study/testing/process';
 
 import { connectDevTools } from '#tooling/testing/integrations/devtools';
-import { fs, path, run } from '#tooling/testing/integrations/filesystem';
+import { fs, path } from '#tooling/testing/integrations/filesystem';
 import { requireIntegrationContainer } from '#tooling/testing/integrations/guard';
 
 async function unusedPort() {
@@ -51,8 +51,8 @@ export async function startObsidian(directory: string) {
   const profile = path.join(directory, 'profile');
   const vault = path.join(directory, 'vault');
 
-  await run(fs.makeDirectory(path.join(vault, '.obsidian'), { recursive: true }));
-  await run(fs.makeDirectory(profile, { recursive: true }));
+  await fs.makeDirectory(path.join(vault, '.obsidian'));
+  await fs.makeDirectory(profile);
   await Bun.write(
     path.join(profile, 'obsidian.json'),
     JSON.stringify({ vaults: { studyE2E: { path: vault, ts: Date.now(), open: true } } })
@@ -126,21 +126,13 @@ export async function startObsidian(directory: string) {
 }
 
 export async function readVault(vault: string) {
-  const entries = await run(fs.readDirectory(vault, { recursive: true }));
-  const files = await Promise.all(
-    entries.map(async (entry) => ({
-      entry,
-      info: await run(fs.lstat(path.join(vault, entry)))
-    }))
-  );
+  const files = await fs.files(vault);
 
   return Promise.all(
-    files
-      .filter(({ info }) => info.type === 'File')
-      .map(async ({ entry }) => ({
-        path: entry.replaceAll('\\', '/'),
-        content: new Uint8Array(await Bun.file(path.join(vault, entry)).arrayBuffer()).toBase64()
-      }))
+    files.map(async (entry) => ({
+      path: entry.replaceAll('\\', '/'),
+      content: new Uint8Array(await Bun.file(path.join(vault, entry)).arrayBuffer()).toBase64()
+    }))
   );
 }
 

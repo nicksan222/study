@@ -16,7 +16,8 @@ export class ZodValidationPipe<S extends z.ZodType> implements PipeTransform<unk
   transform(value: unknown): z.output<S> {
     const parsed = this.schema.safeParse(value);
 
-    if (!parsed.success) throw new StudyError('invalid_input', this.message, { cause: parsed.error });
+    if (!parsed.success)
+      throw new StudyError('invalid_input', this.message, { cause: parsed.error });
 
     return parsed.data;
   }

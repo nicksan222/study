@@ -1,6 +1,13 @@
-import { contract, isRetryable, policyOf, procedureAt } from '@study/contracts';
+import { StandardRPCJsonSerializer } from '@orpc/client/standard';
+import {
+  contract,
+  isRetryable,
+  policyOf,
+  procedureAt,
+  wireJsonSerializers
+} from '@study/contracts';
 import type { DependencyScope, Policy } from '@study/contracts';
-import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import { hashKey, MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import type { Query, QueryKey } from '@tanstack/react-query';
 
 import { toStudyError } from './errors.ts';
@@ -40,6 +47,15 @@ export function invalidateChange(
   return queryClient.invalidateQueries({ predicate: (query) => reads(query, change) });
 }
 
+const keySerializer = new StandardRPCJsonSerializer({ customJsonSerializers: wireJsonSerializers });
+
+/** Hashes keys in wire form, so inputs holding bigint IDs, dates or sets identify one query. */
+export function hashQueryKey(key: QueryKey): string {
+  const [json, meta] = keySerializer.serialize(key);
+
+  return hashKey([json, meta]);
+}
+
 function retryDelay(attempt: number, error: unknown): number {
   const retryAfterMs = toStudyError(error).retryAfterMs;
 
@@ -69,6 +85,7 @@ export function createQueryClient(): QueryClient {
     }),
     defaultOptions: {
       queries: {
+        queryKeyHashFn: hashQueryKey,
         retry: (failures, error) => failures < maxRetries && isRetryable(toStudyError(error).kind),
         retryDelay,
         refetchInterval: (query) => {

@@ -157,7 +157,11 @@ export class VoiceModels {
     return true;
   }
 
-  private async rejectInstall(staging: string, signal: AbortSignal, cause: unknown): Promise<never> {
+  private async rejectInstall(
+    staging: string,
+    signal: AbortSignal,
+    cause: unknown
+  ): Promise<never> {
     const failure = signal.aborted
       ? new StudyError('cancelled', 'Speech model installation was cancelled', { cause })
       : cause;

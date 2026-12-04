@@ -1,8 +1,9 @@
-import type { ProjectId } from '@study/contracts';
+import type { NotePageInput, ProjectId } from '@study/contracts';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
 import { searchResultLocation } from '#client/lib/navigation/search-results.ts';
@@ -162,9 +163,13 @@ function sidebarNotes(
 
 function useSidebarSubjects(requested: ProjectId | undefined) {
   const [cursors, setCursors] = useState<ProjectId[]>([]);
-  const projects = rpc.projects.list.useQuery({ limit: 100, before: cursors.at(-1) });
-  const selected = rpc.projects.find.useQuery(
-    requested === undefined ? undefined : { id: requested }
+  const projects = useQuery(
+    orpc.projects.list.queryOptions({ input: { limit: 100, before: cursors.at(-1) } })
+  );
+  const selected = useQuery(
+    orpc.projects.find.queryOptions({
+      input: requested === undefined ? skipToken : { id: requested }
+    })
   );
   const selectedProject = selected.data ?? undefined;
   const current = projects.data?.items ?? noSubjects;
@@ -195,7 +200,7 @@ function useSidebarSubjects(requested: ProjectId | undefined) {
   };
 }
 
-type NoteCursor = NonNullable<NonNullable<Parameters<typeof rpc.notes.list.useQuery>[0]>['before']>;
+type NoteCursor = NonNullable<NotePageInput['before']>;
 
 function useSidebarNoteList(global: boolean, requested: string | null, id: ProjectId | undefined) {
   const scope = global ? 'global' : (requested ?? 'global');
@@ -204,11 +209,15 @@ function useSidebarNoteList(global: boolean, requested: string | null, id: Proje
     cursors: []
   });
   const cursors = pages.scope === scope ? pages.cursors : [];
-  const query = rpc.notes.list.useQuery({
-    limit: 100,
-    before: cursors.at(-1),
-    project: global ? undefined : id
-  });
+  const query = useQuery(
+    orpc.notes.list.queryOptions({
+      input: {
+        limit: 100,
+        before: cursors.at(-1),
+        project: global ? undefined : id
+      }
+    })
+  );
   const next = query.data?.next;
 
   return {

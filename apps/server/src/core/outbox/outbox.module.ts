@@ -3,6 +3,7 @@ import { DiscoveryModule } from '@nestjs/core';
 
 import { OutboxDispatcher } from './outbox-dispatcher.service.ts';
 import { ConfigurableOutboxModule } from './outbox.module-definition.ts';
+import { OutboxRepository } from './outbox.repository.ts';
 import { OutboxService } from './outbox.service.ts';
 
 /**
@@ -11,7 +12,7 @@ import { OutboxService } from './outbox.service.ts';
  */
 @Module({
   imports: [DiscoveryModule],
-  providers: [OutboxService, OutboxDispatcher],
+  providers: [OutboxRepository, OutboxService, OutboxDispatcher],
   exports: [OutboxService, OutboxDispatcher]
 })
 export class OutboxModule extends ConfigurableOutboxModule {}

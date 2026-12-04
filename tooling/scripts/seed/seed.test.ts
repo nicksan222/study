@@ -1,26 +1,25 @@
-import { BunFileSystem } from '@effect/platform-bun';
-import { BunPath } from '@effect/platform-bun';
 import { Db, sql } from '@study/db';
 import { projects, source_blobs, sources, page_versions } from '@study/db';
-import { acquireDatabaseOwnership } from '@study/server/runtime/ownership';
+import { OwnershipService } from '@study/server/testing';
 import { test } from '@study/testing';
-import { Effect, FileSystem, Path } from 'effect';
 
 import { seedDatabase } from './seed.ts';
+import { testDatabase } from './test-database.ts';
 
-const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
+async function readDirectory(path: string): Promise<string[]> {
+  return (await Array.fromAsync(new Bun.Glob('*').scan({ cwd: path, dot: true, onlyFiles: false }))).sort();
+}
 
-const { join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
-
-test.server.stable(
-  'replaces all old content with readable, linked pages and repeatable study data',
-  async ({ databases, expect }) => {
-    const location = await databases();
+test.unit.stable(
+  'replaces all existing content with readable, linked pages and repeatable study data',
+  async (context) => {
+    const { expect } = context;
+    const location = await testDatabase(context);
     let db = await location.open();
 
     db.orm
       .insert(projects)
-      .values({ name: 'Old private subject', created_at: 1n, updated_at: 1n })
+      .values({ name: 'Private subject', created_at: 1n, updated_at: 1n })
       .run();
     db.close();
 
@@ -28,7 +27,7 @@ test.server.stable(
       await seedDatabase(location.path);
       db = await location.open();
       expect(db.orm.select().from(projects).all()).toHaveLength(5);
-      expect(db.orm.all(sql`SELECT * FROM projects WHERE name = 'Old private subject'`)).toEqual(
+      expect(db.orm.all(sql`SELECT * FROM projects WHERE name = 'Private subject'`)).toEqual(
         []
       );
 
@@ -107,21 +106,22 @@ test.server.stable(
   }
 );
 
-test.server.stable(
+test.unit.stable(
   'refuses an owned database without modifying it',
-  async ({ databases, expect }) => {
-    const location = await databases();
+  async (context) => {
+    const { expect } = context;
+    const location = await testDatabase(context);
     const db = await location.open();
 
     db.close();
 
     const before = new Uint8Array(await Bun.file(location.path).arrayBuffer());
-    const owner = await acquireDatabaseOwnership(location.path);
+    const owner = await new OwnershipService().acquire(location.path);
 
     try {
       await expect(seedDatabase(location.path)).rejects.toMatchObject({ kind: 'transient' });
       expect(new Uint8Array(await Bun.file(location.path).arrayBuffer())).toEqual(before);
-      expect(await Effect.runPromise(fs.readDirectory(location.dir))).toEqual([
+      expect(await readDirectory(location.dir)).toEqual([
         location.path.split('/').at(-1)
       ]);
     } finally {
@@ -130,27 +130,28 @@ test.server.stable(
   }
 );
 
-test.server.stable(
+test.unit.stable(
   'creates a missing parent directory and leaves no staging database',
-  async ({ databases, expect }) => {
-    const location = await databases();
-    const path = join(location.dir, 'nested', 'study.sqlite');
+  async (context) => {
+    const { expect } = context;
+    const location = await testDatabase(context);
+    const path = `${location.dir}/nested/study.sqlite`;
 
     await seedDatabase(path);
     expect(await Bun.file(path).exists()).toBe(true);
-    expect(await Effect.runPromise(fs.readDirectory(join(location.dir, 'nested')))).toEqual([
+    expect(await readDirectory(`${location.dir}/nested`)).toEqual([
       'study.sqlite'
     ]);
     expect(await Db.validateSnapshot(path)).toBeTruthy();
   }
 );
 
-test.server.stable(
+test.unit.stable(
   'bun seed honors STUDY_DATABASE and help leaves its target untouched',
-  async ({ resources, temporaryDirectory, spawnTestProcessSync, expect }) => {
-    const temporary = await temporaryDirectory();
-    const path = join(temporary.path, 'study.sqlite');
-    const env = { ...process.env, STUDY_DATABASE: path };
+  async ({ temporaryDirectory, spawnTestProcessSync, expect }) => {
+    await using temporary = await temporaryDirectory();
+    const path = `${temporary.path}/study.sqlite`;
+    const env = { ...Bun.env, STUDY_DATABASE: path };
     const cwd = Bun.fileURLToPath(new URL('../../../', import.meta.url));
 
     const help = spawnTestProcessSync(['bun', 'seed', '--help'], { env, cwd });
@@ -162,7 +163,7 @@ test.server.stable(
     expect(await Bun.file(path).exists()).toBe(false);
     expect(spawnTestProcessSync(['bun', 'seed'], { env, cwd }).exitCode).toBe(0);
 
-    const db = await resources.openDb(path);
+    const db = await Db.open(path);
 
     try {
       expect(db.orm.select().from(projects).all()).toHaveLength(5);
@@ -172,13 +173,14 @@ test.server.stable(
   }
 );
 
-test.server.stable(
+test.unit.stable(
   'reset does not migrate the database being discarded',
-  async ({ databases, expect }) => {
-    const location = await databases();
+  async (context) => {
+    const { expect } = context;
+    const location = await testDatabase(context);
     const db = await location.open();
 
-    db.exec('DROP TABLE __drizzle_migrations; CREATE TABLE __drizzle_migrations (legacy TEXT)');
+    db.exec('DROP TABLE __drizzle_migrations; CREATE TABLE __drizzle_migrations (unrelated TEXT)');
     db.close();
 
     await seedDatabase(location.path);
@@ -193,10 +195,11 @@ test.server.stable(
   }
 );
 
-test.server.stable(
+test.unit.stable(
   'busy SQLite writers prevent replacement and retain the original content',
-  async ({ databases, expect }) => {
-    const location = await databases();
+  async (context) => {
+    const { expect } = context;
+    const location = await testDatabase(context);
     const db = await location.open();
 
     db.orm
@@ -230,27 +233,28 @@ test.server.stable(
       retained.close();
     }
 
-    expect(await Effect.runPromise(fs.readDirectory(location.dir))).toEqual([
+    expect(await readDirectory(location.dir)).toEqual([
       location.path.split('/').at(-1)
     ]);
   }
 );
 
-test.server.stable(
+test.unit.stable(
   'a missing target cannot replay orphaned WAL pages over the seeded database',
-  async ({ databases, spawnTestProcessSync, expect }) => {
-    const location = await databases();
+  async (context) => {
+    const { spawnTestProcessSync, expect } = context;
+    const location = await testDatabase(context);
 
     const crashed = spawnTestProcessSync(
       [
-        process.execPath,
+        Bun.argv[0]!,
         '-e',
         `
       import { Db } from '@study/db';
       import { projects } from '@study/db';
       const db = await Db.open(process.argv[1]);
       db.orm.insert(projects).values({
-        name: 'Old WAL subject', created_at: 1n, updated_at: 1n
+        name: 'Orphaned WAL subject', created_at: 1n, updated_at: 1n
       }).run();
       process.kill(process.pid, 'SIGKILL');
     `,
@@ -261,7 +265,7 @@ test.server.stable(
 
     expect(crashed.signalCode).toBe('SIGKILL');
     expect(Bun.file(location.path + '-wal').size).toBeGreaterThan(0);
-    await Effect.runPromise(fs.remove(location.path));
+    await Bun.file(location.path).delete();
     await seedDatabase(location.path);
 
     const db = await location.open();
@@ -269,7 +273,7 @@ test.server.stable(
     try {
       expect(db.orm.select().from(projects).all()).toHaveLength(5);
       expect(
-        db.orm.get(sql`SELECT count(*) n FROM projects WHERE name = 'Old WAL subject'`)?.n
+        db.orm.get(sql`SELECT count(*) n FROM projects WHERE name = 'Orphaned WAL subject'`)?.n
       ).toBe(0n);
       expect(db.orm.all(sql`PRAGMA foreign_key_check`)).toEqual([]);
     } finally {

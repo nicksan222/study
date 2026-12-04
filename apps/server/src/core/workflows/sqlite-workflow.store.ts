@@ -23,7 +23,6 @@ import type {
   WorkflowSignalResult,
   WorkflowStatus,
   WorkflowStore,
-  WorkflowWait,
   WorkflowWrite
 } from '@nestjs/workflows';
 import { rateWindowRoom, takeRateWindow } from '@nestjs/workflows/core';

@@ -1,6 +1,6 @@
 import { test } from '@study/testing';
 
-import { normalize } from './model-fixture.ts';
+import { normalize } from './scoring.ts';
 
 test.unit.stable('voice scoring treats canonically equivalent words alike', ({ expect }) => {
   const composed = 'Des régions peuplées, inhabitées ou à découvrir.';

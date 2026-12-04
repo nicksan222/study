@@ -3,6 +3,7 @@ import type { ClientLink } from '@orpc/client';
 import type { InferContractRouterInputs, InferContractRouterOutputs } from '@orpc/contract';
 import { contract, policyOf, procedureAt, StudyError } from '@study/contracts';
 import type { Contract } from '@study/contracts';
+import { notifyManager } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -44,6 +45,9 @@ type ScenarioHandlers = {
 };
 
 const changesTag = 'system.changes';
+
+// Results reach components in the same microtask turn, so a test can assert right after `act`.
+notifyManager.setScheduler(queueMicrotask);
 
 async function validated(path: readonly string[], value: unknown): Promise<unknown> {
   const procedure = procedureAt(contract, path);

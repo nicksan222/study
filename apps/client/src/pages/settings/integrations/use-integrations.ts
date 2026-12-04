@@ -1,8 +1,9 @@
 import { projectIdSchema } from '@study/contracts';
 import type { IntegrationImport, IntegrationImportId } from '@study/contracts';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useNativeAction } from '#client/lib/native-task.ts';
 import { routeId } from '#client/lib/navigation/route-contract.ts';
 
@@ -11,19 +12,19 @@ import { vaultFiles } from './files';
 type ImportId = IntegrationImportId;
 
 export function useIntegrations() {
-  const imports = rpc.integrations.imports.useQuery({ limit: 100 });
-  const providers = rpc.integrations.providers.useQuery({});
-  const projectPage = rpc.projects.list.useQuery({ limit: 100 });
+  const imports = useQuery(orpc.integrations.imports.queryOptions({ input: { limit: 100 } }));
+  const providers = useQuery(orpc.integrations.providers.queryOptions({ input: {} }));
+  const projectPage = useQuery(orpc.projects.list.queryOptions({ input: { limit: 100 } }));
   const projects = { ...projectPage, data: projectPage.data?.items };
   const [providerId, setProviderId] = useState('obsidian');
   const [selected, setSelected] = useState<ImportId>();
   const [project, setProject] = useState('none');
   const [excluded, setExcluded] = useState<readonly string[]>([]);
   const [sourceKey, setSourceKey] = useState('');
-  const previewRequest = rpc.integrations.previewImport.useMutation();
-  const start = rpc.integrations.startImport.useMutation();
-  const cancel = rpc.integrations.cancelImport.useMutation();
-  const retry = rpc.integrations.retryImport.useMutation();
+  const previewRequest = useMutation(orpc.integrations.previewImport.mutationOptions());
+  const start = useMutation(orpc.integrations.startImport.mutationOptions());
+  const cancel = useMutation(orpc.integrations.cancelImport.mutationOptions());
+  const retry = useMutation(orpc.integrations.retryImport.mutationOptions());
   const files = useNativeAction(vaultFiles);
   const preview = {
     ...previewRequest,

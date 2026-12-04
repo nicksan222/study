@@ -122,6 +122,12 @@ function receipts(app: CoreApp, eventId: string) {
     );
 }
 
+function storedEvents(app: CoreApp) {
+  return app
+    .get(DatabaseService)
+    .read((tx) => tx.orm.select({ id: workflowEvents.eventId }).from(workflowEvents).all());
+}
+
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
   await Promise.all(paths.splice(0).map(removeDatabase));
@@ -165,19 +171,14 @@ describe('OutboxDispatcher', () => {
 
   test('an appended event commits and rolls back with the caller transaction', async () => {
     const app = await open([]);
-    const database = app.get(DatabaseService);
-    const stored = () =>
-      database.read((tx) => tx.orm.select({ id: workflowEvents.eventId }).from(workflowEvents).all());
 
     expect(() => emit(app, deleted('rolled-back'), true)).toThrow('Rolled back');
-    expect(stored()).toEqual([]);
+    expect(storedEvents(app)).toEqual([]);
     emit(app, deleted('kept'));
-    expect(stored()).toEqual([{ id: 'kept' }]);
-    expect(() =>
-      database.transaction([], (tx) =>
-        app.get(OutboxService).emit(tx, { ...deleted('invalid'), inputVersion: 0 })
-      )
-    ).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
+    expect(storedEvents(app)).toEqual([{ id: 'kept' }]);
+    expect(() => emit(app, { ...deleted('invalid'), inputVersion: 0 })).toThrow(
+      expect.objectContaining({ kind: 'invalid_input' })
+    );
   });
 
   test('a handler is called again after a failure and a restart, until it succeeds', async () => {
@@ -222,10 +223,11 @@ describe('OutboxDispatcher', () => {
       app.get(WorkflowControlService).result(triggeredExecutionId(deleted('shared'), trigger))
     ).resolves.toBe('forgot 9007199254740993');
     expect(ledger.calls).toEqual(['shared:9007199254740993']);
-    expect(receipts(app, 'shared').map((row) => row.subscription).sort()).toEqual([
-      trigger.subscription,
-      handler.subscription
-    ]);
+    expect(
+      receipts(app, 'shared')
+        .map((row) => row.subscription)
+        .sort()
+    ).toEqual([trigger.subscription, handler.subscription]);
   });
 
   test('trigger graphs reject cycles', () => {

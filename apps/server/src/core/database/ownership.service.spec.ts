@@ -1,12 +1,19 @@
+import { Test } from '@nestjs/testing';
 import { StudyError } from '@study/contracts';
 import { spawnScopedProcess } from '@study/testing/process';
 import { temporaryDirectory } from '@study/testing/resources';
 import { $ } from 'bun';
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { afterEach, beforeAll, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseLease, OwnershipService } from './ownership.service.ts';
 
-const ownership = new OwnershipService();
+let ownership: OwnershipService;
+
+beforeAll(async () => {
+  const module = await Test.createTestingModule({ providers: [OwnershipService] }).compile();
+
+  ownership = module.get(OwnershipService);
+});
 
 const serverDirectory = Bun.fileURLToPath(new URL('../../..', import.meta.url));
 

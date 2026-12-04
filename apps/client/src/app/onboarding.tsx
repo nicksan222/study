@@ -8,11 +8,12 @@ import {
   OnboardingWorkflow,
   Settings
 } from '@study/ui';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { AiAccountSettings } from '#client/pages/settings/ai/index.tsx';
 import { AppearanceStatus } from '#client/pages/settings/appearance-status.tsx';
@@ -47,14 +48,14 @@ const slides = [
 /** Persists first-run dismissal and keeps settings replay independent of the saved flag. */
 export function OnboardingProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  const settings = rpc.settings.appSettings.useQuery({});
+  const settings = useQuery(orpc.settings.appSettings.queryOptions({ input: {} }));
   const [replaying, setReplaying] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [step, setStep] = useState(0);
   const [subject, setSubject] = useState('');
   const [subjectCreated, setSubjectCreated] = useState(false);
-  const save = rpc.settings.saveAppSettings.useMutation();
-  const createSubject = rpc.projects.create.useMutation();
+  const save = useMutation(orpc.settings.saveAppSettings.mutationOptions());
+  const createSubject = useMutation(orpc.projects.create.mutationOptions());
   const pending = save.isPending || createSubject.isPending;
   const open = replaying || (!dismissed && settings.data?.onboarded === false);
   const slide = slides[step]!;

@@ -1,7 +1,7 @@
 import { defaultAppearancePreferences } from '@study/contracts';
 import { test } from '@study/testing';
 
-import { configureRpcTransport } from '#client/lib/api/rpc.ts';
+import { configureRpcTransport } from '#client/lib/api/index.ts';
 
 import { initializeAppearance } from './appearance';
 

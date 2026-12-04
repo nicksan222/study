@@ -19,6 +19,7 @@ import {
   MessageScrollerViewport,
   RetryButton
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 
 import {
   DictationButton,
@@ -26,7 +27,7 @@ import {
   useTextDictation
 } from '#client/features/voice/index.ts';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AssistantMessage } from './message';
@@ -142,8 +143,10 @@ function AssistantSuggestions({
   onSuggest: (prompt: string) => void;
 }) {
   const { t } = useI18n();
-  const sources = rpc.sources.list.useQuery(
-    subject ? { projectId: subject.id, limit: 1 } : undefined
+  const sources = useQuery(
+    orpc.sources.list.queryOptions({
+      input: subject ? { projectId: subject.id, limit: 1 } : skipToken
+    })
   );
   const source = sources.data?.items[0]?.name;
 

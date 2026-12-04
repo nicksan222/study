@@ -1,10 +1,14 @@
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc, queryClient } from '#client/lib/api/index.ts';
 import type { AppSearch } from '#client/lib/navigation/route-contract.ts';
 
 /** Preloading is a bounded one-shot read; mounted views always reconcile independently. */
 export function loadSidebar() {
-  void rpc.projects.list.read({ limit: 100 }).catch(() => {});
-  void rpc.notes.list.read({ limit: 100 }).catch(() => {});
+  void queryClient
+    .ensureQueryData(orpc.projects.list.queryOptions({ input: { limit: 100 } }))
+    .catch(() => {});
+  void queryClient
+    .ensureQueryData(orpc.notes.list.queryOptions({ input: { limit: 100 } }))
+    .catch(() => {});
 }
 
 export const practiceLoaderDeps = ({ search }: { search: AppSearch }) => ({
@@ -12,10 +16,16 @@ export const practiceLoaderDeps = ({ search }: { search: AppSearch }) => ({
 });
 
 export const loadPracticeSidebar = async ({ deps }: { deps: { project?: string } }) => {
-  const subjects = await rpc.projects.list.read({ limit: 100 });
+  const subjects = await queryClient.ensureQueryData(
+    orpc.projects.list.queryOptions({ input: { limit: 100 } })
+  );
   const project = subjects.items.find((subject) => String(subject.id) === deps.project);
 
   if (deps.project && !project) return;
 
-  await rpc.materials.list.read({ projectId: project?.id, archived: false, limit: 100 });
+  await queryClient.ensureQueryData(
+    orpc.materials.list.queryOptions({
+      input: { projectId: project?.id, archived: false, limit: 100 }
+    })
+  );
 };

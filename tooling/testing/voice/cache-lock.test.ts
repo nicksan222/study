@@ -1,5 +1,4 @@
 import { test } from '@study/testing';
-import { Effect } from 'effect';
 
 import { withFixtureCacheLock } from './cache-lock.ts';
 
@@ -10,18 +9,13 @@ test.unit.stable(
     const lockPath = `${directory}/.prepare.lock`;
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const preparation = Effect.runPromise(
-      withFixtureCacheLock(
-        lockPath,
-        Effect.promise(async () => {
-          entered.resolve();
-          await release.promise;
-        })
-      )
-    );
+    const preparation = withFixtureCacheLock(lockPath, async () => {
+      entered.resolve();
+      await release.promise;
+    });
     const tryLockInChild = () =>
       spawnTestProcessSync([
-        process.execPath,
+        Bun.argv[0]!,
         '-e',
         `import { Database, SQLiteError } from 'bun:sqlite';
       using db = new Database(process.argv[1]);

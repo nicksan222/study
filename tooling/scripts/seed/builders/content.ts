@@ -1,11 +1,9 @@
-import { BunPath } from '@effect/platform-bun';
 import { createBlock, plainBlock } from '@study/contracts';
 import type { Block, Document } from '@study/contracts';
-import { Effect, Path } from 'effect';
 
 import type { SourceFixture } from '../types.ts';
 
-const { basename } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
+const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 const fixtureDirectory = Bun.fileURLToPath(new URL('../fixtures/files/', import.meta.url));
 

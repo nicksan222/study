@@ -1,19 +1,23 @@
 import { defaultWorkspacePreferences } from '@study/contracts';
 import type { WorkspacePreferences } from '@study/contracts';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { client, orpc } from '#client/lib/api/index.ts';
 import { useSettingsAutosave } from '#client/lib/settings-autosave.ts';
 
 /** Product interaction defaults remain available while the authoritative preferences load. */
 export function useWorkspacePreferences(): WorkspacePreferences {
-  return rpc.settings.workspacePreferences.useQuery({}).data ?? defaultWorkspacePreferences;
+  return (
+    useQuery(orpc.settings.workspacePreferences.queryOptions({ input: {} })).data ??
+    defaultWorkspacePreferences
+  );
 }
 
 export function useWorkspacePreferenceControls() {
-  const query = rpc.settings.workspacePreferences.useQuery({});
-  const write = rpc.settings.saveWorkspacePreferences.useMutation();
+  const query = useQuery(orpc.settings.workspacePreferences.queryOptions({ input: {} }));
+  const write = useMutation(orpc.settings.saveWorkspacePreferences.mutationOptions());
   const autosave = useSettingsAutosave(
-    () => rpc.settings.workspacePreferences.read({}),
+    () => client.settings.workspacePreferences({}),
     write.mutateAsync,
     { inline: true }
   );

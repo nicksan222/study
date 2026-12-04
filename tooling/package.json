@@ -16,7 +16,6 @@
     "typecheck": "bun --bun tsc --noEmit -p typescript/tooling.json && bun --bun tsc --noEmit -p typescript/browser-tests.json"
   },
   "devDependencies": {
-    "@effect/platform-bun": "4.0.7",
     "@study/contracts": "*",
     "@study/db": "*",
     "@study/localization": "*",
@@ -24,7 +23,6 @@
     "@study/testing": "*",
     "@study/theme": "*",
     "@stylistic/eslint-plugin": "5.10.0",
-    "effect": "4.0.7",
     "vite-plus": "1.4.0"
   }
 }

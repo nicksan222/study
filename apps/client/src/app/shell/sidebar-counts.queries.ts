@@ -1,6 +1,7 @@
 import type { ProjectId } from '@study/contracts';
+import { useQuery } from '@tanstack/react-query';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 /** Counts every retained item, independently of search and loaded sidebar pages. */
 export function useSidebarCounts({
@@ -12,14 +13,18 @@ export function useSidebarCounts({
   notesReady: boolean;
   ready: boolean;
 }) {
-  const count = rpc.notes.count.useQuery({ project }, { enabled: ready });
-  const pages = rpc.pages.count.useQuery(
-    { projectId: project, archived: false },
-    { enabled: ready }
+  const count = useQuery(orpc.notes.count.queryOptions({ input: { project }, enabled: ready }));
+  const pages = useQuery(
+    orpc.pages.count.queryOptions({
+      input: { projectId: project, archived: false },
+      enabled: ready
+    })
   );
-  const practice = rpc.materials.count.useQuery(
-    { projectId: project, archived: false },
-    { enabled: ready }
+  const practice = useQuery(
+    orpc.materials.count.queryOptions({
+      input: { projectId: project, archived: false },
+      enabled: ready
+    })
   );
 
   return {

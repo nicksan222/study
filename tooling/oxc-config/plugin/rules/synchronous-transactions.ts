@@ -102,7 +102,7 @@ function injectedOwner(context: any, node: any): boolean {
   return false;
 }
 
-function constructorProperty(member: any, name: string | null): any {
+function constructorProperty(member: any, name: string | null | undefined): any {
   if (member.type !== 'MethodDefinition' || member.kind !== 'constructor') return null;
 
   return member.value.params

@@ -9,10 +9,11 @@ import {
   WorkActivityIcon
 } from '@study/icons';
 import { Assistant, Button, RetryButton, ToolActivity } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolLabels } from '../agent-progress';
@@ -157,8 +158,10 @@ function toolNotes(tool: Tool) {
 function CreatedPage({ page }: { page: NonNullable<ReturnType<typeof createdPage>> }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const found = rpc.projects.find.useQuery(
-    page.projectId ? { id: projectIdSchema.parse(BigInt(page.projectId)) } : undefined
+  const found = useQuery(
+    orpc.projects.find.queryOptions({
+      input: page.projectId ? { id: projectIdSchema.parse(BigInt(page.projectId)) } : skipToken
+    })
   );
   const subject = found.data ?? undefined;
 

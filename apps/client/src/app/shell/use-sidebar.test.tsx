@@ -8,7 +8,7 @@ import { test } from '@study/testing';
 
 import type * as __StudyMockType1 from '#client/app/app.tsx';
 import type * as __StudyMockType0 from '#client/features/note-workspace/start.tsx';
-import { configureRpcTransport } from '#client/lib/api/rpc.ts';
+import { configureRpcTransport } from '#client/lib/api/index.ts';
 
 function createApi(mock: test.Mock) {
   return {

@@ -1,14 +1,15 @@
 import type { ModelTier, TierSetup } from '@study/contracts';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import type { AiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
 
 /** Keep provider edits local; committed settings arrive through the live protocol. */
 export function useProviderSettings(data: AiConfiguration | undefined) {
   const [credentialProvider, selectCredentialProvider] = useState('1');
-  const save = rpc.settings.saveModelTier.useMutation();
-  const saveKey = rpc.auth.saveApiKey.useMutation();
+  const save = useMutation(orpc.settings.saveModelTier.mutationOptions());
+  const saveKey = useMutation(orpc.auth.saveApiKey.mutationOptions());
   const [keyError, setKeyError] = useState(false);
 
   function setSetup(tier: ModelTier, setup: TierSetup) {

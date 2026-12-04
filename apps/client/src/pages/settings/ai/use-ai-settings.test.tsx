@@ -2,7 +2,7 @@ import { saveModelTierSchema, apiKeyInputSchema } from '@study/contracts';
 import { catalogs, createLocalization } from '@study/localization';
 import { test } from '@study/testing';
 
-import { configureRpcTransport } from '#client/lib/api/rpc.ts';
+import { configureRpcTransport } from '#client/lib/api/index.ts';
 import type * as Host from '#client/lib/host.ts';
 import type * as __StudyMockType0 from '#client/pages/settings/ai/index.tsx';
 

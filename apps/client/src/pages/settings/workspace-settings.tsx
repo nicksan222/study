@@ -1,10 +1,11 @@
 import type { WorkspacePreferences } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
 import { RetryButton, Loading, Settings } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { validSettingsNumber, isPersistedNumberDraft } from '#client/lib/settings-autosave.ts';
 import { useWorkspacePreferenceControls } from '#client/lib/study-client/workspace-preferences.queries.ts';
@@ -335,7 +336,7 @@ export function AiWritingSettings() {
 function ConversionStrategySetting() {
   const { t } = useI18n();
   const { data, mutation } = useControls();
-  const strategies = rpc.sources.conversionStrategies.useQuery({});
+  const strategies = useQuery(orpc.sources.conversionStrategies.queryOptions({ input: {} }));
   const selected = data.textConversionStrategy;
 
   if (strategies.error)

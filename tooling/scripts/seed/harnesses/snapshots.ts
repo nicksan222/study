@@ -5,7 +5,6 @@ import { documentSchema } from '@study/contracts';
 import type { DbTransaction } from '@study/db';
 import { blocks, content_snapshots, chunks } from '@study/db';
 import { CryptoHasher } from 'bun';
-import { Schema } from 'effect';
 
 export function snapshot(
   db: DbTransaction,
@@ -13,7 +12,7 @@ export function snapshot(
   time: bigint,
   sourceId: SourceId | null
 ) {
-  Schema.decodeUnknownSync(documentSchema)(document);
+  documentSchema.parse(document);
 
   const row = db.orm
     .insert(content_snapshots)

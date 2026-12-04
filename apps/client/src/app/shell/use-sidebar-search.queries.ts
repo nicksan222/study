@@ -1,7 +1,8 @@
 import type { ProjectId } from '@study/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import type { Section } from '#client/lib/navigation/route-contract.ts';
 
 export function useSidebarSearch({
@@ -26,14 +27,16 @@ export function useSidebarSearch({
   }, [query]);
   const searchEnabled =
     Boolean(query.trim()) && query.trim() === debouncedQuery && canSearch && section === 'notes';
-  const searchResult = rpc.system.search.useQuery(
-    {
-      query: query.trim(),
-      project: global ? undefined : project,
-      limit: 30,
-      ...(global ? {} : { kinds: ['note', 'message'] })
-    },
-    { enabled: searchEnabled }
+  const searchResult = useQuery(
+    orpc.system.search.queryOptions({
+      input: {
+        query: query.trim(),
+        project: global ? undefined : project,
+        limit: 30,
+        ...(global ? {} : { kinds: ['note', 'message'] })
+      },
+      enabled: searchEnabled
+    })
   );
   const result = searchResultState(searchEnabled, searchResult);
   const hits = result?.result?.hits ?? [];

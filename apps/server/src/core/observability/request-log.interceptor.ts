@@ -25,7 +25,8 @@ export class RequestLogInterceptor implements NestInterceptor {
           const { kind } = classifyError(error);
           const line = `${name} failed ${kind} ${elapsed()}ms`;
 
-          if (kind === 'internal') this.logger.error(line, error instanceof Error ? error.stack : undefined);
+          if (kind === 'internal')
+            this.logger.error(line, error instanceof Error ? error.stack : undefined);
           else this.logger.warn(line);
         }
       })
