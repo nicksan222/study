@@ -10,7 +10,7 @@ import {
 } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
-import { stringify } from '../../core/workflows/schema-json.ts';
+import { stringify } from '../../core/workflows/schema-json.service.ts';
 import type { StoreResources } from './store-resources.repository.ts';
 
 import { canonicalJson } from '../decoders/edit-intent.decoder.ts';

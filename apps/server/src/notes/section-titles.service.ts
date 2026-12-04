@@ -5,13 +5,13 @@ import type { ChatMessage, MessageId, VersionId } from '@study/contracts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
+import { NoteAuthoringRepository } from './note-authoring.repository.ts';
+import type { SectionVersion } from './note-authoring.repository.ts';
 import type {
   PublishSectionTitleInput,
   SectionTitleInput,
   SectionTitleSnapshot
 } from './notes.service.ts';
-import { NoteAuthoringRepository } from './note-authoring.repository.ts';
-import type { SectionVersion } from './note-authoring.repository.ts';
 
 const changes = ['notes'] as const;
 

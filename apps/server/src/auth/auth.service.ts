@@ -14,8 +14,8 @@ import type {
 import { signedOutCredentials } from '../core/ai/ai.tokens.ts';
 import type { Account, AiCredentials } from '../core/ai/ai.tokens.ts';
 import { ChatGptSignIn, signInCallbackPage } from '../core/ai/providers/chatgpt/chatgpt-signin.ts';
-import { BackupParticipant } from '../core/backups/backup-participant.ts';
-import type { BackupHooks } from '../core/backups/backup-participant.ts';
+import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
+import type { BackupHooks } from '../core/backups/backup-participant.decorator.ts';
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';

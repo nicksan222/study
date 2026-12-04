@@ -24,7 +24,7 @@ import { z } from 'zod';
 
 import type { Transaction } from '../database/database.service.ts';
 import type { AgentRunOwner } from './agent-progress.service.ts';
-import { parseStored, stringify } from './schema-json.ts';
+import { parseStored, stringify } from './schema-json.service.ts';
 
 export const toolsSchema = z.array(agentToolProgressSchema);
 

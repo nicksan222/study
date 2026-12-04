@@ -15,9 +15,9 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { eventOf } from '../core/outbox/outbox.decorators.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
-import { NoteContextService } from '../note-context.service.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import type { NoteRow } from './note-authoring.repository.ts';
+import { NoteContextService } from './note-context.service.ts';
 
 type TitleEvent = Extract<WorkflowEvent, { type: 'NoteTitleRequested' }>;
 

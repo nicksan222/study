@@ -43,8 +43,8 @@ import {
   restrict,
   writeExclusive
 } from './backup-files.ts';
-import { BackupParticipant } from './backup-participant.ts';
-import type { BackupHooks } from './backup-participant.ts';
+import { BackupParticipant } from './backup-participant.decorator.ts';
+import type { BackupHooks } from './backup-participant.decorator.ts';
 import {
   BackupSnapshotsStore,
   validateSnapshotSchema,

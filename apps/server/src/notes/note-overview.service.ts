@@ -10,11 +10,11 @@ import {
 } from '@study/contracts';
 import type { NoteSummaries, NoteWorkInput, NoteWorkPage } from '@study/contracts';
 
-import { BackupParticipant } from '../core/backups/backup-participant.ts';
-import type { BackupHooks } from '../core/backups/backup-participant.ts';
+import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
+import type { BackupHooks } from '../core/backups/backup-participant.decorator.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
-import { parseStored } from '../core/workflows/schema-json.ts';
+import { parseStored } from '../core/workflows/schema-json.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import type { ReplyRequestRow, RunContextRow } from './note-authoring.repository.ts';

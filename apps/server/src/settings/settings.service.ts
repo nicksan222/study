@@ -412,6 +412,15 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     return this.write((tx) => this.repository.replace(tx, 'workspace', value));
   }
 
+  /** The conversion strategy the user prefers for turning sources into text. */
+  textConversionStrategy(tx?: Transaction): WorkspacePreferences['textConversionStrategy'] {
+    const preferences = tx
+      ? this.workspacePreferencesInTransaction(tx)
+      : this.workspacePreferences();
+
+    return preferences.textConversionStrategy;
+  }
+
   concurrencySettings(): ConcurrencySettings {
     return this.database.read((tx) =>
       this.stored(tx, 'concurrency', concurrencySettingsSchema, defaultConcurrencySettings)

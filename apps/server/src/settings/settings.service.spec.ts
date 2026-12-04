@@ -237,11 +237,13 @@ describe('SettingsService', () => {
   });
 
   test('workspace preferences merge new defaults and reject invalid updates', async () => {
-    const { app, settings } = await open();
+    const { app, settings, database } = await open();
 
     expect(settings.workspacePreferences()).toStrictEqual(defaultWorkspacePreferences);
+    expect(settings.textConversionStrategy()).toBe('chatgpt');
     const saved = {
       ...defaultWorkspacePreferences,
+      textConversionStrategy: 'local-ocr',
       autosaveIntervalSeconds: 8,
       defaultAiDetail: 'detailed' as const,
       spellcheck: false,
@@ -251,6 +253,8 @@ describe('SettingsService', () => {
 
     settings.saveWorkspacePreferences(saved);
     expect(settings.workspacePreferences()).toStrictEqual(saved);
+    expect(settings.textConversionStrategy()).toBe('local-ocr');
+    expect(database.read((tx) => settings.textConversionStrategy(tx))).toBe('local-ocr');
 
     for (const rejected of [
       { ...saved, autosaveIntervalSeconds: 0 },

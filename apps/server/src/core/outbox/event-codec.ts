@@ -1,7 +1,7 @@
 import { StudyError, workflowEventSchema } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
 
-import { jsonSafe, revive } from '../workflows/schema-json.ts';
+import { jsonSafe, revive } from '../workflows/schema-json.service.ts';
 
 /** Plain JSON form of an event: every bigint field is a decimal string. */
 export type EncodedEvent = Record<string, unknown>;

@@ -85,10 +85,10 @@ test.unit.stable(
     await user.click(
       within(recovery).getByRole('button', { name: catalogs.english.PageRetryCleanup })
     );
-    // The notice remounts once the retried operation is read back.
-    await within(await screen.findByRole('region', { name: catalogs.english.PageDelete })).findByText(
-      catalogs.english.PageCleanupPending
-    );
+    // The notice remounts as the retried operation is read back, so each step looks it up again.
+    const currentRecovery = () => screen.findByRole('region', { name: catalogs.english.PageDelete });
+
+    await within(await currentRecovery()).findByText(catalogs.english.PageCleanupPending);
     expect(rpc['materials.retryDeletion']).toHaveBeenCalledExactlyOnceWith({
       materialId: materialId('41')
     });
@@ -97,9 +97,9 @@ test.unit.stable(
       Promise.resolve({ ...operation, status: 'completed', phase: 'completed', completedAt: 2n })
     );
     await user.click(
-      within(recovery).getByRole('button', { name: catalogs.english.LibraryRefresh })
+      within(await currentRecovery()).getByRole('button', { name: catalogs.english.LibraryRefresh })
     );
-    await within(recovery).findByText(catalogs.english.PageCleanupCompleted);
+    await within(await currentRecovery()).findByText(catalogs.english.PageCleanupCompleted);
   }
 );
 

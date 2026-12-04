@@ -10,7 +10,7 @@ import type {
 } from '@study/contracts';
 import { parseTheme } from '@study/theme';
 
-import { BackupParticipant } from '../core/backups/backup-participant.ts';
+import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { ThemesRepository } from './themes.repository.ts';

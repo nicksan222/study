@@ -6,7 +6,7 @@ import * as h from '@study/contracts';
 import { eq, and, desc, inArray } from '@study/db';
 import * as s from '@study/db';
 import { decodeEvent } from '../../core/outbox/event-codec.ts';
-import { parseStored, stringify } from '../../core/workflows/schema-json.ts';
+import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
 import { impactToken } from '../codecs/impact-token.codec.ts';
 import { bindStore, unixSeconds } from './store-resources.repository.ts';
 import type { StoreResources } from './store-resources.repository.ts';

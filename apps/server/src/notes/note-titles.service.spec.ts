@@ -8,15 +8,15 @@ import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
-import { NotesService } from './notes.service.ts';
 import { NoteTitleAgent } from './agents/note-title.agent.ts';
 import { QuestionClassificationAgent } from './agents/question-classification.agent.ts';
 import { SectionTitleAgent } from './agents/section-title.agent.ts';
-import { noteExcerpt } from './support/excerpt.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { generatedTitle, NoteTitlesService } from './note-titles.service.ts';
+import { NotesService } from './notes.service.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
+import { noteExcerpt } from './support/excerpt.ts';
 
 const apps: TestApp[] = [];
 

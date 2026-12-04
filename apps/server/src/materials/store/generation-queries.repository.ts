@@ -6,7 +6,7 @@ import type { materialGenerationInputSchema } from '@study/contracts';
 import { StudyError, contentInputKey, materialGenerationPayloadSchema } from '@study/contracts';
 import * as s from '@study/db';
 import { and, desc, eq, isNull, sql } from '@study/db';
-import { parseStored, stringify } from '../../core/workflows/schema-json.ts';
+import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
 import { decodeEvent } from '../../core/outbox/event-codec.ts';
 import { unixSeconds as now } from './store-resources.repository.ts';
 import type { StoreResources } from './store-resources.repository.ts';

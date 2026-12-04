@@ -137,7 +137,7 @@ for (const context of ['current', 'historical', 'materials'] as const)
         );
         await waitFor(() => expect(revoke).toHaveBeenCalledTimes(2));
         await screen.findByRole('img', { name: 'Exact original figure' });
-        await waitFor(() => expect(rpc['sources.exportRevision']).toHaveBeenCalledTimes(5));
+        await waitFor(() => expect(rpc['sources.exportRevision']).toHaveBeenCalledTimes(3));
         await waitFor(() => {
           for (const name of ['Exact original figure', 'Replacement figure'])
             expect(screen.getByRole('img', { name })).toHaveAttribute(

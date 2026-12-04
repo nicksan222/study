@@ -25,7 +25,9 @@ function ImageSubscription({
 }) {
   const state = useQuery(
     orpc.sources.exportRevision.queryOptions({
-      input: { sourceId: image.sourceId, revision: BigInt(image.revision) }
+      input: { sourceId: image.sourceId, revision: BigInt(image.revision) },
+      // A retained revision never changes, so later mounts reuse its bytes instead of downloading them again.
+      staleTime: Infinity
     })
   );
   const failed = state.isError;

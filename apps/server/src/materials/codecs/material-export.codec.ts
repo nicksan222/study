@@ -9,7 +9,7 @@ import type {
   MaterialVersionFile
 } from '@study/contracts';
 
-import { stringify } from '../../core/workflows/schema-json.ts';
+import { stringify } from '../../core/workflows/schema-json.service.ts';
 import { exportBudget } from './export-budget.codec.ts';
 
 const encoder = new TextEncoder();

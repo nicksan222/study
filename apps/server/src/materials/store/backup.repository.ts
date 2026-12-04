@@ -4,7 +4,7 @@ import { StudyError } from '@study/contracts';
 import { materialVersionDetailSchema, materialGenerationPayloadSchema } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { parseStored } from '../../core/workflows/schema-json.ts';
+import { parseStored } from '../../core/workflows/schema-json.service.ts';
 import { bindStore } from './store-resources.repository.ts';
 
 import { makeExactInputs } from './exact-inputs.repository.ts';

@@ -40,7 +40,7 @@ function rebuild(schema: z.ZodType): z.ZodType {
 
       return element === array.element
         ? schema
-        : z.array(element).check(...((array._zod.def.checks ?? []) as z.core.$ZodCheck<Record<string, unknown>>[]));
+        : z.array(element).check(...((array._zod.def.checks ?? []) as z.core.$ZodCheck<unknown[]>[]));
     }
     case 'union':
       return z.union((schema as z.ZodUnion).options.map((option) => modelInput(option as z.ZodType)));

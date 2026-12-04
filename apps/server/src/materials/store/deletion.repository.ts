@@ -7,7 +7,7 @@ import type { ErrorKind, MaterialId } from '@study/contracts';
 import type { requestMaterialDeletionSchema } from '@study/contracts';
 import { eq, inArray, sql } from '@study/db';
 import * as s from '@study/db';
-import { parseStored } from '../../core/workflows/schema-json.ts';
+import { parseStored } from '../../core/workflows/schema-json.service.ts';
 import { impactToken } from '../codecs/impact-token.codec.ts';
 import { bindStore, unixSeconds } from './store-resources.repository.ts';
 import type { StoreResources } from './store-resources.repository.ts';

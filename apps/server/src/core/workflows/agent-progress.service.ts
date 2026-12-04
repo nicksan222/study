@@ -13,7 +13,7 @@ import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { AgentProgressRepository, toolsSchema } from './agent-progress.repository.ts';
 import type { AgentRunRecord } from './agent-progress.repository.ts';
-import { parseStored } from './schema-json.ts';
+import { parseStored } from './schema-json.service.ts';
 
 /** The step invocation an agent reports for; one run id belongs to one owner. */
 export interface AgentRunOwner {

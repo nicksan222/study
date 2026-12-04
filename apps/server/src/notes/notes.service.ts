@@ -113,9 +113,9 @@ import { SettingsService } from '../settings/settings.service.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
-import { SectionTitlesService } from './section-titles.service.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { requireNote } from './notes.repository.ts';
+import { SectionTitlesService } from './section-titles.service.ts';
 
 export type NoteStudyEvidence = Extract<ContentInput, { kind: 'note' }>;
 

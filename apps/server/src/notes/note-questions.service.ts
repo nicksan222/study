@@ -11,9 +11,9 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
-import type { QuestionSnapshot } from './notes.service.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import type { QuestionVersion } from './note-authoring.repository.ts';
+import type { QuestionSnapshot } from './notes.service.ts';
 
 const changes = ['notes'] as const;
 
