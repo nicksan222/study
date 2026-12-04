@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 import { noteIdSchema } from '../../ids.ts';
-import { noteContextIntentSchema, selectionTargetsSchema } from '../entities/note-context.entity.ts';
+import {
+  noteContextIntentSchema,
+  selectionTargetsSchema
+} from '../entities/note-context.entity.ts';
 
 export const noteSelectionInputSchema = z.object({ noteId: noteIdSchema });
 

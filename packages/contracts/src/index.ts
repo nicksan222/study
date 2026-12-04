@@ -66,43 +66,530 @@ export {
   noteStudyInputSchema,
   resolvedContentInputSchema
 } from './inputs.ts';
-export type { IntegrationImportKey, IntegrationImportsInput, PreviewIntegrationInput, StartIntegrationImportInput } from './integrations/dto/integration-inputs.dto.ts';
-export { integrationImportKeySchema, integrationImportsInputSchema, previewIntegrationInputSchema, providersInputSchema, startIntegrationImportSchema } from './integrations/dto/integration-inputs.dto.ts';
-export type { IntegrationImport, IntegrationImportId, IntegrationImportItem } from './integrations/entities/integration-import.entity.ts';
-export { integrationImportIdSchema, integrationImportItemSchema, integrationImportSchema } from './integrations/entities/integration-import.entity.ts';
-export type { IntegrationFile, IntegrationInput, IntegrationNote, IntegrationPlan, IntegrationWarning } from './integrations/entities/integration-plan.entity.ts';
-export { integrationFileSchema, integrationInputSchema, integrationNoteSchema, integrationPlanSchema, integrationWarningSchema, MAX_INTEGRATION_BYTES } from './integrations/entities/integration-plan.entity.ts';
+export type {
+  IntegrationImportKey,
+  IntegrationImportsInput,
+  PreviewIntegrationInput,
+  StartIntegrationImportInput
+} from './integrations/dto/integration-inputs.dto.ts';
+export {
+  integrationImportKeySchema,
+  integrationImportsInputSchema,
+  previewIntegrationInputSchema,
+  providersInputSchema,
+  startIntegrationImportSchema
+} from './integrations/dto/integration-inputs.dto.ts';
+export type {
+  IntegrationImport,
+  IntegrationImportId,
+  IntegrationImportItem
+} from './integrations/entities/integration-import.entity.ts';
+export {
+  integrationImportIdSchema,
+  integrationImportItemSchema,
+  integrationImportSchema
+} from './integrations/entities/integration-import.entity.ts';
+export type {
+  IntegrationFile,
+  IntegrationInput,
+  IntegrationNote,
+  IntegrationPlan,
+  IntegrationWarning
+} from './integrations/entities/integration-plan.entity.ts';
+export {
+  integrationFileSchema,
+  integrationInputSchema,
+  integrationNoteSchema,
+  integrationPlanSchema,
+  integrationWarningSchema,
+  MAX_INTEGRATION_BYTES
+} from './integrations/entities/integration-plan.entity.ts';
 export type { IntegrationProvider } from './integrations/entities/integration-provider.entity.ts';
-export { integrationProviderIdSchema, integrationProviderSchema } from './integrations/entities/integration-provider.entity.ts';
+export {
+  integrationProviderIdSchema,
+  integrationProviderSchema
+} from './integrations/entities/integration-provider.entity.ts';
 export type { AttemptsInput, AttemptsPage } from './learning/dto/attempts-page.dto.ts';
 export { attemptsInputSchema, attemptsPageSchema } from './learning/dto/attempts-page.dto.ts';
 export type { CardInput, ReviewCardInput } from './learning/dto/card-inputs.dto.ts';
 export { cardInputSchema, reviewCardInputSchema } from './learning/dto/card-inputs.dto.ts';
 export type { DueCardsInput, DueCardsPage } from './learning/dto/due-cards-page.dto.ts';
 export { dueCardsInputSchema, dueCardsPageSchema } from './learning/dto/due-cards-page.dto.ts';
-export type { AnswerPracticeQuestionInput, PracticeInput, PublishPracticeSlotInput, RetryPracticeQuestionInput, StartPracticeInput } from './learning/dto/practice-inputs.dto.ts';
-export { answerPracticeQuestionInputSchema, practiceInputSchema, publishPracticeSlotInputSchema, retryPracticeQuestionInputSchema, startPracticeInputSchema } from './learning/dto/practice-inputs.dto.ts';
-export type { AnswerQuestionInput, AttemptInput, PublishGradeInput, StartQuizInput } from './learning/dto/quiz-inputs.dto.ts';
-export { answerQuestionInputSchema, attemptInputSchema, publishGradeInputSchema, startQuizInputSchema } from './learning/dto/quiz-inputs.dto.ts';
-export type { ReviewHistoryInput, ReviewHistoryPage } from './learning/dto/review-history-page.dto.ts';
-export { reviewHistoryInputSchema, reviewHistoryPageSchema } from './learning/dto/review-history-page.dto.ts';
-export type { MaterialProgressInput, StudySummaryInput } from './learning/dto/study-progress-inputs.dto.ts';
-export { materialProgressInputSchema, studySummaryInputSchema } from './learning/dto/study-progress-inputs.dto.ts';
-export type { CardReview, CardSchedule, DueCard, FlashcardSnapshot, ReviewedCard, ReviewHistoryItem } from './learning/entities/flashcard.entity.ts';
-export { cardReviewSchema, cardScheduleSchema, dueCardSchema, flashcardSnapshotSchema, reviewedCardSchema, reviewHistoryItemSchema } from './learning/entities/flashcard.entity.ts';
+export type {
+  AnswerPracticeQuestionInput,
+  PracticeInput,
+  PublishPracticeSlotInput,
+  RetryPracticeQuestionInput,
+  StartPracticeInput
+} from './learning/dto/practice-inputs.dto.ts';
+export {
+  answerPracticeQuestionInputSchema,
+  practiceInputSchema,
+  publishPracticeSlotInputSchema,
+  retryPracticeQuestionInputSchema,
+  startPracticeInputSchema
+} from './learning/dto/practice-inputs.dto.ts';
+export type {
+  AnswerQuestionInput,
+  AttemptInput,
+  PublishGradeInput,
+  StartQuizInput
+} from './learning/dto/quiz-inputs.dto.ts';
+export {
+  answerQuestionInputSchema,
+  attemptInputSchema,
+  publishGradeInputSchema,
+  startQuizInputSchema
+} from './learning/dto/quiz-inputs.dto.ts';
+export type {
+  ReviewHistoryInput,
+  ReviewHistoryPage
+} from './learning/dto/review-history-page.dto.ts';
+export {
+  reviewHistoryInputSchema,
+  reviewHistoryPageSchema
+} from './learning/dto/review-history-page.dto.ts';
+export type {
+  MaterialProgressInput,
+  StudySummaryInput
+} from './learning/dto/study-progress-inputs.dto.ts';
+export {
+  materialProgressInputSchema,
+  studySummaryInputSchema
+} from './learning/dto/study-progress-inputs.dto.ts';
+export type {
+  CardReview,
+  CardSchedule,
+  DueCard,
+  FlashcardSnapshot,
+  ReviewedCard,
+  ReviewHistoryItem
+} from './learning/entities/flashcard.entity.ts';
+export {
+  cardReviewSchema,
+  cardScheduleSchema,
+  dueCardSchema,
+  flashcardSnapshotSchema,
+  reviewedCardSchema,
+  reviewHistoryItemSchema
+} from './learning/entities/flashcard.entity.ts';
 export type { LearningRating, LearningVerdict } from './learning/entities/learning.entity.ts';
-export { learningIdSchema, learningRatingSchema, learningTimeSchema, learningVerdictSchema } from './learning/entities/learning.entity.ts';
+export {
+  learningIdSchema,
+  learningRatingSchema,
+  learningTimeSchema,
+  learningVerdictSchema
+} from './learning/entities/learning.entity.ts';
 export type { Practice, PracticeSlot } from './learning/entities/practice.entity.ts';
 export { practiceSchema, practiceSlotSchema } from './learning/entities/practice.entity.ts';
-export type { MatchingAssociations, OrderingAnswer, QuizAnswer } from './learning/entities/quiz-answer.entity.ts';
-export { matchingAnswerSchema, matchingAssociationsSchema, orderingAnswerJsonSchema, orderingAnswerSchema, quizAnswerSchema } from './learning/entities/quiz-answer.entity.ts';
-export type { AttemptSummary, GradingSnapshot, QuizAttempt, QuizAttemptCompleted, QuizAttemptCompletedQuestion, QuizAttemptInProgress, QuizAttemptRow } from './learning/entities/quiz-attempt.entity.ts';
-export { attemptSummarySchema, gradingSnapshotSchema, quizAttemptCompletedSchema, quizAttemptInProgressSchema, quizAttemptRowSchema, quizAttemptSchema } from './learning/entities/quiz-attempt.entity.ts';
+export type {
+  MatchingAssociations,
+  OrderingAnswer,
+  QuizAnswer
+} from './learning/entities/quiz-answer.entity.ts';
+export {
+  matchingAnswerSchema,
+  matchingAssociationsSchema,
+  orderingAnswerJsonSchema,
+  orderingAnswerSchema,
+  quizAnswerSchema
+} from './learning/entities/quiz-answer.entity.ts';
+export type {
+  AttemptSummary,
+  GradingSnapshot,
+  QuizAttempt,
+  QuizAttemptCompleted,
+  QuizAttemptCompletedQuestion,
+  QuizAttemptInProgress,
+  QuizAttemptRow
+} from './learning/entities/quiz-attempt.entity.ts';
+export {
+  attemptSummarySchema,
+  gradingSnapshotSchema,
+  quizAttemptCompletedSchema,
+  quizAttemptInProgressSchema,
+  quizAttemptRowSchema,
+  quizAttemptSchema
+} from './learning/entities/quiz-attempt.entity.ts';
 export type { MaterialProgress, StudySummary } from './learning/entities/study-progress.entity.ts';
-export { materialProgressSchema, studySummarySchema } from './learning/entities/study-progress.entity.ts';
+export {
+  materialProgressSchema,
+  studySummarySchema
+} from './learning/entities/study-progress.entity.ts';
 export type { JsonValue } from './json.ts';
 export type { MatchingPairs } from './materials/entities/matching-pair.entity.ts';
 export { matchingPairsSchema } from './materials/entities/matching-pair.entity.ts';
+export type {
+  AttachMaterialInput,
+  CreateMaterialInput,
+  CreateMaterialVersionInput,
+  SetMaterialCitationsInput
+} from './materials/dto/create-material.dto.ts';
+export {
+  attachInputSchema,
+  createInputSchema,
+  createMaterialInputSchema,
+  createMaterialVersionInputSchema,
+  createVersionInputSchema,
+  setCitationsInputSchema
+} from './materials/dto/create-material.dto.ts';
+export type {
+  MaterialDeletionKey,
+  RequestMaterialDeletion
+} from './materials/dto/delete-material.dto.ts';
+export {
+  materialDeletionKeySchema,
+  requestMaterialDeletionSchema
+} from './materials/dto/delete-material.dto.ts';
+export type { ExportMaterialVersionInput } from './materials/dto/export-material-version.dto.ts';
+export { exportMaterialVersionInputSchema } from './materials/dto/export-material-version.dto.ts';
+export type {
+  MaterialCitationsInput,
+  MaterialCountInput,
+  MaterialInput,
+  MaterialsInput,
+  MaterialVersionInput,
+  MaterialVersionsInput
+} from './materials/dto/get-material.dto.ts';
+export {
+  archiveInputSchema,
+  citationsInputSchema,
+  countInputSchema as materialCountInputSchema,
+  materialInputSchema,
+  materialsInputSchema,
+  materialVersionInputSchema,
+  materialVersionsInputSchema,
+  publishVersionInputSchema,
+  unarchiveInputSchema
+} from './materials/dto/get-material.dto.ts';
+export type {
+  HistoryOperationKey,
+  RequestHistoryPrune
+} from './materials/dto/prune-history.dto.ts';
+export {
+  historyOperationKeySchema,
+  requestHistoryPruneSchema
+} from './materials/dto/prune-history.dto.ts';
+export type {
+  ActiveMaterialGenerationsInput,
+  MaterialGenerationInput,
+  MaterialGenerationKey,
+  RetryMaterialGenerationInput
+} from './materials/dto/request-material-generation.dto.ts';
+export {
+  activeMaterialGenerationsInputSchema,
+  materialGenerationInputSchema,
+  materialGenerationKeySchema,
+  requestMaterialGenerationInputSchema,
+  retryMaterialGenerationInputSchema
+} from './materials/dto/request-material-generation.dto.ts';
+export type { WrittenExamInput } from './materials/dto/take-written-exam.dto.ts';
+export { writtenExamInputSchema } from './materials/dto/take-written-exam.dto.ts';
+export type { MaterialCitation } from './materials/entities/material-citation.entity.ts';
+export {
+  citationMarkerSchema,
+  materialCitationSchema
+} from './materials/entities/material-citation.entity.ts';
+export type {
+  MaterialContentInput,
+  MaterialQuestionInput
+} from './materials/entities/material-content.entity.ts';
+export {
+  isTextQuestionKind,
+  materialContentInputSchema,
+  materialFlashcardsContentInputSchema,
+  materialQuestionInputSchema,
+  materialQuizContentInputSchema,
+  materialTitleSchema
+} from './materials/entities/material-content.entity.ts';
+export type {
+  MaterialDeletion,
+  MaterialDeletionPreview
+} from './materials/entities/material-deletion.entity.ts';
+export {
+  materialDeletionPreviewSchema,
+  materialDeletionSchema
+} from './materials/entities/material-deletion.entity.ts';
+export type {
+  MaterialGeneration,
+  MaterialGenerationPayload,
+  MaterialGenerationPublication,
+  MaterialGenerationSnapshot,
+  QuizGenerationConfig
+} from './materials/entities/material-generation.entity.ts';
+export {
+  materialGenerationKindSchema,
+  materialGenerationPayloadSchema,
+  materialGenerationPublicationSchema,
+  materialGenerationSchema,
+  materialGenerationSnapshotSchema,
+  quizGenerationConfigSchema,
+  titledFlashcardsGenerationOutputSchema,
+  titledQuizGenerationOutputSchema
+} from './materials/entities/material-generation.entity.ts';
+export type {
+  HistoryPreview,
+  HistoryPrune,
+  HistoryScope
+} from './materials/entities/material-history.entity.ts';
+export {
+  historyPolicySchema,
+  historyPreviewSchema,
+  historyPruneSchema,
+  historyScopeSchema,
+  historyVersionIdsSchema
+} from './materials/entities/material-history.entity.ts';
+export type {
+  MaterialCitationPage,
+  MaterialPage,
+  MaterialVersionPage
+} from './materials/entities/material-page.entity.ts';
+export {
+  citationPageSchema,
+  materialPageSchema as materialListPageSchema,
+  versionPageSchema as materialVersionPageSchema
+} from './materials/entities/material-page.entity.ts';
+export type { MaterialVersionFile } from './materials/entities/material-version-file.entity.ts';
+export {
+  learningExportFormatSchema,
+  materialAidExportSchema,
+  materialVersionFileSchema
+} from './materials/entities/material-version-file.entity.ts';
+export type {
+  MaterialDetailDto,
+  MaterialKind,
+  MaterialSummaryDto,
+  MaterialVersionDetailDto,
+  MaterialVersionSummary
+} from './materials/entities/material.entity.ts';
+export {
+  materialCreatorSchema,
+  materialDetailSchema,
+  materialKindSchema,
+  materialSummarySchema,
+  materialVersionDetailSchema,
+  materialVersionSummarySchema
+} from './materials/entities/material.entity.ts';
+export type { WrittenExamResult } from './materials/entities/written-exam.entity.ts';
+export {
+  writtenExamAgentInputSchema,
+  writtenExamAgentOutputSchema,
+  writtenExamAnswerLimit,
+  writtenExamResultSchema,
+  writtenExamTopicLimit,
+  writtenExamTurnLimit
+} from './materials/entities/written-exam.entity.ts';
+export type { AssistantChats, AssistantChatsInput } from './notes/dto/assistant-chats.dto.ts';
+export {
+  assistantChatsInputSchema,
+  assistantChatsSchema
+} from './notes/dto/assistant-chats.dto.ts';
+export type {
+  AssistantAskInput,
+  AssistantChatStart,
+  AssistantCompactionInput,
+  AssistantContextInput,
+  AssistantNoteInput,
+  AssistantToolIntent,
+  AssistantToolKey,
+  AssistantToolResult,
+  NoteAssistantInput
+} from './notes/dto/assistant-inputs.dto.ts';
+export {
+  assistantAskInputSchema,
+  assistantChatStartSchema,
+  assistantCompactionInputSchema,
+  assistantContextInputSchema,
+  assistantNoteInputSchema,
+  assistantToolIntentSchema,
+  assistantToolKeySchema,
+  assistantToolResultSchema,
+  noteAssistantInputSchema
+} from './notes/dto/assistant-inputs.dto.ts';
+export type {
+  ConvertMessageInput,
+  EditMessageInput,
+  MessageIdInput,
+  PostMessageInput,
+  QuestionInput,
+  QuestionVersionInput,
+  ReanswerInput,
+  ReplyVersionInput,
+  RewriteMessageInput,
+  SetActiveVersionInput,
+  SetMessageKindInput,
+  UpdateMessageDescriptionInput
+} from './notes/dto/message-inputs.dto.ts';
+export {
+  convertMessageInputSchema,
+  editMessageInputSchema,
+  messageIdInputSchema,
+  postMessageInputSchema,
+  questionInputSchema,
+  questionVersionInputSchema,
+  reanswerInputSchema,
+  replyVersionInputSchema,
+  rewriteMessageInputSchema,
+  rewriteOriginSchema,
+  setActiveVersionInputSchema,
+  setMessageKindInputSchema,
+  updateMessageDescriptionInputSchema
+} from './notes/dto/message-inputs.dto.ts';
+export type { NoteArchiveInput, SetNoteItemArchived } from './notes/dto/note-archive.dto.ts';
+export { noteArchiveInputSchema, setNoteItemArchivedSchema } from './notes/dto/note-archive.dto.ts';
+export type {
+  CaptureStudyEvidenceInput,
+  CountNotesInput,
+  CreateNoteInput,
+  CreateUntitledNoteInput,
+  MergeNotesInput,
+  NoteBodyInput,
+  NoteIdInput,
+  RenameNoteInput,
+  SaveNoteBodyInput
+} from './notes/dto/note-inputs.dto.ts';
+export {
+  captureStudyEvidenceInputSchema,
+  countNotesInputSchema,
+  createNoteInputSchema,
+  createUntitledNoteInputSchema,
+  mergeNotesInputSchema,
+  noteBodyInputSchema,
+  noteIdInputSchema,
+  renameNoteInputSchema,
+  saveNoteBodyInputSchema
+} from './notes/dto/note-inputs.dto.ts';
+export type { NoteCursor, NotePage, NotePageInput } from './notes/dto/note-page.dto.ts';
+export {
+  noteCursorSchema,
+  notePageInputSchema,
+  notePageSchema
+} from './notes/dto/note-page.dto.ts';
+export type {
+  CaptureNoteContext,
+  NoteSelectionInput,
+  UpdateNoteSelection
+} from './notes/dto/note-selection.dto.ts';
+export {
+  captureNoteContextSchema,
+  noteSelectionInputSchema,
+  updateNoteSelectionSchema
+} from './notes/dto/note-selection.dto.ts';
+export type { NoteWorkInput, NoteWorkPage } from './notes/dto/note-work.dto.ts';
+export { noteWorkInputSchema, noteWorkPageSchema } from './notes/dto/note-work.dto.ts';
+export type {
+  AskInput,
+  PublishReplyInput,
+  PublishTitleInput,
+  ReplyRequestInput,
+  ReplySnapshotInput,
+  RewriteAgentInput,
+  TitleSnapshotInput
+} from './notes/dto/reply-inputs.dto.ts';
+export {
+  askInputSchema,
+  publishReplyInputSchema,
+  publishTitleInputSchema,
+  replyRequestInputSchema,
+  replySnapshotInputSchema,
+  rewriteAgentInputSchema,
+  titleSnapshotInputSchema
+} from './notes/dto/reply-inputs.dto.ts';
+export type {
+  TransformSuggestionField,
+  TransformSuggestionInput,
+  TransformSuggestionLanguage
+} from './notes/dto/suggest-transform-field.dto.ts';
+export {
+  transformSuggestionFieldSchema,
+  transformSuggestionInputSchema,
+  transformSuggestionLanguageSchema
+} from './notes/dto/suggest-transform-field.dto.ts';
+export type { ThreadInput, ThreadPage } from './notes/dto/thread-page.dto.ts';
+export { threadInputSchema, threadPageSchema } from './notes/dto/thread-page.dto.ts';
+export type {
+  ArchivedNoteItem,
+  NoteArchiveTarget
+} from './notes/entities/archived-note-item.entity.ts';
+export {
+  archivedNoteItemSchema,
+  noteArchiveTargetSchema
+} from './notes/entities/archived-note-item.entity.ts';
+export type {
+  AssistantChat,
+  AssistantCompactionPlan,
+  AssistantContext,
+  AssistantMemory,
+  AssistantMemoryMessage,
+  AssistantToolReceipt
+} from './notes/entities/assistant.entity.ts';
+export {
+  assistantChatSchema,
+  assistantCompactionPlanSchema,
+  assistantContextSchema,
+  assistantMemoryMessageSchema,
+  assistantMemorySchema,
+  assistantToolReceiptSchema
+} from './notes/entities/assistant.entity.ts';
+export type {
+  ChatMessage,
+  MessageCitation,
+  MessagePart,
+  MessageVersion,
+  MessageVersionCitations,
+  QuestionClassification,
+  QuestionKind,
+  VersionOrigin,
+  VersionStatus
+} from './notes/entities/chat-message.entity.ts';
+export {
+  captureKeySchema,
+  chatMessageSchema,
+  messageCitationSchema,
+  messageDescriptionSchema,
+  messagePartSchema,
+  messageVersionCitationsSchema,
+  messageVersionSchema,
+  questionClassificationSchema,
+  questionKindSchema,
+  sectionTitleSchema,
+  sectionTitleTextSchema,
+  versionOriginSchema,
+  versionStatusSchema
+} from './notes/entities/chat-message.entity.ts';
+export type { MessageConversion } from './notes/entities/message-conversion.entity.ts';
+export { messageConversionSchema } from './notes/entities/message-conversion.entity.ts';
+export type { NoteBody } from './notes/entities/note-body.entity.ts';
+export { noteBodySchema } from './notes/entities/note-body.entity.ts';
+export type {
+  MessageRole,
+  NoteContextIntent,
+  NoteMessageSnapshot,
+  NoteSelection,
+  NoteSelectionTarget,
+  ResolvedSelection,
+  RunPreferences,
+  RunSelectionContext,
+  SelectionRange,
+  SelectionReference
+} from './notes/entities/note-context.entity.ts';
+export {
+  messageRoleSchema,
+  noteContextIntentSchema,
+  noteMessageSnapshotSchema,
+  noteSelectionSchema,
+  noteSelectionTargetSchema,
+  resolvedSelectionSchema,
+  runPreferencesSchema,
+  runSelectionContextSchema,
+  selectionRangeSchema,
+  selectionReferenceSchema,
+  selectionTargetsSchema
+} from './notes/entities/note-context.entity.ts';
+export type { CopyNoteContent, RecordingCopy } from './notes/entities/note-copy.entity.ts';
+export { copyNoteContentSchema, recordingCopySchema } from './notes/entities/note-copy.entity.ts';
+export type { NoteDeletion } from './notes/entities/note-deletion.entity.ts';
+export { noteDeletionSchema } from './notes/entities/note-deletion.entity.ts';
 export {
   messageFormats,
   messageFormatSchema,
@@ -110,6 +597,34 @@ export {
   noteModes,
   noteModeSchema
 } from './notes/entities/note-mode.entity.ts';
+export type { NoteSummaries, NoteSummary } from './notes/entities/note-summary.entity.ts';
+export { noteSummariesSchema, noteSummarySchema } from './notes/entities/note-summary.entity.ts';
+export type { NoteWorkItem, NoteWorkKind } from './notes/entities/note-work.entity.ts';
+export { noteWorkItemSchema, noteWorkKindSchema } from './notes/entities/note-work.entity.ts';
+export type { Note, TitleSource } from './notes/entities/note.entity.ts';
+export { noteSchema, titleSourceSchema } from './notes/entities/note.entity.ts';
+export type {
+  AskResult,
+  PendingReplyAttachment,
+  ReplyGeneration,
+  ReplyRequest,
+  ReplySnapshot,
+  ReplyVersion
+} from './notes/entities/reply.entity.ts';
+export {
+  askResultSchema,
+  pendingReplyAttachmentSchema,
+  replyGenerationSchema,
+  replyRequestSchema,
+  replySnapshotSchema,
+  replyVersionSchema
+} from './notes/entities/reply.entity.ts';
+export type { TitleRequest, TitleSnapshot } from './notes/entities/title.entity.ts';
+export { titleRequestSchema, titleSnapshotSchema } from './notes/entities/title.entity.ts';
+export { assistantContextBudget } from './notes/assistant-context-budget.ts';
+export { canConvertMessage } from './notes/can-convert-message.ts';
+export { notebookBodyCaptureKey } from './notes/notebook-body.ts';
+export { selectionReferenceKey } from './notes/selection-reference-key.ts';
 export type {
   CreateProjectInput,
   ProjectIdInput,
@@ -158,12 +673,35 @@ export {
   query,
   rpcPath
 } from './protocol.ts';
-export type { AppendRecordingInput, CreateRecordingInput, PostRecordingInput, RecordingIdInput, RecordingPostInput } from './recordings/dto/recording-inputs.dto.ts';
-export { appendRecordingInputSchema, createRecordingInputSchema, postRecordingInputSchema, recordingIdInputSchema, recordingPostInputSchema } from './recordings/dto/recording-inputs.dto.ts';
+export type {
+  AppendRecordingInput,
+  CreateRecordingInput,
+  PostRecordingInput,
+  RecordingIdInput,
+  RecordingPostInput
+} from './recordings/dto/recording-inputs.dto.ts';
+export {
+  appendRecordingInputSchema,
+  createRecordingInputSchema,
+  postRecordingInputSchema,
+  recordingIdInputSchema,
+  recordingPostInputSchema
+} from './recordings/dto/recording-inputs.dto.ts';
 export type { RecordingPage, RecordingPageInput } from './recordings/dto/recording-page.dto.ts';
-export { recordingPageInputSchema, recordingPageSchema } from './recordings/dto/recording-page.dto.ts';
-export type { Recording, RecordingPost, RecordingView } from './recordings/entities/recording.entity.ts';
-export { recordingPostSchema, recordingSchema, recordingViewSchema } from './recordings/entities/recording.entity.ts';
+export {
+  recordingPageInputSchema,
+  recordingPageSchema
+} from './recordings/dto/recording-page.dto.ts';
+export type {
+  Recording,
+  RecordingPost,
+  RecordingView
+} from './recordings/entities/recording.entity.ts';
+export {
+  recordingPostSchema,
+  recordingSchema,
+  recordingViewSchema
+} from './recordings/entities/recording.entity.ts';
 export type {
   BlockContent,
   BlockId,

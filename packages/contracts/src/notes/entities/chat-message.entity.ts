@@ -30,7 +30,7 @@ export const versionOriginSchema = z.enum([
 
 export type VersionOrigin = z.infer<typeof versionOriginSchema>;
 
-export const citationSchema = z.object({
+export const messageCitationSchema = z.object({
   origin: z.literal('agent').optional(),
   precision: z.enum(['exact', 'approximate', 'unavailable']).optional(),
   evidence: z
@@ -61,7 +61,7 @@ export const citationSchema = z.object({
   quote: z.string()
 });
 
-export type Citation = z.infer<typeof citationSchema>;
+export type MessageCitation = z.infer<typeof messageCitationSchema>;
 
 export const messageVersionSchema = z.object({
   id: versionIdSchema,
@@ -133,7 +133,7 @@ export const chatMessageSchema = z.object({
   createdAt: z.bigint(),
   versions: z.array(messageVersionSchema),
   parts: z.array(messagePartSchema),
-  citations: z.array(citationSchema)
+  citations: z.array(messageCitationSchema)
 });
 
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
@@ -142,7 +142,7 @@ export const messageVersionCitationsSchema = z.object({
   noteId: noteIdSchema,
   messageId: messageIdSchema,
   versionId: versionIdSchema,
-  citations: z.array(citationSchema)
+  citations: z.array(messageCitationSchema)
 });
 
 export type MessageVersionCitations = z.infer<typeof messageVersionCitationsSchema>;

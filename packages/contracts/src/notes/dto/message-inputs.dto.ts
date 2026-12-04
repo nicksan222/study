@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
-import { messageIdSchema, noteIdSchema, partIdSchema, sourceIdSchema, versionIdSchema } from '../../ids.ts';
 import {
-  captureKeySchema,
-  messageDescriptionSchema
-} from '../entities/chat-message.entity.ts';
-import { messageFormatSchema } from '../entities/note-mode.entity.ts';
+  messageIdSchema,
+  noteIdSchema,
+  partIdSchema,
+  sourceIdSchema,
+  versionIdSchema
+} from '../../ids.ts';
 import { conversionStrategyIdSchema } from '../../sources/entities/conversion-strategy.entity.ts';
+import { captureKeySchema, messageDescriptionSchema } from '../entities/chat-message.entity.ts';
+import { messageFormatSchema } from '../entities/note-mode.entity.ts';
 
 export const messageIdInputSchema = z.object({ id: messageIdSchema });
 
