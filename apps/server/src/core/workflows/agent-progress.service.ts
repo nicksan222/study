@@ -16,7 +16,16 @@ import type {
   AgentToolProgress,
   ExecutionStatus
 } from '@study/contracts';
-import { aiUsage, and, desc, eq, inArray, sql, workflow_agent_runs, workflow_instances } from '@study/db';
+import {
+  aiUsage,
+  and,
+  desc,
+  eq,
+  inArray,
+  sql,
+  workflow_agent_runs,
+  workflow_instances
+} from '@study/db';
 import { z } from 'zod';
 
 import { Clock } from '../clock/clock.service.ts';
@@ -27,6 +36,7 @@ import { parseStored, stringify } from './schema-json.ts';
 const toolsSchema = z.array(agentToolProgressSchema);
 
 type Update = Exclude<AgentObservation['event'], { type: 'start' }>;
+
 type Row = typeof workflow_agent_runs.$inferSelect;
 
 /** The step invocation an agent reports for; one run id belongs to one owner. */
@@ -57,7 +67,11 @@ export function executionStatusOf(instance: {
   }
 }
 
-function toolsAfter(stored: string, event: Extract<Update, { type: 'tool-start' | 'tool-finish' }>, now: bigint) {
+function toolsAfter(
+  stored: string,
+  event: Extract<Update, { type: 'tool-start' | 'tool-finish' }>,
+  now: bigint
+) {
   const tools: AgentToolProgress[] = parseStored(toolsSchema, stored);
   const index = tools.findIndex((tool) => tool.toolCallId === event.toolCallId);
   const previous = tools[index];
@@ -207,7 +221,12 @@ export class AgentProgressService implements OnApplicationBootstrap {
             tools: stringify(
               parseStored(toolsSchema, row.tools).map((tool) =>
                 tool.status === 'running'
-                  ? { ...tool, status: 'cancelled' as const, errorKind: 'cancelled' as const, finishedAtMs: now }
+                  ? {
+                      ...tool,
+                      status: 'cancelled' as const,
+                      errorKind: 'cancelled' as const,
+                      finishedAtMs: now
+                    }
                   : tool
               )
             )

@@ -15,7 +15,11 @@
     "spec": { "type": "boolean" },
     "specFileSuffix": { "type": "string" },
     "format": { "type": "boolean" },
-    "skipImport": { "type": "boolean", "default": false, "description": "Do not register the class in a module." }
+    "skipImport": {
+      "type": "boolean",
+      "default": false,
+      "description": "Do not register the class in a module."
+    }
   },
   "required": ["name"]
 }

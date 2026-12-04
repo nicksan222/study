@@ -134,6 +134,12 @@
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
     },
+    "@study/integrations#test": {
+      "dependsOn": ["^typecheck"],
+      "cache": true,
+      "envMode": "strict",
+      "outputs": ["test-results/vitest/**"]
+    },
     "@study/localization#test": {
       "dependsOn": ["^typecheck"],
       "inputs": [

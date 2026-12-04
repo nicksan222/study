@@ -3,7 +3,16 @@ import type { OnApplicationBootstrap, OnModuleDestroy, Type } from '@nestjs/comm
 import { DiscoveryService } from '@nestjs/core';
 import { WorkflowClient } from '@nestjs/workflows';
 import type { WorkflowEventType } from '@study/contracts';
-import { and, asc, eq, lt, sql, workflowEvents, workflowReceipts, workflow_instances } from '@study/db';
+import {
+  and,
+  asc,
+  eq,
+  lt,
+  sql,
+  workflowEvents,
+  workflowReceipts,
+  workflow_instances
+} from '@study/db';
 import { CryptoHasher } from 'bun';
 
 import { Clock } from '../clock/clock.service.ts';
@@ -16,7 +25,9 @@ import { STARTS_ON_METADATA } from './starts-on.decorator.ts';
 import type { StartsOnTrigger } from './starts-on.decorator.ts';
 
 const batchSize = 100;
+
 const maxDepth = 8;
+
 const maxFanout = 16;
 
 interface Trigger extends StartsOnTrigger {
@@ -31,21 +42,31 @@ export function triggeredExecutionId(
 ): string {
   return new CryptoHasher('sha256')
     .update(
-      JSON.stringify([event.eventId, trigger.subscription, trigger.workflowVersion, event.inputVersion])
+      JSON.stringify([
+        event.eventId,
+        trigger.subscription,
+        trigger.workflowVersion,
+        event.inputVersion
+      ])
     )
     .digest('hex');
 }
 
 /** Rejects trigger graphs with cycles, chains deeper than the depth fence or excessive fanout. */
 export function validateTriggerGraph(
-  edges: readonly { readonly event: WorkflowEventType; readonly emits: readonly WorkflowEventType[] }[]
+  edges: readonly {
+    readonly event: WorkflowEventType;
+    readonly emits: readonly WorkflowEventType[];
+  }[]
 ): void {
   const children = new Map<WorkflowEventType, WorkflowEventType[]>();
 
-  for (const edge of edges) children.set(edge.event, [...(children.get(edge.event) ?? []), ...edge.emits]);
+  for (const edge of edges)
+    children.set(edge.event, [...(children.get(edge.event) ?? []), ...edge.emits]);
 
   const visit = (type: WorkflowEventType, path: readonly WorkflowEventType[]): number => {
-    if (path.includes(type)) throw new Error(`Workflow trigger cycle: ${[...path, type].join(' -> ')}`);
+    if (path.includes(type))
+      throw new Error(`Workflow trigger cycle: ${[...path, type].join(' -> ')}`);
 
     if (path.length >= maxDepth) throw new Error('Workflow trigger chain is too deep');
 

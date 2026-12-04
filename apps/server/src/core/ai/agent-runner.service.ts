@@ -11,6 +11,8 @@ import type { UIMessageChunk } from 'ai';
 import { traceDetail } from '../observability/trace.ts';
 import { UsageService } from '../observability/usage.service.ts';
 import type { AgentEnvironment } from './agent-environment.ts';
+import { AGENT_INVOCATIONS } from './agent-invocations.ts';
+import type { AgentInvocations } from './agent-invocations.ts';
 import type { Agent, AgentInput, AgentOutput } from './agent.base.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
@@ -64,6 +66,7 @@ export class AgentRunner {
     private readonly admission: AdmissionService,
     private readonly usage: UsageService,
     private readonly moduleRef: ModuleRef,
+    @Inject(AGENT_INVOCATIONS) private readonly invocations: AgentInvocations,
     @Optional() @Inject(AI_PREFERENCES) preferences?: AiPreferences
   ) {
     this.preferences = preferences ?? defaultPreferences;
@@ -106,7 +109,7 @@ export class AgentRunner {
       throw new StudyError('invalid_input', 'Invalid agent prompt', { cause });
     }
 
-    const call = await this.callOptions(agent, prompt, steps, options);
+    const call = await this.callOptions(agent, parsed.data, prompt, steps, options);
     let published = false;
     const publish = (update: AgentUpdate) => {
       published = true;
@@ -138,14 +141,16 @@ export class AgentRunner {
 
   private async callOptions(
     agent: Agent<unknown, unknown>,
+    input: unknown,
     prompt: string,
     maxSteps: number,
     options: AgentRunOptions
   ): Promise<AiCallOptions> {
     const runId = options.runId ?? crypto.randomUUID();
-    const [language, model] = await Promise.all([
+    const [language, model, override] = await Promise.all([
       this.preferences.language(),
-      this.preferences.modelFor(agent.tier)
+      this.preferences.modelFor(agent.tier),
+      this.invocations.model(agent.tier, { definition: agent, input })
     ]);
     const rules = await this.rules(agent);
     const capabilities = agent.tools.flatMap(toolCapabilities);
@@ -156,7 +161,7 @@ export class AgentRunner {
     const environment: AgentEnvironment = { runId, searchSources: options.searchSources };
 
     return {
-      model: agent.tier,
+      model: override ?? agent.tier,
       label: agent.name,
       instructions: withCapabilities(withRules(agent.instructions(language), rules), capabilities),
       prompt,

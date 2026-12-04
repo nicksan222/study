@@ -25,7 +25,7 @@ export default defineConfig({
           include: [
             'apps/server/src/**/*.spec.ts',
             'apps/server/test/*.e2e-spec.ts',
-            'packages/{integrations,localization,theme}/test/**/*.test.ts'
+            'packages/localization/test/**/*.test.ts'
           ],
           exclude: [
             'apps/server/src/features/**',
@@ -58,6 +58,24 @@ export default defineConfig({
           setupFiles: ['packages/testing/src/setup.ts'],
           environment: 'node',
           include: ['packages/contracts/src/**/*.spec.ts'],
+          testTimeout: testPolicy.tests.unit
+        }
+      },
+      {
+        test: {
+          name: 'integrations',
+          setupFiles: ['packages/testing/src/setup.ts'],
+          environment: 'node',
+          include: ['packages/integrations/src/**/*.spec.ts'],
+          testTimeout: testPolicy.tests.unit
+        }
+      },
+      {
+        test: {
+          name: 'theme',
+          setupFiles: ['packages/testing/src/setup.ts'],
+          environment: 'node',
+          include: ['packages/theme/src/**/*.spec.ts'],
           testTimeout: testPolicy.tests.unit
         }
       },

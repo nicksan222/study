@@ -5,9 +5,9 @@ import type { ReactNode } from 'react';
 
 import { AssistantProvider } from '#client/features/assistant/index.ts';
 
-import { createRpcTransport } from '../lib/api/client.ts';
-import type { RpcTransport } from '../lib/api/client.ts';
-import { configureRpcTransport, RpcProvider, rpc } from '../lib/api/rpc.ts';
+import { createRpcTransport } from '#client/lib/api/client.ts';
+import type { RpcTransport } from '#client/lib/api/client.ts';
+import { configureRpcTransport, RpcProvider, rpc } from '#client/lib/api/rpc.ts';
 import type { Locale } from '../lib/i18n';
 import { LanguageProvider, useLanguage, useI18n } from '../lib/i18n';
 

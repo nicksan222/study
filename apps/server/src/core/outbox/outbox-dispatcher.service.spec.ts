@@ -7,16 +7,25 @@ import { eq, workflowReceipts } from '@study/db';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '../database/database.service.ts';
-import { openCoreApp, removeDatabase, temporaryDatabase } from '../workflows/testing/open-core-app.ts';
+import {
+  openCoreApp,
+  removeDatabase,
+  temporaryDatabase
+} from '../workflows/testing/open-core-app.ts';
 import type { CoreApp } from '../workflows/testing/open-core-app.ts';
 import { WorkflowControlService } from '../workflows/workflow-control.service.ts';
 import { eventOf } from './event-codec.ts';
 import type { OutboxInput } from './event-codec.ts';
-import { OutboxDispatcher, triggeredExecutionId, validateTriggerGraph } from './outbox-dispatcher.service.ts';
+import {
+  OutboxDispatcher,
+  triggeredExecutionId,
+  validateTriggerGraph
+} from './outbox-dispatcher.service.ts';
 import { OutboxService } from './outbox.service.ts';
 import { StartsOn } from './starts-on.decorator.ts';
 
 const SEEN = Symbol('SEEN');
+
 const trigger = { subscription: 'testing/source-cleanup', workflowVersion: 1 };
 
 @StartsOn('SourceDeleted', trigger)
@@ -54,12 +63,14 @@ function deleted(eventId: string): WorkflowEvent {
 }
 
 const paths: string[] = [];
+
 const apps: CoreApp[] = [];
 
 async function open(imports: Parameters<typeof openCoreApp>[1], path = temporaryDatabase()) {
   const app = await openCoreApp(path, imports);
 
   if (!paths.includes(path)) paths.push(path);
+
   apps.push(app);
 
   return app;
@@ -101,9 +112,9 @@ describe('OutboxDispatcher', () => {
       expect.objectContaining({ executionId: id, subscription: trigger.subscription })
     ]);
     expect(receipts(app, 'rolled-back')).toEqual([]);
-    expect((await control.list({ workflow: 'testing.source-cleanup' })).map((run) => run.id)).toEqual([
-      id
-    ]);
+    expect(
+      (await control.list({ workflow: 'testing.source-cleanup' })).map((run) => run.id)
+    ).toEqual([id]);
   });
 
   test('an event committed while nothing subscribed is delivered when the subscriber starts', async () => {

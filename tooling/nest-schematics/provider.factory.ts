@@ -1,5 +1,8 @@
-//! Shared rule for Study's provider schematics: renders a flat file next to the feature module,
-//! registers the class in that module's `providers` and imports it with a `.ts` specifier.
+//! Shared rule for Study's provider schematics: renders the file where the server layout puts
+//! it, registers the class in the feature module's `providers` and imports it with a `.ts`
+//! specifier. `agent`, `tool` and `workflow` take `<feature>/<name>` and write
+//! `<feature>/<role>s/<name>.<role>.ts`; `repository` takes `<feature>` and writes
+//! `<feature>/<feature>.repository.ts`.
 
 import { join, normalize, strings } from '@angular-devkit/core';
 import type { Path } from '@angular-devkit/core';
@@ -24,17 +27,26 @@ export interface ProviderOptions {
   readonly skipImport?: boolean;
 }
 
-/** `agent`, `tool`, `workflow` or `repository`: the file suffix and the class name suffix. */
-export function providerSchematic(type: string): (options: ProviderOptions) => Rule {
+/** The file and class suffix, and whether the file lives in the feature's role folder. */
+export function providerSchematic(
+  type: 'agent' | 'tool' | 'workflow' | 'repository'
+): (options: ProviderOptions) => Rule {
   return (options) => {
     if (!options.name) throw new SchematicsException('Option (name) is required.');
 
     const sourceRoot = normalize(options.sourceRoot ?? 'src');
     const location = new NameParser().parse({ name: options.name, path: options.path });
     const name = strings.dasherize(location.name);
-    const path = join(sourceRoot, location.path.replace(/^\//, ''));
-    const depth = path.split('/').filter(Boolean).length - sourceRoot.split('/').filter(Boolean).length;
-    const feature = path.split('/').filter(Boolean).at(-1) ?? name;
+    const parent = location.path.replace(/^\//, '');
+    const feature = type === 'repository' ? name : parent.split('/').filter(Boolean).at(-1);
+
+    if (!feature) throw new SchematicsException(`Name the feature: <feature>/${name}.`);
+
+    const folder =
+      type === 'repository' ? join(normalize(parent), name) : join(normalize(parent), `${type}s`);
+    const path = join(sourceRoot, folder);
+    const depth =
+      path.split('/').filter(Boolean).length - sourceRoot.split('/').filter(Boolean).length;
     const values = {
       ...strings,
       name,
@@ -63,13 +75,28 @@ function register(tree: Tree, path: Path, name: string, type: string): Tree {
     isEsm: true
   });
 
-  const lines = declared.replace(`/${name}.${type}.js';`, `/${name}.${type}.ts';`).split('\n');
-  const inserted = lines.findIndex((line) => line.endsWith(`/${name}.${type}.ts';`));
+  const lines = declared.split('\n');
+  const index = lines.findIndex((line) => line.endsWith(`/${name}.${type}.js';`));
 
-  // Package imports and relative imports are separate groups.
-  if (inserted > 0 && /from '[^.]/.test(lines[inserted - 1] ?? '')) lines.splice(inserted, 0, '');
+  if (index < 0) throw new SchematicsException(`Could not import ${name} into ${module}.`);
+
+  const statement = lines.splice(index, 1)[0]?.replace(/\.js';$/, ".ts';") ?? '';
+  const target = specifier(statement);
+  const relative = lines.flatMap((line, at) =>
+    /^import .* from '\.{1,2}\//.test(line) ? [at] : []
+  );
+  // Relative imports form one group after the package imports, sorted by specifier.
+  const next = relative.find((at) => specifier(lines[at] ?? '') > target);
+
+  if (next !== undefined) lines.splice(next, 0, statement);
+  else if (relative.length > 0) lines.splice((relative.at(-1) ?? 0) + 1, 0, statement);
+  else lines.splice(index, 0, '', statement);
 
   tree.overwrite(module, lines.join('\n'));
 
   return tree;
+}
+
+function specifier(statement: string): string {
+  return /from '([^']+)'/.exec(statement)?.[1] ?? '';
 }

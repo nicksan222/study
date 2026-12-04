@@ -14,12 +14,27 @@ type GenerateResult = Awaited<ReturnType<ModelV4['doGenerate']>>;
 type StreamPart =
   Awaited<ReturnType<ModelV4['doStream']>>['stream'] extends ReadableStream<infer P> ? P : never;
 
+/**
+ * An agent or tool definition. Without `mode`, a definition whose `output` is absent or a string
+ * answers in text, and any other answers with an object. A call matches a planned definition by identity, or by `id` and the
+ * same input schema; a call that names no output schema matches any.
+ */
 interface Target {
   readonly id?: string;
   readonly input: z.ZodType;
-  readonly output: z.ZodType;
+  readonly output?: z.ZodType;
   readonly mode?: 'text' | 'object';
 }
+
+type OutputOf<T extends Target> =
+  NonNullable<T['output']> extends z.ZodType ? z.output<NonNullable<T['output']>> : string;
+
+const textOutput = z.string();
+
+const outputOf = (target: Target): z.ZodType => target.output ?? textOutput;
+
+const modeOf = (target: Target) =>
+  target.mode ?? (target.output && !(target.output instanceof z.ZodString) ? 'object' : 'text');
 
 interface Invocation {
   readonly definition: Target;
@@ -90,7 +105,7 @@ function sameTarget(plan: Plan, call: Invocation) {
 
   return (
     plan.inputSchema === target.input &&
-    plan.outputSchema === target.output &&
+    (target.output === undefined || plan.outputSchema === target.output) &&
     (plan.definition === target || (plan.id !== undefined && plan.id === target.id))
   );
 }
@@ -160,7 +175,7 @@ export function createAiMock() {
       definition: target,
       tools: scripted,
       inputSchema: target.input,
-      outputSchema: target.output,
+      outputSchema: outputOf(target),
       id: target.id,
       state: 'queued',
       async consume(actual, signal) {
@@ -225,10 +240,12 @@ export function createAiMock() {
 
       signal?.throwIfAborted();
 
-      if (call.definition.mode !== 'object' && typeof encoded !== 'string')
+      const mode = modeOf(plan.definition);
+
+      if (mode !== 'object' && typeof encoded !== 'string')
         return fail('Text agent mock output must encode as a string');
 
-      return typeof encoded === 'string' && call.definition.mode !== 'object'
+      return typeof encoded === 'string' && mode !== 'object'
         ? encoded
         : JSON.stringify(encoded);
     }
@@ -327,13 +344,13 @@ export function createAiMock() {
       target: T,
       options: {
         readonly input: NoInfer<z.output<T['input']>>;
-        readonly output: NoInfer<z.output<T['output']>>;
+        readonly output: NoInfer<OutputOf<T>>;
         readonly hold?: boolean;
         /** Requested in one provider round before the output; each runs the real tool in order. */
         readonly tools?: readonly ScriptedTool[];
       }
     ) {
-      const outputCodec = codec(target.output);
+      const outputCodec = codec(outputOf(target));
       const output = outputCodec.encode(options.output);
 
       return register(

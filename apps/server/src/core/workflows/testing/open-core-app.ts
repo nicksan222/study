@@ -29,11 +29,17 @@ export async function removeDatabase(path: string): Promise<void> {
  * The core infrastructure and the given feature modules on the database at `path`, initialized
  * like the application: the worker and the outbox dispatcher start, and `close` stops them.
  */
-export async function openCoreApp(path: string, imports: readonly Type<unknown>[]): Promise<CoreApp> {
+export async function openCoreApp(
+  path: string,
+  imports: readonly Type<unknown>[]
+): Promise<CoreApp> {
   const module = await Test.createTestingModule({
     imports: [CoreModule.forRoot({ databasePath: path }), ...imports]
   }).compile();
-  const app: INestApplication = module.createNestApplication({ logger: false, abortOnError: false });
+  const app: INestApplication = module.createNestApplication({
+    logger: false,
+    abortOnError: false
+  });
 
   await configureApp(app).init();
 

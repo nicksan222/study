@@ -1,7 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import type { RpcTransport } from '../lib/api/client.ts';
+import type { RpcTransport } from '#client/lib/api/client.ts';
 import { Providers } from './providers';
 import { createAppRouter } from './router';
 import { ServerConnection } from './server-connection';

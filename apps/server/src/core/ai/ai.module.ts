@@ -4,6 +4,7 @@ import { modelTiers } from '@study/contracts';
 
 import { ObservabilityModule } from '../observability/observability.module.ts';
 import { AdmissionService } from './admission.service.ts';
+import { AGENT_INVOCATIONS, directInvocations } from './agent-invocations.ts';
 import { AgentRunner } from './agent-runner.service.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
@@ -11,6 +12,7 @@ import { ContextPreparationService } from './context-preparation/context-prepara
 import { ChatGptLanguageModel } from './providers/chatgpt/chatgpt-model.ts';
 import { ChatGptModule } from './providers/chatgpt/chatgpt.module.ts';
 import { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
+import { AgentToolInterceptor } from './tools/agent-tool.interceptor.ts';
 import { CapturedSourcesTool } from './tools/captured-sources.tool.ts';
 import { WebSearchTool } from './tools/web-search.tool.ts';
 
@@ -38,12 +40,21 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     })
   ],
   providers: [
+    { provide: AGENT_INVOCATIONS, useValue: directInvocations },
+    AgentToolInterceptor,
     AdmissionService,
     AgentRunner,
     ContextPreparationService,
     CapturedSourcesTool,
     WebSearchTool
   ],
-  exports: [AdmissionService, AgentRunner, ContextPreparationService, ChatGptModule]
+  exports: [
+    AGENT_INVOCATIONS,
+    AgentToolInterceptor,
+    AdmissionService,
+    AgentRunner,
+    ContextPreparationService,
+    ChatGptModule
+  ]
 })
 export class AiCoreModule {}

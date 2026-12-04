@@ -80,7 +80,12 @@ class ReportingWorkflow {
     await ctx.step('answer', ({ attempt }) => {
       const owner = { instanceId: ctx.workflowId, step: 'answer', attempt };
       const report = (event: Parameters<AgentProgressService['observe']>[1]['event']) =>
-        this.progress.observe(owner, { runId: `${ctx.workflowId}:answer`, agentId: 'tutor', mode: 'text', event });
+        this.progress.observe(owner, {
+          runId: `${ctx.workflowId}:answer`,
+          agentId: 'tutor',
+          mode: 'text',
+          event
+        });
 
       report({ type: 'start' });
       report({ type: 'text-delta', text: 'Hello' });
@@ -92,7 +97,12 @@ class ReportingWorkflow {
 
 function fixture(world: World) {
   @Module({
-    providers: [{ provide: WORLD, useValue: world }, DurableWorkflow, GatedWorkflow, ReportingWorkflow]
+    providers: [
+      { provide: WORLD, useValue: world },
+      DurableWorkflow,
+      GatedWorkflow,
+      ReportingWorkflow
+    ]
   })
   class FixtureModule {}
 
@@ -100,12 +110,14 @@ function fixture(world: World) {
 }
 
 const paths: string[] = [];
+
 const apps: CoreApp[] = [];
 
 async function open(world: World, path = temporaryDatabase()) {
   const app = await openCoreApp(path, [fixture(world)]);
 
   if (!paths.includes(path)) paths.push(path);
+
   apps.push(app);
 
   return app;
@@ -120,7 +132,9 @@ describe('WorkflowControlService', () => {
   test('a run interrupted by shutdown resumes from its journal on the same database', async () => {
     const world = new World();
     const first = await open(world);
-    const { id } = await first.get(WorkflowControlService).start(DurableWorkflow, { topic: 'cells' });
+    const { id } = await first
+      .get(WorkflowControlService)
+      .start(DurableWorkflow, { topic: 'cells' });
 
     await world.entered.promise;
     await first.close();
@@ -157,6 +171,7 @@ describe('WorkflowControlService', () => {
 
   test('retry repeats only the failed step of a failed run', async () => {
     const world = new World();
+
     world.blocking = false;
     const control = (await open(world)).get(WorkflowControlService);
     const { id } = await control.start(DurableWorkflow, { topic: 'genes' });
@@ -169,7 +184,9 @@ describe('WorkflowControlService', () => {
 
     await expect(control.result(id)).resolves.toBe('GENES done');
     expect(world).toMatchObject({ prepared: 1, attempts: 2 });
-    expect((await control.list({ workflow: 'testing.durable' })).map((run) => run.id)).toEqual([id]);
+    expect((await control.list({ workflow: 'testing.durable' })).map((run) => run.id)).toEqual([
+      id
+    ]);
   });
 
   test('unknown runs surface as not_found', async () => {
@@ -201,7 +218,12 @@ describe('WorkflowControlService', () => {
     expect(() =>
       progress.observe(
         { instanceId: id, step: 'answer', attempt: 1 },
-        { runId: `${id}:answer`, agentId: 'tutor', mode: 'text', event: { type: 'text-delta', text: '!' } }
+        {
+          runId: `${id}:answer`,
+          agentId: 'tutor',
+          mode: 'text',
+          event: { type: 'text-delta', text: '!' }
+        }
       )
     ).toThrow(expect.objectContaining({ kind: 'cancelled' }));
   });

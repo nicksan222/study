@@ -4,7 +4,7 @@ import {
   noteIdSchema
 } from '@study/contracts';
 
-import type { RpcFixtureValues } from '../lib/api/testing.tsx';
+import type { RpcFixtureValues } from '#client/lib/api/testing.tsx';
 import type { Locale } from '../lib/i18n';
 
 export const readyVoiceStatus = {

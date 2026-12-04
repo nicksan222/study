@@ -5,7 +5,10 @@
 import { plugin } from 'bun';
 
 const compiler = Bun.fileURLToPath(
-  new URL('../../node_modules/@nestjs/cli/node_modules/typescript/lib/typescript.js', import.meta.url)
+  new URL(
+    '../../node_modules/@nestjs/cli/node_modules/typescript/lib/typescript.js',
+    import.meta.url
+  )
 );
 
 plugin({

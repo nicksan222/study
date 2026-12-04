@@ -15,11 +15,21 @@ import {
 } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
+import type * as Testing from '#client/lib/api/testing.tsx';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
 
-import { PracticeSidebarGenerations } from './sidebar-generations';
+import type * as Subject from './sidebar-generations';
 
 const en = catalogs.english;
+
+let PracticeSidebarGenerations: typeof Subject.PracticeSidebarGenerations;
+let rpcHandlersTransport: typeof Testing.rpcHandlersTransport;
+
+// Retry acknowledgements live in module state, so each case loads fresh modules.
+test.unit.beforeEach(async ({ mock: _scope }) => {
+  ({ PracticeSidebarGenerations } = await import('./sidebar-generations'));
+  ({ rpcHandlersTransport } = await import('#client/lib/api/testing.tsx'));
+});
 
 const project = projectIdSchema.parse(1n);
 
@@ -37,9 +47,8 @@ const generation = materialGenerationSnapshotSchema.parse({
 function mount(
   {
     vi,
-    rpcHandlersTransport,
     render
-  }: Pick<test.unit.Context, 'vi' | 'rpcHandlersTransport' | 'render'>,
+  }: Pick<test.unit.Context, 'vi' | 'render'>,
   fail = false,
   failed = false
 ) {
@@ -103,9 +112,9 @@ function mount(
 
 test.unit.stable(
   'recovers a running request and stops it from its sidebar card',
-  async ({ userEvent, expect, screen, waitFor, vi, rpcHandlersTransport, render }) => {
+  async ({ userEvent, expect, screen, waitFor, vi, render }) => {
     const user = userEvent.setup();
-    const { stop, list } = mount({ vi, rpcHandlersTransport, render });
+    const { stop, list } = mount({ vi, render });
 
     expect(await screen.findByRole('link', { name: generation.title })).toHaveAttribute(
       'href',
@@ -120,10 +129,10 @@ test.unit.stable(
 
 test.unit.stable(
   'keeps a failed stop visible and offers the stop again in its context menu',
-  async ({ userEvent, screen, expect, vi, rpcHandlersTransport, render }) => {
+  async ({ userEvent, screen, expect, vi, render }) => {
     const user = userEvent.setup();
 
-    mount({ vi, rpcHandlersTransport, render }, true);
+    mount({ vi, render }, true);
     await user.click(
       await screen.findByRole('button', { name: 'Stop generating Cell division quiz' })
     );
@@ -140,10 +149,10 @@ test.unit.stable(
 
 test.unit.stable(
   'replaces a failed dismissal with the current retry status',
-  async ({ userEvent, screen, expect, vi, rpcHandlersTransport, render }) => {
+  async ({ userEvent, screen, expect, vi, render }) => {
     const user = userEvent.setup();
 
-    mount({ vi, rpcHandlersTransport, render }, true, true);
+    mount({ vi, render }, true, true);
 
     await user.click(await screen.findByRole('button', { name: 'Dismiss Cell division quiz' }));
     await screen.findByRole('status', { name: en.PracticeGenerationStopStatus });
@@ -160,9 +169,9 @@ test.unit.stable(
 
 test.unit.stable(
   'retains failed work with recovery actions and keeps history out of the sidebar',
-  async ({ userEvent, expect, screen, waitFor, vi, rpcHandlersTransport, render }) => {
+  async ({ userEvent, expect, screen, waitFor, vi, render }) => {
     const user = userEvent.setup();
-    const { stop } = mount({ vi, rpcHandlersTransport, render }, false, true);
+    const { stop } = mount({ vi, render }, false, true);
 
     expect(await screen.findByText(generation.title)).toBeVisible();
     expect(
@@ -187,9 +196,9 @@ test.unit.stable(
 
 test.unit.stable(
   'reuses an uncertain retry identity and waits for that exact admitted attempt',
-  async ({ userEvent, screen, expect, waitFor, vi, rpcHandlersTransport, render }) => {
+  async ({ userEvent, screen, expect, waitFor, vi, render }) => {
     const user = userEvent.setup();
-    const fixture = mount({ vi, rpcHandlersTransport, render }, false, true);
+    const fixture = mount({ vi, render }, false, true);
 
     fixture.retry.mockImplementationOnce(() =>
       Promise.reject(new StudyError('transient', 'Lost receipt'))
@@ -235,9 +244,9 @@ test.unit.stable(
 
 test.unit.stable(
   'recovers a lost retry receipt after remount without creating another attempt',
-  async ({ userEvent, screen, expect, vi, rpcHandlersTransport, render }) => {
+  async ({ userEvent, screen, expect, vi, render }) => {
     const user = userEvent.setup();
-    const fixture = mount({ vi, rpcHandlersTransport, render }, false, true);
+    const fixture = mount({ vi, render }, false, true);
 
     fixture.retry.mockImplementationOnce(() =>
       Promise.reject(new StudyError('transient', 'Lost receipt'))
@@ -278,9 +287,9 @@ test.unit.stable(
 
 test.unit.stable(
   'preserves a newer uncertain retry when an older receipt arrives after remount',
-  async ({ userEvent, screen, waitFor, expect, act, vi, rpcHandlersTransport, render }) => {
+  async ({ userEvent, screen, waitFor, expect, act, vi, render }) => {
     const user = userEvent.setup();
-    const fixture = mount({ vi, rpcHandlersTransport, render }, false, true);
+    const fixture = mount({ vi, render }, false, true);
     const receipt = Promise.withResolvers<typeof generation>();
 
     fixture.retry.mockImplementationOnce(() => receipt.promise);
@@ -335,10 +344,10 @@ test.unit.stable(
 
 test.unit.stable(
   'opens work details on demand from the current status context menu',
-  async ({ userEvent, screen, expect, within, waitFor, vi, rpcHandlersTransport, render }) => {
+  async ({ userEvent, screen, expect, within, waitFor, vi, render }) => {
     const user = userEvent.setup();
 
-    mount({ vi, rpcHandlersTransport, render });
+    mount({ vi, render });
     const status = await screen.findByRole('status', { name: en.PracticeGenerationRunning });
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

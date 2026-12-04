@@ -1,7 +1,9 @@
-import { applyDecorators, SetMetadata } from '@nestjs/common';
+import { applyDecorators, SetMetadata, UseInterceptors } from '@nestjs/common';
 import { AgentFunction } from '@nestjs/ai';
 import type { Type } from '@nestjs/common';
 import type { z } from 'zod';
+
+import { AgentToolInterceptor, TOOL_INPUT } from './agent-tool.interceptor.ts';
 
 /** What the model is told about a tool when it explains what it can do. */
 export interface ToolCapability {
@@ -31,7 +33,9 @@ export function AgentTool<Input>(options: AgentToolOptions<Input>): MethodDecora
 
   return applyDecorators(
     AgentFunction({ name: options.name, description: options.description, inputSchema }),
-    SetMetadata(TOOL_CAPABILITY, capability satisfies ToolCapability)
+    SetMetadata(TOOL_CAPABILITY, capability satisfies ToolCapability),
+    SetMetadata(TOOL_INPUT, inputSchema),
+    UseInterceptors(AgentToolInterceptor)
   );
 }
 

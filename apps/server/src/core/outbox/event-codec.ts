@@ -31,7 +31,9 @@ export function decodeEvent(value: unknown): WorkflowEvent {
   const parsed = workflowEventSchema.safeParse(revive(workflowEventSchema, value));
 
   if (!parsed.success)
-    throw new StudyError('invalid_input', 'Stored workflow event is invalid', { cause: parsed.error });
+    throw new StudyError('invalid_input', 'Stored workflow event is invalid', {
+      cause: parsed.error
+    });
 
   return parsed.data;
 }

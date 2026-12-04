@@ -12,7 +12,7 @@ export function useSourceExtraction(
   enabled = true
 ) {
   const current = rpc.sources.currentExtraction.useQuery({ id }, { enabled: enabled && !exact });
-  const pinned = rpc.sources.extraction.useQuery(exact ? { sourceId: id, ...exact } : undefined, {
+  const pinned = rpc.sources.extraction.useQuery(exact ? { sourceId: id, revision: exact.revision, snapshotId: exact.snapshotId } : undefined, {
     enabled
   });
 

@@ -46,13 +46,23 @@ import {
 
 import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';
+import {
+  readRecord,
+  workflowErrorSchema,
+  workflowJournalEntrySchema,
+  workflowWaitsSchema
+} from './workflow-records.ts';
 
 const runnable: WorkflowStatus[] = ['pending', 'running', 'suspended', 'compensating'];
+
 const finished: WorkflowStatus[] = ['completed', 'failed', 'cancelled', 'compensation_failed'];
+
 const cancellable: WorkflowStatus[] = ['pending', 'running', 'suspended'];
 
 type InstanceRow = typeof workflow_instances.$inferSelect;
+
 type ScheduleRow = typeof workflow_schedules.$inferSelect;
+
 type Claimed = { readonly instance: WorkflowInstance };
 
 /** `undefined` is stored as SQL NULL so it reads back as never set. */
@@ -65,7 +75,9 @@ function decode(value: string | null): unknown {
 }
 
 function int(value: number | bigint): number;
+
 function int(value: number | bigint | null): number | null;
+
 function int(value: number | bigint | null): number | null {
   return value === null ? null : Number(value);
 }
@@ -93,7 +105,7 @@ function instance(row: InstanceRow): WorkflowInstance {
     status: row.status,
     input: decode(row.input),
     output: decode(row.output),
-    error: (decode(row.error) ?? null) as WorkflowInstance['error'],
+    error: row.error === null ? null : readRecord(workflowErrorSchema, row.error),
     wakeAt: int(row.wake_at),
     leaseOwner: row.lease_owner,
     leaseUntil: int(row.lease_until),
@@ -162,7 +174,9 @@ export class SqliteWorkflowStore implements WorkflowStore {
     storage.registerSource(this);
   }
 
-  async create(data: NewWorkflowInstance): Promise<{ instance: WorkflowInstance; created: boolean }> {
+  async create(
+    data: NewWorkflowInstance
+  ): Promise<{ instance: WorkflowInstance; created: boolean }> {
     return this.database.transaction(['workflows'], (tx) => this.insert(tx, data));
   }
 
@@ -173,7 +187,10 @@ export class SqliteWorkflowStore implements WorkflowStore {
     return (transaction as Transaction).transaction(['workflows'], (tx) => this.insert(tx, data));
   }
 
-  async get(id: string, options: { journal?: boolean } = {}): Promise<WorkflowInstanceDetails | null> {
+  async get(
+    id: string,
+    options: { journal?: boolean } = {}
+  ): Promise<WorkflowInstanceDetails | null> {
     return this.database.read((tx) => {
       const row = this.row(tx, id);
 
@@ -181,7 +198,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
       return {
         ...instance(row),
-        waits: JSON.parse(row.waits) as WorkflowWait[],
+        waits: readRecord(workflowWaitsSchema, row.waits),
         ...(options.journal ? { journal: this.journal(tx, id) } : {})
       };
     });
@@ -194,10 +211,16 @@ export class SqliteWorkflowStore implements WorkflowStore {
         .from(workflow_instances)
         .where(
           and(
-            query.status === undefined ? undefined : inArray(workflow_instances.status, query.status),
-            query.workflow === undefined ? undefined : eq(workflow_instances.workflow, query.workflow),
+            query.status === undefined
+              ? undefined
+              : inArray(workflow_instances.status, query.status),
+            query.workflow === undefined
+              ? undefined
+              : eq(workflow_instances.workflow, query.workflow),
             query.version === undefined ? undefined : eq(workflow_instances.version, query.version),
-            query.parentId === undefined ? undefined : eq(workflow_instances.parent_id, query.parentId),
+            query.parentId === undefined
+              ? undefined
+              : eq(workflow_instances.parent_id, query.parentId),
             query.scheduleId === undefined
               ? undefined
               : eq(workflow_instances.schedule_id, query.scheduleId)
@@ -210,7 +233,10 @@ export class SqliteWorkflowStore implements WorkflowStore {
     );
   }
 
-  async requestCancel(id: string, { reason, now, terminate }: WorkflowCancelRequest): Promise<boolean> {
+  async requestCancel(
+    id: string,
+    { reason, now, terminate }: WorkflowCancelRequest
+  ): Promise<boolean> {
     return this.database.transaction(['workflows'], (tx) => {
       const row = this.row(tx, id);
 
@@ -286,8 +312,13 @@ export class SqliteWorkflowStore implements WorkflowStore {
     return this.database.transaction(['workflows'], (tx) => this.signalWith(tx, signal));
   }
 
-  async signalInTransaction(transaction: unknown, signal: NewWorkflowSignal): Promise<WorkflowSignalResult> {
-    return (transaction as Transaction).transaction(['workflows'], (tx) => this.signalWith(tx, signal));
+  async signalInTransaction(
+    transaction: unknown,
+    signal: NewWorkflowSignal
+  ): Promise<WorkflowSignalResult> {
+    return (transaction as Transaction).transaction(['workflows'], (tx) =>
+      this.signalWith(tx, signal)
+    );
   }
 
   async signals(query: WorkflowSignalQuery): Promise<WorkflowSignalRecord[]> {
@@ -353,7 +384,10 @@ export class SqliteWorkflowStore implements WorkflowStore {
         .from(workflow_instances)
         .where(inArray(workflow_instances.status, runnable))
         .get()?.floor;
-      const floor = Math.min(newest, cursor === null || cursor === undefined ? newest : int(cursor));
+      const floor = Math.min(
+        newest,
+        cursor === null || cursor === undefined ? newest : int(cursor)
+      );
       const signals = tx.orm
         .select({ id: workflow_signals.id })
         .from(workflow_signals)
@@ -449,7 +483,9 @@ export class SqliteWorkflowStore implements WorkflowStore {
         .from(workflow_schedules)
         .where(
           and(
-            query.workflow === undefined ? undefined : eq(workflow_schedules.workflow, query.workflow),
+            query.workflow === undefined
+              ? undefined
+              : eq(workflow_schedules.workflow, query.workflow),
             query.declared === undefined
               ? undefined
               : eq(workflow_schedules.declared, query.declared ? 1 : 0)
@@ -589,7 +625,10 @@ export class SqliteWorkflowStore implements WorkflowStore {
           .run();
       }
 
-      return { instances: due.map(({ instance }) => instance), lastSignalId: this.lastSignalId(tx) };
+      return {
+        instances: due.map(({ instance }) => instance),
+        lastSignalId: this.lastSignalId(tx)
+      };
     });
   }
 
@@ -633,9 +672,13 @@ export class SqliteWorkflowStore implements WorkflowStore {
       const changes: Partial<typeof workflow_instances.$inferInsert> = {};
 
       if (w.status !== undefined) changes.status = w.status;
+
       if (w.output !== undefined) changes.output = encode(w.output);
+
       if (w.error !== undefined) changes.error = encode(w.error);
+
       if (w.customStatus !== undefined) changes.custom_status = encode(w.customStatus);
+
       if (w.signal) this.signalWith(tx, w.signal);
 
       if (w.release) {
@@ -720,7 +763,9 @@ export class SqliteWorkflowStore implements WorkflowStore {
         : tx.orm
             .select({ id: workflow_signals.id, key: workflow_signals.key })
             .from(workflow_signals)
-            .where(and(eq(workflow_signals.name, s.name), eq(workflow_signals.dedupe_id, s.dedupeId)))
+            .where(
+              and(eq(workflow_signals.name, s.name), eq(workflow_signals.dedupe_id, s.dedupeId))
+            )
             .get();
 
     if (earlier) return { id: int(earlier.id), woken: 0, created: false, key: earlier.key };
@@ -750,7 +795,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
       )
       .all()
       .filter(({ waits }) =>
-        (JSON.parse(waits) as WorkflowWait[]).some(
+        readRecord(workflowWaitsSchema, waits).some(
           (wait) => wait.signal === s.name && wait.key === s.key
         )
       )
@@ -791,7 +836,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
       .where(eq(workflow_journal.instance_id, id))
       .orderBy(asc(workflow_journal.position))
       .all()
-      .map(({ entry }) => JSON.parse(entry) as WorkflowJournalEntry);
+      .map(({ entry }) => readRecord(workflowJournalEntrySchema, entry));
   }
 
   private row(tx: Transaction, id: string): InstanceRow | undefined {
@@ -824,7 +869,11 @@ export class SqliteWorkflowStore implements WorkflowStore {
   }
 
   /** Applies concurrency and rate limits to ordered candidates. */
-  private pick<T extends Claimed>(tx: Transaction, request: WorkflowClaimRequest, candidates: T[]): T[] {
+  private pick<T extends Claimed>(
+    tx: Transaction,
+    request: WorkflowClaimRequest,
+    candidates: T[]
+  ): T[] {
     const limits = new Map((request.limits ?? []).map((limit) => [limit.workflow, limit]));
     const rules = new Map((request.rateLimits ?? []).map((rule) => [rule.workflow, rule]));
     const held = new Map<string, number>();

@@ -15,9 +15,10 @@ import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
   root: Bun.fileURLToPath(new URL('../../../', import.meta.url)),
+  oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
   test: {
     name: 'integrations',
-    setupFiles: ['apps/server/test/testing/setup.ts'],
+    setupFiles: ['packages/testing/src/setup.ts', 'apps/server/test/testing/reflect.ts'],
     reporters: [
       'verbose',
       ['junit', { outputFile: 'tooling/test-results/vitest/integrations.xml' }]
