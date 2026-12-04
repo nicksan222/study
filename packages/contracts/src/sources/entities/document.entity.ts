@@ -45,6 +45,8 @@ export const anchorSchema = z.union([
   })
 ]);
 
+export type Anchor = z.infer<typeof anchorSchema>;
+
 export const blockIdSchema = z.string().min(1).max(128).brand<'BlockId'>();
 
 export type BlockId = z.infer<typeof blockIdSchema>;
@@ -60,6 +62,8 @@ export const blockKinds = [
   'image',
   'reference'
 ] as const;
+
+export type BlockKind = (typeof blockKinds)[number];
 
 const inlineMarks = z.array(
   z.enum(['strong', 'emphasis', 'code', 'strike', 'subscript', 'superscript'])
@@ -189,6 +193,8 @@ export const blockSchema = z
   .refine(
     (block) => block.kind === block.content.type && block.text === canonicalText(block.content)
   );
+
+export type Block = z.infer<typeof blockSchema>;
 
 const documentMetaSchema = z.object({
   extractor: z.string().nullable(),

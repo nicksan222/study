@@ -1,18 +1,5 @@
-import { Schema } from 'effect';
-
 import { StudyError } from '../errors.ts';
-import { sourceIdSchema } from '../ids.ts';
-import { anchorSchema } from './schemas.ts';
-
-const citationSchema = Schema.Struct({
-  marker: Schema.Int,
-  sourceId: Schema.NullOr(sourceIdSchema),
-  sourceName: Schema.String,
-  anchor: anchorSchema,
-  quote: Schema.String
-});
-
-export type Citation = typeof citationSchema.Type;
+import type { Citation } from './entities/citation.entity.ts';
 
 const MAX_MARKER = 0xffff_ffff;
 

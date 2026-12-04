@@ -1,14 +1,10 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-import { assistantContextBudget } from '../notes/assistant.ts';
+import { assistantContextBudget } from '../notes/assistant-context-budget.ts';
 
-export const compactionInputSchema = Schema.Struct({
-  previous: Schema.String,
-  messages: Schema.Array(
-    Schema.Struct({ role: Schema.Literals(['user', 'assistant']), text: Schema.String })
-  )
+export const compactionInputSchema = z.object({
+  previous: z.string(),
+  messages: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string() }))
 });
 
-export const compactionOutputSchema = Schema.String.check(
-  Schema.isBetweenLength(1, assistantContextBudget.summary)
-);
+export const compactionOutputSchema = z.string().min(1).max(assistantContextBudget.summary);

@@ -25,11 +25,7 @@ export const chatGptModelIds = {
 /** Provider modules register IDs; the service checks membership before saving or requesting. */
 export const apiKeyProviderIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 
-export const modelIdSchema = z
-  .string()
-  .min(1)
-  .max(200)
-  .regex(/^\S+$/);
+export const modelIdSchema = z.string().min(1).max(200).regex(/^\S+$/);
 
 export const tierSetupSchema = z.union([
   z.object({

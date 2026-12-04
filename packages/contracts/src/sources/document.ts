@@ -1,35 +1,23 @@
-import { Schema } from 'effect';
-
-import { blockIdSchema, blockContentSchema, canonicalText } from './schemas.ts';
-import type { BlockContent } from './schemas.ts';
-import type { anchorSchema, documentSchema } from './schemas.ts';
-
-type Mutable<T> = T extends string | number | bigint | boolean | null
-  ? T
-  : T extends ReadonlyArray<infer Item>
-    ? Mutable<Item>[]
-    : T extends object
-      ? { -readonly [Key in keyof T]: Key extends 'content' ? T[Key] : Mutable<T[Key]> }
-      : T;
-
-export type Anchor = Mutable<typeof anchorSchema.Type>;
-
-export type Document = Mutable<typeof documentSchema.Type>;
-
-export type Block = Document['blocks'][number];
-
-export type BlockKind = Block['kind'];
+import { blockContentSchema, blockIdSchema, canonicalText } from './entities/document.entity.ts';
+import type {
+  Anchor,
+  Block,
+  BlockContent,
+  BlockId,
+  BlockKind,
+  Document
+} from './entities/document.entity.ts';
 
 /** Fresh identity for newly extracted/authored blocks; never inferred from text or ordinal. */
 export function createBlock(
   content: BlockContent,
   anchor: Anchor = { type: 'authored' },
-  id = Schema.decodeUnknownSync(blockIdSchema)(crypto.randomUUID())
+  id: BlockId = blockIdSchema.parse(crypto.randomUUID())
 ): Block {
   return {
     id,
     kind: content.type,
-    content: structuredClone(content) as Block['content'],
+    content: structuredClone(content),
     text: canonicalText(content),
     anchor
   };
@@ -64,13 +52,29 @@ export function plainBlock(kind: BlockKind, text: string, anchor: Anchor): Block
   }
 }
 
-const persistedBlockContent = Schema.fromJsonString(Schema.toCodecJson(blockContentSchema));
+/** Persisted block content is JSON with 64-bit identifiers written as decimal strings. */
+export function encodeBlockContent(content: BlockContent): string {
+  return JSON.stringify(blockContentSchema.parse(content), (_key, value: unknown) =>
+    typeof value === 'bigint' ? value.toString() : value
+  );
+}
 
-export const encodeBlockContent = Schema.encodeSync(persistedBlockContent);
+export function decodeBlockContent(json: string): BlockContent {
+  const value: unknown = JSON.parse(json);
 
-export const decodeBlockContent = Schema.decodeUnknownSync(persistedBlockContent);
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'type' in value &&
+    value.type === 'image' &&
+    'sourceId' in value &&
+    typeof value.sourceId === 'string' &&
+    /^[0-9]+$/.test(value.sourceId)
+  )
+    return blockContentSchema.parse({ ...value, sourceId: BigInt(value.sourceId) });
 
-export type BlockId = typeof blockIdSchema.Type;
+  return blockContentSchema.parse(value);
+}
 
 /** A plain correction retains location and identity, with explicit rich-format loss. */
 export function correctBlockText(block: Block, text: string): Block {
@@ -100,9 +104,9 @@ export function correctBlockText(block: Block, text: string): Block {
 
 /** Validate canonical block offsets independently of the owning domain's version identity. */
 export function validBlockTextRange(
-  document: Pick<typeof documentSchema.Type, 'blocks'>,
+  document: Pick<Document, 'blocks'>,
   range: {
-    readonly blockId: typeof blockIdSchema.Type;
+    readonly blockId: BlockId;
     readonly start: number;
     readonly end: number;
   }

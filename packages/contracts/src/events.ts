@@ -18,12 +18,12 @@ import {
   versionIdSchema
 } from './ids.ts';
 import { integrationImportIdSchema } from './integrations/entities/integration-import.entity.ts';
-import { materialGenerationKindSchema } from '__MATERIALS_KIND__';
-import { titleSnapshotSchema } from '__NOTES_TITLE__';
+import { materialGenerationKindSchema } from './materials/entities/material-generation.entity.ts';
+import { titleSnapshotSchema } from './notes/entities/title.entity.ts';
 import {
   transformSuggestionFieldSchema,
   transformSuggestionLanguageSchema
-} from '__NOTES_SUGGESTION__';
+} from './notes/dto/suggest-transform-field.dto.ts';
 
 const requestIdSchema = z.string().min(1);
 

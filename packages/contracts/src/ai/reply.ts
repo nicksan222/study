@@ -1,12 +1,9 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-import { messageRoleSchema } from '../notes/schemas.ts';
+import { messageRoleSchema } from '../notes/entities/note-context.entity.ts';
 
-const modelMessageSchema = Schema.Struct({
-  role: messageRoleSchema,
-  content: Schema.String
-});
+const modelMessageSchema = z.object({ role: messageRoleSchema, content: z.string() });
 
-export const replyInputSchema = Schema.Struct({ messages: Schema.Array(modelMessageSchema) });
+export const replyInputSchema = z.object({ messages: z.array(modelMessageSchema) });
 
-export const replyOutputSchema = Schema.String;
+export const replyOutputSchema = z.string();

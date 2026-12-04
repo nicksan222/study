@@ -1,86 +1,89 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
 import { materialVersionIdSchema } from '../ids.ts';
-import {
-  materialContentInputSchema,
-  materialKindSchema,
-  materialGenerationSnapshotSchema
-} from '../materials/schemas.ts';
+import { materialContentInputSchema } from '../materials/entities/material-content.entity.ts';
+import { materialGenerationSnapshotSchema } from '../materials/entities/material-generation.entity.ts';
+import { materialKindSchema } from '../materials/entities/material.entity.ts';
 
-export const materialNoveltyItemSchema = Schema.Struct({
-  prompt: Schema.String.check(Schema.isMaxLength(4000)),
-  key: Schema.String.check(Schema.isMaxLength(24000))
+export const materialNoveltyItemSchema = z.object({
+  prompt: z.string().max(4000),
+  key: z.string().max(24000)
 });
 
 /** Comparison references do not retain prior exercise bodies after retirement. */
-export const materialGenerationHistoryReferencesSchema = Schema.Struct({
-  versions: Schema.Array(materialVersionIdSchema).check(Schema.isMaxLength(20)),
-  limited: Schema.Boolean
+export const materialGenerationHistoryReferencesSchema = z.object({
+  versions: z.array(materialVersionIdSchema).max(20),
+  limited: z.boolean()
 });
 
-export const materialGenerationHistorySchema = Schema.Struct({
-  items: Schema.Array(
-    Schema.Struct({
-      ...materialNoveltyItemSchema.fields,
-      versionId: materialVersionIdSchema
-    })
-  ).check(Schema.isMaxLength(100)),
-  limited: Schema.Boolean
+export type MaterialGenerationHistoryReferences = z.infer<
+  typeof materialGenerationHistoryReferencesSchema
+>;
+
+export const materialGenerationHistorySchema = z.object({
+  items: z
+    .array(z.object({ ...materialNoveltyItemSchema.shape, versionId: materialVersionIdSchema }))
+    .max(100),
+  limited: z.boolean()
 });
 
-export const materialGenerationPlanSchema = Schema.Struct({
-  focus: Schema.Array(Schema.String.check(Schema.isBetweenLength(1, 300))).check(
-    Schema.isBetweenLength(1, 16)
-  )
+export type MaterialGenerationHistory = z.infer<typeof materialGenerationHistorySchema>;
+
+export const materialGenerationPlanSchema = z.object({
+  focus: z.array(z.string().min(1).max(300)).min(1).max(16)
 });
 
-export const materialNoveltyReviewSchema = Schema.Struct({
-  duplicates: Schema.Array(
-    Schema.Struct({
-      index: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 49 })),
-      reason: Schema.Literals(['history_duplicate', 'candidate_duplicate'])
-    })
-  ).check(Schema.isMaxLength(50))
+export type MaterialGenerationPlan = z.infer<typeof materialGenerationPlanSchema>;
+
+export const materialNoveltyReviewSchema = z.object({
+  duplicates: z
+    .array(
+      z.object({
+        index: z.int().min(0).max(49),
+        reason: z.enum(['history_duplicate', 'candidate_duplicate'])
+      })
+    )
+    .max(50)
 });
 
-export const materialGenerationPlanInputSchema = Schema.Struct({
+export type MaterialNoveltyReview = z.infer<typeof materialNoveltyReviewSchema>;
+
+export const materialGenerationPlanInputSchema = z.object({
   kind: materialKindSchema,
-  request: Schema.String.check(Schema.isMaxLength(101000)),
+  request: z.string().max(101000),
   history: materialGenerationHistorySchema
 });
 
-export const materialNoveltyReviewInputSchema = Schema.Struct({
+export const materialNoveltyReviewInputSchema = z.object({
   history: materialGenerationHistorySchema,
   candidate: materialContentInputSchema
 });
 
 /** Procedure receipts retain references rather than readable historical exercise bodies. */
-export const materialGenerationProcedureInputSchema = Schema.Struct({
+export const materialGenerationProcedureInputSchema = z.object({
   request: materialGenerationSnapshotSchema,
-  generationEventId: Schema.String.check(Schema.isMinLength(1))
+  generationEventId: z.string().min(1)
 });
 
-export const materialGenerationHistoryInputSchema = Schema.Struct({
-  requestId: Schema.String.check(Schema.isMinLength(1))
-});
+export const materialGenerationHistoryInputSchema = z.object({ requestId: z.string().min(1) });
 
-export const materialGenerationPlanProcedureInputSchema = Schema.Struct({
-  ...materialGenerationProcedureInputSchema.fields,
-  prompt: Schema.String.check(Schema.isMaxLength(101000)),
+export const materialGenerationPlanProcedureInputSchema = z.object({
+  ...materialGenerationProcedureInputSchema.shape,
+  prompt: z.string().max(101000),
   history: materialGenerationHistoryReferencesSchema
 });
 
-export const materialGenerationCandidateInputSchema = Schema.Struct({
-  ...materialGenerationProcedureInputSchema.fields,
-  prompt: Schema.String,
+export const materialGenerationCandidateInputSchema = z.object({
+  ...materialGenerationProcedureInputSchema.shape,
+  prompt: z.string(),
   plan: materialGenerationPlanSchema,
   history: materialGenerationHistoryReferencesSchema,
-  feedback: Schema.String,
-  scope: Schema.String.check(Schema.isMinLength(1))
+  feedback: z.string(),
+  scope: z.string().min(1)
 });
 
-export const materialNoveltyProcedureInputSchema = Schema.Struct({
-  ...materialGenerationProcedureInputSchema.fields,
+export const materialNoveltyProcedureInputSchema = z.object({
+  ...materialGenerationProcedureInputSchema.shape,
   history: materialGenerationHistoryReferencesSchema,
   candidate: materialContentInputSchema
 });
