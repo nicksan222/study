@@ -1,17 +1,18 @@
 import type { PageId, ProjectId } from '@study/contracts';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { useQuery } from '@tanstack/react-query';
+
+import { orpc } from '#client/lib/api/index.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
 
 /** Published-page browsers share navigation, owner filters and unavailable-anchor recovery. */
 export function usePageBrowse(projectId?: ProjectId, archived = false) {
   const navigation = useCursorWindow<PageId>(`${projectId}:${archived}`);
-  const query = rpc.pages.list.useQuery({
-    projectId,
-    archived,
-    limit: navigation.limit,
-    cursor: navigation.cursor
-  });
+  const query = useQuery(
+    orpc.pages.list.queryOptions({
+      input: { projectId, archived, limit: navigation.limit, cursor: navigation.cursor }
+    })
+  );
 
   useCursorRecovery(navigation, query.error);
 
