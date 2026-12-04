@@ -3,14 +3,14 @@ import { SelectedIcon, RetryIcon } from '@study/icons';
 import { cardCount } from '@study/localization';
 import { Button, ErrorState, FlashcardReviewView, Loading, Practice } from '@study/ui';
 import type { FlashcardRating } from '@study/ui';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
-import { useAction } from './action.ts';
 import { ClientPracticePresentation } from './presentation';
 import { OperationError } from './quiz';
 
@@ -54,12 +54,14 @@ function ScheduledReview({
   replay: () => void;
 }) {
   const { t } = useI18n();
-  const query = rpc.learning.dueCards.useQuery({ projectId: project, limit: 100 });
+  const query = useQuery(
+    orpc.learning.dueCards.queryOptions({ input: { projectId: project, limit: 100 } })
+  );
   const state = { ...query, data: query.data?.items };
   const [round, setRound] = useState(0);
   const [session, setSession] = useState<Deck['content']['cards']>();
   const refresh = () => {
-    state.refetch();
+    void state.refetch();
     setRound((value) => value + 1);
   };
 
@@ -121,15 +123,17 @@ function ReviewCards({
   const [completed, setCompleted] = useState(0);
   const focus = useRef<HTMLDivElement>(null);
   const card = queue[0];
-  const rating = useAction(async (rating: FlashcardRating) => {
-    if (!card) return;
+  const rating = useMutation({
+    mutationFn: async (rating: FlashcardRating) => {
+      if (!card) return;
 
-    await rpc.learning.reviewCard.call({ versionId: version.id, cardId: card.cardId, rating });
-    setQueue((previous) => previous.slice(1));
-    setCompleted((previous) => previous + 1);
-    setRated((previous) => [...previous, rating]);
-    setRevealed(false);
-    focus.current?.focus();
+      await orpc.learning.reviewCard.call({ versionId: version.id, cardId: card.cardId, rating });
+      setQueue((previous) => previous.slice(1));
+      setCompleted((previous) => previous + 1);
+      setRated((previous) => [...previous, rating]);
+      setRevealed(false);
+      focus.current?.focus();
+    }
   });
 
   return (
@@ -141,7 +145,7 @@ function ReviewCards({
         total={cards.length}
         pending={rating.isPending}
         reveal={() => setRevealed(true)}
-        rate={rating.mutate}
+        rate={(value) => rating.mutate(value)}
         summary={[
           cardCount(locale, rated.length),
           ...ratingKeys.flatMap(([value, key]) => {
