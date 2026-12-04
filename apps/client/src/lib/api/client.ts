@@ -5,6 +5,7 @@ import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 import { rpcPath, studyErrorOf, wireJsonSerializers } from '@study/contracts';
 import type { StudyClient } from '@study/contracts';
 
+import { toStudyError } from './errors.ts';
 import { serverUrl } from './native.ts';
 
 export type { StudyClient };
@@ -12,10 +13,10 @@ export type { StudyClient };
 export interface ServerLinkOptions {
   /** Server origin; defaults to the browser origin or the desktop host's private server. */
   readonly url?: () => string | Promise<string>;
-  readonly fetch?: typeof fetch;
+  readonly fetch?: (request: Request) => Promise<Response>;
 }
 
-/** HTTP link to the Study server; server failures reject as `StudyError`. */
+/** HTTP link to the Study server; every failure rejects as `StudyError`. */
 export function createServerLink(options: ServerLinkOptions = {}): ClientLink<object> {
   const url = options.url ?? serverUrl;
   const send = options.fetch;
@@ -29,7 +30,7 @@ export function createServerLink(options: ServerLinkOptions = {}): ClientLink<ob
         try {
           return await next();
         } catch (error) {
-          throw studyErrorOf(error);
+          throw toStudyError(studyErrorOf(error));
         }
       }
     ]
@@ -38,9 +39,18 @@ export function createServerLink(options: ServerLinkOptions = {}): ClientLink<ob
 
 let active: ClientLink<object> | undefined;
 
-/** Route every call through `link`, such as a test fake or a link to another server. */
-export function configureRpcTransport(link: ClientLink<object>): void {
+/**
+ * Route every call through `link`, such as a test fake or a link to another server; the returned
+ * function restores the link that was active before.
+ */
+export function configureRpcTransport(link: ClientLink<object>): () => void {
+  const previous = active;
+
   active = link;
+
+  return () => {
+    if (active === link) active = previous;
+  };
 }
 
 export function currentTransport(): ClientLink<object> {

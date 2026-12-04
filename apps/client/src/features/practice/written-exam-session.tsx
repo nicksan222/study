@@ -79,6 +79,7 @@ function requestStep(
   if (!draft) return undefined;
 
   const entry = { ...current, answer: draft };
+
   return { kind: kind === 'answer' ? 'answer' : 'finish', concept, history: [...history, entry] };
 }
 

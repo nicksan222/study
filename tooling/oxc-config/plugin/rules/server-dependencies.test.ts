@@ -16,9 +16,10 @@ import { ProjectsModule } from '../projects/projects.module.ts';
 import { ProjectsRepository } from '../projects/projects.repository.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { eq } from 'drizzle-orm';
-import { Effect } from 'effect';
 import { notes } from '#server/notes';
-export const edges = [ProjectsService, ProjectsModule, ProjectsRepository, DatabaseService, eq, Effect, notes];`,
+import { Contract } from '../core/rpc/contract.decorator.ts';
+import { classify } from '../core/errors/classify-error.ts';
+export const edges = [ProjectsService, ProjectsModule, ProjectsRepository, DatabaseService, eq, notes, Contract, classify];`,
         'apps/server/src/notes/notes.repository.ts': `import { eq } from 'drizzle-orm';
 import { notes } from '@study/db';
 export const edges = [eq, notes];`,
@@ -43,9 +44,9 @@ export const edges = [sql];`
     ).toEqual([
       'core/live/live.gateway.ts: Core modules never depend on a feature.',
       'notes/notes.controller.ts: Controllers call their service and never import a repository.',
+      'notes/notes.service.ts: Features import core only through its exported providers and modules.',
       'notes/notes.service.ts: Import the projects feature only through projects.service.ts or projects.module.ts.',
       'notes/notes.service.ts: Only repositories, core stores and core/database touch Drizzle and the database package.',
-      'notes/notes.service.ts: Server modules use NestJS providers and Bun APIs; do not import this package.',
       'notes/notes.service.ts: Server modules use relative imports so injected classes keep runtime metadata.'
     ]);
   }

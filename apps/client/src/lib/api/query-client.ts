@@ -85,3 +85,6 @@ export function createQueryClient(): QueryClient {
 
   return queryClient;
 }
+
+/** The application's cache, for route loaders and code outside React; tests make their own. */
+export const queryClient: QueryClient = createQueryClient();

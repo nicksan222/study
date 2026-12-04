@@ -5,7 +5,7 @@ import { createContext, use, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { client, configureRpcTransport } from './client.ts';
-import { createQueryClient, invalidateChange } from './query-client.ts';
+import { invalidateChange, queryClient as applicationQueryClient } from './query-client.ts';
 
 /** `connecting` until the first stream opens; `reconnecting` after the server was lost. */
 export type ChangeStreamStatus = 'connecting' | 'connected' | 'reconnecting';
@@ -88,7 +88,7 @@ export function ApiProvider({
   // Configured during render so the first queries of this tree already use the link.
   if (transport) configureRpcTransport(transport);
 
-  const [owned] = useState(() => queryClient ?? queryClientOf(transport) ?? createQueryClient());
+  const [owned] = useState(() => queryClient ?? queryClientOf(transport) ?? applicationQueryClient);
   const status = useChangeStream(owned);
 
   return (

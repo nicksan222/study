@@ -13,7 +13,6 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { Providers } from '#client/app/providers.tsx';
 import { createAppRouter } from '#client/app/router.ts';
 import { authoredPage } from '#client/features/document-editing/test-support.ts';
-import { configureRpcTransport } from '#client/lib/api/rpc.ts';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 export function deferred<T>() {
@@ -213,7 +212,7 @@ export function mountLibraryRoute(
 ) {
   const harness = rpcHandlersTransport(rpc);
 
-  configureRpcTransport(harness.transport);
+  harness.configure();
   const history = createMemoryHistory({ initialEntries: [initial] });
   const router = createAppRouter(history);
   const view = render(

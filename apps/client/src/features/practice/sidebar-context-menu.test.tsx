@@ -3,7 +3,6 @@ import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
 import { summary } from '#client/features/material-library/test/support.tsx';
-import { RpcProvider } from '#client/lib/api/rpc.ts';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
 
 import { LibraryListView } from '../library/library-list.view';
@@ -26,7 +25,7 @@ for (const kind of ['quiz', 'flashcards'] as const) {
       const fixture = rpcHandlersTransport(rpc);
 
       renderInRouter(
-        <RpcProvider transport={fixture.transport}>
+        <fixture.wrapper>
           <LibraryListView
             state={{ status: 'success', data: [{ type: 'material', value: material }] }}
             subjects={[]}
@@ -35,7 +34,7 @@ for (const kind of ['quiz', 'flashcards'] as const) {
             search={{ project: '1' }}
             reload={() => {}}
           />
-        </RpcProvider>
+        </fixture.wrapper>
       );
       await user.pointer({
         target: await screen.findByRole('link', { name: new RegExp(material.title) }),

@@ -8,7 +8,7 @@ const libraryExportFacets: Readonly<Record<string, readonly string[]>> = {
     'vitest',
     'resources',
     'process',
-    'effect',
+    'observe',
     'playwright',
     'react',
     'react/setup',
@@ -20,7 +20,7 @@ const libraryExportFacets: Readonly<Record<string, readonly string[]>> = {
 };
 
 const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
-  server: ['.', 'client', 'runtime', 'runtime/ownership', 'runtime/database', 'testing'],
+  server: ['testing'],
   client: [],
   tooling: ['development/rpc-proxy']
 };

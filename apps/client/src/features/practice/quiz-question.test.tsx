@@ -1,4 +1,5 @@
-import { quizAttemptInProgressSchema, type QuizAttemptInProgress } from '@study/contracts';
+import { quizAttemptInProgressSchema } from '@study/contracts';
+import type { QuizAttemptInProgress } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 import type { PracticeResultQuestionModel } from '@study/ui';

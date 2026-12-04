@@ -8,7 +8,7 @@ test.unit.stable.for([
     {
       'apps/client/src/pages/home/page.view.tsx': `
         import { useNavigate } from '@tanstack/react-router';
-        import { Effect } from 'effect';
+        import { useQuery } from '@tanstack/react-query';
         import { useState as state } from 'react';
 
         import { load } from './page.logic';
@@ -70,7 +70,7 @@ test.unit.stable(
         import type { Model } from './use-page';
         export const PageView = () => <Link to="/Home" />;
       `,
-          'apps/client/src/pages/home/page.logic.ts': `import { Effect } from 'effect'; import type { ReactNode } from 'react'; export const load = Effect.succeed(1);`
+          'apps/client/src/pages/home/page.logic.ts': `import { queryOptions } from '@tanstack/react-query'; import type { ReactNode } from 'react'; export const load = queryOptions({ queryKey: ['home'] });`
         },
         true
       )

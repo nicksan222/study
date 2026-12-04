@@ -1,0 +1,75 @@
+/**
+ * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
+ * │ @file Keep feature controllers thin: one injected feature service and no local recovery. │
+ * │                                                                                          │
+ * │ Prevents:                                                                                │
+ * │ A feature controller injecting anything other than its own feature service, and          │
+ * │ `try` statements in controllers. Failures propagate to the shared exception filter.      │
+ * │                                                                                          │
+ * │ Allowed:                                                                                 │
+ * │   // apps/server/src/notes/notes.controller.ts                                           │
+ * │   constructor(private readonly notes: NotesService) {}                                   │
+ * │                                                                                          │
+ * │ Rejected:                                                                                │
+ * │   constructor(private readonly database: DatabaseService) {}                             │
+ * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ */
+
+import { defineRule } from 'vite-plus/lint/plugins';
+
+import { featureOf, pathBelow, resolveRelative, withoutExtension } from '../application-layout.ts';
+
+function parameterType(parameter: any): any {
+  const binding = parameter?.type === 'TSParameterProperty' ? parameter.parameter : parameter;
+
+  return binding?.typeAnnotation?.typeAnnotation;
+}
+
+export default defineRule({
+  meta: { type: 'problem' },
+  create(context) {
+    const path = pathBelow(context.filename, '/apps/server/src/');
+
+    if (path === null || !path.endsWith('.controller.ts')) return {};
+
+    const feature = featureOf(path);
+
+    if (feature === undefined) return {};
+
+    const service = `${feature}/${feature}.service`;
+    const serviceBindings = new Set<string>();
+    const injectMessage = `Controllers inject only ${feature}.service.ts from their own feature.`;
+
+    return {
+      ImportDeclaration(node: any) {
+        const source = node.source?.value;
+
+        if (typeof source !== 'string' || !source.startsWith('.')) return;
+
+        if (withoutExtension(resolveRelative(path, source)) !== service) return;
+
+        for (const specifier of node.specifiers ?? [])
+          if (specifier.type === 'ImportSpecifier') serviceBindings.add(specifier.local.name);
+      },
+      TryStatement(node: any) {
+        context.report({
+          node,
+          message: 'Controllers let failures reach the exception filter; do not use try.'
+        });
+      },
+      'MethodDefinition[kind="constructor"]:exit'(node: any) {
+        for (const parameter of node.value?.params ?? []) {
+          const type = parameterType(parameter);
+          const name =
+            type?.type === 'TSTypeReference' && type.typeName?.type === 'Identifier'
+              ? type.typeName.name
+              : undefined;
+          const decorated = (parameter.decorators ?? []).length > 0;
+
+          if (decorated || name === undefined || !serviceBindings.has(name))
+            context.report({ node: parameter, message: injectMessage });
+        }
+      }
+    };
+  }
+});

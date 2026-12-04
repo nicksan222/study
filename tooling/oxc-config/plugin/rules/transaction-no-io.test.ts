@@ -47,19 +47,27 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'transaction-no-io', {
-      'src/bad.ts': `import type { ServerContext } from '#server/runtime/context';
-function operation(ctx: ServerContext) { const db = ctx.db;
-const work = () => { fetch(url);
-return 1;
-};
-const alias = work;
-db.transaction(alias);
+      'src/notes/notes.service.ts': `import { DatabaseService } from '../core/database/database.service.ts';
+export class NotesService {
+  constructor(private readonly database: DatabaseService) {}
+  write() {
+    const db = this.database;
+    const work = () => { fetch(url);
+    return 1;
+    };
+    const alias = work;
+    db.transaction([], alias);
+  }
 }`,
-      'src/good.ts': `import type { ServerContext } from '#server/runtime/context';
-function operation(ctx: ServerContext) { const work = () => { const later = () => fetch(url);
-return 1;
-};
-ctx.transaction(work);
+      'src/pages/pages.service.ts': `import { DatabaseService } from '../core/database/database.service.ts';
+export class PagesService {
+  constructor(private readonly database: DatabaseService) {}
+  write() {
+    const work = () => { const later = () => fetch(url);
+    return 1;
+    };
+    this.database.transaction([], work);
+  }
 }`
     });
 

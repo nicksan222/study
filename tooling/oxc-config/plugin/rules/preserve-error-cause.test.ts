@@ -25,7 +25,7 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'preserve-error-cause', {
-      'src/bad.ts': `import { StudyError as Failure } from '#server/shared/errors/index';
+      'src/bad.ts': `import { StudyError as Failure } from '@study/contracts';
  try { run();
  } catch (error) { throw new Failure('internal', error.message);
  }`,

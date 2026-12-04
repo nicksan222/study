@@ -74,6 +74,10 @@ export const lint = {
     // Application layout, dependency edges and test harnesses.
     'study/server-layout': 'error',
     'study/server-dependencies': 'error',
+    'study/forbidden-packages': 'error',
+    'study/controller-shape': 'error',
+    'study/server-configuration': 'error',
+    'study/server-spec-harness': 'error',
     'study/injected-value-imports': 'error',
     'study/contracts-boundary': 'error',
     'study/client-api-boundary': 'error',
@@ -84,24 +88,12 @@ export const lint = {
     'study/assertion-boundary': 'error',
     'study/test-guard-assertions': 'error',
     'study/no-double-assertion': 'error',
-    'study/effect-lazy-boundary': 'error',
     'study/no-deep-relative-imports': 'error',
     'study/guarded-mutations': 'error',
     'study/executed-query': 'error',
     'study/sql-null-comparison': 'error',
 
-    // Effect lifecycles, persistence integrity and typed failure handling.
-    'study/effect-scoped-fibers': 'error',
-    'study/effect-bounded-concurrency': 'error',
-    'study/effect-bounded-retries': 'error',
-    'study/effect-abort-signal': 'error',
-
-    'study/effect-no-discarded': 'error',
-    'study/effect-runtime-boundary': 'error',
-    'study/effect-try-promise': 'error',
-    'study/effect-no-throw': 'error',
-    'study/effect-no-or-die': 'error',
-    'study/effect-no-swallowed-failures': 'error',
+    // Persistence integrity and typed failure handling.
     'study/no-lossy-ids': 'error',
     'study/decode-persisted-json': 'error',
     'study/parameterized-sql': 'error',

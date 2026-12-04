@@ -23,6 +23,7 @@ import type * as Subject from './sidebar-generations';
 const en = catalogs.english;
 
 let PracticeSidebarGenerations: typeof Subject.PracticeSidebarGenerations;
+
 let rpcHandlersTransport: typeof Testing.rpcHandlersTransport;
 
 // Retry acknowledgements live in module state, so each case loads fresh modules.

@@ -4,9 +4,10 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ A feature importing another feature's repository, agent, tool, workflow, controller or   │
- * │ other private file; core importing a feature; Drizzle or the database package outside    │
+ * │ other private file; a feature importing a core file that is not an exported provider;    │
+ * │ core importing a feature; Drizzle or the database package outside                        │
  * │ repositories, core stores, core/database and tests; controllers importing repositories;  │
- * │ package import aliases; and the functional runtime package family.                       │
+ * │ and package import aliases.                                                              │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/notes/notes.service.ts                                              │
@@ -30,7 +31,9 @@ import {
 
 const persistence = /^(?:drizzle-orm|@study\/db)(?:\/|$)/;
 
-const runtimePackages = /^(?:effect|@effect\/[^/]+)(?:\/|$)/;
+/** Core files features may import: injectable providers, modules and their decorators. */
+const coreProvider =
+  /^core\/(?:[^/]+\/)*[^/]+\.(?:service|module|decorator|decorators|guard|base|tokens|pipe|filter|interceptor|middleware)$/;
 
 export default defineRule({
   meta: { type: 'problem' },
@@ -50,12 +53,6 @@ export default defineRule({
 
     return moduleSources((node, source) => {
       const report = (message: string) => context.report({ node, message });
-
-      if (runtimePackages.test(source)) {
-        report('Server modules use NestJS providers and Bun APIs; do not import this package.');
-
-        return;
-      }
 
       if (source.startsWith('#')) {
         report('Server modules use relative imports so injected classes keep runtime metadata.');
@@ -82,6 +79,9 @@ export default defineRule({
 
       if (controller && target.endsWith('.repository'))
         report('Controllers call their service and never import a repository.');
+
+      if (feature !== undefined && target.startsWith('core/') && !coreProvider.test(target))
+        report('Features import core only through its exported providers and modules.');
 
       if (owner === undefined || owner === feature) return;
 

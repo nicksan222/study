@@ -45,10 +45,12 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'parameterized-sql', {
-      'src/bad.ts': `import type { ServerContext } from '#server/runtime/context';
- function operation(ctx: ServerContext) { const db = ctx.db;
- db.exec('DROP TABLE jobs');
- }`
+      'src/notes/notes.repository.ts': `import type { Transaction } from '../core/database/database.service.ts';
+export class NotesRepository {
+  drop(tx: Transaction) { const db = tx;
+    db.exec('DROP TABLE jobs');
+  }
+}`
     });
 
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));

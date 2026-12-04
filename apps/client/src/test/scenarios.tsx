@@ -22,7 +22,7 @@ import {
 import { userEvent } from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
-import { configureRpcTransport } from '#client/lib/api/rpc.ts';
+import { configureRpcTransport } from '#client/lib/api/index.ts';
 import {
   createRpcScenario,
   rpcHandlersTransport,

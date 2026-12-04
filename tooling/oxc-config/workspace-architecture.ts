@@ -9,78 +9,61 @@ export interface WorkspaceManifest {
   exports?: unknown;
 }
 
-/** Effect schemas and Drizzle objects must share one installed runtime identity. */
-export function dependencyIdentity(
-  packages: Record<string, readonly unknown[]>,
-  effectVersion: string
-): string[] {
+/** Zod schemas and Drizzle objects must share one installed runtime identity. */
+export function dependencyIdentity(packages: Record<string, readonly unknown[]>): string[] {
   const issues: string[] = [];
 
-  for (const name of ['effect', 'drizzle-orm']) {
+  for (const name of ['zod', 'drizzle-orm']) {
     const copies = Object.entries(packages).filter(
       ([path]) => path === name || path.endsWith(`/${name}`)
     );
 
     if (copies.length !== 1)
       issues.push(`bun.lock: resolve exactly one ${name} installation, found ${copies.length}.`);
-
-    if (name === 'effect' && copies.some(([, entry]) => entry[0] !== `${name}@${effectVersion}`))
-      issues.push(`bun.lock: every Effect installation must match ${effectVersion}.`);
   }
 
   return issues;
 }
 
-function aiDependencyIssue(path: string, name: string): string | undefined {
-  if (name === 'ai' || name.startsWith('@ai-sdk/'))
-    return `${path}: ${name} is retired; use native Effect AI.`;
+const excludedPackages = /^(?:effect|@effect\/.+|class-validator|class-transformer)$/;
 
-  if (name.startsWith('@effect/ai-') && path !== 'apps/server')
-    return `${path}: ${name} belongs exclusively to apps/server.`;
+const modelPackages = /^(?:ai|@ai-sdk\/.+|@nestjs\/ai)$/;
+
+/** Model packages run in the server; the testing package only builds deterministic mocks. */
+function modelDependencyIssue(path: string, name: string): string | undefined {
+  if (!modelPackages.test(name) || path === 'apps/server') return;
+
+  if (path === 'packages/testing' && name === 'ai') return;
+
+  return `${path}: ${name} belongs exclusively to apps/server.`;
 }
+
+const contractDependencies = new Set(['zod', '@orpc/contract', '@orpc/client']);
 
 function dependencyIssues(
   path: string,
   section: string,
-  dependencies: Record<string, string>,
-  version: string | undefined
+  dependencies: Record<string, string>
 ): string[] {
   const issues: string[] = [];
 
-  for (const [name, requirement] of Object.entries(dependencies)) {
+  for (const name of Object.keys(dependencies)) {
+    if (excludedPackages.test(name))
+      issues.push(`${path}: ${name} is outside the application stack.`);
+
     if (/^drizzle-(?:orm|kit)(?:\/|$)/.test(name) && path !== 'packages/db')
       issues.push(`${path}: ${name} belongs exclusively to @study/db.`);
 
-    const aiIssue = aiDependencyIssue(path, name);
+    const modelIssue = modelDependencyIssue(path, name);
 
-    if (aiIssue) issues.push(aiIssue);
+    if (modelIssue) issues.push(modelIssue);
 
     if (
       path === 'packages/contracts' &&
       section !== 'devDependencies' &&
-      !['effect', '@effect/atom-react', 'react'].includes(name)
+      !contractDependencies.has(name)
     )
-      issues.push(`${path}: contracts permit Effect and optional official React bindings only.`);
-
-    issues.push(...effectRequirementIssues(path, name, requirement, version));
-  }
-
-  return issues;
-}
-
-function effectRequirementIssues(
-  path: string,
-  name: string,
-  requirement: string,
-  version: string | undefined
-): string[] {
-  const issues: string[] = [];
-
-  if (name === 'effect') {
-    if (!/^4\.\d+\.\d+$/.test(requirement))
-      issues.push(`${path}: pin an exact stable Effect v4 version.`);
-    else if (version && requirement !== version)
-      issues.push(`${path}: Effect ${requirement} differs from the server's ${version}.`);
+      issues.push(`${path}: contracts permit Zod and the oRPC contract and client only.`);
   }
 
   return issues;
@@ -89,11 +72,9 @@ function effectRequirementIssues(
 /** Manifest-level ownership complements source import rules, including unused dependencies. */
 export function workspaceArchitecture(manifests: Record<string, WorkspaceManifest>): string[] {
   const issues: string[] = [];
-  const contracts = manifests['packages/contracts'];
 
-  if (!contracts) issues.push('packages/contracts must own the public application contracts.');
-
-  const version = manifests['apps/server']?.dependencies?.effect;
+  if (!manifests['packages/contracts'])
+    issues.push('packages/contracts must own the public application contracts.');
 
   for (const [path, manifest] of Object.entries(manifests)) {
     issues.push(...packageExportIssues(path, manifest.exports));
@@ -104,7 +85,7 @@ export function workspaceArchitecture(manifests: Record<string, WorkspaceManifes
       'peerDependencies',
       'optionalDependencies'
     ] as const) {
-      issues.push(...dependencyIssues(path, section, manifest[section] ?? {}, version));
+      issues.push(...dependencyIssues(path, section, manifest[section] ?? {}));
     }
   }
 

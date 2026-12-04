@@ -6,10 +6,12 @@ import browserBoundary from './rules/browser-boundary.ts';
 import buildArtifactOwnership from './rules/build-artifact-ownership.ts';
 import clientApiBoundary from './rules/client-api-boundary.ts';
 import contractsBoundary from './rules/contracts-boundary.ts';
+import controllerShape from './rules/controller-shape.ts';
 import databaseOwnership from './rules/database-ownership.ts';
 import decodePersistedJson from './rules/decode-persisted-json.ts';
 import dictationBoundary from './rules/dictation-boundary.ts';
 import executedQuery from './rules/executed-query.ts';
+import forbiddenPackages from './rules/forbidden-packages.ts';
 import guardedMutations from './rules/guarded-mutations.ts';
 import iconAliases from './rules/icon-aliases.ts';
 import injectedValueImports from './rules/injected-value-imports.ts';
@@ -21,9 +23,11 @@ import noLossyIds from './rules/no-lossy-ids.ts';
 import noNonNullQueryResults from './rules/no-non-null-query-results.ts';
 import parameterizedSql from './rules/parameterized-sql.ts';
 import preserveErrorCause from './rules/preserve-error-cause.ts';
+import serverConfiguration from './rules/server-configuration.ts';
 import serverDependencies from './rules/server-dependencies.ts';
 import serverLayout from './rules/server-layout.ts';
 import serverNoMocks from './rules/server-no-mocks.ts';
+import serverSpecHarness from './rules/server-spec-harness.ts';
 import sharedErrorState from './rules/shared-error-state.ts';
 import sharedLoading from './rules/shared-loading.ts';
 import sharedUiPatterns from './rules/shared-ui-patterns.ts';
@@ -50,10 +54,12 @@ export default definePlugin({
     'build-artifact-ownership': buildArtifactOwnership,
     'client-api-boundary': clientApiBoundary,
     'contracts-boundary': contractsBoundary,
+    'controller-shape': controllerShape,
     'database-ownership': databaseOwnership,
     'decode-persisted-json': decodePersistedJson,
     'dictation-boundary': dictationBoundary,
     'executed-query': executedQuery,
+    'forbidden-packages': forbiddenPackages,
     'guarded-mutations': guardedMutations,
     'icon-aliases': iconAliases,
     'injected-value-imports': injectedValueImports,
@@ -65,9 +71,11 @@ export default definePlugin({
     'no-non-null-query-results': noNonNullQueryResults,
     'parameterized-sql': parameterizedSql,
     'preserve-error-cause': preserveErrorCause,
+    'server-configuration': serverConfiguration,
     'server-dependencies': serverDependencies,
     'server-layout': serverLayout,
     'server-no-mocks': serverNoMocks,
+    'server-spec-harness': serverSpecHarness,
     'shared-error-state': sharedErrorState,
     'shared-loading': sharedLoading,
     'shared-ui-patterns': sharedUiPatterns,

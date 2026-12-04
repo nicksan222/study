@@ -8,7 +8,7 @@ const en = catalogs.english;
 
 test.unit.stable(
   'renders intermediate text and tool activity, replaces reconnect snapshots, and releases the viewer',
-  async ({ rpcTestTransport, render, screen, expect, act }) => {
+  async ({ rpcTestTransport, render, screen, expect, act, waitFor }) => {
     const run = {
       runId: agentRunIdSchema.parse('agent'),
       executionId: executionIdSchema.parse('run'),
@@ -46,8 +46,10 @@ test.unit.stable(
     ).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getAllByRole('button')).toHaveLength(2);
     await act(() => receive([{ ...run, text: 'First second', revision: 2n }]));
-    expect(screen.getByRole('region', { name: en.AgentStreamingPreview })).toHaveTextContent(
-      'First second'
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: en.AgentStreamingPreview })).toHaveTextContent(
+        'First second'
+      )
     );
     expect(screen.queryByText('FirstFirst second')).not.toBeInTheDocument();
     await act(() =>
@@ -62,7 +64,7 @@ test.unit.stable(
       ])
     );
     expect(
-      screen.getByRole('region', { name: en['workspace.state.completed'] })
+      await screen.findByRole('region', { name: en['workspace.state.completed'] })
     ).toBeInTheDocument();
     expect(screen.queryByText(en.AgentStreamingPreview)).not.toBeInTheDocument();
     mounted.unmount();

@@ -35,14 +35,14 @@ function g(d) { d.sql\`DELETE FROM x\`;
   [
     'upserts stay targeted while trivial predicates and later unguarded statements fail',
     {
-      'src/domains/preferences/store.ts': `import { sql } from '@study/db';
+      'src/settings/settings.repository.ts': `import { sql } from '@study/db';
 sql\`INSERT INTO prefs VALUES (1) ON CONFLICT(id) DO UPDATE SET value=1\`;
 sql\`DELETE FROM prefs WHERE 1=1\`;
 sql\`UPDATE prefs SET value=1 WHERE id=1; DELETE FROM prefs\`;`,
-      'src/domains/projects/store.ts': `import { sql } from '@study/db';
-import type { ServerContext } from '#server/runtime/context';
-function f(ctx: ServerContext) { ctx.db.orm.delete(table).where(sql\`1 = 1\`).run();
-ctx.db.orm.delete(table).where(sql\`id=1\`).run();
+      'src/projects/projects.repository.ts': `import { sql } from '@study/db';
+import type { Transaction } from '../core/database/database.service.ts';
+function f(tx: Transaction) { tx.orm.delete(table).where(sql\`1 = 1\`).run();
+tx.orm.delete(table).where(sql\`id=1\`).run();
 }`
     },
     3
@@ -50,7 +50,7 @@ ctx.db.orm.delete(table).where(sql\`id=1\`).run();
   [
     'unconditional OR branches fail while a false conjunct does not become a tautology',
     {
-      'src/domains/projects/store.ts': `import {sql} from '@study/db';
+      'src/projects/projects.repository.ts': `import {sql} from '@study/db';
 sql\`DELETE FROM projects WHERE 1=1 OR id=2\`;
 sql\`DELETE FROM projects WHERE id=2 OR (TRUE)\`;
 sql\`DELETE FROM projects WHERE (1=1 OR id=2) AND active=1\`;
@@ -59,64 +59,27 @@ sql\`DELETE FROM projects WHERE (1=1) OR (id=2)\`;`
     3
   ],
   [
-    'recognizes bound store resources while respecting shadowed names',
+    'recognizes injected database services and transaction parameters while respecting shadowed names',
     {
-      'src/features/items/store/index.ts': `
-      import { defineStore } from '#server/platform/definitions/define-store';
-      import type { StoreResources } from '#server/platform/definitions/define-store';
-      defineStore({ make: ({ db: database }) => { const alias = database; alias.orm.delete(items).run(); function nested(database) { database.orm.delete(items).run(); } return {}; } });
-      function makeReads({ db }: StoreResources) { const alias = db; alias.orm.delete(items).run(); }
-    `
+      'src/notes/notes.repository.ts': `import type { Transaction } from '../core/database/database.service.ts';
+export class NotesRepository {
+  clear(tx: Transaction) { const alias = tx; alias.orm.delete(items).run(); function nested(tx) { tx.orm.delete(items).run(); } }
+}`,
+      'src/notes/notes.service.ts': `import { DatabaseService } from '../core/database/database.service.ts';
+export class NotesService {
+  constructor(private readonly database: DatabaseService) {}
+  clear() { this.database.transaction([], (tx) => { tx.orm.delete(items).run(); }); }
+}`
     },
     2
   ],
   [
-    'recognizes a named make callback and resource object aliases',
+    'tracks aliased and namespace transaction types',
     {
-      'src/features/items/store/index.ts': `
-      import { defineStore } from '#server/platform/definitions/define-store';
-      import type { StoreResources as Resources } from '#server/platform/definitions/define-store';
-      const build = ({db}) => { db.orm.delete(items).run(); return {}; };
-      defineStore({make: build});
-      function makeReads(resources: Resources) { const db = resources.db; db.orm.delete(items).run(); }
-    `
-    },
-    2
-  ],
-  [
-    'tracks contextual resource objects and destructured aliases into helpers',
-    {
-      'src/features/items/store/index.ts': `import { defineStore } from '#server/platform/definitions/define-store';
- defineStore({make: resources => { const {db: database} = resources;
- const alias = database;
- function helper() { alias.orm.delete(items).run();
- } return {queries: {}, mutations: {}};
- }});
-`
-    },
-    1
-  ],
-  [
-    'tracks aliased and namespace StoreResources helper parameters',
-    {
-      'src/features/items/store/read.ts': `import type * as Store from '../../../platform/definitions/define-store';
- type Resources = Store.StoreResources;
- function makeReads({db}: Resources) { db.orm.delete(items).run();
- } function shadow(Store: {db: any}) { Store.db.orm.delete(items).run();
- }`
-    },
-    1
-  ],
-  [
-    'tracks resources through an aliased store descriptor',
-    {
-      'src/features/items/store/index.ts': `import {defineStore} from '#server/platform/definitions/define-store';
- const descriptor = {make: ({db}) => { db.orm.delete(items).run();
- return {queries: {}, mutations: {}};
- }};
- const alias = descriptor;
- defineStore(alias);
-`
+      'src/notes/notes.repository.ts': `import type * as Database from '../core/database/database.service.ts';
+type Tx = Database.Transaction;
+export function clear(tx: Tx) { tx.orm.delete(items).run(); }
+export function shadow(Database: { orm: any }) { Database.orm.delete(items).run(); }`
     },
     1
   ]

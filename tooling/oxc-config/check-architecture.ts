@@ -36,7 +36,7 @@ const lock = Bun.JSON5.parse(await Bun.file(new URL('bun.lock', root)).text()) a
   packages: Record<string, readonly unknown[]>;
 };
 
-issues.push(...dependencyIdentity(lock.packages, manifests['apps/server']!.dependencies!.effect!));
+issues.push(...dependencyIdentity(lock.packages));
 
 if (issues.length) {
   console.error(`Architecture violations in ${Bun.fileURLToPath(root)}:`);

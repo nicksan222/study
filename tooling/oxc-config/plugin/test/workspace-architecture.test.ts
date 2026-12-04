@@ -8,12 +8,12 @@ import {
 const valid = {
   'apps/server': {
     name: '@study/server',
-    dependencies: { effect: '4.0.7', '@effect/ai-openai': '4.0.7', '@study/contracts': '*' }
+    dependencies: { '@nestjs/ai': '1.0.0', ai: '7.1.0', '@study/contracts': '*' }
   },
   'packages/contracts': {
     name: '@study/contracts',
     exports: { '.': './src/index.ts' },
-    dependencies: { effect: '4.0.7' }
+    dependencies: { zod: '4.6.7', '@orpc/contract': '1.17.3' }
   },
   'packages/db': {
     name: '@study/db',
@@ -24,32 +24,29 @@ const valid = {
 };
 
 test.unit.stable(
-  'the lockfile cannot split Effect schema identity or Drizzle instances',
+  'the lockfile cannot split Zod schema identity or Drizzle instances',
   ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
     const packages = {
-      effect: ['effect@4.0.7'],
+      zod: ['zod@4.6.7'],
       'drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
     };
 
-    expect(dependencyIdentity(packages, '4.0.7')).toStrictEqual([]);
+    expect(dependencyIdentity(packages)).toStrictEqual([]);
     assert.strictEqual(
-      dependencyIdentity(
-        {
-          ...packages,
-          'apps/server/effect': ['effect@4.1.0'],
-          'packages/db/drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
-        },
-        '4.0.7'
-      ).length,
-      3
+      dependencyIdentity({
+        ...packages,
+        'apps/server/zod': ['zod@4.7.0'],
+        'packages/db/drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
+      }).length,
+      2
     );
   }
 );
 
 test.unit.stable(
-  'workspace ownership rejects misplaced AI providers and Drizzle dependencies',
+  'workspace ownership rejects misplaced model packages and Drizzle dependencies',
   ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -58,7 +55,7 @@ test.unit.stable(
       ...valid,
       'apps/client': {
         name: '@study/client',
-        optionalDependencies: { '@effect/ai-openai': '4.0.7', 'drizzle-orm': '1' }
+        optionalDependencies: { '@ai-sdk/openai': '4.0.129', 'drizzle-orm': '1' }
       }
     });
 
@@ -67,17 +64,14 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'shared AI mocks use native Effect without owning real providers',
+  'shared model mocks use the model package without owning real providers',
   ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
     expect(
       workspaceArchitecture({
         ...valid,
-        'packages/testing': {
-          exports: { '.': './src/index.ts' },
-          dependencies: { effect: '4.0.7' }
-        }
+        'packages/testing': { exports: { '.': './src/index.ts' }, dependencies: { ai: '7.1.0' } }
       })
     ).toStrictEqual([]);
 
@@ -85,9 +79,9 @@ test.unit.stable(
       ...valid,
       'packages/testing': {
         exports: { '.': './src/index.ts' },
-        dependencies: { ai: '6.0.316', '@ai-sdk/openai': '3.0.132' }
+        dependencies: { '@ai-sdk/openai': '4.0.129', '@nestjs/ai': '1.0.0' }
       },
-      'apps/client': { dependencies: { '@ai-sdk/provider': '3.0.19' } }
+      'apps/client': { dependencies: { ai: '7.1.0' } }
     });
 
     assert.strictEqual(issues.length, 3, issues.join('\n'));
@@ -103,7 +97,7 @@ test.unit.stable(
       ...valid,
       'packages/contracts': {
         name: '@study/contracts',
-        dependencies: { '@study/server': '*', '@study/db': '*', zod: '4' },
+        dependencies: { '@study/server': '*', '@study/db': '*', react: '19' },
         exports: { './*': './src/*' }
       }
     });
@@ -116,34 +110,6 @@ test.unit.stable(
     );
   }
 );
-
-test.unit.stable(
-  'Effect consumers share an exact v4 version and AI dependencies stay in the server',
-  ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const issues = workspaceArchitecture({
-      ...valid,
-      'apps/client': { dependencies: { effect: '^4.0.7', ai: '6' } },
-      'packages/contracts': { ...valid['packages/contracts'], dependencies: { effect: '4.0.5' } }
-    });
-
-    assert.strictEqual(issues.length, 3, issues.join('\n'));
-  }
-);
-
-test.unit.stable('optional contract React bindings use official Effect state', ({ expect }) => {
-  expect(
-    workspaceArchitecture({
-      ...valid,
-      'packages/contracts': {
-        ...valid['packages/contracts'],
-        dependencies: { effect: '4.0.7', '@effect/atom-react': '4.0.7' },
-        peerDependencies: { react: '^19.3.1' }
-      }
-    })
-  ).toEqual([]);
-});
 
 test.unit.stable(
   'package manifests expose root APIs and only explicit approved facets',
@@ -161,8 +127,7 @@ test.unit.stable(
       'apps/server': {
         ...valid['apps/server'],
         exports: {
-          '.': './src/platform/index.ts',
-          './client': './src/client/index.ts',
+          './testing': './test/testing/create-test-app.ts',
           './private': './src/private.ts'
         }
       }
@@ -175,23 +140,23 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'retired SDK dependencies are rejected in every workspace and manifest section',
+  'packages outside the application stack are rejected in every workspace and manifest section',
   ({ expect }) => {
     const issues = workspaceArchitecture({
       ...valid,
       'apps/server': {
         ...valid['apps/server'],
-        dependencies: { ...valid['apps/server'].dependencies, ai: '6' },
-        devDependencies: { '@ai-sdk/provider': '3' }
+        dependencies: { ...valid['apps/server'].dependencies, effect: '4' },
+        devDependencies: { 'class-validator': '0.14' }
       },
       'packages/testing': {
         exports: { '.': './src/index.ts' },
-        peerDependencies: { '@ai-sdk/provider': '3' },
-        optionalDependencies: { '@ai-sdk/openai': '3' }
+        peerDependencies: { '@effect/platform-bun': '4' },
+        optionalDependencies: { 'class-transformer': '0.5' }
       }
     });
 
     expect(issues).toHaveLength(4);
-    expect(issues.every((issue) => issue.includes('retired'))).toBe(true);
+    expect(issues.every((issue) => issue.includes('outside the application stack'))).toBe(true);
   }
 );

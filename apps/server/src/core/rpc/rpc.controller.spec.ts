@@ -16,9 +16,21 @@ const router = {
   wire: {
     echo: os
       .input(z.object({ bytes: z.instanceof(Uint8Array), id: z.bigint() }))
-      .handler(({ input }) => input)
+      .handler(({ input }) => input),
+    count: os.input(z.object({ from: z.bigint() })).handler(async function* ({ input, signal }) {
+      try {
+        for (let value = input.from; ; value++) {
+          yield value;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      } finally {
+        streams.closed = signal?.aborted ?? true;
+      }
+    })
   }
 };
+
+const streams = { closed: false };
 
 let app: INestApplication;
 let client: RouterClient<typeof router>;
@@ -51,4 +63,21 @@ test('bytes and bigints cross the HTTP route unchanged', async () => {
   expect(echoed.bytes).toBeInstanceOf(Uint8Array);
   expect([...echoed.bytes]).toStrictEqual([...bytes]);
   expect(echoed.id).toBe(id);
+});
+
+test('event iterators stream over the HTTP route until the client aborts', async () => {
+  const controller = new AbortController();
+  const values = await client.wire.count({ from: 2n ** 62n }, { signal: controller.signal });
+  const received: bigint[] = [];
+
+  for await (const value of values) {
+    received.push(value);
+
+    if (received.length === 3) break;
+  }
+
+  controller.abort();
+
+  expect(received).toStrictEqual([2n ** 62n, 2n ** 62n + 1n, 2n ** 62n + 2n]);
+  await expect.poll(() => streams.closed).toBe(true);
 });

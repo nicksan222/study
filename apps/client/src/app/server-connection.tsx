@@ -1,8 +1,9 @@
 import { RetryButton, ErrorState } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Activity, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc, useChangeStreamStatus } from '#client/lib/api/index.ts';
 import { reportServerConnected } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -17,11 +18,12 @@ export function ServerConnection({
   updateAction?: ReactNode;
 }) {
   const { t } = useI18n();
-  const health = rpc.system.health.useQuery({});
-  const connected = !health.disconnected && !health.isError;
+  const health = useQuery(orpc.system.health.queryOptions({ input: {} }));
+  const stream = useChangeStreamStatus();
+  const connected = stream !== 'reconnecting' && !health.isError;
   const previous = useRef(connected);
   const reported = useRef(false);
-  const healthy = connected && !health.stale && health.data?.workersRunning === true;
+  const healthy = connected && stream === 'connected' && health.data?.workersRunning === true;
 
   useEffect(() => {
     if (healthy && !reported.current) {

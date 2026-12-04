@@ -64,10 +64,10 @@ export function StartsOn<T>(
 export function OnOutboxEvent<T extends WorkflowEventType>(
   event: T,
   options: OnOutboxEventOptions
-): (
+): <M extends (event: OutboxEventOf<T>, signal: AbortSignal) => unknown>(
   target: object,
   key: string | symbol,
-  descriptor: TypedPropertyDescriptor<(event: OutboxEventOf<T>, signal: AbortSignal) => unknown>
+  descriptor: TypedPropertyDescriptor<M>
 ) => void {
   return onOutboxEventDecorator(subscription(event, options));
 }

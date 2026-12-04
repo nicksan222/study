@@ -32,22 +32,24 @@ export function property(node: any, name: string): any {
   return undefined;
 }
 
+function syntaxNode(value: unknown): value is ESTree.Node {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    'type' in value &&
+    typeof (value as { type: unknown }).type === 'string'
+  );
+}
+
 export function walk(node: ESTree.Node, visit: (node: ESTree.Node) => void): void {
   visit(node);
 
   for (const [key, value] of Object.entries(node)) {
     if (key === 'parent') continue;
 
-    if (Array.isArray(value)) {
-      for (const item of value)
-        if (item && typeof item === 'object' && typeof item.type === 'string') walk(item, visit);
-    } else if (
-      value &&
-      typeof value === 'object' &&
-      'type' in value &&
-      typeof value.type === 'string'
-    )
-      walk(value as ESTree.Node, visit);
+    const children: unknown[] = Array.isArray(value) ? value : [value];
+
+    for (const child of children) if (syntaxNode(child)) walk(child, visit);
   }
 }
 

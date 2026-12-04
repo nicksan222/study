@@ -1,15 +1,18 @@
-/** In-memory transports for component tests, addressed by `feature.procedure` tags. */
-import type { InferContractRouterOutputs } from '@orpc/contract';
-import { contract, encodeFailure, policyOf, procedureAt, StudyError } from '@study/contracts';
-import type { Contract, Failure } from '@study/contracts';
-import { useLayoutEffect } from 'react';
+/** In-memory server links for component tests, addressed by `feature.procedure` tags. */
+import type { ClientLink } from '@orpc/client';
+import type { InferContractRouterInputs, InferContractRouterOutputs } from '@orpc/contract';
+import { contract, policyOf, procedureAt, StudyError } from '@study/contracts';
+import type { Contract } from '@study/contracts';
+import type { QueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
-import type { RpcTransport } from './client.ts';
-import type { LiveListener } from './live.ts';
-import { configureRpcTransport, RpcProvider } from './rpc.ts';
-import type { Inputs, LivePolicy } from './rpc.ts';
+import { client, configureRpcTransport, orpc } from './client.ts';
+import { ApiProvider, linkQueryClient } from './provider.tsx';
+import { createQueryClient, invalidateChange } from './query-client.ts';
 
+export { client, orpc };
+
+type Inputs = InferContractRouterInputs<Contract>;
 type Outputs = InferContractRouterOutputs<Contract>;
 
 type Entries = {
@@ -28,7 +31,7 @@ type Entries = {
 
 export type RpcTag = Entries['tag'];
 
-/** Snapshot fixtures by tag; any unplanned operation fails. */
+/** Fixed outputs by tag; any unplanned call fails. */
 export type RpcFixtureValues = { readonly [E in Entries as E['tag']]?: E['output'] };
 
 /** Typed handler signatures for every procedure, by tag. */
@@ -40,31 +43,14 @@ type ScenarioHandlers = {
   readonly [E in Entries as E['tag']]?: (input: E['input']) => E['output'] | Promise<E['output']>;
 };
 
-const testPolicy: LivePolicy = {
-  retryDelayMs: 100,
-  retryMaxDelayMs: 100,
-  retryable: () => false,
-  unauthorized: (error) => error.kind === 'auth' || error.kind === 'not_found'
-};
-
-function failureOf(error: unknown): Failure {
-  if (error instanceof StudyError)
-    return encodeFailure({
-      kind: error.kind,
-      message: error.message,
-      retryAfterMs: error.retryAfterMs,
-      ...(error.resource ? { resource: error.resource } : {})
-    });
-
-  return {
-    kind: 'internal',
-    message: error instanceof Error ? error.message : String(error),
-    retryAfterMs: null
-  };
-}
+const changesTag = 'system.changes';
 
 async function validated(path: readonly string[], value: unknown): Promise<unknown> {
-  const schema = procedureAt(contract, path)?.['~orpc'].outputSchema;
+  const procedure = procedureAt(contract, path);
+
+  if (!procedure || policyOf(procedure).kind === 'stream') return value;
+
+  const schema = procedure['~orpc'].outputSchema;
 
   if (!schema) return value;
 
@@ -75,83 +61,81 @@ async function validated(path: readonly string[], value: unknown): Promise<unkno
   return result.value;
 }
 
-/** Every mutation refreshes every live watch, as a server commit would. */
+/** Resolves when `signal` aborts; the test server's change stream never closes on its own. */
+function idle(signal: AbortSignal | undefined): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+}
+
+/** A query cache for tests: failures surface at once instead of retrying. */
+export function createTestQueryClient(): QueryClient {
+  const queryClient = createQueryClient();
+  const defaults = queryClient.getDefaultOptions();
+
+  queryClient.setDefaultOptions({
+    ...defaults,
+    queries: { ...defaults.queries, retry: false, gcTime: Infinity }
+  });
+
+  return queryClient;
+}
+
+/**
+ * A fake server: `read` answers every call, a mutation refreshes the reads its policy changes,
+ * and `notify` refreshes every read, as a server commit would.
+ */
 export function rpcTestTransport(read: (tag: string, input: unknown) => Promise<unknown>) {
-  const observers = new Set<() => Promise<void>>();
-  const run = async (path: readonly string[], input: unknown) =>
-    validated(path, await read(path.join('.'), input));
-  const transport: RpcTransport = {
-    async call(path, input) {
+  const queryClient = createTestQueryClient();
+  const transport: ClientLink<object> = {
+    async call(path, input, options) {
+      const tag = path.join('.');
+
+      if (tag === changesTag) return idle(options.signal);
+
       const procedure = procedureAt(contract, path);
+      const policy = procedure ? policyOf(procedure) : undefined;
 
       try {
-        return await run(path, input);
+        return await validated(path, await read(tag, input));
       } catch (error) {
         throw error instanceof StudyError
           ? error
-          : new StudyError('internal', failureOf(error).message);
+          : new StudyError('internal', error instanceof Error ? error.message : String(error));
       } finally {
-        if (procedure && policyOf(procedure).kind === 'mutation')
-          void Promise.all([...observers].map((refresh) => refresh()));
+        if (policy?.kind === 'mutation') void invalidateChange(queryClient, policy.changes);
       }
-    },
-    watch(path, input, listener: LiveListener) {
-      let active = true;
-      let pending = false;
-      let dirty = false;
-      const snapshot = async () => {
-        try {
-          const success = await run(path, input);
-
-          if (active) listener({ _tag: 'Snapshot', result: { _tag: 'Success', success } });
-        } catch (error) {
-          if (active)
-            listener({ _tag: 'Snapshot', result: { _tag: 'Failure', failure: failureOf(error) } });
-        }
-      };
-      const refresh = async () => {
-        if (!active) return;
-
-        dirty = true;
-
-        // A pending read may never resolve; later refreshes queue behind it.
-        if (pending) return;
-
-        pending = true;
-
-        try {
-          while (active && dirty) {
-            dirty = false;
-            await snapshot();
-          }
-        } finally {
-          pending = false;
-        }
-      };
-
-      observers.add(refresh);
-      void refresh();
-
-      return () => {
-        active = false;
-        observers.delete(refresh);
-      };
     }
   };
-  const notify = () => Promise.all([...observers].map((refresh) => refresh()));
+
+  linkQueryClient(transport, queryClient);
 
   function Wrapper({ children }: { readonly children: ReactNode }) {
-    useLayoutEffect(() => configureRpcTransport(transport), []);
-
     return (
-      <RpcProvider transport={transport} policy={testPolicy}>
+      <ApiProvider transport={transport} queryClient={queryClient}>
         {children}
-      </RpcProvider>
+      </ApiProvider>
     );
   }
 
-  return { transport, notify, wrapper: Wrapper, activeSubscriptions: () => observers.size };
+  return {
+    transport,
+    queryClient,
+    wrapper: Wrapper,
+    /** Route module-level calls (outside a wrapper) through this fake. */
+    configure: () => configureRpcTransport(transport),
+    /** Refetch every observed query and wait for the results. */
+    notify: () => queryClient.invalidateQueries(),
+    /** Queries some component still observes. */
+    activeSubscriptions: () =>
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .filter((query) => query.getObserversCount() > 0).length
+  };
 }
+
+export type RpcTestTransport = ReturnType<typeof rpcTestTransport>;
 
 export function rpcValuesTransport(values: RpcFixtureValues) {
   return rpcTestTransport(async (tag) => {

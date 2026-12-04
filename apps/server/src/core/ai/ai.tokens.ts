@@ -10,6 +10,9 @@ export interface ChatGptAccount {
   readonly email?: string;
 }
 
+/** The account the sign-in owner stores and rotates refresh tokens for. */
+export type Account = ChatGptAccount;
+
 /** Supplied by the sign-in owner; the AI providers never store credentials themselves. */
 export interface AiCredentials {
   /** OAuth issuer origin, such as `https://auth.openai.com`. */

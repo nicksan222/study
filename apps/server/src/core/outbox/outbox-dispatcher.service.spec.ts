@@ -1,9 +1,9 @@
-import { Inject, Module } from '@nestjs/common';
+import { Inject, Injectable, Module } from '@nestjs/common';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { sourceIdSchema } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
-import { eq, workflowReceipts } from '@study/db';
+import { eq, workflowEvents, workflowReceipts } from '@study/db';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '../database/database.service.ts';
@@ -21,12 +21,17 @@ import {
   triggeredExecutionId,
   validateTriggerGraph
 } from './outbox-dispatcher.service.ts';
+import { OnOutboxEvent, StartsOn } from './outbox.decorators.ts';
+import type { OutboxEventOf } from './outbox.decorators.ts';
 import { OutboxService } from './outbox.service.ts';
-import { StartsOn } from './starts-on.decorator.ts';
 
 const SEEN = Symbol('SEEN');
 
-const trigger = { subscription: 'testing/source-cleanup', workflowVersion: 1 };
+const LEDGER = Symbol('LEDGER');
+
+const trigger = { subscription: 'testing/source-cleanup', version: 1 };
+
+const handler = { subscription: 'testing/source-index', version: 1 };
 
 @StartsOn('SourceDeleted', trigger)
 @Workflow('testing.source-cleanup')
@@ -48,6 +53,31 @@ class SourceCleanupWorkflow {
 
 @Module({ providers: [{ provide: SEEN, useValue: [] }, SourceCleanupWorkflow] })
 class CleanupModule {}
+
+/** Shared by every application a test opens, standing in for an outside index. */
+class Ledger {
+  readonly calls: string[] = [];
+  failing = false;
+}
+
+@Injectable()
+class SourceIndex {
+  constructor(@Inject(LEDGER) private readonly ledger: Ledger) {}
+
+  @OnOutboxEvent('SourceDeleted', handler)
+  forget(event: OutboxEventOf<'SourceDeleted'>): void {
+    this.ledger.calls.push(`${event.eventId}:${event.sourceId}`);
+
+    if (this.ledger.failing) throw new Error('Index offline');
+  }
+}
+
+function indexModule(ledger: Ledger) {
+  @Module({ providers: [{ provide: LEDGER, useValue: ledger }, SourceIndex] })
+  class IndexModule {}
+
+  return IndexModule;
+}
 
 /** A source id beyond the safe integer range proves the payload keeps bigint precision. */
 function deleted(eventId: string): WorkflowEvent {
@@ -131,6 +161,71 @@ describe('OutboxDispatcher', () => {
       'forgot 9007199254740993'
     );
     expect(receipts(reader, 'waiting')).toHaveLength(1);
+  });
+
+  test('an appended event commits and rolls back with the caller transaction', async () => {
+    const app = await open([]);
+    const database = app.get(DatabaseService);
+    const stored = () =>
+      database.read((tx) => tx.orm.select({ id: workflowEvents.eventId }).from(workflowEvents).all());
+
+    expect(() => emit(app, deleted('rolled-back'), true)).toThrow('Rolled back');
+    expect(stored()).toEqual([]);
+    emit(app, deleted('kept'));
+    expect(stored()).toEqual([{ id: 'kept' }]);
+    expect(() =>
+      database.transaction([], (tx) =>
+        app.get(OutboxService).emit(tx, { ...deleted('invalid'), inputVersion: 0 })
+      )
+    ).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
+  });
+
+  test('a handler is called again after a failure and a restart, until it succeeds', async () => {
+    const ledger = new Ledger();
+
+    ledger.failing = true;
+    const first = await open([indexModule(ledger)]);
+
+    emit(first, deleted('flaky'));
+    await first.get(OutboxDispatcher).dispatch();
+    expect(ledger.calls).toEqual(['flaky:9007199254740993']);
+    expect(receipts(first, 'flaky')).toEqual([]);
+    await first.close();
+
+    ledger.failing = false;
+    const second = await open([indexModule(ledger)], first.path);
+
+    expect(ledger.calls).toEqual(['flaky:9007199254740993', 'flaky:9007199254740993']);
+    expect(receipts(second, 'flaky')).toEqual([
+      expect.objectContaining({
+        subscription: handler.subscription,
+        executionId: triggeredExecutionId(deleted('flaky'), handler)
+      })
+    ]);
+    await second.close();
+
+    const third = await open([indexModule(ledger)], first.path);
+
+    await third.get(OutboxDispatcher).dispatch();
+    expect(ledger.calls).toHaveLength(2);
+  });
+
+  test('a workflow and a handler on the same event each receive it once', async () => {
+    const ledger = new Ledger();
+    const app = await open([CleanupModule, indexModule(ledger)]);
+
+    emit(app, deleted('shared'));
+    await app.get(OutboxDispatcher).dispatch();
+    await app.get(OutboxDispatcher).dispatch();
+
+    await expect(
+      app.get(WorkflowControlService).result(triggeredExecutionId(deleted('shared'), trigger))
+    ).resolves.toBe('forgot 9007199254740993');
+    expect(ledger.calls).toEqual(['shared:9007199254740993']);
+    expect(receipts(app, 'shared').map((row) => row.subscription).sort()).toEqual([
+      trigger.subscription,
+      handler.subscription
+    ]);
   });
 
   test('trigger graphs reject cycles', () => {

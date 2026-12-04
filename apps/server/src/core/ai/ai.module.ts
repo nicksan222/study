@@ -1,5 +1,6 @@
 import { AiModule } from '@nestjs/ai';
 import { Module } from '@nestjs/common';
+import { DiscoveryModule } from '@nestjs/core';
 import { modelTiers } from '@study/contracts';
 
 import { ObservabilityModule } from '../observability/observability.module.ts';
@@ -8,6 +9,7 @@ import { AGENT_INVOCATIONS, directInvocations } from './agent-invocations.ts';
 import { AgentRunner } from './agent-runner.service.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
+import { RequiresAccountGuard } from './requires-account.guard.ts';
 import { ContextPreparationService } from './context-preparation/context-preparation.service.ts';
 import { ChatGptLanguageModel } from './providers/chatgpt/chatgpt-model.ts';
 import { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
@@ -22,6 +24,7 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
  */
 @Module({
   imports: [
+    DiscoveryModule,
     ObservabilityModule,
     ChatGptModule,
     AiModule.forRootAsync({
@@ -45,6 +48,7 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     AdmissionService,
     AgentRunner,
     ContextPreparationService,
+    RequiresAccountGuard,
     CapturedSourcesTool,
     WebSearchTool
   ],
@@ -54,6 +58,7 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     AdmissionService,
     AgentRunner,
     ContextPreparationService,
+    RequiresAccountGuard,
     ChatGptModule
   ]
 })

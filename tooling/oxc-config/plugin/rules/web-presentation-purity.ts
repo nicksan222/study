@@ -150,8 +150,9 @@ function importedNames(node: any): string[] {
 
 function executionImport(source: string): boolean {
   return (
-    source === 'effect' ||
-    source.startsWith('effect/') ||
+    source === '@tanstack/react-query' ||
+    source.startsWith('@orpc/') ||
+    /(?:^|\/)lib\/api(?:\/|$)/.test(source) ||
     /(?:^|\/)(?:use-[^/]+|[^/]+\.logic)(?:\.tsx?)?$/.test(source) ||
     /study-client\//.test(source)
   );

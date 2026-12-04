@@ -94,16 +94,20 @@ function injectedOwner(context: any, node: any): boolean {
     if (member.type === 'PropertyDefinition' && property({ property: member.key }) === name)
       return databaseType(context, member.typeAnnotation);
 
-    if (member.type === 'MethodDefinition' && member.kind === 'constructor')
-      for (const parameter of member.value.params) {
-        const declared = parameter.type === 'TSParameterProperty' ? parameter.parameter : null;
+    const declared = constructorProperty(member, name);
 
-        if (declared?.type === 'Identifier' && declared.name === name)
-          return databaseType(context, declared.typeAnnotation);
-      }
+    if (declared) return databaseType(context, declared.typeAnnotation);
   }
 
   return false;
+}
+
+function constructorProperty(member: any, name: string | null): any {
+  if (member.type !== 'MethodDefinition' || member.kind !== 'constructor') return null;
+
+  return member.value.params
+    .map((parameter: any) => (parameter.type === 'TSParameterProperty' ? parameter.parameter : null))
+    .find((declared: any) => declared?.type === 'Identifier' && declared.name === name);
 }
 
 export function typedOwner(context: any, node: any, seen = new Set<any>()): boolean {

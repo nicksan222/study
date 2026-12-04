@@ -74,6 +74,11 @@ export class WorkflowControlService {
     return guarded(() => this.client.cancel(id, reason));
   }
 
+  /** Stops a run without compensating, for runs whose correlation was retired. */
+  terminate(id: string, reason?: string): Promise<WorkflowCancelResult> {
+    return guarded(() => this.client.terminate(id, reason));
+  }
+
   /** Resumes a failed run from its failed steps; completed steps are not repeated. */
   retry(id: string): Promise<WorkflowInstance> {
     return guarded(() => this.client.retry(id));

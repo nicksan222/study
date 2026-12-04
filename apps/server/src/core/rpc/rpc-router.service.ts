@@ -10,6 +10,9 @@ import type { Policy } from '@study/contracts';
 
 import { ChangeFeedService } from '../database/change-feed.service.ts';
 import { CONTRACT_KEY } from './contract.decorator.ts';
+import type { CallOptions } from './contract.decorator.ts';
+
+type Handler = (input: unknown, options: CallOptions) => unknown;
 
 export interface RpcEntry {
   readonly path: readonly string[];
@@ -62,8 +65,8 @@ export class RpcRouterService implements OnModuleInit {
 
         const policy = policyOf(procedure);
         const implemented = implement(procedure as AnyContractProcedure).handler(
-          async ({ input }) => {
-            const output = await (method as (input: unknown) => unknown).call(instance, input);
+          async ({ input, signal }) => {
+            const output = await (method as Handler).call(instance, input, { signal });
 
             if (policy.kind === 'mutation') this.feed.publish(policy.changes);
 

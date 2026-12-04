@@ -16,7 +16,9 @@ import type * as Subject from './material-lifecycle';
 import type * as Support from './test/support';
 
 let MaterialLifecycle: typeof Subject.MaterialLifecycle;
+
 let support: typeof Support;
+
 let rpcHandlersTransport: typeof Testing.rpcHandlersTransport;
 
 // Lifecycle intents live in module state, so each case loads fresh modules.
@@ -47,7 +49,7 @@ function prunePreview() {
 
 test.unit.stable(
   'recovers failed durable deletion on a fresh reader whose content is already fenced',
-  async ({ userEvent, screen, within, expect, vi, render, waitFor }) => {
+  async ({ userEvent, screen, within, expect, vi, render, rpcHandlersTransport, waitFor }) => {
     const rpc = support.materialRpc({ vi });
     const operation = materialDeletionSchema.parse({
       materialId: 41n,
@@ -69,7 +71,11 @@ test.unit.stable(
 
       return pending;
     });
-    const { router } = support.mountLibraryRoute({ render, vi }, '/materials/41', rpc);
+    const { router } = support.mountLibraryRoute(
+      { render, rpcHandlersTransport, vi },
+      '/materials/41',
+      rpc
+    );
 
     await support.locationIs({ waitFor }, router, '/materials/41');
     const user = userEvent.setup();

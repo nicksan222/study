@@ -4,7 +4,8 @@ import {
   enterNode,
   transparentExpression
 } from '../lexical-bindings.ts';
-import { type Declarations, propertyName } from '../syntax.ts';
+import { propertyName } from '../syntax.ts';
+import type { Declarations } from '../syntax.ts';
 
 export function nativeGlobal(
   bindings: Declarations,

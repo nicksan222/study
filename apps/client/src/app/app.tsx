@@ -1,14 +1,13 @@
+import type { ClientLink } from '@orpc/client';
 import { RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
-
-import type { RpcTransport } from '#client/lib/api/client.ts';
 
 import { Providers } from './providers';
 import { createAppRouter } from './router';
 import { ServerConnection } from './server-connection';
 import { DesktopUpdates } from './shell/desktop-updates';
 
-export function App({ transport }: { transport?: RpcTransport } = {}) {
+export function App({ transport }: { transport?: ClientLink<object> } = {}) {
   const [router] = useState(createAppRouter);
 
   return (

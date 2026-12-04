@@ -1,0 +1,165 @@
+import { Inject, Module } from '@nestjs/common';
+import { Workflow } from '@nestjs/workflows';
+import type { WorkflowContext } from '@nestjs/workflows';
+import { sourceIdSchema } from '@study/contracts';
+import type { WorkflowEvent } from '@study/contracts';
+import { eq, workflowEvents, workflow_instances } from '@study/db';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { DatabaseService } from '../database/database.service.ts';
+import { triggeredExecutionId } from '../outbox/outbox-dispatcher.service.ts';
+import { StartsOn } from '../outbox/outbox.decorators.ts';
+import { OutboxService } from '../outbox/outbox.service.ts';
+import type { AgentRunOwner } from './agent-progress.service.ts';
+import { openCoreApp, removeDatabase, temporaryDatabase } from './testing/open-core-app.ts';
+import type { CoreApp } from './testing/open-core-app.ts';
+import { WorkflowControlService } from './workflow-control.service.ts';
+import { WorkflowRetirementService } from './workflow-retirement.service.ts';
+
+/** Shared with the workflow, standing in for a step that is still publishing. */
+class Publication {
+  readonly entered = Promise.withResolvers<number>();
+}
+
+const PUBLICATION = Symbol('PUBLICATION');
+
+const purge = { subscription: 'testing/source-purge', version: 1 };
+
+function aborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+}
+
+@StartsOn('SourceDeleted', purge)
+@Workflow('testing.source-purge')
+class SourcePurgeWorkflow {
+  constructor(@Inject(PUBLICATION) private readonly publication: Publication) {}
+
+  async run(ctx: WorkflowContext): Promise<void> {
+    await ctx.step(
+      'publish',
+      ({ attempt, signal }) => {
+        this.publication.entered.resolve(attempt);
+
+        return aborted(signal);
+      },
+      { retry: false }
+    );
+  }
+}
+
+function fixture(publication: Publication) {
+  @Module({ providers: [{ provide: PUBLICATION, useValue: publication }, SourcePurgeWorkflow] })
+  class FixtureModule {}
+
+  return FixtureModule;
+}
+
+function deleted(eventId: string, correlationId: string): WorkflowEvent {
+  return {
+    type: 'SourceDeleted',
+    eventId,
+    causationId: null,
+    correlationId,
+    inputVersion: 1,
+    depth: 0,
+    sourceId: sourceIdSchema.parse(7n)
+  };
+}
+
+const paths: string[] = [];
+
+const apps: CoreApp[] = [];
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+  await Promise.all(paths.splice(0).map(removeDatabase));
+});
+
+/** Opens an application, commits `event`, and waits until its run is inside `publish`. */
+async function publishing(event: WorkflowEvent) {
+  const publication = new Publication();
+  const path = temporaryDatabase();
+  const app = await openCoreApp(path, [fixture(publication)]);
+
+  paths.push(path);
+  apps.push(app);
+
+  const database = app.get(DatabaseService);
+
+  database.transaction([], (tx) => app.get(OutboxService).emit(tx, event));
+
+  const attempt = await publication.entered.promise;
+  const owner: AgentRunOwner = {
+    instanceId: triggeredExecutionId(event, purge),
+    step: 'publish',
+    attempt
+  };
+  const assertActive = (candidate: AgentRunOwner) =>
+    database.transaction([], (tx) => app.get(WorkflowRetirementService).assertActive(tx, candidate));
+
+  return { app, database, owner, assertActive };
+}
+
+const fenced = expect.objectContaining({ kind: 'cancelled' });
+
+describe('WorkflowRetirementService', () => {
+  test('only the live attempt of the step may publish', async () => {
+    const { owner, assertActive } = await publishing(deleted('live', 'correlation-live'));
+
+    expect(() => assertActive(owner)).not.toThrow();
+    expect(() => assertActive({ ...owner, attempt: owner.attempt + 1 })).toThrow(fenced);
+    expect(() => assertActive({ ...owner, step: 'review' })).toThrow(fenced);
+    expect(() => assertActive({ ...owner, instanceId: 'missing' })).toThrow(fenced);
+  });
+
+  test('a cancelled run can no longer publish', async () => {
+    const { app, owner, assertActive } = await publishing(deleted('cancel', 'correlation-cancel'));
+
+    await app.get(WorkflowControlService).cancel(owner.instanceId);
+
+    expect(() => assertActive(owner)).toThrow(fenced);
+  });
+
+  test('a retired correlation fences its runs, refuses its events and loses its content', async () => {
+    const event = deleted('retire', 'correlation-retire');
+    const { app, database, owner, assertActive } = await publishing(event);
+    const retirement = app.get(WorkflowRetirementService);
+
+    const retired = database.transaction(['workflows'], (tx) =>
+      retirement.retire(tx, [event.correlationId], ['SourceDeleted'])
+    );
+
+    expect(retired).toEqual([owner.instanceId]);
+    expect(() => assertActive(owner)).toThrow(fenced);
+    expect(() =>
+      database.transaction([], (tx) =>
+        app.get(OutboxService).emit(tx, deleted('again', event.correlationId))
+      )
+    ).toThrow(fenced);
+
+    database.transaction(['workflows'], (tx) => retirement.scrub(tx, [event.correlationId]));
+
+    const [stored, run] = database.transaction([], (tx) => [
+      tx.orm
+        .select({ payload: workflowEvents.payload })
+        .from(workflowEvents)
+        .where(eq(workflowEvents.eventId, event.eventId))
+        .get(),
+      tx.orm
+        .select({ input: workflow_instances.input })
+        .from(workflow_instances)
+        .where(eq(workflow_instances.id, owner.instanceId))
+        .get()
+    ]);
+
+    expect(stored?.payload).toBe('{}');
+    expect(run?.input).toBeNull();
+
+    await app.get(WorkflowControlService).terminate(owner.instanceId);
+
+    await expect(app.get(WorkflowControlService).result(owner.instanceId)).rejects.toBeDefined();
+  });
+});

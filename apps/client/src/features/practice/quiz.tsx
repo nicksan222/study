@@ -1,4 +1,5 @@
-import { quizAttemptIdSchema, type QuizAttemptId, defaultQuizSettings } from '@study/contracts';
+import { quizAttemptIdSchema, defaultQuizSettings } from '@study/contracts';
+import type { QuizAttemptId } from '@study/contracts';
 import type {
   ProjectId,
   QuizQuestionId,

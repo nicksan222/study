@@ -1,0 +1,51 @@
+import { createStudyClient } from '@study/contracts';
+import type { Change } from '@study/contracts';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
+
+import { ChangeFeedService } from '../src/core/database/change-feed.service.ts';
+import { createTestApp } from './testing/create-test-app.ts';
+import type { TestApp } from './testing/create-test-app.ts';
+
+let app: TestApp;
+
+beforeEach(async () => {
+  app = await createTestApp({ reconciliationMs: 60_000 });
+});
+
+afterEach(() => app.close());
+
+async function next(changes: AsyncIterator<Change>): Promise<Change> {
+  const result = await changes.next();
+
+  if (result.done) throw new Error('change stream ended');
+
+  return result.value;
+}
+
+test('streams the scopes of a commit made by another client', async () => {
+  const controller = new AbortController();
+  const changes = await app.client.system.changes({}, { signal: controller.signal });
+  const writer = createStudyClient({ url: app.url });
+
+  await writer.projects.create({ name: 'Biology' });
+
+  expect(await next(changes)).toContain('projects');
+
+  controller.abort();
+});
+
+test('reports commits a hint did not announce from committed revisions', async () => {
+  await app.close();
+  app = await createTestApp({ reconciliationMs: 20 });
+
+  const controller = new AbortController();
+  const changes = await app.client.system.changes({}, { signal: controller.signal });
+
+  // Dropping every listener loses the hint; committed revisions still report the write.
+  app.get(ChangeFeedService).clear();
+  await app.client.projects.create({ name: 'Chemistry' });
+
+  expect(await next(changes)).toContain('projects');
+
+  controller.abort();
+});

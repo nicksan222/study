@@ -9,10 +9,15 @@ export function Contract(feature: keyof StudyContract): ClassDecorator {
   return applyDecorators(Controller(), SetMetadata(CONTRACT_KEY, feature));
 }
 
+/** Per-call context; `signal` aborts when the client goes away, which ends a stream. */
+export interface CallOptions {
+  readonly signal?: AbortSignal;
+}
+
 type Handler<P> = P extends {
   readonly '~orpc': { readonly inputSchema?: infer I; readonly outputSchema?: infer O };
 }
-  ? (input: Parsed<I>) => Encodable<O> | Promise<Encodable<O>>
+  ? (input: Parsed<I>, options: CallOptions) => Encodable<O> | Promise<Encodable<O>>
   : never;
 
 type Parsed<S> = S extends AnySchema ? InferSchemaOutput<S> : unknown;
