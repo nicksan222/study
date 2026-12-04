@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import type { Type } from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
+import type { OnApplicationBootstrap, Type } from '@nestjs/common';
+import { DiscoveryService } from '@nestjs/core';
 import { AiModelError, AiOutputError, AiService } from '@nestjs/ai';
 import type { AiCallOptions, AiTextResult, AiUsageEvent } from '@nestjs/ai';
 import { isRetryable, StudyError } from '@study/contracts';
@@ -13,7 +13,8 @@ import { UsageService } from '../observability/usage.service.ts';
 import type { AgentEnvironment } from './agent-environment.ts';
 import { AGENT_INVOCATIONS } from './agent-invocations.ts';
 import type { AgentInvocations } from './agent-invocations.ts';
-import type { Agent, AgentInput, AgentOutput } from './agent.base.ts';
+import { Agent } from './agent.base.ts';
+import type { AgentInput, AgentOutput } from './agent.base.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
 import { AdmissionService } from './admission.service.ts';
@@ -58,27 +59,34 @@ const capabilitiesHeading =
  * the call, records usage per model call and maps every failure to a `StudyError`.
  */
 @Injectable()
-export class AgentRunner {
+export class AgentRunner implements OnApplicationBootstrap {
   private readonly preferences: AiPreferences;
+  private readonly agents = new Map<unknown, Agent<unknown, unknown>>();
 
   constructor(
     private readonly ai: AiService,
     private readonly admission: AdmissionService,
     private readonly usage: UsageService,
-    private readonly moduleRef: ModuleRef,
+    private readonly discovery: DiscoveryService,
     @Inject(AGENT_INVOCATIONS) private readonly invocations: AgentInvocations,
     @Optional() @Inject(AI_PREFERENCES) preferences?: AiPreferences
   ) {
     this.preferences = preferences ?? defaultPreferences;
   }
 
-  /** The agent provider registered for `type`, or a fresh instance when none is. */
+  /** Every `Agent` provider of the application, by class. */
+  onApplicationBootstrap(): void {
+    for (const { instance } of this.discovery.getProviders())
+      if (instance instanceof Agent) this.agents.set(instance.constructor, instance);
+  }
+
+  /** The agent provider registered for `type`. */
   agent<A extends Agent<unknown, unknown>>(type: Type<A>): A {
-    try {
-      return this.moduleRef.get(type, { strict: false });
-    } catch {
-      return new type();
-    }
+    const agent = this.agents.get(type);
+
+    if (!agent) throw new StudyError('internal', `Agent ${type.name} is not a provider`);
+
+    return agent as A;
   }
 
   async run<A extends Agent<unknown, unknown>>(

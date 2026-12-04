@@ -1,6 +1,6 @@
-import { useMutation } from '@tanstack/react-query';
 import type { NoteId, NoteArchiveTarget } from '@study/contracts';
 import { toastManager } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -23,16 +23,18 @@ export function useItemArchive(noteId: NoteId, target: NoteArchiveTarget) {
       if (cell.get()) return;
 
       cell.set(true);
-      void mutation
-        .mutate({ noteId, target, archived })
-        .catch(() =>
-          toastManager.add({
-            title: t('NoteActionErrorTitle'),
-            description: t('NoteRequestError'),
-            type: 'error'
-          })
-        )
-        .finally(() => cell.set(false));
+      mutation.mutate(
+        { noteId, target, archived },
+        {
+          onError: () =>
+            toastManager.add({
+              title: t('NoteActionErrorTitle'),
+              description: t('NoteRequestError'),
+              type: 'error'
+            }),
+          onSettled: () => cell.set(false)
+        }
+      );
     }
   };
 }

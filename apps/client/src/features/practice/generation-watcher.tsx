@@ -1,12 +1,15 @@
 import { toastManager } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 export function GenerationWatcher({ id, settled }: { id: string; settled: (id: string) => void }) {
   const { t } = useI18n();
-  const state = rpc.materials.materialGeneration.useQuery({ requestId: id });
+  const state = useQuery(
+    orpc.materials.materialGeneration.queryOptions({ input: { requestId: id } })
+  );
   const notified = useRef(false);
   const ready = state.data?.resultVersionId != null;
   const cancelled = state.data?.cancelled;

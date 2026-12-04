@@ -3,157 +3,107 @@
  * │ @file Require synchronous callbacks at server transaction boundaries.                    │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Prevents async callbacks and returned Promise or Effect work from escaping the SQLite    │
- * │ transaction lifetime. Recognizes typed database owners and canonical transaction         │
- * │ helpers, including constant aliases, named callbacks and `atomic` taken from an async    │
- * │ context parameter.                                                                       │
+ * │ Prevents async callbacks and returned Promise work from escaping the SQLite transaction  │
+ * │ lifetime. Recognizes `DatabaseService` and `Transaction` owners (injected constructor   │
+ * │ properties, typed parameters, constant aliases and work callbacks) and `@study/db`      │
+ * │ databases, including named callbacks.                                                    │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import type { Db } from '@study/db';                                                   │
- * │   function write(db: Db) { db.transaction(() => 1); }                                    │
+ * │   this.database.transaction(changes, (tx) => this.repository.save(tx, note));           │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import type { Db } from '@study/db';                                                   │
- * │   function write(db: Db) { db.transaction(async () => 1); }                              │
+ * │   this.database.transaction(changes, async (tx) => this.repository.save(tx, note));     │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { importTarget, canonicalImport, targetPath } from '../architecture-imports.ts';
-import { effectBindings } from '../effect-bindings.ts';
+import { resolveRelative, withoutExtension } from '../application-layout.ts';
 import {
   binding,
-  imported,
-  memberName as property,
   constantDeclarator,
-  runtimeImport,
-  enterNode
+  enterNode,
+  imported,
+  memberName as property
 } from '../lexical-bindings.ts';
-import { walk } from './effect-lifecycle-syntax.ts';
+import { walk } from '../syntax.ts';
+
+const message =
+  'Transaction callbacks must execute synchronously; run Promise work outside the transaction.';
+
+const boundaries = new Set(['transaction', 'read', 'snapshot']);
 
 export function production(filename: string): boolean {
   return (
     /\/apps\/server\/src\//.test(filename.replaceAll('\\', '/')) &&
-    !/(?:\.test|\.spec|test-support)\.[cm]?[jt]sx?$/.test(filename)
+    !/(?:\.test|\.spec)\.[cm]?[jt]sx?$|\/testing\//.test(filename.replaceAll('\\', '/'))
   );
 }
 
-export function resourceType(context: any, type: any, seen = new Set<any>()): string | undefined {
-  if (!enterNode(type, seen)) return;
+/** Whether a type annotation names `DatabaseService`, `Transaction` or a `@study/db` database. */
+function databaseType(context: any, annotation: any, seen = new Set<any>()): boolean {
+  const type = annotation?.type === 'TSTypeAnnotation' ? annotation.typeAnnotation : annotation;
 
-  if (type.type === 'TSTypeAnnotation') return resourceType(context, type.typeAnnotation, seen);
+  if (!enterNode(type, seen) || type?.type !== 'TSTypeReference') return false;
 
-  if (type.type !== 'TSTypeReference') return;
+  let root = type.typeName;
+  const members: string[] = [];
 
-  const { root, members } = qualifiedType(type);
+  while (root?.type === 'TSQualifiedName') {
+    members.unshift(root.right.name);
+    root = root.left;
+  }
 
-  const def = binding(context, root)?.defs[0]?.node;
+  const definition = binding(context, root)?.defs[0]?.node;
 
-  if (def?.type === 'TSTypeAliasDeclaration')
-    return resourceType(context, def.typeAnnotation, seen);
+  if (definition?.type === 'TSTypeAliasDeclaration')
+    return databaseType(context, definition.typeAnnotation, seen);
 
-  if (!def?.parent || def.parent.type !== 'ImportDeclaration') return;
+  const declaration = definition?.parent;
 
-  return importedResource(context, def, members);
-}
+  if (declaration?.type !== 'ImportDeclaration') return false;
 
-function importedResource(context: any, def: any, members: string[]): string | undefined {
-  const source = def.parent.source.value;
-  const target = targetPath(context.filename, source, def.imported?.name ?? members[0]);
   const name =
-    def.type === 'ImportSpecifier'
-      ? (def.imported.name ?? def.imported.value)
-      : def.type === 'ImportNamespaceSpecifier'
+    definition.type === 'ImportSpecifier'
+      ? (definition.imported.name ?? definition.imported.value)
+      : definition.type === 'ImportNamespaceSpecifier'
         ? members[0]
         : undefined;
+  const source: string = declaration.source.value;
 
-  const resources: Record<string, string> = {
-    '@study/db': 'Db',
-    effect: 'Clock',
-    'platform/database/context': 'ServerContext',
-    'platform/definitions/define-store': 'StoreResources'
-  };
-  const key = ['@study/db', 'effect'].includes(source) ? source : target;
+  if (source === '@study/db') return name === 'Db' || name === 'Transaction';
 
-  if (key !== null && resources[key] === name) return name;
+  if (!source.startsWith('.')) return false;
+
+  const target = withoutExtension(resolveRelative(context.filename.replaceAll('\\', '/'), source));
+
+  return (
+    target.endsWith('/core/database/database.service') &&
+    (name === 'DatabaseService' || name === 'Transaction')
+  );
 }
 
-function storeFactory(
-  context: any,
-  node: any,
-  seen = new Set<any>(),
-  names = ['storeQuery', 'storeMutation']
-): boolean {
-  if (!enterNode(node, seen)) return false;
+/** `this.<name>` declared by a typed constructor parameter property or class field. */
+function injectedOwner(context: any, node: any): boolean {
+  const name = property(node);
+  let owner = node.parent;
 
-  const native = (specifier: any) =>
-    runtimeImport(specifier) &&
-    importTarget(context, specifier, names[0]) === 'platform/definitions/define-store';
-  const def = binding(context, node)?.defs[0]?.node;
+  while (owner && owner.type !== 'ClassBody') owner = owner.parent;
 
-  if (nativeSpecifier(def, native)) return names.includes(def.imported.name ?? def.imported.value);
+  for (const member of owner?.body ?? []) {
+    if (member.type === 'PropertyDefinition' && property({ property: member.key }) === name)
+      return databaseType(context, member.typeAnnotation);
 
-  if (constantDeclarator(def)) return storeFactory(context, def.init, seen, names);
+    if (member.type === 'MethodDefinition' && member.kind === 'constructor')
+      for (const parameter of member.value.params) {
+        const declared = parameter.type === 'TSParameterProperty' ? parameter.parameter : null;
 
-  if (node.type === 'MemberExpression' && names.includes(property(node) ?? ''))
-    return storeNamespace(context, node.object, native);
-
-  return false;
-}
-
-function storeNamespace(context: any, object: any, native: (node: any) => boolean): boolean {
-  const visited = new Set<any>();
-
-  while (object && !visited.has(object)) {
-    visited.add(object);
-    const declaration = binding(context, object)?.defs[0]?.node;
-
-    if (declaration?.type === 'ImportNamespaceSpecifier') return native(declaration);
-
-    object = constantDeclarator(declaration) ? declaration.init : undefined;
+        if (declared?.type === 'Identifier' && declared.name === name)
+          return databaseType(context, declared.typeAnnotation);
+      }
   }
 
   return false;
-}
-
-function boundDatabase(context: any, definition: any): boolean {
-  const fn = definition.node;
-  const pattern = fn?.params?.[0];
-
-  if (!pattern || !['Identifier', 'ObjectPattern'].includes(pattern.type)) return false;
-
-  const database = databaseParameter(pattern, definition);
-
-  if (!database) return false;
-
-  const type = pattern.typeAnnotation?.typeAnnotation;
-
-  if (resourceType(context, type) === 'StoreResources') return true;
-
-  const field = makeField(context, fn);
-
-  return storeMakeField(context, field);
-}
-
-function storeMakeField(context: any, field: any): boolean {
-  return (
-    field?.type === 'Property' &&
-    (field.key.name ?? field.key.value) === 'make' &&
-    field.parent?.type === 'ObjectExpression' &&
-    descriptorOwner(context, field.parent)
-  );
-}
-
-function databaseParameter(pattern: any, definition: any) {
-  return pattern.type === 'Identifier'
-    ? pattern === definition.name
-    : pattern.properties.find(
-        (part: any) =>
-          part.type === 'Property' &&
-          (part.key.name ?? part.key.value) === 'db' &&
-          (part.value === definition.name || part.value?.left === definition.name)
-      );
 }
 
 export function typedOwner(context: any, node: any, seen = new Set<any>()): boolean {
@@ -162,43 +112,53 @@ export function typedOwner(context: any, node: any, seen = new Set<any>()): bool
   if (node.type === 'ThisExpression')
     return context.filename
       .replaceAll('\\', '/')
-      .endsWith('/apps/server/src/platform/database/context.ts');
+      .endsWith('/apps/server/src/core/database/database.service.ts');
 
-  if (node.type === 'MemberExpression') return typedOwner(context, node.object, seen);
+  if (node.type === 'MemberExpression')
+    return node.object.type === 'ThisExpression'
+      ? injectedOwner(context, node) || typedOwner(context, node.object, seen)
+      : typedOwner(context, node.object, seen);
 
   if (node.type !== 'Identifier') return false;
 
   return (
     binding(context, node)?.defs.some((definition: any) => {
-      if (boundDatabase(context, definition)) return true;
+      const declaration = definition.node;
 
-      return definitionOwner(context, definition, seen);
+      if (
+        databaseType(
+          context,
+          declaration.type === 'VariableDeclarator'
+            ? declaration.id.typeAnnotation
+            : definition.name?.typeAnnotation
+        )
+      )
+        return true;
+
+      if (definition.type === 'Parameter') return workParameter(context, definition, seen);
+
+      if (constantDeclarator(declaration) && declaration.id.type === 'Identifier')
+        return openedDatabase(context, declaration.init) || typedOwner(context, declaration.init, seen);
+
+      return false;
     }) ?? false
   );
 }
 
-function definitionOwner(context: any, definition: any, seen: Set<any>): boolean {
-  const declaration = definition.node;
+/** The first parameter of a callback passed to a recognized transaction boundary. */
+function workParameter(context: any, definition: any, seen: Set<any>): boolean {
+  const fn = definition.node;
 
-  if (annotatedOwner(context, definition)) return true;
+  if (fn.params?.[0] !== definition.name) return false;
 
-  if (constantDeclarator(declaration)) return aliasedOwner(context, definition, seen);
+  const call = fn.parent;
 
-  return openedDatabase(context, declaration.init);
-}
-
-function aliasedOwner(context: any, definition: any, seen: Set<any>): boolean {
-  const declaration = definition.node;
-  const init = declaration.init;
-
-  if (init?.type === 'Identifier' || init?.type === 'MemberExpression') {
-    if (declaration.id.type === 'ObjectPattern' && !databaseParameter(declaration.id, definition))
-      return false;
-
-    return typedOwner(context, init, seen);
-  }
-
-  return openedDatabase(context, init);
+  return (
+    call?.type === 'CallExpression' &&
+    call.arguments.at(-1) === fn &&
+    boundaries.has(property(call.callee) ?? '') &&
+    typedOwner(context, call.callee.object, seen)
+  );
 }
 
 function openedDatabase(context: any, init: any): boolean {
@@ -209,72 +169,13 @@ function openedDatabase(context: any, init: any): boolean {
   );
 }
 
-function annotatedOwner(context: any, definition: any): boolean {
-  const declaration = definition.node;
-  const annotation =
-    declaration.type === 'VariableDeclarator'
-      ? declaration.id.typeAnnotation
-      : definition.name?.typeAnnotation;
-  const type = annotation?.typeAnnotation;
-
-  if (['Db', 'ServerContext', 'StoreResources'].includes(resourceType(context, type) ?? ''))
-    return true;
-
-  if (
-    type?.type === 'TSTypeReference' &&
-    imported(
-      context,
-      type.typeName,
-      /(?:^@study\/db$|(?:runtime|platform\/database)\/context(?:\.ts)?$|platform\/definitions\/define-store(?:\.ts)?$)/
-    )
-  )
-    return true;
-
-  return false;
-}
-
 function transaction(context: any, node: any): boolean {
   return (
     node?.type === 'CallExpression' &&
-    ((property(node.callee) === 'transaction' && typedOwner(context, node.callee.object)) ||
-      ['transaction', 'atomic', 'publicationAtomic'].some((name) =>
-        canonicalImport(context, node.callee, 'define-store', name)
-      ) ||
-      contextAtomic(context, node.callee))
+    node.callee.type === 'MemberExpression' &&
+    boundaries.has(property(node.callee) ?? '') &&
+    typedOwner(context, node.callee.object)
   );
-}
-
-/** `atomic` destructured from, or read on, an async context parameter. */
-function contextAtomic(context: any, callee: any): boolean {
-  if (callee?.type === 'MemberExpression') return memberAtomic(context, callee);
-
-  return callee?.type === 'Identifier' && destructuredAtomic(context, callee);
-}
-
-/** `context.atomic` where `context` is a function parameter. */
-function memberAtomic(context: any, callee: any): boolean {
-  const owner = parameterBinding(context, callee.object);
-
-  return property(callee) === 'atomic' && owner?.parent?.params?.includes(owner) === true;
-}
-
-/** `atomic` bound by an object pattern in a parameter list. */
-function destructuredAtomic(context: any, callee: any): boolean {
-  const pattern = parameterBinding(context, callee)?.parent;
-
-  return (
-    pattern?.type === 'Property' &&
-    (pattern.key.name ?? pattern.key.value) === 'atomic' &&
-    pattern.parent?.type === 'ObjectPattern'
-  );
-}
-
-/** The identifier that binds `node` when it is a function parameter. */
-function parameterBinding(context: any, node: any): any {
-  if (node?.type !== 'Identifier') return;
-
-  return binding(context, node)?.defs.find((definition: any) => definition.type === 'Parameter')
-    ?.name;
 }
 
 export function callbackTarget(context: any, node: any, seen = new Set<any>()): any {
@@ -300,7 +201,7 @@ export function transactionCallbacks(context: any, program: any): Set<any> {
   walk(program, (node: any) => {
     if (!transaction(context, node)) return;
 
-    const callback = callbackTarget(context, node.arguments[0]);
+    const callback = callbackTarget(context, (node as any).arguments.at(-1));
 
     if (callback) callbacks.add(callback);
   });
@@ -330,7 +231,6 @@ export default defineRule({
   create(context) {
     if (!production(context.filename)) return {};
 
-    const effects = effectBindings(context);
     let callbacks = new Set<any>();
 
     function deferred(node: any, seen = new Set<any>()): boolean {
@@ -342,9 +242,12 @@ export default defineRule({
         return constantDeclarator(definition) && deferred(definition.init, seen);
       }
 
+      if (node.type === 'NewExpression')
+        return node.callee.name === 'Promise' && !binding(context, node.callee)?.defs.length;
+
       if (node.type !== 'CallExpression') return false;
 
-      if (deferredEffect(effects.resolve(node.callee))) return true;
+      if (property(node.callee) === 'then' || property(node.callee) === 'catch') return true;
 
       const object = node.callee.object;
 
@@ -352,87 +255,20 @@ export default defineRule({
     }
 
     return {
-      ImportDeclaration: effects.imports,
       Program(node) {
         callbacks = transactionCallbacks(context, node);
       },
       CallExpression(node) {
         if (!transaction(context, node)) return;
 
-        const callback = callbackTarget(context, node.arguments[0]);
+        const callback = callbackTarget(context, node.arguments.at(-1));
 
-        if (callback?.async || deferred(callback?.body))
-          context.report({
-            node: callback,
-            message:
-              'Transaction callbacks must execute synchronously; run Promise and Effect work outside the transaction.'
-          });
+        if (callback?.async || deferred(callback?.body)) context.report({ node: callback, message });
       },
       ReturnStatement(node) {
         if (transactionBody(context, node, callbacks) && deferred(node.argument))
-          context.report({
-            node,
-            message:
-              'Transaction callbacks must execute synchronously; run Promise and Effect work outside the transaction.'
-          });
+          context.report({ node, message });
       }
     };
   }
 });
-
-function descriptorOwner(context: any, object: any, seen = new Set<any>()): boolean {
-  if (!enterNode(object, seen)) return false;
-
-  const parent = object.parent;
-
-  if (parent?.type === 'CallExpression' && parent.arguments[0] === object)
-    return storeFactory(context, parent.callee, new Set(), ['defineStore']);
-
-  if (constantDeclarator(parent) && parent.init === object)
-    return (
-      binding(context, parent.id)?.references.some((ref: any) =>
-        descriptorOwner(context, ref.identifier, seen)
-      ) ?? false
-    );
-
-  return false;
-}
-
-function deferredEffect(api: string | null | undefined): boolean {
-  return (
-    !!api?.startsWith('Effect.') &&
-    !['Effect.isEffect', 'Effect.runSync', 'Effect.runSyncExit'].includes(api)
-  );
-}
-
-function qualifiedType(type: any) {
-  let root = type.typeName;
-  const members: string[] = [];
-
-  while (root?.type === 'TSQualifiedName') {
-    members.unshift(root.right.name);
-    root = root.left;
-  }
-
-  return { root, members };
-}
-
-function makeField(context: any, fn: any) {
-  let field = fn.parent;
-
-  if (field?.type === 'VariableDeclarator' && field.id.type === 'Identifier') {
-    const variable = binding(context, field.id);
-
-    field = variable?.references.find(
-      (ref: any) =>
-        ref.identifier.parent?.type === 'Property' &&
-        (ref.identifier.parent.key.name ?? ref.identifier.parent.key.value) === 'make'
-    )?.identifier.parent;
-  }
-
-  return field;
-}
-
-function nativeSpecifier(def: any, native: (node: any) => boolean): boolean {
-  return def?.type === 'ImportSpecifier' && native(def);
-}

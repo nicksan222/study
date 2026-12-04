@@ -1,4 +1,4 @@
-import type { PageId, ContentInput, PageSummary } from '@study/contracts';
+import type { PageId, ContentInput, PageList, PageSummary } from '@study/contracts';
 import { PageIcon } from '@study/icons';
 import {
   RetryButton,
@@ -11,12 +11,20 @@ import {
 } from '@study/ui';
 import type { Dispatch, SetStateAction } from 'react';
 
-import type { rpc } from '#client/lib/api/rpc.ts';
 import type { useCursorWindow } from '#client/lib/cursor-window.tsx';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { matchesSourceQuery, useSourceAge } from './source-row-details';
+
+interface PageListState {
+  readonly data: PageList | undefined;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+  readonly isSuccess: boolean;
+  readonly isFetching: boolean;
+  readonly refetch: () => unknown;
+}
 
 export function QuizInputPicker({
   pages,
@@ -26,9 +34,7 @@ export function QuizInputPicker({
   disabled
 }: {
   query: string;
-  pages: ReturnType<typeof rpc.pages.list.useQuery> & {
-    pagination: ReturnType<typeof useCursorWindow<PageId>>;
-  };
+  pages: PageListState & { pagination: ReturnType<typeof useCursorWindow<PageId>> };
   inputs: ContentInput[];
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
@@ -76,7 +82,7 @@ export function QuizInputPicker({
   );
 }
 
-function PageListStatus({ pages }: { pages: ReturnType<typeof rpc.pages.list.useQuery> }) {
+function PageListStatus({ pages }: { pages: PageListState }) {
   const { t } = useI18n();
 
   if (pages.isPending) return <Loading label={t('LoadingPractice')} layout="panel" />;

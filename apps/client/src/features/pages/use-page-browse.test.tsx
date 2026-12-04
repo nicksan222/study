@@ -1,7 +1,7 @@
 import { projectIdSchema, summarySchema } from '@study/contracts';
 import { test } from '@study/testing';
 
-import type { rpc } from '#client/lib/api/rpc.ts';
+import type { client } from '#client/lib/api/index.ts';
 
 import { usePageBrowse } from './use-page-browse';
 
@@ -26,7 +26,7 @@ test.unit.stable(
     const slow = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const read = vi.fn(async (input: Parameters<typeof rpc.pages.list.read>[0]) => {
+    const read = vi.fn(async (input: Parameters<typeof client.pages.list>[0]) => {
       if (input.projectId === first) await slow;
 
       return { items: [page(input.projectId ?? second)], nextCursor: null };

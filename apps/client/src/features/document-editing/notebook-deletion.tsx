@@ -1,17 +1,17 @@
 import type { PageVersionId, PageSummary } from '@study/contracts';
 import { Button, DangerDialog, Loading, VersionDeletionList } from '@study/ui';
 import type { ItemDeletionActions } from '@study/ui';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,
   useCursorWindow
 } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useNativeAction } from '#client/lib/native-task.ts';
 
 import { ContentReadError } from '../document-presentation';
 
@@ -109,9 +109,13 @@ function usePageNotebookDeletion(page: PageSummary, onDeleted?: () => void) {
   const [mode, setMode] = useState<'item' | 'version'>();
   const [versionId, setVersionId] = useState<PageVersionId>();
   const pagination = useCursorWindow<PageVersionId>(String(page.id));
-  const historyQuery = rpc.pages.versions.useQuery(
-    { pageId: page.id, limit: pagination.limit, cursor: pagination.cursor },
-    { enabled: mode === 'version' }
+  const historyQuery = useQuery(
+    orpc.pages.versions.queryOptions({
+      input:
+        mode === 'version'
+          ? { pageId: page.id, limit: pagination.limit, cursor: pagination.cursor }
+          : skipToken
+    })
   );
   const history = {
     ...historyQuery,
@@ -122,30 +126,35 @@ function usePageNotebookDeletion(page: PageSummary, onDeleted?: () => void) {
   };
 
   useCursorRecovery(pagination, historyQuery.error);
-  const whole = rpc.pages.previewDeletion.useQuery({ id: page.id }, { enabled: mode === 'item' });
-  const exact = rpc.pages.previewHistory.useQuery(
-    { pageId: page.id, keepLatest: 1, versionId },
-    { enabled: mode === 'version' && versionId !== undefined }
+  const whole = useQuery(
+    orpc.pages.previewDeletion.queryOptions({
+      input: mode === 'item' ? { id: page.id } : skipToken
+    })
+  );
+  const exact = useQuery(
+    orpc.pages.previewHistory.queryOptions({
+      input:
+        mode === 'version' && versionId !== undefined
+          ? { pageId: page.id, keepLatest: 1, versionId }
+          : skipToken
+    })
   );
   const preview = mode === 'item' ? whole : exact;
-  const removeAction = useNativeAction(async () => {
-    const token = preview.data?.token;
+  const remove = useMutation({
+    mutationFn: async () => {
+      const token = preview.data?.token;
 
-    if (!token) return;
+      if (!token) return;
 
-    if (mode === 'item') await rpc.pages.delete.call({ pageId: page.id, token });
-    else await rpc.pages.retireHistory.call({ pageId: page.id, keepLatest: 1, versionId, token });
+      if (mode === 'item') await orpc.pages.delete.call({ pageId: page.id, token });
+      else
+        await orpc.pages.retireHistory.call({ pageId: page.id, keepLatest: 1, versionId, token });
 
-    setMode(undefined);
+      setMode(undefined);
 
-    if (mode === 'item') onDeleted?.();
-  });
-  const remove = {
-    ...removeAction,
-    mutate: () => {
-      void removeAction.mutateAsync(undefined).catch(() => {});
+      if (mode === 'item') onDeleted?.();
     }
-  };
+  });
   const blocked =
     !preview.data ||
     !!preview.data.blockedVersionIds.length ||

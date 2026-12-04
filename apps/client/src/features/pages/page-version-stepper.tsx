@@ -1,9 +1,10 @@
 import type { PageId, PageVersionId, PageVersion } from '@study/contracts';
 import { PreviousVersionIcon, NextVersionIcon } from '@study/icons';
 import { IconButton, Notebook } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import {
   useCursorRecovery,
   useCursorWindow,
@@ -77,7 +78,9 @@ function usePageVersionNavigation(
 ) {
   const window = useCursorWindow<PageVersionId>(String(pageId));
   const limit = window.limit;
-  const query = rpc.pages.versions.useQuery({ pageId, limit, cursor: window.cursor });
+  const query = useQuery(
+    orpc.pages.versions.queryOptions({ input: { pageId, limit, cursor: window.cursor } })
+  );
 
   useCursorRecovery(window, query.error);
   const versions = query.data?.items ?? [];
@@ -101,7 +104,7 @@ function usePageVersionNavigation(
 
     if (!hasMore) return;
 
-    const result = await rpc.pages.versions.read(
+    const result = await orpc.pages.versions.call(
       olderWindowInput(pageId, window, query.data?.nextCursor)
     );
 

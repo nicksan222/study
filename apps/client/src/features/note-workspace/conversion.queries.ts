@@ -1,12 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
 import { canConvertMessage } from '@study/contracts';
-import type { VersionId, ConvertMessageInput, ChatMessage } from '@study/contracts';
+import type { VersionId, ChatMessage } from '@study/contracts';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc } from '#client/lib/api/index.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
-
-import { usePromiseAction } from './promise-action';
 
 /** Discovers eligible methods and retains immutable request variables for transport retries. */
 export function useMessageConversion(message: ChatMessage, versionId: VersionId) {
@@ -17,9 +15,7 @@ export function useMessageConversion(message: ChatMessage, versionId: VersionId)
     (strategy) => strategy.id === preferences.textConversionStrategy
   );
   const available = !!strategy && canConvertMessage(message, versionId, strategy.supportedInputs);
-  const mutation = usePromiseAction((input: ConvertMessageInput) =>
-    orpc.notes.convertMessage.call(input)
-  );
+  const mutation = useMutation(orpc.notes.convertMessage.mutationOptions());
 
   return {
     available,
@@ -28,18 +24,16 @@ export function useMessageConversion(message: ChatMessage, versionId: VersionId)
     convert: () => {
       if (readiness !== 'ready') return;
 
-      void mutation
-        .mutate({
-          messageId: message.id,
-          expectedActiveVersionId: versionId,
-          strategyId: preferences.textConversionStrategy
-        })
-        .catch(() => {});
+      mutation.mutate({
+        messageId: message.id,
+        expectedActiveVersionId: versionId,
+        strategyId: preferences.textConversionStrategy
+      });
     },
     retry:
       readiness === 'ready'
         ? () => {
-            if (mutation.variables) void mutation.mutate(mutation.variables).catch(() => {});
+            if (mutation.variables) mutation.mutate(mutation.variables);
           }
         : undefined,
     blocked: message.versions.some(

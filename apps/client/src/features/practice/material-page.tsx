@@ -7,11 +7,12 @@ import type {
 } from '@study/contracts';
 import { FlashcardsIcon, GraduationCapIcon } from '@study/icons';
 import { Button, ErrorState, Loading, Practice, SubjectWorkspace } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useLoaderData, useParams, useSearch } from '@tanstack/react-router';
 
 import { materialId } from '#client/features/material-library/index.ts';
 import { SubjectIdentity, useListedSubject } from '#client/features/subjects/index.ts';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { preferredProject, projectSearch } from '#client/lib/navigation/search-project.ts';
 
@@ -39,7 +40,7 @@ const kinds = {
 function useMaterial(kind: Kind) {
   const params = useParams({ strict: false });
   const id = materialId(params.materialId!);
-  const state = rpc.materials.get.useQuery({ id });
+  const state = useQuery(orpc.materials.get.queryOptions({ input: { id } }));
   const preview = useLoaderData({ from: kinds[kind].route });
 
   return { id, state, material: state.data ?? (state.isPending ? preview : undefined) };
@@ -96,10 +97,13 @@ function MaterialContent({
 }) {
   const { t } = useI18n();
   const search = useSearch({ from: '__root__' });
-  const historicalId = materialVersionIdSchema.parse(BigInt(search.version ?? '1'));
-  const historical = rpc.materials.version.useQuery(
-    { id: historicalId },
-    { enabled: search.version !== undefined }
+  const historical = useQuery(
+    orpc.materials.version.queryOptions({
+      input:
+        search.version === undefined
+          ? skipToken
+          : { id: materialVersionIdSchema.parse(BigInt(search.version)) }
+    })
   );
   const version = search.version ? historical.data : material.latestPublishedVersion;
 

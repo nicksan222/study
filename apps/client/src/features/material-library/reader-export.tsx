@@ -3,7 +3,7 @@ import { DownloadIcon } from '@study/icons';
 import { Button, downloadFile, ErrorState, MaterialLibrary, SelectControl } from '@study/ui';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
 
@@ -56,7 +56,7 @@ export function ReaderExport({ version }: { version: MaterialVersionDetailDto })
           setStatus('busy');
 
           try {
-            const result = await rpc.materials.exportMaterialVersion.read({
+            const result = await orpc.materials.exportMaterialVersion.call({
               id: version.id,
               format
             });

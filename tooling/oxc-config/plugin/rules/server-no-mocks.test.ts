@@ -13,7 +13,7 @@ test.unit.stable(
     const diagnostics = await lintRule({ assert }, 'server-no-mocks', {
       'test/node-dynamic.ts': "const runner = import('node:test');\n",
       'test/dynamic.ts': "const mock = import('jest-mock');\n",
-      'test/cast.ts': `import type { ServerContext as Context } from '#server/platform/database/context';
+      'test/cast.ts': `import type { Transaction as Context } from '@study/db';
 
 const fake = {} as unknown as Context;
 
@@ -21,20 +21,20 @@ const fake = {} as unknown as Context;
       'test/db-alias.ts':
         "import type { Db as Database } from '@study/db';\nconst fake = {} as Database;\n",
       'test/namespace-cast.ts':
-        "import type * as runtime from '@study/server/runtime';\nconst fake = {} as runtime.App;\n",
+        "import type * as database from '@study/db';\nconst fake = {} as database.Transaction;\n",
       'test/db-namespace.ts':
         "import type * as database from '@study/db';\nconst fake = {} as database.Db;\n",
-      'test/relative.ts': `import type { App as RuntimeApp } from '../src/runtime/service.ts';
+      'test/relative.ts': `import type { DatabaseService as Database } from '../src/core/database/database.service.ts';
 
-const fake = {} as RuntimeApp;
+const fake = {} as Database;
 
 `,
       'test/other-type.ts':
         "import type { App } from './unrelated.ts';\nconst value = {} as App;\n",
-      'test/shadow.ts': `import type { App } from '@study/server/runtime';
+      'test/shadow.ts': `import type { Db } from '@study/db';
 
-function example() { type App = { name: string };
- return {} as App;
+function example() { type Db = { name: string };
+ return {} as Db;
  }
 `,
       'test/local-type.ts': 'type App = { name: string };\nconst value = {} as App;\n',
@@ -45,7 +45,7 @@ import { createTestDatabase } from '@study/db/testing';
 const db = createTestDatabase();
 
 `,
-      'src/runtime/production.ts': "import * as vitest from 'vitest';\n"
+      'src/notes/notes.service.ts': "import * as vitest from 'vitest';\n"
     });
 
     assertDiagnostics({ assert, expect }, 'server-no-mocks', diagnostics, [

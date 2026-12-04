@@ -1,7 +1,7 @@
 import { noteIdSchema, pageIdSchema, pageVersionIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
 
-import { configureRpcTransport } from '#client/lib/api/rpc.ts';
+import { configureRpcTransport } from '#client/lib/api/index.ts';
 
 import { attachPageToNote } from './page-context.queries';
 

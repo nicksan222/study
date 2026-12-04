@@ -6,7 +6,8 @@ import type {
   ProjectId,
   Project,
   SourceOrigin,
-  MaterialKind
+  MaterialKind,
+  NoteCursor
 } from '@study/contracts';
 import {
   PageIcon,
@@ -35,11 +36,12 @@ import {
   SubjectWorkspace,
   useNowMinute
 } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import {
   useCursorRecovery,
   useCursorWindow,
@@ -56,7 +58,7 @@ import { SubjectManagement, SubjectRemovalDialog } from './project-settings';
 
 /** Reads only the explicitly selected subject; a failed identity never exposes global content. */
 export function SubjectPage({ project }: { project: ProjectId }) {
-  const state = rpc.projects.get.useQuery({ id: project });
+  const state = useQuery(orpc.projects.get.queryOptions({ input: { id: project } }));
 
   if (state.isPending) return <SubjectOpening project={project} />;
 
@@ -279,9 +281,9 @@ function SubjectContents({ project }: { project: Project }) {
 function SubjectStats({ project }: { project: ProjectId }) {
   const { t, count, locale } = useI18n();
   const now = useNowMinute();
-  const summary = rpc.learning.studySummary.useQuery({ projectId: project });
-  const notes = rpc.notes.count.useQuery({ project });
-  const sources = rpc.sources.count.useQuery({ projectId: project });
+  const summary = useQuery(orpc.learning.studySummary.queryOptions({ input: { projectId: project } }));
+  const notes = useQuery(orpc.notes.count.queryOptions({ input: { project } }));
+  const sources = useQuery(orpc.sources.count.queryOptions({ input: { projectId: project } }));
   const failed = [summary, notes, sources].filter((query) => query.isError);
 
   if (failed.length)
@@ -326,7 +328,7 @@ function SubjectStats({ project }: { project: ProjectId }) {
 /** The next study steps: due flashcards and the latest quiz that was not fully answered. */
 function SubjectUpNext({ project }: { project: ProjectId }) {
   const { t, count } = useI18n();
-  const summary = rpc.learning.studySummary.useQuery({ projectId: project });
+  const summary = useQuery(orpc.learning.studySummary.queryOptions({ input: { projectId: project } }));
   const search = { project: String(project) };
 
   if (!summary.data || (!summary.data.dueToday && !summary.data.retry)) return null;
@@ -501,10 +503,10 @@ function SubjectRows({ rows, project }: { rows: readonly SubjectRow[]; project: 
 
 function SubjectNotes({ project }: { project: ProjectId }) {
   const { t } = useI18n();
-  const window = useCursorWindow<NonNullable<Parameters<typeof rpc.notes.list.read>[0]['before']>>(
-    String(project)
+  const window = useCursorWindow<NoteCursor>(String(project));
+  const state = useQuery(
+    orpc.notes.list.queryOptions({ input: { project, limit: window.limit, before: window.cursor } })
   );
-  const state = rpc.notes.list.useQuery({ project, limit: window.limit, before: window.cursor });
 
   useCursorRecovery(window, state.error);
 
@@ -549,11 +551,11 @@ function SubjectPages({ project }: { project: ProjectId }) {
 function SubjectSources({ project }: { project: ProjectId }) {
   const { t } = useI18n();
   const window = useCursorWindow<SourceId>(String(project));
-  const state = rpc.sources.list.useQuery({
-    projectId: project,
-    limit: window.limit,
-    before: window.cursor
-  });
+  const state = useQuery(
+    orpc.sources.list.queryOptions({
+      input: { projectId: project, limit: window.limit, before: window.cursor }
+    })
+  );
 
   useCursorRecovery(window, state.error);
 
@@ -577,12 +579,11 @@ function SubjectSources({ project }: { project: ProjectId }) {
 function SubjectMaterials({ project }: { project: ProjectId }) {
   const { t } = useI18n();
   const window = useCursorWindow<MaterialId>(String(project));
-  const state = rpc.materials.list.useQuery({
-    projectId: project,
-    archived: false,
-    limit: window.limit,
-    cursor: window.cursor
-  });
+  const state = useQuery(
+    orpc.materials.list.queryOptions({
+      input: { projectId: project, archived: false, limit: window.limit, cursor: window.cursor }
+    })
+  );
 
   useCursorRecovery(window, state.error);
 

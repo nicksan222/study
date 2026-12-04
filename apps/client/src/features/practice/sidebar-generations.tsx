@@ -18,10 +18,11 @@ import {
   RetryButton,
   Sidebar
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import type { Subjects } from '#client/lib/study-client/types.ts';
 
@@ -52,9 +53,10 @@ export function PracticeSidebarGenerations({
   enabled: boolean;
 }) {
   const { t } = useI18n();
-  const state = rpc.materials.activeMaterialGenerations.useQuery(
-    { projectId: project },
-    { enabled }
+  const state = useQuery(
+    orpc.materials.activeMaterialGenerations.queryOptions({
+      input: enabled ? { projectId: project } : skipToken
+    })
   );
 
   if (!enabled || (!state.isError && !state.data?.length)) return null;

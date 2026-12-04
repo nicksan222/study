@@ -8,6 +8,7 @@ import {
   WritingSurface,
   WorkspaceDeskSurface as Desk
 } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
@@ -23,7 +24,6 @@ import { starterTransfer } from './body-autosave.queries';
 import { useLocalCell } from './local-state';
 import { NoteEditor } from './note-editor';
 import { useNoteList } from './note-reads';
-import { usePromiseAction } from './promise-action';
 import {
   startDraftKey,
   startDraft,
@@ -132,25 +132,27 @@ function useNoteStart() {
     submission
   );
 
-  const create = usePromiseAction(async (input: StartInput) => {
-    setReviewed(false);
+  const create = useMutation({
+    mutationFn: async (input: StartInput) => {
+      setReviewed(false);
 
-    try {
-      // The writing draft becomes the initial version of the notebook body.
-      const created = await orpc.notes.createUntitledNote.call({
-        project: input.project,
-        initialMessage: { text: input.text, notebookBody: true }
-      });
+      try {
+        // The writing draft becomes the initial version of the notebook body.
+        const created = await orpc.notes.createUntitledNote.call({
+          project: input.project,
+          initialMessage: { text: input.text, notebookBody: true }
+        });
 
-      await openCreated(created.id, input);
+        await openCreated(created.id, input);
 
-      return created;
-    } catch (error) {
-      if (toStudyError(error).kind === 'invalid_input') creationFlow.set({});
+        return created;
+      } catch (error) {
+        if (toStudyError(error).kind === 'invalid_input') creationFlow.set({});
 
-      throw error;
-    } finally {
-      creationFlow.update((previous) => ({ ...previous, pending: false }));
+        throw error;
+      } finally {
+        creationFlow.update((previous) => ({ ...previous, pending: false }));
+      }
     }
   });
 
@@ -168,7 +170,7 @@ function useNoteStart() {
       return;
     }
 
-    void create.mutate({ project, draftKey, text }).catch(() => {});
+    create.mutate({ project, draftKey, text });
   }
 
   const blocked = !!flow.data.id || !!flow.data.uncertain || !!create.error;

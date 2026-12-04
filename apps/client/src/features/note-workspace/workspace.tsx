@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import type { ProjectId, NoteId } from '@study/contracts';
 import { toastManager, WorkspaceCard, WorkspaceSurface } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { DragEvent, ClipboardEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';

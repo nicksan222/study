@@ -23,7 +23,7 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { propertyName } from '../effect-bindings.ts';
+import { propertyName } from '../syntax.ts';
 import { imported } from '../lexical-bindings.ts';
 import { webFile } from '../web-files.ts';
 

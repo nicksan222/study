@@ -15,7 +15,7 @@
  */
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { effectBindings, propertyName } from '../effect-bindings.ts';
+import { declarations, propertyName } from '../syntax.ts';
 import {
   constantDeclarator,
   destructuredPath,
@@ -44,7 +44,7 @@ export default defineRule({
       !ownsHost &&
       typeof source === 'string' &&
       microphoneSources.includes(webTarget(context.filename, source) ?? '');
-    const bindings = effectBindings(context);
+    const bindings = declarations(context);
     const rpc = lexicalResolver(
       (node, seen) => {
         if (imported(context, node, /^@study\/contracts\/react$/, 'rpc')) return 'rpc';

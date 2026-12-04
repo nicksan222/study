@@ -1,8 +1,7 @@
 import {
   quizAttemptIdSchema,
   type QuizAttemptId,
-  defaultQuizSettings,
-  quizAnswerSchema
+  defaultQuizSettings
 } from '@study/contracts';
 import type {
   ProjectId,
@@ -22,14 +21,14 @@ import {
 } from '@study/icons';
 import { questionNumber, questionCount } from '@study/localization';
 import { Button, ErrorState, Practice, QuizSessionView, QuizFinishView } from '@study/ui';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
-import { canonicalInput, rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { useAction } from './action.ts';
 import { AttemptState } from './attempt-state';
 import { ClientPracticePresentation } from './presentation';
 import { QuizGenerationAction } from './quiz-generation';
@@ -64,16 +63,18 @@ function QuizStart({ version, projectId }: QuizSetupProps) {
   const search = useSearch({ from: '__root__' });
   const navigate = useNavigate();
   const { t, locale } = useI18n();
-  const preferences = rpc.settings.quizSettings.useQuery({});
+  const preferences = useQuery(orpc.settings.quizSettings.queryOptions({ input: {} }));
   const configuration = preferences.data ?? defaultQuizSettings;
-  const start = useAction(async () => {
-    const attempt = await rpc.learning.startQuiz.call({ versionId: version.id, configuration });
+  const start = useMutation({
+    mutationFn: async () => {
+      const attempt = await orpc.learning.startQuiz.call({ versionId: version.id, configuration });
 
-    await navigate({
-      to: '/practice/$materialId',
-      params: { materialId: String(version.material_id) },
-      search: { ...search, attempt: String(attempt.id) }
-    });
+      await navigate({
+        to: '/practice/$materialId',
+        params: { materialId: String(version.material_id) },
+        search: { ...search, attempt: String(attempt.id) }
+      });
+    }
   });
 
   const available = matchingQuestions(version, configuration.questionKind);
@@ -101,7 +102,7 @@ function QuizStart({ version, projectId }: QuizSetupProps) {
             {t('PracticeQuizSaveHint')}
           </Practice.Muted>
           {preferences.isError && <OperationError retry={() => void preferences.refetch()} />}
-          {start.isError && <OperationError retry={() => start.mutate(undefined)} />}
+          {start.isError && <OperationError retry={() => start.mutate()} />}
         </Practice.Intro>
       </Practice.StageBody>
       <Practice.StageFooter>
@@ -110,7 +111,7 @@ function QuizStart({ version, projectId }: QuizSetupProps) {
         </Practice.FooterContext>
         <Button
           disabled={start.isPending || !preferences.isSuccess || count === 0}
-          onClick={() => start.mutate(undefined)}
+          onClick={() => start.mutate()}
         >
           <StartIcon aria-hidden="true" />
           {t(start.isPending ? 'PracticeStarting' : 'PracticeStartQuiz')}
@@ -193,40 +194,42 @@ function QuizAttempt({
   id: QuizAttemptId;
   material: MaterialVersionDetailDto['material_id'];
 }) {
-  const state = rpc.learning.attempt.useQuery({ attemptId: id });
+  const state = useQuery(orpc.learning.attempt.queryOptions({ input: { attemptId: id } }));
   const committed = useCommittedAttempt(state.data);
   const heading = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [response, setResponse] = useState<ResponseState | null>(null);
-  const answer = useAction(async (input: AnswerQuestionInput) => {
-    const index =
-      committed.attempt?.questions.findIndex((question) => question.id === input.questionId) ?? -1;
-    const submitted = {
-      questionId: input.questionId,
-      previouslyAnswered: committed.attempt?.questions[index]?.answer != null
-    };
+  const answer = useMutation({
+    mutationFn: async (input: AnswerQuestionInput) => {
+      const index =
+        committed.attempt?.questions.findIndex((question) => question.id === input.questionId) ?? -1;
+      const submitted = {
+        questionId: input.questionId,
+        previouslyAnswered: committed.attempt?.questions[index]?.answer != null
+      };
 
-    setSelected(index);
-    setResponse({ ...submitted, phase: 'saving' });
+      setSelected(index);
+      setResponse({ ...submitted, phase: 'saving' });
 
-    try {
-      const saved = committed.attempt?.practiceSlotId
-        ? await rpc.learning.answerPracticeQuestion.call({
-            slotId: committed.attempt.practiceSlotId,
-            answer: input.answer
-          })
-        : await rpc.learning.answerQuestion.call(input);
+      try {
+        const saved = committed.attempt?.practiceSlotId
+          ? await orpc.learning.answerPracticeQuestion.call({
+              slotId: committed.attempt.practiceSlotId,
+              answer: input.answer
+            })
+          : await orpc.learning.answerQuestion.call(input);
 
-      committed.retain(saved, input.questionId);
+        committed.retain(saved, input.questionId);
 
-      setResponse({ ...submitted, phase: 'saved' });
-    } catch (error) {
-      setResponse(null);
+        setResponse({ ...submitted, phase: 'saved' });
+      } catch (error) {
+        setResponse(null);
 
-      throw error;
+        throw error;
+      }
     }
   });
-  const finish = rpc.learning.finishQuiz.useMutation();
+  const finish = useMutation(orpc.learning.finishQuiz.mutationOptions());
 
   return (
     <AttemptState state={state} material={material}>
@@ -251,11 +254,9 @@ function QuizAttempt({
             }}
             heading={heading}
             pending={answer.isPending}
-            submit={answer.mutate}
+            submit={(input) => answer.mutate(input)}
             finishing={finish.isPending}
-            finish={() => {
-              void finish.mutate({ attemptId: id }).catch(() => {});
-            }}
+            finish={() => finish.mutate({ attemptId: id })}
             answerError={answer.isError}
             finishError={finish.isError}
           />
@@ -294,10 +295,15 @@ function acknowledgesReceipt(
   const key = (attempt: Attempt) => {
     const answer = attempt.questions.find((question) => question.id === receipt.questionId)?.answer;
 
-    return answer ? canonicalInput(answer) : null;
+    return answer ? JSON.stringify(answer, answerField) : null;
   };
 
   return key(live) === key(receipt.attempt);
+}
+
+/** Answers decode through one schema, so serialized field order is stable; ids are bigints. */
+function answerField(_key: string, value: unknown) {
+  return typeof value === 'bigint' ? `${value}n` : value;
 }
 
 function AttemptQuestions({

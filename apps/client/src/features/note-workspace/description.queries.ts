@@ -1,5 +1,5 @@
-import { useMutation } from '@tanstack/react-query';
 import type { ChatMessage } from '@study/contracts';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
@@ -8,16 +8,12 @@ import { orpc } from '#client/lib/api/index.ts';
 export function useDescription(message: ChatMessage) {
   const [text, setText] = useState(message.description ?? '');
   const [expected] = useState(message.description ?? null);
-  const operation = useMutation(orpc.notes.updateMessageDescription.mutationOptions());
-  const mutation = {
-    ...operation,
-    mutate: () =>
-      operation.mutate({
-        messageId: message.id,
-        description: text.trim() || null,
-        expectedDescription: expected
-      })
-  };
+  const mutation = useMutation(orpc.notes.updateMessageDescription.mutationOptions());
+  const save = (options?: { onSuccess?: () => void }) =>
+    mutation.mutate(
+      { messageId: message.id, description: text.trim() || null, expectedDescription: expected },
+      options
+    );
 
-  return { text, setText, mutation };
+  return { text, setText, mutation, save };
 }

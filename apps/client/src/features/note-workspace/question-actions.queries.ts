@@ -1,6 +1,6 @@
-import { useQuery, useMutation, skipToken } from '@tanstack/react-query';
 import { isRetryable } from '@study/contracts';
 import type { VersionId, ChatMessage, Execution } from '@study/contracts';
+import { useQuery, useMutation, skipToken } from '@tanstack/react-query';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc } from '#client/lib/api/index.ts';
@@ -16,14 +16,14 @@ export function useQuestionActions(message: ChatMessage, versionId: VersionId) {
   const answer = {
     ...answerOperation,
     mutate: () => {
-      void answerOperation.mutate(questionAnswerTarget(message, versionId)).catch(() => {});
+      answerOperation.mutate(questionAnswerTarget(message, versionId));
     }
   };
   const mark = {
     ...markOperation,
     variables: markOperation.variables?.kind,
     mutate: (kind: 'note' | 'question') => {
-      void markOperation.mutate({ ...target, kind }).catch(() => {});
+      markOperation.mutate({ ...target, kind });
     }
   };
   const restore = {
@@ -32,9 +32,11 @@ export function useQuestionActions(message: ChatMessage, versionId: VersionId) {
       const id = message.question?.answerMessageId;
 
       if (id)
-        void restoreOperation
-          .mutate({ noteId: message.noteId, target: { kind: 'message', id }, archived: false })
-          .catch(() => {});
+        restoreOperation.mutate({
+          noteId: message.noteId,
+          target: { kind: 'message', id },
+          archived: false
+        });
     }
   };
   const state = questionActionState(
@@ -43,7 +45,11 @@ export function useQuestionActions(message: ChatMessage, versionId: VersionId) {
     [answer, mark, restore].some((action) => action.isPending)
   );
   const requestId = state.question?.answerRequestId;
-  const executionPage = useQuery(orpc.workflows.executions.queryOptions({ input: requestId ? { correlationId: requestId, limit: 30 }  : skipToken }));
+  const executionPage = useQuery(
+    orpc.workflows.executions.queryOptions({
+      input: requestId ? { correlationId: requestId, limit: 30 } : skipToken
+    })
+  );
   const execution = { ...executionPage, data: executionPage.data?.items[0] };
   const canRetry = answerExecutionRetryable(execution.data);
   const answerState = questionAnswerState(message, state.question, canRetry);

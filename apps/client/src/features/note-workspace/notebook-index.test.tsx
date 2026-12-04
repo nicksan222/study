@@ -1,7 +1,8 @@
 import { noteIdSchema, chatMessageSchema, messageVersionCitationsSchema } from '@study/contracts';
 import { test } from '@study/testing';
+import { useQuery } from '@tanstack/react-query';
 
-import { rpc as protocol } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 import type * as __MockType0 from '../document-editing/test-support';
 import type * as __MockType1 from './history';
@@ -83,7 +84,9 @@ function Provider({
 }
 
 function Notebook() {
-  const pages = protocol.pages.list.useQuery({ noteId: id, limit: 100, archived: false });
+  const pages = useQuery(
+    orpc.pages.list.queryOptions({ input: { noteId: id, limit: 100, archived: false } })
+  );
 
   return (
     <History

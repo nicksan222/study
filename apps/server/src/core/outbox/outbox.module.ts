@@ -2,12 +2,16 @@ import { Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 
 import { OutboxDispatcher } from './outbox-dispatcher.service.ts';
+import { ConfigurableOutboxModule } from './outbox.module-definition.ts';
 import { OutboxService } from './outbox.service.ts';
 
-/** Transactional workflow events and their delivery to `@StartsOn` workflows. */
+/**
+ * Transactional workflow events, delivered after commit to `@StartsOn` workflows and
+ * `@OnOutboxEvent` handlers. Import it once with `OutboxModule.forRoot()`.
+ */
 @Module({
   imports: [DiscoveryModule],
   providers: [OutboxService, OutboxDispatcher],
   exports: [OutboxService, OutboxDispatcher]
 })
-export class OutboxModule {}
+export class OutboxModule extends ConfigurableOutboxModule {}

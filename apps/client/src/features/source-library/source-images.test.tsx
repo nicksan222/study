@@ -9,7 +9,7 @@ import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
 import { Providers } from '#client/app/providers.tsx';
-import { configureRpcTransport } from '#client/lib/api/rpc.ts';
+import { configureRpcTransport } from '#client/lib/api/index.ts';
 
 import { authoredPage } from '../document-editing/test-support';
 import { importedSource, materialRpc } from '../material-library/test/support';

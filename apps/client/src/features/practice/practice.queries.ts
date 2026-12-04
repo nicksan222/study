@@ -51,5 +51,5 @@ export function useMaterialArchive(id: MaterialId, archived: boolean) {
   const restore = useMutation(orpc.materials.unarchive.mutationOptions());
   const mutation = archived ? restore : archive;
 
-  return { ...mutation, mutate: () => mutation.mutate({ id }) };
+  return { ...mutation, mutateAsync: () => mutation.mutateAsync({ id }) };
 }

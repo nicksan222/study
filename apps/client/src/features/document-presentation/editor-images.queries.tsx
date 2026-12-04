@@ -1,8 +1,9 @@
 import { StudyError } from '@study/contracts';
 import type { ContentSnapshotId } from '@study/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 import type { EditableDocument } from './document-editor-content';
 
@@ -22,12 +23,13 @@ function ImageSubscription({
   retry: number;
   publish: (identity: string, value?: Preview) => void;
 }) {
-  const state = rpc.sources.exportRevision.useQuery({
-    sourceId: image.sourceId,
-    revision: BigInt(image.revision)
-  });
+  const state = useQuery(
+    orpc.sources.exportRevision.queryOptions({
+      input: { sourceId: image.sourceId, revision: BigInt(image.revision) }
+    })
+  );
   const failed = state.isError;
-  const refresh = state.retry;
+  const { refetch } = state;
   const previousRetry = useRef(retry);
 
   useEffect(() => {
@@ -35,8 +37,8 @@ function ImageSubscription({
 
     previousRetry.current = retry;
 
-    if (failed) refresh();
-  }, [retry, failed, refresh]);
+    if (failed) void refetch();
+  }, [retry, failed, refetch]);
   useEffect(() => {
     const value = state.data;
 

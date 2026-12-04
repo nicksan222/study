@@ -16,7 +16,7 @@ import {
   Outlet
 } from '@tanstack/react-router';
 
-import type * as Api from '#client/lib/api/rpc.ts';
+import type * as Api from '#client/lib/api/index.ts';
 import type * as Harness from '#client/lib/api/testing.tsx';
 
 import type * as Subject from './pages-sidebar';
@@ -25,7 +25,7 @@ let PagesSidebar: typeof Subject.PagesSidebar;
 
 let rpcTestTransport: typeof Harness.rpcTestTransport;
 
-let rpc: typeof Api.rpc;
+let client: typeof Api.client;
 
 const mockApi = (mock: test.Mock) => ({
   pages: mock.fn().mockResolvedValue({ items: [], nextCursor: null }),
@@ -60,7 +60,7 @@ test.unit.beforeEach(async ({ mock }) => {
   ({ PagesSidebar } = await import('./pages-sidebar'));
   // Module mocks reload the client, so the harness must share that fresh RPC context.
   ({ rpcTestTransport } = await import('#client/lib/api/testing.tsx'));
-  ({ rpc } = await import('#client/lib/api/rpc.ts'));
+  ({ client } = await import('#client/lib/api/index.ts'));
 });
 test.unit.afterEach(({ cleanup }) => {
   cleanup();
@@ -298,7 +298,7 @@ test.unit.stable(
 
     await user.click(screen.getByRole('button', { name: en.LibraryMore }));
     await screen.findByRole('link', { name: /\bDocument 51\b/ });
-    await act(() => rpc.pages.delete.call({ pageId: document(52n).id, token: 'reviewed-anchor' }));
+    await act(() => client.pages.delete({ pageId: document(52n).id, token: 'reviewed-anchor' }));
     await screen.findByRole('link', { name: /\bDocument 151\b/ });
     expect(screen.queryByRole('link', { name: /\bDocument 51\b/ })).toBeNull();
     expect(screen.queryByRole('button', { name: en.LibraryPrevious })).toBeNull();

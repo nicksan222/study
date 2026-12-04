@@ -1,10 +1,11 @@
-import type { ContentInput, NoteId, ProjectId } from '@study/contracts';
+import type { ContentInput, NoteCursor, NoteId, ProjectId } from '@study/contracts';
 import { NoteIcon } from '@study/icons';
 import { ErrorState, Loading, RetryButton, Settings, useNowMinute } from '@study/ui';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,
@@ -12,7 +13,6 @@ import {
 } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { useAction } from './action.ts';
 import { matchesSourceQuery, useSourceAge } from './source-row-details';
 
 type NoteInput = Extract<ContentInput, { kind: 'note' }>;
@@ -35,21 +35,21 @@ export function NoteInputPicker({
   const { t } = useI18n();
   const age = useSourceAge(useNowMinute());
   const [captures, setCaptures] = useState<ReadonlyMap<NoteId, NoteInput>>(() => new Map());
-  const window = useCursorWindow<NonNullable<Parameters<typeof rpc.notes.list.read>[0]['before']>>(
-    String(project)
+  const window = useCursorWindow<NoteCursor>(String(project));
+  const notes = useQuery(
+    orpc.notes.list.queryOptions({
+      input: { project, limit: window.limit, before: window.cursor }
+    })
   );
-  const notes = rpc.notes.list.useQuery({
-    project,
-    limit: window.limit,
-    before: window.cursor
-  });
-  const capture = useAction(async (noteId: NoteId) => {
-    const input = await rpc.notes.captureStudyEvidence.call({ noteId, projectId: project });
+  const capture = useMutation({
+    mutationFn: async (noteId: NoteId) => {
+      const input = await orpc.notes.captureStudyEvidence.call({ noteId, projectId: project });
 
-    setCaptures((previous) => new Map(previous).set(noteId, input));
-    onChange((previous) => [...previous, input]);
+      setCaptures((previous) => new Map(previous).set(noteId, input));
+      onChange((previous) => [...previous, input]);
 
-    return input;
+      return input;
+    }
   });
 
   function captureNote(noteId: NoteId) {

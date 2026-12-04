@@ -1,45 +1,56 @@
-import { createStudyClient } from '@study/contracts';
+import { createORPCClient, DynamicLink } from '@orpc/client';
+import type { ClientLink } from '@orpc/client';
+import { RPCLink } from '@orpc/client/fetch';
+import { rpcPath, studyErrorOf, wireJsonSerializers } from '@study/contracts';
 import type { StudyClient } from '@study/contracts';
+import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 
-import { LiveConnection } from './live.ts';
-import type { LiveConnectionOptions, LiveListener } from './live.ts';
 import { serverUrl } from './native.ts';
 
-/** What the React facade needs from a server: one-shot calls and live query watches. */
-export interface RpcTransport {
-  call(
-    path: readonly string[],
-    input: unknown,
-    options?: { readonly signal?: AbortSignal }
-  ): Promise<unknown>;
-  watch(path: readonly string[], input: unknown, listener: LiveListener): () => void;
-}
+export type { StudyClient };
 
-type Procedure = (input: unknown, options?: { readonly signal?: AbortSignal }) => Promise<unknown>;
-
-/** Resolves a dotted procedure path on the typed client; unknown paths are a programming error. */
-export function procedureOf(client: StudyClient, path: readonly string[]): Procedure {
-  let node: unknown = client;
-
-  for (const segment of path) node = (node as Record<string, unknown>)[segment];
-
-  if (typeof node !== 'function') throw new TypeError(`Unknown procedure ${path.join('.')}`);
-
-  return node as Procedure;
-}
-
-export interface RpcTransportOptions extends Partial<LiveConnectionOptions> {
+export interface ServerLinkOptions {
+  /** Server origin; defaults to the browser origin or the desktop host's private server. */
+  readonly url?: () => string | Promise<string>;
   readonly fetch?: typeof fetch;
 }
 
-/** One identity per server and security context; replace it when either changes. */
-export function createRpcTransport(options: RpcTransportOptions = {}): RpcTransport {
+/** HTTP link to the Study server; server failures reject as `StudyError`. */
+export function createServerLink(options: ServerLinkOptions = {}): ClientLink<object> {
   const url = options.url ?? serverUrl;
-  const client = createStudyClient({ url, ...(options.fetch ? { fetch: options.fetch } : {}) });
-  const live = new LiveConnection({ ...options, url });
+  const send = options.fetch;
 
-  return {
-    call: (path, input, callOptions) => procedureOf(client, path)(input, callOptions),
-    watch: (path, input, listener) => live.watch(path, input, listener)
-  };
+  return new RPCLink({
+    customJsonSerializers: wireJsonSerializers,
+    url: async () => `${await url()}${rpcPath}`,
+    ...(send ? { fetch: (request: Request) => send(request) } : {}),
+    interceptors: [
+      async ({ next }) => {
+        try {
+          return await next();
+        } catch (error) {
+          throw studyErrorOf(error);
+        }
+      }
+    ]
+  });
 }
+
+let active: ClientLink<object> | undefined;
+
+/** Route every call through `link`, such as a test fake or a link to another server. */
+export function configureRpcTransport(link: ClientLink<object>): void {
+  active = link;
+}
+
+export function currentTransport(): ClientLink<object> {
+  active ??= createServerLink();
+
+  return active;
+}
+
+/** Typed contract client; calls go to the link configured when they start. */
+export const client: StudyClient = createORPCClient(new DynamicLink(() => currentTransport()));
+
+/** TanStack Query options for every procedure, keyed by `[path, { type, input }]`. */
+export const orpc = createTanstackQueryUtils(client);

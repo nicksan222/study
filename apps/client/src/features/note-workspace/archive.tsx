@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import type {
   MessageId,
   NoteId,
@@ -16,6 +15,7 @@ import {
   Notebook,
   SelectionSurface as Surface
 } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 

@@ -18,7 +18,7 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { propertyName } from '../effect-bindings.ts';
+import { propertyName } from '../syntax.ts';
 import {
   binding,
   constantDeclarator,

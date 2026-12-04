@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { StudyError } from '@study/contracts';
 import type {
   Document,
@@ -8,6 +7,7 @@ import type {
   SavePageInput,
   Page
 } from '@study/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
@@ -22,12 +22,16 @@ type SaveInput = SavePageInput;
 
 export function useLinkedPages(noteId: NoteId) {
   const pagination = useCursorWindow<PageId>(String(noteId));
-  const query = useQuery(orpc.pages.list.queryOptions({ input: {
-    noteId,
-    cursor: pagination.cursor,
-    limit: pagination.limit,
-    archived: false
-  } }));
+  const query = useQuery(
+    orpc.pages.list.queryOptions({
+      input: {
+        noteId,
+        cursor: pagination.cursor,
+        limit: pagination.limit,
+        archived: false
+      }
+    })
+  );
 
   useCursorRecovery(pagination, query.error);
 

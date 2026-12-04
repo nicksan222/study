@@ -1,9 +1,10 @@
 import type { PageId, ProjectId, PageSummary } from '@study/contracts';
 import { PageIcon } from '@study/icons';
 import { Button, Dialog, DialogTrigger, Loading, SelectionSurface as Surface } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -93,7 +94,7 @@ function ArchiveBody({ active, empty }: { active?: PageSummary; empty: boolean }
 
 function ArchivePreview({ id }: { id: PageId }) {
   const { t } = useI18n();
-  const page = rpc.pages.get.useQuery({ id });
+  const page = useQuery(orpc.pages.get.queryOptions({ input: { id } }));
 
   if (page.isPending) return <Loading label={t('LoadingStudy')} />;
 

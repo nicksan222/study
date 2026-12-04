@@ -1,5 +1,4 @@
-import type { effectBindings } from '../effect-bindings.ts';
-import { propertyName } from '../effect-bindings.ts';
+import { type Declarations, propertyName } from '../syntax.ts';
 import {
   destructuredPath,
   staticMember,
@@ -8,7 +7,7 @@ import {
 } from '../lexical-bindings.ts';
 
 export function nativeGlobal(
-  bindings: ReturnType<typeof effectBindings>,
+  bindings: Declarations,
   node: any,
   seen = new Set<any>()
 ): string | null {
@@ -40,7 +39,7 @@ export function nativeGlobal(
 }
 
 function memberGlobal(
-  bindings: ReturnType<typeof effectBindings>,
+  bindings: Declarations,
   node: any,
   seen: Set<any>
 ): string | null {
@@ -79,7 +78,7 @@ function importedGlobal(def: any): string | null {
 }
 
 function aliasedGlobal(
-  bindings: ReturnType<typeof effectBindings>,
+  bindings: Declarations,
   node: any,
   def: any,
   seen: Set<any>

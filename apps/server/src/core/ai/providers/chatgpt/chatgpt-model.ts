@@ -49,7 +49,8 @@ function hideProviderExecuted(): TransformStream<StreamPart, StreamPart> {
       if ((part.type === 'tool-input-delta' || part.type === 'tool-input-end') && hidden.has(part.id))
         return;
 
-      if ((part.type === 'tool-call' || part.type === 'tool-result') && part.providerExecuted)
+      // Tool results in a model stream only ever come from tools the provider executed.
+      if (part.type === 'tool-result' || (part.type === 'tool-call' && part.providerExecuted))
         return;
 
       controller.enqueue(part);
@@ -88,7 +89,7 @@ export class ChatGptLanguageModel implements ModelV4 {
     const model = createOpenAI({
       baseURL: this.baseURL,
       apiKey: 'chatgpt-plan',
-      fetch: chatGptFetch(this.access)
+      fetch: chatGptFetch(this.access) as typeof globalThis.fetch
     }).responses(await this.resolve(call));
     const result = await model.doStream({
       ...options,

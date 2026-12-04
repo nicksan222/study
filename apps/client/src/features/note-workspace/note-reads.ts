@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import type { MessageId, NoteId, ProjectId, NotePageInput } from '@study/contracts';
+import { useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useCursorWindow } from '#client/lib/cursor-window.tsx';
@@ -22,11 +22,15 @@ function withWindowNavigation<
 /** Each bounded live window refreshes its complete membership and ordering. */
 export function useThreadPage(noteId: NoteId) {
   const pagination = useCursorWindow<MessageId>(String(noteId));
-  const state = useQuery(orpc.notes.thread.queryOptions({ input: {
-    noteId,
-    before: pagination.cursor,
-    limit: pagination.limit
-  } }));
+  const state = useQuery(
+    orpc.notes.thread.queryOptions({
+      input: {
+        noteId,
+        before: pagination.cursor,
+        limit: pagination.limit
+      }
+    })
+  );
 
   return withWindowNavigation(state, pagination);
 }
@@ -35,11 +39,15 @@ export function useNoteList(project?: ProjectId | null) {
   const pagination = useCursorWindow<NonNullable<NotePageInput['before']>>(
     project === undefined ? 'all' : project === null ? 'unassigned' : String(project)
   );
-  const state = useQuery(orpc.notes.list.queryOptions({ input: {
-    project,
-    before: pagination.cursor,
-    limit: pagination.limit
-  } }));
+  const state = useQuery(
+    orpc.notes.list.queryOptions({
+      input: {
+        project,
+        before: pagination.cursor,
+        limit: pagination.limit
+      }
+    })
+  );
 
   return withWindowNavigation(state, pagination);
 }

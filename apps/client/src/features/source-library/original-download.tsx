@@ -18,7 +18,7 @@ export function OriginalDownload({
 }) {
   const { t } = useI18n();
   const download = useSourceExport(sourceId, revision);
-  const action = { disabled: download.pending > 0, onClick: () => void download.mutate(undefined) };
+  const action = { disabled: download.isPending, onClick: () => download.mutate() };
 
   return (
     <>

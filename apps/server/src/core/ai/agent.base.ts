@@ -12,6 +12,12 @@ import type { z } from 'zod';
 export abstract class Agent<Input = unknown, Output = string> {
   /** Stable name recorded with usage and progress. */
   abstract readonly name: string;
+
+  /** The name the invocation seam matches calls by. */
+  get id(): string {
+    return this.name;
+  }
+
   abstract readonly tier: ModelTier;
   abstract readonly input: z.ZodType<Input>;
   readonly output?: z.ZodType<Output>;
@@ -27,3 +33,7 @@ export abstract class Agent<Input = unknown, Output = string> {
 export type AgentInput<A> = A extends Agent<infer I, unknown> ? I : never;
 
 export type AgentOutput<A> = A extends Agent<unknown, infer O> ? O : never;
+
+/** Any agent, whatever its input and output. */
+export type AgentBase = Agent<unknown, unknown>;
+

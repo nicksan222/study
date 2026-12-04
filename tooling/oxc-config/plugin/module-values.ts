@@ -1,4 +1,3 @@
-import { canonicalImport } from './architecture-imports.ts';
 import { binding, constantDeclarator, enterNode } from './lexical-bindings.ts';
 
 /** Follows wrappers and constant bindings to the expression or function a value names. */
@@ -24,9 +23,4 @@ export function resolveValue(context: any, node: any, seen = new Set<any>()): an
   }
 
   return node;
-}
-
-/** Whether a callee is the canonical `defineStore` factory. */
-export function isStoreFactory(context: any, node: any): boolean {
-  return canonicalImport(context, node, 'define-store', 'defineStore');
 }

@@ -1,4 +1,3 @@
-import { useMutation } from '@tanstack/react-query';
 import {
   Button,
   Dialog,
@@ -9,6 +8,7 @@ import {
   Notebook,
   WorkspaceSurface
 } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
@@ -59,17 +59,19 @@ export function NoteMergeDialog({
             onClick={() => {
               if (merge.isPending) return;
 
-              void merge.mutate({ noteIds: notes.map((note) => note.id), intentKey }).then(
-                (note) => {
-                  onMerged();
-                  onOpenChange(false);
-                  void navigate({
-                    to: '/notes/$noteId',
-                    params: { noteId: note.id },
-                    search: note.projectIds[0] ? { project: String(note.projectIds[0]) } : {}
-                  });
-                },
-                () => {}
+              merge.mutate(
+                { noteIds: notes.map((note) => note.id), intentKey },
+                {
+                  onSuccess: (note) => {
+                    onMerged();
+                    onOpenChange(false);
+                    void navigate({
+                      to: '/notes/$noteId',
+                      params: { noteId: note.id },
+                      search: note.projectIds[0] ? { project: String(note.projectIds[0]) } : {}
+                    });
+                  }
+                }
               );
             }}
           >

@@ -343,27 +343,26 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/test/e2e/harness/custom.ts': `import { FileSystem } from 'effect';
-      function* fixture() { const fs = yield* FileSystem.FileSystem;
-      yield* fs.makeTempDirectory({ prefix: 'local-' }); }`,
-      'apps/server/src/features/notes/service/custom.test.ts': `import { Effect as E } from 'effect';
-      function* work() { while (!ready) { yield* E.sleep('50 millis'); } }`,
-      'apps/server/test/alias.test.ts': `import * as runtime from 'effect';
-      const pause = runtime.Effect.sleep;
-      function* work() { for (;;) { yield* pause('50 millis'); } }`,
-      'apps/server/test/clock.test.ts': `import { Effect } from 'effect';
-      const task = Effect.sleep('1 second');`,
+      'apps/client/test/e2e/harness/custom.ts': `export async function settle() {
+      while (!ready) await new Promise((resolve) => setTimeout(resolve, 50)); }`,
+      'apps/client/src/features/notes/poll.test.ts': `export async function work() {
+      for (;;) { await new Promise((resolve) => setTimeout(resolve, 50)); } }`,
+      'apps/client/test/alias.test.ts': `const pause = Bun.sleep;
+      await pause(50);`,
+      'apps/client/test/clock.test.ts': `const task = setTimeout(() => undefined, 1000);`,
       'apps/client/test/good.test.ts': `import { temporaryDirectory } from '@study/testing/resources';
       await using directory = await temporaryDirectory();`,
-      'apps/server/test/shadow.test.ts': `function check(Effect: any) {
-      while (!ready) Effect.sleep('50 millis');
+      'apps/client/test/shadow.test.ts': `function check(setTimeout: any) {
+      while (!ready) setTimeout('50 millis');
     }`
     });
 
     expect([...new Set(paths)]).toEqual([
+      'apps/client/src/features/notes/poll.test.ts',
+      'apps/client/test/alias.test.ts',
+      'apps/client/test/clock.test.ts',
       'apps/client/test/good.test.ts',
-      'apps/server/src/features/notes/service/custom.test.ts',
-      'apps/server/test/alias.test.ts'
+      'apps/client/test/shadow.test.ts'
     ]);
   }
 );

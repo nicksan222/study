@@ -1,16 +1,21 @@
 import type { ESTree } from 'vite-plus/lint/plugins';
 
-import { webFile } from '../web-files.ts';
+import { binding } from './lexical-bindings.ts';
 
-export function businessFile(filename: string): boolean {
-  const path = filename.replaceAll('\\', '/');
-
-  return (
-    Boolean(webFile(filename)) ||
-    (path.includes('/apps/server/src/') &&
-      !/\/(?:client|test|tests)\/|\.(?:test|spec)\.ts$/.test(path))
-  );
+export function propertyName(node: any): string | null {
+  return node?.type === 'Identifier'
+    ? node.name
+    : node?.type === 'Literal' && typeof node.value === 'string'
+      ? node.value
+      : null;
 }
+
+/** Resolves identifiers to the syntax node that declares them in the current file. */
+export function declarations(context: any) {
+  return { definition: (node: any): any => binding(context, node)?.defs[0]?.node ?? null };
+}
+
+export type Declarations = ReturnType<typeof declarations>;
 
 export function property(node: any, name: string): any {
   if (node?.type !== 'ObjectExpression') return undefined;
@@ -27,15 +32,6 @@ export function property(node: any, name: string): any {
   return undefined;
 }
 
-export function positive(node: any, zero = false): boolean {
-  return (
-    node?.type === 'Literal' &&
-    typeof node.value === 'number' &&
-    Number.isSafeInteger(node.value) &&
-    (zero ? node.value >= 0 : node.value > 0)
-  );
-}
-
 export function walk(node: ESTree.Node, visit: (node: ESTree.Node) => void): void {
   visit(node);
 
@@ -43,7 +39,8 @@ export function walk(node: ESTree.Node, visit: (node: ESTree.Node) => void): voi
     if (key === 'parent') continue;
 
     if (Array.isArray(value)) {
-      walkChildren(value, visit);
+      for (const item of value)
+        if (item && typeof item === 'object' && typeof item.type === 'string') walk(item, visit);
     } else if (
       value &&
       typeof value === 'object' &&
@@ -52,11 +49,6 @@ export function walk(node: ESTree.Node, visit: (node: ESTree.Node) => void): voi
     )
       walk(value as ESTree.Node, visit);
   }
-}
-
-function walkChildren(children: any[], visit: (node: ESTree.Node) => void): void {
-  for (const item of children)
-    if (item && typeof item === 'object' && typeof item.type === 'string') walk(item, visit);
 }
 
 function matchingProperty(item: any, name: string): boolean {

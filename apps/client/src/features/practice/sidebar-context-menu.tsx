@@ -67,7 +67,7 @@ export function PracticeSidebarContextMenu({
             disabled={archive.isPending}
             onClick={() =>
               void archive
-                .mutate()
+                .mutateAsync()
                 .then(() => {
                   if (active) void navigate({ to: '/practice', search });
                 })

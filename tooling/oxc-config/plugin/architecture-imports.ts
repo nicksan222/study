@@ -1,6 +1,3 @@
-import { BunPath } from '@effect/platform-bun';
-import { Effect, Path } from 'effect';
-
 import {
   binding,
   destructuredPath,
@@ -11,39 +8,19 @@ import {
   stringLiteral
 } from './lexical-bindings.ts';
 import { requireBindings } from './require-bindings.ts';
-import { serverExports, serverExportEdges, specifierName } from './server-exports.ts';
-
-const { dirname, relative, resolve } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
+import { pathBelow, resolveRelative, withoutExtension } from './application-layout.ts';
 
 export function serverPath(filename: string): string | null {
-  const normalized = filename.replaceAll('\\', '/');
-  const marker = '/apps/server/src/';
-  const index = normalized.lastIndexOf(marker);
-
-  return index < 0 ? null : normalized.slice(index + marker.length);
+  return pathBelow(filename, '/apps/server/src/');
 }
 
-export function targetPath(filename: string, source: string, name?: string): string | null {
-  if (source === '@study/server') return serverExports.get(name ?? '')?.target ?? 'platform/index';
+/** Resolves a relative specifier to a module path below `apps/server/src`. */
+export function targetPath(filename: string, source: string): string | null {
+  const file = serverPath(filename);
 
-  const normalized = filename.replaceAll('\\', '/');
-  const marker = '/apps/server/src/';
-  const index = normalized.lastIndexOf(marker);
+  if (file === null || !source.startsWith('.')) return null;
 
-  if (index < 0) return null;
-
-  const root = normalized.slice(0, index + marker.length);
-  const target = source.startsWith('#server/')
-    ? resolve(root, source.slice(8))
-    : source.startsWith('.') || source.startsWith('/')
-      ? resolve(dirname(filename), source)
-      : null;
-
-  return target === null
-    ? null
-    : relative(root, target)
-        .replaceAll('\\', '/')
-        .replace(/\.[cm]?[jt]sx?$/, '');
+  return withoutExtension(resolveRelative(file, source));
 }
 
 export function moduleEdges(
@@ -53,18 +30,7 @@ export function moduleEdges(
   const literal = (node: any) => stringLiteral(node) ?? null;
   const requireFunction = requireBindings(context);
 
-  function edge(node: any, source: string | null, typeOnly: boolean) {
-    check(node, source, typeOnly);
-
-    if (source !== '@study/server' || !serverPath(context.filename)) return;
-
-    for (const entry of serverExportEdges(node))
-      check(
-        node.specifiers?.length ? { ...node, specifiers: [entry.specifier] } : node,
-        entry.target,
-        typeOnly || entry.typeOnly
-      );
-  }
+  const edge = check;
 
   return {
     TSImportType(node: any) {
@@ -109,33 +75,6 @@ export function moduleEdges(
   };
 }
 
-/** Classify a feature module by its first, canonical role directory. */
-export function featureRole(path: string): string | undefined {
-  const normalized = path.replaceAll('\\', '/');
-  const relative = /(?:^|\/)features\/[^/]+\/(.*)$/.exec(normalized)?.[1] ?? normalized;
-  const folder = relative.split('/')[0];
-  const roles: Record<string, string> = {
-    service: 'service',
-    store: 'store',
-    rpc: 'rpc',
-    workflows: 'workflow',
-    agents: 'agent',
-    tools: 'tool',
-    decoders: 'decoder',
-    codecs: 'codec'
-  };
-
-  if (roles[folder ?? '']) return roles[folder!];
-
-  const name =
-    relative
-      .split('/')
-      .at(-1)
-      ?.replace(/\.[cm]?[jt]sx?$/, '') ?? '';
-
-  return /(?:^|\.)(service|store|rpc|workflow|agent|tool|decoder)$/.exec(name)?.[1];
-}
-
 /** Resolve runtime imports through lexical const aliases without trusting identifier spelling. */
 export function importedValue(
   context: any,
@@ -176,14 +115,13 @@ export function importedValue(
   return null;
 }
 
-export function canonicalImport(context: any, node: any, module: string, name: string): boolean {
-  const value = importedValue(context, node);
-
-  return value?.target === `platform/definitions/${module}` && value.name === name;
-}
-
-export function importTarget(context: any, specifier: any, name = specifierName(specifier)) {
-  return targetPath(context.filename, specifier.parent.source.value, name);
+export function specifierName(specifier: any): string | undefined {
+  return (
+    specifier.imported?.name ??
+    specifier.imported?.value ??
+    specifier.local?.name ??
+    specifier.local?.value
+  );
 }
 
 function runtimeImportName(specifier: any): string {
@@ -197,24 +135,17 @@ function runtimeImportName(specifier: any): string {
 function directImport(context: any, def: any): ReturnType<typeof importedValue> {
   if (!runtimeImport(def)) return null;
 
-  const name = runtimeImportName(def);
   const source = def.parent.source.value;
-  const entry = source === '@study/server' && serverExports.get(name);
 
   return {
     source,
-    target: importTarget(context, def, name),
-    name: entry ? entry.name : name
+    target: targetPath(context.filename, source),
+    name: runtimeImportName(def)
   };
 }
 
 function exportedValue(base: NonNullable<ReturnType<typeof importedValue>>, name: string) {
-  const [root, ...members] = name.split('.');
-  const entry = base.source === '@study/server' && serverExports.get(root!);
-
-  return entry
-    ? { ...base, target: entry.target, name: [entry.name, ...members].join('.') }
-    : { ...base, name };
+  return { ...base, name };
 }
 
 function aliasedImport(

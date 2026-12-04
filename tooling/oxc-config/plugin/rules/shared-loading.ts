@@ -23,7 +23,7 @@
 import { defineRule } from 'vite-plus/lint/plugins';
 import type { ESTree } from 'vite-plus/lint/plugins';
 
-import { propertyName } from '../effect-bindings.ts';
+import { propertyName } from '../syntax.ts';
 import { webFile } from '../web-files.ts';
 import { children } from './jsx-state.ts';
 

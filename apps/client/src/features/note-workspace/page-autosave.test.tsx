@@ -5,9 +5,6 @@ import {
   defaultWorkspacePreferences
 } from '@study/contracts';
 import { test } from '@study/testing';
-import type { ReactNode } from 'react';
-
-import { RpcProvider, configureRpcTransport } from '#client/lib/api/rpc.ts';
 
 let usePageAutosave: typeof __MockType0.usePageAutosave;
 
@@ -66,12 +63,7 @@ function mount(
     throw new Error(`Unexpected ${tag}`);
   });
 
-  configureRpcTransport(fixture.transport);
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <RpcProvider transport={fixture.transport}>{children}</RpcProvider>
-  );
-
-  return renderHook(() => usePageAutosave(id, page), { wrapper });
+  return renderHook(() => usePageAutosave(id, page), { wrapper: fixture.wrapper });
 }
 
 function createMockState(mock: test.Mock) {

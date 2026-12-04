@@ -23,7 +23,7 @@
 import type { ESTree } from 'vite-plus/lint/plugins';
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { propertyName } from '../effect-bindings.ts';
+import { propertyName } from '../syntax.ts';
 
 const factories = new Set(['sqliteTable', 'sqliteTableCreator', 'sqliteView', 'view']);
 

@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { selectionReferenceKey } from '@study/contracts';
 import type { RunSelectionContext } from '@study/contracts';
 import {
@@ -10,6 +9,7 @@ import {
   MessageAuthorIcon
 } from '@study/icons';
 import { Loading, Notebook, RichNoteContent } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -19,7 +19,9 @@ import { NoteReadError } from './status';
 
 export function CapturedContext({ requestId }: { requestId: string }) {
   const { t } = useI18n();
-  const state = useQuery(orpc.notes.inspectNoteContext.queryOptions({ input: { requestId: requestId } }));
+  const state = useQuery(
+    orpc.notes.inspectNoteContext.queryOptions({ input: { requestId: requestId } })
+  );
   const context = state.isError ? undefined : state.data;
 
   return (

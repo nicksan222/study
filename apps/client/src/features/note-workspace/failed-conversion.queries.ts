@@ -1,33 +1,40 @@
-import { useQuery, skipToken } from '@tanstack/react-query';
 import { StudyError } from '@study/contracts';
 import type { ChatMessage, MessageVersion } from '@study/contracts';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc } from '#client/lib/api/index.ts';
 
-import { usePromiseAction } from './promise-action';
-
 /** Retries retained conversion inputs or explicitly removes the failed empty version. */
 export function useFailedConversion(message: ChatMessage, version: MessageVersion) {
   const readiness = useAiReadiness('tiny');
-  const snapshot = useQuery(orpc.notes.replySnapshot.queryOptions({ input: version.generationRequestId ? { requestId: version.generationRequestId }  : skipToken }));
+  const snapshot = useQuery(
+    orpc.notes.replySnapshot.queryOptions({
+      input: version.generationRequestId ? { requestId: version.generationRequestId } : skipToken
+    })
+  );
   const conversion = snapshot.data?.generation?.conversion;
-  const mutation = usePromiseAction(async (action: 'retry' | 'discard') => {
-    if (action === 'discard') {
-      await orpc.notes.deleteMessageVersion.call({ messageId: message.id, versionId: version.id });
+  const mutation = useMutation({
+    mutationFn: async (action: 'retry' | 'discard') => {
+      if (action === 'discard') {
+        await orpc.notes.deleteMessageVersion.call({
+          messageId: message.id,
+          versionId: version.id
+        });
 
-      return;
+        return;
+      }
+
+      if (readiness !== 'ready') return;
+
+      if (!conversion) throw new StudyError('invalid_input', 'Conversion input is unavailable');
+
+      await orpc.notes.convertMessage.call({
+        messageId: message.id,
+        expectedActiveVersionId: conversion.baseVersionId,
+        strategyId: conversion.strategyId
+      });
     }
-
-    if (readiness !== 'ready') return;
-
-    if (!conversion) throw new StudyError('invalid_input', 'Conversion input is unavailable');
-
-    await orpc.notes.convertMessage.call({
-      messageId: message.id,
-      expectedActiveVersionId: conversion.baseVersionId,
-      strategyId: conversion.strategyId
-    });
   });
 
   return {

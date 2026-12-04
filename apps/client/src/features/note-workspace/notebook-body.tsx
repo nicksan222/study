@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import type { NoteId } from '@study/contracts';
 import { Loading, WritingSurface } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';

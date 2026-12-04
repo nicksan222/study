@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import { defaultAppearancePreferences } from '@study/contracts';
 import type { NoteId, PageId } from '@study/contracts';
+import { useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
@@ -68,7 +68,8 @@ function showEditor(value: Workbench, dock: 'side' | 'bottom'): Workbench {
 export function useWorkbench(id: NoteId) {
   const preferences = useWorkspacePreferences();
   const appearance =
-    useQuery(orpc.settings.appearancePreferences.queryOptions({ input: {} })).data ?? defaultAppearancePreferences;
+    useQuery(orpc.settings.appearancePreferences.queryOptions({ input: {} })).data ??
+    defaultAppearancePreferences;
   const cell = workbenchState(id);
   const model = useLocalCell(cell);
   const messages = useThreadPage(id).data?.items ?? [];

@@ -10,9 +10,10 @@ import {
   StateMessage,
   StatusMessage
 } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useParams, useSearch } from '@tanstack/react-router';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentActivityHistory } from '../agent-progress';
@@ -41,7 +42,7 @@ export function PracticeGenerationPage() {
   const { t } = useI18n();
   const { requestId } = useParams({ from: '/practice/generations/$requestId' });
   const search = useSearch({ from: '__root__' });
-  const state = rpc.materials.materialGeneration.useQuery({ requestId });
+  const state = useQuery(orpc.materials.materialGeneration.queryOptions({ input: { requestId } }));
   const generation = state.data;
 
   if (!generation)
@@ -93,7 +94,7 @@ function GeneratedMaterial({
   version: MaterialVersionId;
 }) {
   const { t } = useI18n();
-  const state = rpc.materials.version.useQuery({ id: version });
+  const state = useQuery(orpc.materials.version.queryOptions({ input: { id: version } }));
   const search = { project: String(generation.projectId) };
 
   if (state.data)

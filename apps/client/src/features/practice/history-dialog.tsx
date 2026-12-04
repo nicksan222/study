@@ -16,10 +16,11 @@ import {
   Textarea,
   WorkspaceCard
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AttemptState } from './attempt-state';
@@ -162,7 +163,9 @@ function AttemptPreview({
   open: boolean;
   close: () => void;
 }) {
-  const state = rpc.learning.attempt.useQuery({ attemptId: id }, { enabled: open });
+  const state = useQuery(
+    orpc.learning.attempt.queryOptions({ input: open ? { attemptId: id } : skipToken })
+  );
 
   return (
     <AttemptState state={state} material={material}>

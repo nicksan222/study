@@ -51,21 +51,23 @@ test.unit.afterEach(({ cleanup }) => {
 
 test.unit.stable(
   'updates document metadata with the expected stored description and trimmed title',
-  async ({ act, expect, rpcTestTransport, renderHook }) => {
+  async ({ act, waitFor, expect, rpcTestTransport, renderHook }) => {
     const view = mount({ rpcTestTransport, renderHook });
 
     act(() => {
       view.result.current.setTitle('  Lecture notes  ');
       view.result.current.setDescription('  Study this tomorrow  ');
     });
-    await act(() => view.result.current.mutation.mutate());
-    expect(api.description).toHaveBeenCalledWith({
-      id: view.original.id,
-      expectedDescription: 'Original summary',
-      description: 'Study this tomorrow',
-      expectedTitle: view.original.title,
-      title: 'Lecture notes'
-    });
+    act(() => view.result.current.save());
+    await waitFor(() =>
+      expect(api.description).toHaveBeenCalledWith({
+        id: view.original.id,
+        expectedDescription: 'Original summary',
+        description: 'Study this tomorrow',
+        expectedTitle: view.original.title,
+        title: 'Lecture notes'
+      })
+    );
   }
 );
 
@@ -77,8 +79,8 @@ test.unit.stable(
     api.description.mockRejectedValue(new Error('conflict'));
     act(() => {
       view.result.current.setDescription('My summary');
-      view.result.current.mutation.mutate();
     });
+    act(() => view.result.current.save());
     await waitFor(() => expect(view.result.current.mutation.isError).toBe(true));
     expect(view.result.current.description).toBe('My summary');
     expect(view.result.current.title).toBe(view.original.title);

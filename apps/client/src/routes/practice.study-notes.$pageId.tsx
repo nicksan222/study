@@ -1,7 +1,7 @@
 import { pageIdSchema, pageVersionIdSchema } from '@study/contracts';
 import { createFileRoute } from '@tanstack/react-router';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 import { PageReaderPage } from '../features/pages';
 import { routeId } from '../lib/navigation/route-contract';
@@ -22,10 +22,10 @@ export const Route = createFileRoute('/practice/study-notes/$pageId')({
   loaderDeps: ({ search }) => ({ pageVersion: search.pageVersion }),
   loader: ({ params, deps }) =>
     Promise.all([
-      rpc.pages.get.read({ id: routeId(pageIdSchema, params.pageId) }).catch(() => undefined),
+      orpc.pages.get.call({ id: routeId(pageIdSchema, params.pageId) }).catch(() => undefined),
       deps.pageVersion
-        ? rpc.pages.version
-            .read({ id: routeId(pageVersionIdSchema, deps.pageVersion) })
+        ? orpc.pages.version
+            .call({ id: routeId(pageVersionIdSchema, deps.pageVersion) })
             .catch(() => undefined)
         : undefined
     ]),

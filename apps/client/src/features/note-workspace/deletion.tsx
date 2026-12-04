@@ -1,4 +1,3 @@
-import { useQuery, useMutation } from '@tanstack/react-query';
 import type { NoteId } from '@study/contracts';
 import {
   Button,
@@ -10,6 +9,7 @@ import {
   toastManager,
   WorkspaceSurface
 } from '@study/ui';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
@@ -57,7 +57,7 @@ function useNoteDeletion(id: NoteId, enabled = true) {
     cell.update((previous) => ({ ...previous, started: true, pending: true }));
 
     try {
-      await (retry ? retryOperation.mutate({ id }) : remove.mutate({ id }));
+      await (retry ? retryOperation.mutateAsync({ id }) : remove.mutateAsync({ id }));
     } catch (error) {
       if (toStudyError(error).kind === 'invalid_input')
         cell.update((previous) => ({ ...previous, started: false }));

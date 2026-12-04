@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import type { NoteId, NoteWorkPage } from '@study/contracts';
 import { WorkActivityIcon, CancelIcon } from '@study/icons';
 import {
@@ -12,6 +11,7 @@ import {
   WorkspaceCard,
   WorkspaceWork
 } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
@@ -35,7 +35,11 @@ const kindLabels = {
 export function NotePendingWork({ id }: { id: NoteId }) {
   const { t } = useI18n();
   const [before, setBefore] = useState<NoteWorkPage['next']>();
-  const state = useQuery(orpc.notes.noteWork.queryOptions({ input: { noteId: id, limit: 20, before: before ?? undefined } }));
+  const state = useQuery(
+    orpc.notes.noteWork.queryOptions({
+      input: { noteId: id, limit: 20, before: before ?? undefined }
+    })
+  );
   const next = state.data?.next;
   const visible = state.data?.items.filter((item) => item.kind !== 'attachment');
   const items = [...new Map(visible?.map((item) => [item.execution.id, item])).values()];
@@ -113,7 +117,7 @@ function WorkRow({ item, refresh }: { item: NoteWorkItem; refresh: () => Promise
           disabled={stopping || !item.execution.canCancel || cancel.isError}
           aria-busy={stopping}
           onClick={() => {
-            void cancel.mutate(item).catch(() => {});
+            cancel.mutate(item);
           }}
         >
           <CancelIcon size={16} aria-hidden="true" />

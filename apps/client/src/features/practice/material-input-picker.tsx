@@ -1,10 +1,11 @@
 import { contentInputKey, hasTextualContent } from '@study/contracts';
 import type { ContentInput, ProjectId, Source, SourceId } from '@study/contracts';
 import { ErrorState, Loading, RetryButton, Settings } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import type { Dispatch, SetStateAction } from 'react';
 
 import { useExtractionJob } from '#client/features/source-library/index.ts';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,
@@ -28,12 +29,16 @@ export function MaterialInputPicker({
 }) {
   const { t } = useI18n();
   const window = useCursorWindow<SourceId>(String(project));
-  const sources = rpc.sources.list.useQuery({
-    uploadedFor: project,
-    ...(query ? { nameContains: query } : {}),
-    limit: window.limit,
-    before: window.cursor
-  });
+  const sources = useQuery(
+    orpc.sources.list.queryOptions({
+      input: {
+        uploadedFor: project,
+        ...(query ? { nameContains: query } : {}),
+        limit: window.limit,
+        before: window.cursor
+      }
+    })
+  );
 
   useCursorRecovery(window, sources.error);
 
@@ -85,7 +90,9 @@ function MaterialInput({
   disabled: boolean;
 }) {
   const { t, count } = useI18n();
-  const extraction = rpc.sources.currentExtraction.useQuery({ id: source.id });
+  const extraction = useQuery(
+    orpc.sources.currentExtraction.queryOptions({ input: { id: source.id } })
+  );
   const job = useExtractionJob(source.id, source);
   const current = extraction.data;
   const selected = inputs.find((input) => input.kind === 'source' && input.sourceId === source.id);

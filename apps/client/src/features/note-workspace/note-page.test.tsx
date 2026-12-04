@@ -1,9 +1,6 @@
 import { StudyError, noteIdSchema, editOutcomeSchema, plainBlock } from '@study/contracts';
 import type { EditOutcome } from '@study/contracts';
 import { test } from '@study/testing';
-import type { ReactNode } from 'react';
-
-import { RpcProvider, configureRpcTransport } from '#client/lib/api/rpc.ts';
 
 import type * as __MockType1 from '../document-editing/test-support';
 import type * as __MockType2 from './note-page.queries';
@@ -58,12 +55,7 @@ function mount<T>(
     throw new Error(`Unexpected ${tag}`);
   });
 
-  configureRpcTransport(fixture.transport);
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <RpcProvider transport={fixture.transport}>{children}</RpcProvider>
-  );
-
-  return renderHook(hook, { wrapper });
+  return renderHook(hook, { wrapper: fixture.wrapper });
 }
 
 function createMockState(mock: test.Mock) {

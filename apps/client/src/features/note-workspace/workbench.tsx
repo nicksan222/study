@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
 import type { NoteId, PageId, ProjectId } from '@study/contracts';
 import { BackIcon } from '@study/icons';
 import { Notebook, WorkspaceDeskSurface as Desk, RichNoteSummary } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';

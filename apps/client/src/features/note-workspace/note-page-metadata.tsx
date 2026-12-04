@@ -67,14 +67,14 @@ export function PageMetadataDialog({
 
 function MetadataForm({ page, onSaved }: { page: Page; onSaved: () => void }) {
   const { t } = useI18n();
-  const { title, setTitle, description, setDescription, mutation } = usePageMetadata(page);
+  const { title, setTitle, description, setDescription, mutation, save } = usePageMetadata(page);
   const fieldId = `page-description-${page.id}`;
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void mutation.mutate().then(onSaved, () => {});
+        save({ onSuccess: onSaved });
       }}
     >
       <WorkspaceSurface.ContextDialogBody>

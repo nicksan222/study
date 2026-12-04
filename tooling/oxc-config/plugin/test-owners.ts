@@ -1,9 +1,4 @@
 /** Workspace files that own the shared test API, named once for every test lint rule. */
-import { BunPath } from '@effect/platform-bun';
-import { Effect, Path } from 'effect';
-
-const { dirname, resolve } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
-
 export function testFile(path: string): boolean {
   return /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path);
 }
@@ -11,13 +6,13 @@ export function testFile(path: string): boolean {
 export function workspaceRoot(path: string): string {
   const marker = /\/(?:apps|packages|tooling)\//.exec(path);
 
-  return marker ? path.slice(0, marker.index) : dirname(path);
+  return marker ? path.slice(0, marker.index) : path.slice(0, path.lastIndexOf('/'));
 }
 
 export function workspaceFile(path: string, files: readonly string[]): boolean {
   const root = workspaceRoot(path);
 
-  return files.some((file) => path === resolve(root, file));
+  return files.some((file) => path === `${root}/${file}`);
 }
 
 const scenarioAliases: Record<string, string> = {

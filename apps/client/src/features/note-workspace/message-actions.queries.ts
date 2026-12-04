@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import { StudyError } from '@study/contracts';
 import type { NoteId, MessageId, VersionId, ChatMessage } from '@study/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
@@ -84,7 +84,9 @@ export function useMessageActions({
   const origin = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLElement | null>(null);
   const patch = (value: Partial<State>) => cell.update((previous) => ({ ...previous, ...value }));
-  const selection = useQuery(orpc.notes.noteSelection.queryOptions({ input: { noteId: message.noteId } }));
+  const selection = useQuery(
+    orpc.notes.noteSelection.queryOptions({ input: { noteId: message.noteId } })
+  );
   const version = message.versions.find((item) => item.id === versionId);
   const active = versionId === message.activeVersionId;
   const blocked = !!draft.attempt || !!draft.pending || version?.status !== 'complete';

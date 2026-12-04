@@ -1,6 +1,6 @@
-import { useQuery, skipToken } from '@tanstack/react-query';
 import type { PageId, PageVersionId, Page, PageVersion } from '@study/contracts';
 import { Loading, WorkspaceDeskSurface as Desk } from '@study/ui';
+import { useQuery, skipToken } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
@@ -68,7 +68,11 @@ function PageEditor({ page, actions, versionId }: { page: Page } & EditorActions
 
 function useViewedPage(page: Page, versionId?: PageVersionId) {
   const historical = versionId !== undefined && versionId !== page.headVersionId;
-  const exact = useQuery(orpc.pages.version.queryOptions({ input: historical && versionId ? { id: versionId }  : skipToken }));
+  const exact = useQuery(
+    orpc.pages.version.queryOptions({
+      input: historical && versionId ? { id: versionId } : skipToken
+    })
+  );
   const candidate = historical ? exact.data : page.version;
   const version = candidate?.pageId === page.id ? candidate : undefined;
 

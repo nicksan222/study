@@ -15,10 +15,11 @@ import {
   DialogTrigger,
   DialogHeading
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceIcons } from '#client/lib/source-icons.ts';
 import { InTopbarActions, usePageTopbar, useTopbarActionsContainer } from '#client/lib/topbar.tsx';
@@ -127,7 +128,7 @@ function SourceToolbar({
   onDeleted
 }: {
   sourceId: SourceId;
-  source: ReturnType<typeof rpc.sources.get.useQuery>;
+  source: SourceQuery;
   extraction: ReturnType<typeof useSourceExtraction>;
   copy: ReturnType<typeof useSourceCopy>;
   selected?: Exact;
@@ -230,7 +231,7 @@ function MaterialChrome({
   onCopy,
   onDeleted
 }: {
-  source: ReturnType<typeof rpc.sources.get.useQuery>;
+  source: SourceQuery;
   extraction: ReturnType<typeof useSourceExtraction>;
   job?: ExtractionJob;
   copy: ReturnType<typeof useSourceCopy>;
@@ -436,11 +437,17 @@ function MaterialDetailsSheet({ children }: { children: ReactNode }) {
   );
 }
 
+function useSourceRecord(id: SourceId, enabled: boolean) {
+  return useQuery(orpc.sources.get.queryOptions({ input: enabled ? { id } : skipToken }));
+}
+
+type SourceQuery = ReturnType<typeof useSourceRecord>;
+
 function SourcePanelContent({
   source,
   extraction
 }: {
-  source: ReturnType<typeof rpc.sources.get.useQuery>;
+  source: SourceQuery;
   extraction: ReturnType<typeof useSourceExtraction>;
 }) {
   const { t } = useI18n();
@@ -485,7 +492,7 @@ function SourcePanelView({
   onCopy
 }: {
   sourceId: SourceId;
-  source: ReturnType<typeof rpc.sources.get.useQuery>;
+  source: SourceQuery;
   extraction: ReturnType<typeof useSourceExtraction>;
   inMaterials: boolean;
   pinned: boolean;
@@ -537,7 +544,7 @@ export function SourcePanel({
 
   const [deleted, setDeleted] = useState(false);
 
-  const source = rpc.sources.get.useQuery(deleted ? undefined : { id: sourceId });
+  const source = useSourceRecord(sourceId, !deleted);
 
   const state = useSourceExtraction(sourceId, selected, !deleted);
 

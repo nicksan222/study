@@ -9,17 +9,6 @@ import contractsBoundary from './rules/contracts-boundary.ts';
 import databaseOwnership from './rules/database-ownership.ts';
 import decodePersistedJson from './rules/decode-persisted-json.ts';
 import dictationBoundary from './rules/dictation-boundary.ts';
-import effectAbortSignal from './rules/effect-abort-signal.ts';
-import effectBoundedConcurrency from './rules/effect-bounded-concurrency.ts';
-import effectBoundedRetries from './rules/effect-bounded-retries.ts';
-import effectLazyBoundary from './rules/effect-lazy-boundary.ts';
-import effectNoDiscarded from './rules/effect-no-discarded.ts';
-import effectNoOrDie from './rules/effect-no-or-die.ts';
-import effectNoSwallowedFailures from './rules/effect-no-swallowed-failures.ts';
-import effectNoThrow from './rules/effect-no-throw.ts';
-import effectRuntimeBoundary from './rules/effect-runtime-boundary.ts';
-import effectScopedFibers from './rules/effect-scoped-fibers.ts';
-import effectTryPromise from './rules/effect-try-promise.ts';
 import executedQuery from './rules/executed-query.ts';
 import guardedMutations from './rules/guarded-mutations.ts';
 import iconAliases from './rules/icon-aliases.ts';
@@ -64,17 +53,6 @@ export default definePlugin({
     'database-ownership': databaseOwnership,
     'decode-persisted-json': decodePersistedJson,
     'dictation-boundary': dictationBoundary,
-    'effect-abort-signal': effectAbortSignal,
-    'effect-bounded-concurrency': effectBoundedConcurrency,
-    'effect-bounded-retries': effectBoundedRetries,
-    'effect-lazy-boundary': effectLazyBoundary,
-    'effect-no-discarded': effectNoDiscarded,
-    'effect-no-or-die': effectNoOrDie,
-    'effect-no-swallowed-failures': effectNoSwallowedFailures,
-    'effect-no-throw': effectNoThrow,
-    'effect-runtime-boundary': effectRuntimeBoundary,
-    'effect-scoped-fibers': effectScopedFibers,
-    'effect-try-promise': effectTryPromise,
     'executed-query': executedQuery,
     'guarded-mutations': guardedMutations,
     'icon-aliases': iconAliases,

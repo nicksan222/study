@@ -4,13 +4,15 @@ import type {
   MaterialDeletion,
   HistoryPreview,
   HistoryPrune,
-  RequestHistoryPrune
+  RequestHistoryPrune,
+  RequestMaterialDeletion
 } from '@study/contracts';
 import { toastManager } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
 import { localFamily, useLocalCell } from '#client/features/note-workspace/local-state.ts';
-import { rpc } from '#client/lib/api/rpc.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 type DeletePreview = MaterialDeletionPreview;
@@ -22,7 +24,7 @@ type PrunePreview = HistoryPreview;
 type PruneOperation = HistoryPrune;
 
 type Confirmation =
-  | { kind: 'delete'; input: Parameters<typeof rpc.materials.requestDeletion.call>[0] }
+  | { kind: 'delete'; input: RequestMaterialDeletion }
   | { kind: 'prune'; input: RequestHistoryPrune };
 
 const intents = localFamily(
@@ -62,11 +64,11 @@ export function useMaterialLifecycle(id: MaterialId) {
       setPrune(undefined);
 
       if (mode === 'delete')
-        setDeletion(await rpc.materials.previewDeletion.read({ materialId: id }));
+        setDeletion(await orpc.materials.previewDeletion.call({ materialId: id }));
       else {
         operationId.current = crypto.randomUUID();
         setPrune(
-          await rpc.materials.previewHistoryPrune.read({
+          await orpc.materials.previewHistoryPrune.call({
             materialId: id,
             policy: { keepLatest: Number(keep) }
           })
@@ -106,11 +108,11 @@ export function useMaterialLifecycle(id: MaterialId) {
       let result: DeleteOperation | PruneOperation;
 
       if (submitted.kind === 'delete') {
-        result = await rpc.materials.requestDeletion.call(submitted.input);
+        result = await orpc.materials.requestDeletion.call(submitted.input);
         setDeleteOperation(result);
       } else {
         setPruneInput(submitted.input);
-        result = await rpc.materials.requestHistoryPrune.call(submitted.input);
+        result = await orpc.materials.requestHistoryPrune.call(submitted.input);
         setPruneOperation(result);
       }
 
@@ -132,17 +134,17 @@ export function useMaterialLifecycle(id: MaterialId) {
     if (!pruneInput) return;
 
     return run(async () => {
-      setPruneOperation(await rpc.materials.requestHistoryPrune.call(pruneInput));
+      setPruneOperation(await orpc.materials.requestHistoryPrune.call(pruneInput));
     });
   }
 
   function refreshOperation() {
     return run(async () => {
       if (mode === 'delete')
-        setDeleteOperation(await rpc.materials.deletion.read({ materialId: id }));
+        setDeleteOperation(await orpc.materials.deletion.call({ materialId: id }));
       else if (pruneOperation)
         setPruneOperation(
-          await rpc.materials.historyPrune.read({ operationId: pruneOperation.operationId })
+          await orpc.materials.historyPrune.call({ operationId: pruneOperation.operationId })
         );
     });
   }
@@ -150,10 +152,10 @@ export function useMaterialLifecycle(id: MaterialId) {
   function retryOperation() {
     return run(async () => {
       if (mode === 'delete')
-        setDeleteOperation(await rpc.materials.retryDeletion.call({ materialId: id }));
+        setDeleteOperation(await orpc.materials.retryDeletion.call({ materialId: id }));
       else if (pruneOperation)
         setPruneOperation(
-          await rpc.materials.retryHistoryPrune.call({ operationId: pruneOperation.operationId })
+          await orpc.materials.retryHistoryPrune.call({ operationId: pruneOperation.operationId })
         );
     });
   }
@@ -195,14 +197,14 @@ export function useMaterialLifecycle(id: MaterialId) {
 }
 
 export function useDeletionRecovery(id: MaterialId) {
-  const state = rpc.materials.deletion.useQuery({ materialId: id });
+  const state = useQuery(orpc.materials.deletion.queryOptions({ input: { materialId: id } }));
   const { busy, failed, run } = useExclusiveRun();
 
   return {
     state,
     busy,
     failed,
-    retry: () => run(async () => void (await rpc.materials.retryDeletion.call({ materialId: id })))
+    retry: () => run(async () => void (await orpc.materials.retryDeletion.call({ materialId: id })))
   };
 }
 

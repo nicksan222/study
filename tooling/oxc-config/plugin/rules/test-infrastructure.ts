@@ -80,39 +80,6 @@ function insideLoop(node: any): boolean {
   return false;
 }
 
-function effectServiceCall(context: any, node: any): boolean {
-  const operation = importedValue(context, node);
-
-  return (
-    operation?.source === 'effect' &&
-    ['Effect.runPromise', 'Effect.runSync', 'Effect.provide'].includes(operation.name)
-  );
-}
-
-function fileSystemService(context: any, node: any): boolean {
-  const value = resolveValue(context, node);
-
-  if (['YieldExpression', 'AwaitExpression'].includes(value?.type))
-    return fileSystemService(context, value.argument);
-
-  const reference = importedValue(context, value);
-
-  if (reference?.source === 'effect' && reference.name === 'FileSystem.FileSystem') return true;
-
-  if (value?.type !== 'CallExpression') return false;
-
-  return effectServiceCall(context, value.callee) && fileSystemService(context, value.arguments[0]);
-}
-
-function temporaryStorage(context: any, node: any): boolean {
-  const call = resolveValue(context, node);
-
-  return (
-    ['makeTempDirectory', 'makeTempDirectoryScoped'].includes(memberName(call) ?? '') &&
-    fileSystemService(context, call.object)
-  );
-}
-
 function canonicalTestBody(registration: any): boolean {
   return (
     registration?.source === '@study/testing' &&
@@ -243,17 +210,19 @@ function checkFixtureOwnership(context: any, node: any): void {
 }
 
 function checkObservation(context: any, node: any, operation: string | undefined): void {
-  const value = importedValue(context, node.callee);
-  const effectSleep = value?.source === 'effect' && value.name === 'Effect.sleep';
+  const timer =
+    node.callee.type === 'Identifier' &&
+    node.callee.name === 'setTimeout' &&
+    !binding(context, node.callee)?.defs.length;
 
-  if (operation === 'sleep' || (effectSleep && insideLoop(node)))
+  if (operation === 'sleep' || (timer && insideLoop(node)))
     context.report({ node, messageId: 'polling' });
 }
 
 function checkResources(context: any, node: any): void {
   const operation = bunOperation(context, node.callee);
 
-  if (operation === 'spawn' || operation === 'spawnSync' || temporaryStorage(context, node.callee))
+  if (operation === 'spawn' || operation === 'spawnSync')
     context.report({ node, messageId: 'resource' });
 
   checkObservation(context, node, operation);

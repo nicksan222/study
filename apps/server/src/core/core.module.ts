@@ -10,9 +10,12 @@ import { OutboxModule } from './outbox/outbox.module.ts';
 import { OriginMiddleware } from './rpc/origin.middleware.ts';
 import { RpcModule } from './rpc/rpc.module.ts';
 import { WorkflowEngineModule } from './workflows/workflow-engine.module.ts';
+import { ConfigModule } from './config/config.module.js';
 
 /** Process-wide infrastructure every feature module may inject. */
-@Module({})
+@Module({
+  imports: [ConfigModule]
+})
 export class CoreModule implements NestModule {
   static forRoot(
     options: Partial<StudyOptions> & Pick<StudyOptions, 'databasePath'>
