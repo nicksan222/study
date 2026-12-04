@@ -2,7 +2,12 @@ import fc from 'fast-check';
 import { expect, test } from 'vite-plus/test';
 
 import { contentRangeSchema } from '../inputs.ts';
-import { createBlock, decodeBlockContent, encodeBlockContent, validBlockTextRange } from './document.ts';
+import {
+  createBlock,
+  decodeBlockContent,
+  encodeBlockContent,
+  validBlockTextRange
+} from './document.ts';
 import type { BlockContent, Inline } from './entities/document.entity.ts';
 import { anchorSchema, canonicalText } from './entities/document.entity.ts';
 
@@ -88,7 +93,10 @@ test('Unicode editor offsets agree with independently enumerated code point boun
       fc.nat(),
       fc.nat(),
       (text, a, b) => {
-        const block = createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] });
+        const block = createBlock({
+          type: 'paragraph',
+          inlines: [{ type: 'text', text, marks: [] }]
+        });
         const boundaries = new Set([0]);
         let offset = 0;
 
@@ -148,7 +156,11 @@ const inlines = fc.array(inline, { maxLength: 5 });
 
 const content: fc.Arbitrary<BlockContent> = fc.oneof(
   fc.record({ type: fc.constantFrom('paragraph' as const, 'segment' as const), inlines }),
-  fc.record({ type: fc.constant('heading' as const), level: fc.integer({ min: 1, max: 6 }), inlines }),
+  fc.record({
+    type: fc.constant('heading' as const),
+    level: fc.integer({ min: 1, max: 6 }),
+    inlines
+  }),
   fc.record({
     type: fc.constant('code' as const),
     code: arbitraryText,

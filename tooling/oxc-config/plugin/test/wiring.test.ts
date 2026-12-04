@@ -37,7 +37,7 @@ test.unit.stable(
     const { default: plugin } = await import('../index.ts');
     const { lint } = await import('#tooling/oxc-config/lint');
     const { pluginPath, root } = await import('./utils.ts');
-    const { pendingRemoval } = await import('../../pending-removal.ts');
+    const { pendingRemoval } = await import('#tooling/oxc-config/pending-removal');
     const clientCallSites: readonly string[] = pendingRemoval.clientCallSites;
 
     checkWiring(

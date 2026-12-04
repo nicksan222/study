@@ -5,8 +5,8 @@
  * │ Prevents:                                                                                │
  * │ A feature importing another feature's repository, agent, tool, workflow, controller or   │
  * │ other private file; core importing a feature; Drizzle or the database package outside    │
- * │ repositories, core/database and tests; controllers importing repositories; package       │
- * │ import aliases; and the functional runtime package family.                               │
+ * │ repositories, core stores, core/database and tests; controllers importing repositories;  │
+ * │ package import aliases; and the functional runtime package family.                       │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/notes/notes.service.ts                                              │
@@ -29,6 +29,7 @@ import {
 } from '../application-layout.ts';
 
 const persistence = /^(?:drizzle-orm|@study\/db)(?:\/|$)/;
+
 const runtimePackages = /^(?:effect|@effect\/[^/]+)(?:\/|$)/;
 
 export default defineRule({
@@ -40,9 +41,12 @@ export default defineRule({
 
     const feature = featureOf(path);
     const spec = path.endsWith('.spec.ts');
-    const controller = /\.controller(?:\.spec)?\.ts$/.test(path);
+    const controller = path.endsWith('.controller.ts') || path.endsWith('.controller.spec.ts');
     const persistenceOwner =
-      spec || /\.repository\.ts$/.test(path) || path.startsWith('core/database/');
+      spec ||
+      path.endsWith('.repository.ts') ||
+      path.startsWith('core/database/') ||
+      (path.startsWith('core/') && path.endsWith('.store.ts'));
 
     return moduleSources((node, source) => {
       const report = (message: string) => context.report({ node, message });
@@ -61,7 +65,7 @@ export default defineRule({
 
       if (persistence.test(source)) {
         if (!persistenceOwner)
-          report('Only repositories and core/database touch Drizzle and the database package.');
+          report('Only repositories, core stores and core/database touch Drizzle and the database package.');
 
         return;
       }
@@ -74,7 +78,7 @@ export default defineRule({
 
       const owner = featureOf(target);
 
-      if (controller && /\.repository$/.test(target))
+      if (controller && target.endsWith('.repository'))
         report('Controllers call their service and never import a repository.');
 
       if (owner === undefined || owner === feature) return;

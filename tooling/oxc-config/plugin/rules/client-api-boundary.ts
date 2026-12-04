@@ -20,7 +20,9 @@ import { defineRule } from 'vite-plus/lint/plugins';
 import { moduleSources, pathBelow, resolveRelative } from '../application-layout.ts';
 
 const serverPackages = /^(?:@study\/server|@orpc\/[^/]+)(?:\/|$)/;
+
 const transports = /^lib\/(?:effect\/(?:rpc|native)|study-client\/[^/]+)(?:\.[jt]sx?)?$/;
+
 const message = 'Reach the server only through #client/lib/api.';
 
 export default defineRule({

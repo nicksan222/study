@@ -23,7 +23,9 @@ import { defineRule } from 'vite-plus/lint/plugins';
 import { featureOf, kebab, pathBelow } from '../application-layout.ts';
 
 const root = /^(?:main|bootstrap|app\.module)\.ts$/;
+
 const core = new RegExp(`^core/(?:core\\.module\\.ts|${kebab}(?:/${kebab})*/${kebab}(?:\\.${kebab})?(?:\\.d)?\\.ts)$`);
+
 const tests = new RegExp(`^(?:${kebab}\\.e2e-spec|testing/${kebab}(?:\\.d)?)\\.ts$`);
 
 /** Role folders inside a feature and the suffix their files carry. */

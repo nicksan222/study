@@ -1,83 +1,101 @@
 import { StudyError } from '@study/contracts';
+import { spawnScopedProcess } from '@study/testing/process';
+import { temporaryDirectory } from '@study/testing/resources';
 import { $ } from 'bun';
-import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseLease, OwnershipService } from './ownership.service.ts';
 
 const ownership = new OwnershipService();
+
 const serverDirectory = Bun.fileURLToPath(new URL('../../..', import.meta.url));
-let directory: string;
-let leases: DatabaseLease[];
 
-const acquire = async (path: string) => {
+const serviceModule = Bun.fileURLToPath(new URL('./ownership.service.ts', import.meta.url));
+
+const leases: DatabaseLease[] = [];
+
+async function acquire(path: string): Promise<DatabaseLease> {
   const lease = await ownership.acquire(path);
-  leases.push(lease);
-  return lease;
-};
 
-const failureKind = (path: string) =>
-  ownership.acquire(path).then(
-    () => 'acquired',
+  leases.push(lease);
+
+  return lease;
+}
+
+function failureKind(path: string): Promise<string> {
+  return ownership.acquire(path).then(
+    async (lease) => {
+      await lease.release();
+
+      return 'acquired';
+    },
     (failure: unknown) => (failure instanceof StudyError ? failure.kind : 'unknown')
   );
-
-beforeEach(async () => {
-  directory = (await $`mktemp -d`.text()).trim();
-  leases = [];
-});
+}
 
 afterEach(async () => {
-  await Promise.all(leases.map((lease) => lease.release()));
-  await $`rm -rf ${directory}`;
+  await Promise.all(leases.splice(0).map((lease) => lease.release()));
 });
 
 describe('OwnershipService', () => {
   test('symlinked and relative aliases of one database share ownership', async () => {
-    await $`mkdir ${directory}/real && ln -s ${directory}/real ${directory}/linked`;
+    await using directory = await temporaryDirectory();
+    const root = directory.path;
 
-    await acquire(`${directory}/real/study.sqlite`);
+    await Bun.write(`${root}/real/existing.sqlite`, '');
+    await $`ln -s ${root}/real ${root}/linked`;
+    await $`ln -s ${root}/real/existing.sqlite ${root}/alias.sqlite`;
 
-    expect(await failureKind(`${directory}/linked/study.sqlite`)).toBe('transient');
-    expect(await failureKind(`${directory}/real/../real/study.sqlite`)).toBe('transient');
+    await acquire(`${root}/real/study.sqlite`);
 
-    await Bun.write(`${directory}/real/existing.sqlite`, '');
-    await $`ln -s ${directory}/real/existing.sqlite ${directory}/alias.sqlite`;
-    const lease = await acquire(`${directory}/alias.sqlite`);
+    expect(await failureKind(`${root}/linked/study.sqlite`)).toBe('transient');
+    expect(await failureKind(`${root}/real/../real/study.sqlite`)).toBe('transient');
 
-    expect(lease.path).toBe(`${directory}/real/existing.sqlite`);
-    expect(await failureKind(`${directory}/linked/existing.sqlite`)).toBe('transient');
+    const lease = await acquire(`${root}/alias.sqlite`);
+
+    expect(lease.path).toBe(`${root}/real/existing.sqlite`);
+    expect(await failureKind(`${root}/linked/existing.sqlite`)).toBe('transient');
   });
 
   test('hard-linked databases are refused', async () => {
-    await Bun.write(`${directory}/study.sqlite`, '');
-    await $`ln ${directory}/study.sqlite ${directory}/copy.sqlite`;
+    await using directory = await temporaryDirectory();
+    const root = directory.path;
 
-    expect(await failureKind(`${directory}/study.sqlite`)).toBe('unsupported');
+    await Bun.write(`${root}/study.sqlite`, '');
+    await $`ln ${root}/study.sqlite ${root}/copy.sqlite`;
+
+    expect(await failureKind(`${root}/study.sqlite`)).toBe('unsupported');
   });
 
   test('distinct paths and memory databases are independent', async () => {
-    await acquire(`${directory}/one.sqlite`);
-    await acquire(`${directory}/two.sqlite`);
+    await using directory = await temporaryDirectory();
+
+    await acquire(`${directory.path}/one.sqlite`);
     await acquire(':memory:');
 
+    expect(await failureKind(`${directory.path}/two.sqlite`)).toBe('acquired');
     expect(await failureKind(':memory:')).toBe('acquired');
   });
 
   test('release is idempotent and allows the path to be acquired again', async () => {
-    const lease = await ownership.acquire(`${directory}/study.sqlite`);
+    await using directory = await temporaryDirectory();
+    const path = `${directory.path}/study.sqlite`;
+    const lease = await ownership.acquire(path);
 
     await Promise.all([lease.release(), lease.release()]);
 
-    await acquire(`${directory}/study.sqlite`);
+    expect(await failureKind(path)).toBe('acquired');
   });
 
   test('a killed owner releases the database', async () => {
-    const path = `${directory}/study.sqlite`;
-    const owner = Bun.spawn(
+    await using directory = await temporaryDirectory();
+    const path = `${directory.path}/study.sqlite`;
+
+    await using owner = spawnScopedProcess(
       [
         process.execPath,
         '-e',
-        `const { OwnershipService } = await import(${JSON.stringify(Bun.fileURLToPath(new URL('./ownership.service.ts', import.meta.url)))});
+        `const { OwnershipService } = await import(${JSON.stringify(serviceModule)});
 await new OwnershipService().acquire(${JSON.stringify(path)});
 console.log('owned');
 await new Promise(() => {});`
@@ -92,6 +110,6 @@ await new Promise(() => {});`
     owner.kill('SIGKILL');
     await owner.exited;
 
-    await acquire(path);
+    expect(await failureKind(path)).toBe('acquired');
   });
 });

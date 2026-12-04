@@ -82,6 +82,16 @@ export function encodeEvent(event: WorkflowEvent): EncodedEvent {
   ) as EncodedEvent;
 }
 
+/** Input of a workflow started by `@StartsOn`. */
+export interface OutboxInput {
+  readonly event: EncodedEvent;
+}
+
+/** The validated event that started an outbox-triggered workflow. */
+export function eventOf(input: OutboxInput): WorkflowEvent {
+  return decodeEvent(input.event);
+}
+
 /** Restores and validates an event read from storage or a workflow input. */
 export function decodeEvent(value: unknown): WorkflowEvent {
   const parsed = workflowEventSchema.safeParse(revive(workflowEventSchema, value));

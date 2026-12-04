@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { authoredContentSchema, citationSchema } from '../entities/page.entity.ts';
 import { transformReportSchema } from '../entities/page-transform.entity.ts';
+import { authoredContentSchema, citationSchema } from '../entities/page.entity.ts';
 import { transformKeySchema } from './transform-page.dto.ts';
 
 export const transformPublicationSchema = transformKeySchema.extend({

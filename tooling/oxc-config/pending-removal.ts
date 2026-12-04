@@ -49,16 +49,7 @@ export const pendingRemoval = {
     'apps/server/test/testing/workflow-admission.ts',
     'apps/server/test/testing/workflow-engine.ts',
     'packages/contracts/src/ai/**',
-    'packages/contracts/src/search/**',
-    'packages/contracts/src/notes/assistant-context-budget.ts',
-    'packages/contracts/src/notes/can-convert-message.{spec,test}.ts',
-    'packages/contracts/src/notes/can-convert-message.ts',
-    'packages/contracts/src/notes/notebook-body.ts',
-    'packages/contracts/src/notes/selection-reference-key.ts',
-    'packages/contracts/src/pages/{editing,evidence,rpc,schemas,transform,types}.ts',
-    'packages/contracts/src/sources/{capabilities,citations,conversion,document,preview,rpc,schemas,sniff}.ts',
-    'packages/contracts/src/themes/keys.ts',
-    'packages/contracts/src/*/{rpc,schemas,types}.ts'
+    'packages/contracts/src/search/**'
   ],
   /** Client modules that still call the server without #client/lib/api. */
   clientCallSites: [
