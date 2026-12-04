@@ -1,13 +1,12 @@
 import type { VersionId } from '../ids.ts';
+import type { ConversionStrategy } from '../sources/entities/conversion-strategy.entity.ts';
 import type { ChatMessage } from './entities/chat-message.entity.ts';
-
-export type ConversionInputKind = 'text' | 'pdf';
 
 /** Eligibility is shared by saved-message scheduling and the chat controls. */
 export function canConvertMessage(
   message: Pick<ChatMessage, 'role' | 'parts' | 'versions'>,
   versionId: VersionId,
-  supportedInputs: readonly ConversionInputKind[]
+  supportedInputs: readonly ConversionStrategy['supportedInputs'][number][]
 ): boolean {
   const version = message.versions.find((version) => version.id === versionId);
 

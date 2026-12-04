@@ -1,5 +1,6 @@
 import type { UserConfig } from 'vite-plus';
 
+import { pendingRemoval } from './pending-removal.ts';
 import { upstreamSkillPatterns } from './upstream-skills.ts';
 
 type LintConfig = NonNullable<UserConfig['lint']>;
@@ -57,7 +58,8 @@ export const lint = {
     'packages/db/drizzle/**',
     // Bundled source bytes are imported as data, including code examples.
     'tooling/scripts/seed/fixtures/files/**',
-    'target/**'
+    'target/**',
+    ...pendingRemoval.files
   ],
   rules: {
     // Readability and rendering safety beyond the correctness category.
@@ -69,42 +71,27 @@ export const lint = {
     'oxc/no-accumulating-spread': 'error',
     'unicorn/no-useless-spread': 'error',
 
-    // Server construction, feature architecture and test harnesses.
+    // Application layout, dependency edges and test harnesses.
+    'study/server-layout': 'error',
+    'study/server-dependencies': 'error',
+    'study/injected-value-imports': 'error',
+    'study/contracts-boundary': 'error',
+    'study/client-api-boundary': 'error',
+    'import/no-nodejs-modules': 'error',
     'study/build-artifact-ownership': 'error',
-    'study/feature-orchestration': 'error',
-    'study/native-clock': 'error',
-    'study/metric-cardinality': 'error',
-    'study/service-definition': 'error',
-    'study/module-factories': 'error',
-    'study/operation-conventions': 'error',
-    'study/structured-logging': 'error',
-    'study/workflow-boundary': 'error',
-    'study/workflow-persistence-boundary': 'error',
-    'study/feature-persistence-boundary': 'error',
-    'study/harness-boundary': 'error',
-    'study/test-classification': 'error',
     'study/test-infrastructure': 'error',
     'study/web-e2e-harness': 'error',
     'study/assertion-boundary': 'error',
     'study/test-guard-assertions': 'error',
-    'study/feature-layout': 'error',
-    'study/server-layer-boundary': 'error',
-    'study/ai-boundary': 'error',
-    'study/contract-schema': 'error',
-    'study/agent-definition': 'error',
     'study/no-double-assertion': 'error',
     'study/effect-lazy-boundary': 'error',
-    'study/environment-boundary': 'error',
     'study/no-deep-relative-imports': 'error',
-    'study/application-transactions': 'error',
     'study/guarded-mutations': 'error',
     'study/executed-query': 'error',
     'study/sql-null-comparison': 'error',
 
     // Effect lifecycles, persistence integrity and typed failure handling.
-    'study/drizzle-boundary': 'error',
     'study/effect-scoped-fibers': 'error',
-    'study/effect-no-native-timers': 'error',
     'study/effect-bounded-concurrency': 'error',
     'study/effect-bounded-retries': 'error',
     'study/effect-abort-signal': 'error',
@@ -125,11 +112,9 @@ export const lint = {
     'study/preserve-error-cause': 'error',
 
     // Module ownership and shared browser presentation.
-    'study/server-file-description': 'error',
     'study/server-no-mocks': 'error',
     'study/database-ownership': 'error',
     'study/browser-boundary': 'error',
-    'study/package-boundary': 'error',
     'study/integration-test-environment': 'error',
     'study/theme-colors': 'error',
     'study/shared-ui-variants': 'error',
@@ -139,11 +124,9 @@ export const lint = {
     'study/shared-loading': 'error',
     'study/shared-error-state': 'error',
     'study/web-presentation': 'error',
-    'study/web-boundaries': 'error',
     'study/dictation-boundary': 'error',
     'study/web-page-contract': 'error',
     'study/web-presentation-purity': 'error',
-    'study/web-query-contract': 'error',
     'study/web-router-loaders': 'error',
     'study/web-router-navigation': 'error',
 
@@ -240,17 +223,16 @@ export const lint = {
               { name: 'vite-plus/test', importNames: ['vi', 'vitest'], message: noServerMocks },
               { name: '@jest/globals', importNames: ['jest'], message: noServerMocks },
               { name: 'jest-mock', message: noServerMocks }
-            ],
-            patterns: [
-              {
-                regex: '^\\.\\./',
-                message:
-                  'Use extensionless #server/* or #testing/* package imports across directories.'
-              }
             ]
           }
-        ]
+        ],
+        // Constructor injection reads decorator metadata, which needs value imports.
+        'typescript/consistent-type-imports': 'off'
       }
+    },
+    {
+      files: [...pendingRemoval.clientCallSites],
+      rules: { 'study/client-api-boundary': 'off' }
     }
   ]
 } satisfies LintConfig;

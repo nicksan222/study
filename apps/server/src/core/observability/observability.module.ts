@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
-import { BackupsModule } from './backups.module.js';
-import { SpeechModule } from './speech.module.js';
-import { SchedulingModule } from './scheduling.module.js';
 
+import { UsageRepository } from './usage.repository.ts';
+import { UsageService } from './usage.service.ts';
+
+/** Model usage accounting and privacy-safe diagnostic metadata. */
 @Module({
-  imports: [BackupsModule, SpeechModule, SchedulingModule]
+  providers: [UsageRepository, UsageService],
+  exports: [UsageService]
 })
 export class ObservabilityModule {}

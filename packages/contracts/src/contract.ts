@@ -2,6 +2,8 @@
 import { authContract } from './auth/auth.contract.ts';
 import { integrationsContract } from './integrations/integrations.contract.ts';
 import { learningContract } from './learning/learning.contract.ts';
+import { notesContract } from './notes/notes.contract.ts';
+import { materialsContract } from './materials/materials.contract.ts';
 import { projectsContract } from './projects/projects.contract.ts';
 import { recordingsContract } from './recordings/recordings.contract.ts';
 import { settingsContract } from './settings/settings.contract.ts';
@@ -14,6 +16,8 @@ export const contract = {
   auth: authContract,
   integrations: integrationsContract,
   learning: learningContract,
+  notes: notesContract,
+  materials: materialsContract,
   projects: projectsContract,
   recordings: recordingsContract,
   settings: settingsContract,
