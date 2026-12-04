@@ -58,9 +58,7 @@ export const pendingRemoval = {
     'packages/contracts/src/pages/{editing,evidence,rpc,schemas,transform,types}.ts',
     'packages/contracts/src/sources/{capabilities,citations,conversion,document,preview,rpc,schemas,sniff}.ts',
     'packages/contracts/src/themes/keys.ts',
-    'packages/contracts/src/*/{rpc,schemas,types}.ts',
-    'apps/client/src/lib/effect/**',
-    'apps/client/src/lib/study-client/**',
+    'packages/contracts/src/*/{rpc,schemas,types}.ts'
   ],
   /** Client modules that still call the server without #client/lib/api. */
   clientCallSites: [
