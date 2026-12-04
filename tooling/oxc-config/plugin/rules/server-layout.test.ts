@@ -17,6 +17,9 @@ test.unit.stable(
       'apps/server/src/notes/notes.repository.ts': 'export {};',
       'apps/server/src/notes/notes.service.spec.ts': 'export {};',
       'apps/server/src/notes/note-assistant.controller.ts': 'export {};',
+      'apps/server/src/notes/note-titles.service.ts': 'export {};',
+      'apps/server/src/notes/note-context.repository.ts': 'export {};',
+      'apps/server/src/notes/support/excerpt.ts': 'export {};',
       'apps/server/src/notes/agents/note-reply.agent.ts': 'export {};',
       'apps/server/src/notes/workflows/support/retry-budget.ts': 'export {};',
       'apps/server/src/sources/decoders/pdf.decoder.ts': 'export {};',
@@ -25,7 +28,6 @@ test.unit.stable(
       'apps/server/src/helpers.ts': 'export {};',
       'apps/server/src/core/clock.ts': 'export {};',
       'apps/server/src/notes/helpers.ts': 'export {};',
-      'apps/server/src/notes/projects.service.ts': 'export {};',
       'apps/server/src/notes/agents/reply.ts': 'export {};',
       'apps/server/src/glossary/glossary.service.ts': 'export {};',
       'apps/server/test/main.test.ts': 'export {};'
@@ -37,7 +39,6 @@ test.unit.stable(
       'apps/server/src/helpers.ts',
       'apps/server/src/notes/agents/reply.ts',
       'apps/server/src/notes/helpers.ts',
-      'apps/server/src/notes/projects.service.ts',
       'apps/server/test/main.test.ts'
     ]);
   }

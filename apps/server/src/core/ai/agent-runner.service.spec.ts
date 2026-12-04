@@ -77,7 +77,7 @@ class TutorAgent extends Agent<{ question: string }> {
 
 const readingSchema = z.object({ text: z.string() });
 
-/** Reads a PDF and a page image, given as base64, as file and image message parts. */
+/** Reads a PDF and a page image, given as base64, as file message parts. */
 @Injectable()
 class ReadingAgent extends Agent<{ pdf: string; image: string }, z.infer<typeof readingSchema>> {
   readonly name = 'testing-reading';
@@ -93,7 +93,7 @@ class ReadingAgent extends Agent<{ pdf: string; image: string }, z.infer<typeof 
     return [
       { type: 'text', text: 'Transcribe both attachments.' },
       { type: 'file', data: pdf, mediaType: 'application/pdf', filename: 'notes.pdf' },
-      { type: 'image', image, mediaType: 'image/png' }
+      { type: 'file', data: image, mediaType: 'image/png' }
     ];
   }
 }
@@ -266,7 +266,7 @@ describe('AgentRunner', () => {
     mock.verify();
   });
 
-  test('sends file and image parts in the user message', async () => {
+  test('sends PDF and image file parts in the user message', async () => {
     const agent = module.get(ReadingAgent);
     const pdf = new TextEncoder().encode('%PDF-1.7').toBase64();
     const image = Uint8Array.of(0x89, 0x50, 0x4e, 0x47).toBase64();

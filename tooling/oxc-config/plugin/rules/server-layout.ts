@@ -33,13 +33,13 @@ const tests = new RegExp(`^(?:${kebab}\\.e2e-spec|testing/${kebab}(?:\\.d)?)\\.t
 /** Role folders inside a feature and the suffix their files carry. */
 const roleFolders = new RegExp(
   `^(?:agents/${kebab}\\.agent|tools/${kebab}\\.tool|workflows/${kebab}\\.workflow|` +
-    `workflows/support/${kebab}|decoders/${kebab}\\.decoder|strategies/${kebab}\\.strategy|` +
+    `workflows/support/${kebab}|support/${kebab}|decoders/${kebab}\\.decoder|strategies/${kebab}\\.strategy|` +
     `codecs/${kebab}\\.codec|conversion/${kebab}\\.(?:registry|conversion))\\.ts$`
 );
 
 function featureFile(feature: string, rest: string): boolean {
   const own = new RegExp(`^${feature}\\.(?:module|controller|service|repository)\\.ts$`);
-  const extra = new RegExp(`^${kebab}\\.(?:controller|procedure)\\.ts$`);
+  const extra = new RegExp(`^${kebab}\\.(?:controller|procedure|service|repository)\\.ts$`);
 
   return own.test(rest) || extra.test(rest) || roleFolders.test(rest);
 }
@@ -54,8 +54,8 @@ function sourceFile(path: string): boolean {
 
 const message =
   'Place server files in core/ or a feature folder with their role suffix: ' +
-  '<feature>.module|controller|service|repository.ts, agents/*.agent.ts, tools/*.tool.ts, ' +
-  'workflows/*.workflow.ts or decoders/*.decoder.ts; tests are *.spec.ts beside their file.';
+  '<feature>.module.ts, *.controller|service|repository.ts, agents/*.agent.ts, tools/*.tool.ts, ' +
+  'workflows/*.workflow.ts, decoders/*.decoder.ts or support/*.ts; tests are *.spec.ts beside their file.';
 
 export default defineRule({
   meta: { type: 'problem' },

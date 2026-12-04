@@ -1,10 +1,13 @@
 import type { Type } from '@nestjs/common';
 import type { AgentRuleKey, Language, ModelTier } from '@study/contracts';
-import type { FilePart, ImagePart, TextPart } from 'ai';
+import type { FilePart, TextPart } from 'ai';
 import type { z } from 'zod';
 
-/** One part of a user message, in the `ai` SDK's content-part shapes. */
-export type AgentPart = TextPart | ImagePart | FilePart;
+/**
+ * One part of a user message, in the `ai` SDK's content-part shapes. An image is a file part with
+ * an `image/*` media type.
+ */
+export type AgentPart = TextPart | FilePart;
 
 /** The user message of a run: text, or text with the files and images it reads. */
 export type AgentPrompt = string | readonly AgentPart[];
