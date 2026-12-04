@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Db } from '@study/db';
+import { Db, sql } from '@study/db';
 import type { DbTransaction } from '@study/db';
 
 import type { Transaction } from '../database/database.service.ts';
@@ -11,7 +11,10 @@ export interface SnapshotTransaction extends Transaction {
 
 /** A database file opened apart from the application connection. */
 export interface Snapshot {
-  exec(statement: string): void;
+  /** Folds the write-ahead log into the file and leaves it as one self-contained file. */
+  detach(): void;
+  /** Detaches the file and rebuilds its pages, so no deleted content survives in free pages. */
+  compact(): void;
   contentIdentity(): string;
   transaction<T>(work: (tx: SnapshotTransaction) => T): T;
   /** Copies the snapshot to `path`; fails past `maximumBytes`. */
@@ -28,9 +31,18 @@ function snapshotTransaction(db: DbTransaction): SnapshotTransaction {
   };
 }
 
+function detach(db: Db): void {
+  db.orm.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`);
+  db.orm.run(sql`PRAGMA journal_mode = 'delete'`);
+}
+
 function snapshot(db: Db): Snapshot {
   return {
-    exec: (statement) => db.exec(statement),
+    detach: () => detach(db),
+    compact: () => {
+      detach(db);
+      db.orm.run(sql`VACUUM`);
+    },
     contentIdentity: () => db.contentIdentity(),
     transaction: (work) => db.transaction((tx) => work(snapshotTransaction(tx))),
     copy: async (path, maximumBytes) => {

@@ -186,7 +186,7 @@ function transaction(context: any, node: any): boolean {
   );
 }
 
-export function callbackTarget(context: any, node: any, seen = new Set<any>()): any {
+function callbackTarget(context: any, node: any, seen = new Set<any>()): any {
   if (!enterNode(node, seen)) return;
 
   if (['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration'].includes(node.type))

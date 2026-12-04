@@ -1,12 +1,18 @@
 import { StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
+import { z } from 'zod';
 
 import { boundedStream, readBounded } from './bounded-read.ts';
 
 export const chatGptApiUrl = 'https://api.openai.com/v1';
 
 const maxResponseBytes = 32 * 1024 * 1024;
+
 const maxErrorBytes = 64 * 1024;
+
+const streamEvent = z.looseObject({ type: z.unknown(), response: z.unknown() });
+
+const requestBody = z.record(z.string(), z.unknown());
 
 /** The access-token side of a signed-in ChatGPT session. */
 export interface ChatGptAccess {
@@ -130,10 +136,10 @@ export function responsesFence(): TransformStream<Uint8Array, Uint8Array> {
 
     if (!data) return;
 
-    let event: { type?: unknown; response?: unknown };
+    let event: z.output<typeof streamEvent>;
 
     try {
-      event = JSON.parse(data) as typeof event;
+      event = streamEvent.parse(JSON.parse(data));
     } catch {
       controller.enqueue(encoder.encode(`data: ${data}\n\n`));
 
@@ -195,7 +201,7 @@ export function chatGptFetch(access: ChatGptAccess, request: Fetch = globalThis.
   return async (input, init = {}) => {
     const body =
       typeof init.body === 'string'
-        ? JSON.stringify(rewriteResponsesBody(JSON.parse(init.body) as Record<string, unknown>))
+        ? JSON.stringify(rewriteResponsesBody(requestBody.parse(JSON.parse(init.body))))
         : init.body;
     const signal = init.signal ?? undefined;
 

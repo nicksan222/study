@@ -76,7 +76,7 @@ export async function rename(from: string, to: string): Promise<void> {
   await $`mv -f ${from} ${to}`.quiet();
 }
 
-/** Writes beside the target and renames over it, so readers see the old or the whole new file. */
+/** Writes beside the target, then renames over it: readers never see a partial file. */
 export async function durableWrite(path: string, bytes: Uint8Array | string): Promise<void> {
   const temporary = path + '.writing';
 

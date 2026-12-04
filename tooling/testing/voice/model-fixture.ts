@@ -1,5 +1,6 @@
 import { StudyError } from '@study/contracts';
-import { createTestApp, speechRecognitionStrategies } from '@study/server/testing';
+import { createTestApp } from '@study/server/testing';
+import type { speechRecognitionStrategies } from '@study/server/testing';
 
 import { localModelPaths } from './local-model-file.ts';
 

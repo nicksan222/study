@@ -1,7 +1,8 @@
 import { createStudyClient } from '@study/contracts';
-import { createTestApp } from '@study/server/testing';
 import { test } from '@study/testing';
 import { createServer } from 'vite-plus';
+
+import { testApplication } from '#tooling/testing/application';
 
 import { studyRpcProxy } from './rpc-proxy.ts';
 
@@ -37,8 +38,8 @@ function exchange(url: string, origin: string) {
 
 test.unit.stable(
   'the browser dev proxy keeps RPC available across Vite restarts',
-  async ({ expect }) => {
-    const app = await createTestApp();
+  async ({ onTestFinished, expect }) => {
+    const app = await testApplication({ onTestFinished });
     const web = await createServer({
       configFile: Bun.fileURLToPath(
         new URL('../../../apps/client/vite.config.ts', import.meta.url)
@@ -56,7 +57,6 @@ test.unit.stable(
       expect((await client.settings.appSettings({})).appearance).toBe(2);
     } finally {
       await web.close();
-      await app.close();
     }
   }
 );

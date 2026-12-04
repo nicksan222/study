@@ -3,12 +3,12 @@ import { test } from '@study/testing';
 import { maintainTaskCaches, pruneTaskCache } from './task-cache.ts';
 
 /** Sets local modification time with POSIX `touch -t`; the shell builtin cannot. */
-function setModified(path: string, time: Date) {
+function setModified(spawn: test.unit.Context['spawnTestProcessSync'], path: string, time: Date) {
   const pad = (value: number) => String(value).padStart(2, '0');
   const stamp = `${time.getFullYear()}${pad(time.getMonth() + 1)}${pad(time.getDate())}${pad(
     time.getHours()
   )}${pad(time.getMinutes())}.${pad(time.getSeconds())}`;
-  const { exitCode, stderr } = Bun.spawnSync(['touch', '-t', stamp, path]);
+  const { exitCode, stderr } = spawn(['touch', '-t', stamp, path]);
 
   if (exitCode !== 0) throw new Error(`touch failed: ${stderr.toString()}`);
 }
@@ -18,7 +18,7 @@ const listNames = (directory: string) =>
 
 test.unit.stable(
   'task cache evicts old archives with their sidecars and preserves unrelated files',
-  async ({ temporaryDirectory, expect }) => {
+  async ({ temporaryDirectory, spawnTestProcessSync, expect }) => {
     await using temp = await temporaryDirectory({ prefix: 'study-task-cache-' });
     const directory = temp.path;
 
@@ -29,7 +29,7 @@ test.unit.stable(
       const time = new Date(Date.now() - (hash.endsWith('1') ? 120_000 : 60_000));
 
       for (const suffix of ['.tar.zst', '-meta.json', '-manifest.json'])
-        setModified(`${directory}/${hash}${suffix}`, time);
+        setModified(spawnTestProcessSync, `${directory}/${hash}${suffix}`, time);
     }
 
     await Bun.write(`${directory}/unrelated`, 'preserve');
@@ -65,7 +65,7 @@ test.unit.stable(
 
 test.unit.stable(
   'a broken Turbo cache does not disable transform-cache retirement',
-  async ({ temporaryDirectory, expect }) => {
+  async ({ temporaryDirectory, spawnTestProcessSync, expect }) => {
     await using temp = await temporaryDirectory({ prefix: 'study-independent-caches-' });
     const directory = temp.path;
 
@@ -73,7 +73,7 @@ test.unit.stable(
     const entry = `${directory}/node_modules/.vitest-cache/${'a'.repeat(40)}`;
 
     await Bun.write(entry, 'expired');
-    setModified(entry, new Date(2000, 0, 1));
+    setModified(spawnTestProcessSync, entry, new Date(2000, 0, 1));
     const results = await maintainTaskCaches(`${directory}/`);
 
     expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled']);

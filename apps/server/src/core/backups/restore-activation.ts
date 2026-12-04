@@ -21,7 +21,7 @@ import { openSnapshot, validateSnapshotSchema, withSnapshot } from './backup-sna
 import type { Snapshot } from './backup-snapshots.store.ts';
 
 const partial =
-  /^(scratch|previous)\.sqlite\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/i;
+  /^(scratch|recovery)\.sqlite\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/i;
 
 /** Removes interrupted temporaries and returns the journal only when a restore awaits activation. */
 export async function pendingActivation(root: string): Promise<Journal | undefined> {
@@ -69,7 +69,7 @@ export async function activatePendingRestore(path: string): Promise<void> {
   if (!journal) return;
 
   const staged = join(root, 'restore.sqlite');
-  const previous = join(root, 'previous.sqlite');
+  const recovery = join(root, 'recovery.sqlite');
   const record = (state: Journal['state']) => writeJournal(root, { ...journal, state });
   const abandon = async (state: Journal['state']) => {
     await record(state);
@@ -88,15 +88,15 @@ export async function activatePendingRestore(path: string): Promise<void> {
     const identity = current.contentIdentity();
 
     // A crash after the atomic replacement and before the journal recorded it.
-    if (identity === journal.restored && (await exists(previous))) return await record('applied');
+    if (identity === journal.restored && (await exists(recovery))) return await record('applied');
 
     if (identity !== journal.target) return await abandon('target-changed');
 
     await verifyStaged(staged, journal);
-    await removeDatabase(previous);
-    await current.copy(previous, MAX_BACKUP_BYTES);
-    await restrict(previous, 0o600);
-    current.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;');
+    await removeDatabase(recovery);
+    await current.copy(recovery, MAX_BACKUP_BYTES);
+    await restrict(recovery, 0o600);
+    current.detach();
     current.close();
     current = undefined;
     await remove(path + '-wal');

@@ -8,10 +8,15 @@ import { chatGptApiUrl, chatGptFetch } from './chatgpt-fetch.ts';
 import type { ChatGptAccess } from './chatgpt-fetch.ts';
 
 type ModelV4 = Extract<LanguageModel, { readonly specificationVersion: 'v4' }>;
+
 type CallOptions = Parameters<ModelV4['doStream']>[0];
+
 type StreamResult = Awaited<ReturnType<ModelV4['doStream']>>;
+
 type GenerateResult = Awaited<ReturnType<ModelV4['doGenerate']>>;
+
 type StreamPart = StreamResult['stream'] extends ReadableStream<infer P> ? P : never;
+
 type Content = GenerateResult['content'][number];
 
 /** Per-call options the runner passes as `providerOptions.chatgpt`. */
@@ -39,7 +44,7 @@ const emptyUsage = (): GenerateResult['usage'] => ({
   outputTokens: { total: undefined, text: undefined, reasoning: undefined }
 });
 
-/** Drops parts the provider executed itself, such as web searches; the caller sees only their effect on the answer. */
+/** Drops parts the provider executed itself, such as web searches; the caller sees only the answer that used them. */
 function hideProviderExecuted(): TransformStream<StreamPart, StreamPart> {
   const hidden = new Set<string>();
 
@@ -140,6 +145,7 @@ export class ChatGptLanguageModel implements ModelV4 {
           const entry = texts.get(part.id);
 
           if (entry) entry.text += part.delta;
+
           break;
         }
 

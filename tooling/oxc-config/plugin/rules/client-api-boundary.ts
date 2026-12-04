@@ -34,6 +34,22 @@ const message = 'Reach the server only through #client/lib/api.';
 const queryMessage =
   'Use useQuery and useMutation from @tanstack/react-query with #client/lib/api options; do not wrap them.';
 
+/** The client file a local specifier names, or null for a package. */
+function localTarget(path: string, source: string): string | null {
+  if (source.startsWith('#client/')) return source.slice('#client/'.length);
+
+  return source.startsWith('.') ? resolveRelative(path, source) : null;
+}
+
+function reachesServer(path: string, source: string): boolean {
+  const target = localTarget(path, source);
+
+  return (
+    serverPackages.test(source) ||
+    (target !== null && (target.startsWith('../../server') || transports.test(target)))
+  );
+}
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
@@ -66,16 +82,7 @@ export default defineRule({
         return;
       }
 
-      const target = source.startsWith('#client/')
-        ? source.slice('#client/'.length)
-        : source.startsWith('.')
-          ? resolveRelative(path, source)
-          : null;
-
-      if (
-        serverPackages.test(source) ||
-        (target !== null && (target.startsWith('../../server') || transports.test(target)))
-      ) {
+      if (reachesServer(path, source)) {
         context.report({ node, message });
 
         return;

@@ -10,12 +10,12 @@ import {
 } from './lexical-bindings.ts';
 import { requireBindings } from './require-bindings.ts';
 
-export function serverPath(filename: string): string | null {
+function serverPath(filename: string): string | null {
   return pathBelow(filename, '/apps/server/src/');
 }
 
 /** Resolves a relative specifier to a module path below `apps/server/src`. */
-export function targetPath(filename: string, source: string): string | null {
+function targetPath(filename: string, source: string): string | null {
   const file = serverPath(filename);
 
   if (file === null || !source.startsWith('.')) return null;
@@ -115,7 +115,7 @@ export function importedValue(
   return null;
 }
 
-export function specifierName(specifier: any): string | undefined {
+function specifierName(specifier: any): string | undefined {
   return (
     specifier.imported?.name ??
     specifier.imported?.value ??

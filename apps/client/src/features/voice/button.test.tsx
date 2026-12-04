@@ -1,6 +1,9 @@
+import { StudyError } from '@study/contracts';
 import { test } from '@study/testing';
-import { Suspense, startTransition, useState, useSyncExternalStore } from 'react';
+import { Suspense, startTransition, useState } from 'react';
 
+import { orpc, rpcHandlersTransport } from '#client/lib/api/testing.tsx';
+import type { RpcTestTransport } from '#client/lib/api/testing.tsx';
 import { readyVoiceStatus } from '#client/test/page-values.ts';
 
 import type * as ButtonModule from './button';
@@ -11,18 +14,13 @@ let recording: boolean;
 
 let modelState: 'ready' | 'missing';
 
-const modelListeners = new Set<() => void>();
+let api: RpcTestTransport;
+
+const voiceStatus = () => ({ ...readyVoiceStatus, state: modelState });
 
 function setModelState(state: typeof modelState) {
   modelState = state;
-
-  for (const listener of modelListeners) listener();
-}
-
-function subscribeModel(listener: () => void) {
-  modelListeners.add(listener);
-
-  return () => modelListeners.delete(listener);
+  api.queryClient.setQueryData(orpc.voice.status.queryKey({ input: {} }), voiceStatus());
 }
 
 let emitAudio: (samples: number[]) => void;
@@ -71,37 +69,29 @@ test.unit.beforeEach(async ({ mock }) => {
       };
     }
   }));
-  const mutation = () => ({
-    isPending: false,
-    isError: false,
-    reset: () => {},
-    mutateAsync: async () => setModelState('ready')
-  });
+  const install = () => {
+    setModelState('ready');
 
-  mock('#client/lib/api/rpc.ts', () => ({
-    rpc: {
-      settings: { voiceSettings: { useQuery: () => ({ data: { chunkSeconds: 30 } }) } },
-      voice: {
-        status: {
-          useQuery: () => {
-            const state = useSyncExternalStore(subscribeModel, () => modelState);
+    return {};
+  };
 
-            return { data: { ...readyVoiceStatus, state } };
-          }
-        },
-        install: { useMutation: mutation },
-        cancelInstall: { useMutation: mutation },
-        remove: { useMutation: mutation },
-        transcribe: {
-          call: () => {
-            transcriptionRequested.resolve();
+  api = rpcHandlersTransport({
+    'settings.voiceSettings': () => ({ filterSilence: true, chunkSeconds: 30 }),
+    'voice.status': voiceStatus,
+    'voice.install': install,
+    'voice.cancelInstall': install,
+    'voice.remove': install,
+    'voice.transcribe': () => {
+      transcriptionRequested.resolve();
 
-            return transcription;
-          }
-        }
-      }
+      return transcription;
     }
-  }));
+  });
+  api.queryClient.setQueryData(orpc.settings.voiceSettings.queryKey({ input: {} }), {
+    filterSilence: true,
+    chunkSeconds: 30
+  });
+  setModelState('ready');
   DictationButton = (await import('./button')).DictationButton;
 });
 
@@ -112,7 +102,9 @@ test.unit.stable(
       throw new Error('No room in the original draft');
     });
     const otherDraft = vi.fn();
-    const view = render(<DictationButton targetKey="first" onTranscript={rejectInsertion} />);
+    const view = render(<DictationButton targetKey="first" onTranscript={rejectInsertion} />, {
+      wrapper: api.wrapper
+    });
 
     await userEvent.click(screen.getByRole('button', { name: 'Start dictation' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Stop and transcribe' }));
@@ -131,7 +123,7 @@ test.unit.stable(
 test.unit.stable(
   'retains keyboard focus through opening and finishing a recording',
   async ({ render, screen, userEvent, expect }) => {
-    render(<DictationButton onTranscript={() => {}} />);
+    render(<DictationButton onTranscript={() => {}} />, { wrapper: api.wrapper });
     const start = screen.getByRole('button', { name: 'Start dictation' });
 
     start.focus();
@@ -153,7 +145,7 @@ test.unit.stable(
   async ({ render, screen, userEvent, expect, vi, waitFor }) => {
     const onTranscript = vi.fn();
 
-    render(<DictationButton onTranscript={onTranscript} />);
+    render(<DictationButton onTranscript={onTranscript} />, { wrapper: api.wrapper });
     await userEvent.click(screen.getByRole('button', { name: 'Start dictation' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Stop and transcribe' }));
     failTranscription(new Error('Unavailable'));
@@ -177,7 +169,7 @@ test.unit.stable(
   async ({ render, screen, within, userEvent, act, expect, vi }) => {
     const onTranscript = vi.fn();
 
-    render(<DictationButton onTranscript={onTranscript} />);
+    render(<DictationButton onTranscript={onTranscript} />, { wrapper: api.wrapper });
     const announcement = screen.getByRole('status');
 
     expect(announcement).toBeEmptyDOMElement();
@@ -209,7 +201,7 @@ test.unit.stable(
 test.unit.stable(
   'stops recording when its draft becomes disabled',
   async ({ render, screen, userEvent, expect }) => {
-    const view = render(<DictationButton onTranscript={() => {}} />);
+    const view = render(<DictationButton onTranscript={() => {}} />, { wrapper: api.wrapper });
 
     await userEvent.click(screen.getByRole('button', { name: 'Start dictation' }));
     await screen.findByRole('button', { name: 'Stop and transcribe' });
@@ -227,7 +219,7 @@ test.unit.stable(
     const insert = (text: string) => {
       draft += text;
     };
-    const view = render(<DictationButton onTranscript={insert} />);
+    const view = render(<DictationButton onTranscript={insert} />, { wrapper: api.wrapper });
 
     await userEvent.click(screen.getByRole('button', { name: 'Start dictation' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Stop and transcribe' }));
@@ -252,7 +244,8 @@ test.unit.stable(
         onTranscript={(text) => {
           firstDraft += text;
         }}
-      />
+      />,
+      { wrapper: api.wrapper }
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Start dictation' }));
@@ -314,7 +307,7 @@ test.unit.stable(
       );
     }
 
-    render(<Destinations />);
+    render(<Destinations />, { wrapper: api.wrapper });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Navigate' })));
     expect(navigationRendered).toHaveBeenCalled();
     expect(screen.getByText('Committed destination')).toBeVisible();
@@ -334,7 +327,8 @@ test.unit.stable(
       <>
         <DictationButton onTranscript={() => {}} />
         <button onKeyDown={onEscape}>Other control</button>
-      </>
+      </>,
+      { wrapper: api.wrapper }
     );
     const announcement = screen.getByRole('alert');
 
@@ -354,7 +348,7 @@ test.unit.stable(
 test.unit.stable(
   'keeps the focused microphone action available when transcription fails',
   async ({ render, screen, userEvent, expect, waitFor }) => {
-    render(<DictationButton onTranscript={() => {}} />);
+    render(<DictationButton onTranscript={() => {}} />, { wrapper: api.wrapper });
     const trigger = screen.getByRole('button', { name: 'Start dictation' });
 
     trigger.focus();
@@ -387,7 +381,8 @@ test.unit.stable(
       <>
         <textarea aria-label="Draft" />
         <DictationButton onTranscript={() => {}} />
-      </>
+      </>,
+      { wrapper: api.wrapper }
     );
     const draft = screen.getByRole('textbox', { name: 'Draft' });
 
@@ -409,7 +404,8 @@ test.unit.stable.for(['denied', 'unavailable'] as const)(
         onTranscript={() => {
           throw new Error('No room in the draft');
         }}
-      />
+      />,
+      { wrapper: api.wrapper }
     );
     await userEvent.click(screen.getByRole('button', { name: 'Start dictation' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Stop and transcribe' }));
@@ -443,17 +439,13 @@ test.unit.stable(
   async ({ act, render, screen, userEvent, waitFor, expect, vi }) => {
     const insert = vi.fn();
 
-    render(<DictationButton onTranscript={insert} />);
+    render(<DictationButton onTranscript={insert} />, { wrapper: api.wrapper });
     await userEvent.click(screen.getByRole('button', { name: 'Start dictation' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Stop and transcribe' }));
     await transcriptionRequested.promise;
     await act(async () => {
       setModelState('missing');
-      failTranscription({
-        kind: 'model_unavailable',
-        message: 'Model missing',
-        retryAfterMs: null
-      });
+      failTranscription(new StudyError('model_unavailable', 'Model missing'));
     });
     await userEvent.click(
       await screen.findByRole('button', { name: 'Dictation recovery options' })

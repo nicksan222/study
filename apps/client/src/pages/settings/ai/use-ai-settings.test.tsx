@@ -1,4 +1,4 @@
-import { saveModelTierSchema, apiKeyInputSchema } from '@study/contracts';
+import { apiKeyInputSchema, saveModelTierSchema, StudyError } from '@study/contracts';
 import { catalogs, createLocalization } from '@study/localization';
 import { test } from '@study/testing';
 
@@ -342,11 +342,9 @@ test.unit.stable(
   async ({ vi, fireEvent, screen, expect, rpcTestTransport, render }) => {
     const { popup } = browserWindow({ vi });
 
-    vi.mocked(operations.startChatGptSignIn).mockRejectedValue({
-      kind: 'unsupported',
-      message: 'Loopback required',
-      retryAfterMs: null
-    });
+    vi.mocked(operations.startChatGptSignIn).mockRejectedValue(
+      new StudyError('unsupported', 'Loopback required')
+    );
     mount({ vi, rpcTestTransport, render });
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
     expect(await screen.findByText(catalogs.english.AiSettingsSignInLocalOnly)).toBeInTheDocument();

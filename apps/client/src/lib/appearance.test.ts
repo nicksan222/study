@@ -21,7 +21,7 @@ test.unit.beforeEach(({ mock, rpcTestTransport }) => {
 
     if (tag === 'themes.selectedTheme') return api.selected(input);
 
-    if (tag === 'themes.themes') return api.themes(input);
+    if (tag === 'themes.list') return api.themes(input);
 
     throw new Error(tag);
   });

@@ -3,13 +3,13 @@ export function testFile(path: string): boolean {
   return /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path);
 }
 
-export function workspaceRoot(path: string): string {
+function workspaceRoot(path: string): string {
   const marker = /\/(?:apps|packages|tooling)\//.exec(path);
 
   return marker ? path.slice(0, marker.index) : path.slice(0, path.lastIndexOf('/'));
 }
 
-export function workspaceFile(path: string, files: readonly string[]): boolean {
+function workspaceFile(path: string, files: readonly string[]): boolean {
   const root = workspaceRoot(path);
 
   return files.some((file) => path === `${root}/${file}`);
@@ -21,19 +21,19 @@ const scenarioAliases: Record<string, string> = {
 };
 
 /** The import alias a scenario owner publishes, or undefined for any other file. */
-export function scenarioOwnerSource(path: string): string | undefined {
+function scenarioOwnerSource(path: string): string | undefined {
   return Object.entries(scenarioAliases).find(([file]) => workspaceFile(path, [file]))?.[1];
 }
 
-export function databaseScenarioOwnerPath(path: string): boolean {
+function databaseScenarioOwnerPath(path: string): boolean {
   return workspaceFile(path, ['packages/db/test/scenarios.ts', 'packages/db/test/setup.ts']);
 }
 
-export function coreTestOwnerPath(path: string): boolean {
+function coreTestOwnerPath(path: string): boolean {
   return workspaceFile(path, ['packages/testing/test/vitest.test.ts']);
 }
 
-export function browserTestOwnerPath(path: string): boolean {
+function browserTestOwnerPath(path: string): boolean {
   return /\/apps\/client\/test\/e2e\/harness\/(?:index|testing|screenshots)\.ts$/.test(path);
 }
 

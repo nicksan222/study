@@ -25,24 +25,6 @@ const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
   tooling: ['development/rpc-proxy']
 };
 
-export function isApprovedPackageSpecifier(source: string): boolean {
-  if (!source.startsWith('@study/')) return true;
-
-  const path = source.slice('@study/'.length);
-  const separator = path.indexOf('/');
-  const name = separator < 0 ? path : path.slice(0, separator);
-  const facet = separator < 0 ? undefined : path.slice(separator + 1);
-  const libraryFacets = libraryExportFacets[name];
-
-  if (libraryFacets) return facet === undefined || libraryFacets.includes(facet);
-
-  const applicationFacets = applicationExportFacets[name];
-
-  if (!applicationFacets) return true;
-
-  return applicationFacets.includes(facet ?? '.');
-}
-
 function explicitSourceTarget(prefix: string, value: unknown): boolean {
   return (
     typeof value === 'string' &&

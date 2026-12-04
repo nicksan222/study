@@ -1,7 +1,8 @@
 import { Db, sql } from '@study/db';
 import { projects, source_blobs, sources, page_versions } from '@study/db';
-import { OwnershipService } from '@study/server/testing';
 import { test } from '@study/testing';
+
+import { databaseOwner } from '#tooling/testing/application';
 
 import { seedDatabase } from './seed.ts';
 import { testDatabase } from './test-database.ts';
@@ -14,9 +15,8 @@ async function readDirectory(path: string): Promise<string[]> {
 
 test.unit.stable(
   'replaces all existing content with readable, linked pages and repeatable study data',
-  async (context) => {
-    const { expect } = context;
-    const location = await testDatabase(context);
+  async ({ expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
     let db = await location.open();
 
     db.orm
@@ -106,30 +106,28 @@ test.unit.stable(
   }
 );
 
-test.unit.stable('refuses an owned database without modifying it', async (context) => {
-  const { expect } = context;
-  const location = await testDatabase(context);
-  const db = await location.open();
+test.unit.stable(
+  'refuses an owned database without modifying it',
+  async ({ expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
+    const db = await location.open();
 
-  db.close();
+    db.close();
 
-  const before = new Uint8Array(await Bun.file(location.path).arrayBuffer());
-  const owner = await new OwnershipService().acquire(location.path);
+    const before = new Uint8Array(await Bun.file(location.path).arrayBuffer());
 
-  try {
+    await databaseOwner({ onTestFinished }, location.path);
+
     await expect(seedDatabase(location.path)).rejects.toMatchObject({ kind: 'transient' });
     expect(new Uint8Array(await Bun.file(location.path).arrayBuffer())).toEqual(before);
     expect(await readDirectory(location.dir)).toEqual([location.path.split('/').at(-1)]);
-  } finally {
-    await owner.release();
   }
-});
+);
 
 test.unit.stable(
   'creates a missing parent directory and leaves no staging database',
-  async (context) => {
-    const { expect } = context;
-    const location = await testDatabase(context);
+  async ({ expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
     const path = `${location.dir}/nested/study.sqlite`;
 
     await seedDatabase(path);
@@ -141,9 +139,9 @@ test.unit.stable(
 
 test.unit.stable(
   'bun seed honors STUDY_DATABASE and help leaves its target untouched',
-  async ({ temporaryDirectory, spawnTestProcessSync, expect }) => {
-    await using temporary = await temporaryDirectory();
-    const path = `${temporary.path}/study.sqlite`;
+  async ({ temporaryDirectory, onTestFinished, spawnTestProcessSync, expect }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
+    const { path } = location;
     const env = { ...Bun.env, STUDY_DATABASE: path };
     const cwd = Bun.fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -156,7 +154,7 @@ test.unit.stable(
     expect(await Bun.file(path).exists()).toBe(false);
     expect(spawnTestProcessSync(['bun', 'seed'], { env, cwd }).exitCode).toBe(0);
 
-    const db = await Db.open(path);
+    const db = await location.open();
 
     try {
       expect(db.orm.select().from(projects).all()).toHaveLength(5);
@@ -166,30 +164,31 @@ test.unit.stable(
   }
 );
 
-test.unit.stable('reset does not migrate the database being discarded', async (context) => {
-  const { expect } = context;
-  const location = await testDatabase(context);
-  const db = await location.open();
+test.unit.stable(
+  'reset does not migrate the database being discarded',
+  async ({ expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
+    const db = await location.open();
 
-  db.exec('DROP TABLE __drizzle_migrations; CREATE TABLE __drizzle_migrations (unrelated TEXT)');
-  db.close();
+    db.exec('DROP TABLE __drizzle_migrations; CREATE TABLE __drizzle_migrations (unrelated TEXT)');
+    db.close();
 
-  await seedDatabase(location.path);
+    await seedDatabase(location.path);
 
-  const seeded = await location.open();
+    const seeded = await location.open();
 
-  try {
-    expect(seeded.orm.select().from(projects).all()).toHaveLength(5);
-  } finally {
-    seeded.close();
+    try {
+      expect(seeded.orm.select().from(projects).all()).toHaveLength(5);
+    } finally {
+      seeded.close();
+    }
   }
-});
+);
 
 test.unit.stable(
   'busy SQLite writers prevent replacement and retain the original content',
-  async (context) => {
-    const { expect } = context;
-    const location = await testDatabase(context);
+  async ({ expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
     const db = await location.open();
 
     db.orm
@@ -229,9 +228,8 @@ test.unit.stable(
 
 test.unit.stable(
   'a missing target cannot replay orphaned WAL pages over the seeded database',
-  async (context) => {
-    const { spawnTestProcessSync, expect } = context;
-    const location = await testDatabase(context);
+  async ({ spawnTestProcessSync, expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
 
     const crashed = spawnTestProcessSync(
       [

@@ -2,7 +2,6 @@
 
 import { encodeFailure, StudyError } from '@study/contracts';
 import type { ErrorKind, Failure } from '@study/contracts';
-import { DrizzleQueryError } from '@study/db';
 
 const messages = {
   not_found: 'Requested resource was not found',
@@ -37,12 +36,20 @@ const kindBySqliteErrno = new Map<number, ClassifiedKind>([
   [2067, 'invalid_input'] // SQLITE_CONSTRAINT_UNIQUE
 ]);
 
-export function classifyError(error: unknown): Failure {
-  if (error instanceof DrizzleQueryError) return classifyError(error.cause);
+type SystemFailure = { code?: string; errno?: number; cause?: unknown };
 
+/** The failure itself, or the driver failure a query wrapper without a code of its own carries. */
+function systemFailure(error: unknown): SystemFailure {
+  const failure = (error ?? {}) as SystemFailure;
+  const cause = (failure.cause ?? {}) as SystemFailure;
+
+  return failure.code === undefined && cause.code?.startsWith('SQLITE_') ? cause : failure;
+}
+
+export function classifyError(error: unknown): Failure {
   if (error instanceof StudyError) return encodeFailure(error);
 
-  const { code, errno } = (error ?? {}) as { code?: string; errno?: number };
+  const { code, errno } = systemFailure(error);
   const kind =
     (code?.startsWith('SQLITE_') && errno !== undefined
       ? (kindBySqliteErrno.get(errno) ?? kindBySqliteErrno.get(errno & 0xff))

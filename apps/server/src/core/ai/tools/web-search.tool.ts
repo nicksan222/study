@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import type { ToolCapability } from './agent-tool.ts';
+import type { ToolCapability } from './agent-tool.decorator.ts';
 
 /** Web search run by the model provider. Listing it in an agent's `tools` offers it to the model. */
 @Injectable()

@@ -5,7 +5,7 @@ import { modelTiers } from '@study/contracts';
 
 import { ObservabilityModule } from '../observability/observability.module.ts';
 import { AdmissionService } from './admission.service.ts';
-import { AGENT_INVOCATIONS, directInvocations } from './agent-invocations.ts';
+import { AGENT_INVOCATIONS, directInvocations } from './agent-invocations.tokens.ts';
 import { AgentRunner } from './agent-runner.service.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';

@@ -1,4 +1,5 @@
 import { encodeFailure, StudyError } from '@study/contracts';
+import { DrizzleQueryError } from '@study/db';
 import { describe, expect, test } from 'vite-plus/test';
 
 import { asStudyError, classifyError, httpStatusOf, normalizeError } from './classify-error.ts';
@@ -37,6 +38,23 @@ describe('classifyError', () => {
     ] as const;
 
     for (const [input, kind] of kinds) expect(classifyError(input).kind).toBe(kind);
+  });
+
+  test('a failed query is classified by the driver failure it wraps', () => {
+    const driver = Object.assign(new Error('UNIQUE constraint failed: private'), {
+      code: 'SQLITE_CONSTRAINT_UNIQUE',
+      errno: 2067
+    });
+    const failure = classifyError(new DrizzleQueryError('insert into private', [], driver));
+
+    expect(failure).toStrictEqual({
+      kind: 'invalid_input',
+      message: 'Invalid operation input',
+      retryAfterMs: null
+    });
+    expect(classifyError(new Error('wrapped', { cause: new Error('opaque') })).kind).toBe(
+      'internal'
+    );
   });
 
   test('typed failures become StudyError instances without losing public fields', () => {

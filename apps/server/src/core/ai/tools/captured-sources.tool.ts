@@ -4,7 +4,7 @@ import { sourcesInputSchema, sourcesOutputSchema, StudyError } from '@study/cont
 import type { z } from 'zod';
 
 import type { AgentEnvironment } from '../agent-environment.ts';
-import { AgentTool } from './agent-tool.ts';
+import { AgentTool } from './agent-tool.decorator.ts';
 
 /** Searches the passages captured for the current run; the run supplies them as `searchSources`. */
 @Injectable()

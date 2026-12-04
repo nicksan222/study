@@ -11,13 +11,13 @@ import { Clock } from '../clock/clock.service.ts';
 import { StudyConfigModule } from '../config/config.module.ts';
 import { DatabaseModule } from '../database/database.module.ts';
 import { removeDatabase, temporaryDatabase } from '../workflows/testing/open-core-app.ts';
-import { AGENT_INVOCATIONS } from './agent-invocations.ts';
+import { AGENT_INVOCATIONS } from './agent-invocations.tokens.ts';
 import { AgentRunner } from './agent-runner.service.ts';
 import { Agent } from './agent.base.ts';
 import { AiCoreModule } from './ai.module.ts';
 import { ContextPreparationService } from './context-preparation/context-preparation.service.ts';
 import type { ContextPreparation } from './context-preparation/context-preparation.service.ts';
-import { AgentTool } from './tools/agent-tool.ts';
+import { AgentTool } from './tools/agent-tool.decorator.ts';
 
 const definitionSchema = z.object({ term: z.string(), definition: z.string() });
 

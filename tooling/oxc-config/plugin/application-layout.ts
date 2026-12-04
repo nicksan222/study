@@ -1,5 +1,5 @@
 /** Feature folders shared by the application server and its contract package. */
-export const features = [
+const features = [
   'auth',
   'integrations',
   'learning',

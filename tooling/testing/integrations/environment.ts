@@ -59,6 +59,7 @@ export async function buildContext(
 
       const source = path.resolve(root, relative);
       const target = path.join(directory.path, relative);
+
       if (await fs.isDirectory(source)) {
         await fs.makeDirectory(target);
 

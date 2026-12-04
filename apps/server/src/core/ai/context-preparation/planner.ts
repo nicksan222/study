@@ -9,6 +9,7 @@ import type { Block, Document } from '@study/contracts';
 import { z } from 'zod';
 
 const positive = z.int().min(1).max(Number.MAX_SAFE_INTEGER);
+
 const natural = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 export const sourcePlanLimitsSchema = z
@@ -110,7 +111,7 @@ export function sourcePassagePlanSchema<Ref>(
       selection: sourceSelectionSchema,
       pieces: z.array(passageGroupSchema(referenceSchema))
     })
-    .refine((plan) => validPlan(plan)) as unknown as z.ZodType<SourcePassagePlan<Ref>>;
+    .refine((plan) => validPlan(plan)) as z.ZodType<SourcePassagePlan<Ref>>;
 }
 
 function validPlan<Ref>(plan: SourcePassagePlan<Ref>): boolean {

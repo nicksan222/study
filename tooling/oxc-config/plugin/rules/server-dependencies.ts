@@ -35,6 +35,49 @@ const persistence = /^(?:drizzle-orm|@study\/db)(?:\/|$)/;
 const coreProvider =
   /^core\/(?:[^/]+\/)*[^/]+\.(?:service|module|decorator|decorators|guard|base|tokens|pipe|filter|interceptor|middleware)$/;
 
+/** Package and alias edges: aliases drop decorator metadata, persistence stays with its owners. */
+function packageEdge(source: string, persistenceOwner: boolean): string | undefined {
+  if (source.startsWith('#'))
+    return 'Server modules use relative imports so injected classes keep runtime metadata.';
+
+  if (persistence.test(source) && !persistenceOwner)
+    return 'Only repositories, core stores and core/database touch Drizzle and the database package.';
+
+  return undefined;
+}
+
+/** Relative edges inside the server source tree. */
+function relativeEdge(path: string, source: string, controller: boolean): string | undefined {
+  if (!source.startsWith('.')) return undefined;
+
+  const target = withoutExtension(resolveRelative(path, source));
+
+  if (target.startsWith('..')) return undefined;
+
+  if (controller && target.endsWith('.repository'))
+    return 'Controllers call their service and never import a repository.';
+
+  return featureEdge(path, target);
+}
+
+function featureEdge(path: string, target: string): string | undefined {
+  const feature = featureOf(path);
+  const owner = featureOf(target);
+
+  if (feature !== undefined && target.startsWith('core/') && !coreProvider.test(target))
+    return 'Features import core only through its exported providers and modules.';
+
+  if (owner === undefined || owner === feature) return undefined;
+
+  if (feature === undefined)
+    return path.startsWith('core/') ? 'Core modules never depend on a feature.' : undefined;
+
+  if (target === `${owner}/${owner}.service` || target === `${owner}/${owner}.module`)
+    return undefined;
+
+  return `Import the ${owner} feature only through ${owner}.service.ts or ${owner}.module.ts.`;
+}
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
@@ -42,7 +85,6 @@ export default defineRule({
 
     if (path === null) return {};
 
-    const feature = featureOf(path);
     const spec = path.endsWith('.spec.ts');
     const controller = path.endsWith('.controller.ts') || path.endsWith('.controller.spec.ts');
     const persistenceOwner =
@@ -52,53 +94,9 @@ export default defineRule({
       (path.startsWith('core/') && path.endsWith('.store.ts'));
 
     return moduleSources((node, source) => {
-      const report = (message: string) => context.report({ node, message });
+      const message = packageEdge(source, persistenceOwner) ?? relativeEdge(path, source, controller);
 
-      if (source.startsWith('#')) {
-        report('Server modules use relative imports so injected classes keep runtime metadata.');
-
-        return;
-      }
-
-      if (persistence.test(source)) {
-        if (!persistenceOwner)
-          report(
-            'Only repositories, core stores and core/database touch Drizzle and the database package.'
-          );
-
-        return;
-      }
-
-      if (!source.startsWith('.')) return;
-
-      const target = withoutExtension(resolveRelative(path, source));
-
-      if (target.startsWith('..')) return;
-
-      const owner = featureOf(target);
-
-      if (controller && target.endsWith('.repository'))
-        report('Controllers call their service and never import a repository.');
-
-      if (feature !== undefined && target.startsWith('core/') && !coreProvider.test(target))
-        report('Features import core only through its exported providers and modules.');
-
-      if (owner === undefined || owner === feature) return;
-
-      if (feature === undefined && path.startsWith('core/')) {
-        report('Core modules never depend on a feature.');
-
-        return;
-      }
-
-      if (
-        feature !== undefined &&
-        target !== `${owner}/${owner}.service` &&
-        target !== `${owner}/${owner}.module`
-      )
-        report(
-          `Import the ${owner} feature only through ${owner}.service.ts or ${owner}.module.ts.`
-        );
+      if (message) context.report({ node, message });
     });
   }
 });

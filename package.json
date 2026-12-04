@@ -12,6 +12,8 @@
   "scripts": {
     "build": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run build --concurrency=1",
     "typecheck": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run typecheck --concurrency=1",
+    "server:build": "bun --cwd apps/server --bun tsc --noEmit -p tsconfig.json",
+    "server:start": "bun --cwd apps/server --bun src/main.ts",
     "server:typecheck": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run typecheck --filter=@study/server --concurrency=1",
     "server:test": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run test --filter=@study/server... --filter=!@study/tooling --concurrency=1",
     "lint": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run lint:repo",
@@ -116,8 +118,6 @@
     "vite-plus": "1.4.0"
   },
   "overrides": {
-    "@effect/platform-node-shared": "4.0.7",
-    "effect": "4.0.7",
     "vite": "$vite",
     "vitest": "5.0.5"
   },

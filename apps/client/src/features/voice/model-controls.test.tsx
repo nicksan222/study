@@ -1,4 +1,9 @@
+import { StudyError } from '@study/contracts';
+import type { CancelInstallInput } from '@study/contracts';
 import { test } from '@study/testing';
+
+import { orpc, rpcHandlersTransport } from '#client/lib/api/testing.tsx';
+import type { RpcTestTransport } from '#client/lib/api/testing.tsx';
 
 import type * as Controls from './model-controls';
 
@@ -6,79 +11,67 @@ let VoiceModelSetup: typeof Controls.VoiceModelSetup;
 
 let VoiceLanguageRow: typeof Controls.VoiceLanguageRow;
 
-let failure: unknown;
+let failure: StudyError | undefined;
 
 let download: { installationId?: string } | undefined;
 
-let cancellation: unknown;
+let cancellation: CancelInstallInput | undefined;
 
 let installations: number;
 
-let refreshes: number;
+let api: RpcTestTransport;
 
-test.unit.beforeEach(async ({ mock }) => {
+function status() {
+  return {
+    state: download ? ('downloading' as const) : ('missing' as const),
+    downloadedBytes: 0,
+    totalBytes: 1,
+    ...download,
+    modelId: 'active',
+    models: [
+      {
+        id: 'other',
+        name: 'Other recognizer',
+        languages: ['de', 'en', 'fr'],
+        languageDetection: 'automatic' as const
+      },
+      {
+        id: 'active',
+        name: 'Active recognizer',
+        languages: ['it'],
+        languageDetection: 'automatic' as const
+      }
+    ]
+  };
+}
+
+/** Show the server's current status, as its next poll would. */
+function publishStatus() {
+  api.queryClient.setQueryData(orpc.voice.status.queryKey({ input: {} }), status());
+}
+
+test.unit.beforeEach(async () => {
   failure = undefined;
   download = undefined;
   cancellation = undefined;
   installations = 0;
-  refreshes = 0;
-  const mutation = () => ({ isPending: false, isError: false, reset() {} });
+  api = rpcHandlersTransport({
+    'voice.status': status,
+    'voice.install': () => {
+      installations++;
 
-  mock('#client/lib/api/rpc.ts', () => ({
-    rpc: {
-      voice: {
-        status: {
-          useQuery: () => ({
-            data: {
-              state: download ? 'downloading' : 'missing',
-              downloadedBytes: 0,
-              totalBytes: 1,
-              ...download,
-              modelId: 'active',
-              models: [
-                {
-                  id: 'other',
-                  name: 'Other recognizer',
-                  languages: ['de', 'en', 'fr'],
-                  languageDetection: 'automatic'
-                },
-                {
-                  id: 'active',
-                  name: 'Active recognizer',
-                  languages: ['it'],
-                  languageDetection: 'automatic'
-                }
-              ]
-            },
-            isPending: false,
-            isError: false,
-            refetch: () => {
-              refreshes++;
-            }
-          })
-        },
-        install: {
-          useMutation: () => ({
-            ...mutation(),
-            isError: true,
-            error: failure,
-            mutateAsync: async () => {
-              installations++;
-            }
-          })
-        },
-        cancelInstall: {
-          useMutation: () => ({
-            ...mutation(),
-            mutateAsync: async (input: unknown) => {
-              cancellation = input;
-            }
-          })
-        },
-        remove: { useMutation: mutation }
-      }
-    }
-  }));
+      if (failure) throw failure;
+
+      return {};
+    },
+    'voice.cancelInstall': (input) => {
+      cancellation = input;
+
+      return {};
+    },
+    'voice.remove': () => ({})
+  });
+  publishStatus();
   ({ VoiceModelSetup, VoiceLanguageRow } = await import('./model-controls'));
 });
 
@@ -89,7 +82,8 @@ test.unit.stable(
       <>
         <VoiceModelSetup close={null} start={null} />
         <VoiceLanguageRow />
-      </>
+      </>,
+      { wrapper: api.wrapper }
     );
     expect(screen.getByText('Recognition model').nextElementSibling).toHaveTextContent(
       'Active recognizer'
@@ -103,41 +97,52 @@ test.unit.stable(
 
 test.unit.stable(
   'does not present an intentionally cancelled transport download as a failure',
-  ({ render, screen, expect }) => {
-    failure = { kind: 'cancelled', message: 'Cancelled', retryAfterMs: null };
-    render(<VoiceModelSetup close={null} start={null} />);
+  async ({ render, screen, userEvent, waitFor, expect }) => {
+    failure = new StudyError('cancelled', 'Cancelled');
+    render(<VoiceModelSetup close={null} start={null} />, { wrapper: api.wrapper });
+    await userEvent.click(screen.getByRole('button', { name: 'Download model' }));
+    await waitFor(() => expect(installations).toBe(1));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Download model' })).toBeEnabled()
+    );
     expect(
       screen.queryByText('Could not update the voice model. Check your connection and retry.')
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download model' })).toBeEnabled();
   }
 );
 
-test.unit.stable('retries an actual download failure', ({ render, screen, expect, fireEvent }) => {
-  failure = { kind: 'transient', message: 'Unavailable', retryAfterMs: null };
-  render(<VoiceModelSetup close={null} start={null} />);
-  expect(
-    screen.getByText('Could not update the voice model. Check your connection and retry.')
-  ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(installations).toBe(1);
-  expect(refreshes).toBe(0);
-});
+test.unit.stable(
+  'retries an actual download failure',
+  async ({ render, screen, userEvent, waitFor, expect }) => {
+    failure = new StudyError('transient', 'Unavailable');
+    render(<VoiceModelSetup close={null} start={null} />, { wrapper: api.wrapper });
+    await userEvent.click(screen.getByRole('button', { name: 'Download model' }));
+    expect(
+      await screen.findByText('Could not update the voice model. Check your connection and retry.')
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(installations).toBe(2));
+  }
+);
 
 test.unit.stable(
   'only cancels the installation identified by the displayed download',
-  ({ render, screen, fireEvent, expect }) => {
+  async ({ render, screen, fireEvent, act, waitFor, expect }) => {
     download = {};
-    const { rerender } = render(<VoiceModelSetup close={null} start={null} />);
+    publishStatus();
+    render(<VoiceModelSetup close={null} start={null} />, { wrapper: api.wrapper });
 
     expect(screen.getByRole('button', { name: 'Cancel download' })).toBeDisabled();
 
     const installationId = crypto.randomUUID();
 
     download = { installationId };
-    rerender(<VoiceModelSetup close={null} start={null} />);
+    await act(async () => publishStatus());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Cancel download' })).toBeEnabled()
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Cancel download' }));
 
-    expect(cancellation).toEqual({ installationId });
+    await waitFor(() => expect(cancellation).toEqual({ installationId }));
   }
 );

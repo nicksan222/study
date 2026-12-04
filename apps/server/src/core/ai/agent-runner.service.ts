@@ -21,16 +21,16 @@ import { UsageService } from '../observability/usage.service.ts';
 import { AdmissionService } from './admission.service.ts';
 import type { AiWorkload } from './admission.service.ts';
 import type { AgentEnvironment } from './agent-environment.ts';
-import { AGENT_INVOCATIONS } from './agent-invocations.ts';
-import type { AgentInvocations } from './agent-invocations.ts';
+import { AGENT_INVOCATIONS } from './agent-invocations.tokens.ts';
+import type { AgentInvocations } from './agent-invocations.tokens.ts';
 import { Agent } from './agent.base.ts';
 import type { AgentInput, AgentOutput } from './agent.base.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
 import { defaultChatGptModels } from './model-policy.ts';
 import type { ChatGptCallOptions } from './providers/chatgpt/chatgpt-model.ts';
-import { isProviderTool, toolCapabilities } from './tools/agent-tool.ts';
-import type { ToolCapability } from './tools/agent-tool.ts';
+import { isProviderTool, toolCapabilities } from './tools/agent-tool.decorator.ts';
+import type { ToolCapability } from './tools/agent-tool.decorator.ts';
 
 /** A tool's own progress, as it reports it through `context.reportProgress()`. */
 export interface ToolProgress {
@@ -75,6 +75,7 @@ export const agentNestingLimit = 16;
 
 const preferencesHeading =
   'User preferences (apply where compatible with the task, required output format and source fidelity):';
+
 const capabilitiesHeading =
   'Available capabilities (use this guide when explaining what you can do):';
 
@@ -186,32 +187,24 @@ export class AgentRunner implements OnApplicationBootstrap {
 
       const call = await this.callOptions(agent, parsed.data, prompt, steps, environment, signal);
 
-      for (let attempt = 0; ; attempt++) {
-        try {
-          const output = await this.admission.run(
+      const output = await attempts(
+        () =>
+          this.admission.run(
             () =>
               agent.output
                 ? this.generateObject(agent, call)
                 : this.streamText(call, publish, options.onToolProgress),
             { workload: options.workload, signal }
-          );
+          ),
+        retries,
+        (error) => progress.failure ?? agentFailure(error, signal),
+        (failure) => !published && isRetryable(failure.kind) && failure.resource !== 'ai_capacity'
+      );
 
-          progress.write({ type: 'complete', output: traceDetail(output) });
-          progress.close();
+      progress.write({ type: 'complete', output: traceDetail(output) });
+      progress.close();
 
-          return output;
-        } catch (error) {
-          const failure = progress.failure ?? agentFailure(error, signal);
-
-          if (
-            attempt >= retries ||
-            published ||
-            !isRetryable(failure.kind) ||
-            failure.resource === 'ai_capacity'
-          )
-            throw failure;
-        }
-      }
+      return output;
     } catch (error) {
       const failure = progress.failure ?? agentFailure(error, signal);
 
@@ -240,6 +233,7 @@ export class AgentRunner implements OnApplicationBootstrap {
       model: model ?? defaultChatGptModels[agent.tier],
       webSearch: agent.tools.some(isProviderTool)
     };
+
     return {
       model: override ?? agent.tier,
       label: agent.name,
@@ -473,6 +467,24 @@ function apiCause(error: unknown, depth = 0): APICallError | undefined {
 }
 
 /** The `StudyError` a failed run reports. */
+/** Runs `work` again after a failure `retryable` accepts, at most `retries` more times. */
+async function attempts<T>(
+  work: () => Promise<T>,
+  retries: number,
+  failed: (error: unknown) => StudyError,
+  retryable: (failure: StudyError) => boolean
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      const failure = failed(error);
+
+      if (attempt >= retries || !retryable(failure)) throw failure;
+    }
+  }
+}
+
 export function agentFailure(error: unknown, signal?: AbortSignal): StudyError {
   if (signal?.aborted)
     return error instanceof StudyError && error.kind === 'cancelled'

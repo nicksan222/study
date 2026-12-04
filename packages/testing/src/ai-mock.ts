@@ -119,8 +119,11 @@ function sameTarget(plan: Plan, call: Invocation) {
  *
  * @example
  * using mock = createAiMock();
- * const next = mock.next(summaryAgent, { input, output, hold: true });
- * const app = await App.open({ path, ai: mock.runtime });
+ * const module = await Test.createTestingModule({ imports: [SummariesModule] })
+ *   .overrideProvider(AGENT_INVOCATIONS)
+ *   .useValue(mock.runtime)
+ *   .compile();
+ * const next = mock.next(module.get(SummaryAgent), { input, output, hold: true });
  * // Start the real application operation, then synchronize its provider boundary:
  * await next.called;
  * next.release();

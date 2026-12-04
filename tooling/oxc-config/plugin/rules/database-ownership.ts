@@ -10,12 +10,12 @@
  * │ including in tests.                                                                      │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   // apps/server/src/features/example/store.ts                                           │
+ * │   // apps/server/src/notes/notes.repository.ts                                           │
  * │   import { Db } from '@study/db';                                                        │
  * │   import { eq } from '@study/db';                                                        │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   // apps/server/src/features/example/store.ts                                           │
+ * │   // apps/server/src/notes/notes.repository.ts                                           │
  * │   import { sqliteTable } from 'drizzle-orm/sqlite-core';                                 │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */

@@ -44,11 +44,11 @@ function setup<T>(
 
     if (tag === 'themes.selectedTheme') return (await api.load()).selected;
 
-    if (tag === 'themes.themes') return { items: (await api.load()).themes, next: null };
+    if (tag === 'themes.list') return { items: (await api.load()).themes, next: null };
 
     if (tag === 'settings.saveAppSettings') return api.save(input);
 
-    if (tag === 'themes.selectTheme') return api.select(input);
+    if (tag === 'themes.select') return api.select(input);
 
     throw new Error(tag);
   });

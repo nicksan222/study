@@ -4,9 +4,13 @@ import { splitTextRanges } from './planner.ts';
 
 // Corpus limits count UTF-16 code units; serialized search replies count UTF-8 bytes.
 const maxCorpusChars = 1_000_000;
+
 const maxPassages = 10_000;
+
 const maxQuoteChars = 1000;
+
 const maxSearchBytes = 32_000;
+
 const encoder = new TextEncoder();
 
 export interface CapturedDocument<Reference> {

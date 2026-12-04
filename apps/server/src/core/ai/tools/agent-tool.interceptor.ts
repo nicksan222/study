@@ -5,8 +5,8 @@ import { from, lastValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 import type { z } from 'zod';
 
-import { AGENT_INVOCATIONS } from '../agent-invocations.ts';
-import type { AgentInvocations } from '../agent-invocations.ts';
+import { AGENT_INVOCATIONS } from '../agent-invocations.tokens.ts';
+import type { AgentInvocations } from '../agent-invocations.tokens.ts';
 
 export const TOOL_INPUT = Symbol('TOOL_INPUT');
 

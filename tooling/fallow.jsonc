@@ -61,6 +61,8 @@
         // Public fixture facets are test code; Oxlint prohibits production imports.
         "patterns": [
           "**/*.test.*",
+          "**/*.spec.ts",
+          "**/*.e2e-spec.ts",
           "**/test/**",
           "**/tests/**",
           "packages/testing/**",
@@ -97,21 +99,18 @@
         "name": "db",
         "patterns": ["packages/db/src/**"]
       },
+      // Earlier zones win: core and the composition root are carved out before features.
       {
-        "name": "server-client",
-        "patterns": ["apps/server/src/client/**"]
+        "name": "server-core",
+        "patterns": ["apps/server/src/core/**"]
       },
       {
-        "name": "server-platform",
-        "patterns": ["apps/server/src/platform/**"]
+        "name": "server-app",
+        "patterns": ["apps/server/src/*.ts"]
       },
       {
         "name": "server-features",
-        "patterns": ["apps/server/src/features/**"]
-      },
-      {
-        "name": "server-runtime",
-        "patterns": ["apps/server/src/runtime/**"]
+        "patterns": ["apps/server/src/*/**"]
       },
       {
         "name": "client",
@@ -164,32 +163,28 @@
         "allow": ["contracts", "theme"]
       },
       {
-        "from": "server-client",
-        "allow": ["contracts"]
-      },
-      {
-        "from": "server-platform",
-        "allow": ["contracts", "db", "localization", "theme"]
+        "from": "server-core",
+        "allow": ["contracts", "db", "localization", "theme", "integrations"]
       },
       {
         "from": "server-features",
-        "allow": ["server-platform", "contracts", "db", "localization", "theme", "integrations"]
-      },
-      {
-        "from": "server-runtime",
         "allow": [
-          "server-platform",
+          "server-core",
           "server-features",
-          "server-client",
           "contracts",
           "db",
           "localization",
-          "theme"
+          "theme",
+          "integrations"
         ]
       },
       {
+        "from": "server-app",
+        "allow": ["server-core", "server-features", "contracts", "db", "localization", "theme"]
+      },
+      {
         "from": "client",
-        "allow": ["server-client", "contracts", "ui", "icons", "localization", "theme"]
+        "allow": ["contracts", "ui", "icons", "localization", "theme"]
       },
       {
         "from": "landing",
@@ -206,10 +201,9 @@
           "ui",
           "icons",
           "db",
-          "server-client",
-          "server-platform",
+          "server-core",
+          "server-app",
           "server-features",
-          "server-runtime",
           "client",
           "landing",
           "tooling"
@@ -225,10 +219,9 @@
           "ui",
           "icons",
           "db",
-          "server-client",
-          "server-platform",
+          "server-core",
+          "server-app",
           "server-features",
-          "server-runtime",
           "client",
           "landing",
           "tooling"
@@ -244,6 +237,8 @@
   "entry": [
     // The client HTML application is a runtime root.
     "apps/client/src/main.tsx",
+    // The speech worker is spawned by path.
+    "apps/server/src/core/speech/speech-worker.ts",
     "packages/localization/test/api.types.ts",
     "packages/testing/test/api.types.ts",
     "packages/testing/test/vitest.types.ts",

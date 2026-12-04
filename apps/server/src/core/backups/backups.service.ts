@@ -18,6 +18,7 @@ import type {
   RestorePreview,
   RestoreStatus
 } from '@study/contracts';
+
 import { Clock } from '../clock/clock.service.ts';
 import { orStudyError } from '../errors/classify-error.ts';
 import {
@@ -111,7 +112,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
         await withSnapshot(path, (snapshot) => {
           this.prepare(snapshot);
           // Rebuild the pages after sanitizing so no removed credential survives in free pages.
-          snapshot.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE; VACUUM;');
+          snapshot.compact();
         });
 
         const { schema, scope } = await this.validateSnapshot(path);
@@ -187,9 +188,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
         await writeExclusive(path, artifact.sqlite);
         await this.validateSnapshot(path, artifact.manifest);
         // Unused imported pages are untrusted too: keep only the compact live pages.
-        await withSnapshot(path, (snapshot) =>
-          snapshot.exec('PRAGMA journal_mode = DELETE; VACUUM;')
-        );
+        await withSnapshot(path, (snapshot) => snapshot.compact());
 
         const compact = await boundedRead(path, MAX_BACKUP_BYTES);
         const manifest: BackupManifest = {
@@ -265,7 +264,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
         if (artifact.manifest.sha256 !== input.sha256 || this.db.contentIdentity() !== input.target)
           throw conflict();
 
-        if (await exists(join(this.root, 'previous.sqlite'))) throw conflict();
+        if (await exists(join(this.root, 'recovery.sqlite'))) throw conflict();
 
         await durableWrite(join(this.root, 'restore.sqlite'), artifact.sqlite);
         await writeJournal(this.root, {
@@ -290,7 +289,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
   discardRecovery(): Promise<void> {
     return this.exclusive(async () => {
       await this.assertMutable();
-      await removeDatabase(join(this.root, 'previous.sqlite'));
+      await removeDatabase(join(this.root, 'recovery.sqlite'));
       await removeDatabase(join(this.root, 'restore.sqlite'));
       await remove(join(this.root, 'restore.json'));
     });
@@ -359,7 +358,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
     return {
       state: journal?.state ?? 'idle',
       backupId: journal?.backupId ?? null,
-      recoveryCopy: await exists(join(this.root, 'previous.sqlite'))
+      recoveryCopy: await exists(join(this.root, 'recovery.sqlite'))
     };
   }
 
@@ -389,7 +388,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
   private async validateSnapshot(path: string, manifest?: BackupManifest) {
     const schema = await validateSnapshotSchema(path);
 
-    return this.withSnapshot(path, (snapshot) => {
+    return withSnapshot(path, (snapshot) => {
       const { scope, identity } = snapshot.transaction((tx) => {
         for (const participant of this.participants)
           if (participant.validateBackup?.(tx) === false) throw invalidBackup();

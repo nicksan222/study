@@ -68,7 +68,7 @@ function mount(
   const cache = rpcTestTransport(async (tag, input) =>
     tag === 'settings.appSettings'
       ? api.read()
-      : tag === 'projects.createProject'
+      : tag === 'projects.create'
         ? api.create(input)
         : api.save(input)
   );

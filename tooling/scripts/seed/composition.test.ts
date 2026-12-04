@@ -45,9 +45,8 @@ function createSmallCourse(seed: SeedHarness) {
 
 test.unit.stable(
   'creator sequences reuse library fixtures across any number of notes',
-  async (context) => {
-    const { expect } = context;
-    const location = await testDatabase(context);
+  async ({ expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
 
     const summary = await seedDatabase(location.path, [createSmallCourse]);
 
@@ -71,9 +70,8 @@ test.unit.stable(
 
 test.unit.stable(
   'cross-project fixture references abort the candidate and preserve the existing database',
-  async (context) => {
-    const { expect } = context;
-    const location = await testDatabase(context);
+  async ({ expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
     const db = await location.open();
     const before = db.contentIdentity();
 
@@ -112,9 +110,8 @@ test.unit.stable(
 
 test.unit.stable(
   'notes can mix multiple turns and omit unrelated fixture kinds',
-  async (context) => {
-    const { expect } = context;
-    const location = await testDatabase(context);
+  async ({ expect, temporaryDirectory, onTestFinished }) => {
+    const location = await testDatabase({ temporaryDirectory, onTestFinished });
 
     await seedDatabase(location.path, [
       (seed) => {

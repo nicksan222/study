@@ -96,6 +96,7 @@ test.unit.stable(
     });
     expect(api.search).not.toHaveBeenCalled();
     view.rerender({ section: 'notes' });
+    await act(async () => {});
     expect(api.search).toHaveBeenCalledExactlyOnceWith({
       query: 'notes',
       project: undefined,

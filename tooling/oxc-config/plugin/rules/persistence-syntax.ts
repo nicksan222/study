@@ -29,7 +29,7 @@ export function api(context: any, node: any, name: string, seen = new Set<any>()
   return constantDeclarator(def) && api(context, def.init, name, seen);
 }
 
-export function databaseOrm(context: any, node: any, seen = new Set<any>()): boolean {
+function databaseOrm(context: any, node: any, seen = new Set<any>()): boolean {
   if (!enterNode(node, seen)) return false;
 
   if (property(node) === 'orm' && typedOwner(context, node)) return true;

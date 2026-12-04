@@ -25,6 +25,19 @@ function parameterType(parameter: any): any {
   return binding?.typeAnnotation?.typeAnnotation;
 }
 
+/** An undecorated constructor parameter typed as a class imported from the feature service. */
+function injectsService(parameter: any, serviceBindings: ReadonlySet<string>): boolean {
+  if ((parameter.decorators ?? []).length > 0) return false;
+
+  const type = parameterType(parameter);
+
+  return (
+    type?.type === 'TSTypeReference' &&
+    type.typeName?.type === 'Identifier' &&
+    serviceBindings.has(type.typeName.name)
+  );
+}
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
@@ -58,17 +71,9 @@ export default defineRule({
         });
       },
       'MethodDefinition[kind="constructor"]:exit'(node: any) {
-        for (const parameter of node.value?.params ?? []) {
-          const type = parameterType(parameter);
-          const name =
-            type?.type === 'TSTypeReference' && type.typeName?.type === 'Identifier'
-              ? type.typeName.name
-              : undefined;
-          const decorated = (parameter.decorators ?? []).length > 0;
-
-          if (decorated || name === undefined || !serviceBindings.has(name))
+        for (const parameter of node.value?.params ?? [])
+          if (!injectsService(parameter, serviceBindings))
             context.report({ node: parameter, message: injectMessage });
-        }
       }
     };
   }

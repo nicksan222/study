@@ -80,14 +80,6 @@ export function namedProperty(node: any): boolean {
   return node.type === 'Property' && (!node.computed || node.key.type === 'Literal');
 }
 
-export function pipeCall(node: any): boolean {
-  return (
-    node.callee.type === 'MemberExpression' &&
-    node.callee.property.type === 'Identifier' &&
-    node.callee.property.name === 'pipe'
-  );
-}
-
 /** Enter each syntax node once while following lexical aliases. */
 export function enterNode(node: any, seen: Set<any>): boolean {
   if (!node || seen.has(node)) return false;
@@ -135,16 +127,6 @@ export function lexicalResolver(
 export function destructuredBinding(pattern: any, name: string): any {
   return pattern.properties.find(
     (part: any) => part.type === 'Property' && (part.value.name ?? part.value.left?.name) === name
-  );
-}
-
-export function globalMember(context: any, node: any, objects: string[], names: string[]): boolean {
-  return (
-    staticMember(node) &&
-    node.object.type === 'Identifier' &&
-    objects.includes(node.object.name) &&
-    !binding(context, node.object)?.defs[0]?.node &&
-    names.includes(memberName(node) ?? '')
   );
 }
 

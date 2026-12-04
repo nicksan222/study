@@ -7,8 +7,8 @@ import { Db } from '@study/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { Clock } from '../clock/clock.service.ts';
-import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
 import type { Transaction } from '../database/database.service.ts';
+import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
 import { BackupParticipant } from './backup-participant.ts';
 import { BackupSnapshotsStore } from './backup-snapshots.store.ts';
 import { BackupsService } from './backups.service.ts';
