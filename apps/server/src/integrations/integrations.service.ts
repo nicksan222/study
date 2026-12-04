@@ -277,23 +277,21 @@ export class IntegrationsService {
           if (item.status !== 'pending') return item;
 
           const staged = this.repository.note(tx, reserved.id, item.key);
-          const previous = this.repository.receipt(tx, identity(reserved, item.key));
+          const receipt = this.repository.receipt(tx, identity(reserved, item.key));
 
-          if (!staged || !previous)
+          if (!staged || !receipt)
             throw new StudyError('internal', 'Import reservation is unavailable');
 
           const expected = resolvedFingerprint(reserved, staged.note, staged.fingerprint);
 
-          if (previous.importId === reserved.id && previous.noteId) {
-            this.repository.retainReceipt(tx, { ...previous, fingerprint: expected });
+          if (receipt.importId === reserved.id && receipt.noteId) {
+            this.repository.retainReceipt(tx, { ...receipt, fingerprint: expected });
 
             return item;
           }
 
           const unchanged =
-            previous.fingerprint === expected &&
-            previous.noteId !== null &&
-            previous.pageId !== null;
+            receipt.fingerprint === expected && receipt.noteId !== null && receipt.pageId !== null;
 
           return { ...item, status: unchanged ? 'unchanged' : 'conflict' };
         })
@@ -422,9 +420,9 @@ export class IntegrationsService {
       items: state.items.map((item) => {
         if (item.status !== 'pending') return item;
 
-        const previous = this.repository.receipt(tx, identity(state, item.key));
+        const receipt = this.repository.receipt(tx, identity(state, item.key));
 
-        if (previous) return { ...item, noteId: previous.noteId };
+        if (receipt) return { ...item, noteId: receipt.noteId };
 
         const note = this.notes.createNoteInTransaction(tx, {
           title: item.title,

@@ -117,7 +117,7 @@ describe('IntegrationsService', () => {
     expect(count(app, 'notes')).toBe(2);
   });
 
-  test('including a previously excluded note reports the changed link as a conflict', async () => {
+  test('including an excluded note on a later import reports the changed link as a conflict', async () => {
     const { app, integrations } = await open();
     const first = integrations.previewImport(input());
 

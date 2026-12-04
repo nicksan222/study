@@ -1,0 +1,234 @@
+import { createBlock } from '@study/contracts';
+import type { MaterialContentInput, MaterialGenerationSnapshot } from '@study/contracts';
+import { createAiMock } from '@study/testing';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
+import type { TestApp } from '../../../test/testing/create-test-app.ts';
+import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
+import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
+import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
+import { PagesService } from '../../pages/pages.service.ts';
+import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
+import { GenerationPlanAgent } from '../agents/generation-plan.agent.ts';
+import { NoveltyReviewAgent } from '../agents/novelty-review.agent.ts';
+import {
+  materialGenerationPrompt,
+  materialRepairFeedback
+} from '../decoders/generation-novelty.decoder.ts';
+import { materialGenerationWorkflowName, MaterialsService } from '../materials.service.ts';
+import { materialGenerationTask } from './support/material-generation-prompt.ts';
+
+const apps: TestApp[] = [];
+
+const meta = {
+  extractor: null,
+  extractorVersion: 1,
+  provider: null,
+  durationMs: null,
+  pageCount: null,
+  refiners: [],
+  waitingFor: [],
+  corrected: false,
+  omissions: []
+};
+
+const plan = { focus: ['How cells divide'] };
+
+const cards = (front: string): MaterialContentInput => ({
+  kind: 'flashcards',
+  cards: [{ front, back: 'Two identical nuclei [1]' }]
+});
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+
+/** Opens the application with a scripted model and requests flashcards from one published Page. */
+async function open() {
+  const ai = createAiMock();
+  const app = await createTestApp({
+    clock: new TestClock(1_000_000),
+    overrides: [{ provide: AGENT_INVOCATIONS, useValue: ai.runtime }]
+  });
+
+  apps.push(app);
+
+  const materials = app.get(MaterialsService);
+  const page = app.get(PagesService).create({
+    createKey: crypto.randomUUID(),
+    inputs: [],
+    citations: [],
+    title: 'Biology',
+    document: {
+      blocks: [
+        createBlock({
+          type: 'paragraph',
+          inlines: [{ type: 'text', text: 'Mitosis produces two identical nuclei.', marks: [] }]
+        })
+      ],
+      meta
+    }
+  });
+  const request = materials.requestMaterialGeneration({
+    title: 'Cell division',
+    kind: 'flashcards',
+    inputs: [{ kind: 'page', versionId: page.version!.id }]
+  });
+  const history = materials.materialGenerationHistory({ requestId: request.id });
+  const task = materialGenerationTask(request);
+
+  return { ai, app, materials, request, history, task };
+}
+
+type Opened = Awaited<ReturnType<typeof open>>;
+
+/** Scripts the plan and a candidate written with optional repair feedback. */
+function expectCandidate(
+  { ai, app, history, task }: Opened,
+  content: MaterialContentInput,
+  options: { feedback?: string; hold?: boolean; planned?: boolean } = {}
+) {
+  if (options.planned !== false)
+    ai.next(app.get(GenerationPlanAgent), {
+      input: { kind: 'flashcards', request: task, history },
+      output: plan
+    });
+
+  return ai.next(app.get(FlashcardsAgent), {
+    input: { prompt: materialGenerationPrompt(task, plan, history, options.feedback) },
+    output: content,
+    hold: options.hold
+  });
+}
+
+function expectReview(
+  { ai, app, history }: Opened,
+  candidate: MaterialContentInput,
+  duplicates: { index: number; reason: 'history_duplicate' | 'candidate_duplicate' }[] = []
+) {
+  ai.next(app.get(NoveltyReviewAgent), { input: { history, candidate }, output: { duplicates } });
+}
+
+/** Dispatches pending events and waits for every generation run to settle. */
+async function settle(app: TestApp) {
+  await app.get(OutboxDispatcher).dispatch();
+  const control = app.get(WorkflowControlService);
+  const runs = await control.list({ workflow: materialGenerationWorkflowName });
+
+  return Promise.allSettled(runs.map((run) => control.result(run.id)));
+}
+
+function generation(materials: MaterialsService, request: { id: string }): MaterialGenerationSnapshot {
+  return materials.materialGeneration({ requestId: request.id, verifyOnly: true });
+}
+
+describe('MaterialGenerationWorkflow', () => {
+  test('publishes a cited version for the request', async () => {
+    const opened = await open();
+    const { ai, app, materials, request } = opened;
+    const content = cards('What does mitosis produce?');
+
+    expectCandidate(opened, content);
+    expectReview(opened, content);
+
+    const runs = await settle(app);
+    const settled = generation(materials, request);
+
+    expect(runs).toMatchObject([{ status: 'fulfilled' }]);
+    expect(settled).toMatchObject({ errorKind: null, cancelled: false });
+
+    const version = materials.version({ id: settled.resultVersionId! });
+
+    expect(version.content).toMatchObject(content);
+    expect(materials.citations({ versionId: version.id, limit: 10 }).items).toMatchObject([
+      { quote: 'Mitosis produces two identical nuclei.' }
+    ]);
+    ai.verify();
+  });
+
+  test('stops without publishing when the request is cancelled mid-run', async () => {
+    const opened = await open();
+    const { ai, app, materials, request } = opened;
+    const candidate = expectCandidate(opened, cards('What does mitosis produce?'), { hold: true });
+    const settling = settle(app);
+
+    await candidate.called;
+    await materials.cancelMaterialGeneration({ requestId: request.id });
+    candidate.release();
+    await settling;
+
+    expect(generation(materials, request)).toMatchObject({
+      cancelled: true,
+      resultVersionId: null
+    });
+    ai.verify();
+  });
+
+  test('records a failed step and publishes after a retry', async () => {
+    const opened = await open();
+    const { ai, app, materials, request } = opened;
+
+    expectCandidate(opened, { kind: 'flashcards', cards: [{ front: 'Uncited', back: 'Nothing' }] });
+
+    expect(await settle(app)).toMatchObject([{ status: 'rejected' }]);
+    expect(generation(materials, request)).toMatchObject({
+      errorKind: 'invalid_input',
+      resultVersionId: null
+    });
+
+    const content = cards('What does mitosis produce?');
+
+    expectCandidate(opened, content);
+    expectReview(opened, content);
+    materials.retryMaterialGeneration({ requestId: request.id, retryId: crypto.randomUUID() });
+    await settle(app);
+
+    expect(generation(materials, request).resultVersionId).not.toBeNull();
+    ai.verify();
+  });
+
+  test('repairs a candidate the novelty review rejects', async () => {
+    const opened = await open();
+    const { ai, app, materials, request } = opened;
+    const repeated = cards('Name the result of mitosis');
+    const fresh = cards('Why are mitotic nuclei identical?');
+    const duplicates = [{ index: 0, reason: 'history_duplicate' as const }];
+
+    expectCandidate(opened, repeated);
+    expectReview(opened, repeated, duplicates);
+    expectCandidate(opened, fresh, {
+      planned: false,
+      feedback: materialRepairFeedback(repeated, [], { duplicates })
+    });
+    expectReview(opened, fresh);
+
+    await settle(app);
+    const settled = generation(materials, request);
+
+    expect(materials.version({ id: settled.resultVersionId! }).content).toMatchObject(fresh);
+    ai.verify();
+  });
+
+  test('fails as not enough when every candidate repeats prior exercises', async () => {
+    const opened = await open();
+    const { ai, app, materials, request } = opened;
+    const repeated = cards('Name the result of mitosis');
+    const duplicates = [{ index: 0, reason: 'history_duplicate' as const }];
+
+    expectCandidate(opened, repeated);
+    expectReview(opened, repeated, duplicates);
+    expectCandidate(opened, repeated, {
+      planned: false,
+      feedback: materialRepairFeedback(repeated, [], { duplicates })
+    });
+    expectReview(opened, repeated, duplicates);
+
+    expect(await settle(app)).toMatchObject([{ status: 'rejected' }]);
+    expect(generation(materials, request)).toMatchObject({
+      errorKind: 'not_enough',
+      resultVersionId: null
+    });
+    ai.verify();
+  });
+});
