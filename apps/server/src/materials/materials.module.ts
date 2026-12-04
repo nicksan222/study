@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
+
 import { MaterialsController } from './materials.controller.ts';
-import { MaterialsService } from './materials.service.ts';
 import { MaterialsRepository } from './materials.repository.ts';
+import { MaterialsService } from './materials.service.ts';
 
 @Module({
   controllers: [MaterialsController],

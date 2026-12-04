@@ -69,11 +69,7 @@ test.unit.stable(
 
       return pending;
     });
-    const { router } = support.mountLibraryRoute(
-      { render, vi },
-      '/materials/41',
-      rpc
-    );
+    const { router } = support.mountLibraryRoute({ render, vi }, '/materials/41', rpc);
 
     await support.locationIs({ waitFor }, router, '/materials/41');
     const user = userEvent.setup();

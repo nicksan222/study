@@ -138,7 +138,9 @@ export function typedOwner(context: any, node: any, seen = new Set<any>()): bool
       if (definition.type === 'Parameter') return workParameter(context, definition, seen);
 
       if (constantDeclarator(declaration) && declaration.id.type === 'Identifier')
-        return openedDatabase(context, declaration.init) || typedOwner(context, declaration.init, seen);
+        return (
+          openedDatabase(context, declaration.init) || typedOwner(context, declaration.init, seen)
+        );
 
       return false;
     }) ?? false
@@ -263,7 +265,8 @@ export default defineRule({
 
         const callback = callbackTarget(context, node.arguments.at(-1));
 
-        if (callback?.async || deferred(callback?.body)) context.report({ node: callback, message });
+        if (callback?.async || deferred(callback?.body))
+          context.report({ node: callback, message });
       },
       ReturnStatement(node) {
         if (transactionBody(context, node, callbacks) && deferred(node.argument))

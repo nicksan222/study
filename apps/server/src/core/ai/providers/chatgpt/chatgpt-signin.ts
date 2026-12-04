@@ -119,7 +119,10 @@ export class ChatGptSignIn {
   static start(options: ChatGptSignInOptions): ChatGptSignIn {
     new URL(issuerUrl(options.issuer, '/api/accounts/authorize'));
 
-    if (options.callbackUrl !== undefined && !signInCallbackUrlSchema.safeParse(options.callbackUrl).success)
+    if (
+      options.callbackUrl !== undefined &&
+      !signInCallbackUrlSchema.safeParse(options.callbackUrl).success
+    )
       throw new StudyError('invalid_input', 'Invalid sign-in callback');
 
     return new ChatGptSignIn(options);

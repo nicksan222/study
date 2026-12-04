@@ -72,12 +72,24 @@ function insideLoop(node: any): boolean {
       return true;
 
     if (
-      ['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration'].includes(parent.type)
+      ['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration'].includes(
+        parent.type
+      ) &&
+      !promiseExecutor(parent)
     )
       return false;
   }
 
   return false;
+}
+
+/** The executor of `new Promise(...)`, which runs where the promise is created. */
+function promiseExecutor(fn: any): boolean {
+  return (
+    fn.parent?.type === 'NewExpression' &&
+    fn.parent.callee.type === 'Identifier' &&
+    fn.parent.callee.name === 'Promise'
+  );
 }
 
 function canonicalTestBody(registration: any): boolean {

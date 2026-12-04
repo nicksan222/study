@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import type { DynamicModule, MiddlewareConsumer, NestModule } from '@nestjs/common';
 
 import { Clock } from './clock/clock.service.ts';
+import { ConfigModule } from './config/config.module.js';
 import { STUDY_OPTIONS, studyOptions } from './config/study-options.ts';
 import type { StudyOptions } from './config/study-options.ts';
 import { DatabaseModule } from './database/database.module.ts';
@@ -10,7 +11,6 @@ import { OutboxModule } from './outbox/outbox.module.ts';
 import { OriginMiddleware } from './rpc/origin.middleware.ts';
 import { RpcModule } from './rpc/rpc.module.ts';
 import { WorkflowEngineModule } from './workflows/workflow-engine.module.ts';
-import { ConfigModule } from './config/config.module.js';
 
 /** Process-wide infrastructure every feature module may inject. */
 @Module({
@@ -23,7 +23,13 @@ export class CoreModule implements NestModule {
     return {
       module: CoreModule,
       global: true,
-      imports: [DatabaseModule, RpcModule, LiveModule, WorkflowEngineModule, OutboxModule],
+      imports: [
+        DatabaseModule,
+        RpcModule,
+        LiveModule,
+        WorkflowEngineModule.forRoot({}),
+        OutboxModule.forRoot({})
+      ],
       providers: [
         { provide: STUDY_OPTIONS, useValue: studyOptions(options) },
         Clock,

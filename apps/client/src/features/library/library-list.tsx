@@ -85,9 +85,7 @@ function useMaterialProgress(items: readonly { id: MaterialId }[] | undefined, e
   return useQuery(
     orpc.learning.materialProgress.queryOptions({
       input:
-        enabled && items?.length
-          ? { materialIds: items.map((material) => material.id) }
-          : skipToken
+        enabled && items?.length ? { materialIds: items.map((material) => material.id) } : skipToken
     })
   );
 }

@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
 
 import { Clock } from '../clock/clock.service.ts';
+import { UsageRepository } from './usage.repository.ts';
 import { normalizeUsage } from './usage.ts';
 import type { ReportedUsage, UsageQuery, UsageReport } from './usage.ts';
-import { UsageRepository } from './usage.repository.ts';
 
 const dayMs = 86_400_000;
 

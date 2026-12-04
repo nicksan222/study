@@ -45,10 +45,7 @@ const generation = materialGenerationSnapshotSchema.parse({
 });
 
 function mount(
-  {
-    vi,
-    render
-  }: Pick<test.unit.Context, 'vi' | 'render'>,
+  { vi, render }: Pick<test.unit.Context, 'vi' | 'render'>,
   fail = false,
   failed = false
 ) {

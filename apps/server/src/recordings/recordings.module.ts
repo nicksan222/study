@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
+
 import { RecordingsController } from './recordings.controller.ts';
-import { RecordingsService } from './recordings.service.ts';
 import { RecordingsRepository } from './recordings.repository.ts';
+import { RecordingsService } from './recordings.service.ts';
 
 @Module({
   controllers: [RecordingsController],

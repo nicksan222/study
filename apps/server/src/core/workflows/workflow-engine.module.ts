@@ -5,19 +5,39 @@ import { Clock } from '../clock/clock.service.ts';
 import { AgentProgressService } from './agent-progress.service.ts';
 import { SqliteWorkflowStore } from './sqlite-workflow.store.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
+import {
+  ConfigurableWorkflowEngineModule,
+  WORKFLOW_ENGINE_OPTIONS
+} from './workflow-engine.module-definition.ts';
+import type { WorkflowEngineModuleOptions } from './workflow-engine.module-definition.ts';
+import { WorkflowRetirementService } from './workflow-retirement.service.ts';
 
 /**
  * Durable workflows on the application database. `@Workflow()` classes are providers of their
  * feature module; their state, step results and timers live in SQLite and resume after a restart.
+ * Import it once with `WorkflowEngineModule.forRoot()`.
  */
 @Module({
   imports: [
     WorkflowsModule.forRootAsync({
-      inject: [Clock],
-      useFactory: (clock: Clock) => ({ clock: { now: () => clock.now() } })
+      inject: [Clock, WORKFLOW_ENGINE_OPTIONS],
+      useFactory: (clock: Clock, options: WorkflowEngineModuleOptions) => ({
+        ...options,
+        clock: { now: () => clock.now() }
+      })
     })
   ],
-  providers: [SqliteWorkflowStore, WorkflowControlService, AgentProgressService],
-  exports: [WorkflowControlService, AgentProgressService]
+  providers: [
+    SqliteWorkflowStore,
+    WorkflowControlService,
+    WorkflowRetirementService,
+    AgentProgressService
+  ],
+  exports: [
+    WORKFLOW_ENGINE_OPTIONS,
+    WorkflowControlService,
+    WorkflowRetirementService,
+    AgentProgressService
+  ]
 })
-export class WorkflowEngineModule {}
+export class WorkflowEngineModule extends ConfigurableWorkflowEngineModule {}

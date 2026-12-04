@@ -1,5 +1,5 @@
-import { applyDecorators, SetMetadata, UseInterceptors } from '@nestjs/common';
 import { AgentFunction } from '@nestjs/ai';
+import { applyDecorators, SetMetadata, UseInterceptors } from '@nestjs/common';
 import type { Type } from '@nestjs/common';
 import type { z } from 'zod';
 

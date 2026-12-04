@@ -98,7 +98,10 @@ export async function processSourcePassages<Ref, Value>(options: {
       const parsed = options.mappedSchema.parse(value);
 
       if (serializedBytes(parsed) > limits.maxResultBytes)
-        throw new StudyError('not_enough', 'Context preparation result exceeds the declared budget');
+        throw new StudyError(
+          'not_enough',
+          'Context preparation result exceeds the declared budget'
+        );
 
       return parsed;
     }, 'Invalid context preparation result');
@@ -120,7 +123,7 @@ export async function processSourcePassages<Ref, Value>(options: {
 
     const next: Value[] = [];
 
-    for (let offset = 0; offset < values.length; ) {
+    for (let offset = 0; offset < values.length;) {
       const context = { level, index: next.length };
       const group = attempt(
         () => reductionGroup(values, offset, context, limits, options.fitsReduction),

@@ -27,7 +27,6 @@ import { defineRule } from 'vite-plus/lint/plugins';
 import { declarations, propertyName } from '../syntax.ts';
 import { typeOnly, webFile } from '../web-files.ts';
 
-
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
@@ -88,7 +87,11 @@ export default defineRule({
               : [];
         const missing = required.filter(
           (name) =>
-            !Array.from(new Bun.Glob(name).scanSync({ cwd: context.filename.slice(0, context.filename.lastIndexOf('/')) })).length
+            !Array.from(
+              new Bun.Glob(name).scanSync({
+                cwd: context.filename.slice(0, context.filename.lastIndexOf('/'))
+              })
+            ).length
         );
 
         if (missing.length)

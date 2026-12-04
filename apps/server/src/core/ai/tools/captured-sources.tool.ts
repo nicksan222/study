@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
 import type { AgentFunctionContext } from '@nestjs/ai';
+import { Injectable } from '@nestjs/common';
 import { sourcesInputSchema, sourcesOutputSchema, StudyError } from '@study/contracts';
 import type { z } from 'zod';
 

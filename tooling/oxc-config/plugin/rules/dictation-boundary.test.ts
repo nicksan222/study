@@ -35,11 +35,11 @@ test.unit.stable(
         'dictation-boundary',
         {
           'apps/client/src/features/voice/button.tsx': `import {rpc} from '@study/contracts/react'; rpc.voice.transcribe.call({});`,
-          'apps/client/src/lib/effect/microphone.ts': `navigator.mediaDevices.getUserMedia({audio:true}); new MediaRecorder(stream);`,
-          'apps/client/src/lib/host.ts': `export {captureMicrophone} from './effect/native.ts';`,
+          'apps/client/src/lib/microphone/microphone.ts': `navigator.mediaDevices.getUserMedia({audio:true}); new MediaRecorder(stream);`,
+          'apps/client/src/lib/host.ts': `export {captureMicrophone} from './microphone/microphone.ts';`,
           'apps/client/src/features/notes/wrapped.tsx': `import {DictationButton} from '#client/features/voice/index.ts';`,
           'apps/client/src/features/notes/capture-type.ts': `import type {captureMicrophone} from '#client/lib/host.ts';`,
-          'apps/client/src/features/notes/capture-specifier-type.ts': `import {type captureMicrophone} from '#client/lib/effect/native.ts';`,
+          'apps/client/src/features/notes/capture-specifier-type.ts': `import {type captureMicrophone} from '#client/lib/host.ts';`,
           'apps/client/src/features/notes/local.ts': `const rpc = {voice: {transcribe: {call(){}}}}; const {voice: {transcribe}} = rpc; transcribe.call({});`,
           'apps/client/src/features/notes/local-call.ts': `const rpc = {voice: {transcribe: {call(){}}}}; const {voice: {transcribe: {call: recognize}}} = rpc; recognize({});`,
           'apps/client/src/features/notes/other.ts': `const rpc = {voice: {transcribe(){}}}; rpc.voice.transcribe();`,
@@ -59,9 +59,9 @@ test.unit.stable(
       'dictation-boundary',
       {
         'apps/client/src/features/notes/namespace.ts': `import * as host from '#client/lib/host.ts'; host.captureMicrophone({});`,
-        'apps/client/src/features/notes/native.ts': `import {captureMicrophone} from '#client/lib/effect/native.ts'; captureMicrophone({});`,
-        'apps/client/src/features/notes/direct.ts': `import {captureMicrophone} from '#client/lib/effect/microphone.ts'; captureMicrophone({});`,
-        'apps/client/src/features/notes/direct-namespace.ts': `import * as native from '#client/lib/effect/microphone.ts'; native.captureMicrophone({});`,
+        'apps/client/src/features/notes/native.ts': `import {captureMicrophone} from '#client/lib/host.ts'; captureMicrophone({});`,
+        'apps/client/src/features/notes/direct.ts': `import {captureMicrophone} from '#client/lib/microphone/microphone.ts'; captureMicrophone({});`,
+        'apps/client/src/features/notes/direct-namespace.ts': `import * as native from '#client/lib/microphone/microphone.ts'; native.captureMicrophone({});`,
         'apps/client/src/features/notes/destructured-rpc.ts': `import * as contracts from '@study/contracts/react'; const {rpc: api} = contracts; api.voice.transcribe.call({});`,
         'apps/client/src/features/notes/deep-rpc.ts': `import * as contracts from '@study/contracts/react'; const {rpc: {voice: {transcribe: recognize}}} = contracts; recognize.call({});`,
         'apps/client/src/features/notes/rpc.ts': `import * as contracts from '@study/contracts/react'; contracts.rpc.voice.transcribe.call({});`
@@ -155,7 +155,7 @@ test.unit.stable(
         'apps/client/src/features/notes/barrel.ts': `export {captureMicrophone} from '#client/lib/host.ts';`,
         'apps/client/src/features/notes/alias.ts': `export {captureMicrophone as record} from '#client/lib/host.ts';`,
         'apps/client/src/features/notes/wildcard.ts': `export * from '#client/lib/host.ts';`,
-        'apps/client/src/features/notes/native-export.ts': `export * as native from '#client/lib/effect/native.ts';`,
+        'apps/client/src/features/notes/native-export.ts': `export * as native from '#client/lib/host.ts';`,
         'apps/client/src/features/notes/relative-export.ts': `export {captureMicrophone} from '../../lib/host.ts';`
       },
       true
@@ -167,7 +167,7 @@ test.unit.stable(
         { assert },
         'dictation-boundary',
         {
-          'apps/client/src/lib/host.ts': `export {captureMicrophone} from './effect/native.ts';`,
+          'apps/client/src/lib/host.ts': `export {captureMicrophone} from './microphone/microphone.ts';`,
           'apps/client/src/features/voice/index.ts': `export * from '#client/lib/host.ts';`,
           'apps/client/src/features/notes/types.ts': `export type * from '#client/lib/host.ts';`,
           'apps/client/src/features/notes/availability.ts': `export {microphoneAvailable} from '#client/lib/host.ts';`,

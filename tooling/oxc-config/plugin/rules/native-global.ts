@@ -1,10 +1,10 @@
-import { type Declarations, propertyName } from '../syntax.ts';
 import {
   destructuredPath,
   staticMember,
   enterNode,
   transparentExpression
 } from '../lexical-bindings.ts';
+import { type Declarations, propertyName } from '../syntax.ts';
 
 export function nativeGlobal(
   bindings: Declarations,
@@ -38,11 +38,7 @@ export function nativeGlobal(
   return memberGlobal(bindings, node, seen);
 }
 
-function memberGlobal(
-  bindings: Declarations,
-  node: any,
-  seen: Set<any>
-): string | null {
+function memberGlobal(bindings: Declarations, node: any, seen: Set<any>): string | null {
   if (staticMember(node)) {
     const base = nativeGlobal(bindings, node.object, seen);
     const name = propertyName(node.property);
@@ -77,12 +73,7 @@ function importedGlobal(def: any): string | null {
   return null;
 }
 
-function aliasedGlobal(
-  bindings: Declarations,
-  node: any,
-  def: any,
-  seen: Set<any>
-): string | null {
+function aliasedGlobal(bindings: Declarations, node: any, def: any, seen: Set<any>): string | null {
   if (def.type !== 'VariableDeclarator' || def.parent?.kind !== 'const') return null;
 
   if (def.id.type === 'Identifier') return nativeGlobal(bindings, def.init, seen);

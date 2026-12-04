@@ -379,7 +379,10 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
 
         const handle = (instance as Record<string, (...args: unknown[]) => unknown>)[method];
 
-        handlers.push({ ...handler, handle: (event, signal) => handle.call(instance, event, signal) });
+        handlers.push({
+          ...handler,
+          handle: (event, signal) => handle.call(instance, event, signal)
+        });
       }
     }
 

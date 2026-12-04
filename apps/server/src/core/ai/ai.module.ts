@@ -1,5 +1,5 @@
-import { Module } from '@nestjs/common';
 import { AiModule } from '@nestjs/ai';
+import { Module } from '@nestjs/common';
 import { modelTiers } from '@study/contracts';
 
 import { ObservabilityModule } from '../observability/observability.module.ts';
@@ -10,8 +10,8 @@ import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
 import { ContextPreparationService } from './context-preparation/context-preparation.service.ts';
 import { ChatGptLanguageModel } from './providers/chatgpt/chatgpt-model.ts';
-import { ChatGptModule } from './providers/chatgpt/chatgpt.module.ts';
 import { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
+import { ChatGptModule } from './providers/chatgpt/chatgpt.module.ts';
 import { AgentToolInterceptor } from './tools/agent-tool.interceptor.ts';
 import { CapturedSourcesTool } from './tools/captured-sources.tool.ts';
 import { WebSearchTool } from './tools/web-search.tool.ts';

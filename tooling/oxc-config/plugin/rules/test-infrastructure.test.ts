@@ -338,7 +338,7 @@ function wrap(fn) { return test.unit.stable('reader', fn); }`
 );
 
 test.unit.stable(
-  'fixture directories and sleep loops use the canonical resource and observation helpers',
+  'sleep loops use the canonical observation helpers',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -360,9 +360,7 @@ test.unit.stable(
     expect([...new Set(paths)]).toEqual([
       'apps/client/src/features/notes/poll.test.ts',
       'apps/client/test/alias.test.ts',
-      'apps/client/test/clock.test.ts',
-      'apps/client/test/good.test.ts',
-      'apps/client/test/shadow.test.ts'
+      'apps/client/test/good.test.ts'
     ]);
   }
 );

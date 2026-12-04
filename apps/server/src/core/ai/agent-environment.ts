@@ -1,11 +1,15 @@
-import type { z } from 'zod';
 import type { sourcesOutputSchema } from '@study/contracts';
+import type { z } from 'zod';
 
 export type SourceEvidence = z.infer<typeof sourcesOutputSchema>;
 
 /** What a run offers its tools, as `context.request` of `AgentFunctionContext`. */
 export interface AgentEnvironment {
   readonly runId: string;
+  /** Agents above this run: 0 for a run nobody else started. */
+  readonly depth: number;
+  /** The tool call of the parent run that started this run. */
+  readonly toolCallId?: string;
   /** Searches the passages captured for this run. */
   readonly searchSources?: (
     query: string,

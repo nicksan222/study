@@ -1,6 +1,6 @@
+import type { AgentFunctionContext } from '@nestjs/ai';
 import { Inject, Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
-import type { AgentFunctionContext } from '@nestjs/ai';
 import { from, lastValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 import type { z } from 'zod';

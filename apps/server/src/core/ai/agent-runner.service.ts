@@ -1,15 +1,25 @@
+import { AiModelError, AiOutputError, AiService } from '@nestjs/ai';
+import type { AiCallOptions, AiTextResult, AiUsageEvent } from '@nestjs/ai';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { OnApplicationBootstrap, Type } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
-import { AiModelError, AiOutputError, AiService } from '@nestjs/ai';
-import type { AiCallOptions, AiTextResult, AiUsageEvent } from '@nestjs/ai';
 import { isRetryable, StudyError } from '@study/contracts';
-import type { AgentUpdate, ErrorKind } from '@study/contracts';
+import { agentRunIdSchema } from '@study/contracts';
+import type {
+  AgentObservation,
+  AgentPhase,
+  AgentUpdate,
+  ErrorKind,
+  ProcedurePurpose
+} from '@study/contracts';
 import { APICallError } from 'ai';
 import type { UIMessageChunk } from 'ai';
 
+import { Clock } from '../clock/clock.service.ts';
 import { traceDetail } from '../observability/trace.ts';
 import { UsageService } from '../observability/usage.service.ts';
+import { AdmissionService } from './admission.service.ts';
+import type { AiWorkload } from './admission.service.ts';
 import type { AgentEnvironment } from './agent-environment.ts';
 import { AGENT_INVOCATIONS } from './agent-invocations.ts';
 import type { AgentInvocations } from './agent-invocations.ts';
@@ -17,8 +27,6 @@ import { Agent } from './agent.base.ts';
 import type { AgentInput, AgentOutput } from './agent.base.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
-import { AdmissionService } from './admission.service.ts';
-import type { AiWorkload } from './admission.service.ts';
 import { defaultChatGptModels } from './model-policy.ts';
 import type { ChatGptCallOptions } from './providers/chatgpt/chatgpt-model.ts';
 import { isProviderTool, toolCapabilities } from './tools/agent-tool.ts';
@@ -47,7 +55,23 @@ export interface AgentRunOptions {
   readonly onToolProgress?: (progress: ToolProgress) => void;
   /** Backs `CapturedSourcesTool` for this run. */
   readonly searchSources?: AgentEnvironment['searchSources'];
+  /**
+   * Durable progress of the run, such as `AgentProgressService.observe` bound to its step. Text is
+   * batched: the first delta at once, then every 100 ms or 4096 characters. A throw stops the run.
+   */
+  readonly observe?: (observation: AgentObservation) => void;
+  readonly phase?: AgentPhase;
+  readonly purpose?: ProcedurePurpose;
+  /** The workflow step attempt the run belongs to, from 1. */
+  readonly attempt?: number;
+  /** Omit the input from the run's trace, as for private material. */
+  readonly recordInput?: boolean;
+  /** The environment of the tool call that starts this run from inside another run. */
+  readonly parent?: AgentEnvironment;
 }
+
+/** Agents may start agents through their tools up to this depth. */
+export const agentNestingLimit = 16;
 
 const preferencesHeading =
   'User preferences (apply where compatible with the task, required output format and source fidelity):';
@@ -68,6 +92,7 @@ export class AgentRunner implements OnApplicationBootstrap {
     private readonly admission: AdmissionService,
     private readonly usage: UsageService,
     private readonly discovery: DiscoveryService,
+    private readonly clock: Clock,
     @Inject(AGENT_INVOCATIONS) private readonly invocations: AgentInvocations,
     @Optional() @Inject(AI_PREFERENCES) preferences?: AiPreferences
   ) {
@@ -104,6 +129,11 @@ export class AgentRunner implements OnApplicationBootstrap {
     options: AgentRunOptions & { readonly prompt?: string } = {}
   ): Promise<unknown> {
     const { steps, retries } = agentLimits(options);
+    const depth = options.parent ? options.parent.depth + 1 : 0;
+
+    if (depth >= agentNestingLimit)
+      throw new StudyError('invalid_input', 'Agent nesting limit exceeded');
+
     const parsed = agent.input.safeParse(input);
 
     if (!parsed.success)
@@ -117,33 +147,77 @@ export class AgentRunner implements OnApplicationBootstrap {
       throw new StudyError('invalid_input', 'Invalid agent prompt', { cause });
     }
 
-    const call = await this.callOptions(agent, parsed.data, prompt, steps, options);
+    const runId = agentRunIdSchema.parse(options.runId ?? crypto.randomUUID());
+    const stop = new AbortController();
+    const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
+    const progress = new ProgressBatch(
+      {
+        runId,
+        agentId: agent.name,
+        phase: options.phase ?? 'generating',
+        mode: agent.output ? 'object' : 'text',
+        trace: {
+          kind: 'agent',
+          purpose: options.purpose ?? 'agent',
+          parentRunId: options.parent ? agentRunIdSchema.parse(options.parent.runId) : null,
+          ...(options.parent?.toolCallId ? { parentToolCallId: options.parent.toolCallId } : {}),
+          attempt: options.attempt ?? 1,
+          startedAtMs: BigInt(this.clock.now()),
+          ...(options.recordInput === false ? {} : { input: traceDetail(parsed.data) })
+        }
+      },
+      options.observe,
+      (error) => stop.abort(error)
+    );
+    const environment: AgentEnvironment = {
+      runId,
+      depth,
+      searchSources: options.searchSources
+    };
     let published = false;
     const publish = (update: AgentUpdate) => {
       published = true;
+      progress.write(update);
       options.onProgress?.(update);
     };
 
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await this.admission.run(
-          () =>
-            agent.output
-              ? this.generateObject(agent, call)
-              : this.streamText(call, publish, options.onToolProgress),
-          { workload: options.workload, signal: options.signal }
-        );
-      } catch (error) {
-        const failure = agentFailure(error, options.signal);
+    try {
+      progress.write({ type: 'start' });
 
-        if (
-          attempt >= retries ||
-          published ||
-          !isRetryable(failure.kind) ||
-          failure.resource === 'ai_capacity'
-        )
-          throw failure;
+      const call = await this.callOptions(agent, parsed.data, prompt, steps, environment, signal);
+
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const output = await this.admission.run(
+            () =>
+              agent.output
+                ? this.generateObject(agent, call)
+                : this.streamText(call, publish, options.onToolProgress),
+            { workload: options.workload, signal }
+          );
+
+          progress.write({ type: 'complete', output: traceDetail(output) });
+          progress.close();
+
+          return output;
+        } catch (error) {
+          const failure = progress.failure ?? agentFailure(error, signal);
+
+          if (
+            attempt >= retries ||
+            published ||
+            !isRetryable(failure.kind) ||
+            failure.resource === 'ai_capacity'
+          )
+            throw failure;
+        }
       }
+    } catch (error) {
+      const failure = progress.failure ?? agentFailure(error, signal);
+
+      progress.fail(failure.kind);
+
+      throw failure;
     }
   }
 
@@ -152,9 +226,9 @@ export class AgentRunner implements OnApplicationBootstrap {
     input: unknown,
     prompt: string,
     maxSteps: number,
-    options: AgentRunOptions
+    environment: AgentEnvironment,
+    signal: AbortSignal
   ): Promise<AiCallOptions> {
-    const runId = options.runId ?? crypto.randomUUID();
     const [language, model, override] = await Promise.all([
       this.preferences.language(),
       this.preferences.modelFor(agent.tier),
@@ -166,8 +240,6 @@ export class AgentRunner implements OnApplicationBootstrap {
       model: model ?? defaultChatGptModels[agent.tier],
       webSearch: agent.tools.some(isProviderTool)
     };
-    const environment: AgentEnvironment = { runId, searchSources: options.searchSources };
-
     return {
       model: override ?? agent.tier,
       label: agent.name,
@@ -177,9 +249,9 @@ export class AgentRunner implements OnApplicationBootstrap {
       caller: { request: environment },
       maxSteps,
       fallback: false,
-      abortSignal: options.signal,
+      abortSignal: signal,
       providerOptions: { chatgpt: { ...chatgpt } },
-      onUsage: (event) => this.recordUsage(runId, agent.name, chatgpt, event)
+      onUsage: (event) => this.recordUsage(environment.runId, agent.name, chatgpt, event)
     };
   }
 
@@ -202,8 +274,7 @@ export class AgentRunner implements OnApplicationBootstrap {
       runId,
       agent,
       provider,
-      model:
-        provider === 'chatgpt' && chatgpt.model ? chatgpt.model : event.model.modelId,
+      model: provider === 'chatgpt' && chatgpt.model ? chatgpt.model : event.model.modelId,
       usage: {
         inputTokens: event.usage.inputTokens,
         outputTokens: event.usage.outputTokens,
@@ -304,6 +375,9 @@ export function withCapabilities(
 }
 
 function completed(result: AiTextResult): void {
+  if (result.finishReason === 'tool-calls')
+    throw new StudyError('transient', 'Agent step limit reached');
+
   if (result.finishReason !== 'stop')
     throw new StudyError('transient', 'Agent response did not complete');
 }
@@ -420,4 +494,85 @@ export function agentFailure(error: unknown, signal?: AbortSignal): StudyError {
     return new StudyError(httpFailure(api.statusCode), 'Model request failed', { cause: error });
 
   return new StudyError('transient', 'Agent request failed', { cause: error });
+}
+
+type ObservedEvent = AgentObservation['event'];
+
+/** Durable progress of one run: text is coalesced, every other event flushes it first. */
+class ProgressBatch {
+  failure?: StudyError;
+  private pending = '';
+  private first = true;
+  private timer?: ReturnType<typeof setInterval>;
+
+  constructor(
+    private readonly run: Omit<AgentObservation, 'event'>,
+    private readonly observe: ((observation: AgentObservation) => void) | undefined,
+    private readonly abort: (error: StudyError) => void
+  ) {
+    if (observe) {
+      this.timer = setInterval(() => this.flush(), 100);
+      this.timer.unref?.();
+    }
+  }
+
+  write(event: ObservedEvent): void {
+    if (!this.observe || this.failure) return;
+
+    if (event.type === 'text-delta') {
+      this.pending += event.text;
+
+      // Show the first text immediately and bound buffering between timed flushes.
+      if (this.first || this.pending.length >= 4096) this.flush();
+
+      return;
+    }
+
+    this.flush();
+    this.emit(event);
+  }
+
+  fail(kind: ErrorKind): void {
+    if (this.observe && !this.failure) {
+      this.flush();
+
+      try {
+        this.observe({ ...this.run, event: { type: 'failed', kind } });
+      } catch {
+        // The run already failed; its owner no longer accepting progress changes nothing.
+      }
+    }
+
+    this.close();
+  }
+
+  close(): void {
+    clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  private flush(): void {
+    if (!this.pending) return;
+
+    const text = this.pending;
+
+    this.pending = '';
+    this.first = false;
+    this.emit({ type: 'text-delta', text });
+  }
+
+  private emit(event: ObservedEvent): void {
+    if (this.failure) return;
+
+    try {
+      this.observe?.({ ...this.run, event });
+    } catch (error) {
+      this.failure =
+        error instanceof StudyError
+          ? error
+          : new StudyError('internal', 'Agent progress failed', { cause: error });
+      this.close();
+      this.abort(this.failure);
+    }
+  }
 }

@@ -1,4 +1,13 @@
-import { defineTable, sql, check, index, integer, primaryKey, text, uniqueIndex } from '../schema-builder.ts';
+import {
+  defineTable,
+  sql,
+  check,
+  index,
+  integer,
+  primaryKey,
+  text,
+  uniqueIndex
+} from '../schema-builder.ts';
 
 const role = { role: 'internal', reason: 'Durable workflow state survives restarts' } as const;
 

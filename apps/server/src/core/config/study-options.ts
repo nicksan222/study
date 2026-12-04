@@ -18,8 +18,13 @@ export type StudyEnvironment = z.output<typeof environmentSchema>;
 
 export const studyOptionsSchema = z.object({
   /** A SQLite path, or `:memory:` for a private database. */
-  databasePath: z.string({ error: 'STUDY_DATABASE is required' }).min(1, 'STUDY_DATABASE is required'),
-  allowedOrigins: z.array(z.string()).readonly().default([...desktopOrigins]),
+  databasePath: z
+    .string({ error: 'STUDY_DATABASE is required' })
+    .min(1, 'STUDY_DATABASE is required'),
+  allowedOrigins: z
+    .array(z.string())
+    .readonly()
+    .default([...desktopOrigins]),
   reconciliationMs: z
     .number()
     .min(10, 'reconciliationMs must be between 10 and 60000')
@@ -53,7 +58,8 @@ export function studyOptions(
     ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined))
   });
 
-  if (!parsed.success) throw new RangeError(parsed.error.issues[0]?.message, { cause: parsed.error });
+  if (!parsed.success)
+    throw new RangeError(parsed.error.issues[0]?.message, { cause: parsed.error });
 
   return parsed.data;
 }

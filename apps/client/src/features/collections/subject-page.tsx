@@ -281,7 +281,9 @@ function SubjectContents({ project }: { project: Project }) {
 function SubjectStats({ project }: { project: ProjectId }) {
   const { t, count, locale } = useI18n();
   const now = useNowMinute();
-  const summary = useQuery(orpc.learning.studySummary.queryOptions({ input: { projectId: project } }));
+  const summary = useQuery(
+    orpc.learning.studySummary.queryOptions({ input: { projectId: project } })
+  );
   const notes = useQuery(orpc.notes.count.queryOptions({ input: { project } }));
   const sources = useQuery(orpc.sources.count.queryOptions({ input: { projectId: project } }));
   const failed = [summary, notes, sources].filter((query) => query.isError);
@@ -328,7 +330,9 @@ function SubjectStats({ project }: { project: ProjectId }) {
 /** The next study steps: due flashcards and the latest quiz that was not fully answered. */
 function SubjectUpNext({ project }: { project: ProjectId }) {
   const { t, count } = useI18n();
-  const summary = useQuery(orpc.learning.studySummary.queryOptions({ input: { projectId: project } }));
+  const summary = useQuery(
+    orpc.learning.studySummary.queryOptions({ input: { projectId: project } })
+  );
   const search = { project: String(project) };
 
   if (!summary.data || (!summary.data.dueToday && !summary.data.retry)) return null;

@@ -36,4 +36,3 @@ export type AgentOutput<A> = A extends Agent<unknown, infer O> ? O : never;
 
 /** Any agent, whatever its input and output. */
 export type AgentBase = Agent<unknown, unknown>;
-

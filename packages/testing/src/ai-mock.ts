@@ -245,9 +245,7 @@ export function createAiMock() {
       if (mode !== 'object' && typeof encoded !== 'string')
         return fail('Text agent mock output must encode as a string');
 
-      return typeof encoded === 'string' && mode !== 'object'
-        ? encoded
-        : JSON.stringify(encoded);
+      return typeof encoded === 'string' && mode !== 'object' ? encoded : JSON.stringify(encoded);
     }
 
     const usage: GenerateResult['usage'] = {

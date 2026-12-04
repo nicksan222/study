@@ -11,10 +11,7 @@ import { ChatGptSession } from './chatgpt-session.service.ts';
 const catalogSchema = z.object({
   models: z.array(
     z.object({
-      slug: z
-        .string()
-        .regex(/^\S+$/)
-        .max(200),
+      slug: z.string().regex(/^\S+$/).max(200),
       visibility: z.string(),
       display_name: z.string().optional()
     })
@@ -44,8 +41,7 @@ function parseRelease(model: string): Release | undefined {
   };
 }
 
-const compare = (a: Release, b: Release) =>
-  a.generation - b.generation || a.revision - b.revision;
+const compare = (a: Release, b: Release) => a.generation - b.generation || a.revision - b.revision;
 
 /** The newer release of the same family, else the first listed model when `id` is not offered. */
 export function recommendChatGptModel(

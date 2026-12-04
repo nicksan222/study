@@ -21,7 +21,11 @@ export interface AgentInvocation {
 export interface AgentInvocations {
   /** The model for one agent call, or undefined for the tier's configured model. */
   model(tier: ModelTier, call: AgentInvocation): Promise<LanguageModel | undefined>;
-  executeTool(call: AgentInvocation, run: () => Promise<unknown>, signal?: AbortSignal): Promise<unknown>;
+  executeTool(
+    call: AgentInvocation,
+    run: () => Promise<unknown>,
+    signal?: AbortSignal
+  ): Promise<unknown>;
 }
 
 export const AGENT_INVOCATIONS = Symbol('AGENT_INVOCATIONS');

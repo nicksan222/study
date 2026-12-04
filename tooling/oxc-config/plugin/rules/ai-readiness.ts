@@ -18,7 +18,6 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { propertyName } from '../syntax.ts';
 import {
   binding,
   constantDeclarator,
@@ -27,6 +26,7 @@ import {
   namedProperty
 } from '../lexical-bindings.ts';
 import { imported } from '../lexical-bindings.ts';
+import { propertyName } from '../syntax.ts';
 
 /** Keep the presentation-only AI action behind the app's provider readiness guard. */
 export default defineRule({

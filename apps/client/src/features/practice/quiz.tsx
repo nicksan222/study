@@ -1,8 +1,4 @@
-import {
-  quizAttemptIdSchema,
-  type QuizAttemptId,
-  defaultQuizSettings
-} from '@study/contracts';
+import { quizAttemptIdSchema, type QuizAttemptId, defaultQuizSettings } from '@study/contracts';
 import type {
   ProjectId,
   QuizQuestionId,
@@ -202,7 +198,8 @@ function QuizAttempt({
   const answer = useMutation({
     mutationFn: async (input: AnswerQuestionInput) => {
       const index =
-        committed.attempt?.questions.findIndex((question) => question.id === input.questionId) ?? -1;
+        committed.attempt?.questions.findIndex((question) => question.id === input.questionId) ??
+        -1;
       const submitted = {
         questionId: input.questionId,
         previouslyAnswered: committed.attempt?.questions[index]?.answer != null

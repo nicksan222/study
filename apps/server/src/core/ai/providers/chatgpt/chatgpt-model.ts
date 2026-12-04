@@ -30,7 +30,12 @@ const webSearchTool = {
 } as const;
 
 const emptyUsage = (): GenerateResult['usage'] => ({
-  inputTokens: { total: undefined, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
+  inputTokens: {
+    total: undefined,
+    noCache: undefined,
+    cacheRead: undefined,
+    cacheWrite: undefined
+  },
   outputTokens: { total: undefined, text: undefined, reasoning: undefined }
 });
 
@@ -46,7 +51,10 @@ function hideProviderExecuted(): TransformStream<StreamPart, StreamPart> {
         return;
       }
 
-      if ((part.type === 'tool-input-delta' || part.type === 'tool-input-end') && hidden.has(part.id))
+      if (
+        (part.type === 'tool-input-delta' || part.type === 'tool-input-end') &&
+        hidden.has(part.id)
+      )
         return;
 
       // Tool results in a model stream only ever come from tools the provider executed.

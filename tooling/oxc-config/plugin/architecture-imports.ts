@@ -1,3 +1,4 @@
+import { pathBelow, resolveRelative, withoutExtension } from './application-layout.ts';
 import {
   binding,
   destructuredPath,
@@ -8,7 +9,6 @@ import {
   stringLiteral
 } from './lexical-bindings.ts';
 import { requireBindings } from './require-bindings.ts';
-import { pathBelow, resolveRelative, withoutExtension } from './application-layout.ts';
 
 export function serverPath(filename: string): string | null {
   return pathBelow(filename, '/apps/server/src/');

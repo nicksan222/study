@@ -15,7 +15,6 @@
  */
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { declarations, propertyName } from '../syntax.ts';
 import {
   constantDeclarator,
   destructuredPath,
@@ -24,12 +23,13 @@ import {
   namedProperty,
   staticMember
 } from '../lexical-bindings.ts';
+import { declarations, propertyName } from '../syntax.ts';
 import { webFile, webTarget } from '../web-files.ts';
 import { nativeGlobal } from './native-global.ts';
 
 const rpcSource = '@study/contracts/react';
 
-const microphoneSources = ['lib/host', 'lib/effect/native', 'lib/effect/microphone'];
+const microphoneSources = ['lib/host', 'lib/microphone/microphone'];
 
 export default defineRule({
   meta: { type: 'problem' },
@@ -38,8 +38,8 @@ export default defineRule({
 
     if (!current || current.startsWith('features/voice/')) return {};
 
-    const capture = current === 'lib/effect/microphone.ts';
-    const ownsHost = current === 'lib/host.ts' || current.startsWith('lib/effect/');
+    const capture = current === 'lib/microphone/microphone.ts';
+    const ownsHost = current === 'lib/host.ts' || current.startsWith('lib/microphone/');
     const protectedSource = (source: unknown) =>
       !ownsHost &&
       typeof source === 'string' &&
