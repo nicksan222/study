@@ -11,7 +11,7 @@ import type { PageTransformOutput } from '@study/contracts';
 import type { z } from 'zod';
 
 import { Agent } from '../../core/ai/agent.base.ts';
-import { CapturedSourcesTool } from '../../core/ai/tools/captured-sources.tool.ts';
+import { CapturedSourcesTool } from '../../core/ai/tools/captured-sources-tool.service.ts';
 
 export type PageTransformInput = z.infer<typeof promptInputSchema>;
 

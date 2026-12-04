@@ -25,3 +25,12 @@ export function plainPreview(markdown: string) {
 
   return `${(word.length > cut.length / 2 ? word : cut).trimEnd()}…`;
 }
+
+/** A chat as one prompt: each turn under its speaker, oldest first, ending with the request. */
+export function transcript(messages: readonly { role: 'user' | 'assistant'; content: string }[]) {
+  const turns = messages.map(
+    ({ role, content }) => `[${role === 'user' ? 'User' : 'Assistant'}]\n${content}`
+  );
+
+  return `Conversation, oldest turn first. Reply to the last user turn.\n\n${turns.join('\n\n')}`;
+}

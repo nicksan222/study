@@ -7,8 +7,8 @@ import { z } from 'zod';
 import { AgentRunner } from '../agent-runner.service.ts';
 import type { AgentRunOptions } from '../agent-runner.service.ts';
 import type { Agent } from '../agent.base.ts';
-import { createPassageEvidenceCatalog } from './evidence.ts';
-import type { Citation, EvidenceHit } from './evidence.ts';
+import { createEvidenceCatalog, createPassageEvidenceCatalog } from './evidence.ts';
+import type { CapturedDocument, Citation, EvidenceCatalog, EvidenceHit } from './evidence.ts';
 import { attempt, defaultSourcePlanLimits, planSourcePassages } from './planner.ts';
 import type {
   SourcePassage,
@@ -104,6 +104,13 @@ const invalid = 'Invalid context agent preparation';
 @Injectable()
 export class ContextPreparationService {
   constructor(private readonly runner: AgentRunner) {}
+
+  /** Numbers the documents' blocks as citable passages; more documents can be added later. */
+  evidenceCatalog<Reference>(
+    documents: readonly CapturedDocument<Reference>[]
+  ): EvidenceCatalog<Reference> & { addDocument(document: CapturedDocument<Reference>): void } {
+    return createEvidenceCatalog(documents);
+  }
 
   async prepare<Ref, Value>(
     preparation: ContextPreparation<Value>,

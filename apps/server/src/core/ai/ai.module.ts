@@ -15,7 +15,7 @@ import { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
 import { ChatGptModule } from './providers/chatgpt/chatgpt.module.ts';
 import { RequiresAccountGuard } from './requires-account.guard.ts';
 import { AgentToolInterceptor } from './tools/agent-tool.interceptor.ts';
-import { CapturedSourcesTool } from './tools/captured-sources.tool.ts';
+import { CapturedSourcesTool } from './tools/captured-sources-tool.service.ts';
 import { WebSearchTool } from './tools/web-search.tool.ts';
 
 /**
@@ -57,6 +57,7 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     AgentToolInterceptor,
     AdmissionService,
     AgentRunner,
+    CapturedSourcesTool,
     ContextPreparationService,
     RequiresAccountGuard,
     ChatGptModule

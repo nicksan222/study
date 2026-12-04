@@ -4,7 +4,7 @@ import type { WorkflowEvent } from '@study/contracts';
 
 import { Clock } from '../clock/clock.service.ts';
 import type { Transaction } from '../database/database.service.ts';
-import { encodeEvent } from './event-codec.ts';
+import { decodeEvent, encodeEvent } from './event-codec.ts';
 import { OutboxRepository } from './outbox.repository.ts';
 
 /**
@@ -27,5 +27,18 @@ export class OutboxService {
     tx.transaction(['workflows'], (inner) =>
       this.events.append(inner, event, payload, this.clock.now())
     );
+  }
+
+  /** Restores and validates an event from the JSON text of a stored event row's payload. */
+  decode(payload: string): WorkflowEvent {
+    let value: unknown;
+
+    try {
+      value = JSON.parse(payload);
+    } catch (cause) {
+      throw new StudyError('invalid_input', 'Stored workflow event is invalid', { cause });
+    }
+
+    return decodeEvent(value);
   }
 }
