@@ -7,7 +7,7 @@ import {
   enterNode,
   destructuredBinding
 } from '../lexical-bindings.ts';
-import { resolveValue } from './module-factories.ts';
+import { resolveValue } from '../module-values.ts';
 import { typedOwner } from './synchronous-transactions.ts';
 
 const names: Record<string, string> = {

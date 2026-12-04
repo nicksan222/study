@@ -25,7 +25,7 @@ import { defineRule } from 'vite-plus/lint/plugins';
 import { imported } from '../lexical-bindings.ts';
 import { bunOperation } from '../process-operations.ts';
 import { property } from './effect-lifecycle-syntax.ts';
-import { resolveValue } from './module-factories.ts';
+import { resolveValue } from '../module-values.ts';
 
 const { join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 

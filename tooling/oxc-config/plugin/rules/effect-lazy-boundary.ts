@@ -28,7 +28,7 @@ import {
   lexicalResolver
 } from '../lexical-bindings.ts';
 import { property as field } from './effect-lifecycle-syntax.ts';
-import { isFactory, resolveValue } from './module-factories.ts';
+import { isStoreFactory, resolveValue } from '../module-values.ts';
 import { chain, databaseOrm } from './persistence-syntax.ts';
 import { callbackTarget } from './synchronous-transactions.ts';
 
@@ -161,7 +161,7 @@ export default defineRule({
     }
 
     function checkStoreConstruction(node: any) {
-      if (isFactory(context, node.callee, 'store')) {
+      if (isStoreFactory(context, node.callee)) {
         const descriptor = resolveValue(context, node.arguments[0]);
         const make = callbackTarget(context, field(descriptor, 'make'));
 

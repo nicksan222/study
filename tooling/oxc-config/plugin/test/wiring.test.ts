@@ -37,13 +37,17 @@ test.unit.stable(
     const { default: plugin } = await import('../index.ts');
     const { lint } = await import('#tooling/oxc-config/lint');
     const { pluginPath, root } = await import('./utils.ts');
+    const { pendingRemoval } = await import('../../pending-removal.ts');
+    const clientCallSites: readonly string[] = pendingRemoval.clientCallSites;
 
     checkWiring(
       { assert },
       Object.keys(plugin.rules),
       lint.rules,
       Array.from(new Bun.Glob('*').scanSync({ cwd: `${root}${pluginPath}/rules` })),
-      lint.overrides.map(({ rules }) => rules)
+      lint.overrides
+        .filter(({ files }) => files.some((file: string) => !clientCallSites.includes(file)))
+        .map(({ rules }) => rules)
     );
   }
 );

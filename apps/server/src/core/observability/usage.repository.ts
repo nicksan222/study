@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { aiUsage, sql } from '@study/db';
+import type { SQL } from '@study/db';
 
 import { DatabaseService } from '../database/database.service.ts';
 import type { UsageBreakdown, UsageQuery, UsageRecord, UsageTotals } from './usage.ts';
@@ -7,14 +8,14 @@ import type { UsageBreakdown, UsageQuery, UsageRecord, UsageTotals } from './usa
 type TotalsRow = { [K in keyof UsageTotals]: bigint | number | null };
 
 const totalsColumns = sql`
-  COALESCE(SUM(input), 0) AS input,
-  COALESCE(SUM(cache_read), 0) AS cacheRead,
-  COALESCE(SUM(cache_write), 0) AS cacheWrite,
-  COALESCE(SUM(output), 0) AS output,
-  COALESCE(SUM(reasoning), 0) AS reasoning,
+  COALESCE(SUM(${aiUsage.input}), 0) AS input,
+  COALESCE(SUM(${aiUsage.cacheRead}), 0) AS cacheRead,
+  COALESCE(SUM(${aiUsage.cacheWrite}), 0) AS cacheWrite,
+  COALESCE(SUM(${aiUsage.output}), 0) AS output,
+  COALESCE(SUM(${aiUsage.reasoning}), 0) AS reasoning,
   COUNT(*) AS requests,
-  COUNT(DISTINCT run_id) AS runs,
-  COALESCE(SUM(incomplete), 0) AS incomplete`;
+  COUNT(DISTINCT ${aiUsage.runId}) AS runs,
+  COALESCE(SUM(${aiUsage.incomplete}), 0) AS incomplete`;
 
 const totals = (row: TotalsRow | undefined): UsageTotals => ({
   input: Number(row?.input ?? 0),
@@ -39,35 +40,36 @@ export class UsageRepository {
   }
 
   report(query: UsageQuery, since: number) {
-    const filter = query.provider
-      ? sql`timestamp >= ${since} AND provider = ${query.provider}`
-      : sql`timestamp >= ${since}`;
+    const filter: SQL = query.provider
+      ? sql`${aiUsage.timestamp} >= ${since} AND ${aiUsage.provider} = ${query.provider}`
+      : sql`${aiUsage.timestamp} >= ${since}`;
 
     return this.database.read((tx) => {
-      const grouped = (key: 'model' | 'agent'): UsageBreakdown[] =>
+      const grouped = (column: typeof aiUsage.model | typeof aiUsage.agent): UsageBreakdown[] =>
         tx.orm
           .all<TotalsRow & { key: string; provider: string }>(
-            sql`SELECT ${sql.raw(key)} AS key, provider, ${totalsColumns}
-              FROM ai_usage WHERE ${filter}
-              GROUP BY ${sql.raw(key)}, provider ORDER BY key, provider`
+            sql`SELECT ${column} AS key, ${aiUsage.provider} AS provider, ${totalsColumns}
+              FROM ${aiUsage} WHERE ${filter}
+              GROUP BY ${column}, ${aiUsage.provider} ORDER BY key, provider`
           )
           .map((row) => ({ key: row.key, provider: row.provider, ...totals(row) }));
 
       return {
         totals: totals(
-          tx.orm.get<TotalsRow>(sql`SELECT ${totalsColumns} FROM ai_usage WHERE ${filter}`)
+          tx.orm.get<TotalsRow>(sql`SELECT ${totalsColumns} FROM ${aiUsage} WHERE ${filter}`)
         ),
         providers: tx.orm
           .all<{ provider: string }>(
-            sql`SELECT DISTINCT provider FROM ai_usage WHERE timestamp >= ${since} ORDER BY provider`
+            sql`SELECT DISTINCT ${aiUsage.provider} AS provider FROM ${aiUsage}
+              WHERE ${aiUsage.timestamp} >= ${since} ORDER BY provider`
           )
           .map((row) => row.provider),
-        models: grouped('model'),
-        agents: grouped('agent'),
+        models: grouped(aiUsage.model),
+        agents: grouped(aiUsage.agent),
         days: tx.orm
           .all<TotalsRow & { key: string }>(
-            sql`SELECT strftime('%Y-%m-%d', timestamp / 1000, 'unixepoch') AS key, ${totalsColumns}
-              FROM ai_usage WHERE ${filter} GROUP BY key ORDER BY key`
+            sql`SELECT strftime('%Y-%m-%d', ${aiUsage.timestamp} / 1000, 'unixepoch') AS key,
+              ${totalsColumns} FROM ${aiUsage} WHERE ${filter} GROUP BY key ORDER BY key`
           )
           .map((row) => ({ key: row.key, ...totals(row) }))
       };

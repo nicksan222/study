@@ -1,10 +1,18 @@
 import { z } from 'zod';
 
-import { materialIdSchema, materialVersionIdSchema, noteIdSchema, projectIdSchema } from '../../ids.ts';
+import {
+  materialIdSchema,
+  materialVersionIdSchema,
+  noteIdSchema,
+  projectIdSchema
+} from '../../ids.ts';
 import { contentInputKey, contentInputSchema } from '../../inputs.ts';
 import type { ContentInput } from '../../inputs.ts';
 import { materialCitationSchema } from '../entities/material-citation.entity.ts';
-import { materialContentInputSchema, materialTitleSchema } from '../entities/material-content.entity.ts';
+import {
+  materialContentInputSchema,
+  materialTitleSchema
+} from '../entities/material-content.entity.ts';
 import { materialOperationSchema } from '../entities/material.entity.ts';
 
 const uniqueMaterialLinks = (links: {

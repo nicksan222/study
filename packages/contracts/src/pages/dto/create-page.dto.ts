@@ -34,7 +34,6 @@ export const createSchema = z.object({
   noteId: noteIdSchema.optional()
 });
 
-/** Publication of an independent generated output has no expected authored base. */
 export const createGeneratedSchema = z.object({
   requestId: keySchema,
   title: pageTitleSchema,

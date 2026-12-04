@@ -1,6 +1,14 @@
 import { z } from 'zod';
 
-import { materialCardIdSchema, materialIdSchema, materialVersionIdSchema, projectIdSchema, quizChoiceIdSchema, quizOrderingItemIdSchema, quizQuestionIdSchema } from '../../ids.ts';
+import {
+  materialCardIdSchema,
+  materialIdSchema,
+  materialVersionIdSchema,
+  projectIdSchema,
+  quizChoiceIdSchema,
+  quizOrderingItemIdSchema,
+  quizQuestionIdSchema
+} from '../../ids.ts';
 import { contentInputSchema } from '../../inputs.ts';
 import { matchingPairsSchema } from './matching-pair.entity.ts';
 
@@ -31,7 +39,11 @@ const quizContentDetailSchema = z.object({
       }),
       z.object({ ...questionShape, kind: z.literal('matching'), pairs: matchingPairsSchema }),
       z.object({ ...questionShape, kind: z.literal('true_false'), choices: choiceDetailsSchema }),
-      z.object({ ...questionShape, kind: z.literal('single_choice'), choices: choiceDetailsSchema }),
+      z.object({
+        ...questionShape,
+        kind: z.literal('single_choice'),
+        choices: choiceDetailsSchema
+      }),
       z.object({
         ...questionShape,
         kind: z.literal('multiple_choice'),

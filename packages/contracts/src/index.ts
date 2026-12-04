@@ -57,7 +57,7 @@ export {
   sourceIdSchema,
   versionIdSchema
 } from './ids.ts';
-export type { ContentInput } from './inputs.ts';
+export type { ContentInput, ResolvedContentInput } from './inputs.ts';
 export {
   contentInputKey,
   contentInputSchema,
@@ -626,6 +626,128 @@ export { canConvertMessage } from './notes/can-convert-message.ts';
 export { notebookBodyCaptureKey } from './notes/notebook-body.ts';
 export { selectionReferenceKey } from './notes/selection-reference-key.ts';
 export type {
+  ApplyProposalInput,
+  KeepProposalInput,
+  ProposalKey
+} from './pages/dto/apply-proposal.dto.ts';
+export {
+  applyProposalSchema,
+  keepProposalSchema,
+  proposalKeySchema
+} from './pages/dto/apply-proposal.dto.ts';
+export type {
+  CreateGeneratedPageInput,
+  CreatePageInput,
+  SourceCopyInput
+} from './pages/dto/create-page.dto.ts';
+export {
+  authoredPageInputLimit,
+  createGeneratedSchema,
+  createSchema,
+  sourceCopySchema
+} from './pages/dto/create-page.dto.ts';
+export type {
+  CountPagesInput,
+  ListMergesInput,
+  ListPagesInput,
+  ListVersionsInput
+} from './pages/dto/list-pages.dto.ts';
+export {
+  listSchema,
+  mergesInputSchema,
+  countInputSchema as pageCountInputSchema,
+  versionsSchema
+} from './pages/dto/list-pages.dto.ts';
+export type {
+  ArchivePageInput,
+  PageKey,
+  PageLink,
+  PageMetadataInput,
+  PageProjectLink,
+  VersionKey
+} from './pages/dto/page-inputs.dto.ts';
+export {
+  archiveSchema,
+  linkSchema,
+  metadataSchema,
+  pageKeySchema,
+  projectLinkSchema,
+  versionKeySchema
+} from './pages/dto/page-inputs.dto.ts';
+export type { TransformPublication } from './pages/dto/publish-transform.dto.ts';
+export { transformPublicationSchema } from './pages/dto/publish-transform.dto.ts';
+export type {
+  DeletePageInput,
+  PageHistoryInput,
+  RetirePageHistoryInput
+} from './pages/dto/retire-page-history.dto.ts';
+export { deleteSchema, historySchema, retireSchema } from './pages/dto/retire-page-history.dto.ts';
+export type {
+  PublishPageInput,
+  RestorePageInput,
+  SavePageInput
+} from './pages/dto/save-page.dto.ts';
+export { publishSchema, restoreSchema, saveSchema } from './pages/dto/save-page.dto.ts';
+export type {
+  MergeRequest,
+  RetryTransformInput,
+  StudyNotesRequest,
+  TransformKey,
+  TransformRequest
+} from './pages/dto/transform-page.dto.ts';
+export {
+  mergeRequestSchema,
+  retryTransformSchema,
+  studyNotesInstructionLimit,
+  studyNotesRequestSchema,
+  transformKeySchema,
+  transformRequestSchema
+} from './pages/dto/transform-page.dto.ts';
+export type { CreateGeneratedOutcome, EditOutcome } from './pages/entities/page-edit.entity.ts';
+export {
+  createGeneratedOutcomeSchema,
+  editOutcomeSchema
+} from './pages/entities/page-edit.entity.ts';
+export type { PageAnnotation, PageAssessment } from './pages/entities/page-evidence.entity.ts';
+export { annotationSchema, assessmentSchema } from './pages/entities/page-evidence.entity.ts';
+export type { PageProposal, ProposalOutcome } from './pages/entities/page-proposal.entity.ts';
+export { proposalOutcomeSchema, proposalSchema } from './pages/entities/page-proposal.entity.ts';
+export type { RetirementPreview } from './pages/entities/page-retirement.entity.ts';
+export { retirementPreviewSchema } from './pages/entities/page-retirement.entity.ts';
+export type {
+  PageTransformContext,
+  StoredTransformRequest,
+  TransformReport,
+  TransformSnapshot
+} from './pages/entities/page-transform.entity.ts';
+export {
+  pageTransformContextSchema,
+  storedTransformRequestSchema,
+  transformReportSchema,
+  transformSnapshotSchema
+} from './pages/entities/page-transform.entity.ts';
+export type {
+  ExactPageInput,
+  Page,
+  PageCitation,
+  PageList,
+  PageSummary,
+  PageVersion,
+  PageVersionPage
+} from './pages/entities/page.entity.ts';
+export {
+  authoredContentSchema,
+  detailSchema,
+  exactInputSchema,
+  keySchema,
+  citationSchema as pageCitationSchema,
+  pageListSchema,
+  pageTitleSchema,
+  versionPageSchema as pageVersionPageSchema,
+  summarySchema,
+  versionSchema
+} from './pages/entities/page.entity.ts';
+export type {
   CreateProjectInput,
   ProjectIdInput,
   ProjectNoteInput,
@@ -702,9 +824,77 @@ export {
   recordingSchema,
   recordingViewSchema
 } from './recordings/entities/recording.entity.ts';
+export { citedMarkers, renumberCitations, validateCitations } from './sources/citations.ts';
+export {
+  correctBlockText,
+  createBlock,
+  decodeBlockContent,
+  encodeBlockContent,
+  plainBlock,
+  validBlockTextRange
+} from './sources/document.ts';
+export type { ImportCapabilityInput } from './sources/dto/check-import-capability.dto.ts';
+export { importCapabilityInputSchema } from './sources/dto/check-import-capability.dto.ts';
+export type { TextConversionInput } from './sources/dto/convert-text.dto.ts';
+export { textConversionInputSchema } from './sources/dto/convert-text.dto.ts';
 export type {
+  CurrentExtractionInput,
+  ExactExtractionInput,
+  ExtractionHistoryInput,
+  RevisionExportInput
+} from './sources/dto/extraction-inputs.dto.ts';
+export {
+  currentExtractionInputSchema,
+  exactExtractionInputSchema,
+  extractionHistoryInputSchema,
+  revisionExportInputSchema
+} from './sources/dto/extraction-inputs.dto.ts';
+export type { NoteSourcesInput } from './sources/dto/list-note-sources.dto.ts';
+export { noteSourcesInputSchema } from './sources/dto/list-note-sources.dto.ts';
+export type { CountSourcesInput, SourcePageInput } from './sources/dto/list-sources.dto.ts';
+export { countSourcesInputSchema, sourcePageInputSchema } from './sources/dto/list-sources.dto.ts';
+export type { SourcePreviewInput } from './sources/dto/preview-source.dto.ts';
+export { sourcePreviewInputSchema } from './sources/dto/preview-source.dto.ts';
+export type {
+  SourceHistoryInput,
+  SourceHistoryRetire
+} from './sources/dto/retire-source-history.dto.ts';
+export {
+  sourceHistoryInputSchema,
+  sourceHistoryRetireSchema
+} from './sources/dto/retire-source-history.dto.ts';
+export type {
+  AddLinkInput,
+  CorrectBlockInput,
+  CreateSourceInput,
+  ReplaceSourceInput,
+  RequestProcessingInput,
+  SetSourceProjectInput,
+  SourceIdInput
+} from './sources/dto/source-inputs.dto.ts';
+export {
+  addLinkInputSchema,
+  correctBlockInputSchema,
+  createSourceInputSchema,
+  replaceSourceInputSchema,
+  requestProcessingInputSchema,
+  setSourceProjectInputSchema,
+  sourceIdInputSchema
+} from './sources/dto/source-inputs.dto.ts';
+export type { Citation } from './sources/entities/citation.entity.ts';
+export { sourceCitationSchema } from './sources/entities/citation.entity.ts';
+export type { ConversionStrategy } from './sources/entities/conversion-strategy.entity.ts';
+export {
+  conversionStrategyIdSchema,
+  conversionStrategySchema,
+  textConversionOutputSchema
+} from './sources/entities/conversion-strategy.entity.ts';
+export type {
+  Anchor,
+  Block,
   BlockContent,
   BlockId,
+  BlockKind,
   Document,
   Inline
 } from './sources/entities/document.entity.ts';
@@ -719,6 +909,67 @@ export {
   hasTextualContent,
   validDocumentHref
 } from './sources/entities/document.entity.ts';
+export type {
+  ExactExtraction,
+  ExtractionCursor,
+  ExtractionIdentity,
+  ExtractionKey,
+  ExtractionPage,
+  RevisionExport
+} from './sources/entities/extraction.entity.ts';
+export {
+  exactExtractionSchema,
+  extractionCursorSchema,
+  extractionIdentitySchema,
+  extractionKeySchema,
+  extractionPageSchema,
+  extractionRevisionSchema,
+  revisionExportSchema
+} from './sources/entities/extraction.entity.ts';
+export type { ImportCapability } from './sources/entities/import-capability.entity.ts';
+export { importCapabilitySchema } from './sources/entities/import-capability.entity.ts';
+export type { NoteSource, SourceLink } from './sources/entities/note-source.entity.ts';
+export { noteSourceSchema, sourceLinkSchema } from './sources/entities/note-source.entity.ts';
+export type { SourceHistoryPreview } from './sources/entities/source-history.entity.ts';
+export {
+  sourceHistoryPreviewSchema,
+  sourceHistoryTokenSchema
+} from './sources/entities/source-history.entity.ts';
+export type { SourcePreview } from './sources/entities/source-preview.entity.ts';
+export { sourcePreviewSchema } from './sources/entities/source-preview.entity.ts';
+export type {
+  SourceProcessing,
+  SourceProcessingJob
+} from './sources/entities/source-processing.entity.ts';
+export {
+  sourceProcessingJobSchema,
+  sourceProcessingSchema,
+  sourceRevisionSchema
+} from './sources/entities/source-processing.entity.ts';
+export type {
+  Source,
+  SourceDeletionPreview,
+  SourceExport,
+  SourcePage
+} from './sources/entities/source.entity.ts';
+export {
+  sourceDeletionPreviewSchema,
+  sourceExportSchema,
+  sourcePageSchema,
+  sourceSchema
+} from './sources/entities/source.entity.ts';
+export { isDelimitedSource } from './sources/preview.ts';
+export type { Detected, SourceKind, SourceOrigin } from './sources/sniff.ts';
+export {
+  detectedMime,
+  MAX_SOURCE_BYTES,
+  sniff,
+  sourceKindSchema,
+  sourceKinds,
+  sourceOriginSchema,
+  uploadedSourceOrigins,
+  viewerExtension
+} from './sources/sniff.ts';
 export type {
   AcceptRestoreInput,
   BackupInput,

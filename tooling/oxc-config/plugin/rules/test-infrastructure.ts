@@ -30,7 +30,7 @@ import {
 } from '../lexical-bindings.ts';
 import { bunOperation, namespaceImport } from '../process-operations.ts';
 import { fixtureOwnerPath, testApiOwnerPath, testFile } from '../test-owners.ts';
-import { resolveValue } from './module-factories.ts';
+import { resolveValue } from '../module-values.ts';
 
 function importedCall(context: any, node: any, source: RegExp, name: string): boolean {
   const value = resolveValue(context, node);

@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 import { allDependencies, mutation, query } from '../protocol.ts';
 import { createInputSchema } from './dto/create-material.dto.ts';
-import { materialDeletionKeySchema, requestMaterialDeletionSchema } from './dto/delete-material.dto.ts';
+import {
+  materialDeletionKeySchema,
+  requestMaterialDeletionSchema
+} from './dto/delete-material.dto.ts';
 import { exportMaterialVersionInputSchema } from './dto/export-material-version.dto.ts';
 import {
   archiveInputSchema,
@@ -21,9 +24,19 @@ import {
   retryMaterialGenerationInputSchema
 } from './dto/request-material-generation.dto.ts';
 import { writtenExamInputSchema } from './dto/take-written-exam.dto.ts';
-import { materialDeletionPreviewSchema, materialDeletionSchema } from './entities/material-deletion.entity.ts';
-import { materialGenerationSchema, materialGenerationSnapshotSchema } from './entities/material-generation.entity.ts';
-import { historyPreviewSchema, historyPruneSchema, historyScopeSchema } from './entities/material-history.entity.ts';
+import {
+  materialDeletionPreviewSchema,
+  materialDeletionSchema
+} from './entities/material-deletion.entity.ts';
+import {
+  materialGenerationSchema,
+  materialGenerationSnapshotSchema
+} from './entities/material-generation.entity.ts';
+import {
+  historyPreviewSchema,
+  historyPruneSchema,
+  historyScopeSchema
+} from './entities/material-history.entity.ts';
 import { materialPageSchema, versionPageSchema } from './entities/material-page.entity.ts';
 import { materialVersionFileSchema } from './entities/material-version-file.entity.ts';
 import { materialDetailSchema, materialVersionDetailSchema } from './entities/material.entity.ts';

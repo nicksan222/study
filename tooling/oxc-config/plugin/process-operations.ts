@@ -1,5 +1,5 @@
 import { binding, imported, memberName } from './lexical-bindings.ts';
-import { resolveValue } from './rules/module-factories.ts';
+import { resolveValue } from './module-values.ts';
 
 export function bunOperation(context: any, callee: any): string | undefined {
   for (const name of ['spawn', 'spawnSync', 'sleep', '$'])

@@ -34,7 +34,7 @@ import {
   memberName
 } from '../lexical-bindings.ts';
 import { walk } from './effect-lifecycle-syntax.ts';
-import { resolveValue } from './module-factories.ts';
+import { resolveValue } from '../module-values.ts';
 
 function fields(node: any): any[] {
   return node?.type === 'ObjectExpression' ? node.properties : [];

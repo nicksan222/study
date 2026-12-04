@@ -41,3 +41,5 @@ export const resolvedContentInputSchema = z.object({
   name: z.string(),
   document: documentSchema
 });
+
+export type ResolvedContentInput = z.infer<typeof resolvedContentInputSchema>;

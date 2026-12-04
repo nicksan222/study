@@ -94,9 +94,7 @@ export const materialFlashcardsContentInputSchema = z
   .object({
     kind: z.literal('flashcards'),
     cards: z
-      .array(
-        z.object({ cardId: materialCardIdSchema.optional(), front: nonempty, back: nonempty })
-      )
+      .array(z.object({ cardId: materialCardIdSchema.optional(), front: nonempty, back: nonempty }))
       .min(1)
   })
   .refine((content) => {
