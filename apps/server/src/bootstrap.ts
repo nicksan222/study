@@ -5,10 +5,9 @@ import { WsAdapter } from '@nestjs/platform-ws';
 
 import { AppModule } from './app.module.ts';
 import { STUDY_OPTIONS } from './core/config/study-options.ts';
-import type { StudyOptions } from './core/config/study-options.ts';
+import type { StudyOptions, StudyOptionsInput } from './core/config/study-options.ts';
 
-export interface ServeOptions extends Partial<StudyOptions> {
-  readonly databasePath: string;
+export interface ServeOptions extends StudyOptionsInput {
   readonly port?: number;
 }
 
@@ -49,7 +48,7 @@ export async function listen(app: INestApplication, port = 0): Promise<StudyServ
   };
 }
 
-export async function serve({ port, ...options }: ServeOptions): Promise<StudyServer> {
+export async function serve({ port, ...options }: ServeOptions = {}): Promise<StudyServer> {
   const app = await NestFactory.create(AppModule.forRoot(options), {
     bodyParser: false,
     logger: false,

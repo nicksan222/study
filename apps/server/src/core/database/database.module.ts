@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { Db } from '@study/db';
 
+import { activatePendingRestore } from '../backups/restore-activation.ts';
 import { STUDY_OPTIONS } from '../config/study-options.ts';
 import type { StudyOptions } from '../config/study-options.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
@@ -23,6 +24,9 @@ import { OwnershipService } from './ownership.service.ts';
       inject: [DatabaseLeaseHolder],
       useFactory: async (lease: DatabaseLeaseHolder) => {
         try {
+          // An accepted restore replaces the file only while no connection is open.
+          await activatePendingRestore(lease.path);
+
           return await Db.open(lease.path);
         } catch (error) {
           await lease.release();
@@ -33,6 +37,6 @@ import { OwnershipService } from './ownership.service.ts';
     },
     DatabaseService
   ],
-  exports: [DatabaseService, ChangeFeedService, OwnershipService]
+  exports: [Db, DatabaseService, ChangeFeedService, OwnershipService]
 })
 export class DatabaseModule {}

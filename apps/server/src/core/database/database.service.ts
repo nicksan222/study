@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import type { OnApplicationShutdown } from '@nestjs/common';
+import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { allDependencies } from '@study/contracts';
 import type { DependencyScope } from '@study/contracts';
 import { sql } from '@study/db';
 import { Db } from '@study/db';
 import type { DbTransaction } from '@study/db';
 
+import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import { DatabaseLeaseHolder } from './database-lease.ts';
 
@@ -29,7 +30,7 @@ type Tracking = { rolledBackChanges: bigint };
  * each scope it names in the same commit; hints are published only after the outer commit.
  */
 @Injectable()
-export class DatabaseService implements OnApplicationShutdown {
+export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   private readonly tracking: Tracking = { rolledBackChanges: 0n };
 
   constructor(
@@ -41,6 +42,13 @@ export class DatabaseService implements OnApplicationShutdown {
       tx.orm.run(sql`INSERT INTO reactive_generation (singleton, generation)
         VALUES (1, ${crypto.randomUUID()}) ON CONFLICT DO NOTHING`);
     });
+  }
+
+  /** A restored file carries counters a client may already have seen; its token fences them. */
+  async onModuleInit(): Promise<void> {
+    const restored = await appliedRestoreGeneration(this.lease.path);
+
+    if (restored !== undefined) this.rotateRevisionGeneration(restored);
   }
 
   transaction<T>(changes: readonly DependencyScope[], work: (tx: Transaction) => T): T {

@@ -37,6 +37,7 @@ function g(d) { d.sql\`DELETE FROM x\`;
     {
       'src/settings/settings.repository.ts': `import { sql } from '@study/db';
 sql\`INSERT INTO prefs VALUES (1) ON CONFLICT(id) DO UPDATE SET value=1\`;
+sql\`PRAGMA journal_mode = DELETE\`;
 sql\`DELETE FROM prefs WHERE 1=1\`;
 sql\`UPDATE prefs SET value=1 WHERE id=1; DELETE FROM prefs\`;`,
       'src/projects/projects.repository.ts': `import { sql } from '@study/db';

@@ -110,7 +110,10 @@ export function sqlStatements(tokens: string[]): string[][] {
   return statements.filter((statement) => statement.length);
 }
 
+/** The data statement a SQL statement runs; other statements such as PRAGMA name themselves. */
 export function statementKind(tokens: string[]): string | undefined {
+  if (tokens[0] !== 'WITH') return tokens[0];
+
   let depth = 0;
 
   for (const token of tokens) {

@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 
 import { AuthModule } from './auth/auth.module.ts';
-import type { StudyOptions } from './core/config/study-options.ts';
+import type { StudyOptionsInput } from './core/config/study-options.ts';
 import { CoreModule } from './core/core.module.ts';
 import { IntegrationsModule } from './integrations/integrations.module.ts';
 import { LearningModule } from './learning/learning.module.ts';
@@ -37,9 +37,8 @@ const features = [
 
 @Module({})
 export class AppModule {
-  static forRoot(
-    options: Partial<StudyOptions> & Pick<StudyOptions, 'databasePath'>
-  ): DynamicModule {
+  /** Options not given here come from the validated process environment. */
+  static forRoot(options: StudyOptionsInput = {}): DynamicModule {
     return { module: AppModule, imports: [CoreModule.forRoot(options), ...features] };
   }
 }

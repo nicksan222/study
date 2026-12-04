@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule, MiddlewareConsumer, NestModule } from '@nestjs/common';
 
-import { Clock } from './clock/clock.service.ts';
 import { AiCoreModule } from './ai/ai.module.ts';
 import { BackupsModule } from './backups/backups.module.ts';
+import { Clock } from './clock/clock.service.ts';
 import { StudyConfigModule } from './config/config.module.ts';
 import type { StudyOptionsInput } from './config/study-options.ts';
 import { DatabaseModule } from './database/database.module.ts';
@@ -36,10 +36,7 @@ export class CoreModule implements NestModule {
         SpeechModule,
         BackupsModule
       ],
-      providers: [
-        Clock,
-        OriginMiddleware
-      ],
+      providers: [Clock, OriginMiddleware],
       exports: [
         StudyConfigModule,
         Clock,

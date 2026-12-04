@@ -31,9 +31,12 @@ import {
 
 const persistence = /^(?:drizzle-orm|@study\/db)(?:\/|$)/;
 
-/** Core files features may import: injectable providers, modules and their decorators. */
+/**
+ * Core files features may import: providers, modules, guards, validation pipes, injection
+ * tokens, decorators and the agent base class.
+ */
 const coreProvider =
-  /^core\/(?:[^/]+\/)*[^/]+\.(?:service|module|decorator|decorators|guard|base|tokens|pipe|filter|interceptor|middleware)$/;
+  /^core\/(?:[^/]+\/)*(?:[^/]+\.(?:service|module|guard|pipe|tokens|decorator|decorators)|agent\.base)$/;
 
 /** Package and alias edges: aliases drop decorator metadata, persistence stays with its owners. */
 function packageEdge(source: string, persistenceOwner: boolean): string | undefined {

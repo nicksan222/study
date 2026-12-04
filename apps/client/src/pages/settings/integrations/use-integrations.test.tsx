@@ -29,7 +29,7 @@ function fixture({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTestTransport
 
     if (tag === 'integrations.providers') return api.providers();
 
-    if (tag === 'projects.projects') return api.projects();
+    if (tag === 'projects.list') return api.projects();
 
     if (tag === 'integrations.startImport') return api.start(input);
 

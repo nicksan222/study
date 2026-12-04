@@ -80,7 +80,8 @@ export function createQueryClient(): QueryClient {
       onSuccess(_data, _variables, _context, mutation) {
         const policy = policyOfKey(mutation.options.mutationKey);
 
-        if (policy?.kind === 'mutation') return invalidateChange(queryClient, policy.changes);
+        // A write completes when it commits; the reads it affects refresh on their own time.
+        if (policy?.kind === 'mutation') void invalidateChange(queryClient, policy.changes);
       }
     }),
     defaultOptions: {

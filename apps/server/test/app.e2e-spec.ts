@@ -17,15 +17,31 @@ async function firstLine(stream: ReadableStream<Uint8Array>): Promise<string> {
   throw new Error(`process exited before writing a line: ${text}`);
 }
 
-test('the process prints its URL, serves typed procedures and exits when stdin ends', async () => {
-  const databasePath = `${(Bun.env.TMPDIR ?? '/tmp').replace(/\/$/, '')}/study-${crypto.randomUUID()}.sqlite`;
-  const child = Bun.spawn(['bun', 'src/main.ts'], {
+function temporaryPath(): string {
+  return `${(Bun.env.TMPDIR ?? '/tmp').replace(/\/$/, '')}/study-${crypto.randomUUID()}.sqlite`;
+}
+
+async function removeDatabase(path: string): Promise<void> {
+  for (const suffix of ['', '-wal', '-shm']) {
+    const file = Bun.file(`${path}${suffix}`);
+
+    if (await file.exists()) await file.delete();
+  }
+}
+
+function start(environment: Record<string, string | undefined>) {
+  return Bun.spawn(['bun', 'src/main.ts'], {
     cwd: root,
-    env: { ...Bun.env, STUDY_DATABASE: databasePath },
+    env: { ...Bun.env, STUDY_DATABASE: undefined, ...environment },
     stdin: 'pipe',
     stdout: 'pipe',
-    stderr: 'inherit'
+    stderr: 'pipe'
   });
+}
+
+test('the process prints its URL, serves typed procedures and exits when stdin ends', async () => {
+  const databasePath = temporaryPath();
+  const child = start({ STUDY_DATABASE: databasePath });
 
   try {
     const line = JSON.parse(await firstLine(child.stdout)) as { url: string };
@@ -54,11 +70,33 @@ test('the process prints its URL, serves typed procedures and exits when stdin e
     expect(await child.exited).toBe(0);
   } finally {
     child.kill();
-
-    for (const suffix of ['', '-wal', '-shm']) {
-      const file = Bun.file(`${databasePath}${suffix}`);
-
-      if (await file.exists()) await file.delete();
-    }
+    await removeDatabase(databasePath);
   }
+});
+
+test('the process closes on SIGTERM and releases its database', async () => {
+  const databasePath = temporaryPath();
+
+  try {
+    const first = start({ STUDY_DATABASE: databasePath });
+
+    await firstLine(first.stdout);
+    first.kill('SIGTERM');
+    expect(await first.exited).toBe(0);
+
+    const second = start({ STUDY_DATABASE: databasePath });
+
+    expect(JSON.parse(await firstLine(second.stdout))).toHaveProperty('url');
+    await second.stdin.end();
+    expect(await second.exited).toBe(0);
+  } finally {
+    await removeDatabase(databasePath);
+  }
+});
+
+test('the process refuses to start without a database path', async () => {
+  const child = start({});
+
+  expect(await child.exited).not.toBe(0);
+  expect(await new Response(child.stderr).text()).toContain('STUDY_DATABASE is required');
 });

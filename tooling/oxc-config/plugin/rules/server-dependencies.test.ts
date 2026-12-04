@@ -20,6 +20,16 @@ import { notes } from '#server/notes';
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import { classify } from '../core/errors/classify-error.ts';
 export const edges = [ProjectsService, ProjectsModule, ProjectsRepository, DatabaseService, eq, notes, Contract, classify];`,
+        'apps/server/src/notes/summarise.workflow.ts': `import { StartsOn } from '../core/outbox/outbox.decorators.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
+import { Agent } from '../core/ai/agent.base.ts';
+import { AgentTool } from '../core/ai/tools/agent-tool.decorator.ts';
+import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
+import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
+import { ZodValidationPipe } from '../core/validation/zod-validation.pipe.ts';
+import { AiCoreModule } from '../core/ai/ai.module.ts';
+import { AgentToolInterceptor } from '../core/ai/tools/agent-tool.interceptor.ts';
+export const edges = [StartsOn, OutboxService, Agent, AgentTool, AGENT_INVOCATIONS, RequiresAccount, ZodValidationPipe, AiCoreModule, AgentToolInterceptor];`,
         'apps/server/src/notes/notes.repository.ts': `import { eq } from 'drizzle-orm';
 import { notes } from '@study/db';
 export const edges = [eq, notes];`,
@@ -47,7 +57,8 @@ export const edges = [sql];`
       'notes/notes.service.ts: Features import core only through its exported providers and modules.',
       'notes/notes.service.ts: Import the projects feature only through projects.service.ts or projects.module.ts.',
       'notes/notes.service.ts: Only repositories, core stores and core/database touch Drizzle and the database package.',
-      'notes/notes.service.ts: Server modules use relative imports so injected classes keep runtime metadata.'
+      'notes/notes.service.ts: Server modules use relative imports so injected classes keep runtime metadata.',
+      'notes/summarise.workflow.ts: Features import core only through its exported providers and modules.'
     ]);
   }
 );

@@ -15,7 +15,7 @@ test.unit.stable(
 import { NotesModule } from './notes.module.ts';
 import { NotesService } from './notes.service.ts';
 const module = await Test.createTestingModule({ imports: [NotesModule] }).compile();
-export const notes = [module.get(NotesService), new Map(), new URL('.', import.meta.url)];`,
+export const notes = [module.get(NotesService), new Map(), new URL('.', import.meta.url), new AbortController()];`,
         'apps/server/src/pages/pages.service.spec.ts': `import { PagesService } from './pages.service.ts';
 export const pages = new PagesService();`,
         'apps/server/test/main.e2e-spec.ts': `import { NestFactory } from '@nestjs/core';

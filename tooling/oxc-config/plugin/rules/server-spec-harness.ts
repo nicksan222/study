@@ -22,6 +22,20 @@ import { pathBelow } from '../application-layout.ts';
 
 const injectable = /(?:Service|Repository|Controller|Module)$/;
 
+/** Local names of value imports that look like services, repositories, controllers or modules. */
+function injectableBindings(node: any): string[] {
+  return (node.specifiers ?? [])
+    .filter((specifier: any) => specifier.importKind !== 'type')
+    .map((specifier: any) => specifier.local.name)
+    .filter((name: string) => injectable.test(name));
+}
+
+function namedImports(node: any, name: string): any[] {
+  return (node.specifiers ?? []).filter(
+    (specifier: any) => specifier.type === 'ImportSpecifier' && specifier.imported?.name === name
+  );
+}
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
@@ -34,19 +48,25 @@ export default defineRule({
 
     if (!spec && !helper) return {};
 
+    // Application classes come from relative imports; platform globals such as AbortController do not.
+    const applicationClasses = new Set<string>();
+
     return {
       ImportDeclaration(node: any) {
-        if (node.source?.value !== '@nestjs/core') return;
+        const source = node.source?.value;
 
-        for (const specifier of node.specifiers ?? [])
-          if (specifier.type === 'ImportSpecifier' && specifier.imported?.name === 'NestFactory')
+        if (typeof source === 'string' && source.startsWith('.'))
+          for (const name of injectableBindings(node)) applicationClasses.add(name);
+
+        if (source === '@nestjs/core')
+          for (const specifier of namedImports(node, 'NestFactory'))
             context.report({
               node: specifier,
               message: 'Server tests create applications with Test.createTestingModule.'
             });
       },
       NewExpression(node: any) {
-        if (spec && node.callee?.type === 'Identifier' && injectable.test(node.callee.name))
+        if (spec && node.callee?.type === 'Identifier' && applicationClasses.has(node.callee.name))
           context.report({
             node,
             message: 'Resolve providers from Test.createTestingModule instead of constructing them.'

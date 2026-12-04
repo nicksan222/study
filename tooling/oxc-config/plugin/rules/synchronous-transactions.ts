@@ -82,16 +82,23 @@ function databaseType(context: any, annotation: any, seen = new Set<any>()): boo
   if (!enterNode(type, seen) || type?.type !== 'TSTypeReference') return false;
 
   const { root, members } = typeNameParts(type.typeName);
-  const definition = binding(context, root)?.defs[0]?.node;
 
-  if (definition?.type === 'TSTypeAliasDeclaration')
+  return typeDefinition(context, binding(context, root)?.defs[0]?.node, members, seen);
+}
+
+/** Follow a type name's definition through aliases to the import that declares it. */
+function typeDefinition(context: any, definition: any, members: string[], seen: Set<any>): boolean {
+  if (!definition) return false;
+
+  if (definition.type === 'TSTypeAliasDeclaration')
     return databaseType(context, definition.typeAnnotation, seen);
 
-  const declaration = definition?.parent;
+  const declaration = definition.parent;
 
-  if (declaration?.type !== 'ImportDeclaration') return false;
-
-  return databaseImport(context, declaration.source.value, importedTypeName(definition, members));
+  return (
+    declaration?.type === 'ImportDeclaration' &&
+    databaseImport(context, declaration.source.value, importedTypeName(definition, members))
+  );
 }
 
 /** `this.<name>` declared by a typed constructor parameter property or class field. */

@@ -65,7 +65,7 @@ function mount({
 
     if (tag === 'workflows.executions') return titles.executions(input);
 
-    if (tag === 'notes.deleteNote') return deletion.remove(id);
+    if (tag === 'notes.delete') return deletion.remove(id);
 
     if (tag === 'notes.retryNoteDeletion') {
       const value = await deletion.retry(id);

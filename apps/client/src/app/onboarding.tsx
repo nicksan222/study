@@ -65,11 +65,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     const name = subject.trim();
 
     if (withSubject && name && !subjectCreated) {
-      await createSubject.mutate({ name });
+      await createSubject.mutateAsync({ name });
       setSubjectCreated(true);
     }
 
-    await save.mutate({ ...settings.data, onboarded: true });
+    await save.mutateAsync({ ...settings.data, onboarded: true });
     setDismissed(true);
     setReplaying(false);
   };

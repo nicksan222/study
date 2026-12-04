@@ -122,7 +122,7 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
   };
 
   const projectSnapshot = async (tag: string, input: unknown) => {
-    if (tag === 'projects.projects') {
+    if (tag === 'projects.list') {
       const page = await api.projects(input);
 
       return {
@@ -132,13 +132,13 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
       };
     }
 
-    if (tag === 'projects.createProject') {
+    if (tag === 'projects.create') {
       created = await api.createProject(input);
 
       return { icon: automaticProjectIcon, ...created };
     }
 
-    if (tag === 'projects.findProject') {
+    if (tag === 'projects.find') {
       await api.findProject(input);
       const { id } = input as { id: bigint };
       const project = [...subjects, ...(created ? [created] : [])].find(
@@ -152,13 +152,13 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
   };
 
   const noteSnapshot = async (tag: string, input: unknown) => {
-    if (tag === 'notes.notes') {
+    if (tag === 'notes.list') {
       const page = await api.notes(input);
 
       return { ...page, next: page.next ?? null };
     }
 
-    if (tag === 'notes.note') return note(await api.note(input));
+    if (tag === 'notes.get') return note(await api.note(input));
 
     if (tag === 'notes.createUntitledNote') return note(await api.createNote(input));
 
@@ -178,18 +178,18 @@ function sidebarTransport({ rpcTestTransport }: Pick<test.unit.Context, 'rpcTest
 
     if (noteResult !== undefined) return noteResult;
 
-    if (tag === 'sources.sources')
+    if (tag === 'sources.list')
       return { next: null, nextCursor: null, ...(await api.sources(input)) };
 
-    if (tag === 'materials.materials') {
+    if (tag === 'materials.list') {
       const page = await api.materials(input);
 
       return { ...page, items: page.items.map(summary) };
     }
 
-    if (tag === 'pages.pages') return api.pages(input);
+    if (tag === 'pages.list') return api.pages(input);
 
-    if (tag === 'pages.page')
+    if (tag === 'pages.get')
       return {
         title: 'Cell notes',
         description: null,

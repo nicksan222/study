@@ -1,10 +1,7 @@
 import { serve } from './bootstrap.ts';
 
-const databasePath = process.env.STUDY_DATABASE;
-
-if (!databasePath) throw new Error('STUDY_DATABASE is required');
-
-const server = await serve({ databasePath });
+// `STUDY_DATABASE` and the other settings are read and validated by the typed configuration.
+const server = await serve();
 
 process.stdout.write(`${JSON.stringify({ url: server.url })}\n`);
 
@@ -14,6 +11,7 @@ const close = () => {
     (error: unknown) => {
       process.stderr.write(`${String(error)}\n`);
       process.exitCode = 1;
+      process.stdin.destroy();
     }
   );
 };
