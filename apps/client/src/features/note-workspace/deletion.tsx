@@ -12,9 +12,8 @@ import {
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { orpc } from '#client/lib/api/index.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
 
 import { localFamily, useLocalCell } from './local-state';
 import type { SelectedNote } from './selected-note';

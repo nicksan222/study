@@ -79,7 +79,7 @@ test.unit.beforeEach(async ({ mock }) => {
   preferences = __mockState.preferences;
   api = __mockState.api;
 
-  mock('#client/lib/study-client/workspace-preferences.queries.ts', () => ({
+  mock('#client/lib/workspace-preferences.queries.ts', () => ({
     useWorkspacePreferences: () => ({ ...defaultWorkspacePreferences, ...preferences })
   }));
   const __mockModule0 = await import('./page-autosave.queries');

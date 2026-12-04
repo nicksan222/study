@@ -5,7 +5,7 @@ import { orpc } from '#client/lib/api/index.ts';
 
 import { PageReaderPage } from '../features/pages';
 import { routeId } from '../lib/navigation/route-contract';
-import { sidebarOwner } from '../lib/study-client/sidebar-owner.queries';
+import { sidebarOwner } from '../lib/sidebar-owner.queries';
 
 export const Route = createFileRoute('/practice/study-notes/$pageId')({
   staticData: {

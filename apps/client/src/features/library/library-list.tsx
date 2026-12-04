@@ -1,4 +1,4 @@
-import type { MaterialId, ProjectId } from '@study/contracts';
+import type { MaterialId, MaterialSummaryDto, Project, ProjectId } from '@study/contracts';
 import { LoadMoreButton, Button } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
@@ -7,7 +7,6 @@ import { useCallback, useState } from 'react';
 import { orpc } from '#client/lib/api/index.ts';
 import { useCursorRecovery } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
-import type { Materials, Subjects } from '#client/lib/study-client/types.ts';
 
 import { LibraryListView } from './library-list.view';
 import { libraryItems } from './library.logic';
@@ -19,7 +18,7 @@ export function LibraryList({
   ready,
   query
 }: {
-  subjects: Subjects;
+  subjects: readonly Project[];
   project?: ProjectId;
   blocked: boolean;
   ready: boolean;
@@ -91,7 +90,7 @@ function useMaterialProgress(items: readonly { id: MaterialId }[] | undefined, e
 }
 
 function listState<E>(
-  result: { isError: boolean; error: E; data?: { items: Materials } },
+  result: { isError: boolean; error: E; data?: { items: readonly MaterialSummaryDto[] } },
   project?: ProjectId
 ) {
   if (result.isError) return { status: 'error' as const, error: result.error };

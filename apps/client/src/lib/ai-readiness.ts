@@ -1,8 +1,8 @@
 import { LlmProvider } from '@study/contracts';
 import type { ModelTier } from '@study/contracts';
 
-import { useAiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
-import type { AiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
+import { useAiConfiguration } from '#client/lib/ai-settings.queries.ts';
+import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
 
 export type AiReadinessProvider = 'chatgpt' | 'configured-or-chatgpt';
 

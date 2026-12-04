@@ -1,11 +1,10 @@
-import type { ProjectId } from '@study/contracts';
+import type { MaterialSummaryDto, ProjectId } from '@study/contracts';
 
-import type { Materials } from '#client/lib/study-client/types.ts';
 
-export type LibraryItem = { type: 'material'; value: Materials[number] };
+export type LibraryItem = { type: 'material'; value: MaterialSummaryDto };
 
 export function libraryItems(
-  materials: readonly Materials[number][],
+  materials: readonly MaterialSummaryDto[],
   project?: ProjectId
 ): LibraryItem[] {
   return materials

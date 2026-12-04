@@ -1,4 +1,4 @@
-import type { ProjectId, MaterialGenerationSnapshot } from '@study/contracts';
+import type { ProjectId, MaterialGenerationSnapshot, Project } from '@study/contracts';
 import {
   CloseIcon,
   QuizIcon,
@@ -24,7 +24,6 @@ import { useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import type { Subjects } from '#client/lib/study-client/types.ts';
 
 import { AgentActivity, AgentActivityDetails } from '../agent-progress';
 import { useGenerationControls } from './sidebar-generations.queries';
@@ -48,7 +47,7 @@ export function PracticeSidebarGenerations({
   enabled
 }: {
   project?: ProjectId;
-  subjects: Subjects;
+  subjects: readonly Project[];
   query: string;
   enabled: boolean;
 }) {
@@ -86,7 +85,7 @@ function GenerationCard({
   scoped
 }: {
   generation: Generation;
-  subjects: Subjects;
+  subjects: readonly Project[];
   scoped: boolean;
 }) {
   const { t } = useI18n();

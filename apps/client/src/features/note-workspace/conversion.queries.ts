@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { orpc } from '#client/lib/api/index.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 /** Discovers eligible methods and retains immutable request variables for transport retries. */
 export function useMessageConversion(message: ChatMessage, versionId: VersionId) {

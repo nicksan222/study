@@ -11,7 +11,7 @@ import type { SelectedNote } from '#client/features/note-workspace/index.ts';
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { SidebarNoteActions } from './sidebar-note-actions';
 import { SidebarNoteDrafts } from './sidebar-note-drafts';

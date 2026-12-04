@@ -4,9 +4,8 @@ import { RetryButton, ErrorState, ExecutionLog } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 
 import { workflowLabel } from '#client/features/agent-progress/index.tsx';
-import { orpc } from '#client/lib/api/index.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
 
 import { ConfigurationWait } from './configuration-wait';
 

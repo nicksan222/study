@@ -1,9 +1,8 @@
-import type { ProjectId } from '@study/contracts';
+import type { ProjectId, SearchResult } from '@study/contracts';
 
-import type { SearchResults } from '../study-client/types';
 import { projectSearch } from './search-project';
 
-type Hit = SearchResults['hits'][number];
+type Hit = SearchResult['hits'][number];
 
 /** Search results navigate to their owning domain; learning hits preserve exact versions. */
 

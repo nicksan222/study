@@ -12,8 +12,8 @@ import { useEffect, useMemo } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
-import { repeatRequest } from '#client/lib/study-client/repeat-request.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { repeatRequest } from '#client/lib/repeat-request.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { equalDocument } from './equal-document';
 import { localFamily, useLocalCell } from './local-state';

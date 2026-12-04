@@ -4,7 +4,7 @@ import { Fragment, createElement } from 'react';
 import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 function Inlines({ items }: { items: readonly Inline[] }) {
   return keyed(items).map(({ value: item, key }) => {

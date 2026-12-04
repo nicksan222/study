@@ -3,7 +3,7 @@ import type { NoteId, VersionId } from '@study/contracts';
 import { useEffect, useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { deletionAttempt } from './deletion';
 import { localFamily, useLocalCell } from './local-state';

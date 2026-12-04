@@ -16,7 +16,7 @@ let rpcHandlersTransport: typeof Harness.rpcHandlersTransport;
 
 test.unit.beforeEach(async ({ mock }) => {
   mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-  mock('#client/lib/study-client/workspace-preferences.queries.ts', () => ({
+  mock('#client/lib/workspace-preferences.queries.ts', () => ({
     useWorkspacePreferences: () => ({ autosaveIntervalSeconds: 3600 })
   }));
   mock('#client/features/note-workspace/canonical-document-editor', () => ({

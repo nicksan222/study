@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { applyAppearance } from '#client/lib/appearance.ts';
-import type { loadAppearance } from '#client/lib/study-client/appearance.ts';
+import type { loadAppearance } from '#client/lib/appearance.ts';
 
 import { useAppSettingsPatch } from './general/app-settings';
 import type { SettingsSectionId } from './page.view';

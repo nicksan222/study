@@ -3,7 +3,7 @@ import { age } from '@study/localization';
 import { Button, ErrorState, Loading, RetryButton, Sidebar, useNowMinute } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { useAssistantChats } from './assistant.queries';

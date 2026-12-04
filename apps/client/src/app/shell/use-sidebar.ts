@@ -1,4 +1,4 @@
-import type { NotePageInput, ProjectId } from '@study/contracts';
+import type { NotePageInput, ProjectId, Note, Project } from '@study/contracts';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -8,15 +8,14 @@ import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
 import { searchResultLocation } from '#client/lib/navigation/search-results.ts';
 import { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
-import type { Notes, Subjects } from '#client/lib/study-client/types.ts';
 
 import { useSidebarActions } from './sidebar-actions.queries';
 import { useSidebarContext } from './sidebar-context.queries';
 import { useSidebarSearch, useSidebarSearchInput } from './use-sidebar-search.queries';
 
-const noSubjects: Subjects = [];
+const noSubjects: readonly Project[] = [];
 
-const noNotes: Notes = [];
+const noNotes: readonly Note[] = [];
 
 export type SidebarProps = {
   metadata: PageMetadata;
@@ -131,7 +130,7 @@ function loadState(...reads: ({ isError: boolean; isPending: boolean } | undefin
 }
 
 function sidebarScope(
-  subjects: Subjects,
+  subjects: readonly Project[],
   requestedProject: string | null,
   global: boolean,
   subjectState: ReturnType<typeof loadState>
@@ -147,7 +146,7 @@ function sidebarScope(
 
 /** Notes stay empty until the route context is ready and their list has loaded. */
 function sidebarNotes(
-  notes: Notes | undefined,
+  notes: readonly Note[] | undefined,
   invalid: boolean,
   requested: string | null,
   project: ProjectId | undefined

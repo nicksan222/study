@@ -14,11 +14,10 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { useListedSubject } from '#client/features/subjects/index.ts';
 import { DictationSubmissionScope, useDictationSubmission } from '#client/features/voice/index.ts';
-import { orpc } from '#client/lib/api/index.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
 
 import { starterTransfer } from './body-autosave.queries';
 import { useLocalCell } from './local-state';

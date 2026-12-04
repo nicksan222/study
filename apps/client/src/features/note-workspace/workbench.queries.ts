@@ -3,7 +3,7 @@ import type { NoteId, PageId } from '@study/contracts';
 import { useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { localFamily, useLocalCell } from './local-state';
 import { useThreadPage } from './note-reads';

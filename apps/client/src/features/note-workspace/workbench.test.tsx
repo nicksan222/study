@@ -72,7 +72,7 @@ test.unit.beforeEach(async ({ mock }) => {
   preferences = { expandPages: false };
   api = threadApi(mock);
 
-  mock('#client/lib/study-client/workspace-preferences.queries.ts', () => ({
+  mock('#client/lib/workspace-preferences.queries.ts', () => ({
     useWorkspacePreferences: () => ({ ...defaultWorkspacePreferences, ...preferences })
   }));
   const __mockModule0 = await import('./workbench.queries');

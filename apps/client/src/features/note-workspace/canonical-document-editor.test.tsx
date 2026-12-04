@@ -25,7 +25,7 @@ const labels = new Proxy({} as StructuredEditorLabels, { get: (_, key) => String
 test.unit.beforeEach(async ({ mock }) => {
   urls = {};
   calls = [];
-  mock('#client/lib/study-client/workspace-preferences.queries.ts', () => ({
+  mock('#client/lib/workspace-preferences.queries.ts', () => ({
     useWorkspacePreferences: () => ({})
   }));
   mock('#client/features/document-presentation/index.ts', () => ({

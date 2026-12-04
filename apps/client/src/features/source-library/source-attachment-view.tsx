@@ -15,7 +15,7 @@ import type { ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { ContentReadError } from '../document-presentation';
 import { DataAttachmentPreview } from './data-attachment-preview';

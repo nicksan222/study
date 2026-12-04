@@ -42,7 +42,7 @@ function document(contents: BlockContent[]): Document {
 }
 
 test.unit.beforeEach(async ({ mock }) => {
-  mock('#client/lib/study-client/workspace-preferences.queries.ts', () => ({
+  mock('#client/lib/workspace-preferences.queries.ts', () => ({
     useWorkspacePreferences: () => ({ ...defaultWorkspacePreferences, readerFontSize: 22 })
   }));
   const __mockModule0 = await import('#client/lib/i18n.tsx');

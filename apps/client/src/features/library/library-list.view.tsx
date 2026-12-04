@@ -1,4 +1,4 @@
-import type { MaterialProgress } from '@study/contracts';
+import type { MaterialProgress, Project } from '@study/contracts';
 import { FlashcardsIcon, QuizIcon } from '@study/icons';
 import { age } from '@study/localization';
 import { Button, useNowMinute, ErrorState, Loading, Sidebar } from '@study/ui';
@@ -7,7 +7,6 @@ import { Link } from '@tanstack/react-router';
 import { PracticeSidebarContextMenu } from '#client/features/practice/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import type { AppSearch } from '#client/lib/navigation/route-contract.ts';
-import type { Subjects } from '#client/lib/study-client/types.ts';
 
 import { itemLocation } from './library.locations';
 import type { LibraryItem } from './library.logic';
@@ -26,7 +25,7 @@ export function LibraryListView({
     | { status: 'pending' }
     | { status: 'error'; error?: unknown }
     | { status: 'success'; data: LibraryItem[] };
-  subjects: Subjects;
+  subjects: readonly Project[];
   blocked: boolean;
   query: string;
   search: AppSearch;

@@ -32,7 +32,7 @@ import {
   useDictationSubmission
 } from '#client/features/voice/index.ts';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { toStudyError } from '#client/lib/api/index.ts';
 
 import { useItemArchive } from './archive.queries';
 import { FailedMessageConversion } from './failed-conversion';

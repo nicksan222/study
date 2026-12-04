@@ -3,8 +3,7 @@ import type { VersionId, ChatMessage, Execution } from '@study/contracts';
 import { useQuery, useMutation, skipToken } from '@tanstack/react-query';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
-import { orpc } from '#client/lib/api/index.ts';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 
 /** Shares version-bound question mutations and polls only active answer executions. */
 export function useQuestionActions(message: ChatMessage, versionId: VersionId) {

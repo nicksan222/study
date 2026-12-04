@@ -3,7 +3,7 @@ import { materialIdSchema } from '@study/contracts';
 import { MaterialRouteError, materialId } from '#client/features/material-library/index.ts';
 import { orpc, queryClient } from '#client/lib/api/index.ts';
 import type { AppSearch, PageMetadata } from '#client/lib/navigation/route-contract.ts';
-import { sidebarOwner } from '#client/lib/study-client/sidebar-owner.queries.ts';
+import { sidebarOwner } from '#client/lib/sidebar-owner.queries.ts';
 
 type Params = { params: { materialId: string } };
 

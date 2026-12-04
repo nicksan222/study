@@ -3,7 +3,7 @@ import { Button, ErrorState, StructuredEditor } from '@study/ui';
 import { useMemo } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { documentToEditor } from './document-editor-content';
 import { useDocumentEditorImages } from './editor-images.queries';

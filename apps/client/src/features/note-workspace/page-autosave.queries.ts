@@ -9,10 +9,9 @@ import type {
 } from '@study/contracts';
 import { useEffect, useMemo, useRef } from 'react';
 
-import { orpc } from '#client/lib/api/index.ts';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
-import { repeatRequest } from '#client/lib/study-client/repeat-request.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
+import { repeatRequest } from '#client/lib/repeat-request.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { localFamily, useLocalCell } from './local-state';
 
