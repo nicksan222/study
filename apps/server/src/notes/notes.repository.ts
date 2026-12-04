@@ -1,4 +1,860 @@
 import { Injectable } from '@nestjs/common';
+import {
+  anchorSchema,
+  errorKindSchema,
+  notebookBodyCaptureKey,
+  NoteMode,
+  selectionTargetsSchema,
+  StudyError
+} from '@study/contracts';
+import type {
+  ArchivedNoteItem,
+  ChatMessage,
+  MessageCitation,
+  MessageId,
+  Note,
+  NoteDeletion,
+  NoteId,
+  NotePageInput,
+  NoteSelection,
+  PartId,
+  ProjectId,
+  SourceId,
+  VersionId
+} from '@study/contracts';
+import {
+  and,
+  asc,
+  citations,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  message_parts,
+  message_section_titles,
+  message_versions,
+  messages,
+  note_deletion_correlations,
+  note_deletions,
+  note_pages,
+  note_question_answers,
+  note_retired_intents,
+  note_run_contexts,
+  note_sources,
+  notes,
+  or,
+  page_deletions,
+  pages,
+  project_notes,
+  projects,
+  recordings,
+  sources,
+  sql,
+  workflowEvents
+} from '@study/db';
 
+import type { Transaction } from '../core/database/database.service.ts';
+
+type NoteRow = typeof notes.$inferSelect;
+type CitationRow = typeof citations.$inferSelect;
+type VersionRow = typeof message_versions.$inferInsert;
+
+/** Membership filter: `undefined` is every note, `null` notes outside any project. */
+function projectMembership(project: ProjectId | null | undefined) {
+  if (project === undefined) return undefined;
+
+  return project === null
+    ? sql`NOT EXISTS (SELECT 1 FROM ${project_notes} WHERE ${project_notes.note_id} = ${notes.id})`
+    : sql`EXISTS (SELECT 1 FROM ${project_notes} WHERE ${project_notes.note_id} = ${notes.id} AND ${project_notes.project_id} = ${project})`;
+}
+
+/** Messages that are visible: not archived, not replying to an archived message, not in an archived thread. */
+export function activeMessageCondition() {
+  return sql`${messages.archived_at} IS NULL
+    AND NOT EXISTS (SELECT 1 FROM messages parent WHERE parent.id = ${messages.reply_to} AND parent.archived_at IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM message_parts root_part JOIN messages root_note ON root_note.id=root_part.message_id
+      WHERE root_part.id=${messages.thread_root} AND (root_note.archived_at IS NOT NULL
+      OR EXISTS (SELECT 1 FROM note_sources source_link WHERE source_link.note_id=${messages.note_id}
+        AND source_link.source_id=root_part.source_id AND source_link.archived_at IS NOT NULL)))`;
+}
+
+function citationInput(row: CitationRow): MessageCitation['input'] {
+  if (row.authored_version_id !== null)
+    return { kind: 'page', versionId: row.authored_version_id };
+
+  if (row.source_id !== null && row.source_revision !== null && row.document_id !== null)
+    return {
+      kind: 'source',
+      sourceId: row.source_id,
+      revision: row.source_revision,
+      snapshotId: row.document_id
+    } as MessageCitation['input'];
+
+  return null;
+}
+
+function citation(row: CitationRow): MessageCitation {
+  const input = citationInput(row);
+  const exact =
+    input !== null &&
+    row.document_id !== null &&
+    row.block_id !== null &&
+    row.range_start !== null &&
+    row.range_end !== null;
+
+  return {
+    origin: 'agent',
+    precision: exact ? 'exact' : 'approximate',
+    support: { state: 'unassessed' },
+    marker: Number(row.marker),
+    sourceId: row.source_id,
+    input,
+    documentId: row.document_id,
+    blockId: row.block_id,
+    rangeStart: row.range_start === null ? null : Number(row.range_start),
+    rangeEnd: row.range_end === null ? null : Number(row.range_end),
+    sourceName: row.source_name,
+    anchor: anchorSchema.parse(JSON.parse(row.anchor)),
+    quote: row.quote
+  };
+}
+
+export function requireNote(note: Note | null): Note {
+  if (!note) throw new StudyError('not_found', 'note not found');
+
+  return note;
+}
+
+/** Note, message, body, archive, selection and deletion rows; every method runs inside the caller's transaction. */
 @Injectable()
-export class NotesRepository {}
+export class NotesRepository {
+  private present(tx: Transaction, row: NoteRow): Note {
+    return {
+      projectIds: tx.orm
+        .select({ id: project_notes.project_id })
+        .from(project_notes)
+        .where(eq(project_notes.note_id, row.id))
+        .all()
+        .map((link) => link.id),
+      id: row.id,
+      title: row.title,
+      titleSource: row.title_source,
+      archivedAt: row.archived_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+    };
+  }
+
+  find(tx: Transaction, id: NoteId): Note | null {
+    const row = tx.orm.select().from(notes).where(eq(notes.id, id)).get();
+
+    return row ? this.present(tx, row) : null;
+  }
+
+  mode(tx: Transaction, id: NoteId): NoteMode | null {
+    return tx.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get()?.mode ?? null;
+  }
+
+  assistantChild(tx: Transaction, id: NoteId): NoteId | null {
+    return (
+      tx.orm
+        .select({ id: notes.id })
+        .from(notes)
+        .where(eq(notes.assistant_for_note_id, id))
+        .get()?.id ?? null
+    );
+  }
+
+  assistantScope(tx: Transaction, id: NoteId): NoteId | null {
+    return (
+      tx.orm
+        .select({ scope: notes.assistant_for_note_id })
+        .from(notes)
+        .where(eq(notes.id, id))
+        .get()?.scope ?? null
+    );
+  }
+
+  projectExists(tx: Transaction, id: ProjectId): boolean {
+    return tx.orm.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get() !== undefined;
+  }
+
+  count(tx: Transaction, project: ProjectId | null | undefined): bigint {
+    return (
+      tx.orm
+        .select({ count: sql<bigint>`count(*)` })
+        .from(notes)
+        .where(and(eq(notes.mode, NoteMode.Notebook), projectMembership(project)))
+        .get()?.count ?? 0n
+    );
+  }
+
+  /** Notebook notes, most recently updated first. */
+  list(tx: Transaction, input: NotePageInput): Note[] {
+    const before = input.before;
+
+    return tx.orm
+      .select()
+      .from(notes)
+      .where(
+        and(
+          eq(notes.mode, NoteMode.Notebook),
+          projectMembership(input.project),
+          before === undefined
+            ? undefined
+            : or(
+                lt(notes.updated_at, before.updatedAt),
+                and(eq(notes.updated_at, before.updatedAt), lt(notes.id, before.id))
+              )
+        )
+      )
+      .orderBy(desc(notes.updated_at), desc(notes.id))
+      .limit(input.limit)
+      .all()
+      .map((row) => this.present(tx, row));
+  }
+
+  findNotebookByTitle(tx: Transaction, title: string, project: ProjectId | null): Note | null {
+    const row = tx.orm
+      .select()
+      .from(notes)
+      .where(
+        and(
+          eq(notes.title, title),
+          eq(notes.mode, NoteMode.Notebook),
+          isNull(notes.archived_at),
+          projectMembership(project)
+        )
+      )
+      .orderBy(asc(notes.id))
+      .limit(1)
+      .get();
+
+    return row ? this.present(tx, row) : null;
+  }
+
+  /** An untouched provisional notebook that a new untitled note may take over. */
+  reusableDraft(tx: Transaction): NoteRow | undefined {
+    return tx.orm
+      .select()
+      .from(notes)
+      .where(
+        and(
+          eq(notes.title_source, 'provisional'),
+          isNull(notes.archived_at),
+          eq(notes.mode, NoteMode.Notebook),
+          sql`json_array_length(${notes.selection}) = 0`,
+          sql`NOT EXISTS (SELECT 1 FROM ${messages} WHERE ${messages.note_id} = ${notes.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM ${recordings} WHERE ${recordings.note_id} = ${notes.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM ${note_pages} WHERE ${note_pages.note_id} = ${notes.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM ${note_run_contexts} WHERE ${note_run_contexts.note_id} = ${notes.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM ${note_deletions} WHERE ${note_deletions.note_id} = ${notes.id})`
+        )
+      )
+      .orderBy(desc(notes.id))
+      .get();
+  }
+
+  setProject(tx: Transaction, id: NoteId, project: ProjectId | undefined): void {
+    tx.orm.delete(project_notes).where(eq(project_notes.note_id, id)).run();
+
+    if (project !== undefined)
+      tx.orm.insert(project_notes).values({ project_id: project, note_id: id }).run();
+  }
+
+  retitle(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Note {
+    const row = tx.orm
+      .update(notes)
+      .set({ title, updated_at: timestamp })
+      .where(eq(notes.id, id))
+      .returning()
+      .get();
+
+    return requireNote(row ? this.present(tx, row) : null);
+  }
+
+  insert(
+    tx: Transaction,
+    input: { title: string; titleSource: 'user' | 'provisional'; mode: NoteMode },
+    timestamp: bigint
+  ): NoteRow {
+    return tx.orm
+      .insert(notes)
+      .values({
+        title: input.title,
+        title_source: input.titleSource,
+        mode: input.mode,
+        created_at: timestamp,
+        updated_at: timestamp
+      })
+      .returning()
+      .get();
+  }
+
+  presentRow(tx: Transaction, row: NoteRow): Note {
+    return this.present(tx, row);
+  }
+
+  rename(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Note | null {
+    const row = tx.orm
+      .update(notes)
+      .set({
+        title,
+        title_source: 'user',
+        context_revision: sql`${notes.context_revision} + 1`,
+        updated_at: timestamp
+      })
+      .where(eq(notes.id, id))
+      .returning()
+      .get();
+
+    return row ? this.present(tx, row) : null;
+  }
+
+  touch(tx: Transaction, id: NoteId, timestamp: bigint): void {
+    tx.orm
+      .update(notes)
+      .set({ updated_at: timestamp, context_revision: sql`${notes.context_revision} + 1` })
+      .where(eq(notes.id, id))
+      .run();
+  }
+
+  message(tx: Transaction, id: MessageId): ChatMessage | null {
+    const m = tx.orm.select().from(messages).where(eq(messages.id, id)).get();
+
+    if (!m) return null;
+
+    const sectionTitle =
+      m.active_version_id === null
+        ? undefined
+        : tx.orm
+            .select()
+            .from(message_section_titles)
+            .where(eq(message_section_titles.version_id, m.active_version_id))
+            .get();
+    const answer = m.question_version_id
+      ? tx.orm
+          .select({
+            messageId: note_question_answers.answer_message_id,
+            versionId: note_question_answers.answer_version_id,
+            requestId: note_question_answers.request_id,
+            archivedAt: messages.archived_at
+          })
+          .from(note_question_answers)
+          .leftJoin(messages, eq(messages.id, note_question_answers.answer_message_id))
+          .where(eq(note_question_answers.version_id, m.question_version_id))
+          .get()
+      : undefined;
+    const question =
+      m.question_kind && m.question_origin && m.question_version_id
+        ? {
+            kind: m.question_kind,
+            origin: m.question_origin,
+            versionId: m.question_version_id,
+            ...(answer?.messageId == null ? {} : { answerMessageId: answer.messageId }),
+            ...(answer?.versionId == null ? {} : { answerVersionId: answer.versionId }),
+            ...(answer?.requestId == null ? {} : { answerRequestId: answer.requestId }),
+            answerArchived: answer?.archivedAt != null
+          }
+        : undefined;
+
+    return {
+      ...(question ? { question } : {}),
+      ...(sectionTitle
+        ? { sectionTitle: { versionId: sectionTitle.version_id, title: sectionTitle.title } }
+        : {}),
+      id: m.id,
+      noteId: m.note_id,
+      role: m.role,
+      threadRoot: m.thread_root,
+      replyTo: m.reply_to,
+      activeVersionId: m.active_version_id,
+      recordingId: m.recording_id,
+      recordingMs: m.recording_ms,
+      recordedIn: m.recorded_in,
+      captureKey: m.capture_key,
+      format: m.format,
+      description: m.description,
+      createdAt: m.created_at,
+      versions: tx.orm
+        .select()
+        .from(message_versions)
+        .where(eq(message_versions.message_id, id))
+        .orderBy(asc(message_versions.number))
+        .all()
+        .map((v) => ({
+          id: v.id,
+          number: v.number,
+          origin: v.origin,
+          status: v.status,
+          ...(v.status === 'failed' && v.generation_request_id !== null
+            ? { generationRequestId: v.generation_request_id }
+            : {}),
+          text: v.text,
+          basedOn: v.based_on,
+          instruction: v.instruction,
+          createdAt: v.created_at
+        })),
+      parts: tx.orm
+        .select()
+        .from(message_parts)
+        .where(
+          and(
+            eq(message_parts.message_id, id),
+            sql`NOT EXISTS (SELECT 1 FROM note_sources archived_source
+              WHERE archived_source.note_id=${m.note_id}
+              AND archived_source.source_id=${message_parts.source_id}
+              AND archived_source.archived_at IS NOT NULL)`
+          )
+        )
+        .orderBy(asc(message_parts.ordinal))
+        .all()
+        .map((p) => ({
+          id: p.id,
+          sourceId: p.source_id,
+          sourceName: p.source_name,
+          sourceKind: p.source_kind
+        })),
+      citations: m.active_version_id === null ? [] : this.citations(tx, m.active_version_id)
+    };
+  }
+
+  citations(tx: Transaction, versionId: VersionId): MessageCitation[] {
+    return tx.orm
+      .select()
+      .from(citations)
+      .where(eq(citations.version_id, versionId))
+      .orderBy(asc(citations.marker))
+      .all()
+      .map(citation);
+  }
+
+  versionOwner(tx: Transaction, versionId: VersionId): MessageId | null {
+    return (
+      tx.orm
+        .select({ id: message_versions.message_id })
+        .from(message_versions)
+        .where(eq(message_versions.id, versionId))
+        .get()?.id ?? null
+    );
+  }
+
+  /** Message ids of one thread page, oldest first. */
+  threadIds(
+    tx: Transaction,
+    input: { noteId: NoteId; threadRoot?: PartId; limit: number; before?: MessageId }
+  ): MessageId[] {
+    return tx.orm
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.note_id, input.noteId),
+          activeMessageCondition(),
+          input.threadRoot === undefined
+            ? isNull(messages.thread_root)
+            : eq(messages.thread_root, input.threadRoot),
+          input.before === undefined ? undefined : lt(messages.id, input.before)
+        )
+      )
+      .orderBy(desc(messages.id))
+      .limit(input.limit)
+      .all()
+      .reverse()
+      .map((row) => row.id);
+  }
+
+  /** A thread root is a visible attachment of a top-level message in the same note. */
+  isThreadRoot(tx: Transaction, noteId: NoteId, threadRoot: PartId): boolean {
+    const root = tx.orm
+      .select({
+        noteId: messages.note_id,
+        threadRoot: messages.thread_root,
+        archivedAt: messages.archived_at,
+        sourceArchived: sql<number>`EXISTS (SELECT 1 FROM note_sources a WHERE a.note_id=${messages.note_id} AND a.source_id=${message_parts.source_id} AND a.archived_at IS NOT NULL)`
+      })
+      .from(message_parts)
+      .innerJoin(messages, eq(messages.id, message_parts.message_id))
+      .where(eq(message_parts.id, threadRoot))
+      .get();
+
+    return (
+      root !== undefined &&
+      root.noteId === noteId &&
+      root.threadRoot === null &&
+      root.archivedAt === null &&
+      !root.sourceArchived
+    );
+  }
+
+  capturedMessage(tx: Transaction, noteId: NoteId, captureKey: string): MessageId | null {
+    return (
+      tx.orm
+        .select({ id: messages.id })
+        .from(messages)
+        .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, captureKey)))
+        .get()?.id ?? null
+    );
+  }
+
+  attachment(tx: Transaction, id: SourceId) {
+    return tx.orm
+      .select({ id: sources.id, name: sources.name, kind: sources.kind })
+      .from(sources)
+      .where(eq(sources.id, id))
+      .get();
+  }
+
+  insertMessage(tx: Transaction, values: typeof messages.$inferInsert): MessageId {
+    return tx.orm.insert(messages).values(values).returning({ id: messages.id }).get().id;
+  }
+
+  /** Inserts a version and makes it the message's active version. */
+  insertSelectedVersion(tx: Transaction, values: VersionRow): VersionId {
+    const version = tx.orm
+      .insert(message_versions)
+      .values(values)
+      .returning({ id: message_versions.id })
+      .get();
+
+    tx.orm
+      .update(messages)
+      .set({ active_version_id: version.id })
+      .where(eq(messages.id, values.message_id))
+      .run();
+
+    return version.id;
+  }
+
+  insertVersion(tx: Transaction, values: VersionRow): VersionId {
+    return tx.orm
+      .insert(message_versions)
+      .values(values)
+      .returning({ id: message_versions.id })
+      .get().id;
+  }
+
+  insertPart(
+    tx: Transaction,
+    values: { messageId: MessageId; ordinal: number; source: { id: SourceId; name: string; kind: typeof sources.$inferSelect.kind } }
+  ): void {
+    tx.orm
+      .insert(message_parts)
+      .values({
+        message_id: values.messageId,
+        ordinal: BigInt(values.ordinal),
+        source_id: values.source.id,
+        source_name: values.source.name,
+        source_kind: values.source.kind
+      })
+      .run();
+  }
+
+  /** Copies citations onto `versionId`, numbered from 1 in the given order. */
+  copyCitations(tx: Transaction, versionId: VersionId, kept: readonly MessageCitation[]): void {
+    for (const [index, value] of kept.entries())
+      tx.orm
+        .insert(citations)
+        .values({
+          version_id: versionId,
+          marker: BigInt(index + 1),
+          source_id: value.sourceId,
+          authored_version_id: value.input?.kind === 'page' ? value.input.versionId : null,
+          source_revision: value.input?.kind === 'source' ? value.input.revision : null,
+          document_id: value.documentId ?? null,
+          block_id: value.blockId ?? null,
+          range_start: value.rangeStart == null ? null : BigInt(value.rangeStart),
+          range_end: value.rangeEnd == null ? null : BigInt(value.rangeEnd),
+          source_name: value.sourceName,
+          anchor: JSON.stringify(value.anchor),
+          quote: value.quote
+        })
+        .run();
+  }
+
+  updateMessage(tx: Transaction, id: MessageId, values: Partial<typeof messages.$inferInsert>): void {
+    tx.orm.update(messages).set(values).where(eq(messages.id, id)).run();
+  }
+
+  deleteVersion(tx: Transaction, messageId: MessageId, versionId: VersionId): void {
+    tx.orm
+      .delete(message_versions)
+      .where(and(eq(message_versions.id, versionId), eq(message_versions.message_id, messageId)))
+      .run();
+  }
+
+  deleteMessage(tx: Transaction, id: MessageId): void {
+    tx.orm.delete(messages).where(eq(messages.id, id)).run();
+  }
+
+  latestVersionNumber(tx: Transaction, messageId: MessageId): bigint {
+    return (
+      tx.orm
+        .select({ number: message_versions.number })
+        .from(message_versions)
+        .where(eq(message_versions.message_id, messageId))
+        .orderBy(desc(message_versions.number))
+        .limit(1)
+        .get()?.number ?? 0n
+    );
+  }
+
+  private selectedMessages(tx: Transaction) {
+    return tx.orm
+      .select({ message: messages, version: message_versions })
+      .from(messages)
+      .leftJoin(message_versions, eq(message_versions.id, messages.active_version_id));
+  }
+
+  notebookBody(
+    tx: Transaction,
+    noteId: NoteId
+  ): { messageId: MessageId; versionId: VersionId; text: string } | undefined {
+    const row = this.selectedMessages(tx)
+      .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, notebookBodyCaptureKey)))
+      .get();
+
+    if (!row) return undefined;
+
+    if (!row.version || row.version.status !== 'complete')
+      throw new StudyError('invalid_input', 'Notebook body version is unavailable');
+
+    return { messageId: row.message.id, versionId: row.version.id, text: row.version.text };
+  }
+
+  /** The note's visible top-level authored text, joined into one body. */
+  notebookBodyFallback(tx: Transaction, noteId: NoteId): string {
+    return this.selectedMessages(tx)
+      .where(
+        and(
+          eq(messages.note_id, noteId),
+          eq(messages.role, 'user'),
+          activeMessageCondition(),
+          isNull(messages.thread_root),
+          eq(message_versions.status, 'complete')
+        )
+      )
+      .orderBy(asc(messages.id))
+      .all()
+      .map(({ version }) => version?.text ?? '')
+      .filter((text) => text.trim())
+      .join('\n\n');
+  }
+
+  isDeleting(tx: Transaction, id: NoteId): boolean {
+    return (
+      tx.orm
+        .select({ id: note_deletions.note_id })
+        .from(note_deletions)
+        .where(eq(note_deletions.note_id, id))
+        .get() !== undefined
+    );
+  }
+
+  archivedItems(tx: Transaction, noteId: NoteId): ArchivedNoteItem[] {
+    const archivedMessages = tx.orm
+      .select({ message: messages, text: message_versions.text })
+      .from(messages)
+      .leftJoin(message_versions, eq(message_versions.id, messages.active_version_id))
+      .where(and(eq(messages.note_id, noteId), isNotNull(messages.archived_at)))
+      .orderBy(desc(messages.archived_at), desc(messages.id))
+      .all()
+      .map(
+        ({ message, text }): ArchivedNoteItem => ({
+          target: { kind: 'message', id: message.id },
+          name: message.description ?? text?.slice(0, 120) ?? '',
+          archivedAt: message.archived_at!
+        })
+      );
+    const archivedPages = tx.orm
+      .select({ link: note_pages, name: pages.title })
+      .from(note_pages)
+      .innerJoin(pages, eq(pages.id, note_pages.page_id))
+      .where(
+        and(
+          eq(note_pages.note_id, noteId),
+          isNotNull(note_pages.archived_at),
+          sql`NOT EXISTS (SELECT 1 FROM ${page_deletions} d WHERE d.page_id=${note_pages.page_id})`
+        )
+      )
+      .orderBy(desc(note_pages.archived_at), desc(note_pages.page_id))
+      .all()
+      .map(
+        ({ link, name }): ArchivedNoteItem => ({
+          target: { kind: 'page', id: link.page_id },
+          name,
+          archivedAt: link.archived_at!
+        })
+      );
+    const archivedSources = tx.orm
+      .select({ link: note_sources, name: sources.name })
+      .from(note_sources)
+      .innerJoin(sources, eq(sources.id, note_sources.source_id))
+      .where(and(eq(note_sources.note_id, noteId), isNotNull(note_sources.archived_at)))
+      .orderBy(desc(note_sources.archived_at), desc(note_sources.source_id))
+      .all()
+      .map(
+        ({ link, name }): ArchivedNoteItem => ({
+          target: { kind: 'source', id: link.source_id },
+          name,
+          archivedAt: link.archived_at!
+        })
+      );
+
+    return [...archivedMessages, ...archivedPages, ...archivedSources].sort((a, b) =>
+      a.archivedAt > b.archivedAt ? -1 : a.archivedAt < b.archivedAt ? 1 : 0
+    );
+  }
+
+  setMessageArchived(
+    tx: Transaction,
+    noteId: NoteId,
+    id: MessageId,
+    archivedAt: bigint | null
+  ): boolean {
+    return (
+      tx.orm
+        .update(messages)
+        .set({ archived_at: archivedAt })
+        .where(and(eq(messages.id, id), eq(messages.note_id, noteId)))
+        .run().changes !== 0
+    );
+  }
+
+  /** Archiving changes what the note's context and selection may refer to. */
+  bumpArchiveRevisions(tx: Transaction, noteId: NoteId, timestamp: bigint): void {
+    tx.orm
+      .update(notes)
+      .set({
+        context_revision: sql`${notes.context_revision} + 1`,
+        selection_revision: sql`${notes.selection_revision} + 1`,
+        updated_at: timestamp
+      })
+      .where(eq(notes.id, noteId))
+      .run();
+  }
+
+  selection(tx: Transaction, noteId: NoteId): NoteSelection | null {
+    const row = tx.orm
+      .select({ revision: notes.selection_revision, selection: notes.selection })
+      .from(notes)
+      .where(eq(notes.id, noteId))
+      .get();
+
+    return row
+      ? {
+          revision: row.revision,
+          targets: selectionTargetsSchema.parse(JSON.parse(row.selection))
+        }
+      : null;
+  }
+
+  updateSelection(tx: Transaction, noteId: NoteId, value: NoteSelection): void {
+    tx.orm
+      .update(notes)
+      .set({ selection_revision: value.revision, selection: JSON.stringify(value.targets) })
+      .where(eq(notes.id, noteId))
+      .run();
+  }
+
+  deletion(tx: Transaction, noteId: NoteId): NoteDeletion | null {
+    const row = tx.orm.select().from(note_deletions).where(eq(note_deletions.note_id, noteId)).get();
+
+    return row
+      ? {
+          noteId,
+          operationId: row.operation_id,
+          status: row.status,
+          errorKind: row.error_kind === null ? null : errorKindSchema.parse(row.error_kind),
+          attempt: Number(row.attempt),
+          completedAt: row.completed_at
+        }
+      : null;
+  }
+
+  acceptDeletion(tx: Transaction, noteId: NoteId, operationId: string, timestamp: bigint): void {
+    tx.orm
+      .insert(note_deletions)
+      .values({ note_id: noteId, operation_id: operationId, status: 'pending', created_at: timestamp })
+      .run();
+  }
+
+  updateDeletion(
+    tx: Transaction,
+    noteId: NoteId,
+    values: Partial<typeof note_deletions.$inferInsert>
+  ): void {
+    tx.orm.update(note_deletions).set(values).where(eq(note_deletions.note_id, noteId)).run();
+  }
+
+  /** Captured run contexts and workflow correlations that belong to the note. */
+  deletionOwnership(tx: Transaction, noteId: NoteId): { contextIds: string[]; correlations: string[] } {
+    const contextIds = tx.orm
+      .select({ id: note_run_contexts.request_id })
+      .from(note_run_contexts)
+      .where(
+        or(
+          eq(note_run_contexts.note_id, noteId),
+          sql`EXISTS (SELECT 1 FROM json_each(${note_run_contexts.snapshot}, '$.additionalNoteIds') j WHERE j.value = ${noteId})`
+        )
+      )
+      .all()
+      .map((row) => row.id);
+    const events = tx.orm
+      .select({ correlationId: workflowEvents.correlationId })
+      .from(workflowEvents)
+      .where(sql`json_extract(${workflowEvents.payload}, '$.noteId') = ${noteId}`)
+      .all()
+      .map((row) => row.correlationId);
+
+    return { contextIds, correlations: [...new Set([...contextIds, ...events])] };
+  }
+
+  retainCorrelations(tx: Transaction, noteId: NoteId, correlations: readonly string[]): void {
+    for (const id of correlations)
+      tx.orm
+        .insert(note_deletion_correlations)
+        .values({ correlation_id: id, note_id: noteId })
+        .onConflictDoNothing()
+        .run();
+  }
+
+  deletionCorrelations(tx: Transaction, noteId: NoteId): string[] {
+    return tx.orm
+      .select({ id: note_deletion_correlations.correlation_id })
+      .from(note_deletion_correlations)
+      .where(eq(note_deletion_correlations.note_id, noteId))
+      .all()
+      .map((row) => row.id);
+  }
+
+  /** Records captured intents as retired by deletion and removes their captured context. */
+  retireCaptures(tx: Transaction, contextIds: readonly string[]): void {
+    for (const id of contextIds) {
+      const captured = tx.orm
+        .select()
+        .from(note_run_contexts)
+        .where(eq(note_run_contexts.request_id, id))
+        .get();
+
+      if (captured)
+        tx.orm
+          .insert(note_retired_intents)
+          .values({
+            note_id: captured.note_id,
+            intent_key: captured.intent_key,
+            request_id: id,
+            reason: 'note_deleted'
+          })
+          .onConflictDoNothing()
+          .run();
+
+      tx.orm.delete(note_run_contexts).where(eq(note_run_contexts.request_id, id)).run();
+    }
+  }
+
+  removeNote(tx: Transaction, id: NoteId): void {
+    tx.orm.delete(notes).where(eq(notes.id, id)).run();
+  }
+}

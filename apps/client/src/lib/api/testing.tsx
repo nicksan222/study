@@ -100,7 +100,7 @@ export function rpcTestTransport(read: (tag: string, input: unknown) => Promise<
     async call(path, input, options) {
       const tag = path.join('.');
 
-      if (tag === changesTag) return idle(options.signal);
+      if (tag === changesTag) return new Promise((_r, reject) => options.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true }));
 
       const procedure = procedureAt(contract, path);
       const policy = procedure ? policyOf(procedure) : undefined;

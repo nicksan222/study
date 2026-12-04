@@ -3,8 +3,6 @@ import { Test } from '@nestjs/testing';
 import { createStudyClient } from '@study/contracts';
 import type { StudyClient } from '@study/contracts';
 
-import { AppModule } from '../../src/app.module.ts';
-import { listen } from '../../src/bootstrap.ts';
 import { Clock } from '../../src/core/clock/clock.service.ts';
 import type { StudyOptions } from '../../src/core/config/study-options.ts';
 
@@ -71,6 +69,11 @@ async function start(
   owned: boolean
 ): Promise<TestApp> {
   const { clock, ...settings } = options;
+  // Loaded on first use: scripts that only take `OwnershipService` never evaluate feature decorators.
+  const [{ AppModule }, { listen }] = await Promise.all([
+    import('../../src/app.module.ts'),
+    import('../../src/bootstrap.ts')
+  ]);
   let builder = Test.createTestingModule({ imports: [AppModule.forRoot(settings)] });
 
   if (clock) builder = builder.overrideProvider(Clock).useValue(clock);

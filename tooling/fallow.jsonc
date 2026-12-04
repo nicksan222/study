@@ -235,8 +235,6 @@
   // Astro's native compiler consumes this pinned transitive runtime without a source import.
   "ignoreDependencies": ["@emnapi/runtime"],
   "entry": [
-    // The client HTML application is a runtime root.
-    "apps/client/src/main.tsx",
     // The speech worker is spawned by path.
     "apps/server/src/core/speech/speech-worker.ts",
     "packages/localization/test/api.types.ts",

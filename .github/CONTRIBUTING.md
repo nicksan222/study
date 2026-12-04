@@ -87,7 +87,7 @@ image independently of its path filters.
 Use the local web app in a browser for routine development and UI verification. First
 check `http://localhost:5173` and reuse it if Study is already working. Only otherwise
 run `bun dev` from the repository root inside the devcontainer to start the web app and
-Effect RPC server. Vite updates frontend modules; Bun watch restarts the backend when
+NestJS server. Vite updates frontend modules; Bun watch restarts the backend when
 its imported source changes. The native Vite config loader avoids temporary bundled-config
 restart loops. Development data lives in `target/web/study.sqlite`; set
 `STUDY_DATABASE` to use another database.
@@ -302,14 +302,18 @@ inclusion in Study, as defined in the Apache-2.0 license, is dual licensed under
 [Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), without any additional terms or
 conditions.
 
-The TypeScript server uses Drizzle with schema modules in `packages/db/src/schema`.
+The server in `apps/server` is a NestJS application with entry `src/main.ts`. Features live in
+`src/<feature>/` as a module, controller, service and repository; shared infrastructure lives in
+`src/core/`. The server uses Drizzle with schema modules in `packages/db/src/schema`.
 Run `bun gen` after changing the schema and `bun gen:check` to check drift.
-`packages/contracts` owns the typed Effect RPC groups and schemas. The shared desktop
-and browser client calls the feature handlers in `apps/server` through those contracts.
+`packages/contracts` owns the typed oRPC contracts and Zod schemas. The shared desktop
+and browser client calls the feature controllers through those contracts, using TanStack Query
+and the oRPC utilities in `apps/client/src/lib/api`. Files are generated with `nest generate`;
+the NestJS architecture is recorded in [NestJS application server](../doc/adr/nestjs-application-server.md).
 
-`@study/db` exports `Db` and the schema; it contains no business rules. Procedures live in
-`apps/server`, grouped by domain with input validation and a sibling `.test.ts` for each
-operation. Tests use fresh SQLite databases and actual services. `apps/server/src/runtime/main.ts`
+`@study/db` exports `Db` and the schema; it contains no business rules. Behavior lives in feature
+services, with a sibling `.spec.ts` beside the file under test and whole-application tests in
+`apps/server/test`. Tests use fresh SQLite databases and actual services. `apps/server/src/main.ts`
 starts and stops the server process. The app is local only; ChatGPT provider sign-in is retained.
 
 Tests import `test` from `@study/testing` and request native assertions as callback

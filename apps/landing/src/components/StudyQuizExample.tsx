@@ -1,3 +1,4 @@
+import type { QuizAnswer } from '@study/contracts';
 import { quizAnswerSchema } from '@study/contracts';
 import { createLocalization } from '@study/localization';
 import { landingCopy } from '@study/localization';
@@ -6,7 +7,6 @@ import { QuizQuestionView } from '@study/ui';
 import { QuizResultsView } from '@study/ui';
 import { QuizSessionView } from '@study/ui';
 import { SelectControl } from '@study/ui';
-import { Schema } from 'effect';
 import { useState } from 'react';
 
 import { kinds, sample, sampleResult } from './practice-samples';
@@ -14,7 +14,7 @@ import { PracticeExamplePresentation } from './PracticeExamplePresentation';
 
 type Lang = 'en' | 'it';
 
-type Answer = typeof quizAnswerSchema.Type;
+type Answer = QuizAnswer;
 
 /** Authored sample data and local callbacks drive the same question and results views as the app. */
 export function StudyQuizExample({
@@ -31,7 +31,7 @@ export function StudyQuizExample({
   const [kind, setKind] = useState<(typeof kinds)[number]>('single_choice');
   const [answer, setAnswer] = useState<Answer | null>(
     phase === 'result'
-      ? Schema.decodeUnknownSync(quizAnswerSchema)({ type: 'choice', choiceIds: [2n] })
+      ? quizAnswerSchema.parse({ type: 'choice', choiceIds: [2n] })
       : null
   );
   const [round, setRound] = useState(0);
@@ -72,7 +72,7 @@ export function StudyQuizExample({
             autoFocus={false}
             pending={!ready}
             last
-            submit={(value) => setAnswer(Schema.decodeUnknownSync(quizAnswerSchema)(value))}
+            submit={(value) => setAnswer(quizAnswerSchema.parse(value))}
           />
         </QuizSessionView>
       )}
