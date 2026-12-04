@@ -1,8 +1,8 @@
 /** Procedure builders that attach the read dependencies or write scopes of every endpoint. */
-import { isContractProcedure, oc } from '@orpc/contract';
+import { eventIterator, isContractProcedure, oc } from '@orpc/contract';
 import type { AnyContractProcedure, AnyContractRouter, AnySchema } from '@orpc/contract';
 
-import type { Failure } from './errors.ts';
+import { z } from 'zod';
 
 export const allDependencies = [
   'sources',
@@ -36,7 +36,10 @@ export type MutationPolicy = {
   readonly changes: Scopes | 'external';
 };
 
-export type Policy = QueryPolicy | MutationPolicy;
+/** A server-sent event sequence; it reads no cached state, so it is never invalidated. */
+export type StreamPolicy = { readonly kind: 'stream' };
+
+export type Policy = QueryPolicy | MutationPolicy | StreamPolicy;
 
 type ProcedureMeta = { readonly policy?: Policy };
 
@@ -73,6 +76,21 @@ export function mutation<I extends AnySchema, O extends AnySchema>(
   return built as typeof built & Kinded<'mutation'>;
 }
 
+/** A procedure whose output is an event iterator of `event` values. */
+export function stream<I extends AnySchema, E extends AnySchema>(input: I, event: E) {
+  const built = procedure
+    .meta({ policy: { kind: 'stream' } })
+    .input(input)
+    .output(eventIterator(event));
+
+  return built as typeof built & Kinded<'stream'>;
+}
+
+/** One committed change: the scopes it wrote, or a change outside the database. */
+export const changeSchema = z.union([z.array(z.enum(allDependencies)).min(1), z.literal('external')]);
+
+export type Change = z.infer<typeof changeSchema>;
+
 export function policyOf(procedure: AnyContractProcedure): Policy {
   const policy = (procedure['~orpc'].meta as ProcedureMeta).policy;
 
@@ -97,32 +115,5 @@ export function procedureAt(
 
   return isContractProcedure(node) ? node : undefined;
 }
-
-export type LiveResult<A> =
-  | { readonly _tag: 'Success'; readonly success: A }
-  | { readonly _tag: 'Failure'; readonly failure: Failure };
-
-/** Heartbeats establish transport liveness without pretending an old snapshot became fresh. */
-export type LiveFrame<A> =
-  | { readonly _tag: 'Snapshot'; readonly result: LiveResult<A> }
-  | { readonly _tag: 'Heartbeat' }
-  | { readonly _tag: 'Refreshing' };
-
-/** Client messages on the live socket; inputs use the oRPC serializer so bigints survive. */
-export type LiveClientMessage =
-  | {
-      readonly event: 'subscribe';
-      readonly data: {
-        readonly id: number;
-        readonly path: readonly string[];
-        readonly input: unknown;
-      };
-    }
-  | { readonly event: 'unsubscribe'; readonly data: { readonly id: number } };
-
-/** Server messages on the live socket; frames use the oRPC serializer. */
-export type LiveServerMessage = { readonly id: number; readonly frame: unknown };
-
-export const livePath = '/rpc/live';
 
 export const rpcPath = '/rpc';

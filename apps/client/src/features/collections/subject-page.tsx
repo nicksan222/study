@@ -63,7 +63,7 @@ export function SubjectPage({ project }: { project: ProjectId }) {
   if (state.isPending) return <SubjectOpening project={project} />;
 
   if (!state.data || state.isError)
-    return <SubjectOpenError project={project} onRetry={state.retry} />;
+    return <SubjectOpenError project={project} onRetry={() => void state.refetch()} />;
 
   return <SubjectContents project={state.data} />;
 }

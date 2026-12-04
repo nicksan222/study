@@ -4,7 +4,9 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Client modules outside lib/api importing the server package, the RPC client library,    │
- * │ the contract's client factory or a transport module other than lib/api.                  │
+ * │ the contract's client factory or a transport module other than lib/api. Client code    │
+ * │ uses TanStack Query directly: no other query library and no local `useQuery` or         │
+ * │ `useMutation` wrappers.                                                                  │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import { rpc } from '#client/lib/api/rpc.ts';                                          │
@@ -21,18 +23,49 @@ import { moduleSources, pathBelow, resolveRelative } from '../application-layout
 
 const serverPackages = /^(?:@study\/server|@orpc\/[^/]+)(?:\/|$)/;
 
-const transports = /^lib\/(?:effect\/(?:rpc|native)|study-client\/[^/]+)(?:\.[jt]sx?)?$/;
+const transports = /^lib\/study-client\/[^/]+(?:\.[jt]sx?)?$/;
+
+const queryLibraries = /^(?:@tanstack\/query-core|react-query|swr)(?:\/|$)/;
+
+const wrappers = new Set(['useQuery', 'useMutation']);
 
 const message = 'Reach the server only through #client/lib/api.';
+
+const queryMessage =
+  'Use useQuery and useMutation from @tanstack/react-query with #client/lib/api options; do not wrap them.';
 
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
     const path = pathBelow(context.filename, '/apps/client/src/');
 
-    if (path === null || path.startsWith('lib/api/')) return {};
+    if (path === null) return {};
 
-    return moduleSources((node, source) => {
+    const declared = (node: any) => {
+      if (node?.type === 'Identifier' && wrappers.has(node.name))
+        context.report({ node, message: queryMessage });
+    };
+    const definitions = {
+      FunctionDeclaration(node: any) {
+        declared(node.id);
+      },
+      VariableDeclarator(node: any) {
+        declared(node.id);
+      },
+      ExportSpecifier(node: any) {
+        if (node.parent.source?.value !== '@tanstack/react-query') declared(node.exported);
+      }
+    };
+
+    if (path.startsWith('lib/api/')) return definitions;
+
+    const sources = moduleSources((node, source) => {
+      if (queryLibraries.test(source)) {
+        context.report({ node, message: queryMessage });
+
+        return;
+      }
+
       const target = source.startsWith('#client/')
         ? source.slice('#client/'.length)
         : source.startsWith('.')
@@ -54,5 +87,7 @@ export default defineRule({
         if (specifier.imported?.name === 'createStudyClient')
           context.report({ node: specifier, message });
     });
+
+    return { ...definitions, ...sources };
   }
 });

@@ -20,7 +20,7 @@ export const edges = [rpc, noteSchema];`,
         "import { createStudyClient } from '@study/contracts';\nexport const edges = [createStudyClient];",
       'apps/client/src/pages/notes/transport.tsx':
         "export * from '#client/lib/study-client/notes';",
-      'apps/client/src/pages/notes/relative.tsx': "export * from '../../lib/effect/rpc.ts';",
+      'apps/client/src/pages/notes/relative.tsx': "export * from '../../lib/study-client/rpc.ts';",
       'apps/client/src/pages/notes/reach.tsx': "export * from '../../../../server/src/main.ts';"
     });
 
@@ -31,6 +31,31 @@ export const edges = [rpc, noteSchema];`,
       'apps/client/src/pages/notes/relative.tsx',
       'apps/client/src/pages/notes/server.tsx',
       'apps/client/src/pages/notes/transport.tsx'
+    ]);
+  }
+);
+
+test.unit.stable(
+  'client code uses TanStack Query hooks directly instead of local wrappers',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const paths = await lintRulePaths({ assert }, 'client-api-boundary', {
+      'apps/client/src/pages/notes/good.tsx': `import { useMutation, useQuery } from '@tanstack/react-query';
+import { notesQuery } from '#client/lib/api/rpc.ts';
+export const hooks = [useQuery(notesQuery), useMutation];`,
+      'apps/client/src/lib/api/re-export.ts': "export { useQuery } from '@tanstack/react-query';",
+      'apps/client/src/lib/api/hooks.ts':
+        'export function useQuery(options) { return options; }',
+      'apps/client/src/pages/notes/wrapper.tsx':
+        'export const useMutation = (options) => options;',
+      'apps/client/src/pages/notes/core.tsx': "import { QueryClient } from '@tanstack/query-core';"
+    });
+
+    expect(paths).toEqual([
+      'apps/client/src/lib/api/hooks.ts',
+      'apps/client/src/pages/notes/core.tsx',
+      'apps/client/src/pages/notes/wrapper.tsx'
     ]);
   }
 );

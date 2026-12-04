@@ -55,7 +55,7 @@ function MaterialPage({ kind }: { kind: Kind }) {
 
   if (!material)
     return state.isError ? (
-      <Unavailable retry={state.retry} />
+      <Unavailable retry={() => void state.refetch()} />
     ) : (
       <Loading label={t('LoadingPractice')} />
     );
