@@ -9,6 +9,7 @@ import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
 import { PagesService } from '../../pages/pages.service.ts';
+import { ProjectsService } from '../../projects/projects.service.ts';
 import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
 import { GenerationPlanAgent } from '../agents/generation-plan.agent.ts';
 import { NoveltyReviewAgent } from '../agents/novelty-review.agent.ts';
@@ -55,7 +56,9 @@ async function open() {
   apps.push(app);
 
   const materials = app.get(MaterialsService);
-  const page = app.get(PagesService).create({
+  const pages = app.get(PagesService);
+  const project = app.get(ProjectsService).create({ name: 'Biology' });
+  const page = pages.create({
     createKey: crypto.randomUUID(),
     inputs: [],
     citations: [],
@@ -70,7 +73,9 @@ async function open() {
       meta
     }
   });
+  pages.attachProject({ pageId: page.id, projectId: project.id });
   const request = materials.requestMaterialGeneration({
+    projectId: project.id,
     title: 'Cell division',
     kind: 'flashcards',
     inputs: [{ kind: 'page', versionId: page.version!.id }]
