@@ -68,9 +68,10 @@ test.unit.stable(
     const diagnostics = await lintFiles(
       { assert },
       {
-        'test/assertions.ts': "export { assert, expect } from 'vite-plus/test';",
-        'test/mock-export.ts': "export { vi as mocking } from 'vite-plus/test';",
-        'test/mock-namespace.ts': "import * as runner from 'vite-plus/test'; export { runner };"
+        'test/testing/assertions.ts': "export { assert, expect } from 'vite-plus/test';",
+        'test/testing/mock-export.ts': "export { vi as mocking } from 'vite-plus/test';",
+        'test/testing/mock-namespace.ts':
+          "import * as runner from 'vite-plus/test'; export { runner };"
       }
     );
 

@@ -451,3 +451,18 @@ test.unit.stable(
     ]);
   }
 );
+
+test.unit.stable(
+  'application server specs own their processes under the plain runner',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+      'apps/server/src/core/clock/clock.service.spec.ts': "Bun.spawn(['bun', 'main.ts']);",
+      'apps/server/test/main.e2e-spec.ts': "Bun.spawn(['bun', 'main.ts']);",
+      'apps/server/test/main.test.ts': "Bun.spawn(['bun', 'main.ts']);"
+    });
+
+    expect([...new Set(paths)]).toEqual(['apps/server/test/main.test.ts']);
+  }
+);

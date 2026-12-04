@@ -1,0 +1,44 @@
+import { test } from '@study/testing';
+
+import { lintRulePaths } from '../test/utils.ts';
+
+test.unit.stable(
+  'server files sit at the root, in core or in a feature folder with their role suffix',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const paths = await lintRulePaths({ assert }, 'server-layout', {
+      'apps/server/src/main.ts': 'export {};',
+      'apps/server/src/app.module.ts': 'export {};',
+      'apps/server/src/core/core.module.ts': 'export {};',
+      'apps/server/src/core/database/database.service.ts': 'export {};',
+      'apps/server/src/core/rpc/contract.decorator.ts': 'export {};',
+      'apps/server/src/notes/notes.module.ts': 'export {};',
+      'apps/server/src/notes/notes.repository.ts': 'export {};',
+      'apps/server/src/notes/notes.service.spec.ts': 'export {};',
+      'apps/server/src/notes/note-assistant.controller.ts': 'export {};',
+      'apps/server/src/notes/agents/note-reply.agent.ts': 'export {};',
+      'apps/server/src/notes/workflows/support/retry-budget.ts': 'export {};',
+      'apps/server/src/sources/decoders/pdf.decoder.ts': 'export {};',
+      'apps/server/test/main.e2e-spec.ts': 'export {};',
+      'apps/server/test/testing/create-test-app.ts': 'export {};',
+      'apps/server/src/helpers.ts': 'export {};',
+      'apps/server/src/core/clock.ts': 'export {};',
+      'apps/server/src/notes/helpers.ts': 'export {};',
+      'apps/server/src/notes/projects.service.ts': 'export {};',
+      'apps/server/src/notes/agents/reply.ts': 'export {};',
+      'apps/server/src/glossary/glossary.service.ts': 'export {};',
+      'apps/server/test/main.test.ts': 'export {};'
+    });
+
+    expect(paths).toEqual([
+      'apps/server/src/core/clock.ts',
+      'apps/server/src/glossary/glossary.service.ts',
+      'apps/server/src/helpers.ts',
+      'apps/server/src/notes/agents/reply.ts',
+      'apps/server/src/notes/helpers.ts',
+      'apps/server/src/notes/projects.service.ts',
+      'apps/server/test/main.test.ts'
+    ]);
+  }
+);

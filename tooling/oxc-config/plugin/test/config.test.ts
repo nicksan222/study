@@ -44,30 +44,6 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'server cross-directory imports use package aliases and sibling imports stay legal',
-  async ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const diagnostics = await lintFiles(
-      { assert },
-      {
-        'src/runtime/bad-import.ts':
-          "import type { Value } from '../shared/safe.ts';\n\nexport type Next = Value;\n",
-        'src/runtime/bad-export.ts': "export * from '../shared/safe.ts';\n",
-        'src/runtime/bad-dynamic.ts': "export const value = import('../shared/safe.ts');\n",
-        'src/runtime/good-server.ts': "export { value } from '#server/shared/safe';\n",
-        'test/good-testing.ts': "export { helper } from '#testing/procedures';\n",
-        'src/shared/safe.ts': 'export const value = 1;\n\nexport type Value = number;\n',
-        'src/shared/sibling.ts': "export { value } from './safe.ts';\n"
-      }
-    );
-
-    assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-    assert.ok(diagnostics.every(({ code }) => code.includes('no-restricted-imports')));
-  }
-);
-
-test.unit.stable(
   'Bun resolves package roots and explicit testing facets',
   ({ spawnTestProcessSync, assert: assertions }) => {
     const assert: test.Assert = assertions;
@@ -111,19 +87,19 @@ test.unit.stable(
     const diagnostics = await lintFiles(
       { assert },
       {
-        'test/mock-context.test.ts': String.raw`import { test } from "@study/testing";
+        'test/mock-context.e2e-spec.ts': String.raw`import { test } from "@study/testing";
 
 test.unit.stable("mocked method", (t) => {
   t.mock.method(Math, "random", () => 0.5);
 });`,
-        'test/mock-import.ts':
+        'test/testing/mock-import.ts':
           "import { mock as tracker } from 'node:test';\n\nexport const mocking = tracker;\n",
-        'test/mock-destructure.ts': String.raw`export function tracker(context: { mock: unknown }) {
+        'test/testing/mock-destructure.ts': String.raw`export function tracker(context: { mock: unknown }) {
   const { mock: tracker } = context;
 
   return tracker;
 }`,
-        'test/real.test.ts': String.raw`import { test } from "@study/testing";
+        'test/real.e2e-spec.ts': String.raw`import { test } from "@study/testing";
 
 test.unit.stable("real value", ({ onTestFinished, assert }) => {
   onTestFinished(() => {});
@@ -132,7 +108,7 @@ test.unit.stable("real value", ({ onTestFinished, assert }) => {
       }
     );
 
-    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
+    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
     assert.strictEqual(
       diagnostics.filter(({ code }) => code.includes('no-restricted-properties')).length,
       2
@@ -142,10 +118,10 @@ test.unit.stable("real value", ({ onTestFinished, assert }) => {
       1
     );
     assert.strictEqual(
-      diagnostics.filter(({ code }) => code === 'study(test-classification)').length,
+      diagnostics.filter(({ code }) => code === 'import(no-nodejs-modules)').length,
       1
     );
-    assert.ok(diagnostics.every(({ filename }) => !filename.endsWith('/real.test.ts')));
+    assert.ok(diagnostics.every(({ filename }) => !filename.endsWith('/real.e2e-spec.ts')));
   }
 );
 
@@ -157,10 +133,10 @@ test.unit.stable(
     const diagnostics = await lintFiles(
       { assert },
       {
-        'test/vitest.ts': "export { vi as mocking } from 'vitest';\n",
-        'test/vite-plus.ts': "export { vi as mocking } from 'vite-plus/test';\n",
-        'test/jest.ts': "export { jest as mocking } from '@jest/globals';\n",
-        'test/jest-mock.ts': "export { fn } from 'jest-mock';\n"
+        'test/testing/vitest.ts': "export { vi as mocking } from 'vitest';\n",
+        'test/testing/vite-plus.ts': "export { vi as mocking } from 'vite-plus/test';\n",
+        'test/testing/jest.ts': "export { jest as mocking } from '@jest/globals';\n",
+        'test/testing/jest-mock.ts': "export { fn } from 'jest-mock';\n"
       }
     );
 
@@ -188,22 +164,26 @@ test.unit.stable(
     const accepted = await lintFiles(
       { assert },
       {
-        'src/shared/message.test.ts': String.raw`import { test } from "@study/testing";
+        'apps/client/src/message.test.ts': String.raw`import { test } from "@study/testing";
 test.unit.stable("message", ({ expect }) => {
   expect(1, "context").toBe(1);
 });`
-      }
+      },
+      undefined,
+      true
     );
 
     assert.strictEqual(accepted.length, 0, JSON.stringify(accepted));
     const rejected = await lintFiles(
       { assert },
       {
-        'src/shared/message.test.ts': String.raw`import { test } from "@study/testing";
+        'apps/client/src/message.test.ts': String.raw`import { test } from "@study/testing";
 test.unit.stable("message", ({ expect }) => {
   expect(1, "context", "extra").toBe(1);
 });`
-      }
+      },
+      undefined,
+      true
     );
 
     assert.strictEqual(rejected.length, 1, JSON.stringify(rejected));

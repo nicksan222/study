@@ -19,7 +19,13 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { featureOf, kebab, moduleSources, pathBelow, resolveRelative } from '../application-layout.ts';
+import {
+  featureOf,
+  kebab,
+  moduleSources,
+  pathBelow,
+  resolveRelative
+} from '../application-layout.ts';
 
 const forbidden = /^(?:@study\/(?:server|db)|drizzle-orm|@nestjs\/[^/]+|bun|#server)(?:\/|$)/;
 

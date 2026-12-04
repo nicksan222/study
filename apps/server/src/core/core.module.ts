@@ -6,8 +6,10 @@ import { STUDY_OPTIONS, studyOptions } from './config/study-options.ts';
 import type { StudyOptions } from './config/study-options.ts';
 import { DatabaseModule } from './database/database.module.ts';
 import { LiveModule } from './live/live.module.ts';
+import { OutboxModule } from './outbox/outbox.module.ts';
 import { OriginMiddleware } from './rpc/origin.middleware.ts';
 import { RpcModule } from './rpc/rpc.module.ts';
+import { WorkflowEngineModule } from './workflows/workflow-engine.module.ts';
 
 /** Process-wide infrastructure every feature module may inject. */
 @Module({})
@@ -18,13 +20,21 @@ export class CoreModule implements NestModule {
     return {
       module: CoreModule,
       global: true,
-      imports: [DatabaseModule, RpcModule, LiveModule],
+      imports: [DatabaseModule, RpcModule, LiveModule, WorkflowEngineModule, OutboxModule],
       providers: [
         { provide: STUDY_OPTIONS, useValue: studyOptions(options) },
         Clock,
         OriginMiddleware
       ],
-      exports: [STUDY_OPTIONS, Clock, DatabaseModule, RpcModule, LiveModule]
+      exports: [
+        STUDY_OPTIONS,
+        Clock,
+        DatabaseModule,
+        RpcModule,
+        LiveModule,
+        WorkflowEngineModule,
+        OutboxModule
+      ]
     };
   }
 

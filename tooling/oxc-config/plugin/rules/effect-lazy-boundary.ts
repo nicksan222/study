@@ -27,8 +27,8 @@ import {
   constantDeclarator,
   lexicalResolver
 } from '../lexical-bindings.ts';
-import { property as field } from './effect-lifecycle-syntax.ts';
 import { isStoreFactory, resolveValue } from '../module-values.ts';
+import { property as field } from './effect-lifecycle-syntax.ts';
 import { chain, databaseOrm } from './persistence-syntax.ts';
 import { callbackTarget } from './synchronous-transactions.ts';
 

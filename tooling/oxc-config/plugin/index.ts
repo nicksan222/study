@@ -47,8 +47,8 @@ import themeColors from './rules/theme-colors.ts';
 import transactionNoIo from './rules/transaction-no-io.ts';
 import webE2eHarness from './rules/web-e2e-harness.ts';
 import webPageContract from './rules/web-page-contract.ts';
-import webPresentation from './rules/web-presentation.ts';
 import webPresentationPurity from './rules/web-presentation-purity.ts';
+import webPresentation from './rules/web-presentation.ts';
 import webRouterLoaders from './rules/web-router-loaders.ts';
 import webRouterNavigation from './rules/web-router-navigation.ts';
 

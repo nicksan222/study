@@ -62,7 +62,7 @@ export default defineConfig({
       {
         test: {
           name: 'tooling',
-          setupFiles: ['apps/server/test/testing/setup.ts'],
+          setupFiles: ['packages/testing/src/setup.ts'],
           exclude: [
             '**/*.browser.test.ts',
             '**/test-results/**',

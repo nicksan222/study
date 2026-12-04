@@ -1,0 +1,52 @@
+import { test } from '@study/testing';
+
+import { lintRule } from '../test/utils.ts';
+
+test.unit.stable(
+  'server modules keep feature, persistence and package edges on the allowed layout',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintRule(
+      { assert },
+      'server-dependencies',
+      {
+        'apps/server/src/notes/notes.service.ts': `import { ProjectsService } from '../projects/projects.service.ts';
+import { ProjectsModule } from '../projects/projects.module.ts';
+import { ProjectsRepository } from '../projects/projects.repository.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import { eq } from 'drizzle-orm';
+import { Effect } from 'effect';
+import { notes } from '#server/notes';
+export const edges = [ProjectsService, ProjectsModule, ProjectsRepository, DatabaseService, eq, Effect, notes];`,
+        'apps/server/src/notes/notes.repository.ts': `import { eq } from 'drizzle-orm';
+import { notes } from '@study/db';
+export const edges = [eq, notes];`,
+        'apps/server/src/notes/notes.controller.ts': `import { NotesRepository } from './notes.repository.ts';
+export const edges = [NotesRepository];`,
+        'apps/server/src/core/database/database.service.ts': `import { sql } from '@study/db';
+export const edges = [sql];`,
+        'apps/server/src/core/workflows/sqlite-workflow.store.ts': `import { sql } from '@study/db';
+export const edges = [sql];`,
+        'apps/server/src/core/live/live.gateway.ts': `import { NotesService } from '../../notes/notes.service.ts';
+export const edges = [NotesService];`,
+        'apps/server/src/notes/notes.service.spec.ts': `import { sql } from '@study/db';
+export const edges = [sql];`
+      },
+      true
+    );
+
+    expect(
+      diagnostics
+        .map(({ filename, message }) => `${filename.split('/apps/server/src/')[1]}: ${message}`)
+        .sort()
+    ).toEqual([
+      'core/live/live.gateway.ts: Core modules never depend on a feature.',
+      'notes/notes.controller.ts: Controllers call their service and never import a repository.',
+      'notes/notes.service.ts: Import the projects feature only through projects.service.ts or projects.module.ts.',
+      'notes/notes.service.ts: Only repositories, core stores and core/database touch Drizzle and the database package.',
+      'notes/notes.service.ts: Server modules use NestJS providers and Bun APIs; do not import this package.',
+      'notes/notes.service.ts: Server modules use relative imports so injected classes keep runtime metadata.'
+    ]);
+  }
+);

@@ -28,9 +28,12 @@ import {
   nestedRegistration,
   stringLiteral
 } from '../lexical-bindings.ts';
+import { resolveValue } from '../module-values.ts';
 import { bunOperation, namespaceImport } from '../process-operations.ts';
 import { fixtureOwnerPath, testApiOwnerPath, testFile } from '../test-owners.ts';
-import { resolveValue } from '../module-values.ts';
+
+/** Application server specs run under the plain Vitest runner with their own fixtures. */
+const applicationServerSpec = /\/apps\/server\/(?:src\/.+\.spec|test\/[^/]+\.e2e-spec)\.ts$/;
 
 function importedCall(context: any, node: any, source: RegExp, name: string): boolean {
   const value = resolveValue(context, node);
@@ -564,7 +567,8 @@ export default defineRule({
 
     if (
       path.includes('/packages/testing/src/') ||
-      (path.includes('/tooling/testing/') && !actualTest)
+      (path.includes('/tooling/testing/') && !actualTest) ||
+      applicationServerSpec.test(path)
     )
       return {};
 

@@ -65,7 +65,9 @@ export default defineRule({
 
       if (persistence.test(source)) {
         if (!persistenceOwner)
-          report('Only repositories, core stores and core/database touch Drizzle and the database package.');
+          report(
+            'Only repositories, core stores and core/database touch Drizzle and the database package.'
+          );
 
         return;
       }
@@ -89,8 +91,14 @@ export default defineRule({
         return;
       }
 
-      if (feature !== undefined && target !== `${owner}/${owner}.service` && target !== `${owner}/${owner}.module`)
-        report(`Import the ${owner} feature only through ${owner}.service.ts or ${owner}.module.ts.`);
+      if (
+        feature !== undefined &&
+        target !== `${owner}/${owner}.service` &&
+        target !== `${owner}/${owner}.module`
+      )
+        report(
+          `Import the ${owner} feature only through ${owner}.service.ts or ${owner}.module.ts.`
+        );
     });
   }
 });
