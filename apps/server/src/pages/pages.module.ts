@@ -6,6 +6,7 @@ import { PagesService } from './pages.service.ts';
 
 @Module({
   controllers: [PagesController],
-  providers: [PagesService, PagesRepository]
+  providers: [PagesService, PagesRepository],
+  exports: [PagesService]
 })
 export class PagesModule {}

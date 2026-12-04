@@ -109,6 +109,11 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { SettingsService } from '../settings/settings.service.ts';
+import { NoteOverviewService } from './authoring/note-overview.service.ts';
+import { NoteQuestionsService } from './authoring/note-questions.service.ts';
+import { NoteTitlesService } from './authoring/note-titles.service.ts';
+import { SectionTitlesService } from './authoring/section-titles.service.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { requireNote } from './notes.repository.ts';
 
@@ -237,7 +242,12 @@ export class NotesService {
     private readonly repository: NotesRepository,
     private readonly clock: Clock,
     private readonly outbox: OutboxService,
-    private readonly retirement: WorkflowRetirementService
+    private readonly retirement: WorkflowRetirementService,
+    private readonly settings: SettingsService,
+    private readonly titles: NoteTitlesService,
+    private readonly questions: NoteQuestionsService,
+    private readonly sectionTitles: SectionTitlesService,
+    private readonly overview: NoteOverviewService
   ) {}
 
   private createNote(tx: Transaction, input: NewNote): Note {
@@ -462,7 +472,7 @@ export class NotesService {
   }
 
   noteSummaries(): NoteSummaries {
-    throw new Error('Not implemented');
+    return this.overview.noteSummaries();
   }
 
   ask(input: AskInput): AskResult {
@@ -553,7 +563,7 @@ export class NotesService {
     return this.database.transaction(changes, (tx) => {
       const note = this.createNote(tx, {
         project: input.project,
-        title: text('english', 'NewNote'),
+        title: text(this.settings.appLanguage(tx), 'NewNote'),
         titleSource: 'provisional'
       });
 
@@ -576,7 +586,7 @@ export class NotesService {
   }
 
   requestTitle(input: ReplyRequestInput): TitleRequest {
-    throw new Error('Not implemented');
+    return this.titles.requestTitle(input.noteId);
   }
 
   requestReply(input: ReplyRequestInput): ReplyRequest {
@@ -875,27 +885,30 @@ export class NotesService {
   }
 
   questionSnapshot(input: QuestionVersionInput): QuestionSnapshot {
-    throw new Error('Not implemented');
+    return this.questions.questionSnapshot(input);
   }
 
+  /** Commits detection on its own, so a rejected automatic answer cannot erase the saved kind. */
   publishQuestion(input: QuestionVersionInput & QuestionClassification): Promise<void> {
-    throw new Error('Not implemented');
+    if (this.questions.publishQuestion(input)) this.answerQuestion(input);
+
+    return Promise.resolve();
   }
 
   sectionTitleSnapshot(input: SectionTitleInput): SectionTitleSnapshot {
-    throw new Error('Not implemented');
+    return this.sectionTitles.sectionTitleSnapshot(input);
   }
 
   publishSectionTitle(input: PublishSectionTitleInput): void {
-    throw new Error('Not implemented');
+    this.sectionTitles.publishSectionTitle(input);
   }
 
   titleSnapshot(input: TitleSnapshotInput): TitleSnapshot {
-    throw new Error('Not implemented');
+    return this.titles.titleSnapshot(input);
   }
 
   publishTitle(input: PublishTitleInput): TitleRequest {
-    throw new Error('Not implemented');
+    return this.titles.publishTitle(input);
   }
 
   requireReplySnapshot(input: ReplySnapshotInput): ReplySnapshot {
@@ -1071,6 +1084,6 @@ export class NotesService {
   }
 
   validateBackup(tx: Transaction, requireRetired?: boolean): boolean {
-    throw new Error('Not implemented');
+    return this.overview.validateBackup(tx, requireRetired);
   }
 }

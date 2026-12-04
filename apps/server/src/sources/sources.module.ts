@@ -11,6 +11,15 @@ import { SourceIngestionWorkflow } from './workflows/source-ingestion.workflow.t
 
 @Module({
   controllers: [SourcesController],
-  providers: [SourcesService, SourcesRepository, TextConversionAgent, VisionTranscriptionAgent, PdfTextConversionAgent, SourceIngestionWorkflow, SourceCorrectionWorkflow]
+  providers: [
+    SourcesService,
+    SourcesRepository,
+    TextConversionAgent,
+    VisionTranscriptionAgent,
+    PdfTextConversionAgent,
+    SourceIngestionWorkflow,
+    SourceCorrectionWorkflow
+  ],
+  exports: [SourcesService]
 })
 export class SourcesModule {}

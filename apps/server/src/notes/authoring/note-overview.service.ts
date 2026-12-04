@@ -1,0 +1,94 @@
+import { Injectable } from '@nestjs/common';
+import {
+  anchorSchema,
+  noteContextIntentSchema,
+  replySnapshotSchema,
+  runSelectionContextSchema,
+  selectionTargetsSchema,
+  StudyError
+} from '@study/contracts';
+import type { NoteSummaries } from '@study/contracts';
+
+import { BackupParticipant } from '../../core/backups/backup-participant.ts';
+import type { BackupHooks } from '../../core/backups/backup-participant.ts';
+import { DatabaseService } from '../../core/database/database.service.ts';
+import type { Transaction } from '../../core/database/database.service.ts';
+import { parseStored } from '../../core/workflows/schema-json.ts';
+import { AuthoringRepository } from './authoring.repository.ts';
+import type { ReplyRequestRow, RunContextRow } from './authoring.repository.ts';
+import { noteExcerpt } from './excerpt.ts';
+
+/** Lists notes with their background activity, and checks that a backup holds valid note records. */
+@Injectable()
+@BackupParticipant()
+export class NoteOverviewService implements BackupHooks {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly repository: AuthoringRepository
+  ) {}
+
+  noteSummaries(): NoteSummaries {
+    return {
+      items: this.database.read((tx) =>
+        this.repository.summaries(tx).map(({ text, ...row }) => ({
+          ...row,
+          excerpt: text === null ? null : noteExcerpt(text),
+          running: row.activity !== 'idle'
+        }))
+      )
+    };
+  }
+
+  /**
+   * Accepts a snapshot whose note deletions have finished and whose stored note records decode.
+   * With `requireRetired`, captured note context must also belong to retired generation work.
+   */
+  validateBackup(tx: Transaction, requireRetired = false): boolean {
+    if (this.repository.deletionPending(tx))
+      throw new StudyError('invalid_input', 'Backup requires completed note cleanup');
+
+    for (const selection of this.repository.selections(tx))
+      selectionTargetsSchema.parse(JSON.parse(selection));
+
+    for (const row of this.repository.runContexts(tx)) this.validateCapture(tx, row, requireRetired);
+
+    for (const row of this.repository.replyRequests(tx)) this.validateReply(tx, row);
+
+    for (const anchor of this.repository.anchors(tx)) anchorSchema.parse(JSON.parse(anchor));
+
+    return true;
+  }
+
+  private validateCapture(tx: Transaction, row: RunContextRow, requireRetired: boolean): void {
+    const captured = parseStored(runSelectionContextSchema, row.snapshot);
+    const requested = parseStored(noteContextIntentSchema, row.intent);
+
+    if (
+      captured.requestId !== row.request_id ||
+      captured.noteId !== row.note_id ||
+      captured.intentKey !== row.intent_key ||
+      captured.askDigest !== requested.askDigest ||
+      requested.noteId !== row.note_id ||
+      requested.intentKey !== row.intent_key
+    )
+      throw new StudyError('invalid_input', 'Backup capture identity is invalid');
+
+    if (requireRetired && !this.repository.generationRetired(tx, row.request_id))
+      throw new StudyError('invalid_input', 'Backup contains actionable note capture');
+  }
+
+  private validateReply(tx: Transaction, row: ReplyRequestRow): void {
+    const captured = parseStored(replySnapshotSchema, row.snapshot);
+    const version = this.repository.messageVersion(tx, row.version_id);
+
+    if (
+      captured.requestId !== row.request_id ||
+      captured.noteId !== row.note_id ||
+      captured.versionId !== row.version_id ||
+      !version ||
+      version.message_id !== captured.messageId ||
+      (version.generation_request_id !== null && version.generation_request_id !== row.request_id)
+    )
+      throw new StudyError('invalid_input', 'Backup reply provenance is invalid');
+  }
+}

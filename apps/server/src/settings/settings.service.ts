@@ -65,8 +65,8 @@ import {
   recommendChatGptModel
 } from '../core/ai/providers/chatgpt/chatgpt-catalog.service.ts';
 import { ChatGptSession } from '../core/ai/providers/chatgpt/chatgpt-session.service.ts';
-import { STUDY_OPTIONS } from '../core/config/study-options.ts';
-import type { StudyOptions } from '../core/config/study-options.ts';
+import { STUDY_OPTIONS } from '../core/config/config.tokens.ts';
+import type { StudyOptions } from '../core/config/config.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { UsageService } from '../core/observability/usage.service.ts';
@@ -121,7 +121,7 @@ function llmSettingsFrom(values: Record<string, unknown>): LlmSettings {
 
     return withoutRetired({
       provider: LlmProvider.CHAT_GPT,
-      model: value === LlmModel.LUNA || value === LlmModel.SOL ? value : undefined
+      model: Object.values(LlmModel).find((model) => model === value)
     });
   };
 
@@ -317,20 +317,19 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     );
   }
 
-  modelUpdates(): Promise<ModelUpdate[]> {
-    return this.withAccount((account) => {
-      if (!this.options.modelUpdateNotices) return [];
+  /** Offers for selections still in place that the user has not dismissed. */
+  async modelUpdates(): Promise<ModelUpdate[]> {
+    if (!this.options.modelUpdateNotices) return [];
 
-      return this.database.read((tx) => {
-        const { recommendations, dismissed } = this.visibleCatalog(tx, account);
-        const settings = this.savedLlmSettings(tx);
+    const account = (await this.session.accountKey()) ?? null;
 
-        return recommendations.filter(
-          (notice) =>
-            stillSelected(settings, notice) &&
-            !dismissed.some((entry) => sameNotice(entry, notice))
-        );
-      });
+    return this.database.read((tx) => {
+      const { recommendations, dismissed } = this.visibleCatalog(tx, account);
+      const settings = this.savedLlmSettings(tx);
+      const open = (notice: ModelUpdate) =>
+        stillSelected(settings, notice) && !dismissed.some((entry) => sameNotice(entry, notice));
+
+      return recommendations.filter(open);
     });
   }
 

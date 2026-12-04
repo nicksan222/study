@@ -12,8 +12,7 @@ describe('studyOptions', () => {
     ).toMatchObject({
       databasePath: '/data/study.sqlite',
       modelUpdateNotices: false,
-      reconciliationMs: 1_000,
-      heartbeatMs: 10_000
+      reconciliationMs: 1_000
     });
   });
 
@@ -26,7 +25,10 @@ describe('studyOptions', () => {
 
   test.each([
     [{}, 'STUDY_DATABASE is required'],
-    [{ databasePath: ':memory:', heartbeatMs: 5 }, 'heartbeatMs must be between 10 and 10000']
+    [
+      { databasePath: ':memory:', reconciliationMs: 5 },
+      'reconciliationMs must be between 10 and 60000'
+    ]
   ])('rejects %o', (options, message) => {
     expect(() => studyOptions(options)).toThrow(new RangeError(message));
   });
@@ -37,12 +39,12 @@ describe('studyOptions', () => {
 
   test('the module serves typed options', async () => {
     const module = await Test.createTestingModule({
-      imports: [StudyConfigModule.forRoot({ databasePath: ':memory:', heartbeatMs: 50 })]
+      imports: [StudyConfigModule.forRoot({ databasePath: ':memory:', reconciliationMs: 50 })]
     }).compile();
 
     expect(module.get<StudyOptions>(STUDY_OPTIONS)).toMatchObject({
       databasePath: ':memory:',
-      heartbeatMs: 50
+      reconciliationMs: 50
     });
   });
 });

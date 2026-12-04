@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { StudyError } from '@study/contracts';
 import type {
   AcceptRestoreInput,
   BackupId,
@@ -11,67 +12,106 @@ import type {
   SearchResult
 } from '@study/contracts';
 
+import { BackupParticipant } from '../core/backups/backup-participant.ts';
+import { BackupsService } from '../core/backups/backups.service.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { WORKFLOW_ENGINE_OPTIONS } from '../core/workflows/workflow-engine.module-definition.ts';
+import type { WorkflowEngineModuleOptions } from '../core/workflows/workflow-engine.module-definition.ts';
+import { SystemRepository } from './system.repository.ts';
 
+const allKinds = [
+  'project',
+  'note',
+  'source',
+  'passage',
+  'message',
+  'material',
+  'page',
+  'question'
+] as const;
+
+/**
+ * Health, search and managed backups. It owns the backup scope: the content counts a restore
+ * preview reports, and whether pending deletions block a restore.
+ */
+@BackupParticipant()
 @Injectable()
 export class SystemService {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly repository: SystemRepository,
+    private readonly backups: BackupsService,
+    @Inject(WORKFLOW_ENGINE_OPTIONS) private readonly engine: WorkflowEngineModuleOptions
+  ) {}
+
   createBackup(): Promise<BackupManifest> {
-    throw new Error('Not implemented');
+    return this.backups.create();
   }
 
   listBackups(): Promise<BackupManifest[]> {
-    throw new Error('Not implemented');
+    return this.backups.list();
   }
 
   readBackup(id: BackupId): Promise<string> {
-    throw new Error('Not implemented');
+    return this.backups.read(id);
   }
 
   importBackup(bytes: string): Promise<BackupManifest> {
-    throw new Error('Not implemented');
+    return this.backups.import(bytes);
   }
 
   deleteBackup(id: BackupId): Promise<void> {
-    throw new Error('Not implemented');
+    return this.backups.delete(id);
   }
 
   previewRestore(id: BackupId): Promise<RestorePreview> {
-    throw new Error('Not implemented');
+    return this.backups.previewRestore(id);
   }
 
   acceptRestore(input: AcceptRestoreInput): Promise<RestoreStatus> {
-    throw new Error('Not implemented');
+    return this.backups.accept(input);
   }
 
   restoreStatus(): Promise<RestoreStatus> {
-    throw new Error('Not implemented');
+    return this.backups.status();
   }
 
   discardRestoreRecovery(): Promise<void> {
-    throw new Error('Not implemented');
+    return this.backups.discardRecovery();
   }
 
-  health(): Promise<Health> {
-    throw new Error('Not implemented');
+  health(): Health {
+    this.database.read((tx) => this.repository.ping(tx));
+
+    return { protocolVersion: 1, workersRunning: this.workersRunning(), testMode: false };
   }
 
-  search(input: SearchInput): SearchResult {
-    throw new Error('Not implemented');
+  search({ query, kinds, limit, project }: SearchInput): SearchResult {
+    const input = { query, kinds: kinds ?? allKinds, limit, project: project ?? null };
+
+    return { hits: this.database.read((tx) => this.repository.search(tx, input)) };
   }
 
-  startWorkers(): Promise<void> {
-    throw new Error('Not implemented');
+  /** The workflow worker runs for the whole life of the process; starting it again does nothing. */
+  startWorkers(): void {
+    if (!this.workersRunning())
+      throw new StudyError('unsupported', 'Workers are disabled for this process');
   }
 
-  stopWorkers(): Promise<void> {
-    throw new Error('Not implemented');
+  stopWorkers(): void {
+    throw new StudyError('unsupported', 'Workers run for the whole life of the process');
   }
 
   backupScope(tx: Transaction): BackupScope {
-    throw new Error('Not implemented');
+    return this.repository.backupScope(tx);
   }
 
   backupRestoreBlocked(scope: BackupScope): boolean {
-    throw new Error('Not implemented');
+    return scope.tombstones > 0 || scope.historyPrunes > 0;
+  }
+
+  private workersRunning(): boolean {
+    return this.engine.worker !== false;
   }
 }

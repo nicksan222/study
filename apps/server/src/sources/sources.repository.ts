@@ -12,6 +12,7 @@ import {
   uploadedSourceOrigins
 } from '@study/contracts';
 import type {
+  Anchor,
   Block,
   ContentSnapshotId,
   CountSourcesInput,
@@ -140,6 +141,11 @@ export function impactToken(value: unknown): string {
   return new CryptoHasher('sha256')
     .update(JSON.stringify(value, (_, item: unknown) => (typeof item === 'bigint' ? String(item) : item)))
     .digest('hex');
+}
+
+/** Blob columns are declared as Node buffers; SQLite stores any Uint8Array view the same way. */
+function blob(bytes: Uint8Array): typeof source_blobs.$inferInsert.bytes {
+  return bytes as typeof source_blobs.$inferInsert.bytes;
 }
 
 function checkedBytes(value: Uint8Array): Uint8Array {
@@ -366,14 +372,14 @@ export class SourcesRepository {
             project_id: input.projectId,
             uri: input.uri,
             size_bytes: BigInt(bytes.byteLength),
-            sha256: sha256(bytes),
+            sha256: blob(sha256(bytes)),
             created_at: createdAt
           })
           .run().lastInsertRowid
       )
     );
 
-    tx.orm.insert(source_blobs).values({ source_id: id, bytes }).run();
+    tx.orm.insert(source_blobs).values({ source_id: id, bytes: blob(bytes) }).run();
     tx.orm
       .insert(source_processing)
       .values({ source_id: id, revision: 1n, request_id: input.requestId })
@@ -383,7 +389,7 @@ export class SourcesRepository {
       .values({
         source_id: id,
         revision: 1n,
-        bytes,
+        bytes: blob(bytes),
         kind: input.kind,
         mime: input.mime,
         uri: input.uri
@@ -413,11 +419,11 @@ export class SourcesRepository {
         kind: input.kind,
         mime: input.mime,
         size_bytes: BigInt(bytes.byteLength),
-        sha256: sha256(bytes)
+        sha256: blob(sha256(bytes))
       })
       .where(eq(sources.id, input.id))
       .run();
-    tx.orm.update(source_blobs).set({ bytes }).where(eq(source_blobs.source_id, input.id)).run();
+    tx.orm.update(source_blobs).set({ bytes: blob(bytes) }).where(eq(source_blobs.source_id, input.id)).run();
     const updated = this.require(tx, input.id);
 
     tx.orm
@@ -425,7 +431,7 @@ export class SourcesRepository {
       .values({
         source_id: input.id,
         revision: next,
-        bytes,
+        bytes: blob(bytes),
         kind: updated.kind,
         mime: updated.mime,
         uri: updated.uri
@@ -541,7 +547,7 @@ export class SourcesRepository {
           last_block: BigInt(index),
           anchor: JSON.stringify(block.anchor),
           text: block.text,
-          content_hash: sha256(block.text)
+          content_hash: blob(sha256(block.text))
         })
         .run();
     });
@@ -615,7 +621,7 @@ export class SourcesRepository {
       : null;
   }
 
-  original(tx: Transaction, id: SourceId): Uint8Array | null {
+  original(tx: Transaction, id: SourceId): Uint8Array<ArrayBuffer> | null {
     const blob = tx.orm.select().from(source_blobs).where(eq(source_blobs.source_id, id)).get();
 
     return blob ? new Uint8Array(blob.bytes) : null;
@@ -639,7 +645,7 @@ export class SourcesRepository {
         project_id: input.projectId,
         note_id: input.noteId,
         source_id: input.sourceId,
-        input_hash: input.hash,
+        input_hash: blob(input.hash),
         duration_ms: BigInt(input.durationMs)
       })
       .run();
@@ -904,6 +910,29 @@ export class SourcesRepository {
       )
       .onConflictDoNothing()
       .run();
+  }
+
+  citationEvidence(
+    tx: Transaction,
+    input: { sourceId: SourceId; documentId: ContentSnapshotId; blockOrdinal: number; quote: string }
+  ): { sourceName: string; blockId: string; anchor: Anchor } | null {
+    const row = tx.orm
+      .select({ name: sources.name, block: blocks })
+      .from(content_snapshots)
+      .innerJoin(sources, eq(sources.id, content_snapshots.source_id))
+      .innerJoin(blocks, eq(blocks.document_id, content_snapshots.id))
+      .where(
+        and(
+          eq(content_snapshots.id, input.documentId),
+          eq(content_snapshots.source_id, input.sourceId),
+          eq(blocks.ordinal, BigInt(input.blockOrdinal))
+        )
+      )
+      .get();
+
+    if (!row || !input.quote || !row.block.text.includes(input.quote)) return null;
+
+    return { sourceName: row.name, blockId: row.block.editing_id, anchor: storedBlock(row.block).anchor };
   }
 
   private pinned(tx: Transaction, snapshotId: ContentSnapshotId): boolean {

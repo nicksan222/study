@@ -1,6 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  detectedMime,
+  documentSchema,
+  isDelimitedSource,
+  Language,
+  sniff,
+  StudyError,
+  textConversionInputSchema
+} from '@study/contracts';
 import type {
   AddLinkInput,
+  Anchor,
   ContentSnapshotId,
   ConversionStrategy,
   CorrectBlockInput,
@@ -39,12 +49,34 @@ import type {
   SourcePreviewInput,
   SourceProcessing,
   SourceProcessingJob,
-  SourcePublicationRequested
+  SourcePublicationRequested,
+  WorkflowEventType
 } from '@study/contracts';
+import { text } from '@study/localization';
 import type { StaticMessageKey } from '@study/localization';
 
 import type { AgentBase } from '../core/ai/agent.base.ts';
+import { AI_CREDENTIALS, AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
+import type { AiCredentials, AiPreferences } from '../core/ai/ai.tokens.ts';
+import { Clock } from '../core/clock/clock.service.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
+import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
+import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
+import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { PdfTextConversionAgent } from './agents/pdf-text-conversion.agent.ts';
+import { TextConversionAgent } from './agents/text-conversion.agent.ts';
+import type { VisionTranscription } from './agents/vision-transcription.agent.ts';
+import { delimitedPreview } from './decoders/attachment-preview.decoder.ts';
+import { decoderPath } from './decoders/capability.decoder.ts';
+import { checkInput, DEFAULT_MAX_BYTES } from './decoders/common.decoder.ts';
+import { validateLink } from './decoders/link.decoder.ts';
+import { decodePdf } from './decoders/pdf.decoder.ts';
+import { validateRecordingImport } from './decoders/recording.decoder.ts';
+import { decodeText } from './decoders/text.decoder.ts';
+import { visionDocument } from './decoders/vision.decoder.ts';
+import { sameBytes, SourcesRepository } from './sources.repository.ts';
 
 export type ConversionInput = { kind: 'text'; text: string } | { kind: 'pdf'; bytes: Uint8Array };
 
@@ -88,195 +120,755 @@ export type HistoricalDocumentKey = {
 export type SourceDocumentPublication = {
   event: SourcePublicationRequested;
   document: Document;
+  /** The workflow step publishing the document; a superseded attempt cannot commit. */
+  owner?: AgentRunOwner;
 };
 
 export type ImportedSource = { name: string; bytes: Uint8Array; projectId: ProjectId | null };
 
+/** A quoted passage of one block in an extraction the source owns. */
+export type CitationEvidenceInput = {
+  sourceId: SourceId;
+  documentId: ContentSnapshotId;
+  blockOrdinal: number;
+  quote: string;
+};
+
+export type CitationEvidence = { sourceName: string; blockId: string; anchor: Anchor };
+
+const changes = ['sources'] as const;
+
+const MAX_PREVIEW_BYTES = 2 * 1024 * 1024;
+
+const MAX_CONVERTED_TEXT = 100_000;
+
+const publicationEvents: WorkflowEventType[] = [
+  'SourceProcessingRequested',
+  'SourceCorrectionRequested',
+  'SourceIndexed',
+  'SourceProcessingFailed'
+];
+
+const conversionStrategies: readonly ConversionStrategyDescription[] = [
+  { id: 'chatgpt', label: 'ConversionChatGpt', supportedInputs: ['text', 'pdf'] }
+];
+
+function requestedEvent(
+  sourceId: SourceId,
+  revision: number,
+  requestId: string,
+  causationId: string | null = null
+) {
+  return {
+    type: 'SourceProcessingRequested' as const,
+    eventId: crypto.randomUUID(),
+    causationId,
+    correlationId: requestId,
+    inputVersion: revision,
+    depth: causationId === null ? 0 : 1,
+    sourceId,
+    requestId
+  };
+}
+
+function convertedDocument(value: Document): Document {
+  const document = documentSchema.parse(value);
+  const size = document.blocks.reduce((total, block) => total + block.text.length, 0);
+
+  if (!size || size > MAX_CONVERTED_TEXT)
+    throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
+
+  return document;
+}
+
+/**
+ * Uploaded files, links and recordings with their originals, revisions and extracted documents.
+ * Commits processing requests through the outbox; extraction runs in the source workflows.
+ */
 @Injectable()
 export class SourcesService {
-  conversionStrategies(): ConversionStrategy[] {
-    throw new Error('Not implemented');
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly repository: SourcesRepository,
+    private readonly clock: Clock,
+    private readonly outbox: OutboxService,
+    private readonly retirement: WorkflowRetirementService,
+    private readonly control: WorkflowControlService,
+    private readonly textAgent: TextConversionAgent,
+    private readonly pdfAgent: PdfTextConversionAgent,
+    @Optional() @Inject(AI_CREDENTIALS) private readonly credentials?: AiCredentials,
+    @Optional() @Inject(AI_PREFERENCES) private readonly preferences?: AiPreferences
+  ) {}
+
+  async conversionStrategies(): Promise<ConversionStrategy[]> {
+    const language = (await this.preferences?.language()) ?? Language.ENGLISH;
+    const locale = language === Language.ITALIAN ? 'italian' : 'english';
+
+    return conversionStrategies.map((strategy) => ({
+      id: strategy.id,
+      name: text(locale, strategy.label),
+      supportedInputs: [...strategy.supportedInputs]
+    }));
   }
 
-  previewHistory(_input: SourceHistoryInput): SourceHistoryPreview {
-    throw new Error('Not implemented');
-  }
+  conversionStrategy(id: string): ConversionStrategyDescription {
+    const strategy = conversionStrategies.find((item) => item.id === id);
 
-  retireHistory(_input: SourceHistoryRetire): Promise<SourceHistoryPreview> {
-    throw new Error('Not implemented');
-  }
+    if (!strategy) throw new StudyError('unsupported', 'Conversion strategy is unavailable');
 
-  extractions(_input: ExtractionHistoryInput): ExtractionPage {
-    throw new Error('Not implemented');
-  }
-
-  exportRevision(_input: RevisionExportInput): RevisionExport {
-    throw new Error('Not implemented');
-  }
-
-  currentExtraction(_input: CurrentExtractionInput): ExactExtraction | null {
-    throw new Error('Not implemented');
-  }
-
-  extraction(_input: ExactExtractionInput): ExactExtraction {
-    throw new Error('Not implemented');
-  }
-
-  importCapability(_input: ImportCapabilityInput): Promise<ImportCapability> {
-    throw new Error('Not implemented');
-  }
-
-  get(_input: SourceIdInput): Source {
-    throw new Error('Not implemented');
-  }
-
-  preview(_input: SourcePreviewInput): SourcePreview {
-    throw new Error('Not implemented');
-  }
-
-  sourceExport(_input: SourceIdInput): SourceExport {
-    throw new Error('Not implemented');
-  }
-
-  find(_input: SourceIdInput): Source | null {
-    throw new Error('Not implemented');
-  }
-
-  list(_input: SourcePageInput): SourcePage {
-    throw new Error('Not implemented');
-  }
-
-  count(_input: CountSourcesInput): bigint {
-    throw new Error('Not implemented');
-  }
-
-  sourceProcessing(_input: SourceIdInput): SourceProcessingJob {
-    throw new Error('Not implemented');
-  }
-
-  addLink(_input: AddLinkInput): Source {
-    throw new Error('Not implemented');
-  }
-
-  create(_input: CreateSourceInput): Source {
-    throw new Error('Not implemented');
-  }
-
-  replaceSource(_input: ReplaceSourceInput): SourceProcessing {
-    throw new Error('Not implemented');
-  }
-
-  correctBlock(_input: CorrectBlockInput): SourceProcessing {
-    throw new Error('Not implemented');
-  }
-
-  previewDeletion(_input: SourceIdInput): SourceDeletionPreview {
-    throw new Error('Not implemented');
-  }
-
-  delete(_input: SourceIdInput): Promise<boolean> {
-    throw new Error('Not implemented');
-  }
-
-  requestProcessing(_input: RequestProcessingInput): SourceProcessing {
-    throw new Error('Not implemented');
-  }
-
-  convertDocument(
-    _strategyId: string,
-    _input: ConversionInput,
-    _context: ConversionContext
-  ): Promise<Document> {
-    throw new Error('Not implemented');
-  }
-
-  conversionStrategy(_id: string): ConversionStrategyDescription {
-    throw new Error('Not implemented');
+    return strategy;
   }
 
   conversionStrategyForInput(
-    _preferredId: string,
-    _kind: ConversionInput['kind']
+    preferredId: string,
+    kind: ConversionInput['kind']
   ): ConversionStrategyDescription {
-    throw new Error('Not implemented');
+    const strategy = this.conversionStrategy(preferredId);
+
+    if (!strategy.supportedInputs.includes(kind))
+      throw new StudyError('unsupported', 'No conversion strategy supports this input');
+
+    return strategy;
   }
 
-  processingState(_id: SourceId): SourceProcessing {
-    throw new Error('Not implemented');
+  /** Converts pasted text or a PDF into a document with the strategy's agents. */
+  async convertDocument(
+    strategyId: string,
+    input: ConversionInput,
+    context: ConversionContext
+  ): Promise<Document> {
+    this.conversionStrategyForInput(strategyId, input.kind);
+
+    if (input.kind === 'text') {
+      if (!textConversionInputSchema.safeParse({ text: input.text }).success)
+        throw new StudyError('invalid_input', 'Invalid conversion input');
+
+      const markdown = await context.generate<{ text: string }, string>(this.textAgent, {
+        text: input.text
+      });
+
+      return convertedDocument(
+        decodeText({
+          bytes: new TextEncoder().encode(markdown),
+          kind: 'text',
+          mime: 'text/markdown'
+        })
+      );
+    }
+
+    checkInput(input.bytes, DEFAULT_MAX_BYTES);
+    const pageCount = await decodePdf(input.bytes).catch((cause: unknown) => {
+      throw new StudyError('invalid_input', 'Cannot read PDF', { cause });
+    });
+    const transcription = await context.generate<unknown, VisionTranscription>(this.pdfAgent, {
+      prompt: `Transcribe all ${pageCount} page(s) in order.`,
+      data: input.bytes,
+      mediaType: 'application/pdf'
+    });
+    let document: Document;
+
+    try {
+      document = visionDocument(transcription.pages, pageCount);
+    } catch (cause) {
+      throw new StudyError('invalid_input', 'Invalid PDF transcription', { cause });
+    }
+
+    return convertedDocument(document);
   }
 
-  setSourceProject(_input: SetSourceProjectInput): Source {
-    throw new Error('Not implemented');
+  decodeImportedMarkdown(bytes: Uint8Array): Document {
+    return decodeText({ bytes, kind: 'text', mime: 'text/markdown' });
   }
 
-  noteSources(_input: NoteSourcesInput): NoteSource[] {
-    throw new Error('Not implemented');
+  async importCapability(input: ImportCapabilityInput): Promise<ImportCapability> {
+    const path = decoderPath(input);
+    const account = this.credentials ? await this.credentials.account() : undefined;
+    const authentication =
+      account === undefined ? 'unavailable' : account?.refreshToken ? 'session_configured' : 'signed_out';
+
+    return {
+      kind: input.kind,
+      recognized: input.kind !== 'other',
+      status: path === 'none' || path === 'vision' ? 'unavailable' : 'supported',
+      path,
+      reason: path === 'none' ? 'no_decoder' : path === 'vision' ? 'provider_unverified' : 'local_decoder',
+      provider: { authentication, capability: 'unverified' }
+    };
   }
 
-  noteSourceExtraction(_input: SourceLink): ExactExtraction | null {
-    throw new Error('Not implemented');
+  get({ id }: SourceIdInput): Source {
+    return this.database.read((tx) => this.repository.require(tx, id));
   }
 
-  importRecording(_input: RecordingImport): Source {
-    throw new Error('Not implemented');
+  find({ id }: SourceIdInput): Source | null {
+    return this.database.read((tx) => this.repository.find(tx, id));
   }
 
-  sourceSnapshot(_input: SourceSnapshotKey): SourceSnapshot {
-    throw new Error('Not implemented');
+  /** `next` is the cursor for the following page, or null on the last page. */
+  list(input: SourcePageInput): SourcePage {
+    return this.database.read((tx) => {
+      const items = this.repository.list(tx, input);
+      const last = items.at(-1);
+      const more =
+        last !== undefined &&
+        items.length === input.limit &&
+        this.repository.list(tx, { ...input, limit: 1, before: last.id }).length > 0;
+
+      return { items, next: more ? last.id : null };
+    });
   }
 
-  sourceDocument(_id: SourceId): SourceDocument {
-    throw new Error('Not implemented');
+  count(input: CountSourcesInput): bigint {
+    return this.database.read((tx) => this.repository.count(tx, input));
   }
 
-  document(_input: HistoricalDocumentKey): SourceDocument {
-    throw new Error('Not implemented');
+  /** A bounded table preview of a delimited upload. */
+  preview({ id }: SourcePreviewInput): SourcePreview {
+    return this.database.read((tx) => {
+      const source = this.repository.require(tx, id);
+
+      if (!isDelimitedSource(source)) return { kind: 'unavailable', reason: 'unsupported' };
+
+      if (source.sizeBytes > MAX_PREVIEW_BYTES) return { kind: 'unavailable', reason: 'size' };
+
+      return delimitedPreview(this.repository.original(tx, id) ?? new Uint8Array(), source.mime);
+    });
   }
 
-  noticeSourceProcessingFailure(_event: SourcePublicationRequested): void {
-    throw new Error('Not implemented');
+  /** The current original bytes, for download. */
+  sourceExport({ id }: SourceIdInput): SourceExport {
+    return this.database.read((tx) => {
+      const source = this.repository.require(tx, id);
+      const bytes = this.repository.original(tx, id);
+
+      if (!bytes) throw new StudyError('not_found', 'source not found');
+
+      return { source, bytes };
+    });
   }
 
-  publishSourceDocument(_input: SourceDocumentPublication): ContentSnapshotId {
-    throw new Error('Not implemented');
+  exportRevision(input: RevisionExportInput): RevisionExport {
+    return this.database.read((tx) => {
+      this.repository.require(tx, input.sourceId);
+
+      return this.repository.revisionExport(tx, input);
+    });
   }
 
-  decodeImportedMarkdown(_bytes: Uint8Array): Document {
-    throw new Error('Not implemented');
+  sourceProcessing({ id }: SourceIdInput): SourceProcessingJob {
+    return this.database.read((tx) => this.repository.processingJob(tx, id));
   }
 
-  createImportedInTransaction(_tx: Transaction, _input: ImportedSource): Source {
-    throw new Error('Not implemented');
+  processingState(id: SourceId): SourceProcessing {
+    return this.database.read((tx) => this.repository.requireProcessing(tx, id));
   }
 
-  currentExtractionInTransaction(_tx: Transaction, _id: SourceId): ExactExtraction | null {
-    throw new Error('Not implemented');
+  extraction(input: ExactExtractionInput): ExactExtraction {
+    return this.database.read((tx) => this.extractionInTransaction(tx, input));
   }
 
-  belongsToProjectInTransaction(_tx: Transaction, _id: SourceId, _projectId: ProjectId): boolean {
-    throw new Error('Not implemented');
+  extractionInTransaction(tx: Transaction, input: ExactExtractionInput): ExactExtraction {
+    this.repository.require(tx, input.sourceId);
+
+    return this.repository.extraction(tx, input);
   }
 
-  sourceInTransaction(_tx: Transaction, _id: SourceId): Source {
-    throw new Error('Not implemented');
+  currentExtraction({ id }: CurrentExtractionInput): ExactExtraction | null {
+    return this.database.read((tx) => this.currentExtractionInTransaction(tx, id));
   }
 
-  extractionInTransaction(_tx: Transaction, _input: ExactExtractionInput): ExactExtraction {
-    throw new Error('Not implemented');
+  currentExtractionInTransaction(tx: Transaction, id: SourceId): ExactExtraction | null {
+    this.repository.require(tx, id);
+
+    return this.repository.currentExtraction(tx, id);
   }
 
-  archiveNoteInTransaction(
-    _tx: Transaction,
-    _input: SourceLink & { archivedAt: bigint | null }
-  ): void {
-    throw new Error('Not implemented');
+  extractions(input: ExtractionHistoryInput): ExtractionPage {
+    return this.database.read((tx) => {
+      this.repository.require(tx, input.sourceId);
+
+      return this.repository.extractions(tx, input);
+    });
   }
 
-  attachInTransaction(_tx: Transaction, _input: SourceLink): void {
-    throw new Error('Not implemented');
+  sourceSnapshot({ id, revision }: SourceSnapshotKey): SourceSnapshot {
+    const snapshot = this.database.read((tx) => this.repository.snapshot(tx, id, revision));
+
+    if (!snapshot) throw new StudyError('not_found', 'source revision not found');
+
+    return snapshot;
   }
 
-  validateBackup(_tx: Transaction): boolean {
-    throw new Error('Not implemented');
+  sourceDocument(id: SourceId): SourceDocument {
+    const document = this.database.read((tx) => this.repository.currentDocument(tx, id));
+
+    if (!document) throw new StudyError('not_found', 'source document not found');
+
+    return document;
   }
+
+  document(input: HistoricalDocumentKey): SourceDocument {
+    const document = this.database.read((tx) => this.repository.historicalDocument(tx, input));
+
+    if (!document) throw new StudyError('not_found', 'source document not found');
+
+    return document;
+  }
+
+  create(input: CreateSourceInput): Source {
+    return this.database.transaction(changes, (tx) => this.upload(tx, input, 'attachment'));
+  }
+
+  createImportedInTransaction(tx: Transaction, input: ImportedSource): Source {
+    return this.upload(tx, input, 'import');
+  }
+
+  addLink(input: AddLinkInput): Source {
+    const uri = validateLink(input.url);
+
+    return this.database.transaction(changes, (tx) => {
+      const requestId = crypto.randomUUID();
+      const source = this.repository.create(
+        tx,
+        {
+          name: input.name ?? uri,
+          kind: 'link',
+          mime: 'text/uri-list',
+          origin: 'web',
+          projectId: input.projectId,
+          uri,
+          bytes: new TextEncoder().encode(uri),
+          requestId
+        },
+        this.clock.unixSeconds()
+      );
+
+      this.outbox.emit(tx, requestedEvent(source.id, 1, requestId));
+
+      return source;
+    });
+  }
+
+  /** Stores a new revision of the original and requests its extraction. */
+  replaceSource(input: ReplaceSourceInput): SourceProcessing {
+    const name = input.name.trim();
+    const detected = sniff(name, input.bytes);
+
+    return this.database.transaction(changes, (tx) => {
+      const requestId = crypto.randomUUID();
+      const state = this.repository.replace(tx, {
+        id: input.id,
+        expectedRevision: input.expectedRevision,
+        requestId,
+        bytes: input.bytes,
+        name,
+        kind: detected.kind,
+        mime: detected.mime
+      });
+
+      this.outbox.emit(tx, requestedEvent(input.id, state.revision, requestId));
+
+      return state;
+    });
+  }
+
+  /** Extracts the current revision again. */
+  requestProcessing(input: RequestProcessingInput): SourceProcessing {
+    return this.database.transaction(changes, (tx) => {
+      this.repository.checkProcessing(tx, input.id, input.expectedRevision);
+      const requestId = crypto.randomUUID();
+
+      this.repository.setRequest(tx, input.id, requestId);
+      this.outbox.emit(tx, requestedEvent(input.id, input.expectedRevision, requestId));
+
+      return this.repository.requireProcessing(tx, input.id);
+    });
+  }
+
+  /** Requests a learner correction of one block of the published extraction. */
+  correctBlock(input: CorrectBlockInput): SourceProcessing {
+    return this.database.transaction(changes, (tx) => {
+      const state = this.repository.requireProcessing(tx, input.id);
+
+      if (state.documentId !== input.documentId)
+        throw new StudyError('invalid_input', 'source document is stale');
+
+      if (this.repository.publishedRequest(tx, input.id) !== state.requestId)
+        throw new StudyError('invalid_input', 'source processing is pending');
+
+      if (this.repository.blockText(tx, input.documentId, input.ordinal) !== input.before)
+        throw new StudyError('invalid_input', 'source block is stale');
+
+      const requestId = crypto.randomUUID();
+
+      this.repository.setRequest(tx, input.id, requestId);
+      this.outbox.emit(tx, {
+        type: 'SourceCorrectionRequested',
+        eventId: crypto.randomUUID(),
+        causationId: null,
+        correlationId: requestId,
+        inputVersion: state.revision,
+        depth: 0,
+        sourceId: input.id,
+        requestId,
+        documentId: input.documentId,
+        ordinal: input.ordinal,
+        before: input.before,
+        after: input.after
+      });
+
+      return this.repository.requireProcessing(tx, input.id);
+    });
+  }
+
+  /** Moves the source to another project, or out of every project. */
+  setSourceProject(input: SetSourceProjectInput): Source {
+    return this.database.transaction(['sources', 'projects'], (tx) => {
+      const source = this.repository.find(tx, input.id);
+
+      if (!source) throw new StudyError('not_found', 'source not found');
+
+      if (source.projectId === input.projectId) return source;
+
+      if (input.projectId !== null && !this.repository.projectExists(tx, input.projectId))
+        throw new StudyError('not_found', 'project not found');
+
+      this.repository.setProject(tx, input.id, input.projectId);
+      const state = this.repository.requireProcessing(tx, input.id);
+      const eventId = crypto.randomUUID();
+
+      this.outbox.emit(tx, {
+        type: 'SourceProjectChanged',
+        eventId,
+        causationId: null,
+        correlationId: eventId,
+        inputVersion: state.revision,
+        depth: 0,
+        sourceId: input.id
+      });
+
+      if (state.documentId !== null) {
+        const indexed = crypto.randomUUID();
+
+        this.outbox.emit(tx, {
+          type: 'SourceIndexed',
+          eventId: indexed,
+          causationId: null,
+          correlationId: indexed,
+          inputVersion: state.revision,
+          depth: 0,
+          projectId: input.projectId,
+          sourceId: input.id,
+          documentId: state.documentId
+        });
+      }
+
+      return this.repository.require(tx, input.id);
+    });
+  }
+
+  /** Commits an extraction for the event's request; a repeated publication returns the stored one. */
+  publishSourceDocument({ event, document, owner }: SourceDocumentPublication): ContentSnapshotId {
+    return this.database.transaction(changes, (tx) => {
+      if (owner) this.retirement.assertActive(tx, owner);
+
+      const source = this.repository.require(tx, event.sourceId);
+      const result = this.repository.publish(
+        tx,
+        {
+          id: event.sourceId,
+          expectedRevision: event.inputVersion,
+          requestId: event.requestId,
+          document
+        },
+        this.clock.unixSeconds()
+      );
+
+      if (result.published)
+        this.outbox.emit(tx, {
+          type: 'SourceIndexed',
+          eventId: crypto.randomUUID(),
+          causationId: event.eventId,
+          correlationId: event.correlationId,
+          inputVersion: event.inputVersion,
+          depth: event.depth + 1,
+          projectId: source.projectId,
+          sourceId: event.sourceId,
+          documentId: result.documentId
+        });
+
+      return result.documentId;
+    });
+  }
+
+  /** Records once that the event's request failed, unless a newer request replaced it. */
+  noticeSourceProcessingFailure(event: SourcePublicationRequested, owner?: AgentRunOwner): void {
+    this.database.transaction(changes, (tx) => {
+      if (owner) this.retirement.assertActive(tx, owner);
+
+      const state = this.repository.processing(tx, event.sourceId);
+
+      if (state?.revision !== event.inputVersion || state.requestId !== event.requestId) return;
+
+      const eventId = `source-failed/${event.eventId}`;
+
+      if (this.repository.eventExists(tx, eventId)) return;
+
+      this.outbox.emit(tx, {
+        type: 'SourceProcessingFailed',
+        eventId,
+        causationId: event.eventId,
+        correlationId: event.correlationId,
+        inputVersion: event.inputVersion,
+        depth: event.depth + 1,
+        sourceId: event.sourceId,
+        requestId: event.requestId
+      });
+    });
+  }
+
+  /** Imports a recorded WAV for a note once per request id. */
+  importRecording(input: RecordingImport): Source {
+    validateRecordingImport(input);
+    const hash = new Bun.CryptoHasher('sha256')
+      .update(
+        JSON.stringify([
+          input.requestId,
+          String(input.projectId),
+          String(input.noteId),
+          input.name,
+          input.durationMs
+        ])
+      )
+      .update(input.bytes)
+      .digest() as Uint8Array;
+
+    return this.database.transaction(['sources', 'notes'], (tx) => {
+      if (!this.repository.noteExists(tx, input.noteId))
+        throw new StudyError('invalid_input', 'recording note does not belong to project');
+
+      const receipt = this.repository.recordingReceipt(tx, input.requestId);
+
+      if (receipt) {
+        if (!sameBytes(receipt.hash, hash))
+          throw new StudyError('invalid_input', 'recording request differs from its receipt');
+
+        const source = this.repository.find(tx, receipt.sourceId);
+
+        if (!source) throw new StudyError('invalid_input', 'recording source was deleted');
+
+        return source;
+      }
+
+      const source = this.repository.create(
+        tx,
+        {
+          name: input.name,
+          kind: 'audio',
+          mime: 'audio/wav',
+          origin: 'recording',
+          projectId: input.projectId,
+          uri: null,
+          bytes: input.bytes,
+          requestId: input.requestId
+        },
+        this.clock.unixSeconds()
+      );
+
+      this.repository.saveRecordingReceipt(tx, {
+        requestId: input.requestId,
+        projectId: input.projectId,
+        noteId: input.noteId,
+        sourceId: source.id,
+        hash,
+        durationMs: input.durationMs
+      });
+      this.outbox.emit(tx, requestedEvent(source.id, 1, input.requestId, input.requestId));
+
+      return source;
+    });
+  }
+
+  noteSources(input: NoteSourcesInput): NoteSource[] {
+    return this.database.read((tx) => this.repository.noteSources(tx, input));
+  }
+
+  noteSourceExtraction(input: SourceLink): ExactExtraction | null {
+    return this.database.read((tx) => {
+      if (!this.repository.noteHasSource(tx, input))
+        throw new StudyError('not_found', 'Note item is unavailable');
+
+      return this.repository.currentExtraction(tx, input.sourceId);
+    });
+  }
+
+  attachInTransaction(tx: Transaction, input: SourceLink): void {
+    this.repository.require(tx, input.sourceId);
+    this.repository.attach(tx, input);
+  }
+
+  archiveNoteInTransaction(tx: Transaction, input: SourceLink & { archivedAt: bigint | null }): void {
+    this.repository.archiveNoteSource(tx, input);
+  }
+
+  belongsToProjectInTransaction(tx: Transaction, id: SourceId, projectId: ProjectId): boolean {
+    return this.repository.belongsToProject(tx, id, projectId);
+  }
+
+  sourceInTransaction(tx: Transaction, id: SourceId): Source {
+    return this.repository.require(tx, id);
+  }
+
+  /** The block a citation quotes, or null when the quote is not in that block of the source's extraction. */
+  citationEvidenceInTransaction(tx: Transaction, input: CitationEvidenceInput): CitationEvidence | null {
+    return this.repository.citationEvidence(tx, input);
+  }
+
+  validateBackup(tx: Transaction): boolean {
+    return this.repository.validateBackup(tx);
+  }
+
+  previewHistory(input: SourceHistoryInput): SourceHistoryPreview {
+    return this.database.read((tx) => this.repository.historyPreview(tx, input));
+  }
+
+  /** Retires unpinned extractions confirmed by a preview token and stops the runs that captured them. */
+  async retireHistory(input: SourceHistoryRetire): Promise<SourceHistoryPreview> {
+    const { preview, runs } = this.database.transaction(changes, (tx) => {
+      const preview = this.repository.historyPreview(tx, input);
+
+      if (preview.token !== input.token)
+        throw new StudyError('invalid_input', 'Source history preview changed');
+
+      if (preview.blockedSnapshotIds.length)
+        throw new StudyError('invalid_input', 'Exact evidence retains source extraction history');
+
+      const snapshotIds = preview.candidates.map((item) => item.snapshotId);
+      const correlations = this.repository.extractionCorrelations(tx, input.sourceId, snapshotIds);
+      const runs = [
+        ...this.retirement.retire(tx, correlations.ids, publicationEvents),
+        ...this.retirement.retire(tx, correlations.inputIds, ['SourceCorrectionRequested'])
+      ];
+
+      this.retirement.scrub(tx, correlations.ids);
+      this.retirement.scrubCorrectionInputs(tx, correlations.inputIds);
+      this.repository.retireExtractions(tx, input.sourceId, snapshotIds);
+
+      if (snapshotIds.length) {
+        const eventId = crypto.randomUUID();
+
+        this.outbox.emit(tx, {
+          type: 'SourceHistoryPruned',
+          eventId,
+          causationId: null,
+          correlationId: eventId,
+          inputVersion: 1,
+          depth: 0,
+          sourceId: input.sourceId,
+          snapshotIds
+        });
+      }
+
+      return { preview, runs };
+    });
+
+    await this.terminate(runs, 'Source history retired');
+
+    return preview;
+  }
+
+  previewDeletion({ id }: SourceIdInput): SourceDeletionPreview {
+    return this.database.read((tx) => this.repository.deletionPreview(tx, id));
+  }
+
+  /** Deletes the source with its revisions and extractions, retiring every run that carried them. */
+  async delete({ id }: SourceIdInput): Promise<boolean> {
+    const runs = this.database.transaction(changes, (tx) => {
+      const correlations = this.repository.retirementCorrelations(tx, id);
+
+      if (!this.repository.delete(tx, id)) return null;
+
+      const runs = this.retirement.retire(tx, correlations, [
+        ...publicationEvents,
+        'SourceProjectChanged'
+      ]);
+
+      this.retirement.scrub(tx, correlations);
+      const eventId = crypto.randomUUID();
+
+      this.outbox.emit(tx, {
+        type: 'SourceDeleted',
+        eventId,
+        causationId: null,
+        correlationId: eventId,
+        inputVersion: 1,
+        depth: 0,
+        sourceId: id
+      });
+
+      return runs;
+    });
+
+    if (runs === null) return false;
+
+    await this.terminate(runs, 'Source deleted');
+
+    return true;
+  }
+
+  private upload(
+    tx: Transaction,
+    input: { name: string; bytes: Uint8Array; projectId: ProjectId | null },
+    origin: 'attachment' | 'import'
+  ): Source {
+    const detected = sniff(input.name, input.bytes);
+    const requestId = crypto.randomUUID();
+    const source = this.repository.create(
+      tx,
+      {
+        name: input.name,
+        kind: detected.kind,
+        mime: detected.mime,
+        origin,
+        projectId: input.projectId,
+        uri: null,
+        bytes: input.bytes,
+        requestId
+      },
+      this.clock.unixSeconds()
+    );
+
+    this.outbox.emit(tx, requestedEvent(source.id, 1, requestId));
+
+    return source;
+  }
+
+  private async terminate(runs: readonly string[], reason: string): Promise<void> {
+    await Promise.all(
+      [...new Set(runs)].map(async (id) => {
+        await this.control.terminate(id, reason);
+        await this.control.result(id).catch(() => undefined);
+      })
+    );
+  }
+}
+
+/** The kind and mime to decode `bytes` as: content sniffing wins unless it only found plain text. */
+export function decodingKind(
+  name: string,
+  bytes: Uint8Array,
+  mime: string,
+  fetchedMime?: string
+): { kind: SourceKind; mime: string } {
+  const detected = sniff(name, bytes);
+  const declared = detectedMime(mime);
+  const chosen =
+    detected.kind !== 'other' && (detected.kind !== 'text' || declared.kind === 'other')
+      ? detected
+      : declared;
+
+  if (fetchedMime === 'text/html' && ['text', 'code', 'other'].includes(detected.kind))
+    return { kind: 'web', mime: 'text/html' };
+
+  return { kind: chosen.kind, mime: chosen.mime };
 }

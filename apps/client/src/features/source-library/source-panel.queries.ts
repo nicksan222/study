@@ -89,6 +89,7 @@ function useExtractionCapability(
 export function useExtractionJob(id: SourceId, source?: Source, enabled = true) {
   const state = useSourceProcessingExecution(id, enabled);
   const capability = useExtractionCapability(source, state, enabled);
+  process.stderr.write('JOB ' + JSON.stringify({p: state.processing?.requestId, pend: state.isPending, c: capability.capability?.status, cp: capability.pending}) + '\n');
 
   return describeExtractionJob({
     processing: state.processing,

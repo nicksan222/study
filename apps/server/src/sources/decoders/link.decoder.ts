@@ -30,7 +30,10 @@ export function validateLink(address: string): string {
     // Reported below with the same message as an unsupported scheme.
   }
 
-  throw new StudyError('invalid_input', 'Only HTTP and HTTPS URLs without credentials are supported');
+  throw new StudyError(
+    'invalid_input',
+    'Only HTTP and HTTPS URLs without credentials are supported'
+  );
 }
 
 function statusFailure(status: number): StudyError {
@@ -40,8 +43,15 @@ function statusFailure(status: number): StudyError {
   );
 }
 
+function tooLarge(): StudyError {
+  return new StudyError('invalid_input', 'Page exceeds the size limit');
+}
+
+async function discard(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => undefined);
+}
+
 async function boundedBytes(response: Response, limit: number): Promise<Uint8Array> {
-  const tooLarge = () => new StudyError('invalid_input', 'Page exceeds the size limit');
   const declared = Number(response.headers.get('content-length'));
 
   if (Number.isFinite(declared) && declared > limit) throw tooLarge();
@@ -55,7 +65,8 @@ async function boundedBytes(response: Response, limit: number): Promise<Uint8Arr
     size += chunk.byteLength;
 
     if (size > limit) {
-      await response.body.cancel().catch(() => undefined);
+      await discard(response);
+
       throw tooLarge();
     }
 
@@ -65,54 +76,67 @@ async function boundedBytes(response: Response, limit: number): Promise<Uint8Arr
   return new Uint8Array(Bun.concatArrayBuffers(chunks));
 }
 
-/** Fetches one page, validating every redirect target and bounding size and time. */
-export async function fetchLink(address: string, options: FetchLinkOptions = {}): Promise<FetchedLink> {
-  const limit = options.maxBytes ?? 32 * 1024 * 1024;
-  const redirects = options.maxRedirects ?? 5;
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? 15_000);
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+/** The next address of a redirect, validated like the first. */
+function redirectTarget(response: Response, from: URL, remaining: number): URL {
+  const location = response.headers.get('location');
+
+  if (!location || remaining <= 0)
+    throw new StudyError('invalid_input', 'Invalid or excessive redirects');
+
+  return new URL(validateLink(new URL(location, from).href));
+}
+
+async function followRedirects(
+  address: string,
+  options: FetchLinkOptions,
+  signal: AbortSignal
+): Promise<FetchedLink> {
   const send = options.fetch ?? ((input: URL, init: RequestInit) => fetch(input, init));
   let url = new URL(validateLink(address));
+  let remaining = options.maxRedirects ?? 5;
+  let response = await send(url, { redirect: 'manual', signal, headers });
+
+  while (response.status >= 300 && response.status < 400) {
+    await discard(response);
+    url = redirectTarget(response, url, remaining--);
+    response = await send(url, { redirect: 'manual', signal, headers });
+  }
+
+  if (response.status < 200 || response.status >= 300) {
+    await discard(response);
+
+    throw statusFailure(response.status);
+  }
+
+  const bytes = await boundedBytes(response, options.maxBytes ?? 32 * 1024 * 1024);
+  const mime = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+
+  return {
+    url: url.href,
+    bytes,
+    mime: !mime || mime === 'application/xhtml+xml' ? 'text/html' : mime,
+    name: url.pathname.split('/').pop() || url.hostname
+  };
+}
+
+const headers = { accept: 'text/html,application/xhtml+xml,text/plain,application/pdf,*/*' };
+
+/** Fetches one page, validating every redirect target and bounding size and time. */
+export async function fetchLink(
+  address: string,
+  options: FetchLinkOptions = {}
+): Promise<FetchedLink> {
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? 15_000);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
 
   try {
-    for (let count = 0; ; count++) {
-      const response = await send(url, {
-        redirect: 'manual',
-        signal,
-        headers: { accept: 'text/html,application/xhtml+xml,text/plain,application/pdf,*/*' }
-      });
-
-      if (response.status >= 300 && response.status < 400) {
-        await response.body?.cancel().catch(() => undefined);
-        const location = response.headers.get('location');
-
-        if (!location || count >= redirects)
-          throw new StudyError('invalid_input', 'Invalid or excessive redirects');
-
-        url = new URL(validateLink(new URL(location, url).href));
-        continue;
-      }
-
-      if (response.status < 200 || response.status >= 300) {
-        await response.body?.cancel().catch(() => undefined);
-        throw statusFailure(response.status);
-      }
-
-      const bytes = await boundedBytes(response, limit);
-      const mime = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-
-      return {
-        url: url.href,
-        bytes,
-        mime: !mime || mime === 'application/xhtml+xml' ? 'text/html' : mime,
-        name: url.pathname.split('/').pop() || url.hostname
-      };
-    }
+    return await followRedirects(address, options, signal);
   } catch (cause) {
     if (timeout.aborted && !options.signal?.aborted)
       throw new StudyError('transient', 'HTTP request timed out', { cause });
 
-    if (options.signal?.aborted) throw new StudyError('cancelled', 'HTTP request was cancelled', { cause });
+    if (options.signal?.aborted)
+      throw new StudyError('cancelled', 'HTTP request was cancelled', { cause });
 
     throw orStudyError('transient', 'HTTP request failed')(cause);
   }

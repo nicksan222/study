@@ -6,6 +6,7 @@ import { WorkflowsService } from './workflows.service.ts';
 
 @Module({
   controllers: [WorkflowsController],
-  providers: [WorkflowsService, WorkflowsRepository]
+  providers: [WorkflowsService, WorkflowsRepository],
+  exports: [WorkflowsService]
 })
 export class WorkflowsModule {}

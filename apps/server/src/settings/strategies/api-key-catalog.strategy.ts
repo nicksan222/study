@@ -16,7 +16,10 @@ const catalogUrl = 'https://models.dev/api.json';
 
 const maxCatalogBytes = 16 * 1024 * 1024;
 
-const providersSchema = z.record(z.string(), z.object({ models: z.record(z.string(), z.unknown()) }));
+const providersSchema = z.record(
+  z.string(),
+  z.object({ models: z.record(z.string(), z.unknown()) })
+);
 
 const modelSchema = z.object({
   id: modelIdSchema,

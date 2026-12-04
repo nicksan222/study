@@ -83,7 +83,7 @@ function textBlocks(input: TextInput): Block[] {
 
   function consumeLine(index: number, line: string) {
     const n = index + 1,
-      size = Buffer.byteLength(line),
+      size = new TextEncoder().encode(line).byteLength,
       trimmed = line.trim();
     const marker = markdown ? /^(\x60{3,}|~{3,})/.exec(trimmed)?.[0] : undefined;
 

@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { WsAdapter } from '@nestjs/platform-ws';
 
 import { AppModule } from './app.module.ts';
 import { STUDY_OPTIONS } from './core/config/study-options.ts';
@@ -17,11 +16,10 @@ export interface StudyServer {
   close(): Promise<void>;
 }
 
-/** Adapters and CORS shared by the process entry point and test applications. */
+/** CORS shared by the process entry point and test applications. */
 export function configureApp(app: INestApplication): INestApplication {
   const { allowedOrigins } = app.get<StudyOptions>(STUDY_OPTIONS);
 
-  app.useWebSocketAdapter(new WsAdapter(app));
   app.enableCors({ origin: [...allowedOrigins] });
 
   return app;

@@ -30,11 +30,6 @@ export const studyOptionsSchema = z.object({
     .min(10, 'reconciliationMs must be between 10 and 60000')
     .max(60_000, 'reconciliationMs must be between 10 and 60000')
     .default(1_000),
-  heartbeatMs: z
-    .number()
-    .min(10, 'heartbeatMs must be between 10 and 10000')
-    .max(10_000, 'heartbeatMs must be between 10 and 10000')
-    .default(10_000),
   modelUpdateNotices: z.boolean().default(true)
 });
 

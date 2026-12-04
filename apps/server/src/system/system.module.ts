@@ -6,6 +6,7 @@ import { SystemService } from './system.service.ts';
 
 @Module({
   controllers: [SystemController],
-  providers: [SystemService, SystemRepository]
+  providers: [SystemService, SystemRepository],
+  exports: [SystemService]
 })
 export class SystemModule {}

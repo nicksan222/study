@@ -6,6 +6,7 @@ import { ThemesService } from './themes.service.ts';
 
 @Module({
   controllers: [ThemesController],
-  providers: [ThemesService, ThemesRepository]
+  providers: [ThemesService, ThemesRepository],
+  exports: [ThemesService]
 })
 export class ThemesModule {}

@@ -5,9 +5,9 @@ import type {
   SearchInput
 } from '@study/contracts';
 
+import { ChangeStreamService } from '../core/live/change-stream.service.ts';
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import type { CallOptions, ContractImplementation } from '../core/rpc/contract.decorator.ts';
-import { ChangeStreamService } from '../core/live/change-stream.service.ts';
 import { SystemService } from './system.service.ts';
 
 @Contract('system')

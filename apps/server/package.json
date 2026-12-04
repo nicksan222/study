@@ -29,9 +29,7 @@
     "@nestjs/core": "12.6.3",
     "@nestjs/event-emitter": "12.0.3",
     "@nestjs/platform-express": "12.6.3",
-    "@nestjs/platform-ws": "12.6.3",
     "@nestjs/schedule": "12.0.4",
-    "@nestjs/websockets": "12.6.3",
     "@nestjs/workflows": "1.0.0",
     "@orpc/client": "1.17.3",
     "@orpc/contract": "1.17.3",
@@ -52,7 +50,6 @@
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "ts-fsrs": "5.4.2",
-    "ws": "8.23.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "yauzl": "3.4.0",
     "zod": "4.6.7"
@@ -62,7 +59,6 @@
     "@nestjs/schematics": "12.0.17",
     "@nestjs/testing": "12.6.3",
     "@study/testing": "*",
-    "@types/ws": "8.18.2",
     "@types/yauzl": "3.4.0",
     "fast-check": "4.10.2"
   },

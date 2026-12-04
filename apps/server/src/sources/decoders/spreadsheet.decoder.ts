@@ -111,10 +111,10 @@ function cellInlines(cell: CellObject | undefined, text: string): TextInline[] {
     if (depth > 12) return;
 
     if (node.type === 'text') {
-      formatted.push({ type: 'text', text: node.data, marks });
+      formatted.push({ type: 'text', text: node.data, marks: [...marks] });
     } else if (node.type === 'tag') {
       if (node.name === 'br') {
-        formatted.push({ type: 'text', text: '\n', marks });
+        formatted.push({ type: 'text', text: '\n', marks: [...marks] });
 
         return;
       }
