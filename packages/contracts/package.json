@@ -3,28 +3,19 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./react": "./src/react.ts",
-    "./testing": "./src/testing.ts",
-    "./react/testing": "./src/react-testing.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "test": "bun --bun vp test run --config ../../vite.config.ts --project server packages/contracts"
   },
   "dependencies": {
-    "@effect/atom-react": "4.0.7",
+    "@orpc/client": "1.17.3",
+    "@orpc/contract": "1.17.3",
+    "zod": "4.6.7",
     "effect": "4.0.7"
   },
   "devDependencies": {
     "@study/testing": "*",
     "fast-check": "4.10.2"
-  },
-  "peerDependencies": {
-    "react": "^19.3.1"
-  },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
   }
 }

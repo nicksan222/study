@@ -1,0 +1,102 @@
+import type { INestApplication, Type } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { createStudyClient } from '@study/contracts';
+import type { StudyClient } from '@study/contracts';
+
+import { AppModule } from '../../src/app.module.ts';
+import { listen } from '../../src/bootstrap.ts';
+import { Clock } from '../../src/core/clock/clock.service.ts';
+import type { StudyOptions } from '../../src/core/config/study-options.ts';
+
+/** A clock that only moves when a test moves it. */
+export class TestClock extends Clock {
+  constructor(private millis = 0) {
+    super();
+  }
+
+  override now(): number {
+    return this.millis;
+  }
+
+  set(millis: number): void {
+    this.millis = millis;
+  }
+
+  adjust(millis: number): void {
+    this.millis += millis;
+  }
+}
+
+export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath'>> {
+  /** Defaults to a fresh file removed when the application closes. */
+  readonly databasePath?: string;
+  readonly clock?: Clock;
+}
+
+export interface TestApp {
+  readonly app: INestApplication;
+  readonly url: string;
+  readonly databasePath: string;
+  readonly client: StudyClient;
+  get<T>(token: Type<T>): T;
+  /** Restart on the same database file, as a relaunched process would. */
+  reopen(): Promise<TestApp>;
+  close(): Promise<void>;
+}
+
+function temporaryDatabase(): string {
+  const directory = (Bun.env.TMPDIR ?? '/tmp').replace(/\/$/, '');
+
+  return `${directory}/study-${crypto.randomUUID()}.sqlite`;
+}
+
+async function remove(path: string): Promise<void> {
+  for (const file of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`]) {
+    const handle = Bun.file(file);
+
+    if (await handle.exists()) await handle.delete();
+  }
+}
+
+/** The full application on loopback over its own SQLite database. */
+export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
+  const owned = options.databasePath === undefined;
+  const databasePath = options.databasePath ?? temporaryDatabase();
+
+  return start({ ...options, databasePath }, owned);
+}
+
+async function start(
+  options: TestAppOptions & { readonly databasePath: string },
+  owned: boolean
+): Promise<TestApp> {
+  const { clock, ...settings } = options;
+  let builder = Test.createTestingModule({ imports: [AppModule.forRoot(settings)] });
+
+  if (clock) builder = builder.overrideProvider(Clock).useValue(clock);
+
+  const module = await builder.compile();
+  const app = module.createNestApplication({
+    bodyParser: false,
+    logger: false,
+    abortOnError: false
+  });
+  const server = await listen(app);
+  let closed: Promise<void> | undefined;
+  const close = (cleanup: boolean) =>
+    (closed ??= server.close().then(() => (cleanup ? remove(options.databasePath) : undefined)));
+
+  return {
+    app,
+    url: server.url,
+    databasePath: options.databasePath,
+    client: createStudyClient({ url: server.url }),
+    get: (token) => app.get(token),
+    reopen: async () => {
+      await close(false);
+
+      return start(options, owned);
+    },
+    close: () => close(owned)
+  };
+}

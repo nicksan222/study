@@ -1,0 +1,31 @@
+import { z } from 'zod';
+
+import { noteIdSchema, projectIdSchema } from '../../ids.ts';
+import { projectIconSchema } from '../entities/project.entity.ts';
+
+export const createProjectInputSchema = z.object({ name: z.string() });
+
+export const projectIdInputSchema = z.object({ id: projectIdSchema });
+
+export const renameProjectInputSchema = z.object({ id: projectIdSchema, name: z.string() });
+
+export const setProjectIconInputSchema = z.object({ id: projectIdSchema, icon: projectIconSchema });
+
+export const setExamInputSchema = z.object({ id: projectIdSchema, examOn: z.string().nullable() });
+
+export const projectNoteInputSchema = z.object({
+  projectId: projectIdSchema,
+  noteId: noteIdSchema
+});
+
+export type CreateProjectInput = z.infer<typeof createProjectInputSchema>;
+
+export type ProjectIdInput = z.infer<typeof projectIdInputSchema>;
+
+export type RenameProjectInput = z.infer<typeof renameProjectInputSchema>;
+
+export type SetProjectIconInput = z.infer<typeof setProjectIconInputSchema>;
+
+export type SetExamInput = z.infer<typeof setExamInputSchema>;
+
+export type ProjectNoteInput = z.infer<typeof projectNoteInputSchema>;

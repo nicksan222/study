@@ -8,7 +8,7 @@ import type {
   QuizQuestionId,
   QuizOrderingItemId
 } from '@study/contracts';
-import type { matchingPairsSchema } from '@study/contracts';
+import type { MatchingPairs } from '@study/contracts';
 
 import {
   defineTable,
@@ -70,7 +70,7 @@ export const material_quiz_questions = defineTable({
     }).notNull(),
     prompt: text().notNull(),
     explanation: text().notNull(),
-    matching_pairs: text({ mode: 'json' }).$type<typeof matchingPairsSchema.Type>()
+    matching_pairs: text({ mode: 'json' }).$type<MatchingPairs>()
   },
   (t) => [
     foreignKey({ columns: [t.version_id], foreignColumns: [material_quiz_versions.version_id] })

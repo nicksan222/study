@@ -1,0 +1,158 @@
+import { noteIdSchema, projectIdSchema } from '@study/contracts';
+import type { ProjectIcon } from '@study/contracts';
+import { sql } from '@study/db';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
+import type { TestApp, TestAppOptions } from '../../test/testing/create-test-app.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import { ProjectsService } from './projects.service.ts';
+
+const apps: TestApp[] = [];
+
+async function open(options?: TestAppOptions) {
+  const app = await createTestApp(options);
+
+  apps.push(app);
+
+  return app;
+}
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+
+describe('ProjectsService', () => {
+  test('enforces validation, distinguishes missing records and pages accurately', async () => {
+    const projects = (await open()).get(ProjectsService);
+    const absent = projectIdSchema.parse(99999n);
+
+    expect(projects.find(absent)).toBeNull();
+    expect(() => projects.get(absent)).toThrow(expect.objectContaining({ kind: 'not_found' }));
+    const first = projects.create({ name: ' Physics ' });
+    const second = projects.create({ name: '😀'.repeat(100) });
+
+    expect(first.name).toBe('Physics');
+    expect(projects.list({ limit: 1 }).next).toBe(second.id);
+    expect(projects.list({ limit: 1, before: second.id }).next).toBeNull();
+    expect(() => projects.rename({ id: first.id, name: '😀'.repeat(101) })).toThrow(
+      expect.objectContaining({ kind: 'invalid_input' })
+    );
+    expect(() => projects.setExam({ id: first.id, examOn: '2025-2-29' })).toThrow(
+      expect.objectContaining({ kind: 'invalid_input' })
+    );
+    expect(projects.get(first.id).name).toBe('Physics');
+    expect(projects.setExam({ id: first.id, examOn: '2024-2-29' })).toBe(true);
+    expect(projects.get(first.id).examOn).toBe('2024-02-29');
+  });
+
+  test('large project IDs survive reads and deletion cascades, while constraints roll back', async () => {
+    const app = await open();
+    const projects = app.get(ProjectsService);
+    const database = app.get(DatabaseService);
+    const run = (statement: ReturnType<typeof sql>) =>
+      database.transaction([], (tx) => tx.orm.run(statement));
+    const id = projectIdSchema.parse(9007199254740993n);
+
+    run(
+      sql`INSERT INTO projects (id, name, created_at, updated_at) VALUES (9007199254740993, 'Large', 1, 1)`
+    );
+    run(
+      sql`INSERT INTO sources (project_id, origin, kind, mime, name, size_bytes, sha256, created_at) VALUES (9007199254740993, 'attachment', 'text', 'text/plain', 'file', 1, zeroblob(32), 1)`
+    );
+    expect(projects.get(id).id).toBe(id);
+    const created = projects.create({ name: 'Next' });
+
+    expect(created.id).toBe(9007199254740994n);
+    expect(projects.list({ limit: 1, before: created.id }).items[0]?.id).toBe(id);
+    run(
+      sql`CREATE TRIGGER reject_rename BEFORE UPDATE ON projects BEGIN SELECT RAISE(ABORT, 'rejected'); END`
+    );
+    expect(() => projects.rename({ id, name: 'New' })).toThrow();
+    expect(projects.get(id).name).toBe('Large');
+    expect(projects.delete(id)).toBe(true);
+    expect(database.read((tx) => tx.orm.all(sql`SELECT * FROM sources`))).toHaveLength(1);
+    expect(() =>
+      run(sql`INSERT INTO projects (name, created_at, updated_at) VALUES ('', 1, 1)`)
+    ).toThrow();
+  });
+
+  test('a custom icon survives reopening and renaming; automatic mode restores the default', async () => {
+    let app = await open();
+    const { id } = app.get(ProjectsService).create({ name: 'Cell Biology' });
+    const monogram = { kind: 'monogram', value: 'BIO', color: 'neutral' } as const;
+
+    app.get(ProjectsService).setIcon({ id, icon: monogram });
+    app = await app.reopen();
+    apps.push(app);
+    const projects = app.get(ProjectsService);
+
+    expect(projects.get(id).icon).toStrictEqual(monogram);
+    projects.rename({ id, name: 'Advanced Biology' });
+    expect(projects.get(id).icon).toStrictEqual(monogram);
+    projects.setIcon({ id, icon: { kind: 'automatic', color: 'neutral' } });
+    expect(projects.get(id).icon).toStrictEqual({ kind: 'automatic', color: 'neutral' });
+    expect(() => projects.setIcon({ id: projectIdSchema.parse(99999n), icon: monogram })).toThrow(
+      expect.objectContaining({ kind: 'not_found' })
+    );
+  });
+
+  test('rich icons keep their variant and color across reopening', async () => {
+    let app = await open();
+    const { id } = app.get(ProjectsService).create({ name: 'Biology' });
+    const variants: ProjectIcon[] = [
+      { kind: 'symbol', value: 'atom', color: 'violet' },
+      { kind: 'emoji', value: '📚', color: 'blue' },
+      { kind: 'automatic', color: 'green' }
+    ];
+
+    for (const icon of variants) {
+      app.get(ProjectsService).setIcon({ id, icon });
+      app = await app.reopen();
+      apps.push(app);
+      expect(app.get(ProjectsService).get(id).icon).toStrictEqual(icon);
+    }
+  });
+
+  test('timestamps come from the injected clock', async () => {
+    const clock = new TestClock(100_000);
+    const projects = (await open({ clock })).get(ProjectsService);
+    const project = projects.create({ name: 'First' });
+
+    expect(project.createdAt).toBe(100n);
+    clock.adjust(2_000);
+    projects.rename({ id: project.id, name: 'Second' });
+    expect(projects.get(project.id).updatedAt).toBe(102n);
+  });
+
+  test('applications keep their own databases', async () => {
+    const left = (await open()).get(ProjectsService);
+    const right = (await open()).get(ProjectsService);
+
+    left.create({ name: 'Left only' });
+    expect(left.list({ limit: 10 }).items.map(({ name }) => name)).toStrictEqual(['Left only']);
+    expect(right.list({ limit: 10 }).items).toHaveLength(0);
+  });
+
+  test('ensure reuses the oldest project with the same name', async () => {
+    const projects = (await open()).get(ProjectsService);
+    const first = projects.ensure({ name: 'Chemistry ' });
+
+    projects.create({ name: 'Chemistry' });
+    expect(projects.ensure({ name: 'Chemistry' }).id).toBe(first.id);
+  });
+
+  test('note membership requires both the project and the note', async () => {
+    const app = await open();
+    const projects = app.get(ProjectsService);
+    const { id } = projects.create({ name: 'Notes' });
+    const noteId = noteIdSchema.parse(1n);
+
+    expect(() => projects.addNote({ projectId: id, noteId })).toThrow(
+      expect.objectContaining({ kind: 'not_found', message: 'Note not found' })
+    );
+    expect(() => projects.removeNote({ projectId: projectIdSchema.parse(99999n), noteId })).toThrow(
+      expect.objectContaining({ kind: 'not_found' })
+    );
+  });
+});

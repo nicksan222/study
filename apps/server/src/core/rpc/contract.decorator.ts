@@ -1,0 +1,25 @@
+import { applyDecorators, Controller, SetMetadata } from '@nestjs/common';
+import type { AnySchema, InferSchemaInput, InferSchemaOutput } from '@orpc/contract';
+import type { Contract as StudyContract } from '@study/contracts';
+
+export const CONTRACT_KEY = Symbol('study:contract');
+
+/** Marks a controller as the implementation of one feature entry of the root contract. */
+export function Contract(feature: keyof StudyContract): ClassDecorator {
+  return applyDecorators(Controller(), SetMetadata(CONTRACT_KEY, feature));
+}
+
+type Handler<P> = P extends {
+  readonly '~orpc': { readonly inputSchema?: infer I; readonly outputSchema?: infer O };
+}
+  ? (input: Parsed<I>) => Encodable<O> | Promise<Encodable<O>>
+  : never;
+
+type Parsed<S> = S extends AnySchema ? InferSchemaOutput<S> : unknown;
+
+type Encodable<S> = S extends AnySchema ? InferSchemaInput<S> : unknown;
+
+/** Every procedure of a feature contract, with parsed inputs and encodable outputs. */
+export type ContractImplementation<K extends keyof StudyContract> = {
+  [P in keyof StudyContract[K]]: Handler<StudyContract[K][P]>;
+};

@@ -1,4 +1,4 @@
-import { configurationWaitReasonSchema } from '@study/contracts';
+import { configurationWaitReasons } from '@study/contracts';
 
 import { check, defineTable, primaryKey, sql, text } from '../schema-builder.ts';
 import { workflow_executions } from './workflows.ts';
@@ -15,7 +15,7 @@ export const workflow_configuration_waits = defineTable({
       .references(() => workflow_executions.execution_id, { onDelete: 'cascade' }),
     deferred_name: text().notNull(),
     observed_revision: text().notNull(),
-    reason: text({ enum: configurationWaitReasonSchema.literals })
+    reason: text({ enum: configurationWaitReasons })
   },
   (t) => [
     primaryKey({ columns: [t.execution_id, t.deferred_name] }),

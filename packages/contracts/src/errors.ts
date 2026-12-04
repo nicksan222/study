@@ -1,6 +1,6 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-export const errorKindSchema = Schema.Literals([
+export const errorKinds = [
   'auth',
   'cancelled',
   'config',
@@ -12,25 +12,38 @@ export const errorKindSchema = Schema.Literals([
   'rate_limited',
   'transient',
   'unsupported'
-]);
+] as const;
 
-export type ErrorKind = typeof errorKindSchema.Type;
+export const errorKindSchema = z.enum(errorKinds);
 
-const failureResourceSchema = Schema.Literals(['ai_capacity', 'note_practice_evidence']);
+export type ErrorKind = z.infer<typeof errorKindSchema>;
 
-type FailureResource = typeof failureResourceSchema.Type;
+const failureResourceSchema = z.enum(['ai_capacity', 'note_practice_evidence']);
 
-export const failureSchema = Schema.Struct({
+type FailureResource = z.infer<typeof failureResourceSchema>;
+
+export const failureSchema = z.object({
   kind: errorKindSchema,
-  resource: Schema.optionalKey(failureResourceSchema),
-  message: Schema.String,
-  retryAfterMs: Schema.NullOr(Schema.Number)
+  resource: failureResourceSchema.optional(),
+  message: z.string(),
+  retryAfterMs: z.number().nullable()
 });
 
-export type Failure = typeof failureSchema.Type;
+export type Failure = z.infer<typeof failureSchema>;
 
 /** Encode only public failure fields, including non-enumerable Error.message. */
-export const encodeFailure = Schema.encodeSync(failureSchema);
+export function encodeFailure(failure: Failure): Failure {
+  return failureSchema.parse({
+    kind: failure.kind,
+    ...(failure.resource ? { resource: failure.resource } : {}),
+    message: failure.message,
+    retryAfterMs: failure.retryAfterMs
+  });
+}
+
+export function isFailure(value: unknown): value is Failure {
+  return failureSchema.safeParse(value).success;
+}
 
 export class StudyError extends Error {
   readonly kind: ErrorKind;

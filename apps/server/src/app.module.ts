@@ -1,0 +1,45 @@
+import { Module } from '@nestjs/common';
+import type { DynamicModule } from '@nestjs/common';
+
+import { AuthModule } from './auth/auth.module.ts';
+import type { StudyOptions } from './core/config/study-options.ts';
+import { CoreModule } from './core/core.module.ts';
+import { IntegrationsModule } from './integrations/integrations.module.ts';
+import { LearningModule } from './learning/learning.module.ts';
+import { MaterialsModule } from './materials/materials.module.ts';
+import { NotesModule } from './notes/notes.module.ts';
+import { PagesModule } from './pages/pages.module.ts';
+import { ProjectsModule } from './projects/projects.module.ts';
+import { RecordingsModule } from './recordings/recordings.module.ts';
+import { SettingsModule } from './settings/settings.module.ts';
+import { SourcesModule } from './sources/sources.module.ts';
+import { SystemModule } from './system/system.module.ts';
+import { ThemesModule } from './themes/themes.module.ts';
+import { VoiceModule } from './voice/voice.module.ts';
+import { WorkflowsModule } from './workflows/workflows.module.ts';
+
+const features = [
+  AuthModule,
+  IntegrationsModule,
+  LearningModule,
+  MaterialsModule,
+  NotesModule,
+  PagesModule,
+  ProjectsModule,
+  RecordingsModule,
+  SettingsModule,
+  SourcesModule,
+  SystemModule,
+  ThemesModule,
+  VoiceModule,
+  WorkflowsModule
+];
+
+@Module({})
+export class AppModule {
+  static forRoot(
+    options: Partial<StudyOptions> & Pick<StudyOptions, 'databasePath'>
+  ): DynamicModule {
+    return { module: AppModule, imports: [CoreModule.forRoot(options), ...features] };
+  }
+}

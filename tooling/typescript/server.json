@@ -8,21 +8,22 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "types": ["bun"]
   },
   "include": [
-    "../../packages/*/src/**/*.ts",
-    "../../packages/*/test/**/*.ts",
     "../../apps/server/src/**/*.ts",
-    "../../apps/server/test/**/*.ts"
+    "../../apps/server/test/*.e2e-spec.ts",
+    "../../apps/server/test/testing/create-test-app.ts",
+    "../../apps/server/test/testing/reflect.ts"
   ],
   "exclude": [
-    "../../packages/ui",
-    "../../packages/testing/src/bun.ts",
-    "../../apps/server/test/process-recovery.bun.test.ts",
-    "../../packages/db/test/**"
+    "../../apps/server/src/features/**",
+    "../../apps/server/src/platform/**",
+    "../../apps/server/src/runtime/**",
+    "../../apps/server/src/client/**"
   ]
 }

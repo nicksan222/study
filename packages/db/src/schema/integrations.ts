@@ -1,5 +1,5 @@
 import type { ProjectId, NoteId, PageId, SourceId } from '@study/contracts';
-import type { integrationImportIdSchema } from '@study/contracts';
+import type { IntegrationImportId } from '@study/contracts';
 
 import { defineTable, text, integer, check, sql, index, primaryKey } from '../schema-builder.ts';
 import { notes } from './notes.ts';
@@ -13,7 +13,7 @@ export const integration_imports = defineTable({
 })(
   'integration_imports',
   {
-    id: text().primaryKey().$type<typeof integrationImportIdSchema.Type>(),
+    id: text().primaryKey().$type<IntegrationImportId>(),
     provider_id: text().notNull(),
     source_key: text().notNull(),
     project_id: integer()
@@ -37,7 +37,7 @@ export const integration_import_notes = defineTable({
   {
     import_id: text()
       .notNull()
-      .$type<typeof integrationImportIdSchema.Type>()
+      .$type<IntegrationImportId>()
       .references(() => integration_imports.id, { onDelete: 'cascade' }),
     key: text().notNull(),
     payload: text().notNull(),
@@ -58,7 +58,7 @@ export const integration_import_files = defineTable({
   {
     import_id: text()
       .notNull()
-      .$type<typeof integrationImportIdSchema.Type>()
+      .$type<IntegrationImportId>()
       .references(() => integration_imports.id, { onDelete: 'cascade' }),
     path: text().notNull(),
     content: text().notNull(),
@@ -78,7 +78,7 @@ export const integration_receipts = defineTable({
   fingerprint: text().notNull(),
   import_id: text()
     .notNull()
-    .$type<typeof integrationImportIdSchema.Type>()
+    .$type<IntegrationImportId>()
     .references(() => integration_imports.id),
   note_id: integer()
     .$type<NoteId>()

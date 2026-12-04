@@ -1,34 +1,24 @@
 /** Exact readable content inputs shared by captures and learning artifacts. */
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-import { contentSnapshotIdSchema, sourceIdSchema, pageVersionIdSchema } from './ids.ts';
-import { blockIdSchema, documentSchema } from './sources/schemas.ts';
+import { contentSnapshotIdSchema, pageVersionIdSchema, sourceIdSchema } from './ids.ts';
+import { blockIdSchema, documentSchema } from './sources/entities/document.entity.ts';
 
-const authoredVersionInputSchema = Schema.Struct({
-  kind: Schema.Literal('page'),
-  versionId: pageVersionIdSchema
-});
-
-const extractedSourceInputSchema = Schema.Struct({
-  kind: Schema.Literal('source'),
-  sourceId: sourceIdSchema,
-  revision: Schema.BigInt.check(Schema.isGreaterThanBigInt(0n)),
-  snapshotId: contentSnapshotIdSchema
-});
-
-export const documentInputSchema = Schema.Union([
-  authoredVersionInputSchema,
-  extractedSourceInputSchema
+export const documentInputSchema = z.union([
+  z.object({ kind: z.literal('page'), versionId: pageVersionIdSchema }),
+  z.object({
+    kind: z.literal('source'),
+    sourceId: sourceIdSchema,
+    revision: z.bigint().positive(),
+    snapshotId: contentSnapshotIdSchema
+  })
 ]);
 
-export const noteStudyInputSchema = Schema.Struct({
-  kind: Schema.Literal('note'),
-  contextId: Schema.String.check(Schema.isUUID())
-});
+export const noteStudyInputSchema = z.object({ kind: z.literal('note'), contextId: z.uuid() });
 
-export const contentInputSchema = Schema.Union([documentInputSchema, noteStudyInputSchema]);
+export const contentInputSchema = z.union([documentInputSchema, noteStudyInputSchema]);
 
-export type ContentInput = typeof contentInputSchema.Type;
+export type ContentInput = z.infer<typeof contentInputSchema>;
 
 export function contentInputKey(input: ContentInput): string {
   switch (input.kind) {
@@ -41,15 +31,13 @@ export function contentInputKey(input: ContentInput): string {
   }
 }
 
-export const contentRangeSchema = Schema.Struct({
-  blockId: blockIdSchema,
-  start: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  end: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-}).check(Schema.makeFilter((range) => range.end >= range.start));
+export const contentRangeSchema = z
+  .object({ blockId: blockIdSchema, start: z.int().min(0), end: z.int().min(0) })
+  .refine((range) => range.end >= range.start);
 
-export const resolvedContentInputSchema = Schema.Struct({
+export const resolvedContentInputSchema = z.object({
   input: contentInputSchema,
-  snapshotId: Schema.NullOr(contentSnapshotIdSchema),
-  name: Schema.String,
+  snapshotId: contentSnapshotIdSchema.nullable(),
+  name: z.string(),
   document: documentSchema
 });

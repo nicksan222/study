@@ -1,4 +1,4 @@
-import type { agentPhaseSchema } from '@study/contracts';
+import type { AgentPhase } from '@study/contracts';
 
 import { sql, check, index, integer, defineTable, text } from '../schema-builder.ts';
 import { workflow_executions } from './workflows.ts';
@@ -18,7 +18,7 @@ export const workflow_agent_progress = defineTable({
     activity_name: text().notNull(),
     attempt: integer().notNull(),
     agent_id: text().notNull(),
-    phase: text().$type<typeof agentPhaseSchema.Type>().notNull().default('generating'),
+    phase: text().$type<AgentPhase>().notNull().default('generating'),
     mode: text({ enum: ['text', 'object'] }).notNull(),
     status: text({ enum: ['running', 'completed', 'failed', 'cancelled'] }).notNull(),
     failure_kind: text(),

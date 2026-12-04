@@ -17,16 +17,32 @@ export default defineConfig({
     projects: [
       'apps/client',
       {
+        oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
         test: {
           name: 'server',
-          setupFiles: ['apps/server/test/testing/setup.ts'],
+          setupFiles: ['apps/server/test/testing/reflect.ts'],
           environment: 'node',
-          include: [
-            'apps/server/**/*.test.ts',
-            'packages/*/test/**/*.test.ts',
-            'packages/*/src/**/*.test.ts'
+          include: ['apps/server/src/**/*.spec.ts', 'apps/server/test/*.e2e-spec.ts'],
+          exclude: [
+            'apps/server/src/features/**',
+            'apps/server/src/platform/**',
+            'apps/server/src/runtime/**'
           ],
-          exclude: ['packages/testing/**', 'packages/ui/**', 'packages/db/**'],
+          pool: 'forks',
+          testTimeout: testPolicy.tests.server,
+          hookTimeout: testPolicy.hookTimeout
+        }
+      },
+      {
+        oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
+        test: {
+          name: 'client-api',
+          setupFiles: [
+            'packages/testing/src/react/setup.ts',
+            'apps/server/test/testing/reflect.ts'
+          ],
+          environment: './apps/server/test/testing/dom-environment.ts',
+          include: ['apps/client/src/lib/api/**/*.spec.{ts,tsx}'],
           pool: 'forks',
           testTimeout: testPolicy.tests.server,
           hookTimeout: testPolicy.hookTimeout

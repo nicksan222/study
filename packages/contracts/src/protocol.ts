@@ -1,6 +1,8 @@
-/** Canonical endpoint classification and bounded database dependency declarations. */
-import { Context, Schema } from 'effect';
-import { Rpc, RpcGroup } from 'effect/rpc';
+/** Procedure builders that attach the read dependencies or write scopes of every endpoint. */
+import { isContractProcedure, oc } from '@orpc/contract';
+import type { AnyContractProcedure, AnyContractRouter, AnySchema } from '@orpc/contract';
+
+import type { Failure } from './errors.ts';
 
 export const allDependencies = [
   'sources',
@@ -20,117 +22,107 @@ export const allDependencies = [
 
 export type DependencyScope = (typeof allDependencies)[number];
 
-const endpointBrand = Symbol('EndpointDefinition');
+type Scopes = readonly [DependencyScope, ...DependencyScope[]];
 
-const dependencySetSchema = Schema.NonEmptyArray(Schema.Literals(allDependencies));
-
-const queryPolicySchema = Schema.Struct({
-  dependencies: dependencySetSchema,
-  refresh: Schema.Literals(['database', 'external'])
-});
-
-const mutationPolicySchema = Schema.Struct({
-  changes: Schema.Union([dependencySetSchema, Schema.Literal('external')])
-});
-
-const policySchema = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('query'), ...queryPolicySchema.fields }),
-  Schema.Struct({ kind: Schema.Literal('mutation'), ...mutationPolicySchema.fields })
-]);
-
-type QueryPolicy = typeof queryPolicySchema.Type;
-
-type MutationPolicy = typeof mutationPolicySchema.Type;
-
-export type Policy = typeof policySchema.Type;
-
-export const EndpointPolicy = Context.Service<never, Policy>('study/EndpointPolicy');
-
-interface EndpointSchemas<
-  P extends Schema.Top | Schema.Struct.Fields,
-  S extends Schema.Top,
-  E extends Schema.Top
-> {
-  readonly payload: P;
-  readonly success: S;
-  readonly error: E;
-}
-
-/** Heartbeats establish transport liveness without pretending an old snapshot became fresh. */
-export type LiveFrame<A, E> = ReturnType<
-  typeof liveFrameSchema<Schema.Schema<A>, Schema.Schema<E>>
->['Type'];
-
-export function liveFrameSchema<A extends Schema.Top, E extends Schema.Top>(success: A, error: E) {
-  return Schema.Union([
-    Schema.TaggedStruct('Snapshot', { result: Schema.Result(success, error) }),
-    Schema.TaggedStruct('Heartbeat', {}),
-    Schema.TaggedStruct('Refreshing', {})
-  ]);
-}
-
-export function liveQuery<
-  const T extends string,
-  P extends Schema.Top | Schema.Struct.Fields,
-  S extends Schema.Top,
-  E extends Schema.Top
->(tag: T, schemas: EndpointSchemas<P, S, E>, policy: QueryPolicy) {
-  const annotation = { kind: 'query' as const, ...policy };
-
-  return {
-    [endpointBrand]: true as const,
-    kind: 'query' as const,
-    rpc: Rpc.make(tag, {
-      payload: schemas.payload,
-      success: schemas.success,
-      error: schemas.error
-    }).annotate(EndpointPolicy, annotation),
-    liveRpc: Rpc.make(`${tag}.live`, {
-      payload: schemas.payload,
-      success: liveFrameSchema(schemas.success, schemas.error),
-      error: schemas.error,
-      stream: true
-    }).annotate(EndpointPolicy, annotation)
-  };
-}
-
-export function mutation<
-  const T extends string,
-  P extends Schema.Top | Schema.Struct.Fields,
-  S extends Schema.Top,
-  E extends Schema.Top
->(tag: T, schemas: EndpointSchemas<P, S, E>, policy: MutationPolicy) {
-  return {
-    [endpointBrand]: true as const,
-    kind: 'mutation' as const,
-    rpc: Rpc.make(tag, {
-      payload: schemas.payload,
-      success: schemas.success,
-      error: schemas.error
-    }).annotate(EndpointPolicy, {
-      kind: 'mutation',
-      ...policy
-    })
-  };
-}
-
-type EndpointDefinition = {
-  readonly [endpointBrand]: true;
-  readonly rpc: Rpc.Any;
-  readonly liveRpc?: Rpc.Any;
+export type QueryPolicy = {
+  readonly kind: 'query';
+  readonly dependencies: Scopes;
+  /** `external` queries also re-run on every reconciliation tick. */
+  readonly refresh: 'database' | 'external';
 };
 
-type EndpointRpcs<E extends EndpointDefinition> =
-  | E['rpc']
-  | (E extends { readonly liveRpc: infer R extends Rpc.Any } ? R : never);
+export type MutationPolicy = {
+  readonly kind: 'mutation';
+  readonly changes: Scopes | 'external';
+};
 
-export function endpointGroup<const E extends Readonly<Record<string, EndpointDefinition>>>(
-  endpoints: E
-): RpcGroup.RpcGroup<EndpointRpcs<E[keyof E]>> {
-  // Object.values erases the correlation with E; constructors supply exactly these RPCs.
-  return RpcGroup.make(
-    ...Object.values(endpoints).flatMap((endpoint) =>
-      endpoint.liveRpc ? [endpoint.rpc, endpoint.liveRpc] : [endpoint.rpc]
-    )
-  ) as RpcGroup.RpcGroup<EndpointRpcs<E[keyof E]>>;
+export type Policy = QueryPolicy | MutationPolicy;
+
+type ProcedureMeta = { readonly policy?: Policy };
+
+const procedure = oc.$meta<ProcedureMeta>({});
+
+declare const procedureKind: unique symbol;
+
+/** Type-only marker so clients can tell queries from mutations without reading meta. */
+export type Kinded<K extends Policy['kind']> = { readonly [procedureKind]?: K };
+
+export function query<I extends AnySchema, O extends AnySchema>(
+  input: I,
+  output: O,
+  policy: Omit<QueryPolicy, 'kind'>
+) {
+  const built = procedure
+    .meta({ policy: { kind: 'query', ...policy } })
+    .input(input)
+    .output(output);
+
+  return built as typeof built & Kinded<'query'>;
 }
+
+export function mutation<I extends AnySchema, O extends AnySchema>(
+  input: I,
+  output: O,
+  policy: Omit<MutationPolicy, 'kind'>
+) {
+  const built = procedure
+    .meta({ policy: { kind: 'mutation', ...policy } })
+    .input(input)
+    .output(output);
+
+  return built as typeof built & Kinded<'mutation'>;
+}
+
+export function policyOf(procedure: AnyContractProcedure): Policy {
+  const policy = (procedure['~orpc'].meta as ProcedureMeta).policy;
+
+  if (!policy) throw new TypeError('Procedure has no query or mutation policy');
+
+  return policy;
+}
+
+/** Resolve a dotted path such as `projects.list` to its contract procedure. */
+export function procedureAt(
+  router: AnyContractRouter,
+  path: readonly string[]
+): AnyContractProcedure | undefined {
+  let node: unknown = router;
+
+  for (const segment of path) {
+    if (node === null || typeof node !== 'object' || !Object.hasOwn(node, segment))
+      return undefined;
+
+    node = (node as Record<string, unknown>)[segment];
+  }
+
+  return isContractProcedure(node) ? node : undefined;
+}
+
+export type LiveResult<A> =
+  | { readonly _tag: 'Success'; readonly success: A }
+  | { readonly _tag: 'Failure'; readonly failure: Failure };
+
+/** Heartbeats establish transport liveness without pretending an old snapshot became fresh. */
+export type LiveFrame<A> =
+  | { readonly _tag: 'Snapshot'; readonly result: LiveResult<A> }
+  | { readonly _tag: 'Heartbeat' }
+  | { readonly _tag: 'Refreshing' };
+
+/** Client messages on the live socket; inputs use the oRPC serializer so bigints survive. */
+export type LiveClientMessage =
+  | {
+      readonly event: 'subscribe';
+      readonly data: {
+        readonly id: number;
+        readonly path: readonly string[];
+        readonly input: unknown;
+      };
+    }
+  | { readonly event: 'unsubscribe'; readonly data: { readonly id: number } };
+
+/** Server messages on the live socket; frames use the oRPC serializer. */
+export type LiveServerMessage = { readonly id: number; readonly frame: unknown };
+
+export const livePath = '/rpc/live';
+
+export const rpcPath = '/rpc';

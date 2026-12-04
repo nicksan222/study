@@ -1,3 +1,7 @@
-import type { Schema } from 'effect';
-
-export type JsonValue = Schema.MutableJson;
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
