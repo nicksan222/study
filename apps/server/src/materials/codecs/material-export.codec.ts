@@ -2,15 +2,21 @@
 
 import { MAX_EXPORT_BYTES, StudyError } from '@study/contracts';
 import type {
-  ExportOmission,
-  LearningExportFormat,
+  exportOmissionSchema,
+  learningExportFormatSchema,
   MaterialCitation,
   MaterialVersionDetailDto,
   MaterialVersionFile
 } from '@study/contracts';
 
+import type { z } from 'zod';
+
 import { stringify } from '../../core/workflows/schema-json.service.ts';
 import { exportBudget } from './export-budget.codec.ts';
+
+type ExportOmission = z.infer<typeof exportOmissionSchema>;
+
+type LearningExportFormat = z.infer<typeof learningExportFormatSchema>;
 
 const encoder = new TextEncoder();
 

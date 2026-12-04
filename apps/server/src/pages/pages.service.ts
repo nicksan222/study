@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import type {
   Anchor,
   ApplyProposalInput,
@@ -11,6 +12,7 @@ import type {
   CreatePageInput,
   DeletePageInput,
   Document,
+  ExactPageInput,
   EditOutcome,
   KeepProposalInput,
   ListMergesInput,
@@ -45,8 +47,17 @@ import type {
   TransformSnapshot,
   VersionKey
 } from '@study/contracts';
+import { mergeRequestSchema, StudyError, transformKeySchema } from '@study/contracts';
 
+import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
+import { SourcesService } from '../sources/sources.service.ts';
+import { WorkflowsService } from '../workflows/workflows.service.ts';
+import { intentHash } from './decoders/intent.decoder.ts';
+import { validatePageTransform } from './decoders/page-transform.decoder.ts';
+import { PagesRepository } from './pages.repository.ts';
+import type { PageStore } from './pages.repository.ts';
 
 export type WholeDocumentExcerpt = {
   blockId: BlockId;
@@ -70,237 +81,732 @@ export type TransformFailure = {
   errorKind: TransformSnapshot['errorKind'];
 };
 
+/** Note operations that coordinate captured note context for page generation and proposals. */
+export interface NotePageWork {
+  generateStudyNotes(input: StudyNotesRequest): TransformSnapshot | Promise<TransformSnapshot>;
+  requestPageTransform(input: TransformRequest): TransformSnapshot | Promise<TransformSnapshot>;
+  retryPageTransform(input: TransformRetry): TransformSnapshot | Promise<TransformSnapshot>;
+  applyPageProposal(input: ApplyProposalInput): ProposalOutcome | Promise<ProposalOutcome>;
+  keepPageProposal(input: KeepProposalInput): ProposalOutcome | Promise<ProposalOutcome>;
+  pageTransformContext(input: TransformKey): PageTransformContext | Promise<PageTransformContext>;
+  studyNotesContext(input: TransformKey): PageTransformContext | Promise<PageTransformContext>;
+  publishPageTransform(input: TransformPublication): PageVersionId | Promise<PageVersionId>;
+  publishStudyNotes(input: TransformPublication): PageVersionId | Promise<PageVersionId>;
+}
+
+/**
+ * Provided by the notes module as an alias of its service. Pages resolve it on demand so neither
+ * module imports the other's module.
+ */
+export const PAGE_NOTE_WORK = Symbol('PAGE_NOTE_WORK');
+
+/** Name of the workflow that generates authored pages. */
+export const PAGE_TRANSFORM_WORKFLOW = 'pages.transform';
+
+type PageResult = { page: Page; replayed: boolean };
+
+/** Whether a generation event no longer owns its request: cancelled, superseded or published. */
+export function transformInactive(
+  request: Pick<TransformSnapshot, 'cancelled' | 'eventId' | 'resultVersionId'>,
+  eventId: string
+): boolean {
+  return request.cancelled || request.eventId !== eventId || request.resultVersionId !== null;
+}
+
+/** Authored pages: library reads, editing, proposals, merges, generation and retirement. */
 @Injectable()
 export class PagesService {
-  count(_input: CountPagesInput): bigint {
-    throw new Error('Not implemented');
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly repository: PagesRepository,
+    private readonly outbox: OutboxService,
+    private readonly workflows: WorkflowsService,
+    private readonly sources: SourcesService,
+    private readonly modules: ModuleRef
+  ) {}
+
+  /** The notes coordination, or `unsupported` when no notes module is present. */
+  notes(): NotePageWork {
+    let notes: NotePageWork | undefined;
+
+    try {
+      notes = this.modules.get<NotePageWork>(PAGE_NOTE_WORK, { strict: false });
+    } catch {
+      notes = undefined;
+    }
+
+    if (!notes) throw new StudyError('unsupported', 'Note service is unavailable');
+
+    return notes;
   }
 
-  merges(_input: ListMergesInput): TransformSnapshot[] {
-    throw new Error('Not implemented');
+  count(input: CountPagesInput): bigint {
+    return this.read((store) => store.count(input));
   }
 
-  merge(_input: MergeRequest): TransformSnapshot {
-    throw new Error('Not implemented');
+  merges(input: ListMergesInput): TransformSnapshot[] {
+    return this.read((store) => {
+      const pending: TransformSnapshot[] = [];
+      let page: TransformSnapshot[];
+
+      do {
+        page = store.merges({ ...input, pending: true, offset: pending.length, limit: 1000 });
+        pending.push(...page);
+      } while (page.length === 1000);
+
+      return [...pending, ...store.merges({ ...input, pending: false, offset: 0, limit: 3 })];
+    });
   }
 
-  generateStudyNotes(_input: StudyNotesRequest): Promise<TransformSnapshot> {
-    throw new Error('Not implemented');
+  merge(input: MergeRequest): TransformSnapshot {
+    return this.write((tx) => {
+      const value = mergeRequestSchema.parse(input);
+      const store = this.repository.on(tx);
+      const contextRequestId = `merge/${value.key}`;
+      const old = store.findTransform({ requestId: `document/${contextRequestId}` });
+      const result = store.requestTransform({
+        contextRequestId,
+        title: value.title,
+        operations: ['combine', 'deduplicate', 'structure'],
+        noteId: null,
+        instruction: value.instruction,
+        merge: value
+      });
+
+      if (old) return result.request;
+
+      const context = this.mergeContextIn(tx, { requestId: result.request.id });
+
+      for (const item of context.inputs) {
+        const page = store.page(item.pageId!);
+
+        if (
+          page.headVersionId !== (item.input.kind === 'page' ? item.input.versionId : null) ||
+          page.archivedAt !== null
+        )
+          throw new StudyError('invalid_input', 'Select current, active page versions');
+      }
+
+      this.emitRequested(tx, result.request);
+
+      return result.request;
+    });
   }
 
-  requestTransform(_input: TransformRequest): Promise<TransformSnapshot> {
-    throw new Error('Not implemented');
+  async generateStudyNotes(input: StudyNotesRequest): Promise<TransformSnapshot> {
+    return this.notes().generateStudyNotes(input);
   }
 
-  transform(_input: TransformKey): TransformSnapshot {
-    throw new Error('Not implemented');
+  async requestTransform(input: TransformRequest): Promise<TransformSnapshot> {
+    return this.notes().requestPageTransform(input);
   }
 
-  cancelTransform(_input: TransformKey): Promise<TransformSnapshot> {
-    throw new Error('Not implemented');
+  transform(input: TransformKey): TransformSnapshot {
+    return this.read((store) => store.transform(input));
   }
 
-  retryTransform(_input: RetryTransformInput): Promise<TransformSnapshot> {
-    throw new Error('Not implemented');
+  async cancelTransform(input: TransformKey): Promise<TransformSnapshot> {
+    const request = this.write((tx) =>
+      this.repository.on(tx).changeTransform({ ...input, cancel: true, errorKind: null })
+    );
+
+    if (request.resultVersionId === null)
+      await this.workflows.cancelCorrelatedExecutions(request.id, PAGE_TRANSFORM_WORKFLOW);
+
+    return request;
   }
 
-  updateMetadata(_input: PageMetadataInput): Page {
-    throw new Error('Not implemented');
+  async retryTransform(input: RetryTransformInput): Promise<TransformSnapshot> {
+    const request = this.transform(input);
+
+    if (request.merge || request.studyNotes) return this.retryMerge(input);
+
+    return this.notes().retryPageTransform(input);
   }
 
-  proposal(_input: ProposalKey): PageProposal {
-    throw new Error('Not implemented');
+  updateMetadata(input: PageMetadataInput): Page {
+    return this.write((tx) => this.repository.on(tx).updateMetadata(input));
   }
 
-  applyProposal(_input: ApplyProposalInput): ProposalOutcome {
-    throw new Error('Not implemented');
+  proposal(input: ProposalKey): PageProposal {
+    return this.read((store) => store.proposal(input));
   }
 
-  keepProposal(_input: KeepProposalInput): ProposalOutcome {
-    throw new Error('Not implemented');
+  async applyProposal(input: ApplyProposalInput): Promise<ProposalOutcome> {
+    const notes = this.optionalNotes();
+
+    if (notes) return notes.applyPageProposal(input);
+
+    return this.write((tx) => {
+      this.assertStandalone(tx, input, 'application');
+
+      return this.proposalCommitted(tx, this.repository.on(tx).applyProposal(input));
+    });
   }
 
-  create(_input: CreatePageInput): Page {
-    throw new Error('Not implemented');
+  async keepProposal(input: KeepProposalInput): Promise<ProposalOutcome> {
+    const notes = this.optionalNotes();
+
+    if (notes) return notes.keepPageProposal(input);
+
+    return this.write((tx) => {
+      this.assertStandalone(tx, input, 'retention');
+
+      return this.proposalCommitted(tx, this.repository.on(tx).keepProposal(input));
+    });
   }
 
-  get(_input: PageKey): Page {
-    throw new Error('Not implemented');
+  create(input: CreatePageInput): Page {
+    return this.write((tx) => this.createInTransaction(tx, input));
   }
 
-  list(_input: ListPagesInput): PageList {
-    throw new Error('Not implemented');
+  get(input: PageKey): Page {
+    return this.database.read((tx) => this.pageInTransaction(tx, input));
   }
 
-  version(_input: VersionKey): PageVersion {
-    throw new Error('Not implemented');
+  list(input: ListPagesInput): PageList {
+    return this.read((store) => store.pages(input));
   }
 
-  versions(_input: ListVersionsInput): PageVersionPage {
-    throw new Error('Not implemented');
+  version(input: VersionKey): PageVersion {
+    return this.read((store) => store.version(input.id));
   }
 
-  save(_input: SavePageInput): EditOutcome {
-    throw new Error('Not implemented');
+  versions(input: ListVersionsInput): PageVersionPage {
+    return this.read((store) => store.versions(input));
   }
 
-  restore(_input: RestorePageInput): EditOutcome {
-    throw new Error('Not implemented');
+  save(input: SavePageInput): EditOutcome {
+    return this.write((tx) => this.edited(tx, this.repository.on(tx).save(input)));
   }
 
-  copySource(_input: SourceCopyInput): Page {
-    throw new Error('Not implemented');
+  restore(input: RestorePageInput): EditOutcome {
+    return this.write((tx) => this.edited(tx, this.repository.on(tx).restore(input)));
   }
 
-  archive(_input: ArchivePageInput): Page {
-    throw new Error('Not implemented');
+  copySource(input: SourceCopyInput): Page {
+    return this.write((tx) => {
+      this.sources.extractionInTransaction(tx, input);
+
+      return this.created(tx, this.repository.on(tx).copySource(input));
+    });
   }
 
-  attach(_input: PageLink): void {
-    throw new Error('Not implemented');
+  archive(input: ArchivePageInput): Page {
+    return this.write((tx) => this.repository.on(tx).archive(input));
   }
 
-  previewHistory(_input: PageHistoryInput): RetirementPreview {
-    throw new Error('Not implemented');
+  attach(input: PageLink): void {
+    this.write((tx) => this.attachInTransaction(tx, input));
   }
 
-  retireHistory(_input: RetirePageHistoryInput): Promise<RetirementPreview> {
-    throw new Error('Not implemented');
+  previewHistory(input: PageHistoryInput): RetirementPreview {
+    return this.read((store) =>
+      store.preview(input.pageId, input.keepLatest, false, input.versionId)
+    );
   }
 
-  previewDeletion(_input: PageKey): RetirementPreview {
-    throw new Error('Not implemented');
+  async retireHistory(input: RetirePageHistoryInput): Promise<RetirementPreview> {
+    return this.retireBodies((store) => ({
+      preview: store.preview(input.pageId, input.keepLatest, false, input.versionId),
+      retire: () =>
+        store.retire(input.pageId, input.keepLatest, input.token, false, input.versionId)
+    }));
   }
 
-  delete(_input: DeletePageInput): Promise<void> {
-    throw new Error('Not implemented');
+  previewDeletion(input: PageKey): RetirementPreview {
+    return this.read((store) => store.preview(input.id, 0, true));
   }
 
-  saveInNote(_noteId: NoteId, _input: SavePageInput): EditOutcome {
-    throw new Error('Not implemented');
+  async delete(input: DeletePageInput): Promise<void> {
+    await this.retireBodies((store) => ({
+      preview: store.preview(input.pageId, 0, true),
+      retire: () => store.retire(input.pageId, 0, input.token, true)
+    }));
   }
 
-  attachProject(_input: PageProjectLink): void {
-    throw new Error('Not implemented');
+  saveInNote(noteId: NoteId, input: SavePageInput): EditOutcome {
+    return this.write((tx) => {
+      const store = this.repository.on(tx);
+
+      store.assertInNote({ noteId, id: input.pageId });
+      store.page(input.pageId);
+
+      return this.edited(tx, store.save(input));
+    });
   }
 
-  detachProject(_input: PageProjectLink): void {
-    throw new Error('Not implemented');
+  attachProject(input: PageProjectLink): void {
+    this.write((tx) => this.repository.on(tx).attachProject(input));
   }
 
-  detach(_input: PageLink): void {
-    throw new Error('Not implemented');
+  detachProject(input: PageProjectLink): void {
+    this.write((tx) => this.repository.on(tx).detachProject(input));
   }
 
-  mergeContext(_input: TransformKey): PageTransformContext {
-    throw new Error('Not implemented');
+  detach(input: PageLink): void {
+    this.write((tx) => this.repository.on(tx).detach(input));
   }
 
-  publishMerge(_input: TransformPublication): PageVersionId {
-    throw new Error('Not implemented');
+  mergeContext(input: TransformKey): PageTransformContext {
+    return this.database.read((tx) => this.mergeContextIn(tx, input));
   }
 
-  retryMerge(_input: TransformRetry): TransformSnapshot {
-    throw new Error('Not implemented');
+  publishMerge(input: TransformPublication): PageVersionId {
+    return this.write((tx) => {
+      const request = this.repository.on(tx).transform(input);
+
+      if (!request.merge) throw new StudyError('invalid_input', 'Not a page merge');
+
+      return this.publishTransformInTransaction(
+        tx,
+        request.resultVersionId === null ? this.mergeContextIn(tx, input) : undefined,
+        input
+      );
+    });
   }
 
-  failTransform(_input: TransformFailure): void {
-    throw new Error('Not implemented');
+  retryMerge(input: TransformRetry): TransformSnapshot {
+    return this.write((tx) => {
+      const request = this.repository.on(tx).transform(input);
+
+      if (!request.merge && !request.studyNotes)
+        throw new StudyError('invalid_input', 'Not a standalone generation');
+
+      return this.retryTransformInTransaction(tx, input);
+    });
   }
 
-  createGenerated(_input: CreateGeneratedPageInput): CreateGeneratedOutcome {
-    throw new Error('Not implemented');
+  failTransform(input: TransformFailure): void {
+    this.write((tx) => {
+      const store = this.repository.on(tx);
+
+      if (transformInactive(store.transform(input), input.eventId)) return;
+
+      store.changeTransform({ ...input, cancel: false });
+      this.outbox.emit(tx, {
+        type: 'PageGenerationFailed',
+        eventId: `document-failed/${input.eventId}`,
+        causationId: input.eventId,
+        correlationId: input.requestId,
+        inputVersion: 1,
+        depth: 1,
+        requestId: input.requestId,
+        generationEventId: input.eventId,
+        errorKind: input.errorKind ?? 'internal'
+      });
+    });
+  }
+
+  createGenerated(input: CreateGeneratedPageInput): CreateGeneratedOutcome {
+    return this.write((tx) => this.repository.on(tx).createGenerated(input));
   }
 
   prepareNoteRetirement(
-    _tx: Transaction,
-    _input: { noteId: NoteId; contextIds: readonly string[] }
+    tx: Transaction,
+    input: { noteId: NoteId; contextIds: readonly string[] }
   ): string[] {
-    throw new Error('Not implemented');
+    return this.repository.on(tx).retireNoteRequests(input);
   }
 
-  validateBackup(_tx: Transaction): boolean {
-    throw new Error('Not implemented');
+  validateBackup(tx: Transaction): boolean {
+    return this.repository.on(tx).validateBackup();
   }
 
   findProposalReceiptInTransaction(
-    _tx: Transaction,
-    _input: ProposalReceiptQuery
+    tx: Transaction,
+    input: ProposalReceiptQuery
   ): ProposalOutcome | null {
-    throw new Error('Not implemented');
+    return this.repository.on(tx).findProposalReceipt(input) ?? null;
   }
 
   applyProposalInTransaction(
-    _tx: Transaction,
-    _input: ApplyProposalInput,
-    _relevantValid: boolean
+    tx: Transaction,
+    input: ApplyProposalInput,
+    relevantValid: boolean
   ): ProposalOutcome {
-    throw new Error('Not implemented');
+    return this.proposalCommitted(
+      tx,
+      this.repository.on(tx).applyProposal({ ...input, relevantValid })
+    );
   }
 
-  keepProposalInTransaction(_tx: Transaction, _input: KeepProposalInput): ProposalOutcome {
-    throw new Error('Not implemented');
+  keepProposalInTransaction(tx: Transaction, input: KeepProposalInput): ProposalOutcome {
+    return this.proposalCommitted(tx, this.repository.on(tx).keepProposal(input));
   }
 
-  findTransformInTransaction(_tx: Transaction, _input: TransformKey): TransformSnapshot | null {
-    throw new Error('Not implemented');
+  findTransformInTransaction(tx: Transaction, input: TransformKey): TransformSnapshot | null {
+    return this.repository.on(tx).findTransform(input);
   }
 
-  wholeDocumentExcerpts(_document: Document): WholeDocumentExcerpt[] {
-    throw new Error('Not implemented');
+  wholeDocumentExcerpts(document: Document): WholeDocumentExcerpt[] {
+    return document.blocks.flatMap((block, blockOrdinal) =>
+      block.text.trim()
+        ? [
+            {
+              blockId: block.id,
+              blockOrdinal,
+              start: 0,
+              end: block.text.length,
+              text: block.text,
+              anchor: block.anchor,
+              content: block.content
+            }
+          ]
+        : []
+    );
   }
 
   requestStudyNotesInTransaction(
-    _tx: Transaction,
-    _input: StudyNotesRequest
+    tx: Transaction,
+    input: StudyNotesRequest
   ): { created: boolean; request: TransformSnapshot } {
-    throw new Error('Not implemented');
+    const result = this.repository.on(tx).requestTransform({
+      contextRequestId: `study-notes/${input.key}`,
+      noteId: null,
+      title: input.title,
+      instruction: input.instruction,
+      operations: ['summarize', 'structure'],
+      studyNotes: input
+    });
+
+    if (result.created) this.emitRequested(tx, result.request);
+
+    return result;
   }
 
   requestTransformInTransaction(
-    _tx: Transaction,
-    _context: PageTransformContext,
-    _input: TransformRequest
+    tx: Transaction,
+    context: PageTransformContext,
+    input: TransformRequest
   ): TransformSnapshot {
-    throw new Error('Not implemented');
+    if (context.requestId !== input.contextRequestId)
+      throw new StudyError('invalid_input', 'Captured context mismatch');
+
+    if (
+      input.editTargetVersionId !== undefined &&
+      !context.inputs.some(
+        (item) =>
+          item.input.kind === 'page' &&
+          item.input.versionId === input.editTargetVersionId &&
+          item.scope.kind === 'document'
+      )
+    )
+      throw new StudyError('invalid_input', 'Proposals require a captured whole authored version');
+
+    const result = this.repository
+      .on(tx)
+      .requestTransform({ ...input, noteId: context.noteId, instruction: context.instruction });
+
+    if (result.created) this.emitRequested(tx, result.request);
+
+    return result.request;
   }
 
   publishTransformInTransaction(
-    _tx: Transaction,
-    _context: PageTransformContext | undefined,
-    _input: TransformPublication
+    tx: Transaction,
+    context: PageTransformContext | undefined,
+    input: TransformPublication
   ): PageVersionId {
-    throw new Error('Not implemented');
+    const store = this.repository.on(tx);
+    const request = store.transform(input);
+
+    if (request.cancelled || request.eventId !== input.generationEventId)
+      throw new StudyError('cancelled', 'Page generation is no longer active');
+
+    if (request.resultVersionId !== null) {
+      store.finishTransform({ ...input, versionId: request.resultVersionId });
+
+      return request.resultVersionId;
+    }
+
+    if (
+      !context ||
+      context.requestId !== request.contextRequestId ||
+      context.instruction !== request.instruction
+    )
+      throw new StudyError('not_found', 'Captured page inputs are unavailable');
+
+    this.validateMergeInputs(store, request);
+    validatePageTransform(context, input, request.editTargetVersionId);
+
+    const common = publicationContent(request, context, input);
+    let versionId: PageVersionId;
+
+    if (request.editTargetVersionId !== undefined) {
+      const base = store.version(request.editTargetVersionId);
+
+      versionId = store.proposeGenerated({
+        ...common,
+        pageId: base.pageId,
+        expectedVersionId: base.id,
+        key: `transform:${intentHash(transformKeySchema, input)}`
+      }).proposedVersionId;
+    } else {
+      versionId = store.createGenerated({
+        ...common,
+        title: request.title,
+        noteId: context.noteId ?? undefined,
+        projectId: request.studyNotes?.projectId ?? request.merge?.projectId
+      }).version.id;
+    }
+
+    if (request.merge)
+      for (const id of request.merge.versions)
+        store.archive({ id: store.version(id).pageId, archived: true });
+
+    store.finishTransform({ ...input, versionId });
+    this.outbox.emit(tx, {
+      type: 'PagePublished',
+      eventId: `published/${request.id}`,
+      causationId: input.generationEventId,
+      correlationId: request.id,
+      inputVersion: 1,
+      depth: 1,
+      versionId
+    });
+
+    return versionId;
   }
 
-  retryTransformInTransaction(_tx: Transaction, _input: TransformRetry): TransformSnapshot {
-    throw new Error('Not implemented');
+  retryTransformInTransaction(tx: Transaction, input: TransformRetry): TransformSnapshot {
+    const store = this.repository.on(tx);
+    const old = store.transform(input);
+
+    if (old.cancelled) throw new StudyError('cancelled', 'Page generation is cancelled');
+
+    if (old.resultVersionId !== null || old.eventId === input.retryId) return old;
+
+    const request = store.changeTransform({
+      ...input,
+      eventId: input.retryId,
+      cancel: false,
+      errorKind: null
+    });
+
+    this.emitRequested(tx, request);
+
+    return request;
   }
 
-  transformInTransaction(_tx: Transaction, _input: TransformKey): TransformSnapshot {
-    throw new Error('Not implemented');
+  transformInTransaction(tx: Transaction, input: TransformKey): TransformSnapshot {
+    return this.repository.on(tx).transform(input);
   }
 
-  createInTransaction(_tx: Transaction, _input: CreatePageInput): Page {
-    throw new Error('Not implemented');
+  createInTransaction(tx: Transaction, input: CreatePageInput): Page {
+    return this.created(tx, this.repository.on(tx).createResult(input));
   }
 
-  pageInTransaction(_tx: Transaction, _input: PageKey): Page {
-    throw new Error('Not implemented');
+  pageInTransaction(tx: Transaction, input: PageKey): Page {
+    const store = this.repository.on(tx);
+
+    store.assertInNote(input);
+
+    return store.page(input.id);
   }
 
-  versionInTransaction(_tx: Transaction, _id: PageVersionId): PageVersion {
-    throw new Error('Not implemented');
+  versionInTransaction(tx: Transaction, id: PageVersionId): PageVersion {
+    return this.repository.on(tx).version(id);
   }
 
-  archiveNoteInTransaction(
-    _tx: Transaction,
-    _input: PageLink & { archivedAt: bigint | null }
-  ): void {
-    throw new Error('Not implemented');
+  archiveNoteInTransaction(tx: Transaction, input: PageLink & { archivedAt: bigint | null }): void {
+    this.repository.on(tx).archiveNote(input);
   }
 
-  attachInTransaction(_tx: Transaction, _input: PageLink): void {
-    throw new Error('Not implemented');
+  attachInTransaction(tx: Transaction, input: PageLink): void {
+    this.repository.on(tx).attach(input);
   }
+
+  private optionalNotes(): NotePageWork | undefined {
+    try {
+      return this.notes();
+    } catch (error) {
+      if (error instanceof StudyError && error.kind === 'unsupported') return undefined;
+
+      throw error;
+    }
+  }
+
+  private read<T>(work: (store: PageStore) => T): T {
+    return this.database.read((tx) => work(this.repository.on(tx)));
+  }
+
+  private write<T>(work: (tx: Transaction) => T): T {
+    return this.database.transaction(['pages'] as const, work);
+  }
+
+  private mergeContextIn(tx: Transaction, input: TransformKey): PageTransformContext {
+    const store = this.repository.on(tx);
+    const request = store.transform(input);
+
+    if (!request.merge) throw new StudyError('invalid_input', 'Not a page merge');
+
+    const inputs = request.merge.versions.map((id) => {
+      const version = store.version(id);
+      const page = store.page(version.pageId);
+
+      if (version.status !== 'published')
+        throw new StudyError('invalid_input', 'Merge requires published pages');
+
+      const excerpts = this.wholeDocumentExcerpts(version.document);
+
+      if (!excerpts.length) throw new StudyError('invalid_input', 'Merge input has no text');
+
+      return {
+        input: { kind: 'page' as const, versionId: id },
+        scope: { kind: 'document' as const },
+        snapshotId: version.snapshotId,
+        pageId: version.pageId,
+        name: page.title,
+        document: version.document,
+        excerpts
+      };
+    });
+
+    if (new Set(inputs.map((item) => item.pageId)).size !== inputs.length)
+      throw new StudyError('invalid_input', 'Select distinct pages');
+
+    const size = inputs.reduce(
+      (total, item) =>
+        total +
+        JSON.stringify(item.document, (_, value: unknown) =>
+          typeof value === 'bigint' ? String(value) : value
+        ).length,
+      0
+    );
+
+    if (size > 200000) throw new StudyError('invalid_input', 'Selected pages exceed merge limits');
+
+    return {
+      requestId: request.contextRequestId,
+      noteId: null,
+      intentKey: request.merge.key,
+      instruction: request.instruction,
+      preferences: { language: request.merge.language },
+      selectionRevision: 0n,
+      inputs,
+      messages: [],
+      excludedMessages: 0
+    };
+  }
+
+  private validateMergeInputs(store: PageStore, request: TransformSnapshot) {
+    if (!request.merge) return;
+
+    for (const id of request.merge.versions) {
+      const page = store.page(store.version(id).pageId);
+
+      if (page.headVersionId !== id || page.archivedAt !== null)
+        throw new StudyError('invalid_input', 'A selected page changed during the merge');
+    }
+  }
+
+  /** Note-owned proposals go through notes, which coordinate their captured context. */
+  private assertStandalone(
+    tx: Transaction,
+    input: ProposalKey,
+    action: 'application' | 'retention'
+  ) {
+    if (this.repository.on(tx).findTransform(input))
+      throw new StudyError(
+        'unsupported',
+        `Note proposal ${action} requires captured context coordination`
+      );
+  }
+
+  /** Retires bodies and their generation runs in one transaction, then stops the runs. */
+  private async retireBodies<T>(
+    plan: (store: PageStore) => { preview: RetirementPreview; retire: () => T }
+  ): Promise<T> {
+    const { executions, result } = this.write((tx) => {
+      const { preview, retire } = plan(this.repository.on(tx));
+      const correlations = this.repository.on(tx).bodyCorrelations(preview.versionIds);
+      const runs = this.workflows.retireCorrelations(tx, correlations, [
+        'PageGenerationRequested',
+        'PageGenerationFailed'
+      ]);
+
+      this.workflows.scrubRetiredCorrelations(tx, correlations);
+
+      return { executions: runs, result: retire() };
+    });
+
+    await this.workflows.interruptRetiredExecutions(executions);
+
+    return result;
+  }
+
+  private emitRequested(tx: Transaction, request: TransformSnapshot) {
+    this.outbox.emit(tx, {
+      type: 'PageGenerationRequested',
+      eventId: request.eventId,
+      causationId: null,
+      correlationId: request.id,
+      inputVersion: 1,
+      depth: 0,
+      requestId: request.id
+    });
+  }
+
+  private pagePublished(tx: Transaction, versionId: PageVersionId) {
+    const eventId = crypto.randomUUID();
+
+    this.outbox.emit(tx, {
+      type: 'PagePublished',
+      eventId,
+      causationId: null,
+      correlationId: eventId,
+      inputVersion: 1,
+      depth: 0,
+      versionId
+    });
+  }
+
+  private created(tx: Transaction, result: PageResult): Page {
+    if (!result.replayed && result.page.version) this.pagePublished(tx, result.page.version.id);
+
+    return result.page;
+  }
+
+  private edited(tx: Transaction, result: EditOutcome): EditOutcome {
+    if (!result.replayed && result.outcome === 'saved')
+      this.pagePublished(tx, result.submittedVersionId);
+
+    return result;
+  }
+
+  private proposalCommitted(tx: Transaction, result: ProposalOutcome): ProposalOutcome {
+    if (!result.replayed && result.resultVersionId !== null)
+      this.pagePublished(tx, result.resultVersionId);
+
+    return result;
+  }
+}
+
+function publicationContent(
+  request: TransformSnapshot,
+  context: PageTransformContext,
+  value: TransformPublication
+) {
+  const inputs: ExactPageInput[] = [
+    ...context.inputs.map((item) => item.input),
+    ...context.messages.map((message) => ({
+      kind: 'message' as const,
+      versionId: message.versionId
+    }))
+  ];
+
+  return {
+    requestId: request.id,
+    document: value.document,
+    inputs,
+    citations: value.citations,
+    operation: request.operations.includes('translate')
+      ? ('translate' as const)
+      : request.operations.includes('summarize')
+        ? ('summarize' as const)
+        : ('generate' as const),
+    instruction: request.instruction || request.operations.join(', '),
+    language: value.language ?? null
+  };
 }

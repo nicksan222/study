@@ -442,7 +442,7 @@ export class MaterialsService {
     requestId: string;
     generationEventId: string;
     request: MaterialGenerationInput;
-  }): MaterialGenerationSnapshot {
+  }): MaterialGeneration {
     return this.database.transaction(changes, (tx) => {
       this.validateContentInputsInTransaction(
         tx,

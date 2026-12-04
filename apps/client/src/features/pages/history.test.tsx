@@ -177,6 +177,8 @@ test.unit.stable(
     });
     expect(await screen.findByText('URL exact B')).toBeVisible();
     await go({ act });
+    await new Promise((r) => setTimeout(r, 1000));
+    console.error('DBG', view.router.state.location.href, document.body.textContent?.slice(0, 400), view.rpc['pages.get'].mock.calls.length);
     expect(await screen.findByText('URL current body')).toBeVisible();
     await go({ act }, '91');
     expect(await screen.findByText('URL exact A')).toBeVisible();
