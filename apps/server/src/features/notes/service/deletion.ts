@@ -17,10 +17,8 @@ function emitDeletion(tx: Transaction, value: typeof noteDeletionSchema.Type) {
   tx.emit({
     type: 'NoteDeletionRequested',
     eventId: `${value.operationId}/${value.attempt}`,
-    causationId: null,
     correlationId: value.operationId,
     inputVersion: 1,
-    depth: 0,
     noteId: value.noteId,
     attempt: value.attempt
   });

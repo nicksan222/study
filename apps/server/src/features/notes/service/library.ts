@@ -1,17 +1,14 @@
 /** @file Owns library within this feature. */
 
-import type { NoteId } from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import type {
   createNoteInputSchema,
   createUntitledNoteInputSchema,
   notePageInputSchema,
-  noteWorkInputSchema,
-  renameNoteInputSchema,
-  countNotesInputSchema
+  noteWorkInputSchema
 } from '@study/contracts';
 import { text } from '@study/localization';
-import { atomic } from '@study/server';
+import { atomic, storeOperations } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { ConversationStore, NoteStore } from '#server/features/notes/store/index';
@@ -32,7 +29,8 @@ export const createNoteInTransaction = (
 ) => tx.store(NoteStore).createNote({ ...input, titleSource: 'user' });
 
 export const noteLibraryOperations = {
-  noteMode: atomic((tx, id: NoteId) => tx.store(ConversationStore).noteMode(id)),
+  ...storeOperations(ConversationStore, 'noteMode'),
+  ...storeOperations(NoteStore, 'count', 'note', 'renameNote'),
   createUntitledNote: atomic((tx, input: typeof createUntitledNoteInputSchema.Type) => {
     const language = Settings.appLanguage(tx);
     const preferences = Settings.workspacePreferencesInTransaction(tx);
@@ -70,9 +68,6 @@ export const noteLibraryOperations = {
   }),
   ensureNote,
   notebookNote,
-  renameNote: atomic((tx, input: typeof renameNoteInputSchema.Type) =>
-    tx.store(NoteStore).renameNote(input)
-  ),
   noteWork: atomic((tx, input: typeof noteWorkInputSchema.Type) => {
     requireAvailableNote(tx, input.noteId);
 
@@ -92,8 +87,6 @@ export const noteLibraryOperations = {
     return { items, next: more.length ? cursor : null };
   }),
   noteSummaries: atomic((tx, _input: Record<string, never>) => tx.store(NoteStore).noteSummary()),
-  count: atomic((tx, input: typeof countNotesInputSchema.Type) => tx.store(NoteStore).count(input)),
-  note: atomic((tx, id: NoteId) => tx.store(NoteStore).note(id)),
   notes: atomic((tx, input: typeof notePageInputSchema.Type) => {
     const store = tx.store(NoteStore);
     const items = store.notes(input);

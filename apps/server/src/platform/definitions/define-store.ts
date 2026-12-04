@@ -96,6 +96,15 @@ export function transactionDatabase(tx: Transaction): DbTransaction {
 
 type Changes = readonly [DependencyScope, ...DependencyScope[]];
 
+type Defaulted = 'eventId' | 'causationId' | 'depth';
+
+/** A workflow event whose envelope may omit a fresh id, a null causation and depth zero. */
+export type EventInput = WorkflowEvent extends infer E
+  ? E extends WorkflowEvent
+    ? Omit<E, Defaulted> & Partial<Pick<E, Defaulted>>
+    : never
+  : never;
+
 export type Transaction = {
   readonly db: DbTransaction;
   /** Operational time for eligibility, scheduling, and deadlines. */
@@ -104,7 +113,8 @@ export type Transaction = {
   readonly timestampClock: Clock.Clock;
   /** A store's rows inside this transaction; writes through them refresh the store's scope. */
   store<R extends StoreRows>(store: Store<R>): R;
-  emit(event: WorkflowEvent): void;
+  /** Publish `event` with the commit; the envelope defaults to a fresh root event. */
+  emit(event: EventInput): void;
   assertPublication(guard: PublicationGuard['Service']): void;
   transaction<T>(work: (tx: Transaction) => T & SyncResult<T>): T;
   /** Run `work` in a nested transaction whose committed row changes refresh `changes`. */
@@ -165,8 +175,12 @@ function runTransaction<T>(
           (name, run) => observeSyncOperation(effectContext, name, run)
         )
       ) as Transaction['store'];
-      const emit = live((event: WorkflowEvent) =>
-        emitEvent(transactionContext, event, transactionContext.clock.currentTimeMillisUnsafe())
+      const emit = live((event: EventInput) =>
+        emitEvent(
+          transactionContext,
+          { eventId: crypto.randomUUID(), causationId: null, depth: 0, ...event } as WorkflowEvent,
+          transactionContext.clock.currentTimeMillisUnsafe()
+        )
       );
       const assertPublication = live((publication: PublicationGuard['Service']) =>
         publication.assert(transactionContext)
@@ -253,6 +267,51 @@ export function atomic<A extends unknown[], T>(
   work: (tx: Transaction, ...args: A) => T & SyncResult<T>
 ): (...args: A) => Effect.Effect<T, StudyError, Database> {
   return (...args) => transaction<T>((tx) => work(tx, ...args));
+}
+
+type Row<R extends StoreRows, K extends keyof R> = R[K] extends (...args: infer A) => infer O
+  ? { readonly args: A; readonly result: O }
+  : never;
+
+/** Expose store rows unchanged as service operations, each in its own transaction. */
+export function storeOperations<R extends StoreRows, const K extends keyof R & string>(
+  store: Store<R>,
+  ...rows: readonly K[]
+): {
+  readonly [P in K]: (
+    ...args: Row<R, P>['args']
+  ) => Effect.Effect<Row<R, P>['result'], StudyError, Database>;
+} {
+  return Object.fromEntries(
+    rows.map((row) => [
+      row,
+      storeTransaction(store, (bound: R, ...args: never[]) => bound[row](...args))
+    ])
+  ) as never;
+}
+
+/**
+ * Expose store rows as transaction participants under service-level names, for other features
+ * to call inside a transaction they own: `{ pageInTransaction: 'page' }`.
+ */
+export function storeParticipants<
+  R extends StoreRows,
+  const M extends Readonly<Record<string, keyof R & string>>
+>(
+  store: Store<R>,
+  rows: M
+): {
+  readonly [P in keyof M]: (
+    tx: Transaction,
+    ...args: Row<R, M[P]>['args']
+  ) => Row<R, M[P]>['result'];
+} {
+  return Object.fromEntries(
+    Object.entries(rows).map(([name, row]) => [
+      name,
+      (tx: Transaction, ...args: never[]) => tx.store(store)[row](...args)
+    ])
+  ) as never;
 }
 
 /**

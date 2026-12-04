@@ -42,10 +42,8 @@ export function sourceDeletionOperations(waiting: RetirementWaiting) {
           tx.emit({
             type: 'SourceDeleted',
             eventId,
-            causationId: null,
             correlationId: eventId,
             inputVersion: 1,
-            depth: 0,
             sourceId: input.id
           });
 

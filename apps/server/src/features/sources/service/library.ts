@@ -6,7 +6,6 @@ import type {
   ProjectId,
   SourceId,
   SourcePreview,
-  countSourcesInputSchema,
   currentExtractionInputSchema,
   exactExtractionInputSchema,
   extractionHistoryInputSchema,
@@ -16,7 +15,7 @@ import type {
   sourceLinkSchema,
   sourcePageInputSchema
 } from '@study/contracts';
-import { atomic, pageById } from '@study/server';
+import { atomic, pageById, storeOperations } from '@study/server';
 import { Option } from 'effect';
 
 import { delimitedPreview } from '#server/features/sources/decoders/attachment-preview';
@@ -44,20 +43,19 @@ const sourcePage = atomic((tx, input: SourcePageInput) => tx.store(SourcesStore)
 
 export function sourceLibraryOperations() {
   return {
-    source: atomic((tx, id: SourceId) => tx.store(SourcesStore).source(id)),
-    sourceExport: atomic((tx, id: SourceId) => tx.store(SourcesStore).sourceExport(id)),
+    ...storeOperations(
+      SourcesStore,
+      'source',
+      'sourceExport',
+      'count',
+      'sourceProcessing',
+      'sourceProcessingJob'
+    ),
     previewSource,
     findSource: atomic((tx, id: SourceId) =>
       Option.fromNullishOr(tx.store(SourcesStore).findSource(id))
     ),
     sources: (input: SourcePageInput) => pageById(sourcePage, input),
-    count: atomic((tx, input: typeof countSourcesInputSchema.Type) =>
-      tx.store(SourcesStore).count(input)
-    ),
-    sourceProcessing: atomic((tx, id: SourceId) => tx.store(SourcesStore).sourceProcessing(id)),
-    sourceProcessingJob: atomic((tx, id: SourceId) =>
-      tx.store(SourcesStore).sourceProcessingJob(id)
-    ),
     extraction: atomic((tx, v: typeof exactExtractionInputSchema.Type) => {
       const store = tx.store(SourcesStore);
 
@@ -121,10 +119,8 @@ export function sourceLibraryOperations() {
         tx.emit({
           type: 'SourceProjectChanged',
           eventId,
-          causationId: null,
           correlationId: eventId,
           inputVersion: state.revision,
-          depth: 0,
           sourceId: input.id
         });
       }
@@ -135,10 +131,8 @@ export function sourceLibraryOperations() {
         tx.emit({
           type: 'SourceIndexed',
           eventId,
-          causationId: null,
           correlationId: eventId,
           inputVersion: state.revision,
-          depth: 0,
           projectId: input.projectId,
           sourceId: input.id,
           documentId: state.documentId

@@ -51,10 +51,8 @@ export function scheduleSectionTitle(tx: Transaction, message: ChatMessage) {
   tx.emit({
     type: 'NoteSectionTitleRequested',
     eventId,
-    causationId: null,
     correlationId,
     inputVersion: 1,
-    depth: 0,
     noteId: message.noteId,
     messageId: message.id,
     versionId: version.id

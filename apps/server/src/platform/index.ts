@@ -65,6 +65,8 @@ export {
   defineStore,
   atomic,
   publicationAtomic,
+  storeOperations,
+  storeParticipants,
   transaction,
   transactionDatabase
 } from './definitions/define-store.ts';

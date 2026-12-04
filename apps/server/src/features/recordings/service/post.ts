@@ -22,10 +22,8 @@ export const postRecording = atomic((tx, input: PostRecordingInput) => {
       recordingId: snapshot.recordingId,
       noteId: snapshot.noteId,
       projectId: snapshot.projectId,
-      causationId: null,
       correlationId: requestId,
-      inputVersion: 1,
-      depth: 0
+      inputVersion: 1
     });
   }
 

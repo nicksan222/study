@@ -6,7 +6,7 @@ import type {
   exactExtractionInputSchema,
   sourceLinkSchema
 } from '@study/contracts';
-import { defineService } from '@study/server';
+import { defineService, storeParticipants } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { decodeText } from '#server/features/sources/decoders/text';
@@ -47,7 +47,6 @@ export const Sources = defineService(
     },
     belongsToProjectInTransaction: (tx: Transaction, id: SourceId, projectId: ProjectId) =>
       tx.store(SourcesStore).belongsToProject({ id, projectId }),
-    sourceInTransaction: (tx: Transaction, id: SourceId) => tx.store(SourcesStore).source(id),
     extractionInTransaction: (tx: Transaction, v: typeof exactExtractionInputSchema.Type) => {
       const store = tx.store(SourcesStore);
 
@@ -55,10 +54,11 @@ export const Sources = defineService(
 
       return store.extraction(v);
     },
-    archiveNoteInTransaction: (
-      tx: Transaction,
-      v: typeof sourceLinkSchema.Type & { archivedAt: bigint | null }
-    ) => tx.store(SourcesStore).archiveNote(v),
+    ...storeParticipants(SourcesStore, {
+      sourceInTransaction: 'source',
+      archiveNoteInTransaction: 'archiveNote',
+      validateBackup: 'validateBackupAssets'
+    }),
     conversionStrategy: conversions.describe,
     conversionStrategyForInput: conversions.forInput,
     attachInTransaction: (tx: Transaction, v: typeof sourceLinkSchema.Type) => {
@@ -66,7 +66,6 @@ export const Sources = defineService(
 
       store.source(v.sourceId);
       store.attachSource(v);
-    },
-    validateBackup: (tx: Transaction) => tx.store(SourcesStore).validateBackupAssets()
+    }
   }
 );

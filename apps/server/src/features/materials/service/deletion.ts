@@ -54,10 +54,8 @@ function emit(tx: Transaction, value: typeof materialDeletionSchema.Type) {
   tx.emit({
     type: 'MaterialDeletionRequested',
     eventId: `${value.operationId}/${value.attempt}`,
-    causationId: null,
     correlationId: value.operationId,
     inputVersion: 1,
-    depth: 0,
     materialId: value.materialId,
     attempt: value.attempt
   });

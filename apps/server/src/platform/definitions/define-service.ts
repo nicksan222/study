@@ -75,12 +75,6 @@ export function defineService<
   transactionParticipants?: P
 ): ReturnType<typeof serviceDefinition<Name, T, Effect.Error<Y>, Effect.Services<Y>, P>>;
 
-/** Construct a native Effect service from operations that need no construction step. */
-export function defineService<const Name extends string, T extends Record<string, Operation>>(
-  name: Name,
-  operations: T
-): ReturnType<typeof serviceDefinition<Name, T, never, never>>;
-
 /**
  * Construct a service from plain synchronous operations over one store. Each call runs in
  * its own transaction; anything thrown fails the call and rolls the transaction back.
@@ -114,6 +108,17 @@ export function defineService<
   transactionParticipants?: P
 ): ReturnType<typeof serviceDefinition<Name, T, UsesError<D>, UsesServices<D>, P>>;
 
+/** Construct a native Effect service from operations that need no construction step. */
+export function defineService<
+  const Name extends string,
+  T extends Record<string, Operation>,
+  P extends Record<string, (...args: never[]) => unknown> = Record<never, never>
+>(
+  name: Name,
+  operations: T,
+  transactionParticipants?: P
+): ReturnType<typeof serviceDefinition<Name, T, never, never, P>>;
+
 export function defineService(
   name: string,
   make:
@@ -126,8 +131,8 @@ export function defineService(
   if (typeof make === 'function')
     return serviceDefinition(name, Effect.gen(make), rest[0] as Participants);
 
-  if (rest[0] !== undefined && typeof rest[0] !== 'function') {
-    const store = make as Store<StoreRows>;
+  if (isStore(make)) {
+    const store = make;
     const operations = rest[0] as StoreOperations<StoreRows>;
 
     return serviceDefinition(
@@ -145,7 +150,11 @@ export function defineService(
   }
 
   if (typeof rest[0] !== 'function')
-    return serviceDefinition(name, Effect.succeed(make as Record<string, Operation>));
+    return serviceDefinition(
+      name,
+      Effect.succeed(make as Record<string, Operation>),
+      rest[0] as Participants
+    );
 
   const operations = rest[0] as (waiting: Waiting<Uses>) => Record<string, Operation>;
 
@@ -188,6 +197,10 @@ export function asyncOperation<D extends Uses, A extends unknown[], T>(
 }
 
 type Participants = Record<string, (...args: never[]) => unknown> | undefined;
+
+function isStore(value: object): value is Store<StoreRows> {
+  return 'scope' in value && 'make' in value && typeof value.make === 'function';
+}
 
 function inTransaction(store: Store<StoreRows>, participants: StoreOperations<StoreRows> = {}) {
   return Object.fromEntries(

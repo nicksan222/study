@@ -26,11 +26,8 @@ function requestSlot(
 ) {
   tx.emit({
     type: 'PracticeSlotRequested',
-    eventId: crypto.randomUUID(),
-    causationId: null,
     correlationId: slotId,
     inputVersion: 1,
-    depth: 0,
     slotId,
     projectId,
     epoch,

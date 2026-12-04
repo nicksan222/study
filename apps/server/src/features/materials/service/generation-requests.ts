@@ -60,10 +60,8 @@ function emitGenerationRequested(
   tx.emit({
     type: 'MaterialGenerationRequested',
     eventId: value.eventId,
-    causationId: null,
     correlationId: value.requestId,
     inputVersion: 1,
-    depth: 0,
     requestId: value.requestId,
     projectId: value.projectId,
     kind: value.kind
@@ -139,7 +137,6 @@ export function materialGenerationOperations(waiting: Waiting<typeof generationD
         if (result.event && result.materialId !== undefined)
           tx.emit({
             type: 'MaterialPublished',
-            eventId: crypto.randomUUID(),
             causationId: result.event.eventId,
             correlationId: result.event.correlationId,
             inputVersion: 1,

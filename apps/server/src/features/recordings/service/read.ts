@@ -1,14 +1,13 @@
 /** @file Reads recordings and captured recording posts. */
 
-import type { RecordingId, RecordingPageInput } from '@study/contracts';
-import { atomic } from '@study/server';
+import { atomic, storeOperations } from '@study/server';
 
 import { RecordingsStore } from '#server/features/recordings/store/index';
 
-export const recording = atomic((tx, id: RecordingId) => tx.store(RecordingsStore).recording(id));
-
-export const recordings = atomic((tx, page: RecordingPageInput) =>
-  tx.store(RecordingsStore).recordings(page)
+export const { recording, recordings } = storeOperations(
+  RecordingsStore,
+  'recording',
+  'recordings'
 );
 
 export const recordingPost = atomic((tx, { requestId }: { requestId: string }) =>

@@ -32,10 +32,8 @@ function emit(tx: Transaction, state: typeof h.historyPruneSchema.Type) {
   tx.emit({
     type: 'MaterialHistoryPruneRequested',
     eventId: `${state.operationId}/${state.attempt}`,
-    causationId: null,
     correlationId: state.operationId,
     inputVersion: 1,
-    depth: 0,
     operationId: state.operationId,
     attempt: state.attempt
   });

@@ -11,7 +11,7 @@ import {
   waitingFor
 } from '@study/server';
 import type { Account, SignIn, Transaction } from '@study/server';
-import { Effect, Exit, Scope } from 'effect';
+import { Effect, Scope } from 'effect';
 
 import { AuthStore } from '#server/features/auth/store/index';
 
@@ -38,39 +38,60 @@ const cancelled = () => new StudyError('cancelled', 'Sign-in cancelled');
 
 const savedAccount = (tx: Transaction) => tx.store(AuthStore).account();
 
+const saveAccount = (account: Account) => (tx: Transaction) =>
+  tx.store(AuthStore).saveAccount(account);
+
+const deleteAccount = (tx: Transaction) => tx.store(AuthStore).deleteAccount();
+
+type Attempt = { readonly id: string; readonly signin: SignIn; finishing: boolean };
+
 export function* makeAuth() {
   const { manager, issuer, hostId, request } = yield* ChatGptSession;
+  // Listeners expire on their own; the service scope only bounds them at shutdown.
+  const scope = yield* Effect.scope;
 
-  let active:
-    | { id: string; signin: SignIn; scope: Scope.Closeable; finishing: boolean }
-    | undefined;
-
+  let active: Attempt | undefined;
   let generation = 0;
-
   let closing = false;
-
   let transition = false;
 
-  const cancel = Effect.fnUntraced(function* (id?: string) {
-    if (id !== undefined && id !== active?.id) return { cancelled: false, version: generation };
+  /** Drop the pending attempt, or only attempt `id` when given; true when one was dropped. */
+  function cancel(id?: string) {
+    if (id !== undefined && id !== active?.id) return false;
 
     generation++;
-
-    const attempt = active;
-
-    const version = generation;
-
+    active?.signin.dispose();
     active = undefined;
 
-    if (attempt) yield* Scope.close(attempt.scope, Exit.void);
+    return true;
+  }
 
-    return { cancelled: true, version };
-  });
+  /** Run one account change at a time. */
+  async function transitioning<T>(work: () => Promise<T>) {
+    if (closing || transition) invalid('Auth transition in progress');
 
-  yield* Effect.addFinalizer(
-    Effect.fnUntraced(function* () {
+    transition = true;
+
+    try {
+      return await work();
+    } finally {
+      transition = false;
+    }
+  }
+
+  /** Put the manager back on `account`, signing out when that fails or there is none. */
+  async function restoreManager(account: Account | undefined) {
+    try {
+      await (account ? manager.replace(account) : manager.signOut());
+    } catch {
+      await manager.signOut();
+    }
+  }
+
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
       closing = true;
-      yield* cancel();
+      cancel();
     })
   );
 
@@ -79,33 +100,14 @@ export function* makeAuth() {
   if (saved) yield* Effect.tryPromise({ try: () => manager.replace(saved), catch: normalizeError });
 
   const waiting = yield* waitingFor({
-    attempts: Effect.succeed({
-      cancel,
-      close: (scope: Scope.Closeable) => Scope.close(scope, Exit.void)
-    })
+    listen: (options: Parameters<typeof acquireSignIn>[0]) =>
+      acquireSignIn(options).pipe(Scope.provide(scope), Effect.mapError(normalizeError))
   });
 
-  async function managed<T>(work: () => Promise<T>) {
-    try {
-      return await work();
-    } catch (error) {
-      throw normalizeError(error);
-    }
-  }
-
-  /** Puts the credential manager back on the saved account, signing out when that fails. */
-  async function restoreManager(saved: Account | undefined) {
-    try {
-      await managed(() => (saved ? manager.replace(saved) : manager.signOut()));
-    } catch {
-      await managed(() => manager.signOut());
-    }
-  }
-
   return {
-    prepareShutdown: waiting(async ({ attempts }) => {
+    prepareShutdown: waiting(async () => {
       closing = true;
-      await attempts.cancel();
+      cancel();
     }),
     credentialGeneration: atomic((tx) => tx.store(AuthStore).credentialGeneration()),
     status: atomic((tx) => {
@@ -124,54 +126,36 @@ export function* makeAuth() {
         ? { subject: account.subject, email: account.email, sharing: account.sharing }
         : undefined;
     }),
-    startSignIn: (input: { reconsent?: boolean; callbackUrl?: string }) =>
-      Effect.uninterruptibleMask(
-        Effect.fnUntraced(function* (restore) {
-          if (closing) return yield* Effect.fail(cancelled());
+    startSignIn: waiting(
+      async ({ protect }, input: { reconsent?: boolean; callbackUrl?: string }) =>
+        protect(async ({ listen, atomic }) => {
+          if (closing) throw cancelled();
 
-          const { version } = yield* cancel();
-
-          const resolvedHostId =
-            hostId ?? (yield* transaction((tx) => tx.store(AuthStore).ensureHostId()));
-          const scope = yield* Scope.make();
-
-          const signin = yield* acquireSignIn({
+          cancel();
+          const version = generation;
+          const signin = await listen({
             issuer,
             callbackUrl: input.callbackUrl,
-            hostId: resolvedHostId,
+            hostId: hostId ?? atomic((tx) => tx.store(AuthStore).ensureHostId()),
             reconsent: input.reconsent,
             fetch: request
-          }).pipe(Scope.provide(scope), Effect.mapError(normalizeError));
+          });
 
-          function* closeFailedSignIn() {
-            if (active?.signin === signin) active = undefined;
+          if (closing || version !== generation) {
+            signin.dispose();
 
-            yield* Scope.close(scope, Exit.void);
+            throw cancelled();
           }
 
-          return yield* restore(
-            Effect.try({
-              try: () => {
-                if (closing || version !== generation) {
-                  throw cancelled();
-                }
+          active = { id: crypto.randomUUID(), signin, finishing: false };
 
-                const id = crypto.randomUUID();
-
-                active = { id, signin, scope, finishing: false };
-
-                return { url: signin.url, attemptId: id };
-              },
-              catch: normalizeError
-            })
-          ).pipe(Effect.onError(() => Effect.gen(closeFailedSignIn)));
+          return { url: signin.url, attemptId: active.id };
         })
-      ),
-    receiveSignInCallback: waiting(async (_context, input: { search: string }) => {
-      const signin: SignIn | undefined = active?.signin;
-
-      return signin?.acceptCallback(new URLSearchParams(input.search)) ?? false;
-    }),
+    ),
+    receiveSignInCallback: waiting(
+      async (_context, input: { search: string }) =>
+        active?.signin.acceptCallback(new URLSearchParams(input.search)) ?? false
+    ),
     finishSignIn: waiting(async ({ defer, protect, signal }, input: { attemptId: string }) => {
       const attempt = active;
 
@@ -180,76 +164,62 @@ export function* makeAuth() {
       if (attempt.finishing) invalid('Sign-in is already finishing');
 
       attempt.finishing = true;
-
-      defer(async ({ attempts }) => {
+      defer(async () => {
         if (active === attempt) active = undefined;
 
-        await attempts.close(attempt.scope);
+        attempt.signin.dispose();
       });
 
+      const stale = () => closing || active !== attempt;
       const result = await attempt.signin.finish(300_000, signal).catch((error: unknown) => {
-        throw closing || active !== attempt ? cancelled() : normalizeError(error);
+        throw stale() ? cancelled() : error;
       });
 
       return protect(async ({ atomic }) => {
-        if (closing || active !== attempt) throw cancelled();
+        if (stale()) throw cancelled();
 
-        if (transition) invalid('Sign-in transition in progress');
-
-        transition = true;
-
-        try {
+        return transitioning(async () => {
           const before = atomic(savedAccount);
 
-          await managed(() => manager.replace(result.account, result));
+          await manager.replace(result.account, result);
 
           const after = atomic(savedAccount);
-
           const account = withRotatedToken(result.account, before, after);
 
           try {
-            if (closing || active !== attempt) throw cancelled();
+            if (stale()) throw cancelled();
 
-            atomic((tx) => tx.store(AuthStore).saveAccount(account));
-
-            return { signedIn: true, email: account.email ?? null, sharing: account.sharing };
+            atomic(saveAccount(account));
           } catch (error) {
             await restoreManager(after);
 
             throw error;
           }
-        } finally {
-          transition = false;
-        }
+
+          return { signedIn: true, email: account.email ?? null, sharing: account.sharing };
+        });
       });
     }),
-    cancelSignIn: waiting(
-      async ({ attempts }, input: { attemptId?: string }) =>
-        (await attempts.cancel(input.attemptId)).cancelled
+    cancelSignIn: waiting(async (_context, input: { attemptId?: string }) =>
+      cancel(input.attemptId)
     ),
     signOut: waiting(async ({ protect }) =>
-      protect(async ({ attempts, atomic }) => {
-        if (closing || transition) invalid('Auth transition in progress');
-
-        await attempts.cancel();
-        transition = true;
-
-        try {
-          await managed(() => manager.signOut());
+      protect(async ({ atomic }) =>
+        transitioning(async () => {
+          cancel();
+          await manager.signOut();
 
           const before = atomic(savedAccount);
 
           try {
-            atomic((tx) => tx.store(AuthStore).deleteAccount());
+            atomic(deleteAccount);
           } catch (error) {
-            if (before) await managed(() => manager.replace(before));
+            if (before) await manager.replace(before);
 
             throw error;
           }
-        } finally {
-          transition = false;
-        }
-      })
+        })
+      )
     ),
     rotateRefreshToken: atomic((tx, input: { previous: Account; token: string }) => {
       const saved = savedAccount(tx);

@@ -33,10 +33,8 @@ function requestImport(tx: Transaction, state: State) {
   tx.emit({
     type: 'IntegrationImportRequested',
     eventId,
-    causationId: null,
     correlationId: state.id,
     inputVersion: state.attempt,
-    depth: 0,
     importId: state.id,
     attempt: state.attempt
   });

@@ -30,11 +30,8 @@ export function sourceProcessingOperations() {
 
       tx.emit({
         type: 'SourceCorrectionRequested',
-        eventId: crypto.randomUUID(),
-        causationId: null,
         correlationId: requestId,
         inputVersion: result.revision,
-        depth: 0,
         sourceId: input.id,
         requestId,
         documentId: input.documentId,
@@ -82,7 +79,6 @@ export function sourceProcessingOperations() {
         if (published)
           tx.emit({
             type: 'SourceIndexed',
-            eventId: crypto.randomUUID(),
             causationId: input.event.eventId,
             correlationId: input.event.correlationId,
             inputVersion: input.event.inputVersion,

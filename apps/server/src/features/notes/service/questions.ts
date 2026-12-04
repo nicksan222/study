@@ -52,10 +52,8 @@ function emitQuestionRequest(
   tx.emit({
     type: 'NoteQuestionRequested',
     eventId,
-    causationId: null,
     correlationId: `question/${message.id}/${versionId}`,
     inputVersion: 1,
-    depth: 0,
     noteId: message.noteId,
     messageId: message.id,
     versionId

@@ -12,7 +12,6 @@ export const requested = (
 ) => {
   tx.emit({
     type: 'SourceProcessingRequested',
-    eventId: crypto.randomUUID(),
     causationId,
     correlationId: requestId,
     inputVersion: revision,

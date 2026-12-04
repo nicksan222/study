@@ -1,8 +1,7 @@
 /** @file Composes materials application operations behind the feature boundary. */
 
-import type * as input from '@study/contracts';
 import type { ContentInput } from '@study/contracts';
-import { atomic, defineService } from '@study/server';
+import { atomic, defineService, storeParticipants } from '@study/server';
 import type { Transaction } from '@study/server';
 
 import { MaterialsStore } from '#server/features/materials/store/index';
@@ -32,12 +31,10 @@ export const Materials = defineService(
     ...materialLibraryOperations()
   }),
   {
-    attachInTransaction: (tx: Transaction, value: typeof input.attachInputSchema.Type) =>
-      tx.store(MaterialsStore).attach(value),
-    closeGenerationScopeInTransaction: (
-      tx: Transaction,
-      value: { scopeId: string; projectId: input.ProjectId }
-    ) => tx.store(MaterialsStore).closeGenerationScope(value),
+    ...storeParticipants(MaterialsStore, {
+      attachInTransaction: 'attach',
+      closeGenerationScopeInTransaction: 'closeGenerationScope'
+    }),
     validateContentInputsInTransaction: assertContentInputs,
     validateBackup: (tx: Transaction) => {
       for (const version of tx.store(MaterialsStore).backupValidation()) {

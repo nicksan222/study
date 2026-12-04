@@ -17,9 +17,7 @@ export function emitAnswerSubmitted(
     type: 'QuizAnswerSubmitted',
     eventId,
     correlationId: eventId,
-    causationId: null,
     inputVersion: 1,
-    depth: 0,
     attemptId,
     questionId,
     answerHash: impactToken([answer, eventId])

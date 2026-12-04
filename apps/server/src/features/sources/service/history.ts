@@ -45,10 +45,8 @@ export function sourceHistoryOperations(waiting: RetirementWaiting) {
             tx.emit({
               type: 'SourceHistoryPruned',
               eventId,
-              causationId: null,
               correlationId: eventId,
               inputVersion: 1,
-              depth: 0,
               sourceId: input.sourceId,
               snapshotIds: result.candidates.map((item) => item.snapshotId)
             });

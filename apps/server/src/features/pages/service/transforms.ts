@@ -185,10 +185,8 @@ export function emitRequested(tx: Transaction, request: typeof t.transformSnapsh
   tx.emit({
     type: 'PageGenerationRequested',
     eventId: request.eventId,
-    causationId: null,
     correlationId: request.id,
     inputVersion: 1,
-    depth: 0,
     requestId: request.id
   });
 }

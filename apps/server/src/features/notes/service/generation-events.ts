@@ -26,11 +26,8 @@ export function requestTitleInTransaction(tx: Transaction, noteId: NoteId) {
 function emitTitleRequest(tx: Transaction, snapshot: typeof titleSnapshotSchema.Type) {
   tx.emit({
     type: 'NoteTitleRequested',
-    eventId: crypto.randomUUID(),
-    causationId: null,
     correlationId: snapshot.requestId,
     inputVersion: 1,
-    depth: 0,
     ...snapshot
   });
 }
@@ -42,11 +39,8 @@ export function emitReplyRequest(
 ) {
   tx.emit({
     type: 'NoteGenerationRequested',
-    eventId: crypto.randomUUID(),
-    causationId: null,
     correlationId: result.requestId,
     inputVersion: 1,
-    depth: 0,
     ...result,
     operation
   });
