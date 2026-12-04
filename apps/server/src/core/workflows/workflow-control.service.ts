@@ -9,7 +9,6 @@ import {
 import type {
   StartWorkflowOptions,
   WorkflowCancelResult,
-  WorkflowInput,
   WorkflowInstance,
   WorkflowInstanceDetails,
   WorkflowJournalEntry,
@@ -19,6 +18,10 @@ import type {
 import { StudyError } from '@study/contracts';
 
 import type { Transaction } from '../database/database.service.ts';
+
+/** The input a `@Workflow()` class's `run` accepts. */
+declare const startWorkflow: WorkflowClient['start'];
+export type WorkflowInputOf<W> = Parameters<typeof startWorkflow<W>>[1];
 
 export type WorkflowStatusDetails = WorkflowInstanceDetails & { journal: WorkflowJournalEntry[] };
 
@@ -55,7 +58,7 @@ export class WorkflowControlService {
    */
   start<W>(
     workflow: Type<W>,
-    input: WorkflowInput<W>,
+    input: WorkflowInputOf<W>,
     options: Omit<StartWorkflowOptions, 'transaction'> & { readonly tx?: Transaction } = {}
   ): Promise<WorkflowStartResult> {
     const { tx, ...rest } = options;

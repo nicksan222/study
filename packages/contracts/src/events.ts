@@ -274,6 +274,10 @@ export type SourcePublicationRequested = z.infer<typeof sourcePublicationRequest
 
 export type QuizAnswerSubmitted = z.infer<typeof quizAnswerSubmittedSchema>;
 
+export type NoteGenerationRequested = z.infer<typeof noteGenerationRequestedSchema>;
+
+export type TransformSuggestionRequested = z.infer<typeof transformSuggestionRequestedSchema>;
+
 export type WorkflowEvent = z.infer<typeof workflowEventSchema>;
 
 export type WorkflowEventType = WorkflowEvent['type'];

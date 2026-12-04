@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { chatGptModelIds, LlmModel, StudyError } from '@study/contracts';
 import type { ModelTier } from '@study/contracts';
 
 const disabled = /(?:^|[^a-z])astra(?=[^a-z]|$)|^openrouter\/auto$/i;
@@ -13,7 +13,7 @@ export function requireAllowedAiModel(...ids: readonly (string | undefined)[]): 
 }
 
 export const defaultChatGptModels: Readonly<Record<ModelTier, string>> = {
-  tiny: 'gpt-6-luna',
-  medium: 'gpt-6.1-sol',
-  smart: 'gpt-6.1-sol'
+  tiny: chatGptModelIds[LlmModel.LUNA],
+  medium: chatGptModelIds[LlmModel.SOL],
+  smart: chatGptModelIds[LlmModel.SOL]
 };

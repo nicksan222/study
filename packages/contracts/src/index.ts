@@ -1246,8 +1246,10 @@ export {
   visionTranscriptionOutputSchema
 } from './ai/vision-transcription.ts';
 export type {
+  NoteGenerationRequested,
   QuizAnswerSubmitted,
   SourcePublicationRequested,
+  TransformSuggestionRequested,
   WorkflowEvent,
   WorkflowEventType
 } from './events.ts';

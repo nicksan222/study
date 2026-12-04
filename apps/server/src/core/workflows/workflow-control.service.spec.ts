@@ -1,0 +1,185 @@
+import { Inject, Module } from '@nestjs/common';
+import { NonRetryableStepError, Workflow } from '@nestjs/workflows';
+import type { WorkflowContext } from '@nestjs/workflows';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { AgentProgressService } from './agent-progress.service.ts';
+import { openCoreApp, removeDatabase, temporaryDatabase } from './testing/open-core-app.ts';
+import type { CoreApp } from './testing/open-core-app.ts';
+import { WorkflowControlService } from './workflow-control.service.ts';
+
+/** Shared by every application a test opens, standing in for the outside world. */
+class World {
+  prepared = 0;
+  attempts = 0;
+  blocking = true;
+  failing = true;
+  readonly entered = Promise.withResolvers<void>();
+}
+
+const WORLD = Symbol('WORLD');
+
+function aborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+}
+
+@Workflow('testing.durable')
+class DurableWorkflow {
+  constructor(@Inject(WORLD) private readonly world: World) {}
+
+  async run(ctx: WorkflowContext, input: { readonly topic: string }): Promise<string> {
+    const prepared = await ctx.step('prepare', () => {
+      this.world.prepared++;
+
+      return input.topic.toUpperCase();
+    });
+
+    return ctx.step(
+      'finish',
+      async ({ signal }) => {
+        this.world.attempts++;
+        this.world.entered.resolve();
+
+        if (this.world.blocking) await aborted(signal);
+
+        if (this.world.failing) throw new NonRetryableStepError('Not ready yet');
+
+        return `${prepared} done`;
+      },
+      { retry: false }
+    );
+  }
+}
+
+@Workflow('testing.reporting')
+class ReportingWorkflow {
+  constructor(private readonly progress: AgentProgressService) {}
+
+  async run(ctx: WorkflowContext): Promise<void> {
+    await ctx.step('answer', ({ attempt }) => {
+      const owner = { instanceId: ctx.id, step: 'answer', attempt };
+      const report = (event: Parameters<AgentProgressService['observe']>[1]['event']) =>
+        this.progress.observe(owner, { runId: `${ctx.id}:answer`, agentId: 'tutor', mode: 'live', event });
+
+      report({ type: 'start' });
+      report({ type: 'text-delta', text: 'Hello' });
+      report({ type: 'text-delta', text: ' there' });
+      report({ type: 'complete' });
+    });
+  }
+}
+
+function fixture(world: World) {
+  @Module({ providers: [{ provide: WORLD, useValue: world }, DurableWorkflow, ReportingWorkflow] })
+  class FixtureModule {}
+
+  return FixtureModule;
+}
+
+const paths: string[] = [];
+const apps: CoreApp[] = [];
+
+async function open(world: World, path = temporaryDatabase()) {
+  const app = await openCoreApp(path, [fixture(world)]);
+
+  if (!paths.includes(path)) paths.push(path);
+  apps.push(app);
+
+  return app;
+}
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+  await Promise.all(paths.splice(0).map(removeDatabase));
+});
+
+describe('WorkflowControlService', () => {
+  test('a run interrupted by shutdown resumes from its journal on the same database', async () => {
+    const world = new World();
+    const first = await open(world);
+    const { id } = await first.get(WorkflowControlService).start(DurableWorkflow, { topic: 'cells' });
+
+    await world.entered.promise;
+    await first.close();
+    world.blocking = false;
+    world.failing = false;
+
+    const second = await open(world, first.path);
+    const control = second.get(WorkflowControlService);
+
+    await expect(control.result(id)).resolves.toBe('CELLS done');
+    expect(world).toMatchObject({ prepared: 1, attempts: 2 });
+    expect((await control.status(id)).journal.map((entry) => [entry.name, entry.status])).toEqual([
+      ['prepare', 'completed'],
+      ['finish', 'completed']
+    ]);
+  });
+
+  test('cancel stops a running step and reports the run as cancelled', async () => {
+    const world = new World();
+    const control = (await open(world)).get(WorkflowControlService);
+    const { id } = await control.start(DurableWorkflow, { topic: 'atoms' });
+
+    await world.entered.promise;
+    await expect(control.cancel(id, 'Stopped by the learner')).resolves.toMatchObject({
+      accepted: true
+    });
+    await expect(control.result(id)).rejects.toThrow();
+    expect((await control.status(id)).status).toBe('cancelled');
+    await expect(control.retry(id)).rejects.toMatchObject({ kind: 'invalid_input' });
+  });
+
+  test('retry repeats only the failed step of a failed run', async () => {
+    const world = new World();
+    world.blocking = false;
+    const control = (await open(world)).get(WorkflowControlService);
+    const { id } = await control.start(DurableWorkflow, { topic: 'genes' });
+
+    await expect(control.result(id)).rejects.toThrow('Not ready yet');
+    expect((await control.status(id)).status).toBe('failed');
+
+    world.failing = false;
+    await control.retry(id);
+
+    await expect(control.result(id)).resolves.toBe('GENES done');
+    expect(world).toMatchObject({ prepared: 1, attempts: 2 });
+    expect((await control.list({ workflow: 'testing.durable' })).map((run) => run.id)).toEqual([id]);
+  });
+
+  test('unknown runs surface as not_found', async () => {
+    const control = (await open(new World())).get(WorkflowControlService);
+
+    await expect(control.status('missing')).rejects.toMatchObject({ kind: 'not_found' });
+    await expect(control.cancel('missing')).rejects.toMatchObject({ kind: 'not_found' });
+  });
+
+  test('agent progress is readable after the run and closed for stale reporters', async () => {
+    const app = await open(new World());
+    const control = app.get(WorkflowControlService);
+    const progress = app.get(AgentProgressService);
+    const { id } = await control.start(ReportingWorkflow, undefined);
+
+    await control.result(id);
+
+    const [run] = progress.snapshot({ executionId: id });
+
+    expect(run).toMatchObject({
+      runId: `${id}:answer`,
+      executionId: id,
+      executionStatus: 'completed',
+      status: 'completed',
+      text: 'Hello there',
+      revision: 3n,
+      usage: { input: 0, output: 0, requests: 0 }
+    });
+    expect(() =>
+      progress.observe(
+        { instanceId: id, step: 'answer', attempt: 1 },
+        { runId: `${id}:answer`, agentId: 'tutor', mode: 'live', event: { type: 'text-delta', text: '!' } }
+      )
+    ).toThrow(expect.objectContaining({ kind: 'cancelled' }));
+  });
+});

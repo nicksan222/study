@@ -20,9 +20,13 @@ export default defineConfig({
         oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
         test: {
           name: 'server',
-          setupFiles: ['apps/server/test/testing/reflect.ts'],
+          setupFiles: ['packages/testing/src/setup.ts', 'apps/server/test/testing/reflect.ts'],
           environment: 'node',
-          include: ['apps/server/src/**/*.spec.ts', 'apps/server/test/*.e2e-spec.ts'],
+          include: [
+            'apps/server/src/**/*.spec.ts',
+            'apps/server/test/*.e2e-spec.ts',
+            'packages/{integrations,localization,theme}/test/**/*.test.ts'
+          ],
           exclude: [
             'apps/server/src/features/**',
             'apps/server/src/platform/**',
@@ -46,6 +50,15 @@ export default defineConfig({
           pool: 'forks',
           testTimeout: testPolicy.tests.server,
           hookTimeout: testPolicy.hookTimeout
+        }
+      },
+      {
+        test: {
+          name: 'contracts',
+          setupFiles: ['packages/testing/src/setup.ts'],
+          environment: 'node',
+          include: ['packages/contracts/src/**/*.spec.ts'],
+          testTimeout: testPolicy.tests.unit
         }
       },
       {
