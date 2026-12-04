@@ -8,9 +8,9 @@ import { conversionStrategySchema } from './conversion.ts';
 import { sourcePreviewInputSchema, sourcePreviewSchema } from './preview.ts';
 import { documentSchema, sourceSchema } from './schemas.ts';
 
-export const sourceExportSchema = Schema.Struct({ source: sourceSchema, bytes: Schema.Uint8Array });
+const sourceExportSchema = Schema.Struct({ source: sourceSchema, bytes: Schema.Uint8Array });
 
-export const sourceDeletionPreviewSchema = Schema.Struct({
+const sourceDeletionPreviewSchema = Schema.Struct({
   sourceId: sourceIdSchema,
   name: Schema.String,
   revisionCount: Schema.BigInt,
@@ -19,7 +19,7 @@ export const sourceDeletionPreviewSchema = Schema.Struct({
   retainedCopies: Schema.Literal('authored_outputs_and_raw_note_records')
 });
 
-export const sourceRevisionSchema = Schema.Int.check(Schema.isGreaterThan(0));
+const sourceRevisionSchema = Schema.Int.check(Schema.isGreaterThan(0));
 
 /** Processing identity is separate from immutable source metadata. */
 export const sourceProcessingSchema = Schema.Struct({
@@ -86,7 +86,7 @@ const extractionIdentitySchema = Schema.Struct({
   createdAt: Schema.BigInt
 });
 
-export const extractionPageSchema = Schema.Struct({
+const extractionPageSchema = Schema.Struct({
   items: Schema.Array(extractionIdentitySchema),
   next: Schema.NullOr(extractionCursorSchema)
 });

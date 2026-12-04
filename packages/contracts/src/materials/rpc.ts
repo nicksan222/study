@@ -51,9 +51,9 @@ export const materialInputSchema = materialKey;
 
 export const materialVersionInputSchema = versionKey;
 
-export const archiveInputSchema = materialKey;
+const archiveInputSchema = materialKey;
 
-export const unarchiveInputSchema = materialKey;
+const unarchiveInputSchema = materialKey;
 
 export const publishVersionInputSchema = versionKey;
 
@@ -86,19 +86,14 @@ export const setCitationsInputSchema = Schema.Struct({
   citations: Schema.mutable(Schema.Array(materialCitationSchema)).check(Schema.isMaxLength(10000))
 });
 
-export const materialPageSchema = Schema.Struct({
+const materialPageSchema = Schema.Struct({
   items: Schema.Array(materialSummarySchema),
   nextCursor: Schema.NullOr(materialIdSchema)
 });
 
-export const versionPageSchema = Schema.Struct({
+const versionPageSchema = Schema.Struct({
   items: Schema.Array(materialVersionSummarySchema),
   nextCursor: Schema.NullOr(materialVersionIdSchema)
-});
-
-export const citationPageSchema = Schema.Struct({
-  items: Schema.Array(materialCitationSchema),
-  nextCursor: Schema.NullOr(materialCitationSchema.fields.marker)
 });
 
 export const requestMaterialGenerationInputSchema = materialGenerationInputSchema;

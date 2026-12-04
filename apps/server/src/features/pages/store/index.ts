@@ -1,7 +1,6 @@
 /** @file Page row access; its writes refresh live queries on `pages`. */
 
 import { defineStore } from '@study/server';
-import type { BoundStore } from '@study/server';
 
 import { makeBackupRows } from './backup.ts';
 import { makeBodyRetirementRows } from './body-retirement.ts';
@@ -17,5 +16,3 @@ export const PagesStore = defineStore(
   makeBodyRetirementRows,
   makeBackupRows
 );
-
-export type PagesStore = BoundStore<typeof PagesStore>;

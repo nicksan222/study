@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 
 import { recordingIdSchema, noteIdSchema, sourceIdSchema, messageIdSchema } from '../ids.ts';
 
-export const recordingSchema = Schema.Struct({
+const recordingSchema = Schema.Struct({
   id: recordingIdSchema,
   noteId: noteIdSchema,
   startedAt: Schema.BigInt,

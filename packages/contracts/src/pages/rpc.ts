@@ -75,7 +75,7 @@ export const historySchema = Schema.Struct({
   keepLatest: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))
 });
 
-export const retirementPreviewSchema = Schema.Struct({
+const retirementPreviewSchema = Schema.Struct({
   pageId: pageIdSchema,
   token: Schema.String,
   versionIds: Schema.Array(pageVersionIdSchema),

@@ -212,7 +212,6 @@ export class SignIn {
     }
   }
 
-  // fallow-ignore-next-line unused-class-member -- Auth service calls finish on the scoped sign-in; signin.test.ts exercises the OAuth exchange.
   async finish(timeoutMs: number, signal?: AbortSignal): Promise<SignInResult> {
     if (this.used) throw new Error('Sign-in already finished');
 

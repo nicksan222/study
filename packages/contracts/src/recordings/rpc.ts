@@ -26,7 +26,7 @@ export const appendRecordingInputSchema = Schema.Struct({
 
 export type AppendRecordingInput = typeof appendRecordingInputSchema.Type;
 
-export const postRecordingInputSchema = Schema.Struct({
+const postRecordingInputSchema = Schema.Struct({
   note: noteIdSchema,
   recording: recordingIdSchema,
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255))

@@ -5,8 +5,6 @@ export const Language = {
   ITALIAN: 2
 } as const;
 
-export type Language = (typeof Language)[keyof typeof Language];
-
 export const Appearance = {
   LIGHT: 1,
   DARK: 2,

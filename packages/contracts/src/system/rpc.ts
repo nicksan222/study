@@ -24,7 +24,7 @@ export const searchInputSchema = Schema.Struct({
 
 export type SearchInput = typeof searchInputSchema.Type;
 
-export const healthSchema = Schema.Struct({
+const healthSchema = Schema.Struct({
   protocolVersion: Schema.Number,
   workersRunning: Schema.Boolean,
   testMode: Schema.Boolean
