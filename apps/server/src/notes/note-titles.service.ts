@@ -15,7 +15,7 @@ import { DatabaseService } from '../../core/database/database.service.ts';
 import type { Transaction } from '../../core/database/database.service.ts';
 import { eventOf } from '../../core/outbox/outbox.decorators.ts';
 import { OutboxService } from '../../core/outbox/outbox.service.ts';
-import { NoteContextService } from '../context/note-context.service.ts';
+import { NoteContextService } from '../note-context.service.ts';
 import { AuthoringRepository } from './authoring.repository.ts';
 import type { NoteRow } from './authoring.repository.ts';
 

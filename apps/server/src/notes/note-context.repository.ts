@@ -35,8 +35,8 @@ import {
   workflow_retired_correlations
 } from '@study/db';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import { activeMessageCondition } from '../notes.repository.ts';
+import type { Transaction } from '../core/database/database.service.ts';
+import { activeMessageCondition } from './notes.repository.ts';
 
 type ContextRow = typeof note_run_contexts.$inferSelect;
 

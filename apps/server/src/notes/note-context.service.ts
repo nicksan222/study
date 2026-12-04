@@ -21,11 +21,11 @@ import type {
   SelectionReference
 } from '@study/contracts';
 
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { parseStored, stringify } from '../../core/workflows/schema-json.ts';
-import { PagesService } from '../../pages/pages.service.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
+import { parseStored, stringify } from '../core/workflows/schema-json.ts';
+import { PagesService } from '../pages/pages.service.ts';
+import { SourcesService } from '../sources/sources.service.ts';
 import { historyLimit, NoteContextRepository } from './note-context.repository.ts';
 import type { HistoryPolicy } from './note-context.repository.ts';
 
