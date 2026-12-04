@@ -35,7 +35,7 @@ export const countInputSchema = z.object({
   archived: z.boolean().default(false)
 });
 
-export type CountInput = z.infer<typeof countInputSchema>;
+export type MaterialCountInput = z.infer<typeof countInputSchema>;
 
 export const materialVersionsInputSchema = z.object({
   limit,
@@ -51,4 +51,4 @@ export const citationsInputSchema = z.object({
   cursor: citationMarkerSchema.optional()
 });
 
-export type CitationsInput = z.infer<typeof citationsInputSchema>;
+export type MaterialCitationsInput = z.infer<typeof citationsInputSchema>;

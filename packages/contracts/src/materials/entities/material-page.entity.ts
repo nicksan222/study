@@ -16,11 +16,11 @@ export const versionPageSchema = z.object({
   nextCursor: materialVersionIdSchema.nullable()
 });
 
-export type VersionPage = z.infer<typeof versionPageSchema>;
+export type MaterialVersionPage = z.infer<typeof versionPageSchema>;
 
 export const citationPageSchema = z.object({
   items: z.array(materialCitationSchema),
   nextCursor: citationMarkerSchema.nullable()
 });
 
-export type CitationPage = z.infer<typeof citationPageSchema>;
+export type MaterialCitationPage = z.infer<typeof citationPageSchema>;
