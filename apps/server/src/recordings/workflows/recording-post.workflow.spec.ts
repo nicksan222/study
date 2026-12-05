@@ -9,6 +9,7 @@ import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
 import { NotesService } from '../../notes/notes.service.ts';
 import { SourcesService } from '../../sources/sources.service.ts';
+import { encodePcm, encodeRecordingWav } from '../codecs/audio.codec.ts';
 import { RecordingsService } from '../recordings.service.ts';
 
 const apps: TestApp[] = [];
@@ -78,5 +79,41 @@ describe('RecordingPostWorkflow', () => {
     expect(
       reopened.get(RecordingsService).recordingPost({ requestId: post.requestId })
     ).toStrictEqual(finished);
+  });
+
+  test('replays a committed audio capture across restart and rejects changed bytes', async () => {
+    const { app, notes } = await open();
+    const note = notes.create({ title: 'Recorded evidence' });
+    const captured = encodeRecordingWav([encodePcm([1, 2, 3])]);
+    const input = {
+      noteId: note.id,
+      requestId: crypto.randomUUID(),
+      projectId: null,
+      name: 'recording.wav',
+      bytes: captured,
+      durationMs: 0
+    };
+    const first = app.get(SourcesService).importRecording(input);
+    const reopened = await app.reopen();
+
+    apps.push(reopened);
+    const sources = reopened.get(SourcesService);
+    const changed = encodeRecordingWav([encodePcm([1, -2, 3])]);
+
+    expect(sources.importRecording(input)).toStrictEqual(first);
+    expect(() => sources.importRecording({ ...input, bytes: changed })).toThrow(
+      expect.objectContaining({
+        kind: 'invalid_input',
+        message: 'recording request differs from its receipt'
+      })
+    );
+    expect(sources.sourceExport({ id: first.id }).bytes).toStrictEqual(captured);
+    expect(count(reopened, 'sources')).toBe(1);
+    expect(
+      reopened.get(DatabaseService).read((tx) =>
+        tx.orm.get<{ total: bigint }>(sql`SELECT count(*) AS total FROM workflow_events
+          WHERE type = 'SourceProcessingRequested' AND correlation_id = ${input.requestId}`)
+      )?.total
+    ).toBe(1n);
   });
 });
