@@ -53,6 +53,7 @@ import { WorkflowsService } from '../workflows/workflows.service.ts';
 import { intentHash } from './decoders/intent.decoder.ts';
 import { validatePageTransform } from './decoders/page-transform.decoder.ts';
 import * as featureErrors from './errors.ts';
+import { PageTransformsRepository } from './page-transforms.repository.ts';
 import { PagesRepository } from './pages.repository.ts';
 import type { PageStore } from './pages.repository.types.ts';
 import type {
@@ -88,6 +89,7 @@ export class PagesService {
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: PagesRepository,
+    private readonly transforms: PageTransformsRepository,
     private readonly outbox: OutboxService,
     private readonly workflows: WorkflowsService,
     private readonly sources: SourcesService,
@@ -115,16 +117,24 @@ export class PagesService {
   }
 
   merges(input: ListMergesInput): TransformSnapshot[] {
-    return this.read((store) => {
+    return this.database.read((tx) => {
       const pending: TransformSnapshot[] = [];
       let page: TransformSnapshot[];
 
       do {
-        page = store.merges({ ...input, pending: true, offset: pending.length, limit: 1000 });
+        page = this.transforms.merges(tx, {
+          ...input,
+          pending: true,
+          offset: pending.length,
+          limit: 1000
+        });
         pending.push(...page);
       } while (page.length === 1000);
 
-      return [...pending, ...store.merges({ ...input, pending: false, offset: 0, limit: 3 })];
+      return [
+        ...pending,
+        ...this.transforms.merges(tx, { ...input, pending: false, offset: 0, limit: 3 })
+      ];
     });
   }
 
@@ -133,8 +143,10 @@ export class PagesService {
       const value = mergeRequestSchema.parse(input);
       const store = this.repository.on(tx);
       const contextRequestId = `merge/${value.key}`;
-      const existing = store.findTransform({ requestId: `document/${contextRequestId}` });
-      const result = store.requestTransform({
+      const existing = this.transforms.findTransform(tx, {
+        requestId: `document/${contextRequestId}`
+      });
+      const result = this.transforms.requestTransform(tx, {
         contextRequestId,
         title: value.title,
         operations: ['combine', 'deduplicate', 'structure'],
@@ -172,12 +184,12 @@ export class PagesService {
   }
 
   transform(input: TransformKey): TransformSnapshot {
-    return this.read((store) => store.transform(input));
+    return this.database.read((tx) => this.transforms.transform(tx, input));
   }
 
   async cancelTransform(input: TransformKey): Promise<TransformSnapshot> {
     const request = this.write((tx) =>
-      this.repository.on(tx).changeTransform({ ...input, cancel: true, errorKind: null })
+      this.transforms.changeTransform(tx, { ...input, cancel: true, errorKind: null })
     );
 
     if (request.resultVersionId === null)
@@ -302,7 +314,7 @@ export class PagesService {
     return this.write((tx) => {
       if (owner) this.retirement.assertActive(tx, owner);
 
-      const request = this.repository.on(tx).transform(input);
+      const request = this.transforms.transform(tx, input);
 
       if (!request.merge) throw featureErrors.invalidInput('Not a page merge');
 
@@ -316,7 +328,7 @@ export class PagesService {
 
   retryMerge(input: TransformRetry): TransformSnapshot {
     return this.write((tx) => {
-      const request = this.repository.on(tx).transform(input);
+      const request = this.transforms.transform(tx, input);
 
       if (!request.merge && !request.studyNotes)
         throw featureErrors.invalidInput('Not a standalone generation');
@@ -327,11 +339,9 @@ export class PagesService {
 
   failTransform(input: TransformFailure): void {
     this.write((tx) => {
-      const store = this.repository.on(tx);
+      if (transformInactive(this.transforms.transform(tx, input), input.eventId)) return;
 
-      if (transformInactive(store.transform(input), input.eventId)) return;
-
-      store.changeTransform({ ...input, cancel: false });
+      this.transforms.changeTransform(tx, { ...input, cancel: false });
       this.outbox.emit(tx, {
         type: 'PageGenerationFailed',
         eventId: `document-failed/${input.eventId}`,
@@ -354,7 +364,7 @@ export class PagesService {
     tx: Transaction,
     input: { noteId: NoteId; contextIds: readonly string[] }
   ): string[] {
-    return this.repository.on(tx).retireNoteRequests(input);
+    return this.transforms.retireNoteRequests(tx, input);
   }
 
   validateBackup(tx: Transaction): boolean {
@@ -384,7 +394,7 @@ export class PagesService {
   }
 
   findTransformInTransaction(tx: Transaction, input: TransformKey): TransformSnapshot | null {
-    return this.repository.on(tx).findTransform(input);
+    return this.transforms.findTransform(tx, input);
   }
 
   wholeDocumentExcerpts(document: Document): WholeDocumentExcerpt[] {
@@ -409,7 +419,7 @@ export class PagesService {
     tx: Transaction,
     input: StudyNotesRequest
   ): { created: boolean; request: TransformSnapshot } {
-    const result = this.repository.on(tx).requestTransform({
+    const result = this.transforms.requestTransform(tx, {
       contextRequestId: `study-notes/${input.key}`,
       noteId: null,
       title: input.title,
@@ -442,9 +452,11 @@ export class PagesService {
     )
       throw featureErrors.invalidInput('Proposals require a captured whole authored version');
 
-    const result = this.repository
-      .on(tx)
-      .requestTransform({ ...input, noteId: context.noteId, instruction: context.instruction });
+    const result = this.transforms.requestTransform(tx, {
+      ...input,
+      noteId: context.noteId,
+      instruction: context.instruction
+    });
 
     if (result.created) this.emitRequested(tx, result.request);
 
@@ -457,13 +469,13 @@ export class PagesService {
     input: TransformPublication
   ): PageVersionId {
     const store = this.repository.on(tx);
-    const request = store.transform(input);
+    const request = this.transforms.transform(tx, input);
 
     if (request.cancelled || request.eventId !== input.generationEventId)
       throw featureErrors.cancelled('Page generation request is inactive');
 
     if (request.resultVersionId !== null) {
-      store.finishTransform({ ...input, versionId: request.resultVersionId });
+      this.transforms.finishTransform(tx, { ...input, versionId: request.resultVersionId });
 
       return request.resultVersionId;
     }
@@ -484,7 +496,7 @@ export class PagesService {
       for (const id of request.merge.versions)
         store.archive({ id: store.version(id).pageId, archived: true });
 
-    store.finishTransform({ ...input, versionId });
+    this.transforms.finishTransform(tx, { ...input, versionId });
     this.outbox.emit(tx, {
       type: 'PagePublished',
       eventId: `published/${request.id}`,
@@ -526,14 +538,13 @@ export class PagesService {
   }
 
   retryTransformInTransaction(tx: Transaction, input: TransformRetry): TransformSnapshot {
-    const store = this.repository.on(tx);
-    const existing = store.transform(input);
+    const existing = this.transforms.transform(tx, input);
 
     if (existing.cancelled) throw featureErrors.cancelled('Page generation is cancelled');
 
     if (existing.resultVersionId !== null || existing.eventId === input.retryId) return existing;
 
-    const request = store.changeTransform({
+    const request = this.transforms.changeTransform(tx, {
       ...input,
       eventId: input.retryId,
       cancel: false,
@@ -546,7 +557,7 @@ export class PagesService {
   }
 
   transformInTransaction(tx: Transaction, input: TransformKey): TransformSnapshot {
-    return this.repository.on(tx).transform(input);
+    return this.transforms.transform(tx, input);
   }
 
   createInTransaction(tx: Transaction, input: CreatePageInput): Page {
@@ -593,7 +604,7 @@ export class PagesService {
 
   private mergeContextIn(tx: Transaction, input: TransformKey): PageTransformContext {
     const store = this.repository.on(tx);
-    const request = store.transform(input);
+    const request = this.transforms.transform(tx, input);
 
     if (!request.merge) throw featureErrors.invalidInput('Not a page merge');
 
@@ -663,7 +674,7 @@ export class PagesService {
     input: ProposalKey,
     action: 'application' | 'retention'
   ) {
-    if (this.repository.on(tx).findTransform(input))
+    if (this.transforms.findTransform(tx, input))
       throw featureErrors.unsupported(
         `Note proposal ${action} requires captured context coordination`
       );

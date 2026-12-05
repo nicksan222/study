@@ -1,7 +1,15 @@
+import { Injectable } from '@nestjs/common';
 import * as c from '@study/contracts';
-import type { NoteId, PageVersionId, TransformSnapshot } from '@study/contracts';
-import type { z } from 'zod';
+import type {
+  NoteId,
+  PageVersionId,
+  TransformKey,
+  TransformPublication,
+  TransformSnapshot
+} from '@study/contracts';
 
+import { Clock } from '../core/clock/clock.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
 import { and, desc, eq, inArray, isNull, or, sql } from '../core/database/index.ts';
 import { page_transform_requests as requests } from '../core/database/index.ts';
 import { intentHash } from './decoders/intent.decoder.ts';
@@ -12,7 +20,6 @@ import {
   encodeTransformRequest
 } from './decoders/transform-request.decoder.ts';
 import * as featureErrors from './errors.ts';
-import type { StoreContext } from './page-content.repository.types.ts';
 import { transformIntentSchema } from './page-transforms.repository.schema.ts';
 import type {
   TransformIntent,
@@ -41,10 +48,12 @@ export function transformSnapshot(row: typeof requests.$inferSelect): TransformS
   });
 }
 
-export function pageTransforms(ctx: StoreContext) {
-  const orm = ctx.orm;
+/** Persists page generation intent, attempts and publication receipts in the caller's transaction. */
+@Injectable()
+export class PageTransformsRepository {
+  constructor(private readonly clock: Clock) {}
 
-  function transform({ requestId }: { requestId: string }) {
+  transform({ orm }: Transaction, { requestId }: TransformKey): TransformSnapshot {
     const row = orm.select().from(requests).where(eq(requests.id, requestId)).get();
 
     if (!row) throw featureErrors.pageGenerationUnavailable();
@@ -52,13 +61,13 @@ export function pageTransforms(ctx: StoreContext) {
     return transformSnapshot(row);
   }
 
-  function findTransform(v: { requestId: string }) {
-    return orm.select({ id: requests.id }).from(requests).where(eq(requests.id, v.requestId)).get()
-      ? transform(v)
-      : null;
+  findTransform({ orm }: Transaction, { requestId }: TransformKey): TransformSnapshot | null {
+    const row = orm.select().from(requests).where(eq(requests.id, requestId)).get();
+
+    return row === undefined ? null : transformSnapshot(row);
   }
 
-  function retireNoteRequests(v: { noteId: NoteId; contextIds: readonly string[] }) {
+  retireNoteRequests({ orm }: Transaction, v: { noteId: NoteId; contextIds: readonly string[] }) {
     const rows = orm
       .select()
       .from(requests)
@@ -78,7 +87,8 @@ export function pageTransforms(ctx: StoreContext) {
     return rows.map((row) => row.id);
   }
 
-  function requestTransform(input: TransformIntent) {
+  requestTransform(tx: Transaction, input: TransformIntent) {
+    const { orm } = tx;
     const value = transformIntentSchema.parse(input);
     const requestId = `document/${value.contextRequestId}`;
     const hash = intentHash(transformIntentSchema, value);
@@ -98,17 +108,16 @@ export function pageTransforms(ctx: StoreContext) {
           intent_hash: hash,
           instruction: value.instruction,
           event_id: requestId,
-          created_at: ctx.now()
+          created_at: this.clock.unixSeconds()
         })
         .run();
 
-    return { created: !existing, request: transform({ requestId }) };
+    return { created: !existing, request: this.transform(tx, { requestId }) };
   }
 
-  function finishTransform(
-    value: z.infer<typeof c.transformPublicationSchema> & { versionId: PageVersionId }
-  ) {
-    const existing = transform(value);
+  finishTransform(tx: Transaction, value: TransformPublication & { versionId: PageVersionId }) {
+    const { orm } = tx;
+    const existing = this.transform(tx, value);
     const hash = intentHash(c.transformPublicationSchema, {
       ...value,
       citations: [...value.citations].sort((a, b) => a.marker - b.marker)
@@ -139,11 +148,12 @@ export function pageTransforms(ctx: StoreContext) {
       .where(eq(requests.id, value.requestId))
       .run();
 
-    return transform(value);
+    return this.transform(tx, value);
   }
 
-  function changeTransform(value: TransformChange) {
-    const existing = transform(value);
+  changeTransform(tx: Transaction, value: TransformChange) {
+    const { orm } = tx;
+    const existing = this.transform(tx, value);
 
     if (existing.resultVersionId !== null) return existing;
 
@@ -157,10 +167,13 @@ export function pageTransforms(ctx: StoreContext) {
       .where(eq(requests.id, value.requestId))
       .run();
 
-    return transform(value);
+    return this.transform(tx, value);
   }
 
-  function merges({ projectId, studyNotes, pending, offset, limit }: TransformMergeQuery) {
+  merges(
+    { orm }: Transaction,
+    { projectId, studyNotes, pending, offset, limit }: TransformMergeQuery
+  ) {
     const requestKey = studyNotes ? '$.studyNotes' : '$.merge';
     const scope = and(
       isNull(requests.note_id),
@@ -189,7 +202,7 @@ export function pageTransforms(ctx: StoreContext) {
       .map(transformSnapshot);
   }
 
-  function bodyCorrelations(ids: readonly PageVersionId[]) {
+  bodyCorrelations({ orm }: Transaction, ids: readonly PageVersionId[]) {
     return ids.length
       ? orm
           .all<{ id: string }>(
@@ -201,15 +214,4 @@ export function pageTransforms(ctx: StoreContext) {
           .map((row) => row.id)
       : [];
   }
-
-  return {
-    transform,
-    findTransform,
-    retireNoteRequests,
-    requestTransform,
-    finishTransform,
-    changeTransform,
-    merges,
-    bodyCorrelations
-  };
 }

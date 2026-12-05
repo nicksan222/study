@@ -13,7 +13,7 @@ import type { StoreContext } from './page-content.repository.types.ts';
 import { pageEditing, pageGeneration } from './page-editing.repository.ts';
 import { pageHistory } from './page-history.repository.ts';
 import { pageProposals } from './page-proposals.repository.ts';
-import { transformSnapshot, pageTransforms } from './page-transforms.repository.ts';
+import { transformSnapshot } from './page-transforms.repository.ts';
 
 // Note membership and backup
 
@@ -108,7 +108,6 @@ function pageStore(ctx: StoreContext) {
     ...pageHistory(ctx),
     ...pageGeneration(ctx),
     ...pageProposals(ctx),
-    ...pageTransforms(ctx),
     ...pageMembership(ctx)
   };
 }

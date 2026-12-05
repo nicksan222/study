@@ -9,6 +9,7 @@ import type {
 
 import { DatabaseService } from '../core/database/database.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
+import { PageTransformsRepository } from './page-transforms.repository.ts';
 import { PagesRepository } from './pages.repository.ts';
 import type { PageStore } from './pages.repository.types.ts';
 
@@ -17,6 +18,7 @@ export class PageRetirementService {
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: PagesRepository,
+    private readonly transforms: PageTransformsRepository,
     private readonly workflows: WorkflowsService
   ) {}
 
@@ -51,7 +53,7 @@ export class PageRetirementService {
   ): Promise<T> {
     const { executions, result } = this.database.transaction(['pages'], (tx) => {
       const { preview, retire } = plan(this.repository.on(tx));
-      const correlations = this.repository.on(tx).bodyCorrelations(preview.versionIds);
+      const correlations = this.transforms.bodyCorrelations(tx, preview.versionIds);
       const runs = this.workflows.retireCorrelations(tx, correlations, [
         'PageGenerationRequested',
         'PageGenerationFailed'
