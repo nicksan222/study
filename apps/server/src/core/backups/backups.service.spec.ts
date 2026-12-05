@@ -6,6 +6,7 @@ import type { BackupScope } from '@study/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { Clock } from '../clock/clock.service.ts';
+import { DatabaseConnection } from '../database/database-connection.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { Db } from '../database/index.ts';
 import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
@@ -50,7 +51,7 @@ async function open(path: string) {
   const module = await Test.createTestingModule({
     imports: [DiscoveryModule],
     providers: [
-      { provide: Db, useValue: db },
+      { provide: DatabaseConnection, useValue: { db } },
       Clock,
       ScopeOwner,
       Content,

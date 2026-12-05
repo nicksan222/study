@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import type { BeforeApplicationShutdown, OnApplicationBootstrap } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 import {
   acceptRestoreSchema,
@@ -45,12 +45,9 @@ import {
 } from './backup-files.ts';
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import type { BackupHooks } from './backup-participant.decorator.ts';
-import {
-  BackupSnapshotsRepository,
-  validateSnapshotSchema,
-  withSnapshot
-} from './backup-snapshots.repository.ts';
-import type { Snapshot, SnapshotTransaction } from './backup-snapshots.repository.ts';
+import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
+import { validateSnapshotSchema, withSnapshot } from './backup-snapshots.store.ts';
+import type { Snapshot, SnapshotTransaction } from './backup-snapshots.store.ts';
 
 const conflict = () =>
   new StudyError('invalid_input', 'Backup operation conflicts with current state');
@@ -63,8 +60,7 @@ const base64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
  * discovered `@BackupParticipant()` before it is accepted. Operations never overlap.
  */
 @Injectable()
-export class BackupsService implements OnApplicationBootstrap, OnApplicationShutdown {
-  readonly root: string;
+export class BackupsService implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private participants: BackupHooks[] = [];
   private scopeOwner?: Required<Pick<BackupHooks, 'backupScope' | 'backupRestoreBlocked'>>;
   private active: Promise<void> | undefined;
@@ -75,8 +71,10 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
     private readonly db: BackupSnapshotsRepository,
     private readonly discovery: DiscoveryService,
     private readonly clock: Clock
-  ) {
-    this.root = db.path + '.backups';
+  ) {}
+
+  get root(): string {
+    return this.db.path + '.backups';
   }
 
   onApplicationBootstrap(): void {
@@ -94,7 +92,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
     this.scopeOwner = owners[0] as typeof this.scopeOwner;
   }
 
-  async onApplicationShutdown(): Promise<void> {
+  async beforeApplicationShutdown(): Promise<void> {
     this.closed = true;
     await this.active;
   }

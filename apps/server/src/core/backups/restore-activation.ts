@@ -17,12 +17,8 @@ import {
   rename,
   restrict
 } from './backup-files.ts';
-import {
-  openSnapshot,
-  validateSnapshotSchema,
-  withSnapshot
-} from './backup-snapshots.repository.ts';
-import type { Snapshot } from './backup-snapshots.repository.ts';
+import { openSnapshot, validateSnapshotSchema, withSnapshot } from './backup-snapshots.store.ts';
+import type { Snapshot } from './backup-snapshots.store.ts';
 
 const partial =
   /^(scratch|recovery)\.sqlite\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/i;

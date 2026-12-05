@@ -5,9 +5,8 @@ import type { DependencyScope } from '@study/contracts';
 
 import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
-import { DatabaseLeaseHolder } from './database-lease.ts';
-import { Db } from './db.ts';
-import type { DbTransaction } from './db.ts';
+import { DatabaseConnection } from './database-connection.service.ts';
+import type { Db, DbTransaction } from './db.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import type { RevisionSnapshot } from './revision.repository.ts';
 
@@ -31,16 +30,21 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   private readonly tracking: Tracking = { rolledBackChanges: 0n };
 
   constructor(
-    private readonly db: Db,
-    private readonly lease: DatabaseLeaseHolder,
+    private readonly connection: DatabaseConnection,
     private readonly feed: ChangeFeedService,
     private readonly revisionRepository: RevisionRepository
   ) {}
 
+  private get db(): Db {
+    return this.connection.db;
+  }
+
   /** A restored file carries counters a client may already have seen; its token fences them. */
   async onModuleInit(): Promise<void> {
-    this.db.transaction((tx) => this.revisionRepository.seed(tx));
-    const restored = await appliedRestoreGeneration(this.lease.path);
+    const db = await this.connection.open();
+
+    db.transaction((tx) => this.revisionRepository.seed(tx));
+    const restored = await appliedRestoreGeneration(db.path);
 
     if (restored !== undefined) this.rotateRevisionGeneration(restored);
   }
@@ -87,14 +91,8 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     this.feed.publish(allDependencies);
   }
 
-  async onApplicationShutdown(): Promise<void> {
+  onApplicationShutdown(): void {
     this.feed.clear();
-
-    try {
-      this.db.close();
-    } finally {
-      await this.lease.release();
-    }
   }
 }
 
