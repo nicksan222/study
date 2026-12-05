@@ -220,7 +220,7 @@ export class AgentRunner {
     const [language, model, override] = await Promise.all([
       preferredLanguage ?? this.preferences.language(),
       this.preferences.modelFor(agent.tier),
-      this.invocations.model(agent.tier, { definition: agent, input, prompt })
+      this.invocations.model({ definition: agent, input })
     ]);
     const rules = await this.rules(agent);
     const tools = this.tools.resolve(agent.tools);

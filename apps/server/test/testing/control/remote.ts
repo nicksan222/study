@@ -44,7 +44,7 @@ async function call(peer: string, path: string, body: unknown, signal?: AbortSig
 /** Every agent and tool call is answered by the peer's scripted expectations. */
 export function remoteInvocations(peer: string): AgentInvocations {
   return {
-    async model(_tier, { definition, input }) {
+    async model({ definition, input }) {
       const invocation = crypto.randomUUID();
 
       await call(peer, peerPaths.model, {
