@@ -174,7 +174,7 @@ services guard domain publication within their write transactions.
   typechecking/tests, repository-wide Vite+ format/lint, Fallow dead-code/complexity/duplication/architecture checks, frontend type/tests/build, database generation drift, tooling tests and landing
   checks. Run it before calling a change done.
 - `bun run server-check` and `bun run frontend-check`: focused package checks.
-- `bun run fallow-check` / `bun run fallow:check`: pinned full-repository Fallow gate; keep `tooling/fallow.jsonc` strict and document any narrow analyzer exceptions there.
+- `bun run fallow:check`: pinned full-repository Fallow gate; keep `tooling/fallow.jsonc` strict and document any narrow analyzer exceptions there.
 - `bun run lint`: repository-wide `vp check --deny-warnings` (Oxfmt and Oxlint).
   `bun run format` applies formatting; `bun run format:check` checks it.
 - `bun run check-crate <package>`: focused Rust formatting, lint, tests and docs.

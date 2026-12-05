@@ -120,7 +120,7 @@ automatic resource/database cleanup hooks have a thirty-second timeout. These bo
 tests; they do not cancel arbitrary promises or guarantee a blocked event loop can recover.
 The CI server test step fails after ten minutes; frontend tests keep the verbose Vitest
 reporter and show console output only for failing tests. TypeScript checks keep `tsc`.
-Run `bun run fallow:check` or `bun run fallow-check` for the pinned Fallow quality gate.
+Run `bun run fallow:check` for the pinned Fallow quality gate.
 It checks the full repository for dead code, code health and duplication and fails on
 any reported issue. Local `bun run check` and the required CI `Test and build` job both
 run it; there is no baseline or new-issues-only mode. `tooling/fallow.jsonc` enforces maximum
@@ -164,7 +164,7 @@ are not redistributed because their report grants no explicit redistribution lic
 Run `bun gen` from the workspace root to generate database migrations and desktop routes.
 Run `bun gen:check` to check generated database outputs
 without changing the database schema. The equivalent package scripts are `bun run gen` and
-`bun run gen-check`.
+`bun run gen:check`.
 Desktop inspection recipes call `swaymsg` and `jq` directly. The scripts in
 `tooling/scripts/desktop/` manage the virtual desktop; `lifecycle.py` owns private D-Bus
 startup, reuse and shutdown, plus bounded process waiting. Desktop commands need no

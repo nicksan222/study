@@ -58,7 +58,7 @@ replacement to the lead.
 Before reporting, check it and build it as the Landing workflow does:
 
 ```sh
-bun run tooling-test && bun run landing-check && bun run landing-build
+bun run quality:test && bun run landing-check && bun run landing-build
 ```
 
 They must pass with no warnings you introduced. Report to the lead once: what app change
