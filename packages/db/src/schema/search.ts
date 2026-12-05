@@ -1,15 +1,7 @@
 import type { ChunkId } from '@study/contracts';
 
 import { bytes, contentSnapshotReference } from '../columns.ts';
-import {
-  defineTable,
-  sql,
-  integer,
-  text,
-  index,
-  uniqueIndex,
-  check
-} from '../schema-builder.ts';
+import { defineTable, sql, integer, text, index, uniqueIndex, check } from '../schema-builder.ts';
 import { content_snapshots } from './content-snapshots.ts';
 
 export const chunks = defineTable({

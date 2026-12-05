@@ -48,8 +48,7 @@ async function privateConnection(
     assert.strictEqual(db.orm.get(sql.raw('PRAGMA foreign_keys'))?.foreign_keys, 1n);
     assert.strictEqual(db.orm.get(sql.raw('PRAGMA busy_timeout'))?.timeout, 30000n);
 
-    if (process.platform !== 'win32')
-      assert.strictEqual(await mode(path), 0o600);
+    if (process.platform !== 'win32') assert.strictEqual(await mode(path), 0o600);
 
     initialize(db);
     db.transaction((tx) => insert(tx, 'persisted'));
@@ -62,8 +61,7 @@ async function privateConnection(
   const reopened = await Db.open(path);
 
   try {
-    if (process.platform !== 'win32')
-      assert.strictEqual(await mode(path), 0o600);
+    if (process.platform !== 'win32') assert.strictEqual(await mode(path), 0o600);
 
     expect(values(reopened)).toStrictEqual(['persisted']);
   } finally {
@@ -302,32 +300,29 @@ test.server.stable(
   expiredAsyncScopes
 );
 
-test.server.stable(
-  'binary columns read back as plain bytes',
-  async ({ databases, expect }) => {
-    const db = await (await databases()).open();
-    const bytes = new Uint8Array([0, 1, 254, 255]);
-    const source = db.orm
-      .insert(sources)
-      .values({
-        origin: 'attachment',
-        kind: 'text',
-        mime: 'text/plain',
-        name: 'bytes.txt',
-        size_bytes: BigInt(bytes.length),
-        sha256: new Uint8Array(32),
-        created_at: 1n
-      })
-      .returning({ id: sources.id })
-      .get();
+test.server.stable('binary columns read back as plain bytes', async ({ databases, expect }) => {
+  const db = await (await databases()).open();
+  const bytes = new Uint8Array([0, 1, 254, 255]);
+  const source = db.orm
+    .insert(sources)
+    .values({
+      origin: 'attachment',
+      kind: 'text',
+      mime: 'text/plain',
+      name: 'bytes.txt',
+      size_bytes: BigInt(bytes.length),
+      sha256: new Uint8Array(32),
+      created_at: 1n
+    })
+    .returning({ id: sources.id })
+    .get();
 
-    db.orm.insert(source_blobs).values({ source_id: source.id, bytes }).run();
-    const row = db.orm.select().from(source_blobs).get()!;
+  db.orm.insert(source_blobs).values({ source_id: source.id, bytes }).run();
+  const row = db.orm.select().from(source_blobs).get()!;
 
-    expect(Object.getPrototypeOf(row.bytes)).toBe(Uint8Array.prototype);
-    expect(Array.from(row.bytes)).toEqual(Array.from(bytes));
-  }
-);
+  expect(Object.getPrototypeOf(row.bytes)).toBe(Uint8Array.prototype);
+  expect(Array.from(row.bytes)).toEqual(Array.from(bytes));
+});
 
 test.server.stable(
   'boolean columns retain true and false alongside bigint integers across transactions and reopen',

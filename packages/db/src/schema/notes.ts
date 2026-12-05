@@ -2,15 +2,7 @@ import type { MessageId, PartId, RecordingId, NoteId, SourceId, VersionId } from
 import { noteModes, messageFormats } from '@study/contracts';
 
 import { bytes } from '../columns.ts';
-import {
-  defineTable,
-  sql,
-  integer,
-  text,
-  index,
-  uniqueIndex,
-  check
-} from '../schema-builder.ts';
+import { defineTable, sql, integer, text, index, uniqueIndex, check } from '../schema-builder.ts';
 import type { AnySQLiteColumn } from '../schema-builder.ts';
 import {
   codes_message_role,

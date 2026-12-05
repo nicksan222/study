@@ -171,9 +171,8 @@ export class Db {
 
     return new CryptoHasher('sha256')
       .update(
-        JSON.stringify(
-          { schema, migrations },
-          (_, value) => (typeof value === 'bigint' ? value.toString() : value)
+        JSON.stringify({ schema, migrations }, (_, value) =>
+          typeof value === 'bigint' ? value.toString() : value
         )
       )
       .digest('hex');
