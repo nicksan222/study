@@ -1,16 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode } from '@study/contracts';
-import type {
-  ChatMessage,
-  QuestionClassification,
-  QuestionVersionInput,
-  VersionId
-} from '@study/contracts';
 
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+
+import type { VersionId } from '../../api/ids.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
+import type { QuestionVersionInput } from '../dto/message-inputs.dto.ts';
+import type { ChatMessage, QuestionClassification } from '../entities/chat-message.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';
 import type { QuestionVersion } from '../library/note-authoring.types.ts';

@@ -1,5 +1,4 @@
-import type { ProjectId } from '@study/contracts';
-
+import type { ProjectId } from '../../../api/ids.ts';
 import { defineTable, sql, check, integer, text } from '../schema-builder.ts';
 import { sqliteBoolean } from './column-types.ts';
 import { projects } from './sources.ts';

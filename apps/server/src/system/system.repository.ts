@@ -1,7 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { anchorSchema, materialKindSchema, NoteMode } from '@study/contracts';
+import { anchorSchema, materialKindSchema, NoteMode } from '@study/server/api';
+
+import type { Transaction } from '#core/database/database.service';
+import * as schema from '#core/database/index';
+import { eq, sql } from '#core/database/index';
+import type { SQL } from '#core/database/index';
+
 import type {
-  BackupScope,
   ChunkId,
   MaterialId,
   MaterialVersionId,
@@ -10,15 +15,10 @@ import type {
   PageId,
   ProjectId,
   QuizQuestionId,
-  SearchHit,
-  SearchKind,
   SourceId
-} from '@study/contracts';
-
-import type { Transaction } from '../core/database/database.service.ts';
-import * as schema from '../core/database/index.ts';
-import { eq, sql } from '../core/database/index.ts';
-import type { SQL } from '../core/database/index.ts';
+} from '../api/ids.ts';
+import type { BackupScope } from './entities/backup.entity.ts';
+import type { SearchHit, SearchKind } from './entities/search.entity.ts';
 import type { Target, Match, SearchQuery, Row } from './system.repository.types.ts';
 
 const catalogKinds: readonly SearchKind[] = ['project', 'note', 'source', 'material', 'question'];

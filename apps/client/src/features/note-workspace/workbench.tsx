@@ -1,5 +1,5 @@
-import type { NoteId, PageId, ProjectId } from '@study/contracts';
 import { BackIcon } from '@study/icons';
+import type { NoteId, PageId, ProjectId } from '@study/server/api';
 import { Notebook, WorkspaceDeskSurface as Desk, RichNoteSummary } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';

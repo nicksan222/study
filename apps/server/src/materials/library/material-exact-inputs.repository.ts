@@ -1,18 +1,19 @@
 /** @file Persists learning-owned exact references to independent readable evidence inputs. */
 
 import { Injectable } from '@nestjs/common';
-import type { MaterialVersionId } from '@study/contracts';
-import { contentInputKey, contentInputSchema } from '@study/contracts';
-import type { ContentInput } from '@study/contracts';
-import { materialCitationSchema } from '@study/contracts';
 import type { z } from 'zod';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import { and, asc, eq } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import { and, asc, eq } from '#core/database/index';
+import * as s from '#core/database/index';
 /** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
-import { contentInputColumns } from '../../core/database/learning-content.ts';
-import { stringify } from '../../core/workflows/schema-json.service.ts';
+import { contentInputColumns } from '#core/database/learning-content';
+import { stringify } from '#core/workflows/schema-json.service';
+
+import type { MaterialVersionId } from '../../api/ids.ts';
+import { contentInputKey, contentInputSchema } from '../../api/inputs.ts';
+import type { ContentInput } from '../../api/inputs.ts';
+import { materialCitationSchema } from '../entities/material-citation.entity.ts';
 import * as featureErrors from '../errors.ts';
 import type { MaterialInputOwner } from './material-exact-inputs.repository.types.ts';
 

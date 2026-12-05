@@ -1,14 +1,15 @@
 import { Injectable } from '@nestjs/common';
+
+import { DatabaseService } from '#core/database/database.service';
+
+import { WorkflowsService } from '../../workflows/workflows.service.ts';
+import type { PageKey } from '../dto/page-inputs.dto.ts';
 import type {
   DeletePageInput,
   PageHistoryInput,
-  PageKey,
-  RetirePageHistoryInput,
-  RetirementPreview
-} from '@study/contracts';
-
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { WorkflowsService } from '../../workflows/workflows.service.ts';
+  RetirePageHistoryInput
+} from '../dto/retire-page-history.dto.ts';
+import type { RetirementPreview } from '../entities/page-retirement.entity.ts';
 import { PagesRepository } from '../pages.repository.ts';
 import type { PageStore } from '../pages.repository.types.ts';
 import { PageTransformsRepository } from '../transforms/page-transforms.repository.ts';

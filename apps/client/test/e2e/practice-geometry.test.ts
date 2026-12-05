@@ -1,19 +1,20 @@
+import { catalogs } from '@study/localization';
 import {
   defaultQuizSettings,
   Language,
   gradeInputSchema,
   gradeOutputSchema
-} from '@study/contracts';
-import type { MaterialQuestionInput } from '@study/contracts';
-import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+} from '@study/server/api';
+import type { MaterialQuestionInput } from '@study/server/api';
 
 import { studyPage } from './fixtures/biology.ts';
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 // Real persisted attempts exercise every editor, including delayed model grading.
-test.browser.use({ aiEnabled: true });
+test.use({ aiEnabled: true });
 
-type BrowserContext = Pick<test.browser.Context, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>;
+type BrowserContext = Pick<BrowserFixtures, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>;
 
 type Copy = (typeof catalogs)['english' | 'italian'];
 
@@ -78,7 +79,7 @@ for (const outcome of ['correct', 'incorrect', 'partly'] as const) {
 }
 
 async function fillResponse(
-  { page, ai, expect }: Pick<test.browser.Context, 'page' | 'ai' | 'expect'>,
+  { page, ai, expect }: Pick<BrowserFixtures, 'page' | 'ai' | 'expect'>,
   question: Question,
   outcome: Outcome,
   copy: (typeof catalogs)['english' | 'italian']
@@ -205,7 +206,7 @@ async function verifyGeometry(
     study,
     ai,
     expect
-  }: Pick<test.browser.Context, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>,
+  }: Pick<BrowserFixtures, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>,
   language: 'english' | 'italian',
   width: number,
   motion: 'reduce' | 'no-preference'
@@ -332,90 +333,122 @@ function expectedPercentage(question: Question, outcome: Outcome) {
   return question.kind === 'open' || question.kind === 'fill_blank' ? /^50%/ : /^0%/;
 }
 
-test.browser.stable(
-  'Practice geometry english 800 reduced',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'reduce');
-    await expectScreenshot('completed', {
-      target: 'viewport',
-      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-    });
-  }
-);
+test('Practice geometry english 800 reduced', async ({
+  page,
+  rpc,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'reduce');
+  await expectScreenshot('completed', {
+    target: 'viewport',
+    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice geometry english 800 animated',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'no-preference');
-    await expectScreenshot('completed', {
-      target: 'viewport',
-      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-    });
-  }
-);
+test('Practice geometry english 800 animated', async ({
+  page,
+  rpc,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'no-preference');
+  await expectScreenshot('completed', {
+    target: 'viewport',
+    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice geometry english 1440 reduced',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'reduce');
-    await expectScreenshot('completed', {
-      target: 'viewport',
-      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-    });
-  }
-);
+test('Practice geometry english 1440 reduced', async ({
+  page,
+  rpc,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'reduce');
+  await expectScreenshot('completed', {
+    target: 'viewport',
+    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice geometry english 1440 animated',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'no-preference');
-    await expectScreenshot('completed', {
-      target: 'viewport',
-      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-    });
-  }
-);
+test('Practice geometry english 1440 animated', async ({
+  page,
+  rpc,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'no-preference');
+  await expectScreenshot('completed', {
+    target: 'viewport',
+    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice geometry italian 800 reduced',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'reduce');
-    await expectScreenshot('completed', {
-      target: 'viewport',
-      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-    });
-  }
-);
+test('Practice geometry italian 800 reduced', async ({
+  page,
+  rpc,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'reduce');
+  await expectScreenshot('completed', {
+    target: 'viewport',
+    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice geometry italian 800 animated',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'no-preference');
-    await expectScreenshot('completed', {
-      target: 'viewport',
-      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-    });
-  }
-);
+test('Practice geometry italian 800 animated', async ({
+  page,
+  rpc,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'no-preference');
+  await expectScreenshot('completed', {
+    target: 'viewport',
+    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice geometry italian 1440 reduced',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'reduce');
-    await expectScreenshot('completed', {
-      target: 'viewport',
-      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-    });
-  }
-);
+test('Practice geometry italian 1440 reduced', async ({
+  page,
+  rpc,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'reduce');
+  await expectScreenshot('completed', {
+    target: 'viewport',
+    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice geometry italian 1440 animated',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'no-preference');
-    await expectScreenshot('completed', {
-      target: 'viewport',
-      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-    });
-  }
-);
+test('Practice geometry italian 1440 animated', async ({
+  page,
+  rpc,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'no-preference');
+  await expectScreenshot('completed', {
+    target: 'viewport',
+    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+  });
+});

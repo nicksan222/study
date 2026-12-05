@@ -1,5 +1,5 @@
-import type { ProjectId } from '@study/contracts';
 import { QuizIcon } from '@study/icons';
+import type { ProjectId } from '@study/server/api';
 import { Sidebar, StateMessage, WorkspaceSurface } from '@study/ui';
 import type { ReactNode } from 'react';
 

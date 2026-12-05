@@ -1,4 +1,4 @@
-import type { NoteId } from '@study/contracts';
+import type { NoteId } from '@study/server/api';
 import { WritingTitle } from '@study/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';

@@ -2,34 +2,22 @@
 
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner, WorkflowStepContext } from '@nestjs/workflows';
-import {
-  agentRunIdSchema,
-  blockIdSchema,
-  contentInputKey,
-  materialGenerationHistoryReferencesSchema,
-  materialGenerationPublicationSchema,
-  StudyError
-} from '@study/contracts';
-import type {
-  ContentInput,
-  MaterialContentInput,
-  MaterialGenerationHistoryReferences,
-  MaterialGenerationPlan,
-  MaterialGenerationPublication,
-  MaterialGenerationSnapshot
-} from '@study/contracts';
+import { agentRunIdSchema, blockIdSchema } from '@study/server/api';
 import { z } from 'zod';
 
-import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
-import type { AgentRunOptions } from '../../core/ai/agent-runner.service.ts';
-import { ContextPreparationService } from '../../core/ai/context-preparation/context-preparation.service.ts';
-import type { PreparedContext } from '../../core/ai/context-preparation/context-preparation.service.ts';
-import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
-import { AgentProgressService } from '../../core/workflows/agent-progress.service.ts';
-import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
-import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
-import type { StepOutcome } from '../../core/workflows/workflow-engine.module.ts';
+import { AgentRunner, ContextPreparationService } from '#core/ai';
+import type { AgentRunOptions } from '#core/ai/agent-runner.service';
+import type { PreparedContext } from '#core/ai/context-preparation/context-preparation.service';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import { AgentProgressService } from '#core/workflows/agent-progress.service';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
+import type { StepOutcome } from '#core/workflows/workflow-engine.module';
+
+import { StudyError } from '../../api/errors.ts';
+import { contentInputKey } from '../../api/inputs.ts';
+import type { ContentInput } from '../../api/inputs.ts';
 import { FlashcardsTitledAgent } from '../agents/flashcards-titled.agent.ts';
 import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
 import { GenerationPlanAgent } from '../agents/generation-plan.agent.ts';
@@ -42,7 +30,18 @@ import {
   materialRepairFeedback
 } from '../decoders/generation-novelty.decoder.ts';
 import { assertQuestionSpec, assertQuizConfig } from '../decoders/question-spec.decoder.ts';
+import type { MaterialContentInput } from '../entities/material-content.entity.ts';
+import { materialGenerationPublicationSchema } from '../entities/material-generation.entity.ts';
+import type {
+  MaterialGenerationPublication,
+  MaterialGenerationSnapshot
+} from '../entities/material-generation.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { materialGenerationHistoryReferencesSchema } from '../generation/dto/material-generation-model.dto.ts';
+import type {
+  MaterialGenerationHistoryReferences,
+  MaterialGenerationPlan
+} from '../generation/dto/material-generation-model.dto.ts';
 import { materialGenerationWorkflowName, MaterialsService } from '../materials.service.ts';
 import {
   materialGenerationTask,

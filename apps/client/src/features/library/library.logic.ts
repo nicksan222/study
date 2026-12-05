@@ -1,4 +1,4 @@
-import type { MaterialSummaryDto, ProjectId } from '@study/contracts';
+import type { MaterialSummaryDto, ProjectId } from '@study/server/api';
 
 export type LibraryItem = { type: 'material'; value: MaterialSummaryDto };
 

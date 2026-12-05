@@ -1,33 +1,39 @@
+import { RequiresAccount } from '#core/ai/requires-account.guard';
+import { Contract } from '#core/rpc/contract.decorator';
+import type { ContractImplementation } from '#core/rpc/contract.decorator';
+
 import type {
   ApplyProposalInput,
-  ArchivePageInput,
-  CountPagesInput,
-  CreatePageInput,
-  DeletePageInput,
   KeepProposalInput,
+  ProposalKey
+} from './dto/apply-proposal.dto.ts';
+import type { CreatePageInput, SourceCopyInput } from './dto/create-page.dto.ts';
+import type {
+  CountPagesInput,
   ListMergesInput,
   ListPagesInput,
-  ListVersionsInput,
-  MergeRequest,
-  PageHistoryInput,
+  ListVersionsInput
+} from './dto/list-pages.dto.ts';
+import type {
+  ArchivePageInput,
   PageKey,
   PageLink,
   PageMetadataInput,
-  ProposalKey,
-  RestorePageInput,
-  RetirePageHistoryInput,
+  VersionKey
+} from './dto/page-inputs.dto.ts';
+import type {
+  DeletePageInput,
+  PageHistoryInput,
+  RetirePageHistoryInput
+} from './dto/retire-page-history.dto.ts';
+import type { RestorePageInput, SavePageInput } from './dto/save-page.dto.ts';
+import type {
+  MergeRequest,
   RetryTransformInput,
-  SavePageInput,
-  SourceCopyInput,
   StudyNotesRequest,
   TransformKey,
-  TransformRequest,
-  VersionKey
-} from '@study/contracts';
-
-import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+  TransformRequest
+} from './dto/transform-page.dto.ts';
 import { PagesService } from './pages.service.ts';
 import { PageRetirementService } from './retirement/page-retirement.service.ts';
 

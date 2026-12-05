@@ -1,8 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode, selectionTargetsSchema } from '@study/contracts';
-import type { MergeNotesInput, MessageId, NoteId } from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   asc,
@@ -23,8 +21,13 @@ import {
   page_transform_requests,
   project_notes,
   sql
-} from '../../core/database/index.ts';
-import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
+} from '#core/database/index';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+
+import type { MessageId, NoteId } from '../../api/ids.ts';
+import type { MergeNotesInput } from '../dto/note-inputs.dto.ts';
+import { selectionTargetsSchema } from '../entities/note-context.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
 import * as featureErrors from '../errors.ts';
 import type { MessageRow } from '../notes.types.ts';
 import type { Copies, MergedLinks, MessageCopyInput } from './note-merge.types.ts';

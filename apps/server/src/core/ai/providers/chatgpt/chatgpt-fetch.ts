@@ -1,7 +1,7 @@
-import { StudyError } from '@study/contracts';
-import type { ErrorKind } from '@study/contracts';
 import { z } from 'zod';
 
+import { StudyError } from '../../../../api/errors.ts';
+import type { ErrorKind } from '../../../../api/errors.ts';
 import { boundedStream, readBounded } from './bounded-read.ts';
 
 export const chatGptApiUrl = 'https://api.openai.com/v1';

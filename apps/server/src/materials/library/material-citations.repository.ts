@@ -1,11 +1,13 @@
 /** @file Reads and replaces citations for exact material versions. */
 
 import { Injectable } from '@nestjs/common';
-import type { MaterialCitationsInput, SetMaterialCitationsInput } from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import * as tables from '../../core/database/index.ts';
-import { and, asc, eq, gt } from '../../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import * as tables from '#core/database/index';
+import { and, asc, eq, gt } from '#core/database/index';
+
+import type { SetMaterialCitationsInput } from '../dto/create-material.dto.ts';
+import type { MaterialCitationsInput } from '../dto/get-material.dto.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 import { MaterialReadsRepository } from './material-reads.repository.ts';
 

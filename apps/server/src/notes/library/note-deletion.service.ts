@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import type { NoteId, NoteIdInput, NoteDeletion, WorkflowEventType } from '@study/contracts';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
-import { WorkflowRetirementService } from '../../core/workflows/workflow-retirement.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import type { WorkflowEventType } from '../../api/events.ts';
+import type { NoteId } from '../../api/ids.ts';
+import type { NoteIdInput } from '../dto/note-inputs.dto.ts';
+import type { NoteDeletion } from '../entities/note-deletion.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NotesRepository } from '../notes.repository.ts';
 import type { NoteDeletionAttempt, NoteDeletionSettlement } from './note-deletion.types.ts';

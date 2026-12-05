@@ -1,5 +1,5 @@
-import { defaultAppearancePreferences } from '@study/contracts';
-import type { NoteId, PageId } from '@study/contracts';
+import { defaultAppearancePreferences } from '@study/server/api';
+import type { NoteId, PageId } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

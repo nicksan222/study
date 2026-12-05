@@ -3,12 +3,13 @@ import { Logger } from '@nestjs/common';
 import type { INestApplication, NestApplicationOptions } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
+import { STUDY_OPTIONS } from '#core/config/study-options';
+import type { StudyOptions, StudyOptionsInput } from '#core/config/study-options';
+import { studyObserve } from '#core/observability/observe.module';
+import { ServerLogger } from '#core/observability/server-logger';
+import { setupOpenApiUi } from '#core/rpc/openapi-ui';
+
 import { AppModule } from './app.module.ts';
-import { STUDY_OPTIONS } from './core/config/study-options.ts';
-import type { StudyOptions, StudyOptionsInput } from './core/config/study-options.ts';
-import { studyObserve } from './core/observability/observe.module.ts';
-import { ServerLogger } from './core/observability/server-logger.ts';
-import { setupOpenApiUi } from './core/rpc/openapi-ui.ts';
 
 export interface ServeOptions extends StudyOptionsInput {
   readonly port?: number;

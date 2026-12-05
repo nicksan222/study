@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { RetryPolicy } from '@nestjs/resilience';
-import { StudyError } from '@study/contracts';
 import { z } from 'zod';
 
+import { StudyError } from '../../../../api/errors.ts';
 import { Clock } from '../../../clock/clock.service.ts';
 import { HttpFetch } from '../../../http/http-fetch.service.ts';
 import { allowsAiModel } from '../../model-policy.ts';

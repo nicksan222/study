@@ -1,15 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import {
-  configurationWaitReasonSchema,
-  errorKindSchema,
-  executionIdSchema,
-  executionSchema
-} from '@study/contracts';
-import type { ExecutionId, Execution, ExecutionsInput } from '@study/contracts';
 
-import type { Transaction } from '../core/database/database.service.ts';
-import { and, desc, eq, inArray, sql, workflow_instances } from '../core/database/index.ts';
-import { executionStatus } from '../core/workflows/workflow-engine.module.ts';
+import type { Transaction } from '#core/database/database.service';
+import { and, desc, eq, inArray, sql, workflow_instances } from '#core/database/index';
+import { executionStatus } from '#core/workflows/workflow-engine.module';
+
+import { errorKindSchema } from '../api/errors.ts';
+import type { ExecutionsInput } from './dto/execution-page.dto.ts';
+import { configurationWaitReasonSchema } from './entities/configuration-wait.entity.ts';
+import { executionIdSchema, executionSchema } from './entities/execution.entity.ts';
+import type { ExecutionId, Execution } from './entities/execution.entity.ts';
 import * as featureErrors from './errors.ts';
 import type { ExecutionRow } from './workflows.repository.types.ts';
 

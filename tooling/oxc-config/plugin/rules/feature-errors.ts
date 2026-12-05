@@ -1,12 +1,11 @@
 import { defineRule } from 'vite-plus/lint/plugins';
 import type { ESTree } from 'vite-plus/lint/plugins';
 
-import { featureOf, pathBelow } from '../application-layout.ts';
+import { featureOf, pathBelow, publicServerApi } from '../application-layout.ts';
+import { importedValue } from '../architecture-imports.ts';
 import { binding, imported, memberName } from '../lexical-bindings.ts';
 
 const nest = /^@nestjs\/common$/;
-
-const contracts = /^@study\/contracts$/;
 
 const nativeError =
   /^(?:Error|AggregateError|EvalError|RangeError|ReferenceError|SyntaxError|TypeError|URIError)$/;
@@ -28,17 +27,20 @@ function nestExceptionImport(definition: any): boolean {
   );
 }
 
-function namespaceError(context: any, expression: ESTree.MemberExpression): boolean {
-  const member = memberName(expression);
+function studyErrorConstructor(context: any, expression: ESTree.Node): boolean {
+  const resolved = importedValue(context, expression);
 
   return (
-    (isException(member) && imported(context, expression.object, nest)) ||
-    (member === 'StudyError' && imported(context, expression.object, contracts))
+    resolved?.name === 'StudyError' &&
+    (resolved.source === '@study/server/api' || resolved.target === 'api/errors')
   );
 }
 
 function isErrorConstructor(context: any, expression: ESTree.Node): boolean {
-  if (expression.type === 'MemberExpression') return namespaceError(context, expression);
+  if (studyErrorConstructor(context, expression)) return true;
+
+  if (expression.type === 'MemberExpression')
+    return isException(memberName(expression)) && imported(context, expression.object, nest);
 
   if (expression.type !== 'Identifier') return false;
 
@@ -46,7 +48,6 @@ function isErrorConstructor(context: any, expression: ESTree.Node): boolean {
 
   return (
     (nativeError.test(expression.name) && !definitions?.length) ||
-    imported(context, expression, contracts, 'StudyError') ||
     (definitions?.some(nestExceptionImport) ?? false)
   );
 }
@@ -67,9 +68,12 @@ export default defineRule({
   meta: { type: 'problem' },
   create(context) {
     const path = pathBelow(context.filename, '/apps/server/src/');
-    const feature = path === null ? undefined : featureOf(path);
 
-    if (!feature || /\.(?:e2e-)?spec\.ts$/.test(path ?? '')) return {};
+    if (path === null || publicServerApi(path) || path.endsWith('.spec.ts')) return {};
+
+    const feature = featureOf(path);
+
+    if (!feature) return {};
 
     const file = `${feature}/errors.ts`;
     const ownsFactories = path === file;

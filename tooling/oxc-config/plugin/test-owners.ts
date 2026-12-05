@@ -1,6 +1,8 @@
-/** Workspace files that own the shared test API, named once for every test lint rule. */
+import { resolveRelative, withoutExtension } from './application-layout.ts';
+
+/** Workspace files that own native test fixtures and shared setup. */
 export function testFile(path: string): boolean {
-  return /\.(?:test|(?:e2e-)?spec)\.[cm]?[jt]sx?$/.test(path);
+  return /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path);
 }
 
 function workspaceRoot(path: string): string {
@@ -19,21 +21,40 @@ function databaseScenarioOwnerPath(path: string): boolean {
   return workspaceFile(path, ['apps/server/test/database/database.fixture.ts']);
 }
 
-function coreTestOwnerPath(path: string): boolean {
-  return workspaceFile(path, ['packages/testing/test/vitest.test.ts']);
+/** A journey uses the Playwright test extended by the application's public fixture entry point. */
+export function browserHarnessEntry(filename: string, source: string): boolean {
+  return (
+    source.startsWith('.') &&
+    withoutExtension(resolveRelative(filename.replaceAll('\\', '/'), source)).endsWith(
+      '/apps/client/test/e2e/harness/index'
+    )
+  );
 }
 
-function browserTestOwnerPath(path: string): boolean {
-  return /\/apps\/client\/test\/e2e\/harness\/(?:index|testing|screenshots)\.ts$/.test(path);
+export function nativeTestSource(filename: string, source: string): boolean {
+  if (
+    /^(?:vitest|vite-plus\/test|bun:test|playwright\/test|@playwright\/test|@study\/tooling\/testing\/unit)$/.test(
+      source
+    )
+  )
+    return true;
+
+  if (/^#client\/test\/scenarios(?:\.tsx)?$/.test(source) || browserHarnessEntry(filename, source))
+    return true;
+
+  return (
+    source.startsWith('.') &&
+    withoutExtension(resolveRelative(filename.replaceAll('\\', '/'), source)).endsWith(
+      '/apps/client/src/test/scenarios'
+    )
+  );
 }
 
 /** Files that build on the test API itself: adapters, scenarios, harnesses and setup. */
 export function testApiOwnerPath(path: string): boolean {
   return (
-    path.includes('/packages/testing/src/') ||
-    coreTestOwnerPath(path) ||
     databaseScenarioOwnerPath(path) ||
-    browserTestOwnerPath(path) ||
+    path.includes('/apps/client/test/e2e/harness/') ||
     workspaceFile(path, ['apps/client/src/test/scenarios.tsx', 'apps/client/src/test/setup.ts'])
   );
 }
@@ -49,8 +70,7 @@ export function fixtureOwnerPath(path: string): boolean {
     'apps/server/test/database/db.test.ts',
     'apps/server/test/database/snapshot-reference.test.ts',
     'apps/server/test/database/pages.test.ts',
-    'packages/testing/test/resources.test.ts',
-    'packages/testing/test/process.test.ts',
-    'packages/testing/test/react.test.ts'
+    'apps/server/test/testing/support/resources.test.ts',
+    'apps/server/test/testing/support/process.test.ts'
   ]);
 }

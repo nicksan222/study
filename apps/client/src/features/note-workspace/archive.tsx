@@ -1,11 +1,11 @@
+import { PageIcon, RestoreIcon } from '@study/icons';
 import type {
   MessageId,
   NoteId,
   PageId,
   ArchivedNoteItem,
   NoteArchiveTarget
-} from '@study/contracts';
-import { PageIcon, RestoreIcon } from '@study/icons';
+} from '@study/server/api';
 import {
   RetryButton,
   Button,

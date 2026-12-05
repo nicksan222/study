@@ -62,7 +62,8 @@ export default defineConfig({
       deps: {
         // Setup-owned providers and app-lifetime state keep one identity when subjects reset.
         external: [
-          /\/packages\/(?:contracts|ui)\/src\//,
+          /\/packages\/ui\/src\//,
+          /\/apps\/server\/src\/(?:api\/|.*\/(?:dto|entities)\/|.*\.(?:contract|shared)\.ts$)/,
           /\/apps\/client\/src\/(?:lib\/i18n|features\/assistant\/note|features\/note-workspace\/start-drafts\.queries)\.tsx?$/
         ]
       }
@@ -73,8 +74,7 @@ export default defineConfig({
     include: [
       'src/**/*.test.{ts,tsx}',
       '../../packages/ui/src/**/*.test.{ts,tsx}',
-      '../../packages/localization/test/**/*.test.tsx',
-      '../../packages/testing/test/react.test.ts'
+      '../../packages/localization/test/**/*.test.tsx'
     ],
     restoreMocks: true
   }

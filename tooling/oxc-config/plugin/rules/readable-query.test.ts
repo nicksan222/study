@@ -1,4 +1,5 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import { lintRule } from '../test/utils.ts';
 
@@ -10,7 +11,7 @@ const caseArms = Array.from({ length: 34 }, (_, index) => `WHEN id = ${index} TH
 
 const sqlColumns = Array.from({ length: 80 }, (_, index) => `c${index}`).join(', ');
 
-test.unit.stable.for([
+test.for([
   [
     'flags a dense builder even when it fits on one line',
     {
@@ -67,7 +68,7 @@ test.unit.stable.for([
     0
   ]
 ] as const)('%s', async ([, files, count], { assert: assertions }) => {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
   const diagnostics = await lintRule({ assert }, 'readable-query', files);
 
   assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));

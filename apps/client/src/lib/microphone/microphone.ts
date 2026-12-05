@@ -1,5 +1,5 @@
 /** Browser and webview microphone capture. Bounded mono PCM segments stay ephemeral. */
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 
 import { deferredPromise } from '../deferred-promise';
 import processorUrl from './microphone-processor.ts?worker&url';

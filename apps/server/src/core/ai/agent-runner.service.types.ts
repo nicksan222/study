@@ -1,11 +1,10 @@
+import type { Language } from '../../settings/entities/app-settings.entity.ts';
 import type {
   AgentObservation,
-  AgentPhase,
   AgentUpdate,
-  Language,
   ProcedurePurpose
-} from '@study/contracts';
-
+} from '../../workflows/dto/agent-progress.dto.ts';
+import type { AgentPhase } from '../../workflows/entities/agent-phase.entity.ts';
 import type { AiWorkload } from './admission.service.types.ts';
 import type { AgentEnvironment } from './agent-environment.ts';
 

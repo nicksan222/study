@@ -1,5 +1,5 @@
-import { projectIdSchema } from '@study/contracts';
-import type { ProjectId } from '@study/contracts';
+import { projectIdSchema } from '@study/server/api';
+import type { ProjectId } from '@study/server/api';
 import { useSearch } from '@tanstack/react-router';
 
 /** A subject from search already validated by `validateSearch`, as a project ID. */

@@ -1,12 +1,12 @@
+import { Contract } from '#core/rpc/contract.decorator';
+import type { ContractImplementation } from '#core/rpc/contract.decorator';
+
 import type {
   IntegrationImportKey,
   IntegrationImportsInput,
   PreviewIntegrationInput,
   StartIntegrationImportInput
-} from '@study/contracts';
-
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+} from './dto/integration-inputs.dto.ts';
 import { IntegrationsService } from './integrations.service.ts';
 
 @Contract('integrations')

@@ -1,6 +1,5 @@
 import { catalogs } from '@study/localization';
-import { pollUntil } from '@study/testing/observe';
-import { temporaryDirectory } from '@study/testing/resources';
+import { temporaryDirectory } from '@study/server/testing/support';
 import { remote } from 'webdriverio';
 
 import { homeNavigation } from '../home-navigation.ts';
@@ -63,22 +62,22 @@ const app = Bun.spawn([executable], {
 });
 
 try {
-  await pollUntil(
-    async () => {
-      if (app.exitCode !== null) throw new Error(`Study exited with code ${app.exitCode}`);
+  for (let attempt = 1; ; attempt++) {
+    if (app.exitCode !== null) throw new Error(`Study exited with code ${app.exitCode}`);
 
-      // The driver is not listening until the window exists, so a refused connection means not yet.
-      const status = await fetch(`http://127.0.0.1:${port}/status`, {
-        signal: AbortSignal.timeout(5_000)
-      }).catch(() => undefined);
+    // The driver listens once the window exists, so a refused connection is expected at startup.
+    const status = await fetch(`http://127.0.0.1:${port}/status`, {
+      signal: AbortSignal.timeout(5_000)
+    }).catch(() => undefined);
 
-      if (status && !status.ok) throw new Error(`WebDriver returned HTTP ${status.status}`);
+    if (status && !status.ok) throw new Error(`WebDriver returned HTTP ${status.status}`);
 
-      return status !== undefined;
-    },
-    Boolean,
-    { attempts: 150, interval: 200, message: 'The desktop WebDriver did not start in 30 seconds' }
-  );
+    if (status) break;
+
+    if (attempt === 150) throw new Error('The desktop WebDriver did not start in 30 seconds');
+
+    await Bun.sleep(200);
+  }
 
   const browser = await remote({
     hostname: '127.0.0.1',

@@ -1,12 +1,13 @@
 /** @file Content-free ownership needed to resume exact cleanup after restart. */
 
 import { Injectable } from '@nestjs/common';
-import type { MaterialId } from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import { eq, inArray } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
+import type { Transaction } from '#core/database/database.service';
+import { eq, inArray } from '#core/database/index';
+import * as s from '#core/database/index';
+import { OutboxService } from '#core/outbox/outbox.service';
+
+import type { MaterialId } from '../../api/ids.ts';
 import * as featureErrors from '../errors.ts';
 
 @Injectable()

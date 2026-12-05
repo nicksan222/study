@@ -1,15 +1,15 @@
+import { Contract } from '#core/rpc/contract.decorator';
+import type { ContractImplementation } from '#core/rpc/contract.decorator';
+
 import type {
   CreateProjectInput,
   ProjectIdInput,
   ProjectNoteInput,
-  ProjectPageInput,
   RenameProjectInput,
   SetExamInput,
   SetProjectIconInput
-} from '@study/contracts';
-
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+} from './dto/project-inputs.dto.ts';
+import type { ProjectPageInput } from './dto/project-page.dto.ts';
 import { ProjectsService } from './projects.service.ts';
 
 @Contract('projects')

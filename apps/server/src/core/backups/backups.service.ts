@@ -1,24 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import type { BeforeApplicationShutdown, OnApplicationBootstrap } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
+
+import { StudyError } from '../../api/errors.ts';
+import { acceptRestoreSchema } from '../../system/dto/backup-inputs.dto.ts';
+import type { AcceptRestoreInput } from '../../system/dto/backup-inputs.dto.ts';
 import {
-  acceptRestoreSchema,
   backupIdSchema,
   backupManifestSchema,
   MAX_BACKUP_BYTES,
   MAX_MANAGED_BACKUPS,
-  restoreTokenSchema,
-  StudyError
-} from '@study/contracts';
+  restoreTokenSchema
+} from '../../system/entities/backup.entity.ts';
 import type {
-  AcceptRestoreInput,
   BackupId,
   BackupManifest,
   BackupScope,
   RestorePreview,
   RestoreStatus
-} from '@study/contracts';
-
+} from '../../system/entities/backup.entity.ts';
 import { Clock } from '../clock/clock.service.ts';
 import { orStudyError } from '../errors/classify-error.ts';
 import {

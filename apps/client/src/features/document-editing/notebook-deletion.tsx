@@ -1,4 +1,4 @@
-import type { PageId, PageVersionId, PageSummary } from '@study/contracts';
+import type { PageId, PageVersionId, PageSummary } from '@study/server/api';
 import { Button, DangerDialog, Loading, VersionDeletionList } from '@study/ui';
 import type { ItemDeletionActions } from '@study/ui';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';

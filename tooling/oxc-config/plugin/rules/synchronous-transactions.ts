@@ -16,7 +16,7 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { databasePrimitive, resolveRelative, withoutExtension } from '../application-layout.ts';
+import { databasePrimitive, serverImportTarget } from '../application-layout.ts';
 import {
   binding,
   constantDeclarator,
@@ -34,7 +34,7 @@ const boundaries = new Set(['transaction', 'read', 'snapshot']);
 export function production(filename: string): boolean {
   return (
     /\/apps\/server\/src\//.test(filename.replaceAll('\\', '/')) &&
-    !/\.(?:test|(?:e2e-)?spec)\.[cm]?[jt]sx?$|\/testing\//.test(filename.replaceAll('\\', '/'))
+    !/\.(?:test|spec)\.[cm]?[jt]sx?$|\/testing\//.test(filename.replaceAll('\\', '/'))
   );
 }
 
@@ -61,14 +61,10 @@ function importedTypeName(definition: any, members: readonly string[]): string |
 
 /** Whether `name` imported from `source` is a database handle type. */
 function databaseImport(context: any, source: string, name: string | undefined): boolean {
-  if (!source.startsWith('.')) return false;
-
-  const target = withoutExtension(resolveRelative(context.filename.replaceAll('\\', '/'), source));
-
   if (databasePrimitive(context.filename, source)) return name === 'Db' || name === 'DbTransaction';
 
   return (
-    target.endsWith('/core/database/database.service') &&
+    serverImportTarget(context.filename, source) === 'core/database/database.service' &&
     (name === 'DatabaseService' || name === 'Transaction')
   );
 }

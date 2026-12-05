@@ -1,4 +1,6 @@
-import { test } from '@study/testing';
+import { vi, test } from 'vite-plus/test';
+
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
 
 import { captureMicrophone } from './microphone';
 import type { MicrophoneMessage } from './microphone-segments';
@@ -64,7 +66,7 @@ const secureContext = Object.getOwnPropertyDescriptor(window, 'isSecureContext')
 
 const mediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
 
-test.unit.afterEach(({ vi }) => {
+test.afterEach(() => {
   vi.unstubAllGlobals();
 
   if (secureContext) Object.defineProperty(window, 'isSecureContext', secureContext);
@@ -74,7 +76,7 @@ test.unit.afterEach(({ vi }) => {
   else Reflect.deleteProperty(navigator, 'mediaDevices');
 });
 
-function prepare(vi: test.unit.Context['vi']) {
+function prepare(vi: ClientTestContext['vi']) {
   let active = true;
 
   WorkletNode.startImmediately = true;
@@ -98,196 +100,180 @@ function prepare(vi: test.unit.Context['vi']) {
   return { stream, track, active: () => active };
 }
 
-test.unit.stable(
-  'releases a microphone granted after the capture was aborted',
-  async ({ vi, expect }) => {
-    const fixture = prepare(vi);
-    const permission = Promise.withResolvers<MediaStream>();
+test('releases a microphone granted after the capture was aborted', async ({ expect }) => {
+  const fixture = prepare(vi);
+  const permission = Promise.withResolvers<MediaStream>();
 
-    Object.defineProperty(navigator, 'mediaDevices', {
-      value: { getUserMedia: () => permission.promise },
-      configurable: true
-    });
-    const controller = new AbortController();
-    const pending = captureMicrophone({
-      signal: controller.signal,
-      chunkSeconds: 10,
-      onChunk: () => {},
-      onError: () => {}
-    });
+  Object.defineProperty(navigator, 'mediaDevices', {
+    value: { getUserMedia: () => permission.promise },
+    configurable: true
+  });
+  const controller = new AbortController();
+  const pending = captureMicrophone({
+    signal: controller.signal,
+    chunkSeconds: 10,
+    onChunk: () => {},
+    onError: () => {}
+  });
 
-    controller.abort();
-    permission.resolve(fixture.stream);
-    await expect(pending).rejects.toThrow('Cancelled');
-    expect(fixture.active()).toBe(false);
-  }
-);
+  controller.abort();
+  permission.resolve(fixture.stream);
+  await expect(pending).rejects.toThrow('Cancelled');
+  expect(fixture.active()).toBe(false);
+});
 
-test.unit.stable(
-  'releases recording resources on cancellation without publishing audio',
-  async ({ vi, expect }) => {
-    const fixture = prepare(vi);
-    const controller = new AbortController();
-    const onError = vi.fn();
+test('releases recording resources on cancellation without publishing audio', async ({
+  expect
+}) => {
+  const fixture = prepare(vi);
+  const controller = new AbortController();
+  const onError = vi.fn();
 
-    await captureMicrophone({
-      signal: controller.signal,
-      chunkSeconds: 10,
-      onChunk: () => {},
-      onError
-    });
-    expect(fixture.active()).toBe(true);
-    controller.abort();
-    expect(fixture.active()).toBe(false);
-    expect(CaptureContext.current.state).toBe('closed');
-    expect(WorkletNode.current.port.onmessage).toBeNull();
-    expect(onError).not.toHaveBeenCalled();
-  }
-);
+  await captureMicrophone({
+    signal: controller.signal,
+    chunkSeconds: 10,
+    onChunk: () => {},
+    onError
+  });
+  expect(fixture.active()).toBe(true);
+  controller.abort();
+  expect(fixture.active()).toBe(false);
+  expect(CaptureContext.current.state).toBe('closed');
+  expect(WorkletNode.current.port.onmessage).toBeNull();
+  expect(onError).not.toHaveBeenCalled();
+});
 
-test.unit.stable(
-  'rejects a track that ends before the worklet binds listeners',
-  async ({ vi, expect }) => {
-    const fixture = prepare(vi);
+test('rejects a track that ends before the worklet binds listeners', async ({ expect }) => {
+  const fixture = prepare(vi);
 
-    fixture.track.readyState = 'ended';
-    await expect(
-      captureMicrophone({
-        signal: new AbortController().signal,
-        chunkSeconds: 10,
-        onChunk: () => {},
-        onError: () => {}
-      })
-    ).rejects.toThrow('Microphone recording ended unexpectedly');
-    expect(fixture.active()).toBe(false);
-  }
-);
-
-test.unit.stable(
-  'reports an unexpected track-ending stop and rejects partial audio',
-  async ({ vi, expect }) => {
-    const fixture = prepare(vi);
-    const onError = vi.fn();
-    const controller = new AbortController();
-    const capture = await captureMicrophone({
-      signal: controller.signal,
-      chunkSeconds: 10,
-      onChunk: () => {},
-      onError
-    });
-
-    try {
-      fixture.track.dispatchEvent(new Event('ended'));
-      expect(fixture.active()).toBe(false);
-      expect(onError).toHaveBeenCalledOnce();
-      await expect(capture.stop()).rejects.toThrow('Microphone recording ended unexpectedly');
-    } finally {
-      controller.abort();
-    }
-  }
-);
-
-test.unit.stable(
-  'releases recording resources after worklet failure and preserves the error',
-  async ({ vi, expect }) => {
-    const fixture = prepare(vi);
-    const onError = vi.fn();
-    const capture = await captureMicrophone({
+  fixture.track.readyState = 'ended';
+  await expect(
+    captureMicrophone({
       signal: new AbortController().signal,
       chunkSeconds: 10,
       onChunk: () => {},
-      onError
-    });
-
-    WorkletNode.current.onprocessorerror?.();
-    expect(onError).toHaveBeenCalledOnce();
-    expect(fixture.active()).toBe(false);
-    await expect(capture.stop()).rejects.toThrow('Microphone recording failed');
-  }
-);
-
-test.unit.stable(
-  'delivers chunks and flushes the tail with the promise APIs available on older WebKit',
-  async ({ vi, expect }) => {
-    const fixture = prepare(vi);
-    const withResolvers = vi.spyOn(Promise, 'withResolvers').mockImplementation(() => {
-      throw new Error('Promise.withResolvers is unavailable');
-    });
-
-    try {
-      const onChunk = vi.fn();
-      const onError = vi.fn();
-      const capture = await captureMicrophone({
-        signal: new AbortController().signal,
-        chunkSeconds: 20,
-        onChunk,
-        onError
-      });
-      const worklet = WorkletNode.current;
-
-      expect(worklet.options.processorOptions).toEqual({ framesPerChunk: 320_000 });
-
-      worklet.deliver({ type: 'chunk', samples: Float32Array.of(0.5) });
-      expect(onChunk).toHaveBeenCalledExactlyOnceWith([0.5]);
-      expect(fixture.active()).toBe(true);
-      expect(worklet.commands).toEqual(['acknowledge']);
-
-      const tail = capture.stop();
-
-      expect(capture.stop()).toBe(tail);
-      expect(worklet.commands).toEqual(['acknowledge', 'stop']);
-      worklet.deliver({ type: 'stopped', samples: Float32Array.of(0.25) });
-      await expect(tail).resolves.toEqual([0.25]);
-      expect(fixture.active()).toBe(false);
-      expect(onError).not.toHaveBeenCalled();
-    } finally {
-      withResolvers.mockRestore();
-    }
-  }
-);
-
-test.unit.stable(
-  'aborts the final flush and detaches the worklet on cancellation',
-  async ({ vi, expect }) => {
-    const fixture = prepare(vi);
-    const controller = new AbortController();
-    const onChunk = vi.fn();
-    const capture = await captureMicrophone({
-      signal: controller.signal,
-      chunkSeconds: 30,
-      onChunk,
       onError: () => {}
-    });
-    const stopped = capture.stop();
+    })
+  ).rejects.toThrow('Microphone recording ended unexpectedly');
+  expect(fixture.active()).toBe(false);
+});
 
-    controller.abort();
-    WorkletNode.current.deliver({ type: 'chunk', samples: Float32Array.of(0.5) });
-    await expect(stopped).rejects.toThrow('Cancelled');
-    expect(onChunk).not.toHaveBeenCalled();
+test('reports an unexpected track-ending stop and rejects partial audio', async ({ expect }) => {
+  const fixture = prepare(vi);
+  const onError = vi.fn();
+  const controller = new AbortController();
+  const capture = await captureMicrophone({
+    signal: controller.signal,
+    chunkSeconds: 10,
+    onChunk: () => {},
+    onError
+  });
+
+  try {
+    fixture.track.dispatchEvent(new Event('ended'));
     expect(fixture.active()).toBe(false);
+    expect(onError).toHaveBeenCalledOnce();
+    await expect(capture.stop()).rejects.toThrow('Microphone recording ended unexpectedly');
+  } finally {
+    controller.abort();
   }
-);
+});
 
-test.unit.stable(
-  'aborts startup while the opened microphone has yet to provide its first frame',
-  async ({ vi, expect }) => {
-    const fixture = prepare(vi);
-    const controller = new AbortController();
+test('releases recording resources after worklet failure and preserves the error', async ({
+  expect
+}) => {
+  const fixture = prepare(vi);
+  const onError = vi.fn();
+  const capture = await captureMicrophone({
+    signal: new AbortController().signal,
+    chunkSeconds: 10,
+    onChunk: () => {},
+    onError
+  });
+
+  WorkletNode.current.onprocessorerror?.();
+  expect(onError).toHaveBeenCalledOnce();
+  expect(fixture.active()).toBe(false);
+  await expect(capture.stop()).rejects.toThrow('Microphone recording failed');
+});
+
+test('delivers chunks and flushes the tail with the promise APIs available on older WebKit', async ({
+  expect
+}) => {
+  const fixture = prepare(vi);
+  const withResolvers = vi.spyOn(Promise, 'withResolvers').mockImplementation(() => {
+    throw new Error('Promise.withResolvers is unavailable');
+  });
+
+  try {
+    const onChunk = vi.fn();
     const onError = vi.fn();
-
-    WorkletNode.startImmediately = false;
-    const pending = captureMicrophone({
-      signal: controller.signal,
-      chunkSeconds: 30,
-      onChunk: () => {},
+    const capture = await captureMicrophone({
+      signal: new AbortController().signal,
+      chunkSeconds: 20,
+      onChunk,
       onError
     });
+    const worklet = WorkletNode.current;
 
-    await WorkletNode.connected.promise;
-    controller.abort();
-    await expect(pending).rejects.toThrow('Cancelled');
+    expect(worklet.options.processorOptions).toEqual({ framesPerChunk: 320_000 });
+
+    worklet.deliver({ type: 'chunk', samples: Float32Array.of(0.5) });
+    expect(onChunk).toHaveBeenCalledExactlyOnceWith([0.5]);
+    expect(fixture.active()).toBe(true);
+    expect(worklet.commands).toEqual(['acknowledge']);
+
+    const tail = capture.stop();
+
+    expect(capture.stop()).toBe(tail);
+    expect(worklet.commands).toEqual(['acknowledge', 'stop']);
+    worklet.deliver({ type: 'stopped', samples: Float32Array.of(0.25) });
+    await expect(tail).resolves.toEqual([0.25]);
     expect(fixture.active()).toBe(false);
-    expect(CaptureContext.current.state).toBe('closed');
     expect(onError).not.toHaveBeenCalled();
+  } finally {
+    withResolvers.mockRestore();
   }
-);
+});
+
+test('aborts the final flush and detaches the worklet on cancellation', async ({ expect }) => {
+  const fixture = prepare(vi);
+  const controller = new AbortController();
+  const onChunk = vi.fn();
+  const capture = await captureMicrophone({
+    signal: controller.signal,
+    chunkSeconds: 30,
+    onChunk,
+    onError: () => {}
+  });
+  const stopped = capture.stop();
+
+  controller.abort();
+  WorkletNode.current.deliver({ type: 'chunk', samples: Float32Array.of(0.5) });
+  await expect(stopped).rejects.toThrow('Cancelled');
+  expect(onChunk).not.toHaveBeenCalled();
+  expect(fixture.active()).toBe(false);
+});
+
+test('aborts startup while the opened microphone has yet to provide its first frame', async ({
+  expect
+}) => {
+  const fixture = prepare(vi);
+  const controller = new AbortController();
+  const onError = vi.fn();
+
+  WorkletNode.startImmediately = false;
+  const pending = captureMicrophone({
+    signal: controller.signal,
+    chunkSeconds: 30,
+    onChunk: () => {},
+    onError
+  });
+
+  await WorkletNode.connected.promise;
+  controller.abort();
+  await expect(pending).rejects.toThrow('Cancelled');
+  expect(fixture.active()).toBe(false);
+  expect(CaptureContext.current.state).toBe('closed');
+  expect(onError).not.toHaveBeenCalled();
+});

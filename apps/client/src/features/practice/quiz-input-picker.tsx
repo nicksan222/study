@@ -1,5 +1,5 @@
-import type { PageId, ContentInput, PageList, PageSummary } from '@study/contracts';
 import { PageIcon } from '@study/icons';
+import type { PageId, ContentInput, PageList, PageSummary } from '@study/server/api';
 import {
   RetryButton,
   Button,

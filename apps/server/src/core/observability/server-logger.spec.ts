@@ -1,5 +1,6 @@
-import { spawnScopedProcess } from '@study/testing/process';
 import { expect, test } from 'vite-plus/test';
+
+import { spawnScopedProcess } from '../../../test/testing/support/process.ts';
 
 test.each([
   { setting: '', levels: ['log', 'warn'] },

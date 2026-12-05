@@ -1,5 +1,5 @@
-import { StudyError } from '@study/contracts';
 import { ThinkingIcon, CompletedIcon, ErrorIcon, CancelledIcon, QueuedIcon } from '@study/icons';
+import { StudyError } from '@study/server/api';
 import { RetryButton, ErrorState, ExecutionLog } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 

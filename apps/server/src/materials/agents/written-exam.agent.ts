@@ -1,16 +1,15 @@
 /** @file Conducts one source-grounded turn of a written examination. */
 
 import { Injectable } from '@nestjs/common';
-import {
-  AgentRule,
-  Language,
-  writtenExamAgentInputSchema,
-  writtenExamAgentOutputSchema
-} from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../core/ai/agent.base.ts';
-import { CapturedSourcesTool } from '../../core/ai/tools/captured-sources-tool.service.ts';
+import { Agent, CapturedSourcesTool } from '#core/ai';
+
+import {
+  writtenExamAgentInputSchema,
+  writtenExamAgentOutputSchema
+} from '../entities/written-exam.entity.ts';
 
 export type WrittenExamAgentInput = z.infer<typeof writtenExamAgentInputSchema>;
 

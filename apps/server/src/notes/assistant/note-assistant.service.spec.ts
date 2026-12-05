@@ -1,15 +1,18 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
-import { StudyError } from '@study/contracts';
-import type { ChatMessage, NoteId, ReplySnapshot } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { DatabaseService } from '#core/database/database.service';
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../../test/testing/create-test-app.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
-import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
+import { StudyError } from '../../api/errors.ts';
+import type { NoteId } from '../../api/ids.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
 import { SourcesService } from '../../sources/sources.service.ts';
+import type { ChatMessage } from '../entities/chat-message.entity.ts';
+import type { ReplySnapshot } from '../entities/reply.entity.ts';
 import { NotesRepository } from '../notes.repository.ts';
 import { NotesService } from '../notes.service.ts';
 import { AssistantRepliesService } from './assistant-replies.service.ts';

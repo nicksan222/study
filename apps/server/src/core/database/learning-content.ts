@@ -1,6 +1,7 @@
-import type { ContentInput, MaterialVersionId } from '@study/contracts';
 import { asc, eq, getTableColumns } from 'drizzle-orm';
 
+import type { MaterialVersionId } from '../../api/ids.ts';
+import type { ContentInput } from '../../api/inputs.ts';
 import type { Transaction } from './database.service.ts';
 import {
   material_quiz_choices as choices,

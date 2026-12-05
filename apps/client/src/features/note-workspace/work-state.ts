@@ -1,4 +1,4 @@
-import type { Execution } from '@study/contracts';
+import type { Execution } from '@study/server/api';
 
 /** Waiting and cancellation remain visible without pretending that execution is active. */
 export function workActivityState(execution: Execution | undefined, stopping: boolean) {

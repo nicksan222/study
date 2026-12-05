@@ -1,4 +1,4 @@
-import type { SourceId } from '@study/contracts';
+import type { SourceId } from '@study/server/api';
 import { downloadFile } from '@study/ui';
 import { useMutation } from '@tanstack/react-query';
 

@@ -1,4 +1,4 @@
-import type { StudyError } from '@study/contracts';
+import type { StudyError } from '@study/server/api';
 
 export {
   client,

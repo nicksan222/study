@@ -1,11 +1,9 @@
-import { installTestApi, testPolicy } from '@study/testing';
+import { testPolicy } from '@study/server/testing/support';
 import { defineConfig } from 'playwright/test';
 
 import { assertCapturePlatform } from './test/e2e/harness/environment.ts';
-import { test as browserTestApi } from './test/e2e/harness/index.ts';
 import { workflowSelection } from './test/e2e/harness/preflight.ts';
 
-installTestApi(browserTestApi);
 assertCapturePlatform();
 
 export default defineConfig({

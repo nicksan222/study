@@ -1,5 +1,5 @@
-import type { PageId, PageVersionId, PageVersion } from '@study/contracts';
 import { PreviousVersionIcon, NextVersionIcon } from '@study/icons';
+import type { PageId, PageVersionId, PageVersion } from '@study/server/api';
 import { IconButton, Notebook } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';

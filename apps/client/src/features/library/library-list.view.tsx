@@ -1,6 +1,6 @@
-import type { MaterialProgress, Project } from '@study/contracts';
 import { FlashcardsIcon, QuizIcon } from '@study/icons';
 import { age } from '@study/localization';
+import type { MaterialProgress, Project } from '@study/server/api';
 import { Button, useNowMinute, ErrorState, Loading, Sidebar } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 

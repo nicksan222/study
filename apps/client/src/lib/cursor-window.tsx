@@ -1,4 +1,4 @@
-import { isFailure } from '@study/contracts';
+import { isFailure } from '@study/server/api';
 import { LoadMoreButton, Button } from '@study/ui';
 import { useCallback, useEffect, useState } from 'react';
 

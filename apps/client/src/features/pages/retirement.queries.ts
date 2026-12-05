@@ -1,4 +1,4 @@
-import type { Page } from '@study/contracts';
+import type { Page } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';

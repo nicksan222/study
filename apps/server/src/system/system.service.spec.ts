@@ -1,14 +1,16 @@
 import { Test } from '@nestjs/testing';
-import type { ProjectId, SearchInput } from '@study/contracts';
 import { describe, expect, onTestFinished, test } from 'vite-plus/test';
 
+import { BackupsService } from '#core/backups/backups.service';
+import { DatabaseService } from '#core/database/database.service';
+import { sql } from '#core/database/index';
+import type { SQL } from '#core/database/index';
+import { ChangeStreamService } from '#core/live/change-stream.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { BackupsService } from '../core/backups/backups.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import { sql } from '../core/database/index.ts';
-import type { SQL } from '../core/database/index.ts';
-import { ChangeStreamService } from '../core/live/change-stream.service.ts';
-import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
+import type { ProjectId } from '../api/ids.ts';
+import type { SearchInput } from './dto/search.dto.ts';
 import { SystemRepository } from './system.repository.ts';
 import { SystemService } from './system.service.ts';
 

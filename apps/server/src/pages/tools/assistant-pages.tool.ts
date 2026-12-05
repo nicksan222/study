@@ -1,21 +1,21 @@
 import { Injectable } from '@nestjs/common';
+import type { z } from 'zod';
+
+import { AssistantTool } from '#core/ai';
+
+import { createSchema } from '../dto/create-page.dto.ts';
+import { listSchema, versionsSchema } from '../dto/list-pages.dto.ts';
 import {
   archiveSchema,
-  createSchema,
   linkSchema,
-  listSchema,
   metadataSchema,
   pageKeySchema,
   projectLinkSchema,
-  restoreSchema,
-  saveSchema,
-  versionKeySchema,
-  versionsSchema
-} from '@study/contracts';
-import type { EditOutcome, Page, PageList, PageVersion, PageVersionPage } from '@study/contracts';
-import type { z } from 'zod';
-
-import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
+  versionKeySchema
+} from '../dto/page-inputs.dto.ts';
+import { restoreSchema, saveSchema } from '../dto/save-page.dto.ts';
+import type { EditOutcome } from '../entities/page-edit.entity.ts';
+import type { Page, PageList, PageVersion, PageVersionPage } from '../entities/page.entity.ts';
 import { PagesService } from '../pages.service.ts';
 
 const membership = {

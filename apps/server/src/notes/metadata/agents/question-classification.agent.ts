@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import {
-  AgentRule,
-  Language,
-  questionClassificationSchema,
-  questionInputSchema
-} from '@study/contracts';
-import type { QuestionClassification, QuestionInput } from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 
-import { Agent } from '../../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+
+import { questionInputSchema } from '../../dto/message-inputs.dto.ts';
+import type { QuestionInput } from '../../dto/message-inputs.dto.ts';
+import { questionClassificationSchema } from '../../entities/chat-message.entity.ts';
+import type { QuestionClassification } from '../../entities/chat-message.entity.ts';
 
 /** Tells explanation requests apart from statements and quoted or rhetorical questions. */
 @Injectable()

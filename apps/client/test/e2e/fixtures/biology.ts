@@ -1,8 +1,9 @@
-import { plainBlock } from '@study/contracts';
-import type { CreateMaterialInput, MaterialQuestionInput, ProjectId } from '@study/contracts';
-import type { test } from '@study/testing';
+import { plainBlock } from '@study/server/api';
+import type { CreateMaterialInput, MaterialQuestionInput, ProjectId } from '@study/server/api';
 
-type Rpc = test.browser.Context['rpc'];
+import type { BrowserFixtures } from '../harness/index.ts';
+
+type Rpc = BrowserFixtures['rpc'];
 
 type MaterialInputs = CreateMaterialInput['inputs'];
 

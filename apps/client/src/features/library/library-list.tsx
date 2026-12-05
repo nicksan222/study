@@ -1,4 +1,4 @@
-import type { MaterialId, MaterialSummaryDto, Project, ProjectId } from '@study/contracts';
+import type { MaterialId, MaterialSummaryDto, Project, ProjectId } from '@study/server/api';
 import { LoadMoreButton, Button } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';

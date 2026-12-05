@@ -1,8 +1,9 @@
 import { expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { eq, workflowEvents } from '#core/database/index';
+
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { eq, workflowEvents } from '../../core/database/index.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
 import { NotesService } from '../notes.service.ts';
 import { NoteRepliesService } from './note-replies.service.ts';

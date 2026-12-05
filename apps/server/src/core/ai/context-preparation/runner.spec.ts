@@ -1,7 +1,7 @@
-import { plainBlock } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
+import { plainBlock } from '../../../sources/support/document.shared.ts';
 import { defaultSourcePlanLimits, planSourcePassages } from './planner.ts';
 import { acceptSourcePlan, processSourcePassages } from './runner.ts';
 import type { DurableSteps } from './runner.ts';

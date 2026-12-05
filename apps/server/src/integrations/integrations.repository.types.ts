@@ -1,12 +1,9 @@
+import type { NoteId, PageId, SourceId } from '../api/ids.ts';
 import type {
   IntegrationImport,
-  IntegrationImportId,
-  IntegrationNote,
-  IntegrationPlan,
-  NoteId,
-  PageId,
-  SourceId
-} from '@study/contracts';
+  IntegrationImportId
+} from './entities/integration-import.entity.ts';
+import type { IntegrationNote, IntegrationPlan } from './entities/integration-plan.entity.ts';
 
 /** A staged note with the fingerprint of its original bytes. */
 export interface StagedNote {

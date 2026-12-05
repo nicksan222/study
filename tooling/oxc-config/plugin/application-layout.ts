@@ -2,11 +2,30 @@ export const kebab = '[a-z0-9]+(?:-[a-z0-9]+)*';
 
 const featureFolder = new RegExp(`^(${kebab})/`);
 
-/** A Nest feature occupies a kebab-case folder beside the shared core. */
+/** A Nest feature occupies a kebab-case folder beside the shared core and API. */
 export function featureOf(path: string): string | undefined {
   const name = featureFolder.exec(path)?.[1];
 
-  return name === 'core' ? undefined : name;
+  return name === 'core' || name === 'api' ? undefined : name;
+}
+
+const sharedApi = new RegExp(`^api/(?:ai/)?${kebab}$`);
+
+const featureContract = new RegExp(`^(?:${kebab}/)*(${kebab})/\\1\\.contract$`);
+
+const featureApiModel = new RegExp(
+  `^(?:${kebab}/)+(?:dto/${kebab}\\.dto|entities/${kebab}\\.entity|support/${kebab}\\.shared)$`
+);
+
+/** Whether a path inside server/src belongs to the browser-compatible contract graph. */
+export function publicServerApi(path: string): boolean {
+  const module = withoutExtension(path);
+
+  return (
+    sharedApi.test(module) ||
+    (featureOf(module) !== undefined &&
+      (featureContract.test(module) || featureApiModel.test(module)))
+  );
 }
 
 /** The file path below a workspace folder such as `/apps/server/src/`, or null outside it. */
@@ -36,11 +55,31 @@ export function withoutExtension(path: string): string {
   return path.replace(/\.[cm]?[jt]sx?$/, '');
 }
 
+const coreAlias = new RegExp(`^#core/((?:${kebab}/)*${kebab}(?:\\.${kebab})*)$`);
+
+/** Resolves the server package's extensionless Core aliases and relative source imports. */
+export function serverImportTarget(filename: string, source: string): string | null {
+  if (source.startsWith('.')) {
+    const resolved = resolveRelative(filename.replaceAll('\\', '/'), source);
+    const target = pathBelow(resolved, '/apps/server/src/');
+
+    return target === null ? null : withoutExtension(target);
+  }
+
+  if (pathBelow(filename, '/apps/server/') === null) return null;
+
+  if (source === '#core') return 'core/core.module';
+
+  if (source === '#core/ai') return 'core/ai/index';
+
+  const suffix = coreAlias.exec(source)?.[1];
+
+  return suffix && withoutExtension(suffix) === suffix ? `core/${suffix}` : null;
+}
+
 /** Resolve an import to the server's SQLite driver or its public query primitives. */
 export function databasePrimitive(filename: string, source: string): boolean {
-  if (!source.startsWith('.')) return false;
+  const target = serverImportTarget(filename, source);
 
-  const path = resolveRelative(filename.replaceAll('\\', '/'), source);
-
-  return /\/apps\/server\/src\/core\/database\/(?:db|index)$/.test(withoutExtension(path));
+  return target === 'core/database/db' || target === 'core/database/index';
 }

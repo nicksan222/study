@@ -1,7 +1,7 @@
 /** @file Serves the control surface of a launched test application from its real services. */
 import { implement } from '@orpc/server';
-import { contentInputKey, contentInputSchema, plainBlock } from '@study/contracts';
-import type { TransformSnapshot } from '@study/contracts';
+import { contentInputKey, contentInputSchema, plainBlock } from '@study/server/api';
+import type { TransformSnapshot } from '@study/server/api';
 
 import { AuthRepository } from '../../../src/auth/auth.repository.ts';
 import { planSourcePassages } from '../../../src/core/ai/context-preparation/planner.ts';

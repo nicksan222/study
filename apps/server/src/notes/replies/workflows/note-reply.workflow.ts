@@ -1,14 +1,19 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { NoteMode, publishReplyInputSchema, StudyError } from '@study/contracts';
-import type { ErrorKind, ReplySnapshot, ReplySnapshotInput } from '@study/contracts';
 
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
-import { AgentProgressService } from '../../../core/workflows/agent-progress.service.ts';
-import { parseStored, stringify } from '../../../core/workflows/schema-json.service.ts';
-import { WorkflowConfigurationService } from '../../../core/workflows/workflow-configuration.service.ts';
-import { exhausted, outcome } from '../../../core/workflows/workflow-engine.module.ts';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import { AgentProgressService } from '#core/workflows/agent-progress.service';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+import { WorkflowConfigurationService } from '#core/workflows/workflow-configuration.service';
+import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
+
+import { StudyError } from '../../../api/errors.ts';
+import type { ErrorKind } from '../../../api/errors.ts';
+import { publishReplyInputSchema } from '../../dto/reply-inputs.dto.ts';
+import type { ReplySnapshotInput } from '../../dto/reply-inputs.dto.ts';
+import { NoteMode } from '../../entities/note-mode.entity.ts';
+import type { ReplySnapshot } from '../../entities/reply.entity.ts';
 import * as featureErrors from '../../errors.ts';
 import { NotesService } from '../../notes.service.ts';
 import { NoteReplyGenerationService } from '../note-reply-generation.service.ts';

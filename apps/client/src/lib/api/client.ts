@@ -1,8 +1,8 @@
 import { createORPCClient, DynamicLink } from '@orpc/client';
 import type { ClientLink } from '@orpc/client';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
-import { createStudyLink } from '@study/contracts';
-import type { StudyClient } from '@study/contracts';
+import { createStudyLink } from '@study/server/api';
+import type { StudyClient } from '@study/server/api';
 
 import { serverUrl } from '../host.ts';
 import { toStudyError } from './errors.ts';

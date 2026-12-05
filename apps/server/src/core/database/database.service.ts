@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { allDependencies } from '@study/contracts';
-import type { DependencyScope } from '@study/contracts';
 
+import { allDependencies } from '../../api/protocol.ts';
+import type { DependencyScope } from '../../api/protocol.ts';
 import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import { DatabaseConnection } from './database-connection.service.ts';

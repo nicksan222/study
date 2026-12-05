@@ -1,11 +1,12 @@
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
 
 import { biology, keyConcepts, keyConceptsDeck, studyPage } from './fixtures/biology.ts';
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 const copy = catalogs.english;
 
-type Context = Pick<test.browser.Context, 'page' | 'rpc' | 'expect'>;
+type Context = Pick<BrowserFixtures, 'page' | 'rpc' | 'expect'>;
 
 type Stage = 'question' | 'answer' | 'done';
 
@@ -38,82 +39,76 @@ async function flashcardSession(
   await at.done();
 }
 
-test.browser.stable(
-  'Board practice flashcards',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const main = page.getByRole('main');
+test('Board practice flashcards', async ({ page, rpc, expect, expectScreenshot }) => {
+  const main = page.getByRole('main');
 
-    await flashcardSession(
-      { page, rpc, expect },
-      {
-        question: async () => {
-          await expectScreenshot('Flashcards', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('Flashcards', {
-            target: 'viewport',
-            theme: 'light',
-            ready: () => expect(main).toBeVisible()
-          });
-        },
-        answer: () =>
-          expectScreenshot('FlashcardsAnswer', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          }),
-        done: () =>
-          expectScreenshot('FlashcardsDone', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          })
+  await flashcardSession(
+    { page, rpc, expect },
+    {
+      question: async () => {
+        await expectScreenshot('Flashcards', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('Flashcards', {
+          target: 'viewport',
+          theme: 'light',
+          ready: () => expect(main).toBeVisible()
+        });
+      },
+      answer: () =>
+        expectScreenshot('FlashcardsAnswer', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        }),
+      done: () =>
+        expectScreenshot('FlashcardsDone', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        })
+    }
+  );
+});
+
+test('Board practice flashcards handheld', async ({ page, rpc, expect, expectScreenshot }) => {
+  const main = page.getByRole('main');
+
+  await flashcardSession(
+    { page, rpc, expect },
+    {
+      question: async () => {
+        await expectScreenshot('FlashcardsTablet', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('FlashcardsPhone', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+      },
+      answer: async () => {
+        await expectScreenshot('FlashcardsAnswerTablet', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('FlashcardsAnswerPhone', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+      },
+      done: async () => {
+        await expectScreenshot('FlashcardsDoneTablet', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('FlashcardsDonePhone', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
       }
-    );
-  }
-);
-
-test.browser.stable(
-  'Board practice flashcards handheld',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const main = page.getByRole('main');
-
-    await flashcardSession(
-      { page, rpc, expect },
-      {
-        question: async () => {
-          await expectScreenshot('FlashcardsTablet', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('FlashcardsPhone', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-        },
-        answer: async () => {
-          await expectScreenshot('FlashcardsAnswerTablet', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('FlashcardsAnswerPhone', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-        },
-        done: async () => {
-          await expectScreenshot('FlashcardsDoneTablet', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('FlashcardsDonePhone', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-        }
-      }
-    );
-  }
-);
+    }
+  );
+});
 
 async function studyNotes({ rpc }: Pick<Context, 'rpc'>) {
   const { project } = await biology(rpc, { sources: false });
@@ -135,58 +130,52 @@ async function studyNotes({ rpc }: Pick<Context, 'rpc'>) {
   return { project, glycolysis, cellDivision };
 }
 
-test.browser.stable(
-  'Board practice study notes list',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const { project } = await studyNotes({ rpc });
+test('Board practice study notes list', async ({ page, rpc, expect, expectScreenshot }) => {
+  const { project } = await studyNotes({ rpc });
 
-    await page.goto(`/practice/study-notes?project=${project.id}`);
-    const saved = page.getByRole('main').getByText('Glycolysis in one page');
+  await page.goto(`/practice/study-notes?project=${project.id}`);
+  const saved = page.getByRole('main').getByText('Glycolysis in one page');
 
-    await expectScreenshot('PracticeStudyNotesList', {
-      target: 'viewport',
-      ready: () => expect(saved).toBeVisible()
-    });
-    await expectScreenshot('PracticeStudyNotesList', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(saved).toBeVisible()
-    });
-    await expectScreenshot('PracticeStudyNotesListTablet', {
-      target: 'viewport',
-      ready: () => expect(saved).toBeVisible()
-    });
-    await expectScreenshot('PracticeStudyNotesListPhone', {
-      target: 'viewport',
-      ready: () => expect(saved).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('PracticeStudyNotesList', {
+    target: 'viewport',
+    ready: () => expect(saved).toBeVisible()
+  });
+  await expectScreenshot('PracticeStudyNotesList', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(saved).toBeVisible()
+  });
+  await expectScreenshot('PracticeStudyNotesListTablet', {
+    target: 'viewport',
+    ready: () => expect(saved).toBeVisible()
+  });
+  await expectScreenshot('PracticeStudyNotesListPhone', {
+    target: 'viewport',
+    ready: () => expect(saved).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Board practice study notes',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const { project, cellDivision } = await studyNotes({ rpc });
+test('Board practice study notes', async ({ page, rpc, expect, expectScreenshot }) => {
+  const { project, cellDivision } = await studyNotes({ rpc });
 
-    await page.goto(`/practice/study-notes/${cellDivision.id}?project=${project.id}`);
-    const phases = page.getByRole('main').getByText('Telophase: two nuclei form');
+  await page.goto(`/practice/study-notes/${cellDivision.id}?project=${project.id}`);
+  const phases = page.getByRole('main').getByText('Telophase: two nuclei form');
 
-    await expectScreenshot('StudyNotes', {
-      target: 'viewport',
-      ready: () => expect(phases).toBeVisible()
-    });
-    await expectScreenshot('StudyNotes', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(phases).toBeVisible()
-    });
-    await expectScreenshot('StudyNotesTablet', {
-      target: 'viewport',
-      ready: () => expect(phases).toBeVisible()
-    });
-    await expectScreenshot('StudyNotesPhone', {
-      target: 'viewport',
-      ready: () => expect(phases).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('StudyNotes', {
+    target: 'viewport',
+    ready: () => expect(phases).toBeVisible()
+  });
+  await expectScreenshot('StudyNotes', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(phases).toBeVisible()
+  });
+  await expectScreenshot('StudyNotesTablet', {
+    target: 'viewport',
+    ready: () => expect(phases).toBeVisible()
+  });
+  await expectScreenshot('StudyNotesPhone', {
+    target: 'viewport',
+    ready: () => expect(phases).toBeVisible()
+  });
+});

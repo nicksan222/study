@@ -1,4 +1,4 @@
-import type { allDependencies, Change } from '@study/contracts';
+import type { allDependencies, Change } from '@study/server/api';
 
 import type { TestApp } from './create-test-app.ts';
 

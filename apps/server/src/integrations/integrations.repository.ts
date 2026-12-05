@@ -1,8 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { integrationImportSchema, integrationNoteSchema } from '@study/contracts';
-import type { IntegrationImport, IntegrationImportId, SourceId } from '@study/contracts';
 
-import type { Transaction } from '../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   desc,
@@ -13,8 +11,16 @@ import {
   integration_imports,
   integration_receipts,
   projects
-} from '../core/database/index.ts';
-import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+} from '#core/database/index';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+
+import type { SourceId } from '../api/ids.ts';
+import { integrationImportSchema } from './entities/integration-import.entity.ts';
+import type {
+  IntegrationImport,
+  IntegrationImportId
+} from './entities/integration-import.entity.ts';
+import { integrationNoteSchema } from './entities/integration-plan.entity.ts';
 import type {
   StagedNote,
   StagedContent,

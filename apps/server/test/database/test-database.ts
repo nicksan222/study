@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
-import { createTestResources, temporaryDirectory } from '@study/testing/resources';
 
 import { Db } from '../../src/core/database/db.ts';
 import { replaceFile } from '../../src/core/database/files.ts';
+import { createTestResources, temporaryTestDirectory } from '../testing/support/resources.ts';
 
 type TestDatabaseOpenOptions = { migrations: 'current' };
 
@@ -11,7 +11,7 @@ let migrated: Promise<Uint8Array> | undefined;
 /** An isolated on-disk database; disposal closes owned connections before removing files. */
 export async function createTestDatabase(migrationsFolder?: string) {
   const resources = createTestResources();
-  const directory = await temporaryDirectory();
+  const directory = await temporaryTestDirectory();
   const dir = directory.path;
   const path = `${dir}/${crypto.randomUUID()}.db`;
 

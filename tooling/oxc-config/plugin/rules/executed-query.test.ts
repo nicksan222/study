@@ -1,8 +1,9 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable.for([
+test.for([
   [
     'requires database query builders to be executed',
     {
@@ -46,7 +47,7 @@ export class NotesService {
     1
   ]
 ] as const)('%s', async ([, files, count], { assert: assertions }) => {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'executed-query', files);
 

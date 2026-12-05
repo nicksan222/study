@@ -1,14 +1,14 @@
-import { authoredContentSchema, hasTextualContent, selectionReferenceKey } from '@study/contracts';
-import type {
-  Block,
-  PageCitation,
-  PageTransformContext,
-  PageVersionId,
-  TransformPublication,
-  TransformReport,
-  VersionId
-} from '@study/contracts';
+import { hasTextualContent, selectionReferenceKey } from '@study/server/api';
+import type { Block } from '@study/server/api';
 
+import type { PageVersionId, VersionId } from '../../../api/ids.ts';
+import type { TransformPublication } from '../../dto/publish-transform.dto.ts';
+import type {
+  PageTransformContext,
+  TransformReport
+} from '../../entities/page-transform.entity.ts';
+import { authoredContentSchema } from '../../entities/page.entity.ts';
+import type { PageCitation } from '../../entities/page.entity.ts';
 import * as featureErrors from '../../errors.ts';
 
 type Blocks = readonly Block[];

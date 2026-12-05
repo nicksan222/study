@@ -1,16 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  MessageId,
-  NoteId,
-  PartId,
-  PendingReplyAttachment,
-  ReplyGeneration,
-  ReplySnapshot,
-  RunSelectionContext
-} from '@study/contracts';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   asc,
@@ -23,8 +14,16 @@ import {
   source_processing,
   sources,
   sql
-} from '../../core/database/index.ts';
-import { stringify } from '../../core/workflows/schema-json.service.ts';
+} from '#core/database/index';
+import { stringify } from '#core/workflows/schema-json.service';
+
+import type { MessageId, NoteId, PartId } from '../../api/ids.ts';
+import type { RunSelectionContext } from '../entities/note-context.entity.ts';
+import type {
+  PendingReplyAttachment,
+  ReplyGeneration,
+  ReplySnapshot
+} from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NotesRepository } from '../notes.repository.ts';
 import type { MessageRow } from '../notes.types.ts';

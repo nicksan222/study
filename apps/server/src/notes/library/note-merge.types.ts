@@ -6,8 +6,7 @@ import type {
   PartId,
   SourceId,
   VersionId
-} from '@study/contracts';
-
+} from '../../api/ids.ts';
 import type { RecordingCopy } from '../../recordings/recordings.service.types.ts';
 
 export type Copies = {

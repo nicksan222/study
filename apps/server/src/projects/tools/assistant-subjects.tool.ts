@@ -1,16 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import type { z } from 'zod';
+
+import { AssistantTool } from '#core/ai';
+
 import {
   createProjectInputSchema,
   projectIdInputSchema,
-  projectPageInputSchema,
   renameProjectInputSchema,
   setExamInputSchema,
   setProjectIconInputSchema
-} from '@study/contracts';
-import type { Project, ProjectPage } from '@study/contracts';
-import type { z } from 'zod';
-
-import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
+} from '../dto/project-inputs.dto.ts';
+import { projectPageInputSchema } from '../dto/project-page.dto.ts';
+import type { ProjectPage } from '../dto/project-page.dto.ts';
+import type { Project } from '../entities/project.entity.ts';
 import { ProjectsService } from '../projects.service.ts';
 
 /** Subjects the Assistant can list, read, create, rename, schedule and restyle. */

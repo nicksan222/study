@@ -9,12 +9,12 @@
  * │ Every resource belongs to one test and closes before directory removal.                  │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
-import type { StudyClient } from '@study/contracts';
+import type { StudyClient } from '@study/server/api';
 import { createTestApp } from '@study/server/testing';
-import { pollUntil } from '@study/testing/observe';
-import { temporaryDirectory } from '@study/testing/resources';
+import { temporaryDirectory } from '@study/server/testing/support';
 
 import { path } from '#tooling/testing/integrations/filesystem';
+import { pollUntil } from '#tooling/testing/observe';
 
 import { readVault, startObsidian } from './driver.ts';
 

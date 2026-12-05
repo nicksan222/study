@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '../api/errors.ts';
 
 export function invalidInput(message: string) {
   return new StudyError('invalid_input', message);

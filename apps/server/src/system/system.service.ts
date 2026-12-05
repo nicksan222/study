@@ -1,23 +1,24 @@
 import { Injectable } from '@nestjs/common';
+
+import { BackupParticipant } from '#core/backups/backup-participant.decorator';
+import { BackupsService } from '#core/backups/backups.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { ChangeStreamService } from '#core/live/change-stream.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+
+import type { Change } from '../api/protocol.ts';
+import type { AcceptRestoreInput } from './dto/backup-inputs.dto.ts';
+import type { SearchInput } from './dto/search.dto.ts';
 import type {
-  AcceptRestoreInput,
   BackupId,
   BackupManifest,
   BackupScope,
-  Change,
-  Health,
   RestorePreview,
-  RestoreStatus,
-  SearchInput,
-  SearchResult
-} from '@study/contracts';
-
-import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
-import { BackupsService } from '../core/backups/backups.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { ChangeStreamService } from '../core/live/change-stream.service.ts';
-import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
+  RestoreStatus
+} from './entities/backup.entity.ts';
+import type { Health } from './entities/health.entity.ts';
+import type { SearchResult } from './entities/search.entity.ts';
 import * as featureErrors from './errors.ts';
 import { SystemRepository } from './system.repository.ts';
 

@@ -1,6 +1,8 @@
-import { StudyError, voiceInstallationIdSchema } from '@study/contracts';
-import type { CancelInstallInput } from '@study/contracts';
-import { test } from '@study/testing';
+import { StudyError, voiceInstallationIdSchema } from '@study/server/api';
+import type { CancelInstallInput } from '@study/server/api';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { test } from 'vite-plus/test';
 
 import { orpc, rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 import type { RpcTestTransport } from '#client/lib/api/testing.tsx';
@@ -50,7 +52,7 @@ function publishStatus() {
   api.queryClient.setQueryData(orpc.voice.status.queryKey({ input: {} }), status());
 }
 
-test.unit.beforeEach(async () => {
+test.beforeEach(async () => {
   failure = undefined;
   download = undefined;
   cancellation = undefined;
@@ -75,74 +77,62 @@ test.unit.beforeEach(async () => {
   ({ VoiceModelSetup, VoiceLanguageRow } = await import('./model-controls'));
 });
 
-test.unit.stable(
-  'uses the active server model rather than the first catalog entry',
-  ({ render, screen, expect }) => {
-    render(
-      <>
-        <VoiceModelSetup close={null} start={null} />
-        <VoiceLanguageRow />
-      </>,
-      { wrapper: api.wrapper }
-    );
-    expect(screen.getByText('Recognition model').nextElementSibling).toHaveTextContent(
-      'Active recognizer'
-    );
-    expect(screen.queryByText('Other recognizer')).not.toBeInTheDocument();
-    expect(screen.getByText('Status').nextElementSibling).toHaveTextContent('Not installed');
-    expect(screen.getByText(/1 supported language\./)).toBeInTheDocument();
-    expect(screen.getByText('Automatic detection')).toBeInTheDocument();
-  }
-);
+test('uses the active server model rather than the first catalog entry', ({ expect }) => {
+  render(
+    <>
+      <VoiceModelSetup close={null} start={null} />
+      <VoiceLanguageRow />
+    </>,
+    { wrapper: api.wrapper }
+  );
+  expect(screen.getByText('Recognition model').nextElementSibling).toHaveTextContent(
+    'Active recognizer'
+  );
+  expect(screen.queryByText('Other recognizer')).not.toBeInTheDocument();
+  expect(screen.getByText('Status').nextElementSibling).toHaveTextContent('Not installed');
+  expect(screen.getByText(/1 supported language\./)).toBeInTheDocument();
+  expect(screen.getByText('Automatic detection')).toBeInTheDocument();
+});
 
-test.unit.stable(
-  'does not present an intentionally cancelled transport download as a failure',
-  async ({ render, screen, userEvent, waitFor, expect }) => {
-    failure = new StudyError('cancelled', 'Cancelled');
-    render(<VoiceModelSetup close={null} start={null} />, { wrapper: api.wrapper });
-    await userEvent.click(screen.getByRole('button', { name: 'Download model' }));
-    await waitFor(() => expect(installations).toBe(1));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Download model' })).toBeEnabled()
-    );
-    expect(
-      screen.queryByText('Could not update the voice model. Check your connection and retry.')
-    ).not.toBeInTheDocument();
-  }
-);
+test('does not present an intentionally cancelled transport download as a failure', async ({
+  expect
+}) => {
+  failure = new StudyError('cancelled', 'Cancelled');
+  render(<VoiceModelSetup close={null} start={null} />, { wrapper: api.wrapper });
+  await userEvent.click(screen.getByRole('button', { name: 'Download model' }));
+  await waitFor(() => expect(installations).toBe(1));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Download model' })).toBeEnabled());
+  expect(
+    screen.queryByText('Could not update the voice model. Check your connection and retry.')
+  ).not.toBeInTheDocument();
+});
 
-test.unit.stable(
-  'retries an actual download failure',
-  async ({ render, screen, userEvent, waitFor, expect }) => {
-    failure = new StudyError('transient', 'Unavailable');
-    render(<VoiceModelSetup close={null} start={null} />, { wrapper: api.wrapper });
-    await userEvent.click(screen.getByRole('button', { name: 'Download model' }));
-    expect(
-      await screen.findByText('Could not update the voice model. Check your connection and retry.')
-    ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(installations).toBe(2));
-  }
-);
+test('retries an actual download failure', async ({ expect }) => {
+  failure = new StudyError('transient', 'Unavailable');
+  render(<VoiceModelSetup close={null} start={null} />, { wrapper: api.wrapper });
+  await userEvent.click(screen.getByRole('button', { name: 'Download model' }));
+  expect(
+    await screen.findByText('Could not update the voice model. Check your connection and retry.')
+  ).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(installations).toBe(2));
+});
 
-test.unit.stable(
-  'only cancels the installation identified by the displayed download',
-  async ({ render, screen, fireEvent, act, waitFor, expect }) => {
-    download = {};
-    publishStatus();
-    render(<VoiceModelSetup close={null} start={null} />, { wrapper: api.wrapper });
+test('only cancels the installation identified by the displayed download', async ({ expect }) => {
+  download = {};
+  publishStatus();
+  render(<VoiceModelSetup close={null} start={null} />, { wrapper: api.wrapper });
 
-    expect(screen.getByRole('button', { name: 'Cancel download' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Cancel download' })).toBeDisabled();
 
-    const installationId = voiceInstallationIdSchema.parse(crypto.randomUUID());
+  const installationId = voiceInstallationIdSchema.parse(crypto.randomUUID());
 
-    download = { installationId };
-    await act(async () => publishStatus());
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Cancel download' })).toBeEnabled()
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel download' }));
+  download = { installationId };
+  await act(async () => publishStatus());
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Cancel download' })).toBeEnabled()
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel download' }));
 
-    await waitFor(() => expect(cancellation).toEqual({ installationId }));
-  }
-);
+  await waitFor(() => expect(cancellation).toEqual({ installationId }));
+});

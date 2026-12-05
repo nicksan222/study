@@ -1,25 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  DueCardsInput,
-  DueCardsPage,
-  LearningRating,
-  MaterialCardId,
-  MaterialId,
-  MaterialProgress,
-  MaterialVersionId,
-  ProjectId,
-  ReviewedCard,
-  ReviewHistoryInput,
-  ReviewHistoryPage,
-  StudySummary
-} from '@study/contracts';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
-import { ReviewSchedulerService } from '../../core/scheduling/review-scheduler.service.ts';
-import type { Memory } from '../../core/scheduling/review-scheduler.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from '#core/database/index';
+import * as s from '#core/database/index';
+import { ReviewSchedulerService } from '#core/scheduling/review-scheduler.service';
+import type { Memory } from '#core/scheduling/review-scheduler.service';
+
+import type { MaterialCardId, MaterialId, MaterialVersionId, ProjectId } from '../../api/ids.ts';
+import type { DueCardsInput, DueCardsPage } from '../dto/due-cards-page.dto.ts';
+import type { ReviewHistoryInput, ReviewHistoryPage } from '../dto/review-history-page.dto.ts';
+import type { ReviewedCard } from '../entities/flashcard.entity.ts';
+import type { LearningRating } from '../entities/learning.entity.ts';
+import type { MaterialProgress, StudySummary } from '../entities/study-progress.entity.ts';
 import * as featureErrors from '../errors.ts';
 import {
   LearningRepository,

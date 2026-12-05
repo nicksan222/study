@@ -1,11 +1,10 @@
+import { catalogs } from '@study/localization';
 import {
   StudyError,
   projectIdSchema,
   summarySchema,
   defaultWorkspacePreferences
-} from '@study/contracts';
-import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+} from '@study/server/api';
 import {
   stringifySearchWith,
   createRootRoute,
@@ -15,9 +14,14 @@ import {
   RouterProvider,
   Outlet
 } from '@tanstack/react-router';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { vi } from 'vite-plus/test';
 
 import type * as Api from '#client/lib/api/index.ts';
 import type * as Harness from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import type * as Subject from './pages-sidebar';
 
@@ -27,9 +31,9 @@ let rpcTestTransport: typeof Harness.rpcTestTransport;
 
 let client: typeof Api.client;
 
-const mockApi = (mock: test.Mock) => ({
-  pages: mock.fn().mockResolvedValue({ items: [], nextCursor: null }),
-  remove: mock.fn()
+const mockApi = () => ({
+  pages: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+  remove: vi.fn()
 });
 
 let api: ReturnType<typeof mockApi>;
@@ -54,19 +58,19 @@ const document = (id: bigint, overrides: Record<string, unknown> = {}) =>
     ...overrides
   });
 
-test.unit.beforeEach(async ({ mock }) => {
-  api = mockApi(mock);
+test.beforeEach(async () => {
+  api = mockApi();
   preferences = defaultWorkspacePreferences;
   ({ PagesSidebar } = await import('./pages-sidebar'));
   // Module mocks reload the client, so the harness must share that fresh RPC context.
   ({ rpcTestTransport } = await import('#client/lib/api/testing.tsx'));
   ({ client } = await import('#client/lib/api/index.ts'));
 });
-test.unit.afterEach(({ cleanup }) => {
+test.afterEach(() => {
   cleanup();
 });
 
-function show({ render }: Pick<test.unit.Context, 'render'>) {
+function show({ render }: Pick<ClientTestContext, 'render'>) {
   const harness = rpcTestTransport(async (tag, input) => {
     if (tag === 'pages.list') return api.pages(input);
 
@@ -106,202 +110,187 @@ function show({ render }: Pick<test.unit.Context, 'render'>) {
   return { notify: harness.notify, router };
 }
 
-test.unit.stable(
-  'shows only published, unarchived pages for the subject and opens their reader',
-  async ({ userEvent, screen, expect, within, waitFor, act, render }) => {
-    api.pages.mockResolvedValue({
-      items: [
-        document(1n),
-        document(2n),
-        document(3n, { headVersionId: null }),
-        document(4n, { archivedAt: 5n }),
-        document(5n, { projectIds: [2n] })
-      ],
-      nextCursor: null
-    });
-    const user = userEvent.setup();
-    const { router, notify } = show({ render });
-    const newest = await screen.findByRole('link', { name: /\bDocument 2\b/ });
+test('shows only published, unarchived pages for the subject and opens their reader', async ({
+  expect
+}) => {
+  api.pages.mockResolvedValue({
+    items: [
+      document(1n),
+      document(2n),
+      document(3n, { headVersionId: null }),
+      document(4n, { archivedAt: 5n }),
+      document(5n, { projectIds: [2n] })
+    ],
+    nextCursor: null
+  });
+  const user = userEvent.setup();
+  const { router, notify } = show({ render });
+  const newest = await screen.findByRole('link', { name: /\bDocument 2\b/ });
 
-    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
-      expect.stringContaining('Document 2'),
-      expect.stringContaining('Document 1')
-    ]);
-    expect(api.pages).toHaveBeenCalledWith({
-      projectId: project,
-      archived: false,
-      limit: 30,
-      cursor: undefined
-    });
-    expect(newest).toHaveClass('study-note-row');
-    expect(within(newest).getByText('Description 2')).toBeInTheDocument();
-    expect(newest).toHaveAttribute('href', '/practice/study-notes/2?project=1');
-    await user.click(newest);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/practice/study-notes/2'));
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    expect.stringContaining('Document 2'),
+    expect.stringContaining('Document 1')
+  ]);
+  expect(api.pages).toHaveBeenCalledWith({
+    projectId: project,
+    archived: false,
+    limit: 30,
+    cursor: undefined
+  });
+  expect(newest).toHaveClass('study-note-row');
+  expect(within(newest).getByText('Description 2')).toBeInTheDocument();
+  expect(newest).toHaveAttribute('href', '/practice/study-notes/2?project=1');
+  await user.click(newest);
+  await waitFor(() => expect(router.state.location.pathname).toBe('/practice/study-notes/2'));
+  expect(screen.getByRole('link', { name: /\bDocument 2\b/ })).toHaveAttribute(
+    'aria-current',
+    'page'
+  );
+  expect(screen.getByRole('navigation', { name: en.SourcePage })).toBeVisible();
+  await act(async () => {
+    preferences = { ...defaultWorkspacePreferences, sidebarDensity: 'compact' };
+    await notify();
+  });
+  await waitFor(() =>
     expect(screen.getByRole('link', { name: /\bDocument 2\b/ })).toHaveAttribute(
-      'aria-current',
-      'page'
-    );
-    expect(screen.getByRole('navigation', { name: en.SourcePage })).toBeVisible();
-    await act(async () => {
-      preferences = { ...defaultWorkspacePreferences, sidebarDensity: 'compact' };
-      await notify();
+      'data-layout',
+      'compact'
+    )
+  );
+});
+
+test('shows an empty document list and picks up a newly published document after a server change hint', async ({
+  expect
+}) => {
+  const { notify } = show({ render });
+
+  expect(await screen.findByText(en.PagesEmpty)).toBeInTheDocument();
+  api.pages.mockResolvedValue({ items: [document(7n)], nextCursor: null });
+  await act(async () => {
+    await notify();
+  });
+  expect(await screen.findByRole('link', { name: /\bDocument 7\b/ })).toBeInTheDocument();
+  expect(screen.queryByText(en.PagesEmpty)).not.toBeInTheDocument();
+});
+
+test('loads additional document pages without dropping the current rows', async ({ expect }) => {
+  api.pages.mockImplementation(({ limit }) =>
+    Promise.resolve(
+      limit > 30
+        ? { items: [document(2n), document(1n)], nextCursor: null }
+        : { items: [document(2n)], nextCursor: 2n }
+    )
+  );
+  const user = userEvent.setup();
+
+  show({ render });
+  await screen.findByRole('link', { name: /\bDocument 2\b/ });
+  await user.click(screen.getByRole('button', { name: en.LibraryMore }));
+  expect(await screen.findByRole('link', { name: /\bDocument 1\b/ })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /\bDocument 2\b/ })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: en.LibraryMore })).not.toBeInTheDocument();
+});
+
+test('keeps failed reads recoverable through retry', async ({ expect }) => {
+  api.pages.mockRejectedValueOnce(new Error('offline'));
+  const user = userEvent.setup();
+
+  show({ render });
+  expect(await screen.findByText(en.PagesLoadError)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: en.Retry }));
+  expect(await screen.findByText(en.PagesEmpty)).toBeInTheDocument();
+  expect(screen.queryByText(en.PagesLoadError)).not.toBeInTheDocument();
+});
+
+test('browses beyond one hundred rows in bounded live windows and returns to the newest window', async ({
+  expect
+}) => {
+  const items = Array.from({ length: 151 }, (_, index) => document(BigInt(151 - index)));
+
+  api.pages.mockImplementation(({ limit, cursor }: { limit: number; cursor?: bigint }) => {
+    const start = cursor === undefined ? 0 : items.findIndex((item) => item.id === cursor) + 1;
+    const page = items.slice(start, start + limit);
+
+    return Promise.resolve({
+      items: page,
+      nextCursor: start + limit < items.length ? (page.at(-1)?.id ?? null) : null
     });
-    await waitFor(() =>
-      expect(screen.getByRole('link', { name: /\bDocument 2\b/ })).toHaveAttribute(
-        'data-layout',
-        'compact'
-      )
-    );
-  }
-);
+  });
+  const user = userEvent.setup();
 
-test.unit.stable(
-  'shows an empty document list and picks up a newly published document after a server change hint',
-  async ({ expect, screen, act, render }) => {
-    const { notify } = show({ render });
+  show({ render });
+  await screen.findByRole('link', { name: /\bDocument 151\b/ });
 
-    expect(await screen.findByText(en.PagesEmpty)).toBeInTheDocument();
-    api.pages.mockResolvedValue({ items: [document(7n)], nextCursor: null });
-    await act(async () => {
-      await notify();
-    });
-    expect(await screen.findByRole('link', { name: /\bDocument 7\b/ })).toBeInTheDocument();
-    expect(screen.queryByText(en.PagesEmpty)).not.toBeInTheDocument();
-  }
-);
-
-test.unit.stable(
-  'loads additional document pages without dropping the current rows',
-  async ({ userEvent, screen, expect, render }) => {
-    api.pages.mockImplementation(({ limit }) =>
-      Promise.resolve(
-        limit > 30
-          ? { items: [document(2n), document(1n)], nextCursor: null }
-          : { items: [document(2n)], nextCursor: 2n }
-      )
-    );
-    const user = userEvent.setup();
-
-    show({ render });
-    await screen.findByRole('link', { name: /\bDocument 2\b/ });
+  for (const limit of [60, 90, 100]) {
     await user.click(screen.getByRole('button', { name: en.LibraryMore }));
-    expect(await screen.findByRole('link', { name: /\bDocument 1\b/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /\bDocument 2\b/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: en.LibraryMore })).not.toBeInTheDocument();
+    await waitFor(() => expect(api.pages).toHaveBeenCalledWith(expect.objectContaining({ limit })));
+    await screen.findByRole('link', { name: new RegExp(`\\bDocument ${152 - limit}\\b`) });
   }
-);
 
-test.unit.stable(
-  'keeps failed reads recoverable through retry',
-  async ({ userEvent, expect, screen, render }) => {
-    api.pages.mockRejectedValueOnce(new Error('offline'));
-    const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: en.LibraryMore }));
+  await screen.findByRole('link', { name: /\bDocument 51\b/ });
+  expect(screen.queryByRole('link', { name: /\bDocument 151\b/ })).toBeNull();
+  await user.click(screen.getByRole('button', { name: en.LibraryPrevious }));
+  await screen.findByRole('link', { name: /\bDocument 151\b/ });
+  expect(screen.queryByRole('link', { name: /\bDocument 51\b/ })).toBeNull();
+});
 
-    show({ render });
-    expect(await screen.findByText(en.PagesLoadError)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: en.Retry }));
-    expect(await screen.findByText(en.PagesEmpty)).toBeInTheDocument();
-    expect(screen.queryByText(en.PagesLoadError)).not.toBeInTheDocument();
-  }
-);
+test('a committed list replacement updates membership and ordering without duplicate rows', async ({
+  expect
+}) => {
+  api.pages.mockResolvedValue({ items: [document(2n), document(1n)], nextCursor: null });
+  const view = show({ render });
 
-test.unit.stable(
-  'browses beyond one hundred rows in bounded live windows and returns to the newest window',
-  async ({ userEvent, screen, waitFor, expect, render }) => {
-    const items = Array.from({ length: 151 }, (_, index) => document(BigInt(151 - index)));
+  await screen.findByRole('link', { name: /\bDocument 1\b/ });
+  api.pages.mockResolvedValue({
+    items: [document(3n), document(2n, { title: 'Renamed page' })],
+    nextCursor: null
+  });
+  await act(() => view.notify());
+  await screen.findByRole('link', { name: /\bRenamed page\b/ });
+  expect(screen.queryByRole('link', { name: /\bDocument 1\b/ })).toBeNull();
+  expect(
+    screen.getAllByRole('link').map((link) => link.querySelector('.study-note-title')?.textContent)
+  ).toEqual(['Document 3', 'Renamed page']);
+});
 
-    api.pages.mockImplementation(({ limit, cursor }: { limit: number; cursor?: bigint }) => {
-      const start = cursor === undefined ? 0 : items.findIndex((item) => item.id === cursor) + 1;
-      const page = items.slice(start, start + limit);
+test('a committed cursor-anchor deletion resets the mounted window to a fresh authoritative first page', async ({
+  expect
+}) => {
+  let items = Array.from({ length: 151 }, (_, index) => document(BigInt(151 - index)));
+  const removed = new Set<bigint>();
 
-      return Promise.resolve({
-        items: page,
-        nextCursor: start + limit < items.length ? (page.at(-1)?.id ?? null) : null
-      });
+  api.pages.mockImplementation(({ limit, cursor }: { limit: number; cursor?: bigint }) => {
+    if (cursor !== undefined && removed.has(cursor))
+      return Promise.reject(new StudyError('not_found', 'Cursor unavailable'));
+
+    const start = cursor === undefined ? 0 : items.findIndex((item) => item.id === cursor) + 1;
+    const page = items.slice(start, start + limit);
+
+    return Promise.resolve({
+      items: page,
+      nextCursor: start + limit < items.length ? (page.at(-1)?.id ?? null) : null
     });
-    const user = userEvent.setup();
+  });
+  api.remove.mockImplementation(async ({ pageId }: { pageId: bigint }) => {
+    removed.add(pageId);
+    items = items.filter((item) => item.id !== pageId);
+  });
+  const user = userEvent.setup();
 
-    show({ render });
-    await screen.findByRole('link', { name: /\bDocument 151\b/ });
+  show({ render });
+  await screen.findByRole('link', { name: /\bDocument 151\b/ });
 
-    for (const limit of [60, 90, 100]) {
-      await user.click(screen.getByRole('button', { name: en.LibraryMore }));
-      await waitFor(() =>
-        expect(api.pages).toHaveBeenCalledWith(expect.objectContaining({ limit }))
-      );
-      await screen.findByRole('link', { name: new RegExp(`\\bDocument ${152 - limit}\\b`) });
-    }
-
+  for (const limit of [60, 90, 100]) {
     await user.click(screen.getByRole('button', { name: en.LibraryMore }));
-    await screen.findByRole('link', { name: /\bDocument 51\b/ });
-    expect(screen.queryByRole('link', { name: /\bDocument 151\b/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: en.LibraryPrevious }));
-    await screen.findByRole('link', { name: /\bDocument 151\b/ });
-    expect(screen.queryByRole('link', { name: /\bDocument 51\b/ })).toBeNull();
+    await screen.findByRole('link', { name: new RegExp(`\\bDocument ${152 - limit}\\b`) });
   }
-);
 
-test.unit.stable(
-  'a committed list replacement updates membership and ordering without duplicate rows',
-  async ({ screen, act, expect, render }) => {
-    api.pages.mockResolvedValue({ items: [document(2n), document(1n)], nextCursor: null });
-    const view = show({ render });
-
-    await screen.findByRole('link', { name: /\bDocument 1\b/ });
-    api.pages.mockResolvedValue({
-      items: [document(3n), document(2n, { title: 'Renamed page' })],
-      nextCursor: null
-    });
-    await act(() => view.notify());
-    await screen.findByRole('link', { name: /\bRenamed page\b/ });
-    expect(screen.queryByRole('link', { name: /\bDocument 1\b/ })).toBeNull();
-    expect(
-      screen
-        .getAllByRole('link')
-        .map((link) => link.querySelector('.study-note-title')?.textContent)
-    ).toEqual(['Document 3', 'Renamed page']);
-  }
-);
-
-test.unit.stable(
-  'a committed cursor-anchor deletion resets the mounted window to a fresh authoritative first page',
-  async ({ userEvent, screen, act, expect, render }) => {
-    let items = Array.from({ length: 151 }, (_, index) => document(BigInt(151 - index)));
-    const removed = new Set<bigint>();
-
-    api.pages.mockImplementation(({ limit, cursor }: { limit: number; cursor?: bigint }) => {
-      if (cursor !== undefined && removed.has(cursor))
-        return Promise.reject(new StudyError('not_found', 'Cursor unavailable'));
-
-      const start = cursor === undefined ? 0 : items.findIndex((item) => item.id === cursor) + 1;
-      const page = items.slice(start, start + limit);
-
-      return Promise.resolve({
-        items: page,
-        nextCursor: start + limit < items.length ? (page.at(-1)?.id ?? null) : null
-      });
-    });
-    api.remove.mockImplementation(async ({ pageId }: { pageId: bigint }) => {
-      removed.add(pageId);
-      items = items.filter((item) => item.id !== pageId);
-    });
-    const user = userEvent.setup();
-
-    show({ render });
-    await screen.findByRole('link', { name: /\bDocument 151\b/ });
-
-    for (const limit of [60, 90, 100]) {
-      await user.click(screen.getByRole('button', { name: en.LibraryMore }));
-      await screen.findByRole('link', { name: new RegExp(`\\bDocument ${152 - limit}\\b`) });
-    }
-
-    await user.click(screen.getByRole('button', { name: en.LibraryMore }));
-    await screen.findByRole('link', { name: /\bDocument 51\b/ });
-    await act(() => client.pages.delete({ pageId: document(52n).id, token: 'reviewed-anchor' }));
-    await screen.findByRole('link', { name: /\bDocument 151\b/ });
-    expect(screen.queryByRole('link', { name: /\bDocument 51\b/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: en.LibraryPrevious })).toBeNull();
-    expect(api.remove).toHaveBeenCalledOnce();
-  }
-);
+  await user.click(screen.getByRole('button', { name: en.LibraryMore }));
+  await screen.findByRole('link', { name: /\bDocument 51\b/ });
+  await act(() => client.pages.delete({ pageId: document(52n).id, token: 'reviewed-anchor' }));
+  await screen.findByRole('link', { name: /\bDocument 151\b/ });
+  expect(screen.queryByRole('link', { name: /\bDocument 51\b/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: en.LibraryPrevious })).toBeNull();
+  expect(api.remove).toHaveBeenCalledOnce();
+});

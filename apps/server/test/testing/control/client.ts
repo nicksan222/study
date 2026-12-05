@@ -1,7 +1,7 @@
 /** @file The typed client of a launched test application's control surface. */
 import { createORPCClient } from '@orpc/client';
 import type { ContractRouterClient } from '@orpc/contract';
-import { createStudyLink } from '@study/contracts';
+import { createStudyLink } from '@study/server/api';
 
 import type { ControlContract } from './contract.ts';
 

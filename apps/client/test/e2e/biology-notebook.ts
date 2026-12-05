@@ -1,7 +1,7 @@
-import { plainBlock } from '@study/contracts';
-import type { test } from '@study/testing';
+import { plainBlock } from '@study/server/api';
 
 import { createNotes } from './fixtures/biology.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 const respiration = [
   '## Lecture 7: from glucose to ATP',
@@ -54,7 +54,7 @@ const extracted = {
  * lecture and, unless a plain body replaces it, carries the structured lecture and named sections.
  */
 export async function seedBiology(
-  { rpc, study }: Pick<test.browser.Context, 'rpc' | 'study'>,
+  { rpc, study }: Pick<BrowserFixtures, 'rpc' | 'study'>,
   body?: string
 ) {
   await study.notes.connect();

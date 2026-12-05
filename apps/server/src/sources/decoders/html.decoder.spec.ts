@@ -1,6 +1,6 @@
-import { canonicalText, documentSchema } from '@study/contracts';
 import { assert, expect, test } from 'vite-plus/test';
 
+import { canonicalText, documentSchema } from '../entities/document.entity.ts';
 import { decodeHtml } from './html.decoder.ts';
 
 const bytes = (value: string) => new TextEncoder().encode(value);

@@ -1,4 +1,4 @@
-import type { RestorePageInput, Page, PageVersion } from '@study/contracts';
+import type { RestorePageInput, Page, PageVersion } from '@study/server/api';
 import { useMutation } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

@@ -1,16 +1,16 @@
 /** The managed backup file format and the restore journal. */
 
+import { CryptoHasher } from 'bun';
+import { z } from 'zod';
+
 import {
   backupDigestSchema,
   backupIdSchema,
   backupManifestSchema,
   restoreTokenSchema
-} from '@study/contracts';
-import type { BackupManifest } from '@study/contracts';
-import { MAX_BACKUP_BYTES } from '@study/contracts';
-import { CryptoHasher } from 'bun';
-import { z } from 'zod';
-
+} from '../../system/entities/backup.entity.ts';
+import type { BackupManifest } from '../../system/entities/backup.entity.ts';
+import { MAX_BACKUP_BYTES } from '../../system/entities/backup.entity.ts';
 import { boundedRead, durableWrite, exists, invalidBackup, join } from './backup-files.ts';
 
 const magic = new TextEncoder().encode('STUDYBK1\n');

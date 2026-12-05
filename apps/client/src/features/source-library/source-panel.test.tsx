@@ -1,15 +1,20 @@
+import { catalogs } from '@study/localization';
 import {
   StudyError,
   sourceIdSchema,
   contentSnapshotIdSchema,
   executionIdSchema
-} from '@study/contracts';
-import type { Execution } from '@study/contracts';
-import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+} from '@study/server/api';
+import type { Execution } from '@study/server/api';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import { useLayoutEffect } from 'react';
+import { vi } from 'vite-plus/test';
 
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import { authoredPage } from '../document-editing/test-support';
 import { importedSource, materialRpc, mountLibraryRoute } from '../material-library/test/support';
@@ -18,34 +23,33 @@ import { SourcePdfPreview } from './source-pdf-preview';
 
 const source = sourceIdSchema.parse(7n);
 
-test.unit.stable(
-  'shows loading, a missing PDF original and a recoverable original read error',
-  async ({ act, expect, render, rpcHandlersTransport, screen, userEvent, vi }) => {
-    const copy = catalogs.english;
-    let failRead!: (error: StudyError) => void;
-    const read = new Promise<never>((_, reject) => {
-      failRead = reject;
-    });
-    const sourceExport = vi
-      .fn<StudyClient['sources.sourceExport']>()
-      .mockReturnValueOnce(read)
-      .mockRejectedValue(new StudyError('transient', 'Original read interrupted'));
-    const harness = rpcHandlersTransport({ 'sources.sourceExport': sourceExport });
+test('shows loading, a missing PDF original and a recoverable original read error', async ({
+  expect
+}) => {
+  const copy = catalogs.english;
+  let failRead!: (error: StudyError) => void;
+  const read = new Promise<never>((_, reject) => {
+    failRead = reject;
+  });
+  const sourceExport = vi
+    .fn<StudyClient['sources.sourceExport']>()
+    .mockReturnValueOnce(read)
+    .mockRejectedValue(new StudyError('transient', 'Original read interrupted'));
+  const harness = rpcHandlersTransport({ 'sources.sourceExport': sourceExport });
 
-    render(
-      <harness.wrapper>
-        <SourcePdfPreview sourceId={source} />
-      </harness.wrapper>
-    );
-    expect(await screen.findByRole('status')).toHaveTextContent(copy.PdfLoading);
-    await act(async () => failRead(new StudyError('not_found', 'Original missing')));
-    expect(await screen.findByRole('alert', { name: copy.PdfMissing })).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('button', { name: copy.Retry }));
-    expect(await screen.findByRole('alert', { name: copy.PdfFileReadFailed })).toBeInTheDocument();
-  }
-);
+  render(
+    <harness.wrapper>
+      <SourcePdfPreview sourceId={source} />
+    </harness.wrapper>
+  );
+  expect(await screen.findByRole('status')).toHaveTextContent(copy.PdfLoading);
+  await act(async () => failRead(new StudyError('not_found', 'Original missing')));
+  expect(await screen.findByRole('alert', { name: copy.PdfMissing })).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole('button', { name: copy.Retry }));
+  expect(await screen.findByRole('alert', { name: copy.PdfFileReadFailed })).toBeInTheDocument();
+});
 
-function createRpc({ vi }: Pick<test.unit.Context, 'vi'>) {
+function createRpc({ vi }: Pick<ClientTestContext, 'vi'>) {
   return {
     copy: vi.fn<StudyClient['pages.copySource']>(),
     processing: vi.fn<StudyClient['sources.sourceProcessing']>(),
@@ -55,12 +59,12 @@ function createRpc({ vi }: Pick<test.unit.Context, 'vi'>) {
 
 let rpc: ReturnType<typeof createRpc>;
 
-test.unit.afterEach(({ cleanup, vi }) => {
+test.afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
 
-test.unit.beforeEach(({ vi }) => {
+test.beforeEach(() => {
   rpc = createRpc({ vi });
 });
 
@@ -91,112 +95,110 @@ function processing(requestId: string | null) {
   });
 }
 
-test.unit.stable(
-  'keeps an uncertain exact copy request across caller remount and newer source extraction',
-  async ({ rpcHandlersTransport, render, act, expect, waitFor }) => {
-    const harness = rpcHandlersTransport({ 'pages.copySource': rpc.copy });
-    let current: ReturnType<typeof useSourceCopy> | undefined;
+test('keeps an uncertain exact copy request across caller remount and newer source extraction', async ({
+  expect
+}) => {
+  const harness = rpcHandlersTransport({ 'pages.copySource': rpc.copy });
+  let current: ReturnType<typeof useSourceCopy> | undefined;
 
-    function Probe() {
-      const state = useSourceCopy(source);
+  function Probe() {
+    const state = useSourceCopy(source);
 
-      useLayoutEffect(() => {
-        current = state;
-      });
-
-      return null;
-    }
-
-    function state() {
-      if (!current) throw new Error('Copy view not mounted');
-
-      return current;
-    }
-
-    const exact = {
-      name: 'Original extraction',
-      revision: 1n,
-      snapshotId: contentSnapshotIdSchema.parse(11n)
-    };
-
-    rpc.copy
-      .mockRejectedValueOnce(new StudyError('transient', 'Lost copy response'))
-      .mockResolvedValueOnce(authoredPage(20n));
-    const view = render(
-      <harness.wrapper>
-        <Probe />
-      </harness.wrapper>
-    );
-
-    await act(() => state().copy(exact));
-    const attempt = rpc.copy.mock.calls[0]?.[0];
-
-    expect(attempt).toMatchObject({
-      sourceId: source,
-      revision: 1n,
-      snapshotId: 11n
+    useLayoutEffect(() => {
+      current = state;
     });
-    expect(attempt?.noteId).toBeUndefined();
-    act(() => state().acknowledge());
-    view.rerender(<harness.wrapper>{null}</harness.wrapper>);
-    view.rerender(
-      <harness.wrapper>
-        <Probe />
-      </harness.wrapper>
-    );
-    await act(() =>
-      state().copy({
-        name: 'Replacement',
-        revision: 2n,
-        snapshotId: contentSnapshotIdSchema.parse(12n)
-      })
-    );
-    expect(rpc.copy.mock.calls[1]?.[0]).toEqual(attempt);
-    await waitFor(() => expect(state().page?.id).toBe(20n));
-    await act(() => state().copy(exact));
-    expect(rpc.copy).toHaveBeenCalledTimes(2);
-    act(() => state().acknowledge());
-    rpc.copy.mockResolvedValueOnce(authoredPage(21n));
-    await act(() =>
-      state().copy({
-        name: 'Replacement',
-        revision: 2n,
-        snapshotId: contentSnapshotIdSchema.parse(12n)
-      })
-    );
-    expect(rpc.copy.mock.calls[2]?.[0]).toMatchObject({ revision: 2n, snapshotId: 12n });
-    expect(rpc.copy.mock.calls[2]?.[0].createKey).not.toBe(attempt?.createKey);
+
+    return null;
   }
-);
 
-test.unit.stable(
-  'live processing follows the current request and never presents an unrelated workflow outcome',
-  async ({ rpcHandlersTransport, renderHook, waitFor, expect, act }) => {
-    const harness = rpcHandlersTransport({
-      'sources.sourceProcessing': rpc.processing,
-      'workflows.executions': rpc.executions
-    });
+  function state() {
+    if (!current) throw new Error('Copy view not mounted');
 
-    rpc.processing.mockReturnValue(processing('request-1'));
-    rpc.executions.mockResolvedValue({
-      items: [execution({ workflow: 'notes.question' })],
-      next: null
-    });
-    const view = renderHook(() => useSourceProcessingExecution(source), {
-      wrapper: harness.wrapper
-    });
-
-    await waitFor(() => expect(rpc.executions).toHaveBeenCalled());
-    expect(view.result.current.data).toBeUndefined();
-    rpc.executions.mockResolvedValue({ items: [execution()], next: null });
-    await act(() => harness.notify());
-    await waitFor(() => expect(view.result.current.data?.failureKind).toBe('unsupported'));
-    rpc.processing.mockReturnValue(processing('request-2'));
-    await act(() => harness.notify());
-    await waitFor(() => expect(view.result.current.processing?.requestId).toBe('request-2'));
-    expect(view.result.current.data).toBeUndefined();
+    return current;
   }
-);
+
+  const exact = {
+    name: 'Original extraction',
+    revision: 1n,
+    snapshotId: contentSnapshotIdSchema.parse(11n)
+  };
+
+  rpc.copy
+    .mockRejectedValueOnce(new StudyError('transient', 'Lost copy response'))
+    .mockResolvedValueOnce(authoredPage(20n));
+  const view = render(
+    <harness.wrapper>
+      <Probe />
+    </harness.wrapper>
+  );
+
+  await act(() => state().copy(exact));
+  const attempt = rpc.copy.mock.calls[0]?.[0];
+
+  expect(attempt).toMatchObject({
+    sourceId: source,
+    revision: 1n,
+    snapshotId: 11n
+  });
+  expect(attempt?.noteId).toBeUndefined();
+  act(() => state().acknowledge());
+  view.rerender(<harness.wrapper>{null}</harness.wrapper>);
+  view.rerender(
+    <harness.wrapper>
+      <Probe />
+    </harness.wrapper>
+  );
+  await act(() =>
+    state().copy({
+      name: 'Replacement',
+      revision: 2n,
+      snapshotId: contentSnapshotIdSchema.parse(12n)
+    })
+  );
+  expect(rpc.copy.mock.calls[1]?.[0]).toEqual(attempt);
+  await waitFor(() => expect(state().page?.id).toBe(20n));
+  await act(() => state().copy(exact));
+  expect(rpc.copy).toHaveBeenCalledTimes(2);
+  act(() => state().acknowledge());
+  rpc.copy.mockResolvedValueOnce(authoredPage(21n));
+  await act(() =>
+    state().copy({
+      name: 'Replacement',
+      revision: 2n,
+      snapshotId: contentSnapshotIdSchema.parse(12n)
+    })
+  );
+  expect(rpc.copy.mock.calls[2]?.[0]).toMatchObject({ revision: 2n, snapshotId: 12n });
+  expect(rpc.copy.mock.calls[2]?.[0].createKey).not.toBe(attempt?.createKey);
+});
+
+test('live processing follows the current request and never presents an unrelated workflow outcome', async ({
+  expect
+}) => {
+  const harness = rpcHandlersTransport({
+    'sources.sourceProcessing': rpc.processing,
+    'workflows.executions': rpc.executions
+  });
+
+  rpc.processing.mockReturnValue(processing('request-1'));
+  rpc.executions.mockResolvedValue({
+    items: [execution({ workflow: 'notes.question' })],
+    next: null
+  });
+  const view = renderHook(() => useSourceProcessingExecution(source), {
+    wrapper: harness.wrapper
+  });
+
+  await waitFor(() => expect(rpc.executions).toHaveBeenCalled());
+  expect(view.result.current.data).toBeUndefined();
+  rpc.executions.mockResolvedValue({ items: [execution()], next: null });
+  await act(() => harness.notify());
+  await waitFor(() => expect(view.result.current.data?.failureKind).toBe('unsupported'));
+  rpc.processing.mockReturnValue(processing('request-2'));
+  await act(() => harness.notify());
+  await waitFor(() => expect(view.result.current.processing?.requestId).toBe('request-2'));
+  expect(view.result.current.data).toBeUndefined();
+});
 
 const failureScenarios = [
   [
@@ -239,9 +241,9 @@ const failureScenarios = [
   )
 ] as const;
 
-test.unit.stable.for(failureScenarios)(
+test.for(failureScenarios)(
   'renders canonical failure and configuration waits for %s, then recovers to extracted content',
-  async ([_scenarioName, scenario], { expect, screen, act, vi, render, rpcHandlersTransport }) => {
+  async ([_scenarioName, scenario], { expect }) => {
     const copy = catalogs.english;
     const { overrides, label } = scenario;
     const client = {

@@ -1,4 +1,4 @@
-import type { Page } from '@study/contracts';
+import type { Page } from '@study/server/api';
 import { DangerDialog, DangerDialogSummary, Field, Input, Loading } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

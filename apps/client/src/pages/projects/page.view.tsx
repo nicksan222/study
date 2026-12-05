@@ -1,4 +1,4 @@
-import type { ProjectId } from '@study/contracts';
+import type { ProjectId } from '@study/server/api';
 
 import { SubjectPage, SubjectsEmpty } from '#client/features/collections/index.ts';
 

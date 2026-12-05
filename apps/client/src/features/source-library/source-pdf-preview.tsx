@@ -1,4 +1,4 @@
-import type { SourceId } from '@study/contracts';
+import type { SourceId } from '@study/server/api';
 import { ErrorState, Loading, LoadingSkeleton, RetryButton } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';

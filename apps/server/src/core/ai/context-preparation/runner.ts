@@ -1,6 +1,6 @@
-import { StudyError } from '@study/contracts';
 import { z } from 'zod';
 
+import { StudyError } from '../../../api/errors.ts';
 import { attempt, serializedBytes, sourcePassagePlanSchema } from './planner.ts';
 import type { SourcePassageGroup, SourcePassagePlan } from './planner.ts';
 

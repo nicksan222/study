@@ -1,4 +1,4 @@
-import { createBrowserTestApi } from '@study/testing/playwright';
+import type { TestType } from 'playwright/test';
 
 import { creationResponse } from './creation-response.ts';
 import { placeCaretAtEnd, selectEditorText } from './editor-selection.ts';
@@ -9,7 +9,7 @@ import { test as harness } from './testing.ts';
 import type { Journey } from './testing.ts';
 
 /** Direct native registration preserves authored source locations, file filtering and worker scheduling. */
-const testE2e = harness.browser.stable.extend<{
+export const test = harness.extend<{
   expectScreenshot: ExpectScreenshot;
   liveReads: Awaited<ReturnType<typeof routeLiveReads>>;
   /** Makes the real server fail reads of one note or subject until the returned owner is disposed. */
@@ -61,5 +61,5 @@ const testE2e = harness.browser.stable.extend<{
   setVisualViewport: async ({ journey }, provide) => provide(journey.setVisualViewport)
 });
 
-/** Application journeys acquire the full real stack through their classified registration. */
-export const test = { browser: createBrowserTestApi(testE2e) };
+export type BrowserFixtures =
+  typeof test extends TestType<infer TestArgs, infer WorkerArgs> ? TestArgs & WorkerArgs : never;

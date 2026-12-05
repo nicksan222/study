@@ -10,9 +10,12 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { testPolicy } from '@study/testing';
-import { spawnScopedProcess } from '@study/testing/process';
-import { createTestResources, temporaryDirectory } from '@study/testing/resources';
+import {
+  createTestResources,
+  spawnScopedProcess,
+  temporaryDirectory,
+  testPolicy
+} from '@study/server/testing/support';
 
 import { fs, path } from './filesystem.ts';
 

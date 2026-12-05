@@ -1,4 +1,4 @@
-import { sniff } from '@study/contracts';
+import { sniff } from '@study/server/api';
 import {
   sources,
   source_blobs,

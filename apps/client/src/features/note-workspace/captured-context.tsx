@@ -1,5 +1,3 @@
-import { selectionReferenceKey } from '@study/contracts';
-import type { RunSelectionContext } from '@study/contracts';
 import {
   PageIcon,
   PrivateContextIcon,
@@ -8,6 +6,8 @@ import {
   AssistantMessageIcon,
   MessageAuthorIcon
 } from '@study/icons';
+import { selectionReferenceKey } from '@study/server/api';
+import type { RunSelectionContext } from '@study/server/api';
 import { Loading, Notebook, RichNoteContent } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 

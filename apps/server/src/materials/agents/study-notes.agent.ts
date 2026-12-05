@@ -1,10 +1,13 @@
 /** @file Extracts bounded concepts and reduces derived study notes for final material generation. */
 
 import { Injectable } from '@nestjs/common';
-import { AgentRule, materialStudyNotesSchema, promptInputSchema } from '@study/contracts';
+import { AgentRule } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+
+import { promptInputSchema } from '../../api/ai/shared.ts';
+import { materialStudyNotesSchema } from '../generation/dto/material-study-notes.dto.ts';
 
 export type MaterialStudyNotes = z.infer<typeof materialStudyNotesSchema>;
 

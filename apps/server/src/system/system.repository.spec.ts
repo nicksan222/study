@@ -1,9 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { sql } from '#core/database/index';
+
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import { sql } from '../core/database/index.ts';
 import { SystemRepository } from './system.repository.ts';
 
 test('backup scope combines tombstones from every content type', async () => {

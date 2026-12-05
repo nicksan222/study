@@ -1,12 +1,13 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import { executionIdSchema } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { DatabaseService } from '#core/database/database.service';
+import { workflow_instances } from '#core/database/index';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import { workflow_instances } from '../core/database/index.ts';
+import { executionIdSchema } from './entities/execution.entity.ts';
 import { WorkflowsModule } from './workflows.module.ts';
 import { WorkflowsService } from './workflows.service.ts';
 

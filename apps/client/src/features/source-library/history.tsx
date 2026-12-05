@@ -1,5 +1,5 @@
-import type { ContentSnapshotId, SourceId } from '@study/contracts';
 import { HistoryIcon, SelectedIcon } from '@study/icons';
+import type { ContentSnapshotId, SourceId } from '@study/server/api';
 import {
   Button,
   IconButton,

@@ -1,11 +1,11 @@
 /** @file Converts ordered vision transcription pages and blocks into the canonical anchored document representation. */
 
-import type { visionTranscriptionOutputSchema } from '@study/contracts';
-import { plainBlock } from '@study/contracts';
-import type { Document } from '@study/contracts';
 import type { z } from 'zod';
 
+import type { visionTranscriptionOutputSchema } from '../dto/vision-transcription.dto.ts';
+import type { Document } from '../entities/document.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { plainBlock } from '../support/document.shared.ts';
 import { document } from './common.decoder.ts';
 
 export function visionDocument(

@@ -1,4 +1,4 @@
-import type { AgentObservation, ProcedurePurpose } from '@study/contracts';
+import type { AgentObservation, ProcedurePurpose } from '../../workflows/dto/agent-progress.dto.ts';
 
 /** The step invocation an agent reports for; one run id belongs to one owner. */
 export interface AgentRunOwner {

@@ -1,4 +1,4 @@
-import { Language } from '@study/contracts';
+import { Language } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

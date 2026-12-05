@@ -14,8 +14,8 @@ import {
   titledQuizGenerationOutputSchema,
   writtenExamAgentInputSchema,
   writtenExamAgentOutputSchema
-} from '@study/contracts';
-import type { MaterialGenerationHistory, MaterialGenerationPlan } from '@study/contracts';
+} from '@study/server/api';
+import type { MaterialGenerationHistory, MaterialGenerationPlan } from '@study/server/api';
 
 export {
   duplicateMaterialItems,

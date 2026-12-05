@@ -1,7 +1,7 @@
-import type { test } from '@study/testing';
+import type { BrowserFixtures } from './index.ts';
 
 // Compiled with the browser environment; RPC retains its canonical input schemas.
-function fixtureContract(browser: test.browser.Context) {
+function fixtureContract(browser: BrowserFixtures) {
   void browser.page;
   void browser.expectScreenshot;
   void browser.expectAccessibility;

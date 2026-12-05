@@ -1,14 +1,15 @@
-import { StudyError } from '@study/contracts';
-import type { ProjectId } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { StudyError } from '@study/server/api';
+import type { ProjectId } from '@study/server/api';
 
 import { biologyLibrary, studyPage } from './fixtures/biology.ts';
 import { englishOffice } from './fixtures/material-formats.ts';
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 const copy = catalogs.english;
 
-test.browser.use({ aiEnabled: true });
+test.use({ aiEnabled: true });
 
 const title = 'Membrane transport';
 
@@ -22,7 +23,7 @@ const cards = {
   ]
 };
 
-type Rpc = test.browser.Context['rpc'];
+type Rpc = BrowserFixtures['rpc'];
 
 const minute = 60;
 
@@ -43,7 +44,7 @@ async function note(rpc: Rpc, project: ProjectId, title: string, text: string) {
  * The Biology library of the practice boards, with "Membrane transport" requested from three
  * of its notes; the earlier deck is the history the draft is checked against.
  */
-async function membraneTransport(rpc: Rpc, study: test.browser.Context['study']) {
+async function membraneTransport(rpc: Rpc, study: BrowserFixtures['study']) {
   const library = await biologyLibrary(rpc, study.notes);
   const [membrane, , krebs] = library.notes;
   const inputs = [...library.inputs];
@@ -59,242 +60,224 @@ async function membraneTransport(rpc: Rpc, study: test.browser.Context['study'])
   return { ...library, inputs, history: study.history(library.concepts.version) };
 }
 
-test.browser.stable(
-  'Board practice generate',
-  async ({ page, rpc, study, app, expect, expectScreenshot }) => {
-    await study.notes.connect();
-    const project = await rpc.client.projects.create({ name: 'Biology' });
+test('Board practice generate', async ({ page, rpc, study, app, expect, expectScreenshot }) => {
+  await study.notes.connect();
+  const project = await rpc.client.projects.create({ name: 'Biology' });
 
-    await rpc.ago(120 * minute, () =>
-      note(rpc, project.id, 'Lecture 7: Krebs cycle', 'Acetyl-CoA enters the cycle.')
-    );
-    await rpc.ago(10 * minute, () =>
-      note(rpc, project.id, 'Cellular respiration', 'Glycolysis splits one glucose.')
-    );
-    await rpc.ago(4 * 24 * 60 * minute, () =>
-      studyPage(rpc, project.id, 'Cell division study notes', [
-        'Chromosomes separate into two identical nuclei.'
-      ])
-    );
-    // The board's lecture is a PDF; PDF text conversion needs a model call the AI mock
-    // cannot plan, so the fixture uses a Markdown lecture that extracts locally.
-    await rpc.client.sources.create({
-      projectId: project.id,
-      name: lectureName,
-      bytes: new TextEncoder().encode('# Lecture 7\n\nThe Krebs cycle runs in the matrix.\n')
-    });
+  await rpc.ago(120 * minute, () =>
+    note(rpc, project.id, 'Lecture 7: Krebs cycle', 'Acetyl-CoA enters the cycle.')
+  );
+  await rpc.ago(10 * minute, () =>
+    note(rpc, project.id, 'Cellular respiration', 'Glycolysis splits one glucose.')
+  );
+  await rpc.ago(4 * 24 * 60 * minute, () =>
+    studyPage(rpc, project.id, 'Cell division study notes', [
+      'Chromosomes separate into two identical nuclei.'
+    ])
+  );
+  // The board's lecture is a PDF; PDF text conversion needs a model call the AI mock
+  // cannot plan, so the fixture uses a Markdown lecture that extracts locally.
+  await rpc.client.sources.create({
+    projectId: project.id,
+    name: lectureName,
+    bytes: new TextEncoder().encode('# Lecture 7\n\nThe Krebs cycle runs in the matrix.\n')
+  });
 
-    await page.goto(`/practice?project=${project.id}`);
-    await page.getByRole('button', { name: copy.PracticeGenerate, exact: true }).first().click();
-    const dialog = page.getByRole('dialog', { name: copy.PracticeGenerate });
-    const quiz = dialog.getByRole('radio', { name: copy.SidebarQuiz, exact: true });
-    const exam = dialog.getByRole('radio', { name: copy.WrittenExam, exact: true });
-    const lecture = dialog.getByRole('switch', { name: lectureName, exact: true });
-    const respiration = dialog.getByRole('switch', { name: 'Cellular respiration', exact: true });
-    const studyNotes = dialog.getByRole('switch', { name: 'Cell division study notes' });
+  await page.goto(`/practice?project=${project.id}`);
+  await page.getByRole('button', { name: copy.PracticeGenerate, exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: copy.PracticeGenerate });
+  const quiz = dialog.getByRole('radio', { name: copy.SidebarQuiz, exact: true });
+  const exam = dialog.getByRole('radio', { name: copy.WrittenExam, exact: true });
+  const lecture = dialog.getByRole('switch', { name: lectureName, exact: true });
+  const respiration = dialog.getByRole('switch', { name: 'Cellular respiration', exact: true });
+  const studyNotes = dialog.getByRole('switch', { name: 'Cell division study notes' });
 
-    await expect(dialog.getByText(copy.PracticeMaterialTextExtracted)).toBeVisible();
-    // Keep an actual upload queued while the picker displays which source is ready.
-    await app.workers.pause();
-    await rpc.client.sources.create({
-      projectId: project.id,
-      name: 'Lecture 8 slides.pptx',
-      bytes: new Uint8Array(await Bun.file(englishOffice.pptx).bytes())
-    });
-    await expect(dialog.getByText(copy.PracticeMaterialExtracting)).toBeVisible();
-    await expect(studyNotes).toBeChecked();
-    await studyNotes.click();
-    await respiration.click();
-    await lecture.click();
-    await expect(
-      dialog.getByText(
-        copy.PracticeSourcesSelected.replace('{count}', '2').replace('{limit}', '20')
-      )
-    ).toBeVisible();
-    await expect(quiz).toBeChecked();
-    await expectScreenshot('Generate', {
-      target: 'viewport',
-      ready: () => expect(quiz).toBeChecked()
-    });
-    await expectScreenshot('Generate', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(quiz).toBeChecked()
-    });
-    await exam.click();
-    await expectScreenshot('GenerateExam', {
-      target: 'viewport',
-      ready: () => expect(exam).toBeChecked()
-    });
-    await expectScreenshot('GenerateExamTablet', {
-      target: 'viewport',
-      ready: () => expect(exam).toBeChecked()
-    });
-    await expectScreenshot('GenerateExamPhone', {
-      target: 'viewport',
-      ready: () => expect(exam).toBeChecked()
-    });
-    await quiz.click();
-    await expectScreenshot('GenerateTablet', {
-      target: 'viewport',
-      ready: () => expect(quiz).toBeChecked()
-    });
-    await expectScreenshot('GeneratePhone', {
-      target: 'viewport',
-      ready: () => expect(quiz).toBeChecked()
-    });
-    await app.workers.resume();
-  }
-);
+  await expect(dialog.getByText(copy.PracticeMaterialTextExtracted)).toBeVisible();
+  // Keep an actual upload queued while the picker displays which source is ready.
+  await app.workers.pause();
+  await rpc.client.sources.create({
+    projectId: project.id,
+    name: 'Lecture 8 slides.pptx',
+    bytes: new Uint8Array(await Bun.file(englishOffice.pptx).bytes())
+  });
+  await expect(dialog.getByText(copy.PracticeMaterialExtracting)).toBeVisible();
+  await expect(studyNotes).toBeChecked();
+  await studyNotes.click();
+  await respiration.click();
+  await lecture.click();
+  await expect(
+    dialog.getByText(copy.PracticeSourcesSelected.replace('{count}', '2').replace('{limit}', '20'))
+  ).toBeVisible();
+  await expect(quiz).toBeChecked();
+  await expectScreenshot('Generate', {
+    target: 'viewport',
+    ready: () => expect(quiz).toBeChecked()
+  });
+  await expectScreenshot('Generate', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(quiz).toBeChecked()
+  });
+  await exam.click();
+  await expectScreenshot('GenerateExam', {
+    target: 'viewport',
+    ready: () => expect(exam).toBeChecked()
+  });
+  await expectScreenshot('GenerateExamTablet', {
+    target: 'viewport',
+    ready: () => expect(exam).toBeChecked()
+  });
+  await expectScreenshot('GenerateExamPhone', {
+    target: 'viewport',
+    ready: () => expect(exam).toBeChecked()
+  });
+  await quiz.click();
+  await expectScreenshot('GenerateTablet', {
+    target: 'viewport',
+    ready: () => expect(quiz).toBeChecked()
+  });
+  await expectScreenshot('GeneratePhone', {
+    target: 'viewport',
+    ready: () => expect(quiz).toBeChecked()
+  });
+  await app.workers.resume();
+});
 
-test.browser.stable(
-  'Board practice generating',
-  async ({ page, rpc, study, expect, expectScreenshot }) => {
-    const library = await membraneTransport(rpc, study);
-    const generation = study.generate(
-      study.agents.flashcards,
-      { input, output: cards, hold: true },
-      library.history
-    );
-    const request = await study.request({
+test('Board practice generating', async ({ page, rpc, study, expect, expectScreenshot }) => {
+  const library = await membraneTransport(rpc, study);
+  const generation = study.generate(
+    study.agents.flashcards,
+    { input, output: cards, hold: true },
+    library.history
+  );
+  const request = await study.request({
+    title,
+    projectId: library.project.id,
+    kind: 'flashcards',
+    inputs: library.inputs
+  });
+
+  await generation.called;
+  await page.goto(`/practice/generations/${request.id}?project=${library.project.id}`);
+  const main = page.getByRole('main');
+  const steps = main.getByLabel(copy.AgentActivitySteps);
+  const status = page.getByRole('status', { name: copy.AgentRunFlashcards });
+
+  await expectScreenshot('PracticeGenerating', {
+    target: 'viewport',
+    ready: async () => {
+      await expect(status).toBeVisible();
+      await expect(steps).toBeVisible();
+    }
+  });
+  await expectScreenshot('PracticeGenerating', {
+    target: 'viewport',
+    theme: 'light',
+    ready: async () => {
+      await expect(status).toBeVisible();
+      await expect(steps).toBeVisible();
+    }
+  });
+  await status.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: copy.AgentActivityDetails }).click();
+  const details = page.getByRole('dialog', { name: copy.AgentActivityDetails });
+
+  await expectScreenshot('DialogRunDetails', {
+    target: details,
+    ready: async () => {
+      await expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible();
+      await expect(details).not.toHaveAttribute('data-starting-style');
+    }
+  });
+  await expectScreenshot('DialogRunDetailsPhone', {
+    target: 'viewport',
+    ready: () => expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible()
+  });
+  await details.press('Escape');
+  await expect(details).toBeHidden();
+  await expectScreenshot('PracticeGeneratingTablet', {
+    target: 'viewport',
+    ready: () => expect(steps).toBeVisible()
+  });
+  await expectScreenshot('PracticeGeneratingPhone', {
+    target: 'viewport',
+    ready: () => expect(steps).toBeVisible()
+  });
+  generation.release();
+  await expect.poll(async () => (await study.snapshot(request.id)).resultVersionId).not.toBeNull();
+});
+
+test('Board practice generation failed', async ({ page, rpc, study, expect, expectScreenshot }) => {
+  const library = await membraneTransport(rpc, study);
+  const failure = study.failGeneration(
+    study.agents.flashcards,
+    {
+      input,
+      error: new StudyError('invalid_input', 'The model stopped answering while writing the cards'),
+      hold: true
+    },
+    library.history
+  );
+  // The draft runs for twelve seconds before the model stops answering, as on the board.
+  const request = await rpc.ago(12, async () => {
+    const started = await study.request({
       title,
       projectId: library.project.id,
       kind: 'flashcards',
       inputs: library.inputs
     });
 
-    await generation.called;
-    await page.goto(`/practice/generations/${request.id}?project=${library.project.id}`);
-    const main = page.getByRole('main');
-    const steps = main.getByLabel(copy.AgentActivitySteps);
-    const status = page.getByRole('status', { name: copy.AgentRunFlashcards });
+    await failure.called;
 
-    await expectScreenshot('PracticeGenerating', {
-      target: 'viewport',
-      ready: async () => {
-        await expect(status).toBeVisible();
-        await expect(steps).toBeVisible();
-      }
-    });
-    await expectScreenshot('PracticeGenerating', {
-      target: 'viewport',
-      theme: 'light',
-      ready: async () => {
-        await expect(status).toBeVisible();
-        await expect(steps).toBeVisible();
-      }
-    });
-    await status.click({ button: 'right' });
-    await page.getByRole('menuitem', { name: copy.AgentActivityDetails }).click();
-    const details = page.getByRole('dialog', { name: copy.AgentActivityDetails });
+    return started;
+  });
 
-    await expectScreenshot('DialogRunDetails', {
-      target: details,
-      ready: async () => {
-        await expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible();
-        await expect(details).not.toHaveAttribute('data-starting-style');
-      }
-    });
-    await expectScreenshot('DialogRunDetailsPhone', {
-      target: 'viewport',
-      ready: () => expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible()
-    });
-    await details.press('Escape');
-    await expect(details).toBeHidden();
-    await expectScreenshot('PracticeGeneratingTablet', {
-      target: 'viewport',
-      ready: () => expect(steps).toBeVisible()
-    });
-    await expectScreenshot('PracticeGeneratingPhone', {
-      target: 'viewport',
-      ready: () => expect(steps).toBeVisible()
-    });
-    generation.release();
-    await expect
-      .poll(async () => (await study.snapshot(request.id)).resultVersionId)
-      .not.toBeNull();
-  }
-);
+  failure.release();
+  await expect.poll(async () => (await study.snapshot(request.id)).errorKind).toBe('invalid_input');
+  await page.goto(`/practice/generations/${request.id}?project=${library.project.id}`);
+  const failed = page
+    .getByRole('main')
+    .getByRole('heading', { name: copy.PracticeGenerationFailedFlashcards });
+  const status = page.getByRole('status', { name: copy.PracticeGenerationFailedStatus });
 
-test.browser.stable(
-  'Board practice generation failed',
-  async ({ page, rpc, study, expect, expectScreenshot }) => {
-    const library = await membraneTransport(rpc, study);
-    const failure = study.failGeneration(
-      study.agents.flashcards,
-      {
-        input,
-        error: new StudyError(
-          'invalid_input',
-          'The model stopped answering while writing the cards'
-        ),
-        hold: true
-      },
-      library.history
-    );
-    // The draft runs for twelve seconds before the model stops answering, as on the board.
-    const request = await rpc.ago(12, async () => {
-      const started = await study.request({
-        title,
-        projectId: library.project.id,
-        kind: 'flashcards',
-        inputs: library.inputs
-      });
+  await expectScreenshot('PracticeFailed', {
+    target: 'viewport',
+    ready: async () => {
+      await expect(status).toBeVisible();
+      await expect(failed).toBeVisible();
+    }
+  });
+  await expectScreenshot('PracticeFailed', {
+    target: 'viewport',
+    theme: 'light',
+    ready: async () => {
+      await expect(status).toBeVisible();
+      await expect(failed).toBeVisible();
+    }
+  });
+  await status.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: copy.AgentActivityDetails }).click();
+  const details = page.getByRole('dialog', { name: copy.AgentActivityDetails });
 
-      await failure.called;
-
-      return started;
-    });
-
-    failure.release();
-    await expect
-      .poll(async () => (await study.snapshot(request.id)).errorKind)
-      .toBe('invalid_input');
-    await page.goto(`/practice/generations/${request.id}?project=${library.project.id}`);
-    const failed = page
-      .getByRole('main')
-      .getByRole('heading', { name: copy.PracticeGenerationFailedFlashcards });
-    const status = page.getByRole('status', { name: copy.PracticeGenerationFailedStatus });
-
-    await expectScreenshot('PracticeFailed', {
-      target: 'viewport',
-      ready: async () => {
-        await expect(status).toBeVisible();
-        await expect(failed).toBeVisible();
-      }
-    });
-    await expectScreenshot('PracticeFailed', {
-      target: 'viewport',
-      theme: 'light',
-      ready: async () => {
-        await expect(status).toBeVisible();
-        await expect(failed).toBeVisible();
-      }
-    });
-    await status.click({ button: 'right' });
-    await page.getByRole('menuitem', { name: copy.AgentActivityDetails }).click();
-    const details = page.getByRole('dialog', { name: copy.AgentActivityDetails });
-
-    await expectScreenshot('DialogRunFailed', {
-      target: details,
-      ready: async () => {
-        await expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible();
-        await expect(details).not.toHaveAttribute('data-starting-style');
-      }
-    });
-    await expectScreenshot('DialogRunFailedPhone', {
-      target: 'viewport',
-      ready: () => expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible()
-    });
-    await details.press('Escape');
-    await expect(details).toBeHidden();
-    await expectScreenshot('PracticeFailedTablet', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('PracticeFailedPhone', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('DialogRunFailed', {
+    target: details,
+    ready: async () => {
+      await expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible();
+      await expect(details).not.toHaveAttribute('data-starting-style');
+    }
+  });
+  await expectScreenshot('DialogRunFailedPhone', {
+    target: 'viewport',
+    ready: () => expect(details.getByLabel(copy.AgentActivitySteps)).toBeVisible()
+  });
+  await details.press('Escape');
+  await expect(details).toBeHidden();
+  await expectScreenshot('PracticeFailedTablet', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('PracticeFailedPhone', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+});

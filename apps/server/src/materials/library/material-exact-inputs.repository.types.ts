@@ -1,4 +1,4 @@
-import type { MaterialVersionId } from '@study/contracts';
+import type { MaterialVersionId } from '../../api/ids.ts';
 
 export type MaterialInputOwner =
   | { kind: 'version'; id: MaterialVersionId }

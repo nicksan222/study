@@ -1,19 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  NoteId,
-  NoteMessageSnapshot,
-  PublishTitleInput,
-  TitleRequest,
-  TitleSnapshot,
-  TitleSnapshotInput
-} from '@study/contracts';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { eventOf } from '../../core/outbox/outbox.decorators.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { eventOf } from '#core/outbox/outbox.decorators';
+import { OutboxService } from '#core/outbox/outbox.service';
+
+import type { NoteId } from '../../api/ids.ts';
 import { NoteContextService } from '../context/note-context.service.ts';
+import type { PublishTitleInput, TitleSnapshotInput } from '../dto/reply-inputs.dto.ts';
+import type { NoteMessageSnapshot } from '../entities/note-context.entity.ts';
+import type { TitleRequest, TitleSnapshot } from '../entities/title.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';
 import type { NoteRow } from '../notes.types.ts';

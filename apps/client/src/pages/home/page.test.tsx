@@ -1,20 +1,23 @@
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { screen, waitFor, within } from '@testing-library/react';
 
-test.unit.stable(
-  'redirects Home to the note starter with the selected project',
-  async ({ page, rpc, waitFor, expect }) => {
-    rpc.given({ 'projects.find': null });
-    const { router } = await page.open('/home?project=9007199254740993');
+import { test } from '#client/test/scenarios.tsx';
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/notes'));
-    expect(router.state.location.search.project).toBe('9007199254740993');
-  }
-);
+test('redirects Home to the note starter with the selected project', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  rpc.given({ 'projects.find': null });
+  const { router } = await page.open('/home?project=9007199254740993');
 
-test.unit.stable.for(['english', 'italian'] as const)(
+  await waitFor(() => expect(router.state.location.pathname).toBe('/notes'));
+  expect(router.state.location.search.project).toBe('9007199254740993');
+});
+
+test.for(['english', 'italian'] as const)(
   'opens an editable note draft immediately in %s',
-  async (locale, { page, expect, screen, within }) => {
+  async (locale, { page, expect }) => {
     await page.open('/notes', { locale });
     const t = catalogs[locale];
 

@@ -1,4 +1,4 @@
-import { materialIdSchema } from '@study/contracts';
+import { materialIdSchema } from '@study/server/api';
 
 import { MaterialRouteError, materialId } from '#client/features/material-library/index.ts';
 import { orpc } from '#client/lib/api/index.ts';

@@ -1,7 +1,8 @@
-import { createBlock } from '@study/contracts';
-import type { BlockContent, PageTransformOutput } from '@study/contracts';
+import { createBlock } from '@study/server/api';
+import type { BlockContent } from '@study/server/api';
 import { expect, test } from 'vite-plus/test';
 
+import type { PageTransformOutput } from '../dto/page-transform-model.dto.ts';
 import { canonicalPageTransformOutput } from './page-transform-output.decoder.ts';
 
 test('reuses unchanged block identities once and resolves report ordinals in output order', () => {

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 
+import { StudyError } from '../../api/errors.ts';
 import { STUDY_OPTIONS } from '../config/study-options.ts';
 import type { StudyOptions } from '../config/study-options.ts';
 import { HttpFetch } from '../http/http-fetch.service.ts';

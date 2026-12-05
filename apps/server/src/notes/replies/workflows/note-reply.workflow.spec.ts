@@ -1,13 +1,15 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { WorkflowEvents } from '@nestjs/workflows';
-import { executionIdSchema, StudyError } from '@study/contracts';
+import { executionIdSchema } from '@study/server/api';
 import { filter, firstValueFrom } from 'rxjs';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { AgentProgressService } from '#core/workflows/agent-progress.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+
 import { createTestApp } from '../../../../test/testing/create-test-app.ts';
-import { OutboxDispatcher } from '../../../core/outbox/outbox-dispatcher.service.ts';
-import { AgentProgressService } from '../../../core/workflows/agent-progress.service.ts';
-import { WorkflowControlService } from '../../../core/workflows/workflow-control.service.ts';
+import { StudyError } from '../../../api/errors.ts';
 import { ProjectsService } from '../../../projects/projects.service.ts';
 import { SourcesService } from '../../../sources/sources.service.ts';
 import { NotesService } from '../../notes.service.ts';

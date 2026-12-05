@@ -1,5 +1,5 @@
-import type { NoteCursor, ProjectId } from '@study/contracts';
 import { SelectedIcon, UnselectedIcon } from '@study/icons';
+import type { NoteCursor, ProjectId } from '@study/server/api';
 import { Loading, PageOverview, SearchField } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';

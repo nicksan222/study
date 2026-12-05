@@ -15,7 +15,7 @@
     "server:typecheck": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run typecheck --filter=@study/server --concurrency=1",
     "server:test": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run test test:database --filter=@study/server... --filter=!@study/tooling --concurrency=1",
     "lint": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run lint:repo",
-    "quality:test": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run test --filter=@study/tooling --filter=@study/testing --concurrency=1",
+    "quality:test": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run test --filter=@study/tooling --concurrency=1",
     "test": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run test --concurrency=1",
     "web:e2e": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run e2e --filter=@study/client --concurrency=1",
     "gen": "bun tooling/scripts/development/generate-theme-css.ts && bun run --filter @study/server gen && bun run --filter @study/client gen:routes",
@@ -89,7 +89,6 @@
     "ci:database": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run check:database --concurrency=2 --continue=dependencies-successful"
   },
   "devDependencies": {
-    "@study/testing": "*",
     "@study/tooling": "*",
     "@stylistic/eslint-plugin": "5.10.0",
     "@tailwindcss/vite": "4.3.5",

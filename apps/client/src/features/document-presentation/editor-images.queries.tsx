@@ -1,5 +1,5 @@
-import { StudyError } from '@study/contracts';
-import type { ContentSnapshotId } from '@study/contracts';
+import { StudyError } from '@study/server/api';
+import type { ContentSnapshotId } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 

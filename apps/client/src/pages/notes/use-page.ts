@@ -1,4 +1,4 @@
-import { noteIdSchema } from '@study/contracts';
+import { noteIdSchema } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearch, useNavigate } from '@tanstack/react-router';
 import { useEffect } from 'react';

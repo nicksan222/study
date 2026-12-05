@@ -1,53 +1,48 @@
 import { Injectable } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
-import {
-  agentRulesSchema,
-  Appearance,
-  appearancePreferencesPatchSchema,
-  appearancePreferencesSchema,
-  appSettingsSchema,
-  concurrencySettingsSchema,
-  defaultAgentRules,
-  defaultAppearancePreferences,
-  defaultConcurrencySettings,
-  defaultQuizSettings,
-  defaultVoiceSettings,
-  defaultWorkspacePreferences,
-  Language,
-  LlmProvider,
-  materialSettingsSchema,
-  quizSettingsSchema,
-  reviewSettingsSchema,
-  voiceSettingsPatchSchema,
-  voiceSettingsSchema,
-  workspacePreferencesSchema
-} from '@study/contracts';
-import type {
-  AgentRuleKey,
-  AgentRules,
-  AppearancePreferences,
-  AppearancePreferencesPatch,
-  AppSettings,
-  ConcurrencySettings,
-  LlmSettings,
-  MaterialSettings,
-  ModelSelection,
-  ModelTier,
-  QuizSettings,
-  ReviewSettings,
-  UsageQuery,
-  UsageReport,
-  VoiceSettings,
-  VoiceSettingsPatch,
-  WorkspacePreferences
-} from '@study/contracts';
 import type { z } from 'zod';
 
-import { AdmissionService } from '../core/ai/admission.service.ts';
-import type { AiPreferences } from '../core/ai/ai.tokens.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { UsageService } from '../core/observability/usage.service.ts';
+import { AdmissionService } from '#core/ai';
+import type { AiPreferences } from '#core/ai';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { UsageService } from '#core/observability/usage.service';
+
+import type { UsageQuery } from './dto/query-usage.dto.ts';
+import { appearancePreferencesPatchSchema } from './dto/save-appearance-preferences.dto.ts';
+import type { AppearancePreferencesPatch } from './dto/save-appearance-preferences.dto.ts';
+import { voiceSettingsPatchSchema } from './dto/save-voice-settings.dto.ts';
+import type { VoiceSettingsPatch } from './dto/save-voice-settings.dto.ts';
+import { agentRulesSchema, defaultAgentRules } from './entities/agent-rules.entity.ts';
+import type { AgentRuleKey, AgentRules } from './entities/agent-rules.entity.ts';
+import { Appearance, appSettingsSchema, Language } from './entities/app-settings.entity.ts';
+import type { AppSettings } from './entities/app-settings.entity.ts';
+import {
+  appearancePreferencesSchema,
+  defaultAppearancePreferences
+} from './entities/appearance-preferences.entity.ts';
+import type { AppearancePreferences } from './entities/appearance-preferences.entity.ts';
+import {
+  concurrencySettingsSchema,
+  defaultConcurrencySettings
+} from './entities/concurrency-settings.entity.ts';
+import type { ConcurrencySettings } from './entities/concurrency-settings.entity.ts';
+import { LlmProvider } from './entities/llm-settings.entity.ts';
+import type { LlmSettings, ModelSelection, ModelTier } from './entities/llm-settings.entity.ts';
+import { materialSettingsSchema } from './entities/material-settings.entity.ts';
+import type { MaterialSettings } from './entities/material-settings.entity.ts';
+import { defaultQuizSettings, quizSettingsSchema } from './entities/quiz-settings.entity.ts';
+import type { QuizSettings } from './entities/quiz-settings.entity.ts';
+import { reviewSettingsSchema } from './entities/review-settings.entity.ts';
+import type { ReviewSettings } from './entities/review-settings.entity.ts';
+import type { UsageReport } from './entities/usage-report.entity.ts';
+import { defaultVoiceSettings, voiceSettingsSchema } from './entities/voice-settings.entity.ts';
+import type { VoiceSettings } from './entities/voice-settings.entity.ts';
+import {
+  defaultWorkspacePreferences,
+  workspacePreferencesSchema
+} from './entities/workspace-preferences.entity.ts';
+import type { WorkspacePreferences } from './entities/workspace-preferences.entity.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsRepository } from './settings.repository.ts';
 import type { PreferenceScope } from './settings.repository.types.ts';

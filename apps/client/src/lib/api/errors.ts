@@ -1,4 +1,4 @@
-import { isFailure, StudyError } from '@study/contracts';
+import { isFailure, StudyError } from '@study/server/api';
 
 /** Any rejection from a client call as a `StudyError`; transport failures become `transient`. */
 export function toStudyError(cause: unknown): StudyError {

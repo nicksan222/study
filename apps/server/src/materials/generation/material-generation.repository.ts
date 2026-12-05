@@ -1,18 +1,19 @@
 /** @file Reads, scopes and validates captured material generation requests. */
 
 import { Injectable } from '@nestjs/common';
-import type { ErrorKind, MaterialGenerationSnapshot, ProjectId } from '@study/contracts';
-import {
-  contentInputKey,
-  materialGenerationPayloadSchema,
-  workflowEventSchema
-} from '@study/contracts';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import * as s from '../../core/database/index.ts';
-import { and, desc, eq, isNull, sql } from '../../core/database/index.ts';
-import { parseStored } from '../../core/workflows/schema-json.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import * as s from '#core/database/index';
+import { and, desc, eq, isNull, sql } from '#core/database/index';
+import { parseStored } from '#core/workflows/schema-json.service';
+
+import type { ErrorKind } from '../../api/errors.ts';
+import { workflowEventSchema } from '../../api/events.ts';
+import type { ProjectId } from '../../api/ids.ts';
+import { contentInputKey } from '../../api/inputs.ts';
+import type { MaterialGenerationSnapshot } from '../entities/material-generation.entity.ts';
+import { materialGenerationPayloadSchema } from '../entities/material-generation.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialExactInputsRepository } from '../library/material-exact-inputs.repository.ts';
 import { required } from '../library/material-reads.repository.ts';

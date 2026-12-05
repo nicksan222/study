@@ -1,8 +1,8 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
-import type { TransformSuggestionInput } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
 
 import { createTestApp } from '../../../../test/testing/create-test-app.ts';
+import type { TransformSuggestionInput } from '../../dto/suggest-transform-field.dto.ts';
 import { NotesService } from '../../notes.service.ts';
 
 test('suggests fields from saved notebooks, reuses the result and refuses changed evidence', async () => {

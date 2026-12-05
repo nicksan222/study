@@ -1,4 +1,4 @@
-import type { BlockContent, Inline, Document } from '@study/contracts';
+import type { BlockContent, Inline, Document } from '@study/server/api';
 import { MaterialLibrary } from '@study/ui';
 import { Fragment, createElement } from 'react';
 import type { ReactNode } from 'react';

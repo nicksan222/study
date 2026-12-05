@@ -1,5 +1,5 @@
-import { plainBlock } from '@study/contracts';
-import type { Document } from '@study/contracts';
+import { plainBlock } from '@study/server/api';
+import type { Document } from '@study/server/api';
 import { expect, test } from 'vite-plus/test';
 
 import { validRange } from './range.decoder.ts';

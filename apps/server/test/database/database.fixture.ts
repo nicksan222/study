@@ -1,12 +1,12 @@
-import { createTestResources, temporaryDirectory } from '@study/testing/resources';
 import { assert, test as vitest } from 'vite-plus/test';
 import type { TestAPI, TestContext } from 'vite-plus/test';
 
+import { createTestResources, temporaryTestDirectory } from '../testing/support/resources.ts';
 import { createTestDatabase } from './test-database.ts';
 
 export const test = vitest
   .extend('assert', () => assert)
-  .extend('temporaryDirectory', () => temporaryDirectory)
+  .extend('temporaryDirectory', () => temporaryTestDirectory)
   .extend('resources', async ({ task: _task }, { onCleanup }) => {
     const resources = createTestResources();
 

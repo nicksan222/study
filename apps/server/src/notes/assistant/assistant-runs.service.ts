@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { NoteId, VersionId } from '@study/contracts';
 
+import type { NoteId, VersionId } from '../../api/ids.ts';
 import * as featureErrors from '../errors.ts';
 import type { AssistantRun, AssistantScope, AssistantToolContext } from './assistant-runs.types.ts';
 

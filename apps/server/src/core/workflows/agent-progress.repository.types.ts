@@ -1,8 +1,9 @@
-import type { AgentObservation, ExecutionStatus } from '@study/contracts';
-
+import type { AgentObservation } from '../../workflows/dto/agent-progress.dto.ts';
+import type { ExecutionStatus } from '../../workflows/entities/execution.entity.ts';
 import type { workflow_agent_runs } from '../database/index.ts';
 
-export type AgentUpdate = Exclude<AgentObservation['event'], { type: 'start' }>;
+/** Progress or a terminal observation applied to an already-created run. */
+export type AgentRunUpdate = Exclude<AgentObservation['event'], { type: 'start' }>;
 
 export type AgentRunRow = typeof workflow_agent_runs.$inferSelect;
 

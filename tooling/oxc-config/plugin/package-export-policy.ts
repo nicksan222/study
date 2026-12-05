@@ -1,27 +1,23 @@
 const libraryExportFacets: Readonly<Record<string, readonly string[]>> = {
-  contracts: ['react', 'testing', 'react/testing'],
   icons: [],
-  integrations: [],
   localization: [],
-  testing: [
-    'vitest',
-    'resources',
-    'process',
-    'observe',
-    'playwright',
-    'react',
-    'react/setup',
-    'vite'
-  ],
   theme: [],
   // Embedded app surfaces share component CSS without the full application shell reset.
   ui: ['theme.css', 'styles.css', 'presentation.css']
 };
 
 const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
-  server: ['testing', 'testing/control', 'testing/seed', 'theme-css'],
+  server: [
+    'api',
+    'testing',
+    'testing/ai-mock',
+    'testing/control',
+    'testing/seed',
+    'testing/support',
+    'theme-css'
+  ],
   client: [],
-  tooling: ['development/rpc-proxy']
+  tooling: ['development/rpc-proxy', 'testing/unit']
 };
 
 function explicitSourceTarget(prefix: string, value: unknown): boolean {
@@ -43,7 +39,11 @@ function packageScope(path: string, exportsValue: unknown): PackageScope | undef
   const library = path.startsWith('packages/');
   const application = path === 'apps/server' || path === 'apps/client' || path === 'tooling';
 
-  if ((!library && !application) || (application && exportsValue === undefined)) return undefined;
+  if (
+    (!library && !application) ||
+    (!library && path !== 'apps/server' && exportsValue === undefined)
+  )
+    return undefined;
 
   return {
     name: path.split('/').at(-1)!,
@@ -83,7 +83,13 @@ function exportEntryIssues(
 }
 
 function facetPrefix(path: string, key: string, fallback: string): string {
-  if (path !== 'apps/server' || !key.startsWith('./testing')) return fallback;
+  if (path === 'tooling' && key === './testing/unit') return './testing/';
+
+  if (path !== 'apps/server') return fallback;
+
+  if (key === './api') return './src/api/';
+
+  if (!key.startsWith('./testing')) return fallback;
 
   return key === './testing/control' ? './test/testing/control/' : './test/testing/';
 }
@@ -105,6 +111,10 @@ export function packageExportIssues(path: string, exportsValue: unknown): string
     scope.library && !('.' in exports)
       ? [`${path}: expose ordinary public APIs through the package root export.`]
       : [];
+
+  if (path === 'apps/server' && !Object.hasOwn(exports, './api'))
+    issues.push(`${path}: expose the public application API through ./api.`);
+
   const allowed = exportKeys(scope.library, facets);
 
   for (const [key, target] of Object.entries(exports))

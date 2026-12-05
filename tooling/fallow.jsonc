@@ -93,22 +93,20 @@
         "patterns": [
           "**/*.test.*",
           "**/*.spec.{ts,tsx}",
-          "**/*.e2e-spec.ts",
           "**/test/**",
           "**/tests/**",
-          "apps/server/src/core/workflows/testing/**",
-          "packages/testing/**",
-          "packages/contracts/src/testing.ts",
-          "packages/contracts/src/react-testing.ts"
+          "apps/server/src/core/workflows/testing/**"
         ]
       },
       {
         "name": "contracts",
-        "patterns": ["packages/contracts/src/**"]
-      },
-      {
-        "name": "integrations",
-        "patterns": ["packages/integrations/src/**"]
+        "patterns": [
+          "apps/server/src/api/**",
+          "apps/server/src/**/*.contract.ts",
+          "apps/server/src/**/dto/*.dto.ts",
+          "apps/server/src/**/entities/*.entity.ts",
+          "apps/server/src/**/*.shared.ts"
+        ]
       },
       {
         "name": "theme",
@@ -163,15 +161,11 @@
     "rules": [
       {
         "from": "contracts",
-        "allow": []
-      },
-      {
-        "from": "integrations",
-        "allow": ["contracts"]
+        "allow": ["theme"]
       },
       {
         "from": "theme",
-        "allow": ["contracts"]
+        "allow": []
       },
       {
         "from": "localization",
@@ -187,18 +181,11 @@
       },
       {
         "from": "server-core",
-        "allow": ["contracts", "localization", "theme", "integrations"]
+        "allow": ["contracts", "localization", "theme"]
       },
       {
         "from": "server-features",
-        "allow": [
-          "server-core",
-          "server-features",
-          "contracts",
-          "localization",
-          "theme",
-          "integrations"
-        ]
+        "allow": ["server-core", "server-features", "contracts", "localization", "theme"]
       },
       {
         "from": "server-app",
@@ -217,7 +204,6 @@
         "allow": [
           "tests",
           "contracts",
-          "integrations",
           "theme",
           "localization",
           "ui",
@@ -262,8 +248,6 @@
     // The speech worker is spawned by path.
     "apps/server/src/core/speech/speech-worker.ts",
     "packages/localization/test/api.types.ts",
-    "packages/testing/test/api.types.ts",
-    "packages/testing/test/vitest.types.ts",
     // Compile-only fixture boundaries are checked by their environment-specific tsconfigs.
     "apps/client/test/e2e/harness/fixtures.types.ts",
     "tooling/testing/integrations/run.ts",

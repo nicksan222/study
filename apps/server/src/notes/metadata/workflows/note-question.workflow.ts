@@ -1,16 +1,12 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import type { QuestionClassification } from '@study/contracts';
 
-import { AgentRunner } from '../../../core/ai/agent-runner.service.ts';
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
-import {
-  exhausted,
-  outcome,
-  settled,
-  unavailable
-} from '../../../core/workflows/workflow-engine.module.ts';
+import { AgentRunner } from '#core/ai';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import { exhausted, outcome, settled, unavailable } from '#core/workflows/workflow-engine.module';
+
+import type { QuestionClassification } from '../../entities/chat-message.entity.ts';
 import * as featureErrors from '../../errors.ts';
 import { NotesService } from '../../notes.service.ts';
 import { QuestionClassificationAgent } from '../agents/question-classification.agent.ts';

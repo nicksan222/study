@@ -1,12 +1,14 @@
 /** @file Reads material versions and their availability after history pruning. */
 
 import { Injectable } from '@nestjs/common';
-import type { MaterialVersionId, MaterialVersionsInput } from '@study/contracts';
-import { materialVersionSummarySchema } from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import * as s from '../../core/database/index.ts';
-import { and, desc, eq, lt } from '../../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import * as s from '#core/database/index';
+import { and, desc, eq, lt } from '#core/database/index';
+
+import type { MaterialVersionId } from '../../api/ids.ts';
+import type { MaterialVersionsInput } from '../dto/get-material.dto.ts';
+import { materialVersionSummarySchema } from '../entities/material.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialReadsRepository, required } from './material-reads.repository.ts';
 

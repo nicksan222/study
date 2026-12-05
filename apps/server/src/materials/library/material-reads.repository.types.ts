@@ -1,4 +1,4 @@
-import type { MaterialVersionDetailDto } from '@study/contracts';
+import type { MaterialVersionDetailDto } from '../entities/material.entity.ts';
 
 export type QuizQuestionDetailDto = Extract<
   MaterialVersionDetailDto,

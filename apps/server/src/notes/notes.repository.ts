@@ -1,29 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import {
-  anchorSchema,
-  errorKindSchema,
-  notebookBodyCaptureKey,
-  NoteMode,
-  selectionTargetsSchema
-} from '@study/contracts';
-import type {
-  ArchivedNoteItem,
-  ChatMessage,
-  MessageCitation,
-  MessageId,
-  Note,
-  NoteDeletion,
-  NoteId,
-  NotePageInput,
-  NoteSelection,
-  NoteMessageSnapshot,
-  PartId,
-  ProjectId,
-  SourceId,
-  VersionId
-} from '@study/contracts';
+import { anchorSchema } from '@study/server/api';
 
-import type { Transaction } from '../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   asc,
@@ -55,10 +33,22 @@ import {
   sql,
   workflow_retired_correlations,
   workflowEvents
-} from '../core/database/index.ts';
-import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+} from '#core/database/index';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+
+import { errorKindSchema } from '../api/errors.ts';
+import type { MessageId, NoteId, PartId, ProjectId, SourceId, VersionId } from '../api/ids.ts';
+import type { NotePageInput } from './dto/note-page.dto.ts';
+import type { ArchivedNoteItem } from './entities/archived-note-item.entity.ts';
+import type { ChatMessage, MessageCitation } from './entities/chat-message.entity.ts';
+import { selectionTargetsSchema } from './entities/note-context.entity.ts';
+import type { NoteSelection, NoteMessageSnapshot } from './entities/note-context.entity.ts';
+import type { NoteDeletion } from './entities/note-deletion.entity.ts';
+import { NoteMode } from './entities/note-mode.entity.ts';
+import type { Note } from './entities/note.entity.ts';
 import * as featureErrors from './errors.ts';
 import type { CitationRow, NoteRow, VersionInsert } from './notes.types.ts';
+import { notebookBodyCaptureKey } from './support/notebook-body.shared.ts';
 
 export function selectedMessages(tx: Transaction) {
   return tx.orm

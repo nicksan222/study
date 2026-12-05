@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import * as c from '@study/contracts';
-import type { NoteId, PageId } from '@study/contracts';
+import * as c from '@study/server/api';
 
-import { Clock } from '../core/clock/clock.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import * as s from '../core/database/index.ts';
-import { and, eq, sql } from '../core/database/index.ts';
-import { parseStored } from '../core/workflows/schema-json.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import * as s from '#core/database/index';
+import { and, eq, sql } from '#core/database/index';
+import { parseStored } from '#core/workflows/schema-json.service';
+
+import type { NoteId, PageId } from '../api/ids.ts';
 import { pageReads } from './content/page-content.repository.ts';
 import type { StoreContext } from './content/page-content.repository.types.ts';
 import { pageEditing, pageGeneration } from './content/page-editing.repository.ts';

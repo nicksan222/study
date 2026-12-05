@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { WorkflowEvent, WorkflowEventType } from '@study/contracts';
 
+import type { WorkflowEvent, WorkflowEventType } from '../../api/events.ts';
 import type { Transaction } from '../database/database.service.ts';
 import {
   and,

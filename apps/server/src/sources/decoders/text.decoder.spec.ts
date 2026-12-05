@@ -1,7 +1,7 @@
-import { anchorSchema, canonicalText, documentSchema } from '@study/contracts';
 import fc from 'fast-check';
 import { expect, test } from 'vite-plus/test';
 
+import { anchorSchema, canonicalText, documentSchema } from '../entities/document.entity.ts';
 import { decodeText } from './text.decoder.ts';
 
 const bytes = (value: string) => new TextEncoder().encode(value);

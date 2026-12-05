@@ -1,4 +1,5 @@
-import type { PublishReplyInput, ReplySnapshot } from '@study/contracts';
+import type { PublishReplyInput } from '../dto/reply-inputs.dto.ts';
+import type { ReplySnapshot } from '../entities/reply.entity.ts';
 
 type Citation = PublishReplyInput['citations'][number];
 

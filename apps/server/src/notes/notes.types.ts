@@ -1,15 +1,11 @@
-import type {
-  AttachMaterialInput,
-  MessageId,
-  NoteId,
-  ProjectId,
-  QuestionKind,
-  VersionId
-} from '@study/contracts';
+import type { AttachMaterialInput } from '@study/server/api';
 
-import type { Transaction } from '../core/database/database.service.ts';
-import type { citations, message_versions, messages, notes } from '../core/database/index.ts';
-import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
+import type { Transaction } from '#core/database/database.service';
+import type { citations, message_versions, messages, notes } from '#core/database/index';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+
+import type { MessageId, NoteId, ProjectId, VersionId } from '../api/ids.ts';
+import type { QuestionKind } from './entities/chat-message.entity.ts';
 
 export type NoteRow = typeof notes.$inferSelect;
 

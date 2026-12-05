@@ -6,8 +6,7 @@ import {
   materialVersionDetailSchema,
   defaultWorkspacePreferences,
   sourceSchema
-} from '@study/contracts';
-import type { test } from '@study/testing';
+} from '@study/server/api';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 
 import { Providers } from '#client/app/providers.tsx';
@@ -15,6 +14,7 @@ import { createAppRouter } from '#client/app/router.ts';
 import { authoredPage } from '#client/features/document-editing/test-support.ts';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
 import { pageTestValues } from '#client/test/page-values.ts';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
 
 export function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -86,7 +86,7 @@ export function summary(id = 41n) {
   return materialSummarySchema.parse(material(id));
 }
 
-export function materialRpc({ vi }: Pick<test.unit.Context, 'vi'>) {
+export function materialRpc({ vi }: Pick<ClientTestContext, 'vi'>) {
   return {
     'pages.count': vi.fn<StudyClient['pages.count']>().mockReturnValue(Promise.resolve(0n)),
     'materials.count': vi.fn<StudyClient['materials.count']>().mockReturnValue(Promise.resolve(1n)),
@@ -210,7 +210,7 @@ export function mountLibraryRoute(
     render,
     rpcHandlersTransport,
     vi
-  }: Pick<test.unit.Context, 'render' | 'rpcHandlersTransport' | 'vi'>,
+  }: Pick<ClientTestContext, 'render' | 'rpcHandlersTransport' | 'vi'>,
   initial = '/practice',
   rpc = materialRpc({ vi })
 ) {
@@ -229,7 +229,7 @@ export function mountLibraryRoute(
 }
 
 export async function locationIs(
-  { waitFor }: Pick<test.unit.Context, 'waitFor'>,
+  { waitFor }: Pick<ClientTestContext, 'waitFor'>,
   router: ReturnType<typeof createAppRouter>,
   pathname: string
 ) {

@@ -4,12 +4,14 @@ import { Injectable } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import { noteIdSchema, versionIdSchema } from '@study/contracts';
-import type { AssistantToolKey, AssistantToolReceipt } from '@study/contracts';
 import { beforeEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
-import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
+import { AssistantTool } from '#core/ai';
+
+import { noteIdSchema, versionIdSchema } from '../../api/ids.ts';
+import type { AssistantToolKey } from '../dto/assistant-inputs.dto.ts';
+import type { AssistantToolReceipt } from '../entities/assistant.entity.ts';
 import { AssistantRuns } from './assistant-runs.service.ts';
 import { AssistantToolInterceptor } from './assistant-tool.interceptor.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';

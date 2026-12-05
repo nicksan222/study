@@ -1,7 +1,7 @@
-import { identifyMatchingPair } from '@study/contracts';
-import { quizOrderingItemIdSchema } from '@study/contracts';
-import { materialContentInputSchema } from '@study/contracts';
-import type { MaterialContentInput } from '@study/contracts';
+import { identifyMatchingPair } from '@study/server/api';
+import { quizOrderingItemIdSchema } from '@study/server/api';
+import { materialContentInputSchema } from '@study/server/api';
+import type { MaterialContentInput } from '@study/server/api';
 import { eq } from '@study/server/testing/seed';
 import {
   materials,

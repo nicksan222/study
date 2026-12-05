@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 
+import { StudyError } from '../../api/errors.ts';
 import { Clock } from '../clock/clock.service.ts';
 import { UsageRepository } from './usage.repository.ts';
 import { normalizeUsage } from './usage.ts';

@@ -1,6 +1,8 @@
-import { materialGenerationSnapshotSchema, projectIdSchema } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { materialGenerationSnapshotSchema, projectIdSchema } from '@study/server/api';
+import { screen, within } from '@testing-library/react';
+
+import { test } from '#client/test/scenarios.tsx';
 
 const project = projectIdSchema.parse(3n);
 
@@ -21,9 +23,9 @@ const generation = (errorKind: 'invalid_input' | null) =>
 
 const path = `/practice/generations/cards-request?project=${project}`;
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'shows a running generation with its stop action in %s',
-  async (locale, { page, expect, screen, within }) => {
+  async (locale, { page, expect }) => {
     const copy = catalogs[locale];
 
     await page.open(path, {
@@ -44,9 +46,9 @@ test.unit.stable.for(['english', 'italian'] as const)(
   }
 );
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'offers retry and dismissal after a failed generation in %s',
-  async (locale, { page, expect, screen, within }) => {
+  async (locale, { page, expect }) => {
     const copy = catalogs[locale];
 
     await page.open(path, {

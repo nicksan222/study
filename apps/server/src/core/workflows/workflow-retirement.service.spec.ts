@@ -3,12 +3,12 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
-import { sourceIdSchema } from '@study/contracts';
-import type { WorkflowEvent } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
+import type { WorkflowEvent } from '../../api/events.ts';
+import { sourceIdSchema } from '../../api/ids.ts';
 import { DatabaseService } from '../database/database.service.ts';
 import { eq, workflowEvents, workflow_instances } from '../database/index.ts';
 import { triggeredExecutionId } from '../outbox/outbox-dispatcher.service.ts';

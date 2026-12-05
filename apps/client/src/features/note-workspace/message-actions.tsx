@@ -1,4 +1,3 @@
-import type { VersionId } from '@study/contracts';
 import {
   EditIcon,
   RewriteIcon,
@@ -10,6 +9,7 @@ import {
   InfoIcon
 } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
+import type { VersionId } from '@study/server/api';
 import {
   Button,
   ChatMessageActionToolbar,

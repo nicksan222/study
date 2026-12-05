@@ -1,5 +1,5 @@
-import { contentInputKey, hasTextualContent } from '@study/contracts';
-import type { ContentInput, ProjectId, Source, SourceId } from '@study/contracts';
+import { contentInputKey, hasTextualContent } from '@study/server/api';
+import type { ContentInput, ProjectId, Source, SourceId } from '@study/server/api';
 import { ErrorState, Loading, RetryButton, Settings } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { Dispatch, SetStateAction } from 'react';

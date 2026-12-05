@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@study/contracts';
+import type { ChatMessage } from '@study/server/api';
 import { skipToken, useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

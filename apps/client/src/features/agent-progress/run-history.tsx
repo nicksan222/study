@@ -1,4 +1,4 @@
-import type { AgentProgress } from '@study/contracts';
+import type { AgentProgress } from '@study/server/api';
 import {
   RunSteps,
   Trace,

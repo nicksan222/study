@@ -307,7 +307,7 @@ lives in `src/core`; Drizzle schema, migrations and connection code live in
 generated files, and `bun run --filter @study/server test:database` for focused database
 coverage.
 
-`packages/contracts` owns the oRPC contracts and Zod schemas. The shared desktop and
+Server features own their oRPC contracts and Zod schemas. The `@study/server/api` entry point exposes those definitions to consumers. The shared desktop and
 browser client uses TanStack Query and oRPC utilities from `apps/client/src/lib/api`.
 Run `bun --bun nest generate resource <feature>` from `apps/server` to generate and
 register a feature with a Nest module wiring test. Define the
@@ -319,9 +319,9 @@ Feature specs live beside the code under test and use Vitest. Use
 `Test.createTestingModule()` to exercise provider wiring and
 `createTestApp()` from `apps/server/test/testing` for RPC specs that exercise
 the application over loopback HTTP with isolated SQLite. Place these specs
-beside their controllers as `*.controller.e2e-spec.ts` and call procedures
+beside their controllers as `*.controller.spec.ts` and call procedures
 through `app.client`. Run one RPC spec from the repository root with, for example,
-`bun --bun vp test run --config vite.config.ts --project server apps/server/src/notes/notes.controller.e2e-spec.ts`.
+`bun --bun vp test run --config vite.config.ts --project server apps/server/src/notes/notes.controller.spec.ts`.
 The database suites use the shared `@study/testing` fixtures.
 `bun run server:test` runs the server suites; `bun run quality:test` runs the tooling
 and shared runner suites. Lifecycle hooks close connections before removing test

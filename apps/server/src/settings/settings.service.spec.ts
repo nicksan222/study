@@ -1,25 +1,21 @@
 import type { TestingModule } from '@nestjs/testing';
-import {
-  Appearance,
-  defaultAgentRules,
-  defaultQuizSettings,
-  defaultWorkspacePreferences,
-  Language,
-  LlmModel,
-  LlmProvider
-} from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { AdmissionService, AI_PREFERENCES } from '#core/ai';
+import type { AiPreferences } from '#core/ai';
+import { DatabaseService } from '#core/database/database.service';
+import { sql } from '#core/database/index';
 
 import {
   openSettingsModule,
   removeDatabase,
   temporaryDatabase
 } from '../../test/testing/settings-testing.ts';
-import { AdmissionService } from '../core/ai/admission.service.ts';
-import { AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
-import type { AiPreferences } from '../core/ai/ai.tokens.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import { sql } from '../core/database/index.ts';
+import { defaultAgentRules } from './entities/agent-rules.entity.ts';
+import { Appearance, Language } from './entities/app-settings.entity.ts';
+import { LlmModel, LlmProvider } from './entities/llm-settings.entity.ts';
+import { defaultQuizSettings } from './entities/quiz-settings.entity.ts';
+import { defaultWorkspacePreferences } from './entities/workspace-preferences.entity.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsService } from './settings.service.ts';
 

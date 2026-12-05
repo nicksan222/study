@@ -1,5 +1,6 @@
 import type { AgentFunctionContext } from '@nestjs/ai';
-import type { NoteId, VersionId } from '@study/contracts';
+
+import type { NoteId, VersionId } from '../../api/ids.ts';
 
 /** What a tool call of an Assistant reply receives about its run. */
 export type AssistantToolContext = AgentFunctionContext<{ readonly runId: string }>;

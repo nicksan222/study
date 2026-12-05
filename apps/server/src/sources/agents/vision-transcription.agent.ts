@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, visionTranscriptionOutputSchema } from '@study/contracts';
+import { AgentRule } from '@study/server/api';
 import { z } from 'zod';
 
-import { Agent } from '../../core/ai/agent.base.ts';
-import type { AgentPart } from '../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+import type { AgentPart } from '#core/ai';
+
+import { visionTranscriptionOutputSchema } from '../dto/vision-transcription.dto.ts';
 
 /** The pages to transcribe: a PDF or an image, as base64 with its media type. */
 export const visionTranscriptionInput = z.object({

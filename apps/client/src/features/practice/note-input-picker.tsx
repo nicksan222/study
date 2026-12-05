@@ -1,5 +1,5 @@
-import type { ContentInput, NoteCursor, NoteId, ProjectId } from '@study/contracts';
 import { NoteIcon } from '@study/icons';
+import type { ContentInput, NoteCursor, NoteId, ProjectId } from '@study/server/api';
 import { ErrorState, Loading, RetryButton, Settings, useNowMinute } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';

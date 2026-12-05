@@ -1,6 +1,6 @@
-import type { ProjectId, MaterialVersionDetailDto } from '@study/contracts';
 import { SelectedIcon, RetryIcon } from '@study/icons';
 import { cardCount } from '@study/localization';
+import type { ProjectId, MaterialVersionDetailDto } from '@study/server/api';
 import { Button, ErrorState, FlashcardReviewView, Loading, Practice } from '@study/ui';
 import type { FlashcardRating } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';

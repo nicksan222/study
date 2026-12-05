@@ -4,7 +4,7 @@
 //! `<owner>/<role>s/<name>.<role>.ts`; `repository` takes `<feature>` and writes
 //! `<feature>/<feature>.repository.ts`.
 
-import { join, normalize, relative, strings } from '@angular-devkit/core';
+import { join, normalize, strings } from '@angular-devkit/core';
 import type { Path } from '@angular-devkit/core';
 import {
   apply,
@@ -40,8 +40,7 @@ export function providerSchematic(
     const values = {
       ...strings,
       name,
-      feature: owner.replaceAll('/', '.'),
-      core: relative(path, join(sourceRoot, 'core'))
+      feature: owner.replaceAll('/', '.')
     };
 
     return chain([

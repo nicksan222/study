@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, titleInputSchema } from '@study/contracts';
-import type { TransformSuggestionField } from '@study/contracts';
+import { AgentRule } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+
+import type { TransformSuggestionField } from '../../dto/suggest-transform-field.dto.ts';
+import { titleInputSchema } from '../../metadata/dto/title-input.dto.ts';
 
 type SuggestionInput = z.infer<typeof titleInputSchema>;
 

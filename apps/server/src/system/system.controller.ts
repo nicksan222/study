@@ -1,16 +1,16 @@
-import type {
-  AcceptRestoreInput,
-  BackupInput,
-  ImportBackupInput,
-  SearchInput
-} from '@study/contracts';
-
-import { Contract } from '../core/rpc/contract.decorator.ts';
+import { Contract } from '#core/rpc/contract.decorator';
 import type {
   CallOptions,
   ContractImplementation,
   ContractInput
-} from '../core/rpc/contract.decorator.ts';
+} from '#core/rpc/contract.decorator';
+
+import type {
+  AcceptRestoreInput,
+  BackupInput,
+  ImportBackupInput
+} from './dto/backup-inputs.dto.ts';
+import type { SearchInput } from './dto/search.dto.ts';
 import { SystemService } from './system.service.ts';
 
 @Contract('system')

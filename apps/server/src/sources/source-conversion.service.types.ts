@@ -1,7 +1,7 @@
 import type { Type } from '@nestjs/common';
 import type { StaticMessageKey } from '@study/localization';
 
-import type { AgentBase, AgentInput, AgentOutput } from '../core/ai/agent.base.ts';
+import type { AgentBase, AgentInput, AgentOutput } from '#core/ai';
 
 export type ConversionInput = { kind: 'text'; text: string } | { kind: 'pdf'; bytes: Uint8Array };
 

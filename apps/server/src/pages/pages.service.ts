@@ -1,56 +1,63 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import type {
-  ApplyProposalInput,
-  ArchivePageInput,
-  CountPagesInput,
-  CreateGeneratedOutcome,
-  CreateGeneratedPageInput,
-  CreatePageInput,
-  Document,
-  ExactPageInput,
-  EditOutcome,
-  KeepProposalInput,
-  ListMergesInput,
-  ListPagesInput,
-  ListVersionsInput,
-  MergeRequest,
-  NoteId,
-  Page,
-  PageKey,
-  PageLink,
-  PageList,
-  PageMetadataInput,
-  PageProjectLink,
-  PageProposal,
-  PageTransformContext,
-  PageVersion,
-  PageVersionId,
-  PageVersionPage,
-  ProposalKey,
-  ProposalOutcome,
-  RestorePageInput,
-  RetryTransformInput,
-  SavePageInput,
-  SourceCopyInput,
-  StudyNotesRequest,
-  TransformKey,
-  TransformPublication,
-  TransformRequest,
-  TransformSnapshot,
-  VersionKey
-} from '@study/contracts';
-import { mergeRequestSchema, StudyError, transformKeySchema } from '@study/contracts';
+import type { Document } from '@study/server/api';
 
-import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { OutboxService } from '../core/outbox/outbox.service.ts';
-import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
-import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { BackupParticipant } from '#core/backups/backup-participant.decorator';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import { StudyError } from '../api/errors.ts';
+import type { NoteId, PageVersionId } from '../api/ids.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
 import { intentHash } from './decoders/intent.decoder.ts';
+import type {
+  ApplyProposalInput,
+  KeepProposalInput,
+  ProposalKey
+} from './dto/apply-proposal.dto.ts';
+import type {
+  CreateGeneratedPageInput,
+  CreatePageInput,
+  SourceCopyInput
+} from './dto/create-page.dto.ts';
+import type {
+  CountPagesInput,
+  ListMergesInput,
+  ListPagesInput,
+  ListVersionsInput
+} from './dto/list-pages.dto.ts';
+import type {
+  ArchivePageInput,
+  PageKey,
+  PageLink,
+  PageMetadataInput,
+  PageProjectLink,
+  VersionKey
+} from './dto/page-inputs.dto.ts';
+import type { TransformPublication } from './dto/publish-transform.dto.ts';
+import type { RestorePageInput, SavePageInput } from './dto/save-page.dto.ts';
+import type {
+  MergeRequest,
+  RetryTransformInput,
+  StudyNotesRequest,
+  TransformKey,
+  TransformRequest
+} from './dto/transform-page.dto.ts';
+import { mergeRequestSchema, transformKeySchema } from './dto/transform-page.dto.ts';
+import type { CreateGeneratedOutcome, EditOutcome } from './entities/page-edit.entity.ts';
+import type { PageProposal, ProposalOutcome } from './entities/page-proposal.entity.ts';
+import type { PageTransformContext, TransformSnapshot } from './entities/page-transform.entity.ts';
+import type {
+  ExactPageInput,
+  Page,
+  PageList,
+  PageVersion,
+  PageVersionPage
+} from './entities/page.entity.ts';
 import * as featureErrors from './errors.ts';
 import { PagesRepository } from './pages.repository.ts';
 import type { PageStore } from './pages.repository.types.ts';

@@ -1,11 +1,9 @@
 /** @file Validates generated question specifications against supported question kinds and required fields. */
 
-import type {
-  materialGenerationInputSchema,
-  materialGenerationPublicationSchema
-} from '@study/contracts';
 import type { z } from 'zod';
 
+import type { materialGenerationInputSchema } from '../dto/request-material-generation.dto.ts';
+import type { materialGenerationPublicationSchema } from '../entities/material-generation.entity.ts';
 import * as featureErrors from '../errors.ts';
 
 export function assertQuestionSpec(

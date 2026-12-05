@@ -1,5 +1,5 @@
-import { chatGptModelIds, LlmModel } from '@study/contracts';
-import type { TierSetup } from '@study/contracts';
+import { chatGptModelIds, LlmModel } from '@study/server/api';
+import type { TierSetup } from '@study/server/api';
 import { RetryButton, Button, Loading, Settings, SignInActions, Spinner } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

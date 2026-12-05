@@ -1,13 +1,13 @@
 /** @file Extracts ordered worksheet contents into the canonical anchored document. */
 
-import { createBlock, plainBlock } from '@study/contracts';
-import type { Block, Document, Inline } from '@study/contracts';
 import { load } from 'cheerio';
 import { zipSync } from 'fflate';
 import { read, utils } from 'xlsx';
 import type { CellObject, WorkSheet } from 'xlsx';
 
+import type { Block, Document, Inline } from '../entities/document.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { createBlock, plainBlock } from '../support/document.shared.ts';
 import {
   DEFAULT_MAX_BYTES,
   checkAbort,

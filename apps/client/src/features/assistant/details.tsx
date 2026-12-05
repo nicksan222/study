@@ -1,4 +1,3 @@
-import type { ChatMessage, Note, NoteId, Project } from '@study/contracts';
 import {
   AddIcon,
   BookIcon,
@@ -8,6 +7,7 @@ import {
   RenameIcon,
   SettingsIcon
 } from '@study/icons';
+import type { ChatMessage, Note, NoteId, Project } from '@study/server/api';
 import {
   Assistant,
   Dialog,

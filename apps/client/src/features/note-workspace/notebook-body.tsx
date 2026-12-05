@@ -1,4 +1,4 @@
-import type { NoteId } from '@study/contracts';
+import type { NoteId } from '@study/server/api';
 import { Loading, WritingSurface } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';

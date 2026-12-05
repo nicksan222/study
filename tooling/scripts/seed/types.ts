@@ -1,6 +1,6 @@
-import type { MaterialContentInput } from '@study/contracts';
-import type { projectIconColors } from '@study/contracts';
-import type { Block, Document } from '@study/contracts';
+import type { MaterialContentInput } from '@study/server/api';
+import type { projectIconColors } from '@study/server/api';
+import type { Block, Document } from '@study/server/api';
 
 /** Fixture content uses application contracts; creators allocate all durable identities. */
 export type SourceFixture = {

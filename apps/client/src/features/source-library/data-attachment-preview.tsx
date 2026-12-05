@@ -1,6 +1,6 @@
-import type { Source, SourcePreview } from '@study/contracts';
 import { DocumentSourceIcon } from '@study/icons';
 import { mediaSize } from '@study/localization';
+import type { Source, SourcePreview } from '@study/server/api';
 import { DelimitedGrid, Loading, SourceReader, StatusMessage } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Suspense } from 'react';

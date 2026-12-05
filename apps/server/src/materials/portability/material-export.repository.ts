@@ -1,13 +1,14 @@
 /** @file Reads bounded retained dependency links and citation evidence for version exports. */
 
 import { Injectable } from '@nestjs/common';
-import { materialCitationSchema } from '@study/contracts';
-import type { MaterialVersionId } from '@study/contracts';
 import type { z } from 'zod';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import * as s from '../../core/database/index.ts';
-import { and, asc, eq, gt } from '../../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import * as s from '#core/database/index';
+import { and, asc, eq, gt } from '#core/database/index';
+
+import type { MaterialVersionId } from '../../api/ids.ts';
+import { materialCitationSchema } from '../entities/material-citation.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialExactInputsRepository } from '../library/material-exact-inputs.repository.ts';
 import { MaterialReadsRepository } from '../library/material-reads.repository.ts';

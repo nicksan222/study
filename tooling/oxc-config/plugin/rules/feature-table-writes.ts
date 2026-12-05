@@ -9,7 +9,7 @@ import { chain } from './persistence-syntax.ts';
 const memberships: Readonly<Record<string, readonly string[]>> = {
   project_notes: ['projects', 'notes'],
   project_materials: ['projects', 'materials'],
-  preferences: ['settings', 'auth', 'themes'],
+  preferences: ['settings', 'auth'],
   content_snapshots: ['pages', 'sources'],
   blocks: ['pages', 'sources'],
   chunks: ['pages', 'sources']
@@ -29,7 +29,7 @@ const domains: readonly [RegExp, string][] = [
   [/^projects$/, 'projects'],
   [/^integration_/, 'integrations'],
   [/^(?:recordings|recording_.+)$/, 'recordings'],
-  [/^themes$/, 'themes'],
+  [/^themes$/, 'settings'],
   [/^(?:reactive_|codes_|ai_usage$|document_assets$)/, 'core']
 ];
 

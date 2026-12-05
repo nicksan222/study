@@ -1,17 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode } from '@study/contracts';
-import type {
-  MessageId,
-  NoteId,
-  NoteMessageSnapshot,
-  PageVersionId,
-  PartId,
-  SourceId,
-  VersionId,
-  ContentSnapshotId
-} from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   desc,
@@ -32,7 +21,19 @@ import {
   or,
   pages,
   sql
-} from '../../core/database/index.ts';
+} from '#core/database/index';
+
+import type {
+  MessageId,
+  NoteId,
+  PageVersionId,
+  PartId,
+  SourceId,
+  VersionId,
+  ContentSnapshotId
+} from '../../api/ids.ts';
+import type { NoteMessageSnapshot } from '../entities/note-context.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { activeMessageCondition, selectedMessages } from '../notes.repository.ts';
 import type { ContextRow, HistoryPolicy, NoteMembership } from './note-context.types.ts';

@@ -1,7 +1,7 @@
-import { expect } from '@study/testing/playwright';
 import type { Locator, Page } from 'playwright';
 import type { TestInfo } from 'playwright/test';
 
+import { expect } from './assertions.ts';
 import { safeName } from './identity.ts';
 import { assertSnapshotComparison } from './preflight.ts';
 import {

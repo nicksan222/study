@@ -2,12 +2,13 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
+import { ChatGptSignInService } from '#core/ai/providers/chatgpt/chatgpt-signin.service';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import { sql } from '#core/database/index';
+import { HttpFetch } from '#core/http/http-fetch.service';
+
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { ChatGptSignInService } from '../core/ai/providers/chatgpt/chatgpt-signin.service.ts';
-import { Clock } from '../core/clock/clock.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import { sql } from '../core/database/index.ts';
-import { HttpFetch } from '../core/http/http-fetch.service.ts';
 import { AuthRepository } from './auth.repository.ts';
 import { AuthService } from './auth.service.ts';
 

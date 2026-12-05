@@ -1,17 +1,16 @@
 /** @file Plans fresh learning coverage against captured source evidence and bounded prior exercises. */
 
 import { Injectable } from '@nestjs/common';
-import {
-  AgentRule,
-  Language,
-  materialGenerationPlanInputSchema,
-  materialGenerationPlanSchema
-} from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../core/ai/agent.base.ts';
-import { CapturedSourcesTool } from '../../core/ai/tools/captured-sources-tool.service.ts';
-import { stringify } from '../../core/workflows/schema-json.service.ts';
+import { Agent, CapturedSourcesTool } from '#core/ai';
+import { stringify } from '#core/workflows/schema-json.service';
+
+import {
+  materialGenerationPlanInputSchema,
+  materialGenerationPlanSchema
+} from '../generation/dto/material-generation-model.dto.ts';
 
 export type GenerationPlanInput = z.infer<typeof materialGenerationPlanInputSchema>;
 

@@ -1,8 +1,8 @@
 import type { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModuleBuilder } from '@nestjs/testing';
-import { createStudyClient } from '@study/contracts';
-import type { StudyClient } from '@study/contracts';
+import { createStudyClient } from '@study/server/api';
+import type { StudyClient } from '@study/server/api';
 
 import { AI_CREDENTIALS } from '../../src/core/ai/ai.tokens.ts';
 import type { ChatGptAccount } from '../../src/core/ai/ai.tokens.ts';

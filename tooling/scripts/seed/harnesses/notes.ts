@@ -1,4 +1,4 @@
-import type { MaterialId, SourceId, PageId } from '@study/contracts';
+import type { MaterialId, SourceId, PageId } from '@study/server/api';
 import {
   notes,
   project_notes,

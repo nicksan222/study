@@ -1,5 +1,9 @@
 import { expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { sql } from '#core/database/index';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+
 import {
   cards,
   expectCandidate,
@@ -10,9 +14,6 @@ import {
   settle,
   evidence
 } from '../../../test/testing/material-generation.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { sql } from '../../core/database/index.ts';
-import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
 import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import { materialGenerationWorkflowName, MaterialsService } from '../materials.service.ts';
 

@@ -1,13 +1,14 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable.for([
+test.for([
   [
     'requires assertions instead of return guards in test callbacks',
     {
-      'src/a.test.ts': `import { test } from '@study/testing';
- const check = test.unit.stable;
+      'src/a.test.ts': `import { test } from 'vite-plus/test';
+ const check = test;
  check('x', () => { if (!x) return;
  if (!y) { throw new Error('missing');
  } [1].map(() => { return;
@@ -21,8 +22,8 @@ test.unit.stable.for([
   [
     'rejects unbraced guard throws while allowing a final callback return',
     {
-      'src/a.test.ts': `import { test } from '@study/testing';
- test.unit.stable('x', () => { if (!x) throw new Error('missing');
+      'src/a.test.ts': `import { test } from 'vite-plus/test';
+ test('x', () => { if (!x) throw new Error('missing');
  return;
  });
 `
@@ -32,44 +33,43 @@ test.unit.stable.for([
   [
     'tracks namespace and constant aliases while respecting shadowed Error and test bindings',
     {
-      'src/aliases.test.ts': `import * as runner from 'vite-plus/test'; import { test } from '@study/testing';
-      const check = test.unit.stable;
+      'src/aliases.test.ts': `import * as runner from 'vite-plus/test'; import { test } from 'vite-plus/test';
+      const check = test;
       check('alias', () => { if (!value) throw new Error('missing'); });
       runner.test.each([1])('namespace', () => { if (!value) return; });
-      function helper(test) { test.unit.stable('local', () => { if (!value) return; }); }
-      test.unit.stable('shadowed Error', () => { class Error {} if (!value) throw new Error(); });`
+      const extended = test.extend({});
+      extended('fixture', () => { if (!value) return; });
+      function helper(test) { test('local', () => { if (!value) return; }); }
+      test('shadowed Error', () => { class Error {} if (!value) throw new Error(); });`
     },
-    2
+    3
   ],
   [
     'preserves deliberate callback failures, helpers, and non-guard branches',
     {
-      'src/callbacks.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('rollback', () => { transaction(() => { throw new Error('rollback'); }); });
-      test.unit.stable('helper', () => { function helper() { if (!value) return; } helper(); });
-      test.unit.stable('branch', () => { if (mode) { record(); throw new Error('injected'); } });
-      test.unit.stable('done', () => { return; });`
+      'src/callbacks.test.ts': `import { test } from 'vite-plus/test';
+      test('rollback', () => { transaction(() => { throw new Error('rollback'); }); });
+      test('helper', () => { function helper() { if (!value) return; } helper(); });
+      test('branch', () => { if (mode) { record(); throw new Error('injected'); } });
+      test('done', () => { return; });`
     },
     0
   ]
 ] as const)('%s', async ([, files, count], { assert: assertions }) => {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'test-guard-assertions', files);
 
   assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
 });
 
-test.unit.stable(
-  'preserves browser journey layout failure guards',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('preserves browser journey layout failure guards', async ({ expect, assert: assertions }) => {
+  const assert: UnitAssert = assertions;
 
-    const diagnostics = await lintRule({ assert }, 'test-guard-assertions', {
-      'apps/client/test/e2e/empty-note.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('empty note', () => { if (!top) throw new Error('Saved note has no layout box'); });`
-    });
+  const diagnostics = await lintRule({ assert }, 'test-guard-assertions', {
+    'apps/client/test/e2e/empty-note.test.ts': `import { test } from 'vite-plus/test';
+      test('empty note', () => { if (!top) throw new Error('Saved note has no layout box'); });`
+  });
 
-    expect(diagnostics).toHaveLength(0);
-  }
-);
+  expect(diagnostics).toHaveLength(0);
+});

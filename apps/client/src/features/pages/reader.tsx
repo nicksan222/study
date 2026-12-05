@@ -1,5 +1,5 @@
-import { pageVersionIdSchema } from '@study/contracts';
-import type { PageId, PageVersionId, Page, PageVersion } from '@study/contracts';
+import { pageVersionIdSchema } from '@study/server/api';
+import type { PageId, PageVersionId, Page, PageVersion } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 

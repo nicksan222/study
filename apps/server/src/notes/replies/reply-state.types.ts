@@ -1,4 +1,6 @@
-import type { PendingReplyAttachment, SourceId, WorkflowEvent } from '@study/contracts';
+import type { WorkflowEvent } from '../../api/events.ts';
+import type { SourceId } from '../../api/ids.ts';
+import type { PendingReplyAttachment } from '../entities/reply.entity.ts';
 
 export type ReplyWakesInput = { sourceId: SourceId; after?: string; limit: number };
 

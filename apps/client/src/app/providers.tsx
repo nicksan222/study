@@ -1,4 +1,4 @@
-import { Language } from '@study/contracts';
+import { Language } from '@study/server/api';
 import { ToastProvider, TooltipProvider } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';

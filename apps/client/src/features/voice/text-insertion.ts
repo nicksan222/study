@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 import { dictationSpacing } from '@study/ui';
 
 export type TextSelection = { value: string; start: number; end: number };

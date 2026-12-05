@@ -1,9 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { notes, project_notes } from '#core/database/index';
+
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import { notes, project_notes } from '../core/database/index.ts';
 import { ProjectsRepository } from './projects.repository.ts';
 
 test('adding or removing a note affects only the matching project membership', async () => {

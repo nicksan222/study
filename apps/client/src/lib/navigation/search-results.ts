@@ -1,4 +1,4 @@
-import type { ProjectId, SearchResult } from '@study/contracts';
+import type { ProjectId, SearchResult } from '@study/server/api';
 
 import { projectSearch } from './search-project';
 

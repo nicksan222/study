@@ -1,26 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { BeforeApplicationShutdown } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
-import type {
-  AiProvider,
-  ApiKeyInput,
-  CancelSignInInput,
-  FinishSignInInput,
-  SignInAttempt,
-  SignInStatus,
-  StartSignInInput
-} from '@study/contracts';
 
-import { signedOutCredentials } from '../core/ai/ai.tokens.ts';
-import type { Account, AiCredentials } from '../core/ai/ai.tokens.ts';
-import { ChatGptSignInService } from '../core/ai/providers/chatgpt/chatgpt-signin.service.ts';
-import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
-import type { BackupHooks } from '../core/backups/backup-participant.decorator.ts';
-import { Clock } from '../core/clock/clock.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
+import { signedOutCredentials } from '#core/ai';
+import type { Account, AiCredentials } from '#core/ai';
+import { ChatGptSignInService } from '#core/ai/providers/chatgpt/chatgpt-signin.service';
+import { BackupParticipant } from '#core/backups/backup-participant.decorator';
+import type { BackupHooks } from '#core/backups/backup-participant.decorator';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+
+import { StudyError } from '../api/errors.ts';
 import { AuthRepository } from './auth.repository.ts';
 import type { PublicAccount, Attempt } from './auth.service.types.ts';
+import type { ApiKeyInput } from './dto/save-api-key.dto.ts';
+import type { CancelSignInInput, FinishSignInInput, StartSignInInput } from './dto/sign-in.dto.ts';
+import type { AiProvider } from './entities/ai-provider.entity.ts';
+import type { SignInAttempt, SignInStatus } from './entities/sign-in.entity.ts';
 import * as featureErrors from './errors.ts';
 
 const changes = ['auth'] as const;

@@ -1,5 +1,5 @@
-import type { PageId, ProjectId, PageSummary } from '@study/contracts';
 import { PageIcon } from '@study/icons';
+import type { PageId, ProjectId, PageSummary } from '@study/server/api';
 import { Button, Dialog, DialogTrigger, Loading, SelectionSurface as Surface } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';

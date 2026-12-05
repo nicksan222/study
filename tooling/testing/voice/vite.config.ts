@@ -1,4 +1,4 @@
-import { testPolicy } from '@study/testing';
+import { testPolicy } from '@study/server/testing/support';
 import { defineConfig } from 'vite-plus';
 
 /** Native dictation exercises each registered model using explicitly prepared local assets. */

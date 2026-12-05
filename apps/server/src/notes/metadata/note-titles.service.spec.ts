@@ -1,12 +1,13 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { eq, note_deletions, workflowEvents } from '#core/database/index';
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../../test/testing/create-test-app.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { eq, note_deletions, workflowEvents } from '../../core/database/index.ts';
-import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
-import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
 import { noteExcerpt } from '../context/support/excerpt.ts';
 import { NotesService } from '../notes.service.ts';
 import { NoteOverviewService } from './note-overview.service.ts';

@@ -1,7 +1,7 @@
 /** @file Routes recognized source content to supported ingestion decoder paths. */
 
-import { viewerExtension } from '@study/contracts';
-import type { SourceKind } from '@study/contracts';
+import { viewerExtension } from '../support/sniff.shared.ts';
+import type { SourceKind } from '../support/sniff.shared.ts';
 
 export function decoderPath(input: { kind: SourceKind; mime: string }) {
   if (

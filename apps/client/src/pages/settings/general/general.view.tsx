@@ -1,4 +1,4 @@
-import { Language } from '@study/contracts';
+import { Language } from '@study/server/api';
 import { RetryButton, Loading, Settings } from '@study/ui';
 
 import { ReplayOnboarding } from '#client/features/onboarding/index.tsx';

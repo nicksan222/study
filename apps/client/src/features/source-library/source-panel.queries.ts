@@ -1,5 +1,5 @@
-import { sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/contracts';
-import type { SourceId, ContentSnapshotId, SourceCopyInput, Page, Source } from '@study/contracts';
+import { sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/server/api';
+import type { SourceId, ContentSnapshotId, SourceCopyInput, Page, Source } from '@study/server/api';
 import { skipToken, useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

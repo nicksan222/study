@@ -1,9 +1,10 @@
-import { createBlock } from '@study/contracts';
+import { createBlock } from '@study/server/api';
 import { expect, test } from 'vite-plus/test';
 
+import * as s from '#core/database/index';
+import { eq } from '#core/database/index';
+
 import { openLearningApp } from '../../../test/testing/learning-service.ts';
-import * as s from '../../core/database/index.ts';
-import { eq } from '../../core/database/index.ts';
 import { PagesService } from '../../pages/pages.service.ts';
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });

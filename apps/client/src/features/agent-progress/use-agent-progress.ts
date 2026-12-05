@@ -1,4 +1,4 @@
-import type { AgentProgressInput } from '@study/contracts';
+import type { AgentProgressInput } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

@@ -1,5 +1,5 @@
-import type { MaterialVersionDetailDto } from '@study/contracts';
 import { cardCount, questionCount, questionNumber } from '@study/localization';
+import type { MaterialVersionDetailDto } from '@study/server/api';
 import { Practice, Textarea } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

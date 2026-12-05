@@ -1,4 +1,4 @@
-import type { NoteId } from '@study/contracts';
+import type { NoteId } from '@study/server/api';
 import { toastManager } from '@study/ui';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';

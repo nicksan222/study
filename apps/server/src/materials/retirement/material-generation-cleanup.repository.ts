@@ -1,11 +1,12 @@
 /** @file Claims and retires generation data for accepted material deletions and history prunes. */
 
 import { Injectable } from '@nestjs/common';
-import type { MaterialVersionId } from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import { and, eq, inArray, sql } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import { and, eq, inArray, sql } from '#core/database/index';
+import * as s from '#core/database/index';
+
+import type { MaterialVersionId } from '../../api/ids.ts';
 import * as featureErrors from '../errors.ts';
 import type {
   PrepareScope,

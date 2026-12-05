@@ -1,5 +1,4 @@
-import type { ProjectId, NoteId, SourceId } from '@study/contracts';
-
+import type { ProjectId, NoteId, SourceId } from '../../../api/ids.ts';
 import { bytes } from '../columns.ts';
 import { defineTable, sql, check, integer, text } from '../schema-builder.ts';
 import { projects } from './sources.ts';

@@ -1,10 +1,12 @@
 import { Test } from '@nestjs/testing';
-import { integrationImportIdSchema } from '@study/contracts';
-import type { IntegrationImport, IntegrationPlan } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
+import { integrationImportIdSchema } from './entities/integration-import.entity.ts';
+import type { IntegrationImport } from './entities/integration-import.entity.ts';
+import type { IntegrationPlan } from './entities/integration-plan.entity.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';
 
 function preview(sourceKey: string): IntegrationImport {

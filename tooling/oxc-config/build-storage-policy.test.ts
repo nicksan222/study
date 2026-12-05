@@ -1,4 +1,4 @@
-import { test } from '@study/testing';
+import { test } from 'vite-plus/test';
 
 import { buildStoragePolicy } from './build-storage-policy.ts';
 
@@ -16,28 +16,27 @@ const config = {
   dockerIgnore: await Bun.file(new URL('.devcontainer/Dockerfile.dockerignore', root)).text()
 };
 
-test.unit.stable(
-  'build storage configuration rejects cache bypasses, duplicate targets and broad Docker contexts',
-  ({ expect }) => {
-    expect(buildStoragePolicy(config)).toEqual([]);
-    expect(buildStoragePolicy({ ...config, cargoTarget: 'target' })).toHaveLength(1);
-    expect(
-      buildStoragePolicy({
-        ...config,
-        scripts: { ...config.scripts, build: 'bun --bun turbo run build' }
-      })
-    ).toHaveLength(2);
-    expect(
-      buildStoragePolicy({ ...config, dockerIgnore: `${config.dockerIgnore}\n!target/**\n` })
-    ).toHaveLength(1);
-    expect(
-      buildStoragePolicy({ ...config, dockerIgnore: `${config.dockerIgnore}\n!tooling/\n` })
-    ).toHaveLength(1);
-    expect(
-      buildStoragePolicy({
-        ...config,
-        dockerIgnore: config.dockerIgnore.replace('!mise.toml', '')
-      })
-    ).toHaveLength(1);
-  }
-);
+test('build storage configuration rejects cache bypasses, duplicate targets and broad Docker contexts', ({
+  expect
+}) => {
+  expect(buildStoragePolicy(config)).toEqual([]);
+  expect(buildStoragePolicy({ ...config, cargoTarget: 'target' })).toHaveLength(1);
+  expect(
+    buildStoragePolicy({
+      ...config,
+      scripts: { ...config.scripts, build: 'bun --bun turbo run build' }
+    })
+  ).toHaveLength(2);
+  expect(
+    buildStoragePolicy({ ...config, dockerIgnore: `${config.dockerIgnore}\n!target/**\n` })
+  ).toHaveLength(1);
+  expect(
+    buildStoragePolicy({ ...config, dockerIgnore: `${config.dockerIgnore}\n!tooling/\n` })
+  ).toHaveLength(1);
+  expect(
+    buildStoragePolicy({
+      ...config,
+      dockerIgnore: config.dockerIgnore.replace('!mise.toml', '')
+    })
+  ).toHaveLength(1);
+});

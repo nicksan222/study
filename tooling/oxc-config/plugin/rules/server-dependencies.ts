@@ -5,7 +5,7 @@
  * │ Prevents:                                                                                │
  * │ Features import other features through their public services and modules. Core owns shared│
  * │ infrastructure. Repositories, core stores and core/database own direct Drizzle access.   │
- * │ Controllers delegate to their service. Server imports use relative paths.                │
+ * │ Controllers delegate to their service. Core aliases follow relative import rules.      │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/src/notes/notes.service.ts                                              │
@@ -19,7 +19,12 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { featureOf, pathBelow, resolveRelative, withoutExtension } from '../application-layout.ts';
+import {
+  featureOf,
+  pathBelow,
+  publicServerApi,
+  serverImportTarget
+} from '../application-layout.ts';
 import { moduleEdges } from '../architecture-imports.ts';
 import { memberName } from '../lexical-bindings.ts';
 import { typedOwner } from './synchronous-transactions.ts';
@@ -28,7 +33,7 @@ const persistence = /^drizzle-orm(?:\/|$)/;
 
 const persistenceMessage = 'Drizzle queries belong in repositories, core stores and core/database.';
 
-const specFile = /\.(?:e2e-)?spec\.ts$/;
+const specFile = /\.spec\.ts$/;
 
 /**
  * Core files features may import: providers, modules, guards, validation pipes, injection
@@ -37,7 +42,10 @@ const specFile = /\.(?:e2e-)?spec\.ts$/;
 const coreProvider =
   /^core\/(?:[^/]+\/)*(?:[^/]+\.(?:service|module|guard|pipe|tokens|decorator|decorators)|agent\.base)$/;
 
+const coreAi = 'core/ai/index';
+
 const sharedCore = new Set([
+  coreAi,
   'core/ai/context-preparation/evidence',
   'core/ai/tools/web-search.tool',
   'core/database/content-input',
@@ -74,10 +82,14 @@ function roleEdge(path: string, target: string): string | undefined {
   return 'Controllers import their feature services and pipes, or core transport providers.';
 }
 
-/** Package and alias edges: aliases drop decorator metadata, persistence stays with its owners. */
-function packageEdge(source: string, persistenceOwner: boolean): string | undefined {
-  if (source.startsWith('#'))
-    return 'Server modules use relative imports so injected classes keep runtime metadata.';
+/** The only server aliases map to Core. Drizzle stays with its persistence owners. */
+function packageEdge(
+  source: string,
+  target: string | null,
+  persistenceOwner: boolean
+): string | undefined {
+  if (source.startsWith('#') && target === null)
+    return 'Use relative server imports or an extensionless #core import.';
 
   if (persistence.test(source) && !persistenceOwner) return persistenceMessage;
 
@@ -94,21 +106,19 @@ function schemaTypeImport(path: string, target: string, typeOnly: boolean): bool
   return typeOnly && path.endsWith('.types.ts') && target === 'core/database/index';
 }
 
-/** Relative edges inside the server source tree. */
-function relativeEdge(
+/** Both relative paths and Core aliases obey the same internal boundaries. */
+function sourceEdge(
   path: string,
-  source: string,
+  target: string | null,
   persistenceOwner: boolean,
   typeOnly: boolean
 ): string | undefined {
-  if (!source.startsWith('.')) return undefined;
-
-  const target = withoutExtension(resolveRelative(path, source));
-
-  if (target.startsWith('..')) return undefined;
+  if (target === null) return undefined;
 
   if (importsApplicationEntry(path, target))
     return 'Core and feature modules never depend on application bootstrap files.';
+
+  if (publicServerApi(target)) return undefined;
 
   if (target.startsWith('core/database/') && !featureProvider(target, typeOnly))
     return persistenceOwner || schemaTypeImport(path, target, typeOnly)
@@ -144,11 +154,21 @@ function featureEdge(path: string, target: string, typeOnly: boolean): string | 
 }
 
 /** Module entry points may also re-export public providers used by other features. */
-function importsModuleClass(path: string, node: any, source: string): boolean {
-  if (!featureOf(path) || path.endsWith('.module.ts') || !/\.module(?:\.[jt]s)?$/.test(source))
-    return false;
+function importsModuleClass(path: string, node: any, target: string | null): boolean {
+  if (!target || (!target.endsWith('.module') && target !== coreAi)) return false;
 
-  return node.specifiers?.some((specifier: any) => specifier.imported?.name?.endsWith('Module'));
+  if (!featureOf(path) || path.endsWith('.module.ts')) return false;
+
+  if (!node.specifiers) return node.type !== 'TSImportType';
+
+  return node.specifiers.some((specifier: any) => {
+    const binding = specifier.imported ?? specifier.local;
+
+    return (
+      (specifier.type !== 'ImportSpecifier' && specifier.type !== 'ExportSpecifier') ||
+      (binding?.name ?? binding?.value)?.endsWith('Module')
+    );
+  });
 }
 
 export default defineRule({
@@ -169,15 +189,17 @@ export default defineRule({
       ...moduleEdges(context, (node, source, typeOnly) => {
         if (source === null) return;
 
-        if (!spec && importsModuleClass(path, node, source)) {
+        const target = serverImportTarget(context.filename, source);
+
+        if (!spec && importsModuleClass(path, node, target)) {
           context.report({ node, message: 'Nest modules are imported by other modules.' });
 
           return;
         }
 
         const message =
-          packageEdge(source, persistenceOwner) ??
-          relativeEdge(path, source, persistenceOwner, typeOnly);
+          packageEdge(source, target, persistenceOwner) ??
+          sourceEdge(path, target, persistenceOwner, typeOnly);
 
         if (message) context.report({ node, message });
       }),

@@ -3,9 +3,9 @@ import type { OnApplicationBootstrap, OnModuleDestroy, Type } from '@nestjs/comm
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { WorkflowClient } from '@nestjs/workflows';
-import type { WorkflowEvent, WorkflowEventType } from '@study/contracts';
 import { CryptoHasher } from 'bun';
 
+import type { WorkflowEvent, WorkflowEventType } from '../../api/events.ts';
 import { Clock } from '../clock/clock.service.ts';
 import { ChangeFeedService } from '../database/change-feed.service.ts';
 import { DatabaseService } from '../database/database.service.ts';

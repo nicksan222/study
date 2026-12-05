@@ -1,10 +1,11 @@
-import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
-import { Contract } from '../core/rpc/contract.decorator.ts';
+import { RequiresAccount } from '#core/ai/requires-account.guard';
+import { Contract } from '#core/rpc/contract.decorator';
 import type {
   CallOptions,
   ContractImplementation,
   ContractInput
-} from '../core/rpc/contract.decorator.ts';
+} from '#core/rpc/contract.decorator';
+
 import { MaterialRetirementService } from './material-retirement.service.ts';
 import { MaterialsService } from './materials.service.ts';
 

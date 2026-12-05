@@ -1,5 +1,6 @@
 import type { WorkflowStatus } from '@nestjs/workflows';
-import type { Execution } from '@study/contracts';
+
+import type { Execution } from '../../workflows/entities/execution.entity.ts';
 
 const statuses = {
   pending: 'queued',

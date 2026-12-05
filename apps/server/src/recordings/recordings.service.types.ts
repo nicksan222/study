@@ -1,11 +1,5 @@
-import type {
-  MessageId,
-  NoteId,
-  ProjectId,
-  RecordingId,
-  RecordingPost,
-  SourceId
-} from '@study/contracts';
+import type { MessageId, NoteId, ProjectId, RecordingId, SourceId } from '../api/ids.ts';
+import type { RecordingPost } from './entities/recording.entity.ts';
 
 export type RecordingPostSnapshot = RecordingPost & {
   readonly projectId: ProjectId | null;

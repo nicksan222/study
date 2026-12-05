@@ -1,8 +1,9 @@
-import * as e from '@study/contracts';
+import * as e from '@study/server/api';
 import type { z } from 'zod';
 
-import * as s from '../../core/database/index.ts';
-import { and, eq } from '../../core/database/index.ts';
+import * as s from '#core/database/index';
+import { and, eq } from '#core/database/index';
+
 import {
   required,
   invalid,

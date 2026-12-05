@@ -1,5 +1,4 @@
-import type { ChunkId } from '@study/contracts';
-
+import type { ChunkId } from '../../../api/ids.ts';
 import { bytes, contentSnapshotReference } from '../columns.ts';
 import { defineTable, sql, integer, text, index, uniqueIndex, check } from '../schema-builder.ts';
 import { content_snapshots } from './content-snapshots.ts';

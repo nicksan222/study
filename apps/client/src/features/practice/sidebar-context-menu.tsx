@@ -1,5 +1,5 @@
-import type { MaterialSummaryDto } from '@study/contracts';
 import { ArchiveIcon, OpenIcon, PageIcon, HistoryIcon } from '@study/icons';
+import type { MaterialSummaryDto } from '@study/server/api';
 import {
   ContextMenu,
   ContextMenuTrigger,

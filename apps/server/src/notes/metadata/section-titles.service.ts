@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { notebookBodyCaptureKey } from '@study/contracts';
-import type { ChatMessage, MessageId, VersionId } from '@study/contracts';
 
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+
+import type { MessageId, VersionId } from '../../api/ids.ts';
+import type { ChatMessage } from '../entities/chat-message.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';
 import type { SectionVersion } from '../library/note-authoring.types.ts';
@@ -13,6 +14,7 @@ import type {
   SectionTitleInput,
   SectionTitleSnapshot
 } from '../notes.types.ts';
+import { notebookBodyCaptureKey } from '../support/notebook-body.shared.ts';
 
 const changes = ['notes'] as const;
 

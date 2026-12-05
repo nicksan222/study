@@ -1,5 +1,10 @@
-import { StudyError, noteIdSchema, archivedNoteItemSchema } from '@study/contracts';
-import { test } from '@study/testing';
+import { StudyError, noteIdSchema, archivedNoteItemSchema } from '@study/server/api';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { vi } from 'vite-plus/test';
+
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import type * as __MockType0 from '../document-editing/test-support';
 import type * as __MockType1 from './archive';
@@ -29,16 +34,20 @@ function initializeItem() {
 
 let item: ReturnType<typeof initializeItem>;
 
-let fixture: ReturnType<test.unit.Context['rpcHandlersTransport']>;
+let fixture: ReturnType<ClientTestContext['rpcHandlersTransport']>;
 
-test.unit.beforeEach(async ({ mock }) => {
-  mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-  mock('#client/features/document-presentation', async (importOriginal) => ({
-    ...(await importOriginal()),
-    DocumentReader: ({ document }: { document: { blocks: readonly { text: string }[] } }) => (
-      <article>{document.blocks.map((block) => block.text).join(' ')}</article>
-    )
-  }));
+test.beforeEach(async ({ moduleMocks }) => {
+  moduleMocks.use(
+    vi.doMock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/features/document-presentation', async (importOriginal) => ({
+      ...(await importOriginal()),
+      DocumentReader: ({ document }: { document: { blocks: readonly { text: string }[] } }) => (
+        <article>{document.blocks.map((block) => block.text).join(' ')}</article>
+      )
+    }))
+  );
   const __mockModule0 = await import('../document-editing/test-support');
 
   authoredPage = __mockModule0.authoredPage;
@@ -52,19 +61,19 @@ test.unit.beforeEach(async ({ mock }) => {
   item = initializeItem();
 });
 
-test.unit.afterEach(({ cleanup, vi }) => {
+test.afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
 
-function mount({ render }: Pick<test.unit.Context, 'render'>, children = <ArchivePanel id={id} />) {
+function mount({ render }: Pick<ClientTestContext, 'render'>, children = <ArchivePanel id={id} />) {
   render(children, { wrapper: fixture.wrapper });
 
   return fixture;
 }
 
 function setup(
-  { vi, rpcHandlersTransport }: Pick<test.unit.Context, 'vi' | 'rpcHandlersTransport'>,
+  { vi, rpcHandlersTransport }: Pick<ClientTestContext, 'vi' | 'rpcHandlersTransport'>,
   items = [item]
 ) {
   const rpc = {
@@ -86,65 +95,58 @@ function setup(
   return rpc;
 }
 
-test.unit.stable(
-  'previews archived content read-only and restores the note membership',
-  async ({ fireEvent, screen, expect, waitFor, vi, rpcHandlersTransport, render }) => {
-    const archivedFile = archivedNoteItemSchema.parse({
-      target: { kind: 'source', id: 21n },
-      name: 'Old attachment.pdf',
-      archivedAt: 1n
-    });
-    const rpc = setup({ vi, rpcHandlersTransport }, [item, archivedFile]);
+test('previews archived content read-only and restores the note membership', async ({ expect }) => {
+  const archivedFile = archivedNoteItemSchema.parse({
+    target: { kind: 'source', id: 21n },
+    name: 'Old attachment.pdf',
+    archivedAt: 1n
+  });
+  const rpc = setup({ vi, rpcHandlersTransport }, [item, archivedFile]);
 
-    mount({ render });
-    fireEvent.click(await screen.findByRole('button', { name: 'Physics' }));
-    expect(await screen.findByText('Archived physics content')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Old attachment.pdf' })).toBeNull();
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.getByRole('button', { name: 'NoteDeletePermanently' })).toBeEnabled();
-    rpc['notes.archivedItems'].mockResolvedValue([]);
-    fireEvent.click(screen.getByRole('button', { name: 'NoteRestore' }));
-    await waitFor(() =>
-      expect(rpc['notes.setItemArchived']).toHaveBeenCalledExactlyOnceWith({
-        noteId: id,
-        target: item.target,
-        archived: false
-      })
-    );
-    await waitFor(() => expect(screen.queryByText('Archived physics content')).toBeNull());
-  }
-);
-test.unit.stable(
-  'searches only this note archive and distinguishes no matches from empty',
-  async ({ screen, fireEvent, expect, vi, rpcHandlersTransport, render }) => {
-    setup({ vi, rpcHandlersTransport });
-    mount({ render });
-    await screen.findByRole('button', { name: 'Physics' });
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missing' } });
-    expect(await screen.findByText('NoteArchiveNoMatches')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Physics' })).toBeNull();
-  }
-);
-test.unit.stable(
-  'shows honest empty and failed archive reads',
-  async ({ waitFor, expect, screen, act, vi, rpcHandlersTransport, render }) => {
-    const rpc = setup({ vi, rpcHandlersTransport }, []);
-    const client = mount({ render });
+  mount({ render });
+  fireEvent.click(await screen.findByRole('button', { name: 'Physics' }));
+  expect(await screen.findByText('Archived physics content')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Old attachment.pdf' })).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.getByRole('button', { name: 'NoteDeletePermanently' })).toBeEnabled();
+  rpc['notes.archivedItems'].mockResolvedValue([]);
+  fireEvent.click(screen.getByRole('button', { name: 'NoteRestore' }));
+  await waitFor(() =>
+    expect(rpc['notes.setItemArchived']).toHaveBeenCalledExactlyOnceWith({
+      noteId: id,
+      target: item.target,
+      archived: false
+    })
+  );
+  await waitFor(() => expect(screen.queryByText('Archived physics content')).toBeNull());
+});
+test('searches only this note archive and distinguishes no matches from empty', async ({
+  expect
+}) => {
+  setup({ vi, rpcHandlersTransport });
+  mount({ render });
+  await screen.findByRole('button', { name: 'Physics' });
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missing' } });
+  expect(await screen.findByText('NoteArchiveNoMatches')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Physics' })).toBeNull();
+});
+test('shows honest empty and failed archive reads', async ({ expect }) => {
+  const rpc = setup({ vi, rpcHandlersTransport }, []);
+  const client = mount({ render });
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('NoteArchiveEmpty'));
-    rpc['notes.archivedItems'].mockRejectedValue(new StudyError('internal', 'Unavailable'));
-    await act(async () => {
-      await client.notify();
-    });
-    expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
-    expect(screen.getByText('NoteArchiveLoadFailed')).toBeVisible();
-    expect(screen.queryByText('NoteArchiveEmpty')).toBeNull();
-    expect(screen.queryByText('NoteReadErrorTitle')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Physics' })).toBeNull();
-  }
-);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('NoteArchiveEmpty'));
+  rpc['notes.archivedItems'].mockRejectedValue(new StudyError('internal', 'Unavailable'));
+  await act(async () => {
+    await client.notify();
+  });
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
+  expect(screen.getByText('NoteArchiveLoadFailed')).toBeVisible();
+  expect(screen.queryByText('NoteArchiveEmpty')).toBeNull();
+  expect(screen.queryByText('NoteReadErrorTitle')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Physics' })).toBeNull();
+});
 
 function SharedRestore() {
   const archive = useItemArchive(id, item.target);
@@ -156,48 +158,46 @@ function SharedRestore() {
   );
 }
 
-test.unit.stable(
-  'fences duplicate archive changes across mounted observers and recovers from failure',
-  async ({ screen, fireEvent, waitFor, expect, act, vi, rpcHandlersTransport, render }) => {
-    const rpc = setup({ vi, rpcHandlersTransport });
-    let reject!: (error: unknown) => void;
+test('fences duplicate archive changes across mounted observers and recovers from failure', async ({
+  expect
+}) => {
+  const rpc = setup({ vi, rpcHandlersTransport });
+  let reject!: (error: unknown) => void;
 
-    rpc['notes.setItemArchived'].mockReturnValue(
-      new Promise((_, fail) => {
-        reject = fail;
-      })
-    );
-    mount(
-      { render },
-      <>
-        <SharedRestore />
-        <SharedRestore />
-      </>
-    );
-    const buttons = screen.getAllByRole('button');
+  rpc['notes.setItemArchived'].mockReturnValue(
+    new Promise((_, fail) => {
+      reject = fail;
+    })
+  );
+  mount(
+    { render },
+    <>
+      <SharedRestore />
+      <SharedRestore />
+    </>
+  );
+  const buttons = screen.getAllByRole('button');
 
-    fireEvent.click(buttons[0]!);
-    fireEvent.click(buttons[1]!);
-    await waitFor(() => expect(rpc['notes.setItemArchived']).toHaveBeenCalledTimes(1));
-    expect(buttons.every((button) => button.hasAttribute('disabled'))).toBe(true);
-    await act(async () => reject(new StudyError('internal', 'Failed')));
-    await waitFor(() => expect(buttons[0]).toBeEnabled());
-  }
-);
+  fireEvent.click(buttons[0]!);
+  fireEvent.click(buttons[1]!);
+  await waitFor(() => expect(rpc['notes.setItemArchived']).toHaveBeenCalledTimes(1));
+  expect(buttons.every((button) => button.hasAttribute('disabled'))).toBe(true);
+  await act(async () => reject(new StudyError('internal', 'Failed')));
+  await waitFor(() => expect(buttons[0]).toBeEnabled());
+});
 
-test.unit.stable(
-  'protects permanent deletion and disables Restore while its confirmation is open',
-  async ({ fireEvent, screen, expect, vi, rpcHandlersTransport, render }) => {
-    const rpc = setup({ vi, rpcHandlersTransport });
+test('protects permanent deletion and disables Restore while its confirmation is open', async ({
+  expect
+}) => {
+  const rpc = setup({ vi, rpcHandlersTransport });
 
-    mount({ render });
-    fireEvent.click(await screen.findByRole('button', { name: 'Physics' }));
-    const restore = await screen.findByRole('button', { name: 'NoteRestore' });
+  mount({ render });
+  fireEvent.click(await screen.findByRole('button', { name: 'Physics' }));
+  const restore = await screen.findByRole('button', { name: 'NoteRestore' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'NoteDeletePermanently' }));
-    expect(await screen.findByRole('alertdialog')).toBeVisible();
-    expect(restore).toBeDisabled();
-    expect(rpc['pages.delete']).not.toHaveBeenCalled();
-    expect(rpc['notes.setItemArchived']).not.toHaveBeenCalled();
-  }
-);
+  fireEvent.click(screen.getByRole('button', { name: 'NoteDeletePermanently' }));
+  expect(await screen.findByRole('alertdialog')).toBeVisible();
+  expect(restore).toBeDisabled();
+  expect(rpc['pages.delete']).not.toHaveBeenCalled();
+  expect(rpc['notes.setItemArchived']).not.toHaveBeenCalled();
+});

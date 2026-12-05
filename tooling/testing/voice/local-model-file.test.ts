@@ -1,4 +1,4 @@
-import { test } from '@study/testing';
+import { test } from 'vite-plus/test';
 
 import { localModelPaths } from './local-model-file.ts';
 
@@ -10,7 +10,7 @@ const model = {
   ]
 };
 
-test.unit.stable('native voice fixtures use registered assets', ({ expect }) => {
+test('native voice fixtures use registered assets', ({ expect }) => {
   const directory = '/tmp/Study models';
 
   for (const asset of model.assets)

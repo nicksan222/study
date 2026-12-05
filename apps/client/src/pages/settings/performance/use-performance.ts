@@ -1,4 +1,4 @@
-import type { ConcurrencySettings } from '@study/contracts';
+import type { ConcurrencySettings } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 

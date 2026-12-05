@@ -1,4 +1,3 @@
-import type { ProjectId, MaterialGenerationSnapshot, Project } from '@study/contracts';
 import {
   CloseIcon,
   QuizIcon,
@@ -7,6 +6,7 @@ import {
   WorkActivityIcon,
   RetryIcon
 } from '@study/icons';
+import type { ProjectId, MaterialGenerationSnapshot, Project } from '@study/server/api';
 import {
   Button,
   ContextMenu,

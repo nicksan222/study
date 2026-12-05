@@ -2,9 +2,10 @@ import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { z } from 'zod';
 
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
-import { exhausted, outcome, settled } from '../../../core/workflows/workflow-engine.module.ts';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import { exhausted, outcome, settled } from '#core/workflows/workflow-engine.module';
+
 import { LearningService } from '../../learning.service.ts';
 
 type PublishedEvent = OutboxEventOf<'MaterialPublished'>;

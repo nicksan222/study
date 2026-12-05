@@ -1,4 +1,3 @@
-import type { ProjectId, PageSummary } from '@study/contracts';
 import {
   ArchiveIcon,
   RestoreArchiveIcon,
@@ -8,6 +7,7 @@ import {
   RenameIcon,
   DeleteIcon
 } from '@study/icons';
+import type { ProjectId, PageSummary } from '@study/server/api';
 import {
   ContextMenu,
   ContextMenuTrigger,

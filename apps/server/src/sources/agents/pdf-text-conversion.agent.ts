@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, visionTranscriptionOutputSchema } from '@study/contracts';
+import { AgentRule } from '@study/server/api';
 
-import { Agent } from '../../core/ai/agent.base.ts';
-import type { AgentPart } from '../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+import type { AgentPart } from '#core/ai';
+
+import { visionTranscriptionOutputSchema } from '../dto/vision-transcription.dto.ts';
 import {
   transcriptionParts,
   visionTranscriptionInput,

@@ -1,459 +1,293 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import { lintRulePaths } from '../test/utils.ts';
 
-test.unit.stable(
-  'test fixture parameters are explicitly destructured while case data stays positional',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('native Vitest contexts and Testing Library helpers work directly in tests', async ({
+  assert,
+  expect
+}) => {
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/client/src/valid.test.ts': `import { test } from 'vite-plus/test';
+      import { render } from '@testing-library/react';
+      test('native context', (context) => context.expect(render).toBeDefined());
+      test.each([1])('case data', (value) => { void value; });`,
+    'apps/client/src/lib/invalid.ts': `import { render } from '@testing-library/react';
+      export const mounted = render;`
+  });
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/opaque.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('opaque', (context) => context.expect(true).toBe(true));`,
-      'apps/client/src/opaque-after-hook.test.ts': `import { test } from '@study/testing';
-      test.unit.afterEach((context) => context.expect(true).toBe(true));`,
-      'apps/client/src/opaque-hook.test.ts': `import { test } from '@study/testing';
-      test.unit.beforeEach((context) => context.expect(true).toBe(true));`,
-      'apps/client/src/valid.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('no fixtures', () => {});
-      test.unit.stable.each([1])('case data', (value) => { void value; });
-      test.unit.stable.for([1])('case and fixtures', (value, { expect }) => { expect(value).toBe(1); });`
-    });
+  expect(paths).toEqual(['apps/client/src/lib/invalid.ts']);
+});
 
-    expect(paths).toEqual([
-      'apps/client/src/opaque-after-hook.test.ts',
-      'apps/client/src/opaque-hook.test.ts',
-      'apps/client/src/opaque.test.ts'
-    ]);
-  }
-);
-
-test.unit.stable(
-  'module mocks come from lazy callback fixtures instead of the test namespace',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/static.test.ts': `import { test } from '@study/testing';
-      test.mock('#client/lib/host.ts', () => ({}));`,
-      'apps/client/src/computed.test.ts': `import { test } from '@study/testing';
-      test['mock']('#client/lib/host.ts', () => ({}));`,
-      'apps/client/src/hoisted.test.ts': `import { test } from '@study/testing';
-      const state = test.hoisted(() => ({}));`,
-      'apps/client/src/native.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('module', () => test.vi.doMock('#client/lib/host.ts', () => ({})));`,
-      'apps/client/src/alias.test.ts': `import { test } from '@study/testing';
-      const moduleMock = test.vi.mock;
-      moduleMock('#client/lib/host.ts', () => ({}));`,
-      'apps/client/src/scoped.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('module', async ({ mock, expect }) => {
-        mock('#client/lib/host.ts', () => ({}));
-        const host = await import('#client/lib/host.ts');
-        expect(host).toBeDefined();
-      });`
-    });
-
-    expect([...new Set(paths)].sort()).toEqual([
-      'apps/client/src/alias.test.ts',
-      'apps/client/src/computed.test.ts',
-      'apps/client/src/hoisted.test.ts',
-      'apps/client/src/native.test.ts',
-      'apps/client/src/static.test.ts'
-    ]);
-  }
-);
-
-test.unit.stable(
-  'callback module mocks require a dynamic subject import but ignore type-only imports and mock functions',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/static-subject.test.ts': `import { test } from '@study/testing';
+test('non-hoisted Vitest mocks require dynamic runtime subject imports', async ({
+  assert,
+  expect
+}) => {
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/client/src/static.test.ts': `import { vi } from 'vite-plus/test';
       import { useHost } from '#client/lib/host.ts';
-      test.unit.stable('mocked subject', async ({ mock }) => {
-        mock('#client/lib/host.ts', () => ({ useHost: () => null }));
-        await import('#client/lib/host.ts');
-        void useHost;
-      });`,
-      'apps/client/src/aliased-static-subject.test.ts': `import { test } from '@study/testing';
+      vi.doMock(import('#client/lib/host.ts'), () => ({ useHost: () => null }));
+      void useHost;`,
+    'apps/client/src/hoisted.test.ts': `import { vi } from 'vite-plus/test';
       import { useHost } from '#client/lib/host.ts';
-      test.unit.stable('aliased mock fixture', async ({ mock: register }) => {
-        register('#client/lib/host.ts', () => ({ useHost: () => null }));
-        void useHost;
-      });`,
-      'apps/client/src/side-effect-static-subject.test.ts': `import { test } from '@study/testing';
-      import '#client/lib/host.ts';
-      test.unit.beforeEach(({ mock }) => mock('#client/lib/host.ts', () => ({})));`,
-      'apps/client/src/for-static-subject.test.ts': `import { test } from '@study/testing';
-      import { useHost } from '#client/lib/host.ts';
-      test.unit.stable.for([1])('mock fixture after case args', async (_value, { mock }) => {
-        const register = mock;
-        register('#client/lib/host.ts', () => ({ useHost: () => null }));
-        void useHost;
-      });`,
-      'apps/client/src/type-only-subject.test.ts': `import { test } from '@study/testing';
+      vi.mock(import('#client/lib/host.ts'), () => ({ useHost: () => null }));
+      void useHost;`,
+    'apps/client/src/dynamic.test.ts': `import { vi } from 'vite-plus/test';
       import type { Host } from '#client/lib/host.ts';
-      test.unit.stable('typed subject', async ({ mock }) => {
-        const register = mock;
-        register('#client/lib/host.ts', () => ({}));
-        let host: Host | undefined;
-        void host;
-      });`,
-      'apps/client/src/ordinary-mock-function.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('ordinary mock function', async () => {
-        const mock = (source: string) => source;
-        mock('#client/lib/host.ts');
-      });`
-    });
+      const replace = vi.doMock;
+      replace('#client/lib/host.ts', () => ({}));
+      const host: Host = await import('#client/lib/host.ts');
+      void host;`
+  });
 
-    expect(paths).toEqual([
-      'apps/client/src/aliased-static-subject.test.ts',
-      'apps/client/src/for-static-subject.test.ts',
-      'apps/client/src/side-effect-static-subject.test.ts',
-      'apps/client/src/static-subject.test.ts'
-    ]);
-  }
-);
+  expect(paths).toEqual(['apps/client/src/static.test.ts']);
+});
 
-test.unit.stable(
-  'test-body helpers must come from callback parameters in tests and test helpers',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('application source cannot import test-only public facets', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/namespace-helper.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('helper', () => test.expect(true).toBe(true));`,
-      'apps/client/src/namespace-alias.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('helper', () => {
-        const { assert: assertion } = test;
-        assertion.ok(true);
-      });`,
-      'apps/client/src/three-argument-expect.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('diagnostic arity', ({ expect: assertion }) => {
-        assertion(true, 'diagnostic', 'unsupported extra argument');
-      });`,
-      'apps/client/src/fixture-rest.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('opaque fixture rest', ({ expect, ...helpers }) => {
-        helpers.expect(true).toBe(true);
-      });`,
-      'apps/client/src/fixture-spread.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('opaque fixture spread', (context) => {
-        const helpers = { ...context };
-        void helpers;
-      });`,
-      'apps/client/src/namespace-spread.test.ts': `import { test } from '@study/testing';
-      const helpers = { ...test };`,
-      'apps/client/src/case-rest.test.ts': `import { test } from '@study/testing';
-      test.unit.stable.for([{ value: 1, extra: 2 }])('case rest', ({ value, ...rest }, { expect }) => {
-        expect(value + rest.extra).toBe(3);
-      });`,
-      'apps/client/src/test/helper-utils.ts': `import { test } from '@study/testing';
-      export const waitForReady = () => test.waitFor(() => true);`,
-      'apps/client/src/testing/helper-utils.ts': `import { test } from '@study/testing';
-      export const assertReady = () => test.assert.ok(true);`,
-      'apps/client/src/lib/test-helper.ts': `import { test } from '@study/testing';
-      export const waitForReady = () => test.waitFor(() => true);`,
-      'apps/client/src/fixture-helper.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('fixture helper', ({ expect, screen }) => {
-        expect(screen.queryByRole('button')).toBeNull();
-      });`,
-      'apps/client/src/allowed-test-namespace.test.ts': `import { test } from '@study/testing';
-      test.unit.describe('group', () => {});
-      test.unit.beforeEach(() => {});
-      test.unit.stable('classified', () => {});`
-    });
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/client/src/lib/bad.ts': "import { createAiMock } from '@study/server/testing/ai-mock';",
+    'apps/server/src/settings/settings.service.ts':
+      "import { createTestApp } from '@study/server/testing';",
+    'apps/client/src/lib/api/control.ts': "export * from '@study/server/testing/control';",
+    'apps/server/src/api/bad.ts': "export * from '@study/server/testing';",
+    'apps/client/src/test/good.ts': "import { createAiMock } from '@study/server/testing/ai-mock';",
+    'apps/client/src/render.test.ts':
+      "import { renderInRouter } from '#client/test/render-in-router.tsx';",
+    'apps/server/src/notes/good.test.ts': "import { createTestApp } from '@study/server/testing';",
+    'apps/server/src/notes/notes.controller.spec.ts':
+      "import { createTestApp } from '@study/server/testing';"
+  });
 
-    expect(paths).toEqual([
-      'apps/client/src/fixture-rest.test.ts',
-      'apps/client/src/fixture-spread.test.ts',
-      'apps/client/src/lib/test-helper.ts',
-      'apps/client/src/namespace-alias.test.ts',
-      'apps/client/src/namespace-helper.test.ts',
-      'apps/client/src/namespace-spread.test.ts',
-      'apps/client/src/test/helper-utils.ts',
-      'apps/client/src/testing/helper-utils.ts',
-      'apps/client/src/three-argument-expect.test.ts'
-    ]);
-  }
-);
+  expect([...new Set(paths)].sort()).toEqual([
+    'apps/client/src/lib/api/control.ts',
+    'apps/client/src/lib/bad.ts',
+    'apps/server/src/api/bad.ts',
+    'apps/server/src/settings/settings.service.ts'
+  ]);
+});
 
-test.unit.stable(
-  'application source cannot import test-only public facets',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('integration runner tests remain subject to shared resource ownership rules', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/lib/bad.ts':
-        "import { rpcValuesTransport } from '@study/contracts/react/testing';",
-      'apps/server/src/settings/settings.service.ts':
-        "import { createTestApp } from '@study/server/testing';",
-      'apps/client/src/lib/api/control.ts': "export * from '@study/server/testing/control';",
-      'packages/contracts/src/bad.ts': "export * from '@study/contracts/testing';",
-      'apps/client/src/test/good.ts':
-        "import { rpcValuesTransport } from '@study/contracts/react/testing';",
-      'apps/client/src/render.test.ts':
-        "import { renderInRouter } from '#client/test/render-in-router.tsx';",
-      'apps/server/src/notes/good.test.ts':
-        "import { createTestApp } from '@study/server/testing';",
-      'apps/server/src/notes/notes.controller.e2e-spec.ts':
-        "import { createTestApp } from '@study/server/testing';"
-    });
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'tooling/testing/integrations/runner.test.ts': `import { test } from 'vite-plus/test';
+      test('process cleanup', async () => { Bun.spawn(['bun', 'server.ts']); });`
+  });
 
-    expect([...new Set(paths)].sort()).toEqual([
-      'apps/client/src/lib/api/control.ts',
-      'apps/client/src/lib/bad.ts',
-      'apps/client/src/render.test.ts',
-      'apps/server/src/notes/good.test.ts',
-      'apps/server/src/settings/settings.service.ts',
-      'packages/contracts/src/bad.ts'
-    ]);
-  }
-);
+  expect(paths).toEqual(['tooling/testing/integrations/runner.test.ts']);
+});
 
-test.unit.stable(
-  'integration runner tests remain subject to shared resource ownership rules',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('standalone tests acquire database fixtures through the database test runner', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'tooling/testing/integrations/runner.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('process cleanup', async () => { Bun.spawn(['bun', 'server.ts']); });`
-    });
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/server/test/database/bad.test.ts': `import { createTestDatabase } from './test-database.ts';
+      import { test } from 'vite-plus/test';
+      test('database', async () => { const fixture = await createTestDatabase(); });`,
+    'apps/server/test/database/core-alias.test.ts': `import { Db } from '#core/database/index';
+      import { test } from 'vite-plus/test';
+      test('database', async () => { await Db.open(':memory:'); });`,
+    'apps/client/src/bad.test.ts': `import { Db } from '../core/database/index.ts';
+      import { test } from 'vite-plus/test';
+      test('database', async () => { await Db.open(':memory:'); });`
+  });
 
-    expect(paths).toEqual(['tooling/testing/integrations/runner.test.ts']);
-  }
-);
+  expect([...new Set(paths)]).toEqual([
+    'apps/client/src/bad.test.ts',
+    'apps/server/test/database/bad.test.ts',
+    'apps/server/test/database/core-alias.test.ts'
+  ]);
+});
 
-test.unit.stable(
-  'standalone tests acquire database fixtures through the database test runner',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('ordinary tests can import native render and owned resources', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/server/test/database/bad.test.ts': `import { createTestDatabase } from './test-database.ts';
-      import { test } from '@study/testing';
-      test.unit.stable('database', async () => { const fixture = await createTestDatabase(); });`,
-      'apps/client/src/bad.test.ts': `import { Db } from '../core/database/index.ts';
-      import { test } from '@study/testing';
-      test.unit.stable('database', async () => { await Db.open(':memory:'); });`
-    });
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/client/src/ui.test.tsx': `import { render } from '@testing-library/react';`,
+    'apps/client/src/protocol.test.ts': `import { testPolicy } from '@study/tooling/testing/unit';`,
+    'apps/server/test/service.test.ts': `import { createTestApp } from '@study/server/testing';`,
+    'apps/server/test/database/paths.test.ts': `import { temporaryDirectory } from '@study/server/testing/support';`,
+    'apps/server/test/types.test.ts': `import type { TestApp } from '@study/server/testing';`,
+    'apps/client/src/test/scenarios.tsx': `import { render } from '@testing-library/react';`,
+    'apps/server/test/database/database.fixture.ts': `import { createTestDatabase } from './test-database.ts';`,
+    'apps/client/src/features/material-library/test/support.tsx': `import { render } from '@testing-library/react';
+      import { createAiMock } from '@study/server/testing/ai-mock';`,
+    'apps/server/test/testing/page-transform.ts': `import { createTestResources } from '@study/server/testing/support';`,
+    'apps/client/src/test/assistant.tsx': `import { render } from '@testing-library/react';`
+  });
 
-    expect([...new Set(paths)]).toEqual([
-      'apps/client/src/bad.test.ts',
-      'apps/server/test/database/bad.test.ts'
-    ]);
-  }
-);
+  expect(paths).toEqual([]);
+});
 
-test.unit.stable(
-  'ordinary tests use the public facade instead of low-level testing facets',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('fixture subject tests may import the primitives they are specifically testing', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/ui.test.tsx': `import { render } from '@testing-library/react';`,
-      'apps/client/src/protocol.test.ts': `import { rpcValuesTransport } from '@study/contracts/react/testing';`,
-      'apps/server/test/service.test.ts': `import { createTestApp } from '@study/server/testing';`,
-      'apps/server/test/database/paths.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`,
-      'apps/server/test/types.test.ts': `import type { TestApp } from '@study/server/testing';`,
-      'apps/client/src/test/scenarios.tsx': `import { render } from '@testing-library/react';`,
-      'apps/server/test/database/database.fixture.ts': `import { createTestDatabase } from './test-database.ts';`,
-      'apps/client/src/features/material-library/test/support.tsx': `import { render } from '@testing-library/react';
-      import { rpcHandlersTransport } from '@study/contracts/react/testing';`,
-      'apps/server/test/testing/page-transform.ts': `import { createTestResources } from '@study/testing/resources';`,
-      'apps/client/src/test/assistant.tsx': `import { render } from '@testing-library/react';`
-    });
-
-    expect([...new Set(paths)].sort()).toEqual([
-      'apps/client/src/protocol.test.ts',
-      'apps/client/src/ui.test.tsx',
-      'apps/server/test/database/paths.test.ts',
-      'apps/server/test/service.test.ts'
-    ]);
-  }
-);
-
-test.unit.stable(
-  'fixture subject tests may import the primitives they are specifically testing',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/server/test/database/testing.test.ts': `import { test } from '@study/testing';
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/server/test/database/testing.test.ts': `import { test } from 'vite-plus/test';
       import { createTestDatabase } from './test-database.ts';
-      test.unit.stable('fixture disposal', async () => { await using fixture = await createTestDatabase(); });`,
-      'packages/testing/test/resources.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`,
-      'packages/testing/test/process.test.ts': `import { spawnScopedProcess } from '@study/testing/process';`,
-      'packages/testing/test/ordinary.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`
-    });
+      test('fixture disposal', async () => { await using fixture = await createTestDatabase(); });`,
+    'apps/server/test/testing/support/resources.test.ts': `import { temporaryDirectory } from '@study/server/testing/support';`,
+    'apps/server/test/testing/support/process.test.ts': `import { spawnScopedProcess } from '@study/server/testing/support';`
+  });
 
-    expect(paths).toEqual(['packages/testing/test/ordinary.test.ts']);
-  }
-);
+  expect(paths).toEqual([]);
+});
 
-test.unit.stable(
-  'canonical application callbacks are direct test registrations',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('canonical application callbacks are direct test registrations', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/valid.test.ts': `import {test} from '#client/test/scenarios.tsx';
-test.unit.stable('reader', async ({react}) => { await react.render(<div />); });`,
-      'apps/server/src/notes/notes.service.spec.ts': `import { test } from 'vite-plus/test';
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/client/src/valid.test.tsx': `import {test} from '#client/test/scenarios.tsx';
+test('reader', async ({react}) => { await react.render(<div />); });`,
+    'apps/server/src/notes/notes.service.spec.ts': `import { test } from 'vite-plus/test';
 test('service', async () => { await run(); });`,
-      'apps/client/src/hidden.test.ts': `import {test} from '#client/test/scenarios.tsx';
-function wrap(fn) { return test.unit.stable('reader', fn); }`
-    });
+    'apps/client/src/hidden.test.ts': `import {test} from '#client/test/scenarios.tsx';
+function wrap(fn) { return test('reader', fn); }`
+  });
 
-    expect(paths).toEqual(['apps/client/src/valid.test.ts']);
-  }
-);
+  expect(paths).toEqual(['apps/client/src/hidden.test.ts']);
+});
 
-test.unit.stable(
-  'sleep loops use the canonical observation helpers',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('sleep loops use the canonical observation helpers', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/test/e2e/harness/custom.ts': `export async function settle() {
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/client/test/e2e/harness/custom.ts': `export async function settle() {
       while (!ready) await new Promise((resolve) => setTimeout(resolve, 50)); }`,
-      'apps/client/src/features/notes/poll.test.ts': `export async function work() {
+    'apps/client/src/features/notes/poll.test.ts': `export async function work() {
       for (;;) { await new Promise((resolve) => setTimeout(resolve, 50)); } }`,
-      'apps/client/test/alias.test.ts': `const pause = Bun.sleep;
+    'apps/client/test/alias.test.ts': `const pause = Bun.sleep;
       await pause(50);`,
-      'apps/client/test/clock.test.ts': `const task = setTimeout(() => undefined, 1000);`,
-      'apps/client/test/good.test.ts': `import { temporaryDirectory } from '@study/testing/resources';
+    'apps/client/test/clock.test.ts': `const task = setTimeout(() => undefined, 1000);`,
+    'apps/client/test/good.test.ts': `import { temporaryDirectory } from '@study/server/testing/support';
       await using directory = await temporaryDirectory();`,
-      'apps/client/test/shadow.test.ts': `function check(setTimeout: any) {
+    'apps/client/test/shadow.test.ts': `function check(setTimeout: any) {
       while (!ready) setTimeout('50 millis');
     }`
-    });
+  });
 
-    expect([...new Set(paths)]).toEqual([
-      'apps/client/src/features/notes/poll.test.ts',
-      'apps/client/test/alias.test.ts',
-      'apps/client/test/good.test.ts'
-    ]);
-  }
-);
+  expect([...new Set(paths)]).toEqual([
+    'apps/client/src/features/notes/poll.test.ts',
+    'apps/client/test/alias.test.ts'
+  ]);
+});
 
-test.unit.stable(
-  'tests use shared resource lifetimes and native polling instead of local machinery',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('tests use shared resource lifetimes and native polling instead of local machinery', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/server/test/process.test.ts': "Bun.spawn(['bun', 'server.ts']);",
-      'apps/server/test/alias.test.ts':
-        "import { spawn as launch } from 'bun'; launch(['bun', 'server.ts']);",
-      'apps/server/test/constant.test.ts':
-        "const runtime = Bun; const launch = runtime['spawnSync']; launch(['bun']);",
-      'apps/server/test/namespace.test.ts':
-        "import * as runtime from 'bun'; runtime.spawn(['bun']);",
-      'apps/server/test/imported-constant.test.ts':
-        "import { spawn } from 'bun'; const launch = spawn; launch(['bun']);",
-      'apps/server/test/testing/custom.ts': "Bun.spawn(['bun']);",
-      'apps/server/test/poll.test.ts': 'await Bun.sleep(50);',
-      'apps/server/test/temp.test.ts': "import { $ } from 'bun'; await $`mktemp -d`;",
-      'apps/server/test/good.test.ts': `import { test } from '@study/testing';
-test.unit.stable('uses shared helpers', async ({ spawnTestProcess, waitFor }) => {
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/server/test/process.test.ts': "Bun.spawn(['bun', 'server.ts']);",
+    'apps/server/test/alias.test.ts':
+      "import { spawn as launch } from 'bun'; launch(['bun', 'server.ts']);",
+    'apps/server/test/constant.test.ts':
+      "const runtime = Bun; const launch = runtime['spawnSync']; launch(['bun']);",
+    'apps/server/test/namespace.test.ts': "import * as runtime from 'bun'; runtime.spawn(['bun']);",
+    'apps/server/test/imported-constant.test.ts':
+      "import { spawn } from 'bun'; const launch = spawn; launch(['bun']);",
+    'apps/server/test/testing/custom.ts': "Bun.spawn(['bun']);",
+    'apps/server/test/poll.test.ts': 'await Bun.sleep(50);',
+    'apps/server/test/temp.test.ts': "import { $ } from 'bun'; await $`mktemp -d`;",
+    'apps/server/test/good.test.ts': `import { test } from 'vite-plus/test';
+test('uses shared helpers', async ({ spawnTestProcess, waitFor }) => {
   spawnTestProcess(['bun', 'server.ts']);
   await waitFor(() => true);
 });`,
-      'apps/server/test/shadow.test.ts': "function check(Bun: any) { Bun.spawn(['fixture']); }",
-      'tooling/testing/runner.ts': "Bun.spawn(['bun', 'runner.ts']);"
-    });
+    'apps/server/test/shadow.test.ts': "function check(Bun: any) { Bun.spawn(['fixture']); }",
+    'tooling/testing/runner.ts': "Bun.spawn(['bun', 'runner.ts']);"
+  });
 
-    expect([...new Set(paths)]).toEqual([
-      'apps/server/test/alias.test.ts',
-      'apps/server/test/constant.test.ts',
-      'apps/server/test/imported-constant.test.ts',
-      'apps/server/test/namespace.test.ts',
-      'apps/server/test/poll.test.ts',
-      'apps/server/test/process.test.ts',
-      'apps/server/test/temp.test.ts'
-    ]);
-  }
-);
+  expect([...new Set(paths)]).toEqual([
+    'apps/server/test/alias.test.ts',
+    'apps/server/test/constant.test.ts',
+    'apps/server/test/imported-constant.test.ts',
+    'apps/server/test/namespace.test.ts',
+    'apps/server/test/poll.test.ts',
+    'apps/server/test/process.test.ts',
+    'apps/server/test/temp.test.ts'
+  ]);
+});
 
-test.unit.stable(
-  'runner construction and configuration belong to the shared testing owners',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('runner construction and configuration belong to the shared testing owners', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/custom.test.ts':
-        "import { configure as setup } from '@testing-library/react'; setup({asyncUtilTimeout: 9000});",
-      'apps/client/src/runner.ts':
-        "import { createVitest } from 'vite-plus/test/node'; createVitest('test', {});",
-      'apps/client/src/policy.test.ts':
-        "import { vi as runner } from 'vite-plus/test'; runner.setConfig({retry: 3});",
-      'apps/client/src/registration.test.ts': `import { test } from '@study/testing';
- export function check(name: string, fn: any) { test.unit.stable(name, fn);
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/client/src/custom.test.ts':
+      "import { configure as setup } from '@testing-library/react'; setup({asyncUtilTimeout: 9000});",
+    'apps/client/src/runner.ts':
+      "import { createVitest } from 'vite-plus/test/node'; createVitest('test', {});",
+    'apps/client/src/policy.test.ts':
+      "import { vi as runner } from 'vite-plus/test'; runner.setConfig({retry: 3});",
+    'apps/client/src/registration.test.ts': `import { test } from 'vite-plus/test';
+ export function check(name: string, fn: any) { test(name, fn);
  }`,
-      'apps/client/src/test/setup.ts': `import * as testing from '@testing-library/react';
+    'apps/client/src/test/setup.ts': `import * as testing from '@testing-library/react';
  const setup = testing.configure;
  setup({asyncUtilTimeout: 1});
 `,
-      'apps/client/src/arrow.ts': `import { test } from '@study/testing';
- export const check = (fn: any) => test.unit.stable('wrapped', fn);
+    'apps/client/src/arrow.ts': `import { test } from 'vite-plus/test';
+ export const check = (fn: any) => test('wrapped', fn);
 `,
-      'apps/client/src/function.ts': `import { test } from '@study/testing';
- export const check = function(fn: any) { test.unit.stable('wrapped', fn);
+    'apps/client/src/function.ts': `import { test } from 'vite-plus/test';
+ export const check = function(fn: any) { test('wrapped', fn);
  };
 `,
-      'apps/client/src/good.test.ts':
-        "import { test } from '@study/testing'; test.unit.stable('renders', () => {});",
-      'packages/testing/src/react/setup.ts':
-        "import { configure } from '@testing-library/react'; configure({asyncUtilTimeout: 5000});",
-      'tooling/testing/runner.ts':
-        "import { createVitest } from 'vite-plus/test/node'; createVitest('test', {});"
-    });
+    'apps/client/src/good.test.ts':
+      "import { test } from 'vite-plus/test'; test('renders', () => {});",
+    'tooling/testing/runner.ts':
+      "import { createVitest } from 'vite-plus/test/node'; createVitest('test', {});"
+  });
 
-    expect([...new Set(paths)]).toEqual([
-      'apps/client/src/arrow.ts',
-      'apps/client/src/custom.test.ts',
-      'apps/client/src/function.ts',
-      'apps/client/src/policy.test.ts',
-      'apps/client/src/registration.test.ts',
-      'apps/client/src/runner.ts'
-    ]);
-  }
-);
+  expect([...new Set(paths)]).toEqual([
+    'apps/client/src/arrow.ts',
+    'apps/client/src/custom.test.ts',
+    'apps/client/src/function.ts',
+    'apps/client/src/policy.test.ts',
+    'apps/client/src/registration.test.ts',
+    'apps/client/src/runner.ts'
+  ]);
+});
 
-test.unit.stable(
-  'application server specs own their processes under the plain runner',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('application server specs own their processes under the plain runner', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/server/src/core/clock/clock.service.spec.ts': "Bun.spawn(['bun', 'main.ts']);",
-      'apps/server/src/notes/notes.controller.e2e-spec.ts': "Bun.spawn(['bun', 'main.ts']);",
-      'apps/server/test/app.e2e-spec.ts': "Bun.spawn(['bun', 'main.ts']);",
-      'apps/server/test/main.test.ts': "Bun.spawn(['bun', 'main.ts']);"
-    });
+  const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+    'apps/server/src/core/clock/clock.service.spec.ts': "Bun.spawn(['bun', 'main.ts']);",
+    'apps/server/src/notes/notes.controller.spec.ts': "Bun.spawn(['bun', 'main.ts']);",
+    'apps/server/test/app.spec.ts': "Bun.spawn(['bun', 'main.ts']);",
+    'apps/server/test/main.test.ts': "Bun.spawn(['bun', 'main.ts']);"
+  });
 
-    expect([...new Set(paths)]).toEqual(['apps/server/test/main.test.ts']);
-  }
-);
-
-test.unit.stable(
-  'client api specs render through the shared React harness but not raw testing libraries',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/lib/api/harness.spec.tsx':
-        "import { createReactHarness } from '@study/testing/react'; createReactHarness();",
-      'apps/client/src/lib/api/raw.spec.tsx': "import { render } from '@testing-library/react';",
-      'apps/client/src/pages/notes/harness.test.tsx':
-        "import { createReactHarness } from '@study/testing/react'; createReactHarness();"
-    });
-
-    expect([...new Set(paths)]).toEqual([
-      'apps/client/src/lib/api/raw.spec.tsx',
-      'apps/client/src/pages/notes/harness.test.tsx'
-    ]);
-  }
-);
+  expect([...new Set(paths)]).toEqual(['apps/server/test/main.test.ts']);
+});

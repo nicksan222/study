@@ -1,4 +1,4 @@
-import type { PageVersionId, SelectionReference } from '@study/contracts';
+import type { PageVersionId, SelectionReference } from '@study/server/api';
 import { Button } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';

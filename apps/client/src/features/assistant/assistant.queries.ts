@@ -1,4 +1,4 @@
-import type { MessageId, NoteId, ChatMessage } from '@study/contracts';
+import type { MessageId, NoteId, ChatMessage } from '@study/server/api';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 

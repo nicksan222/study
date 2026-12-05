@@ -1,5 +1,5 @@
-import { StudyError } from '@study/contracts';
-import type { NoteId, MessageId, VersionId, ChatMessage } from '@study/contracts';
+import { StudyError } from '@study/server/api';
+import type { NoteId, MessageId, VersionId, ChatMessage } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 

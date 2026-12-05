@@ -1,27 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import {
-  listSchema,
-  messageIdSchema,
-  noteSourcesInputSchema,
-  pageKeySchema,
-  saveSchema,
-  sourceIdSchema,
-  threadInputSchema,
-  versionIdSchema
-} from '@study/contracts';
-import type {
-  ChatMessage,
-  EditOutcome,
-  ExactExtraction,
-  NoteSource,
-  PageList,
-  ThreadPage
-} from '@study/contracts';
+import { listSchema, noteSourcesInputSchema, pageKeySchema, saveSchema } from '@study/server/api';
+import type { EditOutcome, ExactExtraction, NoteSource, PageList } from '@study/server/api';
 import { z } from 'zod';
 
-import { AssistantTool } from '../../../core/ai/tools/assistant-tool.decorator.ts';
+import { AssistantTool } from '#core/ai';
+
+import { messageIdSchema, sourceIdSchema, versionIdSchema } from '../../../api/ids.ts';
 import { PagesService } from '../../../pages/pages.service.ts';
 import { SourcesService } from '../../../sources/sources.service.ts';
+import { threadInputSchema } from '../../dto/thread-page.dto.ts';
+import type { ThreadPage } from '../../dto/thread-page.dto.ts';
+import type { ChatMessage } from '../../entities/chat-message.entity.ts';
 import { NotesService } from '../../notes.service.ts';
 import { AssistantRuns } from '../assistant-runs.service.ts';
 import type { AssistantToolContext } from '../assistant-runs.types.ts';

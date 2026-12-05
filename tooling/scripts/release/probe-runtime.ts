@@ -1,5 +1,5 @@
 /** Exercises the staged public client and server from the bundled workspace. */
-import { createStudyClient } from '@study/contracts';
+import { createStudyClient } from '@study/server/api';
 
 const url = Bun.env.STUDY_PROBE_URL;
 

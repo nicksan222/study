@@ -1,11 +1,11 @@
 import { providerError } from '@nestjs/ai/testing';
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
-import type { AgentUpdate } from '@study/contracts';
 import { describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
 import { openAgentRunner } from '../../../test/testing/agent-runner.ts';
+import { StudyError } from '../../api/errors.ts';
+import type { AgentUpdate } from '../../workflows/dto/agent-progress.dto.ts';
 import { Agent } from './agent.base.ts';
 import type { AgentPart } from './agent.base.ts';
 

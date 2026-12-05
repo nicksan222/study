@@ -1,5 +1,5 @@
-import type { PageTransformContext, PageVersionId, TransformSnapshot } from '@study/contracts';
-
+import type { PageVersionId } from '../../api/ids.ts';
+import type { PageTransformContext, TransformSnapshot } from '../entities/page-transform.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { authorizedTransformAssets } from '../transforms/decoders/page-transform.decoder.ts';
 

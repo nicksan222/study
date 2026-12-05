@@ -1,17 +1,18 @@
-import { noteIdSchema } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
 
-import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
+import { DatabaseService } from '#core/database/database.service';
 import {
   eq,
   note_deletion_correlations,
   note_run_contexts,
   notes as noteRows,
   sql
-} from '../../core/database/index.ts';
-import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
-import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
+} from '#core/database/index';
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+
+import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
+import { noteIdSchema } from '../../api/ids.ts';
 import { NotesService } from '../notes.service.ts';
 import { NoteDeletionService } from './note-deletion.service.ts';
 

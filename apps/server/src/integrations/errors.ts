@@ -1,5 +1,5 @@
-import { StudyError } from '@study/contracts';
-import type { ErrorKind, StudyErrorOptions } from '@study/contracts';
+import { StudyError } from '../api/errors.ts';
+import type { ErrorKind, StudyErrorOptions } from '../api/errors.ts';
 
 export function fromFailure(kind: ErrorKind, message: string, options?: StudyErrorOptions) {
   return new StudyError(kind, message, options);
@@ -19,6 +19,10 @@ export function invalidInput(message: string, options?: StudyErrorOptions) {
 
 export function notFound() {
   return new StudyError('not_found', 'Integration import missing');
+}
+
+export function providerUnavailable() {
+  return new StudyError('unsupported', 'Integration provider is unavailable');
 }
 
 export function unsupported() {

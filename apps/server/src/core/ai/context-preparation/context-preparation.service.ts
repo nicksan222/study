@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import { z } from 'zod';
 
+import { StudyError } from '../../../api/errors.ts';
 import { AgentRunner } from '../agent-runner.service.ts';
 import type { Agent } from '../agent.base.ts';
 import type {

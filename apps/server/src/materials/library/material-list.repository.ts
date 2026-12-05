@@ -1,23 +1,13 @@
 /** @file Lists project materials with the requested filters and ordering. */
 
 import { Injectable } from '@nestjs/common';
-import type { MaterialId, materialCountInputSchema as countInputSchema } from '@study/contracts';
-import type { z } from 'zod';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import * as s from '../../core/database/index.ts';
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  sql
-} from '../../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import * as s from '#core/database/index';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from '#core/database/index';
+
+import type { MaterialId } from '../../api/ids.ts';
+import type { MaterialCountInput } from '../dto/get-material.dto.ts';
 import type { MaterialListInput } from './material-list.repository.types.ts';
 import { MaterialReadsRepository, required } from './material-reads.repository.ts';
 import { MaterialWritesRepository } from './material-writes.repository.ts';
@@ -29,7 +19,7 @@ export class MaterialListRepository {
     private readonly writes: MaterialWritesRepository
   ) {}
 
-  private filtersFor(tx: Transaction, input: z.output<typeof countInputSchema>) {
+  private filtersFor(tx: Transaction, input: MaterialCountInput) {
     if (input.projectId !== undefined) this.writes.assertProject(tx, input.projectId);
 
     return [
@@ -113,7 +103,7 @@ export class MaterialListRepository {
     };
   }
 
-  count(tx: Transaction, input: z.output<typeof countInputSchema>) {
+  count(tx: Transaction, input: MaterialCountInput) {
     const filters = this.filtersFor(tx, input);
 
     if (input.noteId !== undefined) {

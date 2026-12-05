@@ -1,14 +1,15 @@
 import { Test } from '@nestjs/testing';
 import { WorkflowClient } from '@nestjs/workflows';
-import type { SourcePublicationRequested } from '@study/contracts';
 import { expect, onTestFinished, test } from 'vite-plus/test';
+
+import { DatabaseService } from '#core/database/database.service';
+import { eq, workflowEvents } from '#core/database/index';
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { OutboxService } from '#core/outbox/outbox.service';
 
 import { DatabaseTestingModule } from '../../../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../../../test/testing/workflow-testing.module.ts';
-import { DatabaseService } from '../../../core/database/database.service.ts';
-import { eq, workflowEvents } from '../../../core/database/index.ts';
-import { OutboxDispatcher } from '../../../core/outbox/outbox-dispatcher.service.ts';
-import { OutboxService } from '../../../core/outbox/outbox.service.ts';
+import type { SourcePublicationRequested } from '../../../api/events.ts';
 import { decodeText } from '../../decoders/text.decoder.ts';
 import { SourcesRepository } from '../../sources.repository.ts';
 import { SourcesService } from '../../sources.service.ts';

@@ -4,9 +4,8 @@ import {
   askResultSchema,
   defaultWorkspacePreferences,
   noteSchema
-} from '@study/contracts';
-import type { AskResult, AssistantAskInput, ChatMessage } from '@study/contracts';
-import type { test } from '@study/testing';
+} from '@study/server/api';
+import type { AskResult, AssistantAskInput, ChatMessage } from '@study/server/api';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -14,6 +13,7 @@ import {
   RouterProvider
 } from '@tanstack/react-router';
 import { render } from '@testing-library/react';
+import { vi } from 'vite-plus/test';
 
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 
@@ -53,20 +53,20 @@ function message(
   });
 }
 
-export function createAssistantHarness(mock: test.Mock) {
+export function createAssistantHarness() {
   const api = {
-    note: mock.fn(),
-    chats: mock.fn(),
-    context: mock.fn(),
-    newChat: mock.fn(),
-    thread: mock.fn(),
-    ask: mock.fn<(input: AssistantAskInput) => Promise<AskResult>>(),
-    provenance: mock.fn(),
-    progress: mock.fn(),
-    executions: mock.fn(),
-    transcribe: mock.fn(),
-    reanswer: mock.fn(),
-    cancel: mock.fn()
+    note: vi.fn(),
+    chats: vi.fn(),
+    context: vi.fn(),
+    newChat: vi.fn(),
+    thread: vi.fn(),
+    ask: vi.fn<(input: AssistantAskInput) => Promise<AskResult>>(),
+    provenance: vi.fn(),
+    progress: vi.fn(),
+    executions: vi.fn(),
+    transcribe: vi.fn(),
+    reanswer: vi.fn(),
+    cancel: vi.fn()
   };
   let messages: ChatMessage[] = [];
 

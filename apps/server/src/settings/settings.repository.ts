@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-import type { Transaction } from '../core/database/database.service.ts';
-import { and, eq, preferences } from '../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import { and, eq, preferences } from '#core/database/index';
+
 import { catalogSnapshotSchema } from './settings.repository.schema.ts';
 import type { CatalogSnapshot, PreferenceScope } from './settings.repository.types.ts';
 

@@ -1,21 +1,4 @@
 import {
-  contentInputKey,
-  defaultQuizSettings,
-  studyNotesInstructionLimit,
-  practiceGenerationSettings,
-  writtenExamTopicLimit
-} from '@study/contracts';
-import type {
-  PageId,
-  PageVersionId,
-  ProjectId,
-  ContentInput,
-  MaterialGenerationInput,
-  WrittenExamInput,
-  QuizSettings,
-  StudyNotesRequest
-} from '@study/contracts';
-import {
   PageIcon,
   MatchingIcon,
   QuizIcon,
@@ -27,6 +10,23 @@ import {
   AssistantIcon,
   CompletedIcon
 } from '@study/icons';
+import {
+  contentInputKey,
+  defaultQuizSettings,
+  studyNotesInstructionLimit,
+  practiceGenerationSettings,
+  writtenExamTopicLimit
+} from '@study/server/api';
+import type {
+  PageId,
+  PageVersionId,
+  ProjectId,
+  ContentInput,
+  MaterialGenerationInput,
+  WrittenExamInput,
+  QuizSettings,
+  StudyNotesRequest
+} from '@study/server/api';
 import {
   Button,
   RetryButton,

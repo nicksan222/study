@@ -1,8 +1,8 @@
-import { test } from '@study/testing';
+import { test } from 'vite-plus/test';
 
 import { MicrophoneSegments, microphoneSampleRate } from './microphone-segments';
 
-test.unit.stable('cuts near a pause without dropping or duplicating captured PCM', ({ expect }) => {
+test('cuts near a pause without dropping or duplicating captured PCM', ({ expect }) => {
   const limit = 10 * microphoneSampleRate;
   const audio = new Float32Array(limit + 240).fill(0.5);
   const silenceStart = limit - 960;
@@ -31,21 +31,18 @@ test.unit.stable('cuts near a pause without dropping or duplicating captured PCM
   expect(segments.finish()).toEqual(audio.slice(chunk.length));
 });
 
-test.unit.stable(
-  'bounds uninterrupted speech and rejects a backlogged second chunk',
-  ({ expect }) => {
-    const limit = 10 * microphoneSampleRate;
-    const segments = new MicrophoneSegments(limit);
-    const audio = new Float32Array(3 * limit).fill(0.25);
-    const lengths: number[] = [];
+test('bounds uninterrupted speech and rejects a backlogged second chunk', ({ expect }) => {
+  const limit = 10 * microphoneSampleRate;
+  const segments = new MicrophoneSegments(limit);
+  const audio = new Float32Array(3 * limit).fill(0.25);
+  const lengths: number[] = [];
 
-    expect(
-      segments.write(audio, (chunk) => {
-        lengths.push(chunk.length);
+  expect(
+    segments.write(audio, (chunk) => {
+      lengths.push(chunk.length);
 
-        return lengths.length === 1;
-      })
-    ).toBe(false);
-    expect(lengths).toEqual([limit, limit]);
-  }
-);
+      return lengths.length === 1;
+    })
+  ).toBe(false);
+  expect(lengths).toEqual([limit, limit]);
+});

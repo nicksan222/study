@@ -1,4 +1,4 @@
-import type { AgentProgressInput, AgentProgress } from '@study/contracts';
+import type { AgentProgressInput, AgentProgress } from '@study/server/api';
 import { AiActivity } from '@study/ui';
 import type { ReactNode } from 'react';
 

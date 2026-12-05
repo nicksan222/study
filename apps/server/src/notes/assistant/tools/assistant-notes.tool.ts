@@ -1,17 +1,20 @@
 import { Injectable } from '@nestjs/common';
+import { projectNoteInputSchema } from '@study/server/api';
+import type { z } from 'zod';
+
+import { AssistantTool } from '#core/ai';
+
+import { ProjectsService } from '../../../projects/projects.service.ts';
 import {
   createNoteInputSchema,
   noteIdInputSchema,
-  notePageInputSchema,
-  projectNoteInputSchema,
-  renameNoteInputSchema,
-  threadInputSchema
-} from '@study/contracts';
-import type { Note, NotePage, ThreadPage } from '@study/contracts';
-import type { z } from 'zod';
-
-import { AssistantTool } from '../../../core/ai/tools/assistant-tool.decorator.ts';
-import { ProjectsService } from '../../../projects/projects.service.ts';
+  renameNoteInputSchema
+} from '../../dto/note-inputs.dto.ts';
+import { notePageInputSchema } from '../../dto/note-page.dto.ts';
+import type { NotePage } from '../../dto/note-page.dto.ts';
+import { threadInputSchema } from '../../dto/thread-page.dto.ts';
+import type { ThreadPage } from '../../dto/thread-page.dto.ts';
+import type { Note } from '../../entities/note.entity.ts';
 import { NotesService } from '../../notes.service.ts';
 
 const membership = {

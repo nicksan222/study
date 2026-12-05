@@ -1,4 +1,3 @@
-import type { projectSymbols, projectIconColors } from '@study/contracts';
 import {
   BookIcon,
   NotebookIcon,
@@ -30,6 +29,7 @@ import {
 } from '@study/icons';
 import type { IconComponent } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
+import type { projectSymbols, projectIconColors } from '@study/server/api';
 
 export const subjectSymbols = {
   book: { Icon: BookIcon, label: 'SubjectSymbolBook' },

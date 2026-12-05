@@ -1,21 +1,22 @@
+import { catalogs } from '@study/localization';
 import {
   assistantAgentNames,
   plainBlock,
   replyInputSchema,
   replyOutputSchema,
   StudyError
-} from '@study/contracts';
-import type { JsonValue } from '@study/contracts';
-import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+} from '@study/server/api';
+import type { JsonValue } from '@study/server/api';
 
 import { biologyLibrary, studyPage } from './fixtures/biology.ts';
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 const copy = catalogs.english;
 
-test.browser.use({ aiEnabled: true });
+test.use({ aiEnabled: true });
 
-type Context = Pick<test.browser.Context, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>;
+type Context = Pick<BrowserFixtures, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>;
 
 const assistant = {
   id: assistantAgentNames.assistant,
@@ -150,94 +151,88 @@ async function workspace({ page, rpc, study, ai, expect }: Context) {
   };
 }
 
-test.browser.stable(
-  'Board assistant reply',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    const chat = await workspace({ page, rpc, study, ai, expect });
+test('Board assistant reply', async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
+  const chat = await workspace({ page, rpc, study, ai, expect });
 
-    const scripted = ai.next(assistant, {
-      input: asked(settingsQuestion),
-      output: settingsReply,
-      tools: [
-        { name: 'read_settings', params: {}, hold: true },
-        { name: 'update_review_settings', params: { newCardsPerDay: 20 }, hold: true },
-        { name: 'list_subjects', params: { limit: 100 }, hold: true }
-      ]
-    });
+  const scripted = ai.next(assistant, {
+    input: asked(settingsQuestion),
+    output: settingsReply,
+    tools: [
+      { name: 'read_settings', params: {}, hold: true },
+      { name: 'update_review_settings', params: { newCardsPerDay: 20 }, hold: true },
+      { name: 'list_subjects', params: { limit: 100 }, hold: true }
+    ]
+  });
 
-    await chat.open();
-    await timed(rpc, () => chat.ask(settingsQuestion), scripted.tools, [0.7, 0.5, 0.1]);
-    const reply = chat.main.getByText('No other settings changed.');
+  await chat.open();
+  await timed(rpc, () => chat.ask(settingsQuestion), scripted.tools, [0.7, 0.5, 0.1]);
+  const reply = chat.main.getByText('No other settings changed.');
 
-    await expect(reply).toBeVisible();
-    await chat.main
-      .getByRole('button', { name: new RegExp(copy.AssistantCallUpdateReviewSettings) })
-      .click();
-    const result = chat.main.getByRole('term').filter({ hasText: copy.AssistantToolOutput });
+  await expect(reply).toBeVisible();
+  await chat.main
+    .getByRole('button', { name: new RegExp(copy.AssistantCallUpdateReviewSettings) })
+    .click();
+  const result = chat.main.getByRole('term').filter({ hasText: copy.AssistantToolOutput });
 
-    await expectScreenshot('Assistant', {
-      target: 'viewport',
-      ready: () => expect(result).toBeVisible()
-    });
-    await expectScreenshot('Assistant', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(result).toBeVisible()
-    });
-    await expectScreenshot('AssistantTablet', {
-      target: 'viewport',
-      ready: () => expect(result).toBeVisible()
-    });
-    await expectScreenshot('AssistantPhone', {
-      target: 'viewport',
-      ready: () => expect(result).toBeVisible()
-    });
-    await page.getByRole('button', { name: copy.AssistantDetails, exact: true }).click();
-    const details = page.getByRole('complementary', { name: copy.AssistantDetails });
+  await expectScreenshot('Assistant', {
+    target: 'viewport',
+    ready: () => expect(result).toBeVisible()
+  });
+  await expectScreenshot('Assistant', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(result).toBeVisible()
+  });
+  await expectScreenshot('AssistantTablet', {
+    target: 'viewport',
+    ready: () => expect(result).toBeVisible()
+  });
+  await expectScreenshot('AssistantPhone', {
+    target: 'viewport',
+    ready: () => expect(result).toBeVisible()
+  });
+  await page.getByRole('button', { name: copy.AssistantDetails, exact: true }).click();
+  const details = page.getByRole('complementary', { name: copy.AssistantDetails });
 
-    await expectScreenshot('AssistantDetailsMobile', {
-      target: 'viewport',
-      ready: () => expect(details.getByText(copy.AssistantDeleteChat)).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('AssistantDetailsMobile', {
+    target: 'viewport',
+    ready: () => expect(details.getByText(copy.AssistantDeleteChat)).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Board assistant thinking',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    const chat = await workspace({ page, rpc, study, ai, expect });
-    const thinking = ai.next(assistant, {
-      input: asked(settingsQuestion),
-      output: settingsReply,
-      hold: true
-    });
+test('Board assistant thinking', async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
+  const chat = await workspace({ page, rpc, study, ai, expect });
+  const thinking = ai.next(assistant, {
+    input: asked(settingsQuestion),
+    output: settingsReply,
+    hold: true
+  });
 
-    await chat.open();
-    await chat.ask(settingsQuestion);
-    await thinking.called;
-    const status = chat.main.getByText(copy.AssistantThinking);
+  await chat.open();
+  await chat.ask(settingsQuestion);
+  await thinking.called;
+  const status = chat.main.getByText(copy.AssistantThinking);
 
-    await expectScreenshot('AssistantThinking', {
-      target: 'viewport',
-      ready: () => expect(status).toBeVisible()
-    });
-    await expectScreenshot('AssistantThinking', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(status).toBeVisible()
-    });
-    await expectScreenshot('AssistantThinkingTablet', {
-      target: 'viewport',
-      ready: () => expect(status).toBeVisible()
-    });
-    await expectScreenshot('AssistantThinkingPhone', {
-      target: 'viewport',
-      ready: () => expect(status).toBeVisible()
-    });
-    thinking.release();
-    await expect(chat.main.getByText('No other settings changed.')).toBeVisible();
-  }
-);
+  await expectScreenshot('AssistantThinking', {
+    target: 'viewport',
+    ready: () => expect(status).toBeVisible()
+  });
+  await expectScreenshot('AssistantThinking', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(status).toBeVisible()
+  });
+  await expectScreenshot('AssistantThinkingTablet', {
+    target: 'viewport',
+    ready: () => expect(status).toBeVisible()
+  });
+  await expectScreenshot('AssistantThinkingPhone', {
+    target: 'viewport',
+    ready: () => expect(status).toBeVisible()
+  });
+  thinking.release();
+  await expect(chat.main.getByText('No other settings changed.')).toBeVisible();
+});
 
 const summaryReply =
   'I read pages 4–6 of Lecture 7.pdf and made a one-page summary with the two phases and the net yield.';
@@ -283,284 +278,279 @@ function summaryTools(
   ];
 }
 
-test.browser.stable(
-  'Board assistant working',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    const chat = await workspace({ page, rpc, study, ai, expect });
-    const reply = ai.next(assistant, {
-      input: asked(summaryQuestion),
-      output: summaryReply,
-      tools: summaryTools(chat, true)
-    });
+test('Board assistant working', async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
+  const chat = await workspace({ page, rpc, study, ai, expect });
+  const reply = ai.next(assistant, {
+    input: asked(summaryQuestion),
+    output: summaryReply,
+    tools: summaryTools(chat, true)
+  });
 
-    await chat.open();
-    await chat.ask(summaryQuestion);
-    await reply.tools[1]!.called;
-    const working = chat.main.getByText(copy.AssistantActivityRunning.replace('{count}', '2'));
+  await chat.open();
+  await chat.ask(summaryQuestion);
+  await reply.tools[1]!.called;
+  const working = chat.main.getByText(copy.AssistantActivityRunning.replace('{count}', '2'));
 
-    await expectScreenshot('AssistantWorking', {
-      target: 'viewport',
-      ready: () => expect(working).toBeVisible()
-    });
-    await expectScreenshot('AssistantWorking', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(working).toBeVisible()
-    });
-    await expectScreenshot('AssistantWorkingTablet', {
-      target: 'viewport',
-      ready: () => expect(working).toBeVisible()
-    });
-    await expectScreenshot('AssistantWorkingPhone', {
-      target: 'viewport',
-      ready: () => expect(working).toBeVisible()
-    });
-    reply.tools[1]!.release();
-    await expect(chat.main.getByText(summaryReply)).toBeVisible();
-  }
-);
+  await expectScreenshot('AssistantWorking', {
+    target: 'viewport',
+    ready: () => expect(working).toBeVisible()
+  });
+  await expectScreenshot('AssistantWorking', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(working).toBeVisible()
+  });
+  await expectScreenshot('AssistantWorkingTablet', {
+    target: 'viewport',
+    ready: () => expect(working).toBeVisible()
+  });
+  await expectScreenshot('AssistantWorkingPhone', {
+    target: 'viewport',
+    ready: () => expect(working).toBeVisible()
+  });
+  reply.tools[1]!.release();
+  await expect(chat.main.getByText(summaryReply)).toBeVisible();
+});
 
-test.browser.stable(
-  'Board assistant sources',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    const chat = await workspace({ page, rpc, study, ai, expect });
+test('Board assistant sources', async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
+  const chat = await workspace({ page, rpc, study, ai, expect });
 
-    const scripted = ai.next(assistant, {
-      input: asked(summaryQuestion),
-      output: summaryReply,
-      tools: [
-        { name: 'list_pages', params: { projectId: String(chat.project.id) } },
-        ...summaryTools(chat, false)
-      ].map((tool) => ({ ...tool, hold: true }))
-    });
+  const scripted = ai.next(assistant, {
+    input: asked(summaryQuestion),
+    output: summaryReply,
+    tools: [
+      { name: 'list_pages', params: { projectId: String(chat.project.id) } },
+      ...summaryTools(chat, false)
+    ].map((tool) => ({ ...tool, hold: true }))
+  });
 
-    await chat.open();
-    await timed(rpc, () => chat.ask(summaryQuestion), scripted.tools, [1.9, 1.8, 0.6]);
-    const done = chat.main.getByText(summaryReply);
+  await chat.open();
+  await timed(rpc, () => chat.ask(summaryQuestion), scripted.tools, [1.9, 1.8, 0.6]);
+  const done = chat.main.getByText(summaryReply);
 
-    await expectScreenshot('AssistantSources', {
-      target: 'viewport',
-      ready: () => expect(done).toBeVisible()
-    });
-    await expectScreenshot('AssistantSources', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(done).toBeVisible()
-    });
-    await expectScreenshot('AssistantSourcesTablet', {
-      target: 'viewport',
-      ready: () => expect(done).toBeVisible()
-    });
-    await expectScreenshot('AssistantSourcesPhone', {
-      target: 'viewport',
-      ready: () => expect(done).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('AssistantSources', {
+    target: 'viewport',
+    ready: () => expect(done).toBeVisible()
+  });
+  await expectScreenshot('AssistantSources', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(done).toBeVisible()
+  });
+  await expectScreenshot('AssistantSourcesTablet', {
+    target: 'viewport',
+    ready: () => expect(done).toBeVisible()
+  });
+  await expectScreenshot('AssistantSourcesPhone', {
+    target: 'viewport',
+    ready: () => expect(done).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Board assistant tool failed',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    const chat = await workspace({ page, rpc, study, ai, expect });
-    const question = 'Summarize Lecture 8 slides.pptx into a page.';
+test('Board assistant tool failed', async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
+  const chat = await workspace({ page, rpc, study, ai, expect });
+  const question = 'Summarize Lecture 8 slides.pptx into a page.';
 
-    ai.next(assistant, {
-      input: asked(question),
-      output:
-        'I couldn’t read Lecture 8 slides.pptx — its text is still being extracted. I can try again once it’s ready, or use Lecture 7.pdf instead.',
-      tools: [
-        { name: 'list_pages', params: { projectId: String(chat.project.id) } },
-        { name: 'read_page', params: { id: '9007199254740000' } }
-      ]
-    });
-    await chat.open();
-    await chat.ask(question);
-    const failure = chat.main.getByText(copy.AssistantToolFailedNotFound);
+  ai.next(assistant, {
+    input: asked(question),
+    output:
+      'I couldn’t read Lecture 8 slides.pptx — its text is still being extracted. I can try again once it’s ready, or use Lecture 7.pdf instead.',
+    tools: [
+      { name: 'list_pages', params: { projectId: String(chat.project.id) } },
+      { name: 'read_page', params: { id: '9007199254740000' } }
+    ]
+  });
+  await chat.open();
+  await chat.ask(question);
+  const failure = chat.main.getByText(copy.AssistantToolFailedNotFound);
 
-    await expectScreenshot('AssistantToolFailed', {
-      target: 'viewport',
-      ready: () => expect(failure).toBeVisible()
-    });
-    await expectScreenshot('AssistantToolFailed', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(failure).toBeVisible()
-    });
-    await expectScreenshot('AssistantToolFailedTablet', {
-      target: 'viewport',
-      ready: () => expect(failure).toBeVisible()
-    });
-    await expectScreenshot('AssistantToolFailedPhone', {
-      target: 'viewport',
-      ready: () => expect(failure).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('AssistantToolFailed', {
+    target: 'viewport',
+    ready: () => expect(failure).toBeVisible()
+  });
+  await expectScreenshot('AssistantToolFailed', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(failure).toBeVisible()
+  });
+  await expectScreenshot('AssistantToolFailedTablet', {
+    target: 'viewport',
+    ready: () => expect(failure).toBeVisible()
+  });
+  await expectScreenshot('AssistantToolFailedPhone', {
+    target: 'viewport',
+    ready: () => expect(failure).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Board assistant setup',
-  async ({ page, rpc, app, study, ai, expect, expectScreenshot }) => {
-    const chat = await workspace({ page, rpc, study, ai, expect });
+test('Board assistant setup', async ({ page, rpc, app, study, ai, expect, expectScreenshot }) => {
+  const chat = await workspace({ page, rpc, study, ai, expect });
 
+  ai.failNext(assistant, {
+    input: asked(settingsQuestion),
+    error: new StudyError('auth', 'The provider did not answer')
+  });
+  await chat.open();
+  await chat.ask(settingsQuestion);
+  const failed = chat.main.getByText(copy.AssistantSetupTitle, { exact: true });
+
+  await expectScreenshot('AssistantSetup', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('AssistantSetup', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('AssistantSetupTablet', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('AssistantSetupPhone', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+
+  const [waiting] = (
+    await rpc.client.workflows.executions({ workflows: ['notes.reply'], limit: 1 })
+  ).items;
+
+  if (!waiting) throw new Error('Assistant reply has no durable execution');
+
+  expect(waiting).toMatchObject({ status: 'suspended', configurationWaitReason: 'auth' });
+  const answer = 'The reply continued after signing in.';
+
+  ai.next(assistant, { input: asked(settingsQuestion), output: answer });
+  await app.account.connect({
+    subject: 'e2e-student',
+    clientId: 'e2e',
+    refreshToken: 'e2e-reconnected'
+  });
+  await expect(chat.main.getByText(answer, { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => (await rpc.client.workflows.execution({ id: waiting.id })).status)
+    .toBe('completed');
+});
+
+test('Board assistant reply error', async ({
+  page,
+  rpc,
+  app,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  const chat = await workspace({ page, rpc, study, ai, expect });
+
+  // The reply activity makes one attempt and three durable retries before it gives up.
+  const attempts = Array.from({ length: 4 }, () =>
     ai.failNext(assistant, {
       input: asked(settingsQuestion),
-      error: new StudyError('auth', 'The provider did not answer')
-    });
-    await chat.open();
-    await chat.ask(settingsQuestion);
-    const failed = chat.main.getByText(copy.AssistantSetupTitle, { exact: true });
+      error: new StudyError('transient', 'The provider did not answer')
+    })
+  );
 
-    await expectScreenshot('AssistantSetup', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('AssistantSetup', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('AssistantSetupTablet', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('AssistantSetupPhone', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
+  await chat.open();
+  await chat.ask(settingsQuestion);
+  await attempts[0]!.called;
+  const [execution] = (
+    await rpc.client.workflows.executions({
+      workflows: ['notes.reply'],
+      limit: 1
+    })
+  ).items;
 
-    const [waiting] = (
-      await rpc.client.workflows.executions({ workflows: ['notes.reply'], limit: 1 })
-    ).items;
+  if (!execution) throw new Error('Assistant reply has no durable execution');
 
-    if (!waiting) throw new Error('Assistant reply has no durable execution');
-
-    expect(waiting).toMatchObject({ status: 'suspended', configurationWaitReason: 'auth' });
-    const answer = 'The reply continued after signing in.';
-
-    ai.next(assistant, { input: asked(settingsQuestion), output: answer });
-    await app.account.connect({
-      subject: 'e2e-student',
-      clientId: 'e2e',
-      refreshToken: 'e2e-reconnected'
-    });
-    await expect(chat.main.getByText(answer, { exact: true })).toBeVisible();
-    await expect
-      .poll(async () => (await rpc.client.workflows.execution({ id: waiting.id })).status)
-      .toBe('completed');
+  for (const attempt of attempts.slice(1)) {
+    await expect.poll(() => app.clock.advanceToWake({ id: execution.id })).toBe(true);
+    await attempt.called;
   }
-);
 
-test.browser.stable(
-  'Board assistant reply error',
-  async ({ page, rpc, app, study, ai, expect, expectScreenshot }) => {
-    const chat = await workspace({ page, rpc, study, ai, expect });
+  const failed = chat.main.getByText(copy.AssistantReplyFailed, { exact: true });
 
-    // The reply activity makes one attempt and three durable retries before it gives up.
-    const attempts = Array.from({ length: 4 }, () =>
-      ai.failNext(assistant, {
-        input: asked(settingsQuestion),
-        error: new StudyError('transient', 'The provider did not answer')
-      })
-    );
+  await expectScreenshot('AssistantError', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('AssistantError', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('AssistantErrorTablet', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('AssistantErrorPhone', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+});
 
-    await chat.open();
-    await chat.ask(settingsQuestion);
-    await attempts[0]!.called;
-    const [execution] = (
-      await rpc.client.workflows.executions({
-        workflows: ['notes.reply'],
-        limit: 1
-      })
-    ).items;
+test('Board assistant loading', async ({
+  page,
+  rpc,
+  study,
+  ai,
+  expect,
+  expectScreenshot,
+  liveReads
+}) => {
+  const chat = await workspace({ page, rpc, study, ai, expect });
 
-    if (!execution) throw new Error('Assistant reply has no durable execution');
+  await chat.open();
+  liveReads.withhold('notes.thread');
+  await page.reload();
+  const opening = chat.main.getByText(
+    copy.AssistantOpening.replace('{title}', 'ATP yield per glucose')
+  );
 
-    for (const attempt of attempts.slice(1)) {
-      await expect.poll(() => app.clock.advanceToWake({ id: execution.id })).toBe(true);
-      await attempt.called;
-    }
+  await expectScreenshot('AssistantLoading', {
+    target: 'viewport',
+    ready: () => expect(opening).toBeVisible()
+  });
+  await expectScreenshot('AssistantLoading', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(opening).toBeVisible()
+  });
+  await expectScreenshot('AssistantLoadingTablet', {
+    target: 'viewport',
+    ready: () => expect(opening).toBeVisible()
+  });
+  await expectScreenshot('AssistantLoadingPhone', {
+    target: 'viewport',
+    ready: () => expect(opening).toBeVisible()
+  });
+});
 
-    const failed = chat.main.getByText(copy.AssistantReplyFailed, { exact: true });
+test('Board assistant empty', async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
+  const chat = await workspace({ page, rpc, study, ai, expect });
 
-    await expectScreenshot('AssistantError', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('AssistantError', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('AssistantErrorTablet', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('AssistantErrorPhone', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-  }
-);
+  await rpc.client.notes.newAssistantNote({ key: crypto.randomUUID() });
+  await page.goto(`/assistant?project=${chat.project.id}`);
+  const quiz = chat.main.getByRole('button', {
+    name: new RegExp(copy.AssistantSuggestQuizTitle.replace('{subject}', 'Biology'))
+  });
 
-test.browser.stable(
-  'Board assistant loading',
-  async ({ page, rpc, study, ai, expect, expectScreenshot, liveReads }) => {
-    const chat = await workspace({ page, rpc, study, ai, expect });
-
-    await chat.open();
-    liveReads.withhold('notes.thread');
-    await page.reload();
-    const opening = chat.main.getByText(
-      copy.AssistantOpening.replace('{title}', 'ATP yield per glucose')
-    );
-
-    await expectScreenshot('AssistantLoading', {
-      target: 'viewport',
-      ready: () => expect(opening).toBeVisible()
-    });
-    await expectScreenshot('AssistantLoading', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(opening).toBeVisible()
-    });
-    await expectScreenshot('AssistantLoadingTablet', {
-      target: 'viewport',
-      ready: () => expect(opening).toBeVisible()
-    });
-    await expectScreenshot('AssistantLoadingPhone', {
-      target: 'viewport',
-      ready: () => expect(opening).toBeVisible()
-    });
-  }
-);
-
-test.browser.stable(
-  'Board assistant empty',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    const chat = await workspace({ page, rpc, study, ai, expect });
-
-    await rpc.client.notes.newAssistantNote({ key: crypto.randomUUID() });
-    await page.goto(`/assistant?project=${chat.project.id}`);
-    const quiz = chat.main.getByRole('button', {
-      name: new RegExp(copy.AssistantSuggestQuizTitle.replace('{subject}', 'Biology'))
-    });
-
-    await expectScreenshot('AssistantEmpty', {
-      target: 'viewport',
-      ready: () => expect(quiz).toBeVisible()
-    });
-    await expectScreenshot('AssistantEmpty', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(quiz).toBeVisible()
-    });
-    await expectScreenshot('AssistantEmptyTablet', {
-      target: 'viewport',
-      ready: () => expect(quiz).toBeVisible()
-    });
-    await expectScreenshot('AssistantEmptyPhone', {
-      target: 'viewport',
-      ready: () => expect(quiz).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('AssistantEmpty', {
+    target: 'viewport',
+    ready: () => expect(quiz).toBeVisible()
+  });
+  await expectScreenshot('AssistantEmpty', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(quiz).toBeVisible()
+  });
+  await expectScreenshot('AssistantEmptyTablet', {
+    target: 'viewport',
+    ready: () => expect(quiz).toBeVisible()
+  });
+  await expectScreenshot('AssistantEmptyPhone', {
+    target: 'viewport',
+    ready: () => expect(quiz).toBeVisible()
+  });
+});

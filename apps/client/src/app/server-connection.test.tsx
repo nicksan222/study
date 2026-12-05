@@ -1,11 +1,14 @@
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { vi } from 'vite-plus/test';
 
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import * as host from '#client/lib/host.ts';
 import { LanguageProvider } from '#client/lib/i18n.tsx';
 import { useNativeAction } from '#client/lib/native-task.ts';
+import { test } from '#client/test/scenarios.tsx';
 
 import { ServerConnection } from './server-connection';
 
@@ -28,9 +31,9 @@ function Draft({ save }: { save: () => Promise<void> }) {
   );
 }
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'live outage recovery in %s preserves drafts and portals without replaying writes',
-  async (locale, { vi, rpcTestTransport, render, waitFor, expect, screen, fireEvent, act }) => {
+  async (locale, { expect }) => {
     const health = vi.fn().mockResolvedValue(healthy);
     const save = vi.fn().mockRejectedValue(new Error('Offline'));
     const fixture = rpcTestTransport(async () => health());

@@ -1,37 +1,34 @@
 /** Note-side coordination of page generation, page proposals and notebook study evidence. */
 import { Injectable } from '@nestjs/common';
-import { authoredPageInputLimit, blockIdSchema, createBlock } from '@study/contracts';
+import { authoredPageInputLimit, blockIdSchema, createBlock } from '@study/server/api';
 import type {
   ApplyProposalInput,
-  CaptureStudyEvidenceInput,
   KeepProposalInput,
   PageTransformContext,
-  PageVersionId,
-  ProjectId,
   ProposalOutcome,
-  ResolvedContentInput,
   StudyNotesRequest,
   TransformKey,
   TransformPublication,
   TransformRequest,
-  TransformSnapshot,
-  RunSelectionContext,
-  TransformSuggestionInput
-} from '@study/contracts';
+  TransformSnapshot
+} from '@study/server/api';
 
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import {
-  OutboxDispatcher,
-  triggeredExecutionId
-} from '../../core/outbox/outbox-dispatcher.service.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
-import type { AgentRunOwner } from '../../core/workflows/agent-progress.service.ts';
-import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
-import { WorkflowRetirementService } from '../../core/workflows/workflow-retirement.service.ts';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxDispatcher, triggeredExecutionId } from '#core/outbox/outbox-dispatcher.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import type { PageVersionId, ProjectId } from '../../api/ids.ts';
+import type { ResolvedContentInput } from '../../api/inputs.ts';
 import { PagesService } from '../../pages/pages.service.ts';
 import type { TransformRetry } from '../../pages/pages.service.types.ts';
 import { SourcesService } from '../../sources/sources.service.ts';
+import type { CaptureStudyEvidenceInput } from '../dto/note-inputs.dto.ts';
+import type { TransformSuggestionInput } from '../dto/suggest-transform-field.dto.ts';
+import type { RunSelectionContext } from '../entities/note-context.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NotesRepository, requireNote } from '../notes.repository.ts';
 import { NoteContextService } from './note-context.service.ts';

@@ -1,6 +1,6 @@
-import type { Note, NoteSummaries } from '@study/contracts';
 import { NoteIcon, DeleteIcon, MergeIcon, CloseIcon, PageIcon } from '@study/icons';
 import { age } from '@study/localization';
+import type { Note, NoteSummaries } from '@study/server/api';
 import { Button, useNowMinute, IconButton, Sidebar as SidebarUI, Spinner } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';

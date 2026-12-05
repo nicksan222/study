@@ -1,5 +1,4 @@
-import type { DependencyScope } from '@study/contracts';
-
+import type { DependencyScope } from '../../api/protocol.ts';
 import type { DbTransaction } from './db.ts';
 
 /** A synchronous transaction capability; it expires when its callback returns. */

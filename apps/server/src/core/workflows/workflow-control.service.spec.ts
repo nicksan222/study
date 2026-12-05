@@ -3,11 +3,13 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { NonRetryableStepError, Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
-import { agentRunIdSchema, executionIdSchema, StudyError } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
+import { StudyError } from '../../api/errors.ts';
+import { agentRunIdSchema } from '../../workflows/dto/agent-progress.dto.ts';
+import { executionIdSchema } from '../../workflows/entities/execution.entity.ts';
 import { AgentProgressService } from './agent-progress.service.ts';
 import { removeDatabase, temporaryDatabase } from './testing/database-files.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';

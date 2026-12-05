@@ -1,24 +1,24 @@
+import { Contract } from '#core/rpc/contract.decorator';
+import type { ContractImplementation } from '#core/rpc/contract.decorator';
+
+import type { ImportCapabilityInput } from './dto/check-import-capability.dto.ts';
 import type {
-  AddLinkInput,
-  CorrectBlockInput,
-  CountSourcesInput,
-  CreateSourceInput,
   CurrentExtractionInput,
   ExactExtractionInput,
   ExtractionHistoryInput,
-  ImportCapabilityInput,
+  RevisionExportInput
+} from './dto/extraction-inputs.dto.ts';
+import type { CountSourcesInput, SourcePageInput } from './dto/list-sources.dto.ts';
+import type { SourcePreviewInput } from './dto/preview-source.dto.ts';
+import type { SourceHistoryInput, SourceHistoryRetire } from './dto/retire-source-history.dto.ts';
+import type {
+  AddLinkInput,
+  CorrectBlockInput,
+  CreateSourceInput,
   ReplaceSourceInput,
   RequestProcessingInput,
-  RevisionExportInput,
-  SourceHistoryInput,
-  SourceHistoryRetire,
-  SourceIdInput,
-  SourcePageInput,
-  SourcePreviewInput
-} from '@study/contracts';
-
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+  SourceIdInput
+} from './dto/source-inputs.dto.ts';
 import {
   SourceConversionService,
   SourceRetirementService,

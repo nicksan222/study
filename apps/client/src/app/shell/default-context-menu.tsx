@@ -1,4 +1,3 @@
-import type { ProjectId } from '@study/contracts';
 import {
   OpenProjectIcon,
   QuizIcon,
@@ -7,6 +6,7 @@ import {
   SettingsIcon,
   CreateNoteIcon
 } from '@study/icons';
+import type { ProjectId } from '@study/server/api';
 import {
   ContextMenu,
   ContextMenuTrigger,

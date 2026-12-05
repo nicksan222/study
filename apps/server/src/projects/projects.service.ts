@@ -1,19 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import { createProjectInputSchema, setExamInputSchema } from '@study/contracts';
+
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+
+import type { ProjectId } from '../api/ids.ts';
+import { createProjectInputSchema, setExamInputSchema } from './dto/project-inputs.dto.ts';
 import type {
   CreateProjectInput,
-  Project,
-  ProjectId,
   ProjectNoteInput,
-  ProjectPage,
-  ProjectPageInput,
   RenameProjectInput,
   SetExamInput,
   SetProjectIconInput
-} from '@study/contracts';
-
-import { Clock } from '../core/clock/clock.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
+} from './dto/project-inputs.dto.ts';
+import type { ProjectPage, ProjectPageInput } from './dto/project-page.dto.ts';
+import type { Project } from './entities/project.entity.ts';
 import * as featureErrors from './errors.ts';
 import { ProjectsRepository } from './projects.repository.ts';
 import { requireProject } from './projects.repository.ts';

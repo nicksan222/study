@@ -1,46 +1,43 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  AnswerPracticeQuestionInput,
-  AnswerQuestionInput,
-  AttemptInput,
-  AttemptsInput,
-  AttemptsPage,
-  DueCardsInput,
-  DueCardsPage,
-  GradingSnapshot,
-  MaterialProgress,
-  MaterialProgressInput,
-  Practice,
-  PracticeInput,
-  PracticeSlot,
-  ProjectId,
-  PublishGradeInput,
-  PublishPracticeSlotInput,
-  QuizAttempt,
-  QuizAttemptCompleted,
-  QuizAttemptId,
-  QuizAttemptInProgress,
-  QuizQuestionId,
-  RetryPracticeQuestionInput,
-  ReviewCardInput,
-  ReviewedCard,
-  ReviewHistoryInput,
-  ReviewHistoryPage,
-  StartPracticeInput,
-  StartQuizInput,
-  StudySummary,
-  StudySummaryInput
-} from '@study/contracts';
 import { text } from '@study/localization';
 
-import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
-import type { BackupHooks } from '../core/backups/backup-participant.decorator.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { OutboxService } from '../core/outbox/outbox.service.ts';
-import { jsonDigest } from '../core/workflows/schema-json.service.ts';
+import { BackupParticipant } from '#core/backups/backup-participant.decorator';
+import type { BackupHooks } from '#core/backups/backup-participant.decorator';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import { jsonDigest } from '#core/workflows/schema-json.service';
+
+import type { ProjectId, QuizAttemptId, QuizQuestionId } from '../api/ids.ts';
 import { MaterialsService } from '../materials/materials.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
+import type { AttemptsInput, AttemptsPage } from './dto/attempts-page.dto.ts';
+import type { ReviewCardInput } from './dto/card-inputs.dto.ts';
+import type { DueCardsInput, DueCardsPage } from './dto/due-cards-page.dto.ts';
+import type {
+  AnswerPracticeQuestionInput,
+  PracticeInput,
+  PublishPracticeSlotInput,
+  RetryPracticeQuestionInput,
+  StartPracticeInput
+} from './dto/practice-inputs.dto.ts';
+import type {
+  AnswerQuestionInput,
+  AttemptInput,
+  PublishGradeInput,
+  StartQuizInput
+} from './dto/quiz-inputs.dto.ts';
+import type { ReviewHistoryInput, ReviewHistoryPage } from './dto/review-history-page.dto.ts';
+import type { MaterialProgressInput, StudySummaryInput } from './dto/study-progress-inputs.dto.ts';
+import type { ReviewedCard } from './entities/flashcard.entity.ts';
+import type { Practice, PracticeSlot } from './entities/practice.entity.ts';
+import type {
+  GradingSnapshot,
+  QuizAttempt,
+  QuizAttemptCompleted,
+  QuizAttemptInProgress
+} from './entities/quiz-attempt.entity.ts';
+import type { MaterialProgress, StudySummary } from './entities/study-progress.entity.ts';
 import type { SubmittedAnswer, PracticeSlotFailure } from './learning.service.types.ts';
 import { PracticeRepository } from './practice/practice.repository.ts';
 import { LearningRepository } from './quizzes/learning.repository.ts';

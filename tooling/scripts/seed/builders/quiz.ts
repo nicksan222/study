@@ -1,4 +1,4 @@
-import type { MaterialQuestionInput } from '@study/contracts';
+import type { MaterialQuestionInput } from '@study/server/api';
 
 type Question = MaterialQuestionInput;
 

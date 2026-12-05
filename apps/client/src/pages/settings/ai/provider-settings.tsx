@@ -1,4 +1,4 @@
-import type { AiProvider } from '@study/contracts';
+import type { AiProvider } from '@study/server/api';
 import { Button, Input, Settings, toastManager } from '@study/ui';
 import { useState } from 'react';
 

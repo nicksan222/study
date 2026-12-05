@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '../../../../api/errors.ts';
 
 /** Reads a whole response body, refusing one larger than `maxBytes`. */
 export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {

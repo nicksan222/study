@@ -1,7 +1,8 @@
 /** @file Reads a bounded table from a delimited text attachment. */
 
-import type { SourcePreview } from '@study/contracts';
 import { parse } from 'csv-parse/sync';
+
+import type { SourcePreview } from '../entities/source-preview.entity.ts';
 
 const maxPreviewRows = 60;
 

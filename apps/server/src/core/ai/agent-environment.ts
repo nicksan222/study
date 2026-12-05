@@ -1,6 +1,6 @@
-import type { sourcesOutputSchema } from '@study/contracts';
 import type { z } from 'zod';
 
+import type { sourcesOutputSchema } from '../../api/ai/sources.ts';
 import type { AgentToolSequence } from './tools/agent-tool-sequence.ts';
 
 export type SourceEvidence = z.infer<typeof sourcesOutputSchema>;

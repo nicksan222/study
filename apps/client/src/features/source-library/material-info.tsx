@@ -1,4 +1,3 @@
-import type { ExactExtraction, Source, SourceId } from '@study/contracts';
 import {
   CompletedIcon,
   DataStorageIcon,
@@ -10,6 +9,7 @@ import {
   RetryIcon
 } from '@study/icons';
 import { mediaSize, secondsTaken } from '@study/localization';
+import type { ExactExtraction, Source, SourceId } from '@study/server/api';
 import {
   Button,
   Dialog,

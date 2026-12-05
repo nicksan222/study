@@ -3,11 +3,12 @@ import type { AiContextType } from '@nestjs/ai';
 import { Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { JsonValue } from '@study/contracts';
 import { from, lastValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 
-import { ToolGuide } from '../../core/ai/tools/tool-guide.decorator.ts';
+import { ToolGuide } from '#core/ai';
+
+import type { JsonValue } from '../../api/json.ts';
 import * as featureErrors from '../errors.ts';
 import { AssistantRuns } from './assistant-runs.service.ts';
 import type { AssistantToolContext } from './assistant-runs.types.ts';

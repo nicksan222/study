@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { decodeBlockContent } from '@study/contracts';
 
-import { BackupParticipant } from '../../core/backups/backup-participant.decorator.ts';
-import type { BackupHooks } from '../../core/backups/backup-participant.decorator.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
+import { BackupParticipant } from '#core/backups/backup-participant.decorator';
+import type { BackupHooks } from '#core/backups/backup-participant.decorator';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   blocks,
@@ -12,9 +11,11 @@ import {
   source_processing,
   source_snapshots,
   sources
-} from '../../core/database/index.ts';
+} from '#core/database/index';
+
 import * as featureErrors from '../errors.ts';
 import { sameBytes, sha256, SourcesRepository } from '../sources.repository.ts';
+import { decodeBlockContent } from '../support/document.shared.ts';
 
 /** Verifies that every source in a detached backup retains its original and revision assets. */
 @BackupParticipant()

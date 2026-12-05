@@ -10,7 +10,7 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { spawnScopedProcess } from '@study/testing/process';
+import { spawnScopedProcess } from '@study/server/testing/support';
 
 import { connectDevTools } from '#tooling/testing/integrations/devtools';
 import { fs, path } from '#tooling/testing/integrations/filesystem';

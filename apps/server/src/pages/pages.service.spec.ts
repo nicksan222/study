@@ -1,14 +1,16 @@
 import { Test } from '@nestjs/testing';
-import { createBlock } from '@study/contracts';
-import type { Block, CreatePageInput } from '@study/contracts';
+import { createBlock } from '@study/server/api';
+import type { Block } from '@study/server/api';
 import { describe, expect, onTestFinished, test } from 'vite-plus/test';
+
+import { CoreModule } from '#core';
+import { Clock } from '#core/clock/clock.service';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { TestClock } from '../../test/testing/test-clock.ts';
 import { AuthModule } from '../auth/auth.module.ts';
-import { Clock } from '../core/clock/clock.service.ts';
-import { CoreModule } from '../core/core.module.ts';
 import { SettingsModule } from '../settings/settings.module.ts';
+import type { CreatePageInput } from './dto/create-page.dto.ts';
 import { PagesModule } from './pages.module.ts';
 import { PagesService } from './pages.service.ts';
 

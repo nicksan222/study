@@ -1,64 +1,66 @@
 /** @file Owns generated study material: library, export, generation, written exams. */
 
 import { Injectable } from '@nestjs/common';
-import {
-  contentInputKey,
-  hasTextualContent,
-  resolvedContentInputSchema,
-  StudyError,
-  validBlockTextRange,
-  writtenExamTurnLimit
-} from '@study/contracts';
-import type {
-  ActiveMaterialGenerationsInput,
-  AttachMaterialInput,
-  ContentInput,
-  CreateMaterialInput,
-  CreateMaterialVersionInput,
-  ErrorKind,
-  ExportMaterialVersionInput,
-  MaterialCitation,
-  MaterialCitationPage,
-  MaterialCitationsInput,
-  MaterialCountInput,
-  MaterialDetailDto,
-  MaterialGeneration,
-  MaterialGenerationHistory,
-  MaterialGenerationHistoryReferences,
-  MaterialGenerationInput,
-  MaterialGenerationPublication,
-  MaterialGenerationSnapshot,
-  MaterialId,
-  MaterialPage,
-  MaterialsInput,
-  MaterialVersionDetailDto,
-  MaterialVersionFile,
-  MaterialVersionId,
-  MaterialVersionPage,
-  MaterialVersionsInput,
-  ProjectId,
-  ResolvedContentInput,
-  RetryMaterialGenerationInput,
-  SetMaterialCitationsInput,
-  WrittenExamInput,
-  WrittenExamResult
-} from '@study/contracts';
+import { hasTextualContent, validBlockTextRange } from '@study/server/api';
 
-import { AgentRunner } from '../core/ai/agent-runner.service.ts';
-import { ContextPreparationService } from '../core/ai/context-preparation/context-preparation.service.ts';
-import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { OutboxService } from '../core/outbox/outbox.service.ts';
-import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
-import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
-import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { AgentRunner, ContextPreparationService } from '#core/ai';
+import { BackupParticipant } from '#core/backups/backup-participant.decorator';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import { StudyError } from '../api/errors.ts';
+import type { ErrorKind } from '../api/errors.ts';
+import type { MaterialId, MaterialVersionId, ProjectId } from '../api/ids.ts';
+import { contentInputKey, resolvedContentInputSchema } from '../api/inputs.ts';
+import type { ContentInput, ResolvedContentInput } from '../api/inputs.ts';
 import { NotesService } from '../notes/notes.service.ts';
 import type { NoteMaterialLinks } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { WrittenExamAgent } from './agents/written-exam.agent.ts';
+import type {
+  AttachMaterialInput,
+  CreateMaterialInput,
+  CreateMaterialVersionInput,
+  SetMaterialCitationsInput
+} from './dto/create-material.dto.ts';
+import type { ExportMaterialVersionInput } from './dto/export-material-version.dto.ts';
+import type {
+  MaterialCitationsInput,
+  MaterialCountInput,
+  MaterialsInput,
+  MaterialVersionsInput
+} from './dto/get-material.dto.ts';
+import type {
+  ActiveMaterialGenerationsInput,
+  MaterialGenerationInput,
+  RetryMaterialGenerationInput
+} from './dto/request-material-generation.dto.ts';
+import type { WrittenExamInput } from './dto/take-written-exam.dto.ts';
+import type { MaterialCitation } from './entities/material-citation.entity.ts';
+import type {
+  MaterialGeneration,
+  MaterialGenerationPublication,
+  MaterialGenerationSnapshot
+} from './entities/material-generation.entity.ts';
+import type {
+  MaterialCitationPage,
+  MaterialPage,
+  MaterialVersionPage
+} from './entities/material-page.entity.ts';
+import type { MaterialVersionFile } from './entities/material-version-file.entity.ts';
+import type { MaterialDetailDto, MaterialVersionDetailDto } from './entities/material.entity.ts';
+import { writtenExamTurnLimit } from './entities/written-exam.entity.ts';
+import type { WrittenExamResult } from './entities/written-exam.entity.ts';
 import * as featureErrors from './errors.ts';
+import type {
+  MaterialGenerationHistory,
+  MaterialGenerationHistoryReferences
+} from './generation/dto/material-generation-model.dto.ts';
 import { MaterialGenerationHistoryRepository } from './generation/material-generation-history.repository.ts';
 import { MaterialGenerationPublicationRepository } from './generation/material-generation-publication.repository.ts';
 import { MaterialGenerationRequestsRepository } from './generation/material-generation-requests.repository.ts';

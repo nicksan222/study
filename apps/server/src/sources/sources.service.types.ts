@@ -1,15 +1,9 @@
-import type {
-  Anchor,
-  ContentSnapshotId,
-  Document,
-  NoteId,
-  ProjectId,
-  SourceId,
-  SourceKind,
-  SourcePublicationRequested
-} from '@study/contracts';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
 
-import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
+import type { SourcePublicationRequested } from '../api/events.ts';
+import type { ContentSnapshotId, NoteId, ProjectId, SourceId } from '../api/ids.ts';
+import type { Anchor, Document } from './entities/document.entity.ts';
+import type { SourceKind } from './support/sniff.shared.ts';
 
 export type RecordingImport = {
   requestId: string;

@@ -1,17 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
-import { StudyError, voiceInstallationIdSchema } from '@study/contracts';
-import type {
-  DictationInput,
-  Transcription,
-  VoiceInstallationId,
-  VoiceStatus
-} from '@study/contracts';
 
-import { SpeechService } from '../core/speech/speech.service.ts';
-import { VoiceModelsService } from '../core/speech/voice-models.service.ts';
-import type { VoiceModels } from '../core/speech/voice-models.service.ts';
+import { SpeechService } from '#core/speech/speech.service';
+import { VoiceModelsService } from '#core/speech/voice-models.service';
+import type { VoiceModels } from '#core/speech/voice-models.service';
+
+import { StudyError } from '../api/errors.ts';
 import { SettingsService } from '../settings/settings.service.ts';
+import type { DictationInput } from './dto/transcribe.dto.ts';
+import type { Transcription } from './entities/transcription.entity.ts';
+import { voiceInstallationIdSchema } from './entities/voice-status.entity.ts';
+import type { VoiceInstallationId, VoiceStatus } from './entities/voice-status.entity.ts';
 import * as featureErrors from './errors.ts';
 import {
   speechModelDirectory,

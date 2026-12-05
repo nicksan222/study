@@ -16,10 +16,11 @@
   },
   "include": [
     "../../apps/server/src/**/*.ts",
-    "../../apps/server/test/*.e2e-spec.ts",
+    "../../apps/server/test/app.spec.ts",
     "../../apps/server/test/database/**/*.ts",
     "../../apps/server/test/testing/create-test-app.ts",
     "../../apps/server/test/testing/control/*.ts",
+    "../../apps/server/test/testing/support/**/*.ts",
     "../../apps/server/test/testing/reflect.ts"
   ]
 }

@@ -1,5 +1,5 @@
-import type { NoteId } from '@study/contracts';
 import { DockBelowIcon, DockBesideIcon, GenerateIcon } from '@study/icons';
+import type { NoteId } from '@study/server/api';
 import { IconButton, WorkspaceCard, WorkspaceDeskSurface as Desk } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

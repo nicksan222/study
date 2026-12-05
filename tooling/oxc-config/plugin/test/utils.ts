@@ -1,5 +1,5 @@
-import type { test } from '@study/testing';
-import { temporaryDirectory } from '@study/testing/resources';
+import { temporaryDirectory } from '@study/server/testing/support';
+import type { UnitAssert, UnitTestContext } from '@study/tooling/testing/unit';
 
 const join = (...parts: string[]) => parts.join('/').replaceAll(/\/{2,}/g, '/');
 
@@ -30,12 +30,12 @@ async function writeSources(files: Record<string, string>, directory: string): P
 }
 
 async function runLint(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   directory: string,
   paths: readonly string[],
   rule?: string
 ): Promise<Diagnostic[]> {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const config = join(directory, 'oxlintrc.json');
 
@@ -75,12 +75,12 @@ async function runLint(
 }
 
 export async function lintFiles(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   files: Record<string, string>,
   rule?: string,
   workspace = false
 ): Promise<Diagnostic[]> {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   await using temporary = await temporaryDirectory({ prefix: 'oxlint-quality-' });
   const directory = temporary.path;
@@ -97,23 +97,23 @@ export async function lintFiles(
 }
 
 export function lintRule(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   rule: string,
   files: Record<string, string>,
   workspace = false
 ): Promise<Diagnostic[]> {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   return lintFiles({ assert }, files, rule, workspace);
 }
 
 /** Run workspace fixtures through the shared runner and retain their supplied paths. */
 export async function lintRulePaths(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   rule: string,
   files: Record<string, string>
 ): Promise<string[]> {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const paths = Object.keys(files).sort((a, b) => b.length - a.length);
 
@@ -129,13 +129,13 @@ export async function lintRulePaths(
 }
 
 export function checkWiring(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   rules: string[],
   configured: Record<string, unknown>,
   testFiles: string[],
   overrides: Record<string, unknown>[] = []
 ): void {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
   const configurations = [configured, ...overrides];
 
   for (const rule of rules) {
@@ -161,12 +161,12 @@ export function checkWiring(
 }
 
 export function assertDiagnostics(
-  { expect, assert: assertions }: Pick<test.unit.Context, 'expect' | 'assert'>,
+  { expect, assert: assertions }: Pick<UnitTestContext, 'expect' | 'assert'>,
   rule: string,
   diagnostics: Diagnostic[],
   expected: [string, string][]
 ): void {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   expect(
     diagnostics
@@ -183,12 +183,12 @@ export function assertDiagnostics(
 }
 
 function assertLintStatus(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   status: number | null,
   stderr: string,
   stdout: string
 ): void {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   assert.ok(status === 0 || status === 1, stderr || stdout);
 }

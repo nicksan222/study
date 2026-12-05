@@ -1,5 +1,4 @@
-import { StudyError } from '@study/contracts';
-
+import { StudyError } from '../../api/errors.ts';
 import * as featureErrors from '../errors.ts';
 import { orStudyError } from './common.decoder.ts';
 

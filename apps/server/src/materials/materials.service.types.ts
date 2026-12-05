@@ -1,6 +1,5 @@
-import type { WrittenExamInput } from '@study/contracts';
-
 import type { WrittenExamAgentInput } from './agents/written-exam.agent.ts';
+import type { WrittenExamInput } from './dto/take-written-exam.dto.ts';
 
 export type ExamStep = WrittenExamInput['step'];
 

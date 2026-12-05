@@ -1,12 +1,16 @@
 import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
+
 import {
   agentProgressLimit,
   agentToolProgressSchema,
   procedureTraceSchema
-} from '@study/contracts';
-import type { AgentObservation, AgentProgressInput, AgentToolProgress } from '@study/contracts';
-import { z } from 'zod';
-
+} from '../../workflows/dto/agent-progress.dto.ts';
+import type {
+  AgentObservation,
+  AgentProgressInput,
+  AgentToolProgress
+} from '../../workflows/dto/agent-progress.dto.ts';
 import type { Transaction } from '../database/database.service.ts';
 import {
   aiUsage,
@@ -20,23 +24,17 @@ import {
 import type {
   AgentRunRecord,
   AgentRunRow,
-  AgentUpdate
+  AgentRunUpdate
 } from './agent-progress.repository.types.ts';
 import type { AgentRunOwner } from './agent-progress.service.types.ts';
 import { executionStatus } from './execution-status.ts';
 import { parseStored, stringify } from './schema-json.service.ts';
 
-export type {
-  AgentRunRecord,
-  AgentRunRow,
-  AgentUpdate
-} from './agent-progress.repository.types.ts';
-
 export const toolsSchema = z.array(agentToolProgressSchema);
 
 function toolsAfter(
   stored: string,
-  event: Extract<AgentUpdate, { type: 'tool-start' | 'tool-finish' }>,
+  event: Extract<AgentRunUpdate, { type: 'tool-start' | 'tool-finish' }>,
   now: bigint
 ) {
   const tools: AgentToolProgress[] = parseStored(toolsSchema, stored);
@@ -52,7 +50,7 @@ function toolsAfter(
 
 function toolObservation(
   existing: AgentToolProgress | undefined,
-  event: Extract<AgentUpdate, { type: 'tool-start' | 'tool-finish' }>,
+  event: Extract<AgentRunUpdate, { type: 'tool-start' | 'tool-finish' }>,
   now: bigint
 ): AgentToolProgress {
   const base = { ...existing, toolCallId: event.toolCallId, toolName: event.toolName };
@@ -77,7 +75,7 @@ function toolObservation(
 }
 
 /** Terminal updates close the trace; other updates leave it untouched. */
-function traceAfter(stored: string | null, event: AgentUpdate, now: bigint): string | null {
+function traceAfter(stored: string | null, event: AgentRunUpdate, now: bigint): string | null {
   if (!stored || (event.type !== 'complete' && event.type !== 'failed')) return stored;
 
   return stringify({
@@ -87,7 +85,7 @@ function traceAfter(stored: string | null, event: AgentUpdate, now: bigint): str
   });
 }
 
-function changes(row: AgentRunRow, event: AgentUpdate, now: bigint) {
+function changes(row: AgentRunRow, event: AgentRunUpdate, now: bigint) {
   const update: Partial<typeof workflow_agent_runs.$inferInsert> = {
     revision: Number(row.revision) + 1,
     updated_at: Number(now),
@@ -161,7 +159,7 @@ export class AgentProgressRepository {
   update(
     tx: Transaction,
     row: AgentRunRow,
-    event: AgentUpdate,
+    event: AgentRunUpdate,
     phase: AgentRunRow['phase'] | undefined,
     at: bigint
   ): void {

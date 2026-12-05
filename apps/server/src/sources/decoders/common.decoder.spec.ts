@@ -1,6 +1,6 @@
-import { StudyError } from '@study/contracts';
 import { describe, expect, test } from 'vite-plus/test';
 
+import { StudyError } from '../../api/errors.ts';
 import { checkInput, document, orStudyError } from './common.decoder.ts';
 
 describe('source decoder primitives', () => {

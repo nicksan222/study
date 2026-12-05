@@ -1,10 +1,11 @@
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
 import type { Page } from 'playwright';
+
+import { test } from './harness/index.ts';
 
 const copy = catalogs.english;
 
-test.browser.use({ firstRun: true });
+test.use({ firstRun: true });
 
 async function advance(page: Page, from: readonly string[]) {
   for (const name of from)
@@ -14,7 +15,7 @@ async function advance(page: Page, from: readonly string[]) {
       .click();
 }
 
-test.browser.stable('Board onboarding welcome', async ({ page, expect, expectScreenshot }) => {
+test('Board onboarding welcome', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/notes');
   const language = page
     .getByRole('dialog', { name: copy.OnboardingWelcomeTitle, exact: true })
@@ -39,7 +40,7 @@ test.browser.stable('Board onboarding welcome', async ({ page, expect, expectScr
   });
 });
 
-test.browser.stable('Board onboarding subjects', async ({ page, expect, expectScreenshot }) => {
+test('Board onboarding subjects', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/notes');
   await advance(page, [
     copy.OnboardingWelcomeTitle,
@@ -70,7 +71,7 @@ test.browser.stable('Board onboarding subjects', async ({ page, expect, expectSc
   });
 });
 
-test.browser.stable('Board onboarding provider', async ({ page, expect, expectScreenshot }) => {
+test('Board onboarding provider', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/notes');
   await advance(page, [
     copy.OnboardingWelcomeTitle,

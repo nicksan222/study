@@ -1,4 +1,4 @@
-import { versionIdSchema } from '@study/contracts';
+import { versionIdSchema } from '@study/server/api';
 import { eq, sql } from 'drizzle-orm';
 
 import { Db } from '../../src/core/database/index.ts';

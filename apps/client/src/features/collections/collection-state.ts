@@ -1,4 +1,4 @@
-import type { ErrorKind, ProjectId } from '@study/contracts';
+import type { ErrorKind, ProjectId } from '@study/server/api';
 
 import { localCell, useLocalCell } from '#client/features/note-workspace/local-state.ts';
 import { toStudyError } from '#client/lib/api/errors.ts';

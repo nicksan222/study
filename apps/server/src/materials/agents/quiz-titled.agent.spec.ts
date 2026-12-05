@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { Language } from '@study/contracts';
+import { Language } from '@study/server/api';
 import { expect, test } from 'vite-plus/test';
 
 import { QuizTitledAgent } from './quiz-titled.agent.ts';

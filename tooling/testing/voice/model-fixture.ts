@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 import { createTestApp } from '@study/server/testing';
 import type { speechRecognitionStrategies } from '@study/server/testing';
 

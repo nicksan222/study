@@ -21,9 +21,9 @@
     "@orpc/contract": "1.17.3",
     "@orpc/shared": "1.17.3",
     "@orpc/tanstack-query": "1.17.3",
-    "@study/contracts": "*",
     "@study/icons": "*",
     "@study/localization": "*",
+    "@study/server": "*",
     "@study/theme": "*",
     "@study/ui": "*",
     "@tanstack/react-query": "5.108.4",
@@ -36,10 +36,13 @@
     "react-pdf": "11.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@orpc/server": "1.17.3",
-    "@study/server": "*",
-    "@study/testing": "*",
     "@study/tooling": "*",
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.14",
+    "playwright": "1.65.0",
     "vite-plugin-static-copy": "4.1.1",
     "webdriverio": "9.33.1",
     "zod": "4.6.7"

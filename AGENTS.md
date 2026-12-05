@@ -12,13 +12,13 @@ through Drizzle.
    workflows stay private to their features.
 2. **One canonical shape per concept.** Extracted content is a `Document` of anchored
    blocks. Zod schemas, branded IDs and `StudyError` with `ErrorKind` live in
-   `packages/contracts`. Source kinds come from the canonical sniffer.
+   `apps/server/src/api` and their owning features. Source kinds come from the canonical sniffer.
 3. **The database is the truth and the bus is a hint.** Commit domain changes, dependency
    revisions and outbox intent in the same synchronous transaction. Publish hints after commit.
 4. **Keep contracts typed.** Use branded IDs at boundaries, validate workflow payloads
    and operation inputs, and classify failures by kind.
 5. **Log Rust with `tracing`.** Native libraries return typed errors. TypeScript domain
-   failures use `StudyError` and `ErrorKind` from `@study/contracts`.
+   failures use `StudyError` and `ErrorKind` from `@study/server/api`.
 6. **All user-visible text comes from `@study/localization`**, in English and Italian.
 7. **Model work runs on the user's ChatGPT plan.** Injectable feature agents run through
    the shared runner and `@nestjs/ai`; provider integration lives in `apps/server/src/core/ai`.
@@ -66,7 +66,7 @@ Upstream revisions and local adaptations are recorded in `.agents/skills/upstrea
 
 | Package               | Path                     | Responsibility                                                  |
 | --------------------- | ------------------------ | --------------------------------------------------------------- |
-| `@study/contracts`    | `packages/contracts`     | Browser-safe Zod schemas, branded IDs and typed oRPC contracts  |
+| `@study/server/api`   | `apps/server/src/api`    | Browser-safe entry point for feature DTOs, schemas and oRPC     |
 | `@study/server`       | `apps/server`            | NestJS services, oRPC controllers, SQLite and durable workflows |
 | `@study/localization` | `packages/localization`  | English and Italian copy and formatting                         |
 | `@study/ui`           | `packages/ui`            | Shared React presentation primitives; no application data       |
@@ -81,7 +81,7 @@ any agents, tools, decoders or workflows. Shared infrastructure lives under `cor
 From `apps/server`, use `bun --bun nest generate resource <feature>` to generate and
 register a feature. The local schematics live in `tooling/nest-schematics`.
 
-Browser-safe oRPC contracts and Zod schemas live in `packages/contracts`. React calls
+Feature DTOs, entities and oRPC contracts live in their owning server features. Browser consumers use `@study/server/api`. React calls
 use `orpc` from `apps/client/src/lib/api` with TanStack Query. The committed change
 stream refreshes cached reads using the dependency scopes declared by the contracts.
 Nest workflows persist execution through the SQLite store in `core/workflows`. Feature

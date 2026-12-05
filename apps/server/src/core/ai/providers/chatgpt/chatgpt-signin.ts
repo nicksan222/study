@@ -1,7 +1,8 @@
-import { signInCallbackUrlSchema, StudyError } from '@study/contracts';
 import { text } from '@study/localization';
 import { z } from 'zod';
 
+import { StudyError } from '../../../../api/errors.ts';
+import { signInCallbackUrlSchema } from '../../../../auth/dto/sign-in.dto.ts';
 import type { ChatGptAccount } from '../../ai.tokens.ts';
 import { readBounded } from './bounded-read.ts';
 import { assertTokenResponse, issuerUrl } from './chatgpt-session.service.ts';

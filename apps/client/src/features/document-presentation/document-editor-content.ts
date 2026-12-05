@@ -1,5 +1,5 @@
-import { sourceIdSchema, createBlock, blockContentSchema } from '@study/contracts';
-import type { Document, BlockContent, Inline } from '@study/contracts';
+import { sourceIdSchema, createBlock, blockContentSchema } from '@study/server/api';
+import type { Document, BlockContent, Inline } from '@study/server/api';
 import type { StructuredEditorValue as Node } from '@study/ui';
 
 export type EditableDocument = Document;

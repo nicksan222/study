@@ -1,4 +1,4 @@
-import type { ModelTier } from '@study/contracts';
+import type { ModelTier } from '@study/server/api';
 import { AiButton } from '@study/ui';
 import type { ComponentProps } from 'react';
 

@@ -1,4 +1,4 @@
-import type { Page, PageVersion } from '@study/contracts';
+import type { Page, PageVersion } from '@study/server/api';
 import { Button } from '@study/ui';
 import { useEffect } from 'react';
 

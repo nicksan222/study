@@ -1,5 +1,5 @@
-import type { ChatMessage } from '@study/contracts';
 import { DescriptionIcon } from '@study/icons';
+import type { ChatMessage } from '@study/server/api';
 import {
   Button,
   Dialog,

@@ -1,4 +1,4 @@
-import type { WrittenExamInput, WrittenExamResult } from '@study/contracts';
+import type { WrittenExamInput, WrittenExamResult } from '@study/server/api';
 import { useLocation, useMatches, useRouter } from '@tanstack/react-router';
 import type { PropsWithChildren } from 'react';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';

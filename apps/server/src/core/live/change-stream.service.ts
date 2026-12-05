@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { allDependencies } from '@study/contracts';
-import type { Change, DependencyScope } from '@study/contracts';
 
+import { allDependencies } from '../../api/protocol.ts';
+import type { Change, DependencyScope } from '../../api/protocol.ts';
 import { STUDY_OPTIONS } from '../config/study-options.ts';
 import type { StudyOptions } from '../config/study-options.ts';
 import { ChangeFeedService } from '../database/change-feed.service.ts';

@@ -1,4 +1,4 @@
-import type { NoteWorkItem } from '@study/contracts';
+import type { NoteWorkItem } from '@study/server/api';
 import { useMutation } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

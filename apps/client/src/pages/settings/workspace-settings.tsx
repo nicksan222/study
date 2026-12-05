@@ -1,5 +1,5 @@
-import type { WorkspacePreferences } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
+import type { WorkspacePreferences } from '@study/server/api';
 import { RetryButton, Loading, Settings } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useState } from 'react';

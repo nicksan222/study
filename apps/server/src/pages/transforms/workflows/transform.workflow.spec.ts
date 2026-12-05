@@ -1,15 +1,17 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
-import { createBlock } from '@study/contracts';
-import type { Block, PageTransformOutput } from '@study/contracts';
+import { createBlock } from '@study/server/api';
+import type { Block } from '@study/server/api';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
 import { createTestApp, TestClock } from '../../../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../../../test/testing/create-test-app.ts';
-import { OutboxDispatcher } from '../../../core/outbox/outbox-dispatcher.service.ts';
-import { WorkflowControlService } from '../../../core/workflows/workflow-control.service.ts';
 import { pageTransformPrompt } from '../../decoders/page-transform-prompt.decoder.ts';
 import { PAGE_TRANSFORM_WORKFLOW, PagesService } from '../../pages.service.ts';
 import { canonicalPageTransformOutput } from '../decoders/page-transform-output.decoder.ts';
+import type { PageTransformOutput } from '../dto/page-transform-model.dto.ts';
 
 const apps: TestApp[] = [];
 

@@ -1,8 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
 import { PageTransformsRepository } from './page-transforms.repository.ts';
 import type { TransformIntent } from './page-transforms.repository.types.ts';
 

@@ -1,6 +1,6 @@
-import type { Project, ProjectId } from '@study/contracts';
 import { PageIcon } from '@study/icons';
 import { age } from '@study/localization';
+import type { Project, ProjectId } from '@study/server/api';
 import { RetryButton, useNowMinute, ErrorState, Loading, Sidebar } from '@study/ui';
 import { Link, useParams } from '@tanstack/react-router';
 

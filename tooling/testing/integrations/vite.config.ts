@@ -10,7 +10,7 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { testPolicy } from '@study/testing';
+import { testPolicy } from '@study/server/testing/support';
 import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
@@ -18,7 +18,7 @@ export default defineConfig({
   oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
   test: {
     name: 'integrations',
-    setupFiles: ['packages/testing/src/setup.ts', 'apps/server/test/testing/reflect.ts'],
+    setupFiles: ['apps/server/test/testing/reflect.ts'],
     reporters: [
       'verbose',
       ['junit', { outputFile: 'tooling/test-results/vitest/integrations.xml' }]

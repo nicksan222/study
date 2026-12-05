@@ -4,8 +4,10 @@ import { OpenAPIHandler } from '@orpc/openapi/node';
 import { onError } from '@orpc/server';
 import type { AnyRouter } from '@orpc/server';
 import { BodyLimitPlugin } from '@orpc/server/node';
-import { MAX_SOURCE_BYTES, StudyError, wireJsonSerializers } from '@study/contracts';
 
+import { StudyError } from '../../api/errors.ts';
+import { wireJsonSerializers } from '../../api/wire.ts';
+import { MAX_SOURCE_BYTES } from '../../sources/support/sniff.shared.ts';
 import { failureOf, throwRpcFailure } from './failures.ts';
 import { decodeOpenApiInput } from './openapi-codec.ts';
 import { generateOpenApi, openApiPrefix } from './openapi-document.ts';

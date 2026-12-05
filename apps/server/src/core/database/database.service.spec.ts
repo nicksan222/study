@@ -3,7 +3,7 @@ import { expect, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
-import type { Change } from './change-feed.service.ts';
+import type { ChangeHint } from './change-feed.types.ts';
 import { DatabaseService } from './database.service.ts';
 import { projects } from './schema.ts';
 
@@ -15,7 +15,7 @@ test('advances revisions and publishes hints only for committed changes', async 
   try {
     await module.init();
     const database = module.get(DatabaseService);
-    const observed: Change[] = [];
+    const observed: ChangeHint[] = [];
     const before = database.revisions();
 
     module.get(ChangeFeedService).subscribe((change) => observed.push(change));

@@ -5,8 +5,8 @@
  * │ Prevents:                                                                                │
  * │ Prevents module edges from depending on distant directory structure. Counts normalized   │
  * │ parent traversal across imports, exports and recognized loaders. The application server  │
- * │ and contract package import relatively so decorator metadata and feature folders stay    │
- * │ explicit; their own layout rules govern those edges.                                     │
+ * │ uses explicit feature edges and Core aliases governed by its own server layout rules.   │
+ * │                                                                                          │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import './reads.ts';                                                                   │
@@ -20,14 +20,12 @@ import { defineRule } from 'vite-plus/lint/plugins';
 
 import { moduleEdges } from '../architecture-imports.ts';
 
-const relativeLayouts = ['/apps/server/', '/packages/contracts/src/'];
-
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
     const path = context.filename.replaceAll('\\', '/');
 
-    if (relativeLayouts.some((root) => path.includes(root))) return {};
+    if (path.includes('/apps/server/')) return {};
 
     return moduleEdges(context, (node, source) => {
       if (source === null || !source.startsWith('.')) return;

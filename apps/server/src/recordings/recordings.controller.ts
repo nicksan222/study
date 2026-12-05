@@ -1,14 +1,14 @@
+import { Contract } from '#core/rpc/contract.decorator';
+import type { ContractImplementation } from '#core/rpc/contract.decorator';
+
 import type {
   AppendRecordingInput,
   CreateRecordingInput,
   PostRecordingInput,
   RecordingIdInput,
-  RecordingPageInput,
   RecordingPostInput
-} from '@study/contracts';
-
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+} from './dto/recording-inputs.dto.ts';
+import type { RecordingPageInput } from './dto/recording-page.dto.ts';
 import { RecordingsService } from './recordings.service.ts';
 
 @Contract('recordings')

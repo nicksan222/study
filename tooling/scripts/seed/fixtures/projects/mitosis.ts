@@ -1,4 +1,4 @@
-import { plainBlock } from '@study/contracts';
+import { plainBlock } from '@study/server/api';
 
 import {
   assetFile,

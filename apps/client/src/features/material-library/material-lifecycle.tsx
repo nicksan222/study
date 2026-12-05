@@ -1,4 +1,4 @@
-import type { MaterialId } from '@study/contracts';
+import type { MaterialId } from '@study/server/api';
 import {
   Button,
   DangerDialog,

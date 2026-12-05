@@ -2,8 +2,10 @@ import type { AnyContractRouter } from '@orpc/contract';
 import { OpenAPIGenerator } from '@orpc/openapi';
 import type { OpenAPI } from '@orpc/openapi';
 import type { AnyRouter } from '@orpc/server';
-import { documentSchema, failureSchema, projectSchema } from '@study/contracts';
 
+import { failureSchema } from '../../api/errors.ts';
+import { projectSchema } from '../../projects/entities/project.entity.ts';
+import { documentSchema } from '../../sources/entities/document.entity.ts';
 import { openApiConverter } from './openapi-codec.ts';
 
 export const openApiPrefix = '/api';

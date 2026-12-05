@@ -1,8 +1,9 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable.for([
+test.for([
   [
     'requires page presentation and behavioral tests beside each page',
     {
@@ -37,54 +38,54 @@ test.unit.stable.for([
     2
   ]
 ] as const)('%s', async ([, files, count], { assert: assertions }) => {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'web-page-contract', files, true);
 
   assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
 });
 
-test.unit.stable(
-  'accepts tested static pages without inventing asynchronous logic',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('accepts tested static pages without inventing asynchronous logic', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    expect(
-      await lintRule(
-        { assert },
-        'web-page-contract',
-        {
-          'apps/client/src/pages/home/page.tsx': `import { PageView } from './page.view'; export function Page() { return <PageView />; }`,
-          'apps/client/src/pages/home/page.view.tsx': `export function PageView() { return null; }`,
-          'apps/client/src/pages/home/page.test.tsx': `export {};`,
-          'apps/client/src/pages/home/page.view.test.tsx': `export {};`
-        },
-        true
-      )
-    ).toStrictEqual([]);
-  }
-);
+  expect(
+    await lintRule(
+      { assert },
+      'web-page-contract',
+      {
+        'apps/client/src/pages/home/page.tsx': `import { PageView } from './page.view'; export function Page() { return <PageView />; }`,
+        'apps/client/src/pages/home/page.view.tsx': `export function PageView() { return null; }`,
+        'apps/client/src/pages/home/page.test.tsx': `export {};`,
+        'apps/client/src/pages/home/page.view.test.tsx': `export {};`
+      },
+      true
+    )
+  ).toStrictEqual([]);
+});
 
-test.unit.stable(
-  'route boundaries reference imported components and may validate or redirect inline',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('route boundaries reference imported components and may validate or redirect inline', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    expect(
-      await lintRule(
-        { assert },
-        'web-page-contract',
-        {
-          'apps/client/src/routes/Home.tsx': `
+  expect(
+    await lintRule(
+      { assert },
+      'web-page-contract',
+      {
+        'apps/client/src/routes/Home.tsx': `
       import { createFileRoute, redirect } from '@tanstack/react-router';
       import { Page } from '../pages/home/page';
       export const Route = createFileRoute('/Home')({
         component: Page, beforeLoad: () => { throw redirect({ to: '/Settings' }); }
       });
     `
-        },
-        true
-      )
-    ).toStrictEqual([]);
-  }
-);
+      },
+      true
+    )
+  ).toStrictEqual([]);
+});

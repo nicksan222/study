@@ -1,13 +1,13 @@
-import { backupIdSchema, restoreTokenSchema } from '@study/contracts';
-import { temporaryDirectory } from '@study/testing/resources';
 import { expect, test } from 'vite-plus/test';
 
+import { temporaryTestDirectory } from '../../../test/testing/support/resources.ts';
+import { backupIdSchema, restoreTokenSchema } from '../../system/entities/backup.entity.ts';
 import { Db, projects } from '../database/index.ts';
 import { digest, readJournal, writeJournal } from './backup-artifact.ts';
 import { activatePendingRestore, appliedRestoreGeneration } from './restore-activation.ts';
 
 test('keeps content written after restore acceptance and discards the stale staged file', async () => {
-  await using directory = await temporaryDirectory();
+  await using directory = await temporaryTestDirectory();
   const path = `${directory.path}/live.sqlite`;
   const root = path + '.backups';
   const staged = `${root}/restore.sqlite`;

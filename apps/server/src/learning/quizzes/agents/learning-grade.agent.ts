@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, gradeInputSchema, gradeOutputSchema, Language } from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+
+import { gradeInputSchema, gradeOutputSchema } from '../dto/grade.dto.ts';
 
 type GradeInput = z.infer<typeof gradeInputSchema>;
 

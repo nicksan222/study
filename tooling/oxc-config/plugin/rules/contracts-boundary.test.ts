@@ -1,60 +1,61 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
-import { lintRule } from '../test/utils.ts';
+import { lintRulePaths } from '../test/utils.ts';
 
-test.unit.stable(
-  'contracts keep the per-feature layout and import nothing server-side',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('public server API imports only the browser-safe contract graph', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const diagnostics = await lintRule(
-      { assert },
-      'contracts-boundary',
-      {
-        'packages/contracts/src/ai/page-transform.ts': "import { z } from 'zod';",
-        'packages/contracts/src/search/targets.ts': 'export {};',
-        'packages/contracts/src/ids.ts': "import { z } from 'zod';\nexport const id = z.string();",
-        'packages/contracts/src/notes/notes.contract.ts': `import { oc } from '@orpc/contract';
+  const paths = await lintRulePaths({ assert }, 'contracts-boundary', {
+    'apps/server/src/api/index.ts': "export * from '../notes/notes.contract.ts';",
+    'apps/server/src/api/ids.ts': "import { z } from 'zod'; export const id = z.string();",
+    'apps/server/src/api/protocol.ts': "export { oc } from '@orpc/contract';",
+    'apps/server/src/api/client.ts': "export { RPCLink } from '@orpc/client/fetch';",
+    'apps/server/src/notes/notes.contract.ts': `import { id } from '../api/ids.ts';
 import { noteSchema } from './entities/note.entity.ts';
-import { id } from '../ids.ts';
-export const notes = [oc, noteSchema, id];`,
-        'packages/contracts/src/notes/entities/note.entity.ts': 'export const noteSchema = 1;',
-        'packages/contracts/src/notes/dto/create-note.dto.ts': 'export const createNote = 1;',
-        'packages/contracts/src/notes/dto/create-note.dto.spec.ts': 'export {};',
-        'packages/contracts/src/themes/theme-keys.ts': 'export const keys = 1;',
-        'packages/contracts/src/notes/dto/createNote.ts': 'export const createNote = 1;',
-        'packages/contracts/src/notes/entities/note.ts': 'export const note = 1;',
-        'packages/contracts/src/glossary/glossary.contract.ts': 'export const glossary = 1;',
-        'packages/contracts/src/glossary/wrong.contract.ts': 'export {};',
-        'packages/contracts/src/projects/entities/project.entity.ts': `import { ProjectsService } from '@study/server';
-import { eq } from 'drizzle-orm';
-import { Injectable } from '@nestjs/common';
-import { file } from 'bun';
-import { names } from '../../../../localization/src/index.ts';
-export const project = [ProjectsService, eq, Injectable, file, names];`
-      },
-      true
-    );
+export const notes = [id, noteSchema];`,
+    'apps/server/src/notes/entities/note.entity.ts':
+      "export { sniff } from '../../sources/support/sniff.shared.ts';",
+    'apps/server/src/notes/assistant/dto/tool-input.dto.spec.ts':
+      "import { test } from 'vite-plus/test'; import fc from 'fast-check'; export const checks = [test, fc];",
+    'apps/server/src/settings/themes/themes.contract.ts':
+      "export { theme } from './entities/theme.entity.ts';",
+    'apps/server/src/settings/themes/entities/theme.entity.ts':
+      "export { theme } from '@study/theme';",
+    'apps/server/src/sources/support/sniff.shared.ts': "export const sniff = () => 'text';",
+    'apps/server/src/sources/support/private.ts': "export { file } from 'bun';",
+    'apps/server/src/sources/support/unsafe.shared.ts': "export * from './private.ts';",
+    'apps/server/src/projects/entities/bun.entity.ts': "export { file } from 'bun';",
+    'apps/server/src/projects/entities/database.entity.ts': "export { eq } from 'drizzle-orm';",
+    'apps/server/src/projects/entities/dynamic.entity.ts':
+      'export const load = (name: string) => import(name);',
+    'apps/server/src/projects/entities/framework.entity.ts':
+      "export { Injectable } from '@nestjs/common';",
+    'apps/server/src/projects/entities/native.entity.ts':
+      "export { readFile } from 'node:fs/promises';",
+    'apps/server/src/projects/entities/private.entity.ts':
+      "export type { NotesService } from '../../notes/notes.service.ts';",
+    'apps/server/src/projects/entities/test.entity.ts': "export * from 'vite-plus/test';",
+    'apps/server/src/projects/entities/workspace.entity.ts':
+      "export { names } from '../../../../../packages/localization/src/index.ts';",
+    'apps/server/src/api/private.ts': "export * from '@study/server/testing';",
+    'apps/server/src/api/core.ts': "export * from '../core/core.module.ts';"
+  });
 
-    expect(
-      diagnostics
-        .map(
-          ({ filename, message }) => `${filename.split('/packages/contracts/src/')[1]}: ${message}`
-        )
-        .sort()
-    ).toEqual([
-      ...['glossary/wrong.contract.ts', 'notes/dto/createNote.ts', 'notes/entities/note.ts'].map(
-        (path) =>
-          `${path}: Contract files are <feature>/<feature>.contract.ts, kebab-case helpers, ` +
-          '<feature>/dto/*.dto.ts or <feature>/entities/*.entity.ts; shared modules sit at ' +
-          'the package root or in ai/ and search/.'
-      ),
-      'projects/entities/project.entity.ts: Contracts import only their own modules and browser-safe packages.',
-      ...Array.from(
-        { length: 4 },
-        () =>
-          'projects/entities/project.entity.ts: Contracts stay browser-safe and import nothing from the server side.'
-      )
-    ]);
-  }
-);
+  expect(paths).toEqual([
+    'apps/server/src/api/core.ts',
+    'apps/server/src/api/private.ts',
+    'apps/server/src/projects/entities/bun.entity.ts',
+    'apps/server/src/projects/entities/database.entity.ts',
+    'apps/server/src/projects/entities/dynamic.entity.ts',
+    'apps/server/src/projects/entities/framework.entity.ts',
+    'apps/server/src/projects/entities/native.entity.ts',
+    'apps/server/src/projects/entities/private.entity.ts',
+    'apps/server/src/projects/entities/test.entity.ts',
+    'apps/server/src/projects/entities/workspace.entity.ts',
+    'apps/server/src/sources/support/unsafe.shared.ts'
+  ]);
+});

@@ -1,21 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import {
-  anchorSchema,
-  executionIdSchema,
-  noteContextIntentSchema,
-  replySnapshotSchema,
-  runSelectionContextSchema,
-  selectionTargetsSchema
-} from '@study/contracts';
-import type { NoteSummaries, NoteWorkInput, NoteWorkPage } from '@study/contracts';
+import { anchorSchema, executionIdSchema } from '@study/server/api';
 
-import { BackupParticipant } from '../../core/backups/backup-participant.decorator.ts';
-import type { BackupHooks } from '../../core/backups/backup-participant.decorator.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { parseStored } from '../../core/workflows/schema-json.service.ts';
+import { BackupParticipant } from '#core/backups/backup-participant.decorator';
+import type { BackupHooks } from '#core/backups/backup-participant.decorator';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { parseStored } from '#core/workflows/schema-json.service';
+
 import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import { noteExcerpt } from '../context/support/excerpt.ts';
+import type { NoteWorkInput, NoteWorkPage } from '../dto/note-work.dto.ts';
+import {
+  noteContextIntentSchema,
+  runSelectionContextSchema,
+  selectionTargetsSchema
+} from '../entities/note-context.entity.ts';
+import type { NoteSummaries } from '../entities/note-summary.entity.ts';
+import { replySnapshotSchema } from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';
 import type { ReplyRequestRow, RunContextRow } from '../library/note-authoring.types.ts';

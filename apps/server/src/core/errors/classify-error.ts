@@ -1,9 +1,10 @@
 /** Public failure kinds for domain, Nest and system exceptions. Unknown messages stay private. */
 
 import { ForbiddenException, HttpException } from '@nestjs/common';
-import { encodeFailure, failureReasonSchema, StudyError } from '@study/contracts';
-import type { ErrorKind, Failure } from '@study/contracts';
 import { z } from 'zod';
+
+import { encodeFailure, failureReasonSchema, StudyError } from '../../api/errors.ts';
+import type { ErrorKind, Failure } from '../../api/errors.ts';
 
 const messages = {
   not_found: 'Requested resource was not found',

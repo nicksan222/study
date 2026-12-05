@@ -1,17 +1,19 @@
 /** @file Material deletion owns exact scope, barriers and content retirement; native Workflow owns execution. */
 
 import { Injectable } from '@nestjs/common';
-import { errorKindSchema } from '@study/contracts';
-import { materialIdSchema } from '@study/contracts';
-import type { ErrorKind, MaterialId } from '@study/contracts';
-import type { requestMaterialDeletionSchema } from '@study/contracts';
 import type { z } from 'zod';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { eq, inArray, sql } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
-import { jsonDigest, parseStored } from '../../core/workflows/schema-json.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import { eq, inArray, sql } from '#core/database/index';
+import * as s from '#core/database/index';
+import { jsonDigest, parseStored } from '#core/workflows/schema-json.service';
+
+import { errorKindSchema } from '../../api/errors.ts';
+import type { ErrorKind } from '../../api/errors.ts';
+import { materialIdSchema } from '../../api/ids.ts';
+import type { MaterialId } from '../../api/ids.ts';
+import type { requestMaterialDeletionSchema } from '../dto/delete-material.dto.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialContentRepository } from '../library/material-content.repository.ts';
 

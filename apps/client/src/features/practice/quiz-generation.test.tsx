@@ -1,3 +1,4 @@
+import { catalogs } from '@study/localization';
 import {
   materialGenerationSchema,
   StudyError,
@@ -8,14 +9,18 @@ import {
   noteSchema,
   studyNotesInstructionLimit,
   defaultQuizSettings
-} from '@study/contracts';
-import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+} from '@study/server/api';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { vi } from 'vite-plus/test';
 
 import type * as __MockType0 from '#client/features/material-library/test/support.tsx';
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
 import type * as Host from '#client/lib/host.ts';
 import { readyVoiceStatus } from '#client/test/page-values.ts';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 let learningVersion: typeof __MockType0.learningVersion;
 
@@ -29,7 +34,7 @@ let cancelCapture: () => void;
 
 const en = catalogs.english;
 
-function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
+function rpcFixture({ vi }: Pick<ClientTestContext, 'vi'>, linked = true) {
   const rpc = materialRpc({ vi });
 
   rpc['projects.list'].mockReturnValue(
@@ -145,19 +150,25 @@ function rpcFixture({ vi }: Pick<test.unit.Context, 'vi'>, linked = true) {
   };
 }
 
-test.unit.beforeEach(async ({ mock }) => {
+test.beforeEach(async ({ moduleMocks }) => {
   readiness = { state: 'ready' };
-  cancelCapture = mock.fn();
+  cancelCapture = vi.fn();
 
-  mock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => readiness.state }));
-  mock('#client/lib/host.ts', async (load) => ({
-    ...(await load<typeof Host>()),
-    microphoneAvailable: () => true,
-    captureMicrophone: async () => ({ stop: async () => [0.4], cancel: cancelCapture })
-  }));
-  mock('#client/features/agent-progress', () => ({
-    AgentProgress: () => <div>Leaked generation activity</div>
-  }));
+  moduleMocks.use(
+    vi.doMock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => readiness.state }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/lib/host.ts', async (load) => ({
+      ...(await load<typeof Host>()),
+      microphoneAvailable: () => true,
+      captureMicrophone: async () => ({ stop: async () => [0.4], cancel: cancelCapture })
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/features/agent-progress', () => ({
+      AgentProgress: () => <div>Leaked generation activity</div>
+    }))
+  );
   const __mockModule0 = await import('#client/features/material-library/test/support.tsx');
 
   learningVersion = __mockModule0.learningVersion;
@@ -165,378 +176,351 @@ test.unit.beforeEach(async ({ mock }) => {
   mountLibraryRoute = __mockModule0.mountLibraryRoute;
 });
 
-test.unit.stable(
-  'closing Customize cancels dictation and retains the practice prompt',
-  async ({ userEvent, waitFor, expect, screen, within, vi, render, rpcHandlersTransport }) => {
-    const user = userEvent.setup();
-    const rpc = {
-      ...rpcFixture({ vi }),
-      'voice.status': () => Promise.resolve(readyVoiceStatus),
-      'settings.voiceSettings': () => Promise.resolve({ filterSilence: true })
-    };
+test('closing Customize cancels dictation and retains the practice prompt', async ({ expect }) => {
+  const user = userEvent.setup();
+  const rpc = {
+    ...rpcFixture({ vi }),
+    'voice.status': () => Promise.resolve(readyVoiceStatus),
+    'settings.voiceSettings': () => Promise.resolve({ filterSilence: true })
+  };
 
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
-    const customize = dialog.getByText(en.PracticeCustomize);
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+  const customize = dialog.getByText(en.PracticeCustomize);
 
-    await user.click(customize);
-    await user.type(dialog.getByRole('textbox', { name: en.PracticeGeneratePrompt }), 'My prompt');
-    await user.click(await dialog.findByRole('button', { name: en.VoiceStart }));
-    await dialog.findByRole('button', { name: en.VoiceStop });
-    await user.click(customize);
-    await waitFor(() => expect(cancelCapture).toHaveBeenCalledOnce());
-    await user.click(customize);
-    expect(dialog.getByRole('textbox', { name: en.PracticeGeneratePrompt })).toHaveValue(
-      'My prompt'
-    );
-    expect(dialog.queryByRole('button', { name: en.VoiceStop })).not.toBeInTheDocument();
-  }
-);
+  await user.click(customize);
+  await user.type(dialog.getByRole('textbox', { name: en.PracticeGeneratePrompt }), 'My prompt');
+  await user.click(await dialog.findByRole('button', { name: en.VoiceStart }));
+  await dialog.findByRole('button', { name: en.VoiceStop });
+  await user.click(customize);
+  await waitFor(() => expect(cancelCapture).toHaveBeenCalledOnce());
+  await user.click(customize);
+  expect(dialog.getByRole('textbox', { name: en.PracticeGeneratePrompt })).toHaveValue('My prompt');
+  expect(dialog.queryByRole('button', { name: en.VoiceStop })).not.toBeInTheDocument();
+});
 
-test.unit.stable(
-  'retries generation only after the final dictation segment reaches its prompt',
-  async ({ userEvent, waitFor, act, expect, screen, within, vi, render, rpcHandlersTransport }) => {
-    const user = userEvent.setup();
-    const recognition = Promise.withResolvers<{ text: string }>();
-    const transcribe = vi.fn(() => recognition.promise);
-    const rpc = {
-      ...rpcFixture({ vi }),
-      'voice.status': () => Promise.resolve(readyVoiceStatus),
-      'voice.transcribe': transcribe,
-      'settings.voiceSettings': () => Promise.resolve({ filterSilence: true })
-    };
+test('retries generation only after the final dictation segment reaches its prompt', async ({
+  expect
+}) => {
+  const user = userEvent.setup();
+  const recognition = Promise.withResolvers<{ text: string }>();
+  const transcribe = vi.fn(() => recognition.promise);
+  const rpc = {
+    ...rpcFixture({ vi }),
+    'voice.status': () => Promise.resolve(readyVoiceStatus),
+    'voice.transcribe': transcribe,
+    'settings.voiceSettings': () => Promise.resolve({ filterSilence: true })
+  };
 
-    const request = rpc['materials.requestMaterialGeneration'];
+  const request = rpc['materials.requestMaterialGeneration'];
 
-    request.mockImplementationOnce(() => Promise.reject(new StudyError('transient', 'Try again')));
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
-    const generate = dialog.getByRole('button', { name: en.PracticeGenerateStart });
+  request.mockImplementationOnce(() => Promise.reject(new StudyError('transient', 'Try again')));
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+  const generate = dialog.getByRole('button', { name: en.PracticeGenerateStart });
 
-    await waitFor(() => expect(generate).toBeEnabled());
-    await user.click(generate);
-    const retry = await dialog.findByRole('button', { name: en.Retry });
+  await waitFor(() => expect(generate).toBeEnabled());
+  await user.click(generate);
+  const retry = await dialog.findByRole('button', { name: en.Retry });
 
-    expect(retry).toBeEnabled();
-    await user.click(dialog.getByText(en.PracticeCustomize));
-    await user.click(await dialog.findByRole('button', { name: en.VoiceStart }));
-    await user.click(await dialog.findByRole('button', { name: en.VoiceStop }));
-    await waitFor(() => expect(transcribe).toHaveBeenCalledOnce());
-    expect(generate).toBeDisabled();
-    expect(retry).toBeDisabled();
-    await user.click(retry);
-    expect(request).toHaveBeenCalledTimes(1);
-    await act(async () => recognition.resolve({ text: 'Spoken instructions' }));
-    await waitFor(() => expect(retry).toBeEnabled());
-    await user.click(retry);
-    await waitFor(() =>
-      expect(request).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({ instruction: 'Spoken instructions' })
-      )
-    );
-  }
-);
+  expect(retry).toBeEnabled();
+  await user.click(dialog.getByText(en.PracticeCustomize));
+  await user.click(await dialog.findByRole('button', { name: en.VoiceStart }));
+  await user.click(await dialog.findByRole('button', { name: en.VoiceStop }));
+  await waitFor(() => expect(transcribe).toHaveBeenCalledOnce());
+  expect(generate).toBeDisabled();
+  expect(retry).toBeDisabled();
+  await user.click(retry);
+  expect(request).toHaveBeenCalledTimes(1);
+  await act(async () => recognition.resolve({ text: 'Spoken instructions' }));
+  await waitFor(() => expect(retry).toBeEnabled());
+  await user.click(retry);
+  await waitFor(() =>
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ instruction: 'Spoken instructions' })
+    )
+  );
+});
 
-test.unit.stable(
-  'blocks generation while provider setup is needed',
-  async ({ expect, screen, vi, render, rpcHandlersTransport }) => {
-    readiness.state = 'setup';
+test('blocks generation while provider setup is needed', async ({ expect }) => {
+  readiness.state = 'setup';
 
-    try {
-      const rpc = rpcFixture({ vi });
-
-      mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-      expect(
-        await screen.findByRole('button', { name: en.PracticeGenerateFromPages })
-      ).toBeDisabled();
-      expect(rpc['materials.requestMaterialGeneration']).not.toHaveBeenCalled();
-    } finally {
-      readiness.state = 'ready';
-    }
-  }
-);
-
-test.unit.stable(
-  'requires a subject before offering practice generation',
-  async ({ expect, screen, vi, render, rpcHandlersTransport }) => {
+  try {
     const rpc = rpcFixture({ vi });
 
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice', rpc);
-    expect(await screen.findByRole('button', { name: en.PracticeGenerate })).toBeDisabled();
+    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+    expect(
+      await screen.findByRole('button', { name: en.PracticeGenerateFromPages })
+    ).toBeDisabled();
     expect(rpc['materials.requestMaterialGeneration']).not.toHaveBeenCalled();
+  } finally {
+    readiness.state = 'ready';
   }
-);
+});
 
-test.unit.stable(
-  'starts generation with saved settings and closes the dialog',
-  async ({ userEvent, screen, within, waitFor, expect, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi });
-    const user = userEvent.setup();
+test('requires a subject before offering practice generation', async ({ expect }) => {
+  const rpc = rpcFixture({ vi });
 
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice', rpc);
+  expect(await screen.findByRole('button', { name: en.PracticeGenerate })).toBeDisabled();
+  expect(rpc['materials.requestMaterialGeneration']).not.toHaveBeenCalled();
+});
 
-    await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
-    await waitFor(() =>
-      expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          projectId: 1n,
-          inputs: [{ kind: 'page', versionId: 8n }],
-          quizConfig: {
-            questionCount: 3,
-            choiceCount: 2,
-            questionKind: 'mixed',
-            difficulty: 'balanced'
-          }
-        })
-      )
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
-    );
-    expect(rpc['materials.materialGeneration']).toHaveBeenCalledWith({ requestId: 'generation-1' });
-  }
-);
+test('starts generation with saved settings and closes the dialog', async ({ expect }) => {
+  const rpc = rpcFixture({ vi });
+  const user = userEvent.setup();
 
-test.unit.stable(
-  'keeps a rejected start recoverable without closing the dialog',
-  async ({ userEvent, screen, within, expect, waitFor, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi });
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
 
-    rpc['materials.requestMaterialGeneration'].mockImplementationOnce(() =>
-      Promise.reject(new StudyError('internal', 'Not available'))
-    );
-    const user = userEvent.setup();
-
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
-
-    await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
-    await within(dialog).findByText(en.QuizGenerateError);
-    expect(within(dialog).getByRole('radio', { name: en.SidebarQuiz })).toBeEnabled();
-    expect(within(dialog).queryByText(en.QuizGenerating)).toBeNull();
-    await user.click(within(dialog).getByRole('button', { name: en.Retry }));
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
-    );
-    expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledTimes(2);
-    expect(rpc['materials.requestMaterialGeneration'].mock.calls[1]?.[0]).toEqual(
-      rpc['materials.requestMaterialGeneration'].mock.calls[0]?.[0]
-    );
-    expect(rpc['materials.materialGeneration']).toHaveBeenLastCalledWith({
-      requestId: 'generation-1'
-    });
-  }
-);
-
-test.unit.stable(
-  'moves the practice kind with arrow keys across one radio group',
-  async ({ userEvent, screen, within, expect, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi });
-    const user = userEvent.setup();
-
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
-    const kinds = within(dialog).getByRole('radiogroup', { name: en.PracticeGenerateKind });
-    const radios = within(kinds).getAllByRole('radio');
-    const quiz = within(kinds).getByRole('radio', { name: en.SidebarQuiz });
-    const flashcards = within(kinds).getByRole('radio', { name: en.Flashcards });
-    const exam = within(kinds).getByRole('radio', { name: en.WrittenExam });
-
-    // Only the checked tile is a tab stop, so Tab enters and leaves the group once.
-    expect(radios.filter((radio) => radio.tabIndex === 0)).toEqual([quiz]);
-    quiz.focus();
-    await user.keyboard('{ArrowRight}');
-    expect(flashcards).toHaveFocus();
-    expect(flashcards).toBeChecked();
-    expect(radios.filter((radio) => radio.tabIndex === 0)).toEqual([flashcards]);
-    // The exercise and study sections share one group, so End reaches the last study kind.
-    await user.keyboard('{End}');
-    expect(exam).toHaveFocus();
-    expect(exam).toBeChecked();
-    await user.keyboard('{ArrowDown}');
-    expect(quiz).toHaveFocus();
-    expect(quiz).toBeChecked();
-    await user.keyboard('{ArrowUp}');
-    expect(exam).toBeChecked();
-    await user.keyboard('{Home}');
-    expect(quiz).toHaveFocus();
-    expect(quiz).toBeChecked();
-  }
-);
-
-test.unit.stable(
-  'selects subject notes to create a quiz when the existing material has no provenance',
-  async ({ userEvent, screen, within, expect, waitFor, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi }, false);
-    const user = userEvent.setup();
-
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
-    const create = within(dialog).getByRole('button', { name: en.PracticeGenerateStart });
-
-    const document = await within(dialog).findByRole('switch', { name: 'Prime numbers notes' });
-
-    expect(document).toBeChecked();
-    expect(create).toBeEnabled();
-    await user.click(document);
-    expect(create).toBeDisabled();
-    await user.click(document);
-    expect(create).toBeEnabled();
-    await user.click(create);
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
-    );
+  await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
+  await waitFor(() =>
     expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ inputs: [{ kind: 'page', versionId: 8n }] })
-    );
-  }
-);
+      expect.objectContaining({
+        projectId: 1n,
+        inputs: [{ kind: 'page', versionId: 8n }],
+        quizConfig: {
+          questionCount: 3,
+          choiceCount: 2,
+          questionKind: 'mixed',
+          difficulty: 'balanced'
+        }
+      })
+    )
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
+  );
+  expect(rpc['materials.materialGeneration']).toHaveBeenCalledWith({ requestId: 'generation-1' });
+});
 
-test.unit.stable(
-  'generates flashcards from explicitly loaded pages with optional filtering',
-  async ({ userEvent, waitFor, expect, screen, within, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi }, false);
-    const first = rpc['pages.list'].getMockImplementation()!;
-    const original = rpc['materials.version'].getMockImplementation()!;
-    const extra = summarySchema.parse({
-      id: 9n,
-      projectIds: [1n],
-      title: 'Index notes',
-      description: null,
-      createdAt: 1n,
-      updatedAt: 1n,
-      archivedAt: null,
-      headVersionId: 9n,
-      sections: 0
-    });
+test('keeps a rejected start recoverable without closing the dialog', async ({ expect }) => {
+  const rpc = rpcFixture({ vi });
 
-    rpc['pages.list'].mockImplementation((input) =>
-      input.cursor || (input.limit ?? 0) > 30
-        ? first(input).then((page) => ({ items: [...page.items, extra], nextCursor: null }))
-        : first(input).then((page) => ({ ...page, nextCursor: extra.id }))
-    );
-    rpc['materials.version'].mockImplementation((input) =>
-      original(input).then((version) => ({
-        ...version,
-        kind: 'flashcards' as const,
-        content: { kind: 'flashcards' as const, cards: [] }
-      }))
-    );
-    const user = userEvent.setup();
+  rpc['materials.requestMaterialGeneration'].mockImplementationOnce(() =>
+    Promise.reject(new StudyError('internal', 'Not available'))
+  );
+  const user = userEvent.setup();
 
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice?project=1', rpc);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: en.PracticeGenerate })).toBeEnabled()
-    );
-    await user.click(screen.getByRole('button', { name: en.PracticeGenerate }));
-    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
 
-    await user.click(await within(dialog).findByRole('button', { name: en.LibraryMore }));
-    const selected = await within(dialog).findByRole('switch', { name: 'Index notes' });
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
 
-    expect(selected).toBeChecked();
-    const prime = within(dialog).getByRole('switch', { name: 'Prime numbers notes' });
+  await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
+  await within(dialog).findByText(en.QuizGenerateError);
+  expect(within(dialog).getByRole('radio', { name: en.SidebarQuiz })).toBeEnabled();
+  expect(within(dialog).queryByText(en.QuizGenerating)).toBeNull();
+  await user.click(within(dialog).getByRole('button', { name: en.Retry }));
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
+  );
+  expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledTimes(2);
+  expect(rpc['materials.requestMaterialGeneration'].mock.calls[1]?.[0]).toEqual(
+    rpc['materials.requestMaterialGeneration'].mock.calls[0]?.[0]
+  );
+  expect(rpc['materials.materialGeneration']).toHaveBeenLastCalledWith({
+    requestId: 'generation-1'
+  });
+});
 
-    expect(prime).toBeChecked();
-    await user.click(prime);
-    await user.click(within(dialog).getByRole('radio', { name: en.Flashcards }));
-    await user.click(within(dialog).getByText(en.PracticeCustomize));
-    await user.type(
-      within(dialog).getByRole('textbox', { name: en.PracticeGeneratePrompt }),
-      'Focus on index tradeoffs.'
-    );
-    await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
-    await waitFor(() =>
-      expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          kind: 'flashcards',
-          autoTitle: true,
-          instruction: 'Focus on index tradeoffs.',
-          inputs: [{ kind: 'page', versionId: 9n }],
-          quizConfig: undefined
-        })
-      )
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
-    );
-  }
-);
+test('moves the practice kind with arrow keys across one radio group', async ({ expect }) => {
+  const rpc = rpcFixture({ vi });
+  const user = userEvent.setup();
 
-test.unit.stable(
-  'closes after acceptance while generation remains pending and can open a fresh form',
-  async ({ userEvent, screen, within, waitFor, expect, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi });
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
 
-    rpc['materials.materialGeneration'].mockReturnValue(new Promise<never>(() => {}));
-    const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+  const kinds = within(dialog).getByRole('radiogroup', { name: en.PracticeGenerateKind });
+  const radios = within(kinds).getAllByRole('radio');
+  const quiz = within(kinds).getByRole('radio', { name: en.SidebarQuiz });
+  const flashcards = within(kinds).getByRole('radio', { name: en.Flashcards });
+  const exam = within(kinds).getByRole('radio', { name: en.WrittenExam });
 
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+  // Only the checked tile is a tab stop, so Tab enters and leaves the group once.
+  expect(radios.filter((radio) => radio.tabIndex === 0)).toEqual([quiz]);
+  quiz.focus();
+  await user.keyboard('{ArrowRight}');
+  expect(flashcards).toHaveFocus();
+  expect(flashcards).toBeChecked();
+  expect(radios.filter((radio) => radio.tabIndex === 0)).toEqual([flashcards]);
+  // The exercise and study sections share one group, so End reaches the last study kind.
+  await user.keyboard('{End}');
+  expect(exam).toHaveFocus();
+  expect(exam).toBeChecked();
+  await user.keyboard('{ArrowDown}');
+  expect(quiz).toHaveFocus();
+  expect(quiz).toBeChecked();
+  await user.keyboard('{ArrowUp}');
+  expect(exam).toBeChecked();
+  await user.keyboard('{Home}');
+  expect(quiz).toHaveFocus();
+  expect(quiz).toBeChecked();
+});
 
-    await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
-    );
-    expect(screen.queryByText('Leaked generation activity')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: en.PracticeGenerateFromPages })).toHaveAttribute(
-      'aria-busy',
-      'true'
-    );
-    await user.click(screen.getByRole('button', { name: en.PracticeGenerateFromPages }));
-    const fresh = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+test('selects subject notes to create a quiz when the existing material has no provenance', async ({
+  expect
+}) => {
+  const rpc = rpcFixture({ vi }, false);
+  const user = userEvent.setup();
 
-    expect(within(fresh).getByRole('button', { name: en.PracticeGenerateStart })).toBeEnabled();
-    expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledTimes(1);
-  }
-);
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+  const create = within(dialog).getByRole('button', { name: en.PracticeGenerateStart });
 
-test.unit.stable(
-  'late quiz acceptance leaves a newly opened exam setup intact',
-  async ({ userEvent, screen, within, waitFor, expect, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi });
-    const accepted = Promise.withResolvers<void>();
-    const request = rpc['materials.requestMaterialGeneration'].getMockImplementation()!;
+  const document = await within(dialog).findByRole('switch', { name: 'Prime numbers notes' });
 
-    rpc['materials.requestMaterialGeneration'].mockImplementation((input) =>
-      accepted.promise.then(() => request(input))
-    );
-    rpc['materials.materialGeneration'].mockReturnValue(new Promise<never>(() => {}));
-    const user = userEvent.setup();
+  expect(document).toBeChecked();
+  expect(create).toBeEnabled();
+  await user.click(document);
+  expect(create).toBeDisabled();
+  await user.click(document);
+  expect(create).toBeEnabled();
+  await user.click(create);
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
+  );
+  expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ inputs: [{ kind: 'page', versionId: 8n }] })
+  );
+});
 
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
-    const start = within(dialog).getByRole('button', { name: en.PracticeGenerateStart });
+test('generates flashcards from explicitly loaded pages with optional filtering', async ({
+  expect
+}) => {
+  const rpc = rpcFixture({ vi }, false);
+  const first = rpc['pages.list'].getMockImplementation()!;
+  const original = rpc['materials.version'].getMockImplementation()!;
+  const extra = summarySchema.parse({
+    id: 9n,
+    projectIds: [1n],
+    title: 'Index notes',
+    description: null,
+    createdAt: 1n,
+    updatedAt: 1n,
+    archivedAt: null,
+    headVersionId: 9n,
+    sections: 0
+  });
 
-    await waitFor(() => expect(start).toBeEnabled());
-    await user.click(start);
-    await waitFor(() => expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledOnce());
-    await user.click(within(dialog).getByText(en.Close, { exact: true }));
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
-    );
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const fresh = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+  rpc['pages.list'].mockImplementation((input) =>
+    input.cursor || (input.limit ?? 0) > 30
+      ? first(input).then((page) => ({ items: [...page.items, extra], nextCursor: null }))
+      : first(input).then((page) => ({ ...page, nextCursor: extra.id }))
+  );
+  rpc['materials.version'].mockImplementation((input) =>
+    original(input).then((version) => ({
+      ...version,
+      kind: 'flashcards' as const,
+      content: { kind: 'flashcards' as const, cards: [] }
+    }))
+  );
+  const user = userEvent.setup();
 
-    await user.click(within(fresh).getByRole('radio', { name: en.WrittenExam }));
-    accepted.resolve();
-    await waitFor(() => expect(rpc['materials.materialGeneration']).toHaveBeenCalled());
-    expect(fresh).toBeVisible();
-    expect(within(fresh).getByRole('radio', { name: en.WrittenExam })).toBeChecked();
-  }
-);
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice?project=1', rpc);
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: en.PracticeGenerate })).toBeEnabled()
+  );
+  await user.click(screen.getByRole('button', { name: en.PracticeGenerate }));
+  const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+
+  await user.click(await within(dialog).findByRole('button', { name: en.LibraryMore }));
+  const selected = await within(dialog).findByRole('switch', { name: 'Index notes' });
+
+  expect(selected).toBeChecked();
+  const prime = within(dialog).getByRole('switch', { name: 'Prime numbers notes' });
+
+  expect(prime).toBeChecked();
+  await user.click(prime);
+  await user.click(within(dialog).getByRole('radio', { name: en.Flashcards }));
+  await user.click(within(dialog).getByText(en.PracticeCustomize));
+  await user.type(
+    within(dialog).getByRole('textbox', { name: en.PracticeGeneratePrompt }),
+    'Focus on index tradeoffs.'
+  );
+  await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
+  await waitFor(() =>
+    expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: 'flashcards',
+        autoTitle: true,
+        instruction: 'Focus on index tradeoffs.',
+        inputs: [{ kind: 'page', versionId: 9n }],
+        quizConfig: undefined
+      })
+    )
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
+  );
+});
+
+test('closes after acceptance while generation remains pending and can open a fresh form', async ({
+  expect
+}) => {
+  const rpc = rpcFixture({ vi });
+
+  rpc['materials.materialGeneration'].mockReturnValue(new Promise<never>(() => {}));
+  const user = userEvent.setup();
+
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+
+  await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
+  );
+  expect(screen.queryByText('Leaked generation activity')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: en.PracticeGenerateFromPages })).toHaveAttribute(
+    'aria-busy',
+    'true'
+  );
+  await user.click(screen.getByRole('button', { name: en.PracticeGenerateFromPages }));
+  const fresh = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+
+  expect(within(fresh).getByRole('button', { name: en.PracticeGenerateStart })).toBeEnabled();
+  expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledTimes(1);
+});
+
+test('late quiz acceptance leaves a newly opened exam setup intact', async ({ expect }) => {
+  const rpc = rpcFixture({ vi });
+  const accepted = Promise.withResolvers<void>();
+  const request = rpc['materials.requestMaterialGeneration'].getMockImplementation()!;
+
+  rpc['materials.requestMaterialGeneration'].mockImplementation((input) =>
+    accepted.promise.then(() => request(input))
+  );
+  rpc['materials.materialGeneration'].mockReturnValue(new Promise<never>(() => {}));
+  const user = userEvent.setup();
+
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+  const start = within(dialog).getByRole('button', { name: en.PracticeGenerateStart });
+
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledOnce());
+  await user.click(within(dialog).getByText(en.Close, { exact: true }));
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: en.PracticeGenerate })).not.toBeInTheDocument()
+  );
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const fresh = await screen.findByRole('dialog', { name: en.PracticeGenerate });
+
+  await user.click(within(fresh).getByRole('radio', { name: en.WrittenExam }));
+  accepted.resolve();
+  await waitFor(() => expect(rpc['materials.materialGeneration']).toHaveBeenCalled());
+  expect(fresh).toBeVisible();
+  expect(within(fresh).getByRole('radio', { name: en.WrittenExam })).toBeChecked();
+});
 
 const savedPractice = { questionCount: 7, difficulty: 'challenging' } as const;
 
@@ -550,165 +534,149 @@ for (const [kind, label, saved] of [
   ['ordering', en.PracticeOrdering, false],
   ['true_false', en.PracticeTrueFalse, false]
 ] as const)
-  test.unit.stable(
-    `generates ${kind} practice with ${saved ? 'its saved' : 'inherited'} defaults`,
-    async ({ userEvent, screen, within, waitFor, expect, vi, render, rpcHandlersTransport }) => {
-      const rpc = rpcFixture({ vi });
-
-      if (saved)
-        rpc['settings.quizSettings'].mockReturnValue(
-          Promise.resolve({
-            ...defaultQuizSettings,
-            questionCount: 3,
-            choiceCount: 2,
-            practice: { [kind]: savedPractice }
-          })
-        );
-
-      const user = userEvent.setup();
-
-      mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-      await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-      const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
-
-      await user.click(within(dialog).getByRole('radio', { name: label }));
-      await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
-      await waitFor(() =>
-        expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({
-            kind: 'quiz',
-            title: label,
-            autoTitle: true,
-            quizConfig: {
-              ...(saved ? savedPractice : inheritedPractice),
-              choiceCount: 2,
-              questionKind: kind
-            }
-          })
-        )
-      );
-    }
-  );
-
-test.unit.stable(
-  'waits for the selected notebook before starting a quiz with the other sources',
-  async ({ userEvent, screen, within, expect, waitFor, vi, render, rpcHandlersTransport }) => {
-    const pending = Promise.withResolvers<void>();
-    const input = { kind: 'note' as const, contextId: 'be1f8dca-8824-4f7a-81ee-14bac106e224' };
-    const notebook = noteSchema.parse({
-      id: noteSchema.shape.id.parse(7n),
-      title: 'Field notebook',
-      titleSource: 'user',
-      archivedAt: null,
-      createdAt: 1n,
-      updatedAt: 1n,
-      projectIds: []
-    });
-    const rpc = {
-      ...rpcFixture({ vi }),
-      'notes.list': () => Promise.resolve({ items: [notebook], next: null }),
-      'notes.captureStudyEvidence': () => pending.promise.then(() => input)
-    };
-    const user = userEvent.setup();
-
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
-    const start = dialog.getByRole('button', { name: en.PracticeGenerateStart });
-
-    await waitFor(() => expect(start).toBeEnabled());
-    await user.click(await dialog.findByRole('switch', { name: notebook.title }));
-    expect(start).toBeDisabled();
-    expect(dialog.getByRole('switch', { name: 'Prime numbers notes' })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
-    await user.click(start);
-    expect(rpc['materials.requestMaterialGeneration']).not.toHaveBeenCalled();
-
-    pending.resolve();
-    await waitFor(() => expect(start).toBeEnabled());
-    await user.click(start);
-    await waitFor(() => expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledOnce());
-    expect(rpc['materials.requestMaterialGeneration'].mock.calls[0]?.[0].inputs).toContainEqual(
-      input
-    );
-  }
-);
-
-test.unit.stable(
-  'explains why a retained quiz instruction is too long for study notes',
-  async ({
-    userEvent,
-    fireEvent,
-    screen,
-    within,
-    expect,
-    waitFor,
-    vi,
-    render,
-    rpcHandlersTransport
+  test(`generates ${kind} practice with ${saved ? 'its saved' : 'inherited'} defaults`, async ({
+    expect
   }) => {
     const rpc = rpcFixture({ vi });
+
+    if (saved)
+      rpc['settings.quizSettings'].mockReturnValue(
+        Promise.resolve({
+          ...defaultQuizSettings,
+          questionCount: 3,
+          choiceCount: 2,
+          practice: { [kind]: savedPractice }
+        })
+      );
+
     const user = userEvent.setup();
 
     mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
     await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
-    const start = dialog.getByRole('button', { name: en.PracticeGenerateStart });
+    const dialog = await screen.findByRole('dialog', { name: en.PracticeGenerate });
 
-    await user.click(dialog.getByText(en.PracticeCustomize));
-    const instruction = dialog.getByRole('textbox', { name: en.PracticeGeneratePrompt });
-
-    fireEvent.change(instruction, {
-      target: { value: 'a'.repeat(studyNotesInstructionLimit + 1) }
-    });
-    await user.click(dialog.getByRole('radio', { name: en.PracticeStudyNotes }));
-    expect(start).toBeDisabled();
-    expect(dialog.getByText(en.PracticeStudyNotesInstructionLimit)).toBeVisible();
-    fireEvent.change(instruction, { target: { value: 'Organize by topic.' } });
-    await waitFor(() => expect(start).toBeEnabled());
-  }
-);
-
-test.unit.stable(
-  'keeps page deselections when changing another page on the next window',
-  async ({ userEvent, screen, within, expect, vi, render, rpcHandlersTransport }) => {
-    const rpc = rpcFixture({ vi });
-    const original = rpc['pages.list'].getMockImplementation()!;
-    const other = summarySchema.parse({
-      id: 9n,
-      projectIds: [1n],
-      title: 'Second window page',
-      description: null,
-      createdAt: 1n,
-      updatedAt: 1n,
-      archivedAt: null,
-      headVersionId: 9n,
-      sections: 0
-    });
-
-    rpc['pages.list'].mockImplementation((input) =>
-      input.cursor
-        ? Promise.resolve({ items: [other], nextCursor: null })
-        : original(input).then((page) => ({ ...page, nextCursor: other.id }))
+    await user.click(within(dialog).getByRole('radio', { name: label }));
+    await user.click(within(dialog).getByRole('button', { name: en.PracticeGenerateStart }));
+    await waitFor(() =>
+      expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          kind: 'quiz',
+          title: label,
+          autoTitle: true,
+          quizConfig: {
+            ...(saved ? savedPractice : inheritedPractice),
+            choiceCount: 2,
+            questionKind: kind
+          }
+        })
+      )
     );
-    const user = userEvent.setup();
+  });
 
-    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
-    await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
-    const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+test('waits for the selected notebook before starting a quiz with the other sources', async ({
+  expect
+}) => {
+  const pending = Promise.withResolvers<void>();
+  const input = { kind: 'note' as const, contextId: 'be1f8dca-8824-4f7a-81ee-14bac106e224' };
+  const notebook = noteSchema.parse({
+    id: noteSchema.shape.id.parse(7n),
+    title: 'Field notebook',
+    titleSource: 'user',
+    archivedAt: null,
+    createdAt: 1n,
+    updatedAt: 1n,
+    projectIds: []
+  });
+  const rpc = {
+    ...rpcFixture({ vi }),
+    'notes.list': () => Promise.resolve({ items: [notebook], next: null }),
+    'notes.captureStudyEvidence': () => pending.promise.then(() => input)
+  };
+  const user = userEvent.setup();
 
-    await user.click(await dialog.findByRole('switch', { name: 'Prime numbers notes' }));
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+  const start = dialog.getByRole('button', { name: en.PracticeGenerateStart });
 
-    for (const limit of [60, 90, 100]) {
-      await user.click(await dialog.findByRole('button', { name: en.LibraryMore }));
-      expect(rpc['pages.list']).toHaveBeenCalledWith(expect.objectContaining({ limit }));
-    }
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(await dialog.findByRole('switch', { name: notebook.title }));
+  expect(start).toBeDisabled();
+  expect(dialog.getByRole('switch', { name: 'Prime numbers notes' })).toHaveAttribute(
+    'aria-disabled',
+    'true'
+  );
+  await user.click(start);
+  expect(rpc['materials.requestMaterialGeneration']).not.toHaveBeenCalled();
 
+  pending.resolve();
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(rpc['materials.requestMaterialGeneration']).toHaveBeenCalledOnce());
+  expect(rpc['materials.requestMaterialGeneration'].mock.calls[0]?.[0].inputs).toContainEqual(
+    input
+  );
+});
+
+test('explains why a retained quiz instruction is too long for study notes', async ({ expect }) => {
+  const rpc = rpcFixture({ vi });
+  const user = userEvent.setup();
+
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+  const start = dialog.getByRole('button', { name: en.PracticeGenerateStart });
+
+  await user.click(dialog.getByText(en.PracticeCustomize));
+  const instruction = dialog.getByRole('textbox', { name: en.PracticeGeneratePrompt });
+
+  fireEvent.change(instruction, {
+    target: { value: 'a'.repeat(studyNotesInstructionLimit + 1) }
+  });
+  await user.click(dialog.getByRole('radio', { name: en.PracticeStudyNotes }));
+  expect(start).toBeDisabled();
+  expect(dialog.getByText(en.PracticeStudyNotesInstructionLimit)).toBeVisible();
+  fireEvent.change(instruction, { target: { value: 'Organize by topic.' } });
+  await waitFor(() => expect(start).toBeEnabled());
+});
+
+test('keeps page deselections when changing another page on the next window', async ({
+  expect
+}) => {
+  const rpc = rpcFixture({ vi });
+  const original = rpc['pages.list'].getMockImplementation()!;
+  const other = summarySchema.parse({
+    id: 9n,
+    projectIds: [1n],
+    title: 'Second window page',
+    description: null,
+    createdAt: 1n,
+    updatedAt: 1n,
+    archivedAt: null,
+    headVersionId: 9n,
+    sections: 0
+  });
+
+  rpc['pages.list'].mockImplementation((input) =>
+    input.cursor
+      ? Promise.resolve({ items: [other], nextCursor: null })
+      : original(input).then((page) => ({ ...page, nextCursor: other.id }))
+  );
+  const user = userEvent.setup();
+
+  mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41?project=1', rpc);
+  await user.click(await screen.findByRole('button', { name: en.PracticeGenerateFromPages }));
+  const dialog = within(await screen.findByRole('dialog', { name: en.PracticeGenerate }));
+
+  await user.click(await dialog.findByRole('switch', { name: 'Prime numbers notes' }));
+
+  for (const limit of [60, 90, 100]) {
     await user.click(await dialog.findByRole('button', { name: en.LibraryMore }));
-    await user.click(await dialog.findByRole('switch', { name: other.title }));
-    await user.click(dialog.getByRole('button', { name: en.LibraryPrevious }));
-    expect(await dialog.findByRole('switch', { name: 'Prime numbers notes' })).not.toBeChecked();
+    expect(rpc['pages.list']).toHaveBeenCalledWith(expect.objectContaining({ limit }));
   }
-);
+
+  await user.click(await dialog.findByRole('button', { name: en.LibraryMore }));
+  await user.click(await dialog.findByRole('switch', { name: other.title }));
+  await user.click(dialog.getByRole('button', { name: en.LibraryPrevious }));
+  expect(await dialog.findByRole('switch', { name: 'Prime numbers notes' })).not.toBeChecked();
+});

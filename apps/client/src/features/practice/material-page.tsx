@@ -1,11 +1,11 @@
-import { materialVersionIdSchema } from '@study/contracts';
+import { FlashcardsIcon, GraduationCapIcon } from '@study/icons';
+import { materialVersionIdSchema } from '@study/server/api';
 import type {
   MaterialId,
   ProjectId,
   MaterialDetailDto,
   MaterialVersionDetailDto
-} from '@study/contracts';
-import { FlashcardsIcon, GraduationCapIcon } from '@study/icons';
+} from '@study/server/api';
 import { Button, ErrorState, Loading, Practice, SubjectWorkspace } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useLoaderData, useParams, useSearch } from '@tanstack/react-router';

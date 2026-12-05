@@ -1,4 +1,3 @@
-import { materialVersionDetailSchema } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
 
 import {
@@ -13,6 +12,7 @@ import {
 } from '../../../test/testing/material-generation.ts';
 import type { Quiz } from '../../../test/testing/material-generation.ts';
 import { WorkflowsService } from '../../workflows/workflows.service.ts';
+import { materialVersionDetailSchema } from '../entities/material.entity.ts';
 
 const singleChoiceQuiz: Quiz = {
   kind: 'quiz',

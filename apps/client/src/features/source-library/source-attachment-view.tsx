@@ -1,5 +1,5 @@
-import { isDelimitedSource } from '@study/contracts';
-import type { ExactExtraction, Source } from '@study/contracts';
+import { isDelimitedSource } from '@study/server/api';
+import type { ExactExtraction, Source } from '@study/server/api';
 import {
   AttachmentPreview,
   attachmentReaderKind,

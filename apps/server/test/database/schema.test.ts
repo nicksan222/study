@@ -1,9 +1,9 @@
-import { projectIdSchema } from '@study/contracts';
-import { spawnScopedProcess } from '@study/testing/process';
+import { projectIdSchema } from '@study/server/api';
 import { sql, eq, getTableName } from 'drizzle-orm';
 
 import { Db } from '../../src/core/database/index.ts';
 import * as schema from '../../src/core/database/schema.ts';
+import { spawnScopedProcess } from '../testing/support/process.ts';
 import { test } from './database.fixture.ts';
 import type { DatabaseAssert, DatabaseContext } from './database.fixture.ts';
 import { copyMigrations, directoryEntries } from './migrations.ts';

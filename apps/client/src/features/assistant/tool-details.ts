@@ -1,5 +1,5 @@
-import type { AgentToolProgress } from '@study/contracts';
 import type { createLocalization } from '@study/localization';
+import type { AgentToolProgress } from '@study/server/api';
 
 type Localization = ReturnType<typeof createLocalization>;
 

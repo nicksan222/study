@@ -1,4 +1,4 @@
-import type { VoiceSettings as Preferences } from '@study/contracts';
+import type { VoiceSettings as Preferences } from '@study/server/api';
 import { RetryButton, Loading, Settings } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 

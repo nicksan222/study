@@ -1,4 +1,4 @@
-import type { ContentSnapshotId, Document } from '@study/contracts';
+import type { ContentSnapshotId, Document } from '@study/server/api';
 import { Button, ErrorState, StructuredEditor } from '@study/ui';
 import { useMemo } from 'react';
 

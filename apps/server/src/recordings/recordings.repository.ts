@@ -1,15 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  MessageId,
-  NoteId,
-  RecordingId,
-  RecordingPageInput,
-  RecordingPost,
-  RecordingView,
-  SourceId
-} from '@study/contracts';
 
-import type { Transaction } from '../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   asc,
@@ -22,7 +13,11 @@ import {
   recording_posts,
   recordings,
   sql
-} from '../core/database/index.ts';
+} from '#core/database/index';
+
+import type { MessageId, NoteId, RecordingId, SourceId } from '../api/ids.ts';
+import type { RecordingPageInput } from './dto/recording-page.dto.ts';
+import type { RecordingPost, RecordingView } from './entities/recording.entity.ts';
 import type { RecordingRow, PostRow, CapturedPost } from './recordings.repository.types.ts';
 
 function postOf(row: PostRow): RecordingPost {

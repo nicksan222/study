@@ -1,9 +1,10 @@
 import { AgentFunction } from '@nestjs/ai';
 import type { AgentFunctionContext } from '@nestjs/ai';
 import { Injectable } from '@nestjs/common';
-import { sourcesInputSchema, sourcesOutputSchema, StudyError } from '@study/contracts';
 import type { z } from 'zod';
 
+import { sourcesInputSchema, sourcesOutputSchema } from '../../../api/ai/sources.ts';
+import { StudyError } from '../../../api/errors.ts';
 import type { AgentEnvironment } from '../agent-environment.ts';
 import { ToolGuide } from './tool-guide.decorator.ts';
 

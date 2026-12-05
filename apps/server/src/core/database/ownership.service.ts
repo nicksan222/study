@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import { CryptoHasher, listen } from 'bun';
 import type { SocketHandler } from 'bun';
 
+import { StudyError } from '../../api/errors.ts';
 import type { CanonicalPath, DatabaseLease } from './ownership.types.ts';
 
 export type { DatabaseLease } from './ownership.types.ts';

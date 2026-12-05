@@ -1,5 +1,4 @@
-import { testPolicy } from '@study/testing';
-import { spawnScopedProcess } from '@study/testing/process';
+import { spawnScopedProcess, testPolicy } from '@study/server/testing/support';
 import type { FullConfig } from 'playwright/test';
 import type { JSONReport, JSONReportSuite } from 'playwright/types/testReporter';
 

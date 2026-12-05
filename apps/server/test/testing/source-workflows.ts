@@ -1,5 +1,5 @@
-import { sourceIngestionWorkflow } from '@study/contracts';
-import type { SourceId, WorkflowEventType } from '@study/contracts';
+import { sourceIngestionWorkflow } from '@study/server/api';
+import type { SourceId, WorkflowEventType } from '@study/server/api';
 
 import { DatabaseService } from '../../src/core/database/database.service.ts';
 import { sql } from '../../src/core/database/index.ts';

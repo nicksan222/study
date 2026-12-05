@@ -1,14 +1,3 @@
-import type {
-  PageId,
-  MaterialId,
-  SourceId,
-  NoteId,
-  ProjectId,
-  Project,
-  SourceOrigin,
-  MaterialKind,
-  NoteCursor
-} from '@study/contracts';
 import {
   PageIcon,
   NoteIcon,
@@ -22,6 +11,17 @@ import {
 } from '@study/icons';
 import type { IconComponent } from '@study/icons';
 import { age } from '@study/localization';
+import type {
+  PageId,
+  MaterialId,
+  SourceId,
+  NoteId,
+  ProjectId,
+  Project,
+  SourceOrigin,
+  MaterialKind,
+  NoteCursor
+} from '@study/server/api';
 import {
   RetryButton,
   Button,

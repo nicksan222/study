@@ -1,13 +1,10 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import { noteIdSchema } from '@study/contracts';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { TestClock } from '../../test/testing/test-clock.ts';
-import { Clock } from '../core/clock/clock.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
 import {
   eq,
   notes,
@@ -15,9 +12,13 @@ import {
   recording_posts,
   sql,
   workflowEvents
-} from '../core/database/index.ts';
-import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
-import { OutboxModule } from '../core/outbox/outbox.module.ts';
+} from '#core/database/index';
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { OutboxModule } from '#core/outbox/outbox.module';
+
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { TestClock } from '../../test/testing/test-clock.ts';
+import { noteIdSchema } from '../api/ids.ts';
 import { RecordingsRepository } from './recordings.repository.ts';
 import { RecordingsService } from './recordings.service.ts';
 

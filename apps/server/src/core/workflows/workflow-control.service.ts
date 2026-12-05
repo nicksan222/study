@@ -17,9 +17,9 @@ import type {
   WorkflowSignal,
   WorkflowSignalSendResult
 } from '@nestjs/workflows';
-import { StudyError } from '@study/contracts';
 import type { z } from 'zod';
 
+import { StudyError } from '../../api/errors.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { revive } from './schema-json.service.ts';
 import type { WorkflowInputOf, WorkflowStatusDetails } from './workflow-control.service.types.ts';

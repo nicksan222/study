@@ -1,11 +1,11 @@
-import { MAX_MANAGED_BACKUPS } from '@study/contracts';
+import { MAX_MANAGED_BACKUPS } from '@study/server/api';
 import type {
   BackupId,
   BackupManifest,
   RestorePreview,
   AcceptRestoreInput,
   RestoreStatus
-} from '@study/contracts';
+} from '@study/server/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 

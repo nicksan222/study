@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, textConversionInputSchema } from '@study/contracts';
-import type { TextConversionInput } from '@study/contracts';
+import { AgentRule } from '@study/server/api';
 
-import { Agent } from '../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+
+import { textConversionInputSchema } from '../dto/convert-text.dto.ts';
+import type { TextConversionInput } from '../dto/convert-text.dto.ts';
 
 /** Repairs text copied from a PDF into Markdown without changing its wording. */
 @Injectable()

@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { modelIdSchema } from '@study/contracts';
-import type { ModelTier } from '@study/contracts';
 import { z } from 'zod';
 
-import { ModelPolicyService } from '../../core/ai/model-policy.service.ts';
-import { HttpFetch } from '../../core/http/http-fetch.service.ts';
+import { ModelPolicyService } from '#core/ai';
+import { HttpFetch } from '#core/http/http-fetch.service';
+
+import { modelIdSchema } from '../entities/llm-settings.entity.ts';
+import type { ModelTier } from '../entities/llm-settings.entity.ts';
 import * as featureErrors from '../errors.ts';
 import type { CatalogIdentity } from '../settings.repository.types.ts';
 

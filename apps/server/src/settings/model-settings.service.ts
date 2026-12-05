@@ -1,33 +1,28 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { BulkheadPolicy, FallbackPolicy } from '@nestjs/resilience';
-import {
-  llmSettingsSchema,
-  LlmProvider,
-  modelTiers,
-  saveModelTierSchema,
-  StudyError
-} from '@study/contracts';
-import type {
-  LlmSettings,
-  ModelCatalogRefresh,
-  ModelCatalogView,
-  ModelSelection,
-  ModelSuggestions,
-  ModelTier,
-  ModelUpdate,
-  SaveModelTierInput
-} from '@study/contracts';
 
-import { AuthService } from '../auth/auth.service.ts';
 import {
   ChatGptCatalog,
   recommendChatGptModel
-} from '../core/ai/providers/chatgpt/chatgpt-catalog.service.ts';
-import { ChatGptSession } from '../core/ai/providers/chatgpt/chatgpt-session.service.ts';
-import { STUDY_OPTIONS } from '../core/config/config.tokens.ts';
-import type { StudyOptions } from '../core/config/config.tokens.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
+} from '#core/ai/providers/chatgpt/chatgpt-catalog.service';
+import { ChatGptSession } from '#core/ai/providers/chatgpt/chatgpt-session.service';
+import { STUDY_OPTIONS } from '#core/config/config.tokens';
+import type { StudyOptions } from '#core/config/config.tokens';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+
+import { StudyError } from '../api/errors.ts';
+import { AuthService } from '../auth/auth.service.ts';
+import { saveModelTierSchema } from './dto/save-model-tier.dto.ts';
+import type { SaveModelTierInput } from './dto/save-model-tier.dto.ts';
+import { llmSettingsSchema, LlmProvider, modelTiers } from './entities/llm-settings.entity.ts';
+import type { LlmSettings, ModelSelection, ModelTier } from './entities/llm-settings.entity.ts';
+import type {
+  ModelCatalogRefresh,
+  ModelCatalogView,
+  ModelSuggestions,
+  ModelUpdate
+} from './entities/model-update.entity.ts';
 import * as featureErrors from './errors.ts';
 import { ModelSelectionService } from './model-selection.service.ts';
 import type { ModelCatalog } from './model-selection.service.types.ts';

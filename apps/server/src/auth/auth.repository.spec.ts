@@ -2,9 +2,10 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { preferences } from '#core/database/index';
+
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import { preferences } from '../core/database/index.ts';
 import { AuthRepository } from './auth.repository.ts';
 
 const account = {

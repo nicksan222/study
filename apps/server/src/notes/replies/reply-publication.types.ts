@@ -1,6 +1,7 @@
-import type { PublishReplyInput, RunSelectionContext } from '@study/contracts';
+import type { citations } from '#core/database/index';
 
-import type { citations } from '../../core/database/index.ts';
+import type { PublishReplyInput } from '../dto/reply-inputs.dto.ts';
+import type { RunSelectionContext } from '../entities/note-context.entity.ts';
 
 export type ReplyCitation = PublishReplyInput['citations'][number];
 

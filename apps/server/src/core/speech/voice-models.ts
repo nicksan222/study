@@ -1,7 +1,7 @@
-/** Explicit, bounded and integrity-checked installation of a speech model's files. */
-import { StudyError } from '@study/contracts';
 import { $, CryptoHasher } from 'bun';
 
+/** Explicit, bounded and integrity-checked installation of a speech model's files. */
+import { StudyError } from '../../api/errors.ts';
 import { normalizeError } from '../errors/classify-error.ts';
 import type { Fetch } from '../http/http-fetch.service.ts';
 

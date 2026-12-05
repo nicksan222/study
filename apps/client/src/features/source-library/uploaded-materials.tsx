@@ -1,6 +1,6 @@
-import type { ProjectId, Source, SourceId } from '@study/contracts';
 import { AddIcon, SourcesIcon } from '@study/icons';
 import { age } from '@study/localization';
+import type { ProjectId, Source, SourceId } from '@study/server/api';
 import {
   Button,
   ErrorState,

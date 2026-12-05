@@ -2,23 +2,25 @@
 
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { selectionReferenceKey, StudyError, transformPublicationSchema } from '@study/contracts';
-import type {
-  PageCitation,
-  PageTransformContext,
-  PageVersionId,
-  TransformPublication,
-  TransformSnapshot
-} from '@study/contracts';
+import { selectionReferenceKey } from '@study/server/api';
 
-import { AgentRunner } from '../../../core/ai/agent-runner.service.ts';
-import { createEvidenceCatalog } from '../../../core/ai/context-preparation/context-preparation.service.ts';
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
-import type { AgentRunOwner } from '../../../core/workflows/agent-progress.service.ts';
-import { parseStored, stringify } from '../../../core/workflows/schema-json.service.ts';
-import { exhausted, outcome } from '../../../core/workflows/workflow-engine.module.ts';
+import { AgentRunner, createEvidenceCatalog } from '#core/ai';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
+
+import { StudyError } from '../../../api/errors.ts';
+import type { PageVersionId } from '../../../api/ids.ts';
 import { pageTransformPrompt } from '../../decoders/page-transform-prompt.decoder.ts';
+import { transformPublicationSchema } from '../../dto/publish-transform.dto.ts';
+import type { TransformPublication } from '../../dto/publish-transform.dto.ts';
+import type {
+  PageTransformContext,
+  TransformSnapshot
+} from '../../entities/page-transform.entity.ts';
+import type { PageCitation } from '../../entities/page.entity.ts';
 import * as featureErrors from '../../errors.ts';
 import { PAGE_TRANSFORM_WORKFLOW, PagesService, transformInactive } from '../../pages.service.ts';
 import { PageTransformAgent } from '../agents/page-transform.agent.ts';

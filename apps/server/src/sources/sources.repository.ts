@@ -1,42 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import {
-  blockSchema,
-  contentSnapshotIdSchema,
-  decodeBlockContent,
-  documentSchema,
-  encodeBlockContent,
-  hasTextualContent,
-  MAX_SOURCE_BYTES,
-  sourceIdSchema,
-  uploadedSourceOrigins
-} from '@study/contracts';
-import type {
-  Anchor,
-  Block,
-  ContentSnapshotId,
-  CountSourcesInput,
-  Document,
-  ExactExtraction,
-  ExactExtractionInput,
-  ExtractionHistoryInput,
-  ExtractionIdentity,
-  ExtractionPage,
-  NoteId,
-  NoteSource,
-  NoteSourcesInput,
-  ProjectId,
-  RevisionExport,
-  RevisionExportInput,
-  Source,
-  SourceId,
-  SourceLink,
-  SourcePageInput,
-  SourceProcessing,
-  SourceProcessingJob
-} from '@study/contracts';
 import { CryptoHasher } from 'bun';
 
-import type { Transaction } from '../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   asc,
@@ -65,7 +30,28 @@ import {
   sources,
   sql,
   workflowEvents
-} from '../core/database/index.ts';
+} from '#core/database/index';
+
+import { contentSnapshotIdSchema, sourceIdSchema } from '../api/ids.ts';
+import type { ContentSnapshotId, NoteId, ProjectId, SourceId } from '../api/ids.ts';
+import type {
+  ExactExtractionInput,
+  ExtractionHistoryInput,
+  RevisionExportInput
+} from './dto/extraction-inputs.dto.ts';
+import type { NoteSourcesInput } from './dto/list-note-sources.dto.ts';
+import type { CountSourcesInput, SourcePageInput } from './dto/list-sources.dto.ts';
+import { blockSchema, documentSchema, hasTextualContent } from './entities/document.entity.ts';
+import type { Anchor, Block, Document } from './entities/document.entity.ts';
+import type {
+  ExactExtraction,
+  ExtractionIdentity,
+  ExtractionPage,
+  RevisionExport
+} from './entities/extraction.entity.ts';
+import type { NoteSource, SourceLink } from './entities/note-source.entity.ts';
+import type { SourceProcessing, SourceProcessingJob } from './entities/source-processing.entity.ts';
+import type { Source } from './entities/source.entity.ts';
 import * as featureErrors from './errors.ts';
 import type {
   NewSource,
@@ -75,6 +61,8 @@ import type {
   RecordingReceiptInput,
   SourceRow
 } from './sources.repository.types.ts';
+import { decodeBlockContent, encodeBlockContent } from './support/document.shared.ts';
+import { MAX_SOURCE_BYTES, uploadedSourceOrigins } from './support/sniff.shared.ts';
 
 export function sha256(value: Uint8Array | string): Uint8Array {
   return new CryptoHasher('sha256').update(value).digest() as Uint8Array;

@@ -1,13 +1,12 @@
 /** @file Decodes UTF-8 source text into typed document blocks with byte-based anchors and format-aware structure. */
 
-import { createBlock } from '@study/contracts';
-import type { Block } from '@study/contracts';
-import type { Document } from '@study/contracts';
-import type { BlockContent, Inline } from '@study/contracts';
-import { validDocumentHref } from '@study/contracts';
-import type { SourceKind } from '@study/contracts';
-
+import type { Block } from '../entities/document.entity.ts';
+import type { Document } from '../entities/document.entity.ts';
+import type { BlockContent, Inline } from '../entities/document.entity.ts';
+import { validDocumentHref } from '../entities/document.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { createBlock } from '../support/document.shared.ts';
+import type { SourceKind } from '../support/sniff.shared.ts';
 import { document } from './common.decoder.ts';
 
 type TextInput = { bytes: Uint8Array; kind: SourceKind; mime: string };

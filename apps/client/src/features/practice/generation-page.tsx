@@ -1,6 +1,6 @@
-import type { ErrorKind, MaterialGenerationSnapshot, MaterialVersionId } from '@study/contracts';
 import { StopIcon } from '@study/icons';
 import { sourceCount } from '@study/localization';
+import type { ErrorKind, MaterialGenerationSnapshot, MaterialVersionId } from '@study/server/api';
 import {
   Button,
   ErrorState,

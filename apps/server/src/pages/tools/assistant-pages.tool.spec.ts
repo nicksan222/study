@@ -1,6 +1,6 @@
 import { callTool } from '@nestjs/ai/testing';
 import { Test } from '@nestjs/testing';
-import { createBlock } from '@study/contracts';
+import { createBlock } from '@study/server/api';
 import { expect, test } from 'vite-plus/test';
 
 import { AppModule } from '../../app.module.ts';

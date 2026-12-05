@@ -8,8 +8,8 @@
     ".devcontainer/**",
     ".agents/**",
     "tooling/**",
-    "packages/testing/src/**",
     "apps/landing/**",
+    "apps/server/test/testing/support/**",
     "!**/.turbo/**",
     "!**/node_modules/**",
     "!**/dist/**",
@@ -130,18 +130,6 @@
       "cache": false,
       "envMode": "loose"
     },
-    "@study/contracts#test": {
-      "dependsOn": ["^typecheck"],
-      "cache": true,
-      "envMode": "strict",
-      "outputs": ["test-results/vitest/**"]
-    },
-    "@study/integrations#test": {
-      "dependsOn": ["^typecheck"],
-      "cache": true,
-      "envMode": "strict",
-      "outputs": ["test-results/vitest/**"]
-    },
     "@study/localization#test": {
       "dependsOn": ["^typecheck"],
       "cache": true,
@@ -166,17 +154,6 @@
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
     },
-    "@study/testing#test": {
-      "dependsOn": ["^typecheck"],
-      "cache": true,
-      "envMode": "strict",
-      "outputs": ["test-results/vitest/**"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/client/vite.config.ts",
-        "$TURBO_ROOT$/apps/client/src/test/**"
-      ]
-    },
     "@study/client#test": {
       "dependsOn": ["^typecheck"],
       "cache": true,
@@ -188,8 +165,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/client/vite.config.ts",
-        "$TURBO_ROOT$/apps/client/test/e2e/**",
-        "$TURBO_ROOT$/packages/testing/**"
+        "$TURBO_ROOT$/apps/client/test/e2e/**"
       ]
     },
     "@study/tooling#test": {
@@ -263,12 +239,9 @@
     },
     "//#check:shared": {
       "dependsOn": [
-        "@study/contracts#test",
         "@study/localization#test",
         "@study/theme#test",
-        "@study/integrations#test",
         "@study/ui#test",
-        "@study/testing#test",
         "@study/tooling#test:python"
       ],
       "cache": false
@@ -284,9 +257,7 @@
         "tooling/package.json",
         "tooling/scripts/release/prepare-runtime.ts",
         "apps/server/src/**",
-        "packages/contracts/src/**",
         "apps/server/drizzle/**",
-        "packages/integrations/src/**",
         "packages/localization/src/**",
         "packages/theme/src/**"
       ]

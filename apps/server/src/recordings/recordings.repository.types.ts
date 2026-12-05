@@ -1,6 +1,6 @@
-import type { NoteId, ProjectId, RecordingId } from '@study/contracts';
+import type { recording_posts, recordings } from '#core/database/index';
 
-import type { recording_posts, recordings } from '../core/database/index.ts';
+import type { NoteId, ProjectId, RecordingId } from '../api/ids.ts';
 
 export type RecordingRow = typeof recordings.$inferSelect;
 

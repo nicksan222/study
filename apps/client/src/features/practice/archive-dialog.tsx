@@ -1,5 +1,5 @@
-import type { MaterialId, ProjectId } from '@study/contracts';
 import { ArchiveIcon, QuizIcon, FlashcardsIcon, RestoreIcon } from '@study/icons';
+import type { MaterialId, ProjectId } from '@study/server/api';
 import {
   Button,
   Dialog,

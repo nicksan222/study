@@ -1,8 +1,9 @@
-import { Appearance, Language } from '@study/contracts';
 import { catalogs, text } from '@study/localization';
-import { test } from '@study/testing';
+import { Appearance, Language } from '@study/server/api';
 
 import { hideExtractionTime, materialFormats } from './fixtures/material-formats.ts';
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 const copy = catalogs.italian;
 
@@ -35,7 +36,7 @@ const sidebarStatus = {
   unsupported: 'MaterialOriginalOnly'
 } as const;
 
-type CaptureContext = Pick<test.browser.Context, 'page' | 'expect'>;
+type CaptureContext = Pick<BrowserFixtures, 'page' | 'expect'>;
 
 function mediaReady(element: Element) {
   return (
@@ -136,227 +137,229 @@ function readiness(context: CaptureContext) {
   } satisfies Record<Format, () => Promise<void>>;
 }
 
-test.browser.stable(
-  'Material formats render on desktop and phone',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const project = await rpc.client.projects.create({ name: 'Biologia cellulare' });
-    const settings = await rpc.client.settings.appSettings({});
-    const formats = Object.keys(materialFormats) as Format[];
-    const sources = new Map<Format, string>();
+test('Material formats render on desktop and phone', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  const project = await rpc.client.projects.create({ name: 'Biologia cellulare' });
+  const settings = await rpc.client.settings.appSettings({});
+  const formats = Object.keys(materialFormats) as Format[];
+  const sources = new Map<Format, string>();
 
-    for (const format of formats) {
-      const { name, path } = materialFormats[format];
-      const source = await rpc.client.sources.create({
-        projectId: project.id,
-        name,
-        bytes: await Bun.file(path).bytes()
-      });
-
-      sources.set(format, `/projects/${project.id}/sources/${source.id}?fromUploads=1`);
-    }
-
-    const reader = page.locator('[data-materials-reader]');
-    const html = page.locator('html');
-    const ready = readiness({ page, expect });
-
-    const setup = async (viewport: typeof desktop, appearance: Appearance) => {
-      await rpc.client.settings.saveAppSettings({
-        ...settings,
-        appearance,
-        zoomPercent: viewport === phone ? 100 : settings.zoomPercent,
-        language: Language.ITALIAN
-      });
-      await page.setViewportSize(viewport);
-      await page.goto(sources.get('docx')!);
-    };
-
-    // Sidebar rows show every material's status, so captures wait until all extractions settle.
-    const settled = async () => {
-      const materials = page.getByRole('navigation', { name: copy.UploadedMaterials });
-
-      for (const format of formats)
-        await expect(
-          materials.getByRole('link', { name: materialFormats[format].name, exact: true })
-        ).toHaveAccessibleDescription(
-          new RegExp(` · ${copy[sidebarStatus[expectedStatus[format]]]} · `)
-        );
-    };
-
-    const show = async (format: Format, viewport: typeof desktop, appearance: Appearance) => {
-      await expect(html).toHaveAttribute('lang', 'it');
-      await expect(html).toHaveJSProperty('scrollWidth', viewport.width);
-
-      if (appearance === Appearance.DARK) await expect(html).toHaveClass(/\bdark\b/);
-      else await expect(html).not.toHaveClass(/\bdark\b/);
-
-      await ready[format]();
-
-      // Phones keep the extraction status in the details sheet instead of beside the material.
-      if (viewport === desktop)
-        await expect(reader.locator('[data-material-extraction-status]').first()).toHaveAttribute(
-          'data-material-extraction-status',
-          expectedStatus[format]
-        );
-
-      return page.getByRole('heading', {
-        level: 1,
-        name: materialFormats[format].name,
-        exact: true
-      });
-    };
-
-    const open = (format: Format) => page.goto(sources.get(format)!);
-
-    const desktopShot = { target: 'viewport' } as const;
-    const phoneShot = { target: 'viewport', zoomPercent: 100 } as const;
-    const showDesktop = (format: Format) => show(format, desktop, Appearance.DARK);
-    const showPhone = (format: Format) => show(format, phone, Appearance.LIGHT);
-
-    await setup(desktop, Appearance.DARK);
-    await settled();
-    await expectScreenshot('docx-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('docx')).toBeInViewport()
-    });
-    await open('pptx');
-    await expectScreenshot('pptx-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('pptx')).toBeInViewport()
-    });
-    await open('xlsx');
-    await expectScreenshot('xlsx-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('xlsx')).toBeInViewport()
-    });
-    await open('pdf');
-    await expectScreenshot('pdf-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('pdf')).toBeInViewport()
-    });
-    await open('md');
-    await expectScreenshot('md-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('md')).toBeInViewport()
-    });
-    await open('txt');
-    await expectScreenshot('txt-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('txt')).toBeInViewport()
-    });
-    await open('png');
-    await expectScreenshot('png-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('png')).toBeInViewport()
-    });
-    await open('json');
-    await expectScreenshot('json-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('json')).toBeInViewport()
-    });
-    await open('csv');
-    await expectScreenshot('csv-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('csv')).toBeInViewport()
-    });
-    await open('zip');
-    await expectScreenshot('zip-desktop-dark', {
-      ...desktopShot,
-      style: hideExtractionTime(copy.MaterialExtractionHeading),
-      ready: async () => expect(await showDesktop('zip')).toBeInViewport()
-    });
-    await open('bin');
-    await expectScreenshot('bin-desktop-dark', {
-      ...desktopShot,
-      style: hideExtractionTime(copy.MaterialExtractionHeading),
-      ready: async () => expect(await showDesktop('bin')).toBeInViewport()
-    });
-    await open('mp3');
-    await expectScreenshot('mp3-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('mp3')).toBeInViewport()
-    });
-    await open('wav');
-    await expectScreenshot('wav-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('wav')).toBeInViewport()
-    });
-    await open('mp4');
-    await expectScreenshot('mp4-desktop-dark', {
-      ...desktopShot,
-      ready: async () => expect(await showDesktop('mp4')).toBeInViewport()
+  for (const format of formats) {
+    const { name, path } = materialFormats[format];
+    const source = await rpc.client.sources.create({
+      projectId: project.id,
+      name,
+      bytes: await Bun.file(path).bytes()
     });
 
-    await setup(phone, Appearance.LIGHT);
-    await expectScreenshot('docx-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('docx')).toBeInViewport()
-    });
-    await open('pptx');
-    await expectScreenshot('pptx-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('pptx')).toBeInViewport()
-    });
-    await open('xlsx');
-    await expectScreenshot('xlsx-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('xlsx')).toBeInViewport()
-    });
-    await open('pdf');
-    await expectScreenshot('pdf-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('pdf')).toBeInViewport()
-    });
-    await open('md');
-    await expectScreenshot('md-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('md')).toBeInViewport()
-    });
-    await open('txt');
-    await expectScreenshot('txt-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('txt')).toBeInViewport()
-    });
-    await open('png');
-    await expectScreenshot('png-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('png')).toBeInViewport()
-    });
-    await open('json');
-    await expectScreenshot('json-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('json')).toBeInViewport()
-    });
-    await open('csv');
-    await expectScreenshot('csv-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('csv')).toBeInViewport()
-    });
-    await open('zip');
-    await expectScreenshot('zip-phone-light', {
-      ...phoneShot,
-      style: hideExtractionTime(copy.MaterialExtractionHeading),
-      ready: async () => expect(await showPhone('zip')).toBeInViewport()
-    });
-    await open('bin');
-    await expectScreenshot('bin-phone-light', {
-      ...phoneShot,
-      style: hideExtractionTime(copy.MaterialExtractionHeading),
-      ready: async () => expect(await showPhone('bin')).toBeInViewport()
-    });
-    await open('mp3');
-    await expectScreenshot('mp3-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('mp3')).toBeInViewport()
-    });
-    await open('wav');
-    await expectScreenshot('wav-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('wav')).toBeInViewport()
-    });
-    await open('mp4');
-    await expectScreenshot('mp4-phone-light', {
-      ...phoneShot,
-      ready: async () => expect(await showPhone('mp4')).toBeInViewport()
-    });
+    sources.set(format, `/projects/${project.id}/sources/${source.id}?fromUploads=1`);
   }
-);
+
+  const reader = page.locator('[data-materials-reader]');
+  const html = page.locator('html');
+  const ready = readiness({ page, expect });
+
+  const setup = async (viewport: typeof desktop, appearance: Appearance) => {
+    await rpc.client.settings.saveAppSettings({
+      ...settings,
+      appearance,
+      zoomPercent: viewport === phone ? 100 : settings.zoomPercent,
+      language: Language.ITALIAN
+    });
+    await page.setViewportSize(viewport);
+    await page.goto(sources.get('docx')!);
+  };
+
+  // Sidebar rows show every material's status, so captures wait until all extractions settle.
+  const settled = async () => {
+    const materials = page.getByRole('navigation', { name: copy.UploadedMaterials });
+
+    for (const format of formats)
+      await expect(
+        materials.getByRole('link', { name: materialFormats[format].name, exact: true })
+      ).toHaveAccessibleDescription(
+        new RegExp(` · ${copy[sidebarStatus[expectedStatus[format]]]} · `)
+      );
+  };
+
+  const show = async (format: Format, viewport: typeof desktop, appearance: Appearance) => {
+    await expect(html).toHaveAttribute('lang', 'it');
+    await expect(html).toHaveJSProperty('scrollWidth', viewport.width);
+
+    if (appearance === Appearance.DARK) await expect(html).toHaveClass(/\bdark\b/);
+    else await expect(html).not.toHaveClass(/\bdark\b/);
+
+    await ready[format]();
+
+    // Phones keep the extraction status in the details sheet instead of beside the material.
+    if (viewport === desktop)
+      await expect(reader.locator('[data-material-extraction-status]').first()).toHaveAttribute(
+        'data-material-extraction-status',
+        expectedStatus[format]
+      );
+
+    return page.getByRole('heading', {
+      level: 1,
+      name: materialFormats[format].name,
+      exact: true
+    });
+  };
+
+  const open = (format: Format) => page.goto(sources.get(format)!);
+
+  const desktopShot = { target: 'viewport' } as const;
+  const phoneShot = { target: 'viewport', zoomPercent: 100 } as const;
+  const showDesktop = (format: Format) => show(format, desktop, Appearance.DARK);
+  const showPhone = (format: Format) => show(format, phone, Appearance.LIGHT);
+
+  await setup(desktop, Appearance.DARK);
+  await settled();
+  await expectScreenshot('docx-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('docx')).toBeInViewport()
+  });
+  await open('pptx');
+  await expectScreenshot('pptx-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('pptx')).toBeInViewport()
+  });
+  await open('xlsx');
+  await expectScreenshot('xlsx-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('xlsx')).toBeInViewport()
+  });
+  await open('pdf');
+  await expectScreenshot('pdf-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('pdf')).toBeInViewport()
+  });
+  await open('md');
+  await expectScreenshot('md-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('md')).toBeInViewport()
+  });
+  await open('txt');
+  await expectScreenshot('txt-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('txt')).toBeInViewport()
+  });
+  await open('png');
+  await expectScreenshot('png-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('png')).toBeInViewport()
+  });
+  await open('json');
+  await expectScreenshot('json-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('json')).toBeInViewport()
+  });
+  await open('csv');
+  await expectScreenshot('csv-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('csv')).toBeInViewport()
+  });
+  await open('zip');
+  await expectScreenshot('zip-desktop-dark', {
+    ...desktopShot,
+    style: hideExtractionTime(copy.MaterialExtractionHeading),
+    ready: async () => expect(await showDesktop('zip')).toBeInViewport()
+  });
+  await open('bin');
+  await expectScreenshot('bin-desktop-dark', {
+    ...desktopShot,
+    style: hideExtractionTime(copy.MaterialExtractionHeading),
+    ready: async () => expect(await showDesktop('bin')).toBeInViewport()
+  });
+  await open('mp3');
+  await expectScreenshot('mp3-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('mp3')).toBeInViewport()
+  });
+  await open('wav');
+  await expectScreenshot('wav-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('wav')).toBeInViewport()
+  });
+  await open('mp4');
+  await expectScreenshot('mp4-desktop-dark', {
+    ...desktopShot,
+    ready: async () => expect(await showDesktop('mp4')).toBeInViewport()
+  });
+
+  await setup(phone, Appearance.LIGHT);
+  await expectScreenshot('docx-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('docx')).toBeInViewport()
+  });
+  await open('pptx');
+  await expectScreenshot('pptx-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('pptx')).toBeInViewport()
+  });
+  await open('xlsx');
+  await expectScreenshot('xlsx-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('xlsx')).toBeInViewport()
+  });
+  await open('pdf');
+  await expectScreenshot('pdf-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('pdf')).toBeInViewport()
+  });
+  await open('md');
+  await expectScreenshot('md-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('md')).toBeInViewport()
+  });
+  await open('txt');
+  await expectScreenshot('txt-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('txt')).toBeInViewport()
+  });
+  await open('png');
+  await expectScreenshot('png-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('png')).toBeInViewport()
+  });
+  await open('json');
+  await expectScreenshot('json-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('json')).toBeInViewport()
+  });
+  await open('csv');
+  await expectScreenshot('csv-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('csv')).toBeInViewport()
+  });
+  await open('zip');
+  await expectScreenshot('zip-phone-light', {
+    ...phoneShot,
+    style: hideExtractionTime(copy.MaterialExtractionHeading),
+    ready: async () => expect(await showPhone('zip')).toBeInViewport()
+  });
+  await open('bin');
+  await expectScreenshot('bin-phone-light', {
+    ...phoneShot,
+    style: hideExtractionTime(copy.MaterialExtractionHeading),
+    ready: async () => expect(await showPhone('bin')).toBeInViewport()
+  });
+  await open('mp3');
+  await expectScreenshot('mp3-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('mp3')).toBeInViewport()
+  });
+  await open('wav');
+  await expectScreenshot('wav-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('wav')).toBeInViewport()
+  });
+  await open('mp4');
+  await expectScreenshot('mp4-phone-light', {
+    ...phoneShot,
+    ready: async () => expect(await showPhone('mp4')).toBeInViewport()
+  });
+});

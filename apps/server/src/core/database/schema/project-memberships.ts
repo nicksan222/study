@@ -1,5 +1,4 @@
-import type { MaterialId, ProjectId, NoteId, SourceId } from '@study/contracts';
-
+import type { MaterialId, ProjectId, NoteId, SourceId } from '../../../api/ids.ts';
 import {
   defineTable,
   sql,

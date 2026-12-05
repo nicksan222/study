@@ -1,4 +1,3 @@
-import type { ProjectId } from '@study/contracts';
 import {
   AppearanceIcon,
   GeneralSettingsIcon,
@@ -28,6 +27,7 @@ import {
 } from '@study/icons';
 import type { IconComponent } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
+import type { ProjectId } from '@study/server/api';
 import { Settings } from '@study/ui';
 import type { ReactNode } from 'react';
 

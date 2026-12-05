@@ -1,6 +1,4 @@
-import type { ReplySnapshot, PendingReplyAttachment } from '@study/contracts';
-
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   note_reply_sources,
@@ -12,7 +10,9 @@ import {
   sources,
   sql,
   workflowEvents
-} from '../../core/database/index.ts';
+} from '#core/database/index';
+
+import type { ReplySnapshot, PendingReplyAttachment } from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
 
 function attachmentSource(

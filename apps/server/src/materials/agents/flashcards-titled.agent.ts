@@ -1,11 +1,13 @@
 /** @file Generates flashcards together with a title derived from their evidence. */
 
 import { Injectable } from '@nestjs/common';
-import { AgentRule, Language, materialTitleSchema, promptInputSchema } from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import { z } from 'zod';
 
-import { Agent } from '../../core/ai/agent.base.ts';
-import { CapturedSourcesTool } from '../../core/ai/tools/captured-sources-tool.service.ts';
+import { Agent, CapturedSourcesTool } from '#core/ai';
+
+import { promptInputSchema } from '../../api/ai/shared.ts';
+import { materialTitleSchema } from '../entities/material-content.entity.ts';
 import { FlashcardsAgent, generatedFlashcardsSchema } from './flashcards.agent.ts';
 import { titleInstructions } from './quiz.agent.ts';
 

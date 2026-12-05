@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { anchorSchema, selectionReferenceKey, replySnapshotSchema } from '@study/contracts';
-import type { PublishReplyInput, RunPreferences } from '@study/contracts';
+import { anchorSchema } from '@study/server/api';
 import { z } from 'zod';
 
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   asc,
@@ -17,9 +16,14 @@ import {
   notes,
   sources,
   sql
-} from '../../core/database/index.ts';
-import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
+} from '#core/database/index';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+
+import type { PublishReplyInput } from '../dto/reply-inputs.dto.ts';
+import type { RunPreferences } from '../entities/note-context.entity.ts';
+import { replySnapshotSchema } from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { selectionReferenceKey } from '../support/selection-reference-key.shared.ts';
 import {
   allowsLiteralReferences,
   answerPublicationText,

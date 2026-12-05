@@ -1,5 +1,5 @@
-import { AgentRule } from '@study/contracts';
-import type { AgentRules } from '@study/contracts';
+import { AgentRule } from '@study/server/api';
+import type { AgentRules } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 

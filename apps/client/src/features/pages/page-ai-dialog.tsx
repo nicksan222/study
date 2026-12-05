@@ -1,4 +1,4 @@
-import type { ProjectId, Page } from '@study/contracts';
+import type { ProjectId, Page } from '@study/server/api';
 import { Button, DialogFooter } from '@study/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';

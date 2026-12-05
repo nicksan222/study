@@ -1,21 +1,19 @@
 import { Injectable } from '@nestjs/common';
+
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+
+import type { NoteId, RecordingId } from '../api/ids.ts';
+import { encodePcm, encodeRecordingWav, MAX_RECORDING_SAMPLES } from './codecs/audio.codec.ts';
 import type {
   AppendRecordingInput,
-  NoteId,
   PostRecordingInput,
-  RecordingId,
-  RecordingPage,
-  RecordingPageInput,
-  RecordingPost,
-  RecordingPostInput,
-  RecordingView
-} from '@study/contracts';
-
-import { Clock } from '../core/clock/clock.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { OutboxService } from '../core/outbox/outbox.service.ts';
-import { encodePcm, encodeRecordingWav, MAX_RECORDING_SAMPLES } from './codecs/audio.codec.ts';
+  RecordingPostInput
+} from './dto/recording-inputs.dto.ts';
+import type { RecordingPage, RecordingPageInput } from './dto/recording-page.dto.ts';
+import type { RecordingPost, RecordingView } from './entities/recording.entity.ts';
 import * as featureErrors from './errors.ts';
 import { RecordingsRepository } from './recordings.repository.ts';
 import type {

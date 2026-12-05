@@ -1,6 +1,6 @@
-import type { QuizAnswer, QuizAttemptInProgress } from '@study/contracts';
-import { quizAttemptCompletedSchema, quizAttemptInProgressSchema } from '@study/contracts';
 import { landingCopy } from '@study/localization';
+import type { QuizAnswer, QuizAttemptInProgress } from '@study/server/api';
+import { quizAttemptCompletedSchema, quizAttemptInProgressSchema } from '@study/server/api';
 
 type Lang = 'en' | 'it';
 

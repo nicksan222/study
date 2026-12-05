@@ -1,6 +1,6 @@
-import { writtenExamAnswerLimit } from '@study/contracts';
-import type { WrittenExamInput, WrittenExamResult } from '@study/contracts';
 import { AssistantMessageIcon, BackIcon, CompletedIcon, HelpIcon, SendIcon } from '@study/icons';
+import { writtenExamAnswerLimit } from '@study/server/api';
+import type { WrittenExamInput, WrittenExamResult } from '@study/server/api';
 import {
   AiActivity,
   Bubble,

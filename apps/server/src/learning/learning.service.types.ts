@@ -1,4 +1,5 @@
-import type { ErrorKind, ProjectId, QuizAttemptId, QuizQuestionId } from '@study/contracts';
+import type { ErrorKind } from '../api/errors.ts';
+import type { ProjectId, QuizAttemptId, QuizQuestionId } from '../api/ids.ts';
 
 export interface SubmittedAnswer {
   readonly attemptId: QuizAttemptId;

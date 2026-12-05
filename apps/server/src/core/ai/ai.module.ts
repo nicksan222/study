@@ -1,8 +1,8 @@
 import { AiModule } from '@nestjs/ai';
 import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
-import { modelTiers } from '@study/contracts';
 
+import { modelTiers } from '../../settings/entities/llm-settings.entity.ts';
 import { HttpFetch } from '../http/http-fetch.service.ts';
 import { ObservabilityModule } from '../observability/observability.module.ts';
 import { AdmissionService } from './admission.service.ts';

@@ -1,30 +1,32 @@
 import { Injectable } from '@nestjs/common';
-import {
-  integrationImportIdSchema,
-  integrationImportsInputSchema,
-  startIntegrationImportSchema
-} from '@study/contracts';
-import type {
-  IntegrationImport,
-  IntegrationImportId,
-  IntegrationImportKey,
-  IntegrationImportsInput,
-  IntegrationNote,
-  IntegrationPlan,
-  IntegrationProvider,
-  PreviewIntegrationInput,
-  StartIntegrationImportInput
-} from '@study/contracts';
 
-import { Clock } from '../core/clock/clock.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { OutboxService } from '../core/outbox/outbox.service.ts';
-import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
-import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
 import { NotesService } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
+import {
+  integrationImportsInputSchema,
+  startIntegrationImportSchema
+} from './dto/integration-inputs.dto.ts';
+import type {
+  IntegrationImportKey,
+  IntegrationImportsInput,
+  PreviewIntegrationInput,
+  StartIntegrationImportInput
+} from './dto/integration-inputs.dto.ts';
+import { integrationImportIdSchema } from './entities/integration-import.entity.ts';
+import type {
+  IntegrationImport,
+  IntegrationImportId
+} from './entities/integration-import.entity.ts';
+import type { IntegrationNote, IntegrationPlan } from './entities/integration-plan.entity.ts';
+import type { IntegrationProvider } from './entities/integration-provider.entity.ts';
 import * as featureErrors from './errors.ts';
 import { IntegrationImportPlanningService } from './integration-import-planning.service.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';

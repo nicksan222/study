@@ -1,24 +1,27 @@
 import { Injectable } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
+
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import { jsonDigest } from '#core/workflows/schema-json.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import type { ErrorKind } from '../api/errors.ts';
+import type { WorkflowEventType } from '../api/events.ts';
+import type { MaterialId } from '../api/ids.ts';
+import type { RequestMaterialDeletion } from './dto/delete-material.dto.ts';
+import type { RequestHistoryPrune } from './dto/prune-history.dto.ts';
 import type {
-  ErrorKind,
+  MaterialDeletion,
+  MaterialDeletionPreview
+} from './entities/material-deletion.entity.ts';
+import type {
   HistoryPreview,
   HistoryPrune,
-  HistoryScope,
-  MaterialDeletion,
-  MaterialDeletionPreview,
-  MaterialId,
-  RequestHistoryPrune,
-  RequestMaterialDeletion,
-  WorkflowEventType
-} from '@study/contracts';
-
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { OutboxService } from '../core/outbox/outbox.service.ts';
-import { jsonDigest } from '../core/workflows/schema-json.service.ts';
-import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+  HistoryScope
+} from './entities/material-history.entity.ts';
 import * as featureErrors from './errors.ts';
 import type { MaterialLearningParticipant } from './material-retirement.service.types.ts';
 import { MaterialsRepository } from './materials.repository.ts';

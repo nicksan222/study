@@ -1,13 +1,8 @@
-import type {
-  Document,
-  NoteId,
-  ProjectId,
-  SourceId,
-  SourceKind,
-  SourceOrigin
-} from '@study/contracts';
+import type { sources } from '#core/database/index';
 
-import type { sources } from '../core/database/index.ts';
+import type { NoteId, ProjectId, SourceId } from '../api/ids.ts';
+import type { Document } from './entities/document.entity.ts';
+import type { SourceKind, SourceOrigin } from './support/sniff.shared.ts';
 
 export interface NewSource {
   readonly name: string;

@@ -1,5 +1,5 @@
 /** @file Serves scripted ChatGPT catalog snapshots and complete Responses API results. */
-import type { StudyClient } from '@study/contracts';
+import type { StudyClient } from '@study/server/api';
 import type { ControlClient } from '@study/server/testing/control';
 import { z } from 'zod';
 

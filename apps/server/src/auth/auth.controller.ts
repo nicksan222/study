@@ -1,13 +1,9 @@
-import type {
-  ApiKeyInput,
-  CancelSignInInput,
-  FinishSignInInput,
-  StartSignInInput
-} from '@study/contracts';
+import { Contract } from '#core/rpc/contract.decorator';
+import type { CallOptions, ContractImplementation } from '#core/rpc/contract.decorator';
 
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { CallOptions, ContractImplementation } from '../core/rpc/contract.decorator.ts';
 import { AuthService } from './auth.service.ts';
+import type { ApiKeyInput } from './dto/save-api-key.dto.ts';
+import type { CancelSignInInput, FinishSignInInput, StartSignInInput } from './dto/sign-in.dto.ts';
 
 @Contract('auth')
 export class AuthController implements ContractImplementation<'auth'> {

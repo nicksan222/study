@@ -1,6 +1,6 @@
-import type { SourceKind } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
 
+import type { SourceKind } from '../support/sniff.shared.ts';
 import { decoderPath } from './capability.decoder.ts';
 
 test.each<readonly [SourceKind, string, string]>([

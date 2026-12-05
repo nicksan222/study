@@ -2,6 +2,11 @@ import { Test } from '@nestjs/testing';
 import { WorkflowClient } from '@nestjs/workflows';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { AgentRunner } from '#core/ai';
+import { DatabaseService } from '#core/database/database.service';
+import { eq, workflowEvents } from '#core/database/index';
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+
 import { createTestApp } from '../../../../test/testing/create-test-app.ts';
 import { DatabaseTestingModule } from '../../../../test/testing/database-testing.module.ts';
 import {
@@ -9,10 +14,6 @@ import {
   sourceEventCount
 } from '../../../../test/testing/source-workflows.ts';
 import { WorkflowTestingModule } from '../../../../test/testing/workflow-testing.module.ts';
-import { AgentRunner } from '../../../core/ai/agent-runner.service.ts';
-import { DatabaseService } from '../../../core/database/database.service.ts';
-import { eq, workflowEvents } from '../../../core/database/index.ts';
-import { OutboxDispatcher } from '../../../core/outbox/outbox-dispatcher.service.ts';
 import { SettingsService } from '../../../settings/settings.service.ts';
 import { SourceConversionService } from '../../source-conversion.service.ts';
 import { SourcesRepository } from '../../sources.repository.ts';

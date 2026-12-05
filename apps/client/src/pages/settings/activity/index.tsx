@@ -1,6 +1,6 @@
-import type { Execution, ExecutionCursor, ExecutionsPage } from '@study/contracts';
 import { CancelledIcon, CompletedIcon, ErrorIcon, QueuedIcon } from '@study/icons';
 import { duration, elapsed, joined } from '@study/localization';
+import type { Execution, ExecutionCursor, ExecutionsPage } from '@study/server/api';
 import { Badge, Button, Loading, RetryButton, Settings, Spinner, useNowMinute } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';

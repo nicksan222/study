@@ -7,10 +7,11 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import { os } from '@orpc/server';
 import type { RouterClient } from '@orpc/server';
-import { rpcPath, wireJsonSerializers } from '@study/contracts';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
+import { rpcPath } from '../../api/protocol.ts';
+import { wireJsonSerializers } from '../../api/wire.ts';
 import { RpcRouterService } from './rpc-router.service.ts';
 import { RpcController } from './rpc.controller.ts';
 import { StudyErrorFilter } from './study-error.filter.ts';

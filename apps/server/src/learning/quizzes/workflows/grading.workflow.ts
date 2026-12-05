@@ -1,15 +1,16 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import type { gradeOutputSchema } from '@study/contracts';
 import type { z } from 'zod';
 
-import { AgentRunner } from '../../../core/ai/agent-runner.service.ts';
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
-import { jsonSafe } from '../../../core/workflows/schema-json.service.ts';
-import { exhausted, outcome, settled } from '../../../core/workflows/workflow-engine.module.ts';
+import { AgentRunner } from '#core/ai';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import { jsonSafe } from '#core/workflows/schema-json.service';
+import { exhausted, outcome, settled } from '#core/workflows/workflow-engine.module';
+
 import { LearningService } from '../../learning.service.ts';
 import { LearningGradeAgent } from '../agents/learning-grade.agent.ts';
+import type { gradeOutputSchema } from '../dto/grade.dto.ts';
 
 type GradeOutput = z.infer<typeof gradeOutputSchema>;
 

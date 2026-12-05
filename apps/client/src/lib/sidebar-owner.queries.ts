@@ -1,4 +1,4 @@
-/** Any branded identifier schema from `@study/contracts`. */
+/** Any branded identifier schema from `@study/server/api`. */
 interface IdSchema {
   safeParse(value: unknown): { success: true; data: bigint } | { success: false };
 }

@@ -1,4 +1,6 @@
-import type { AgentRuleKey, Language, ModelTier } from '@study/contracts';
+import type { AgentRuleKey } from '../../settings/entities/agent-rules.entity.ts';
+import type { Language } from '../../settings/entities/app-settings.entity.ts';
+import type { ModelTier } from '../../settings/entities/llm-settings.entity.ts';
 
 /** A signed-in ChatGPT account whose plan pays for model work. */
 export interface ChatGptAccount {

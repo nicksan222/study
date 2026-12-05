@@ -1,22 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { WorkflowFailedError } from '@nestjs/workflows';
-import { StudyError } from '@study/contracts';
-import type {
-  AgentProgress,
-  AgentProgressInput,
-  CancelExecutionInput,
-  Execution,
-  ExecutionId,
-  ExecutionsInput,
-  ExecutionsPage,
-  WorkflowEvent
-} from '@study/contracts';
 
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { AgentProgressService } from '../core/workflows/agent-progress.service.ts';
-import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
-import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { AgentProgressService } from '#core/workflows/agent-progress.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import { StudyError } from '../api/errors.ts';
+import type { WorkflowEvent } from '../api/events.ts';
+import type { AgentProgress, AgentProgressInput } from './dto/agent-progress.dto.ts';
+import type { CancelExecutionInput } from './dto/execution-inputs.dto.ts';
+import type { ExecutionsInput, ExecutionsPage } from './dto/execution-page.dto.ts';
+import type { Execution, ExecutionId } from './entities/execution.entity.ts';
 import * as featureErrors from './errors.ts';
 import { WorkflowsRepository } from './workflows.repository.ts';
 

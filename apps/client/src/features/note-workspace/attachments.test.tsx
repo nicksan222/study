@@ -1,12 +1,13 @@
-import { test } from '@study/testing';
 import { AttachmentPreview, WorkspaceDeskSurface as Desk } from '@study/ui';
+import { render, screen } from '@testing-library/react';
+import { test } from 'vite-plus/test';
 
-test.unit.stable.for([
+test.for([
   ['audio', 'audio/mpeg'],
   ['video', 'video/mp4']
 ] as const)(
   'uses native %s controls outside the attachment navigation link',
-  ([kind, mime], { render, expect, screen }) => {
+  ([kind, mime], { expect }) => {
     const view = render(
       <Desk.AttachmentCard
         name="Lecture"

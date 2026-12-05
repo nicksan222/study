@@ -1,4 +1,4 @@
-import { Appearance } from '@study/contracts';
+import { Appearance } from '@study/server/api';
 import type { CDPSession, Page } from 'playwright';
 
 import { designBoards } from './design-boards.ts';

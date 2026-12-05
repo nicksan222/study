@@ -1,8 +1,8 @@
 /** In-memory server links for component tests, addressed by `feature.procedure` tags. */
 import type { ClientLink } from '@orpc/client';
 import type { InferContractRouterInputs, InferContractRouterOutputs } from '@orpc/contract';
-import { contract, policyOf, procedureAt, StudyError } from '@study/contracts';
-import type { Contract } from '@study/contracts';
+import { contract, policyOf, procedureAt, StudyError } from '@study/server/api';
+import type { Contract } from '@study/server/api';
 import { notifyManager } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';

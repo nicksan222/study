@@ -1,14 +1,15 @@
 /** @file Persists canonical quiz and flashcard bodies for learning versions. */
 
 import { Injectable } from '@nestjs/common';
-import { identifyMatchingPair } from '@study/contracts';
-import { quizOrderingItemIdSchema } from '@study/contracts';
-import type { MaterialVersionId } from '@study/contracts';
-import type { MaterialContentInput } from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import { and, eq } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import { and, eq } from '#core/database/index';
+import * as s from '#core/database/index';
+
+import { identifyMatchingPair } from '../../api/ids.ts';
+import { quizOrderingItemIdSchema } from '../../api/ids.ts';
+import type { MaterialVersionId } from '../../api/ids.ts';
+import type { MaterialContentInput } from '../entities/material-content.entity.ts';
 import * as featureErrors from '../errors.ts';
 
 /** Persist version-owned content bodies inside the caller transaction. */

@@ -4,10 +4,10 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Imports of the functional runtime package family and of decorator-based validation and   │
- * │ transformation packages. Server validation uses Zod schemas from `@study/contracts`.     │
+ * │ transformation packages. Server validation uses Zod schemas from `@study/server/api`.     │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import { projectSchema } from '@study/contracts';                                      │
+ * │   import { projectSchema } from '@study/server/api';                                      │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   import { IsString } from 'class-validator';                                            │
@@ -58,7 +58,7 @@ export default defineRule({
       else if (excludesDecoratorValidation(source))
         context.report({
           node,
-          message: 'Validate with Zod schemas from @study/contracts; do not import this package.'
+          message: 'Validate with Zod schemas from @study/server/api; do not import this package.'
         });
     });
   }

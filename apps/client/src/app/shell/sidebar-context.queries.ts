@@ -1,5 +1,5 @@
-import { noteIdSchema, pageIdSchema, materialIdSchema } from '@study/contracts';
-import type { ProjectId } from '@study/contracts';
+import { noteIdSchema, pageIdSchema, materialIdSchema } from '@study/server/api';
+import type { ProjectId } from '@study/server/api';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useMatches, useParams, useSearch } from '@tanstack/react-router';
 

@@ -1,7 +1,7 @@
-import type { VoiceModel } from '@study/contracts';
+import type { SpeechInput } from '#core/speech/speech.service';
+import type { VoiceModelsService } from '#core/speech/voice-models.service';
 
-import type { SpeechInput } from '../../core/speech/speech.service.ts';
-import type { VoiceModelsService } from '../../core/speech/voice-models.service.ts';
+import type { VoiceModel } from '../entities/voice-status.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { parakeetStrategy } from './parakeet.strategy.ts';
 

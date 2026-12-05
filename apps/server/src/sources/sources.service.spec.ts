@@ -1,9 +1,10 @@
-import { sourceIdSchema } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
+
+import { DatabaseService } from '#core/database/database.service';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import { settleSourceIngestion, sourceEventCount } from '../../test/testing/source-workflows.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
+import { sourceIdSchema } from '../api/ids.ts';
 import { NotesService } from '../notes/notes.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
 import { SourcesService } from './sources.service.ts';

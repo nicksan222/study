@@ -1,19 +1,21 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable(
-  'server modules keep feature, persistence and package edges on the allowed layout',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('server modules keep feature, persistence and package edges on the allowed layout', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const diagnostics = await lintRule(
-      { assert },
-      'server-dependencies',
-      {
-        'apps/server/src/notes/overview.service.ts': `import type { Transaction } from '../core/database/database.service.ts';
+  const diagnostics = await lintRule(
+    { assert },
+    'server-dependencies',
+    {
+      'apps/server/src/notes/overview.service.ts': `import type { Transaction } from '../core/database/database.service.ts';
 export function rows(tx: Transaction) { return tx.orm.select().from(notes).all(); }`,
-        'apps/server/src/notes/notes.service.ts': `import { ProjectsService } from '../projects/projects.service.ts';
+      'apps/server/src/notes/notes.service.ts': `import { ProjectsService } from '../projects/projects.service.ts';
 import type { SpeechAsset } from '../core/speech/voice-models.ts';
 import { impactToken } from '../core/database/impact-token.ts';
 import { ProjectsModule } from '../projects/projects.module.ts';
@@ -25,7 +27,7 @@ import { notes } from '#server/notes';
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import { classify } from '../core/errors/classify-error.ts';
 export const edges = [ProjectsService, ProjectsModule, ProjectsRepository, DatabaseService, eq, notes, Contract, classify];`,
-        'apps/server/src/notes/summarise.workflow.ts': `import { StartsOn } from '../core/outbox/outbox.decorators.ts';
+      'apps/server/src/notes/summarise.workflow.ts': `import { StartsOn } from '../core/outbox/outbox.decorators.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { Agent } from '../core/ai/agent.base.ts';
 import { ToolGuide } from '../core/ai/tools/tool-guide.decorator.ts';
@@ -35,55 +37,105 @@ import { AiCoreModule } from '../core/ai/ai.module.ts';
 import { WebSearchTool } from '../core/ai/tools/web-search.tool.ts';
 import { AgentToolInterceptor } from '../core/ai/tools/agent-tool.interceptor.ts';
 export const edges = [StartsOn, OutboxService, Agent, ToolGuide, AGENT_INVOCATIONS, RequiresAccount, AiCoreModule, AgentToolInterceptor];`,
-        'apps/server/src/notes/notes.repository.ts': `import { eq } from 'drizzle-orm';
+      'apps/server/src/notes/notes.repository.ts': `import { eq } from 'drizzle-orm';
 import { NotesService } from './notes.service.ts';
 import { notes } from '../core/database/index.ts';
 export const edges = [eq, notes];`,
-        'apps/server/src/notes/notes.repository.types.ts': `import type { notes } from '../core/database/index.ts';
+      'apps/server/src/notes/notes.repository.types.ts': `import type { notes } from '../core/database/index.ts';
 import { eq } from 'drizzle-orm';
 export type Row = typeof notes.$inferSelect;
 export const invalid = eq;`,
-        'apps/server/src/notes/notes.controller.ts': `import { NotesRepository } from './notes.repository.ts';
+      'apps/server/src/notes/notes.controller.ts': `import { NotesRepository } from './notes.repository.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
 import { NoteInputPipe } from './note-input.pipe.ts';
 export const edges = [NotesRepository, ProjectsService, NoteInputPipe];`,
-        'apps/server/src/core/database/database.service.ts': `import { sql } from './index.ts';
+      'apps/server/src/core/database/database.service.ts': `import { sql } from './index.ts';
 export const edges = [sql];`,
-        'apps/server/src/core/workflows/sqlite-workflow.store.ts': `import { sql } from '../database/index.ts';
+      'apps/server/src/core/workflows/sqlite-workflow.store.ts': `import { sql } from '../database/index.ts';
 export const edges = [sql];`,
-        'apps/server/src/core/live/live.gateway.ts': `import { NotesService } from '../../notes/notes.service.ts';
+      'apps/server/src/core/live/live.gateway.ts': `import { NotesService } from '../../notes/notes.service.ts';
 export const edges = [NotesService];`,
-        'apps/server/src/notes/notes.service.spec.ts': `import { sql } from '../core/database/index.ts';
+      'apps/server/src/notes/notes.service.spec.ts': `import { sql } from '../core/database/index.ts';
 import { AppModule } from '../app.module.ts';
 export const edges = [sql, AppModule];`,
-        'apps/server/src/notes/bootstrap.spec.ts': `import { serve } from '../bootstrap.ts';
+      'apps/server/src/notes/bootstrap.spec.ts': `import { serve } from '../bootstrap.ts';
 export const edge = serve;`,
-        'apps/server/src/notes/production.module.ts': `import { AppModule } from '../app.module.ts';
+      'apps/server/src/notes/production.module.ts': `import { AppModule } from '../app.module.ts';
 export const edge = AppModule;`
-      },
-      true
-    );
+    },
+    true
+  );
 
-    expect(
-      diagnostics
-        .map(({ filename, message }) => `${filename.split('/apps/server/src/')[1]}: ${message}`)
-        .sort()
-    ).toEqual([
-      'core/live/live.gateway.ts: Core modules never depend on a feature.',
-      'notes/bootstrap.spec.ts: Core and feature modules never depend on application bootstrap files.',
-      'notes/notes.controller.ts: Controllers call their service and never import a repository.',
-      'notes/notes.controller.ts: Controllers import their feature services and pipes, or core transport providers.',
-      'notes/notes.repository.ts: Repositories do not depend on feature services.',
-      'notes/notes.repository.types.ts: Drizzle queries belong in repositories, core stores and core/database.',
-      'notes/notes.service.ts: Drizzle queries belong in repositories, core stores and core/database.',
-      'notes/notes.service.ts: Features import core only through its exported providers and modules.',
-      'notes/notes.service.ts: Import the projects feature only through projects.service.ts or projects.module.ts.',
-      'notes/notes.service.ts: Nest modules are imported by other modules.',
-      'notes/notes.service.ts: Server modules use relative imports so injected classes keep runtime metadata.',
-      'notes/overview.service.ts: Drizzle queries belong in repositories, core stores and core/database.',
-      'notes/production.module.ts: Core and feature modules never depend on application bootstrap files.',
-      'notes/summarise.workflow.ts: Features import core only through its exported providers and modules.',
-      'notes/summarise.workflow.ts: Nest modules are imported by other modules.'
-    ]);
-  }
-);
+  expect(
+    diagnostics
+      .map(({ filename, message }) => `${filename.split('/apps/server/src/')[1]}: ${message}`)
+      .sort()
+  ).toEqual([
+    'core/live/live.gateway.ts: Core modules never depend on a feature.',
+    'notes/bootstrap.spec.ts: Core and feature modules never depend on application bootstrap files.',
+    'notes/notes.controller.ts: Controllers call their service and never import a repository.',
+    'notes/notes.controller.ts: Controllers import their feature services and pipes, or core transport providers.',
+    'notes/notes.repository.ts: Repositories do not depend on feature services.',
+    'notes/notes.repository.types.ts: Drizzle queries belong in repositories, core stores and core/database.',
+    'notes/notes.service.ts: Drizzle queries belong in repositories, core stores and core/database.',
+    'notes/notes.service.ts: Features import core only through its exported providers and modules.',
+    'notes/notes.service.ts: Import the projects feature only through projects.service.ts or projects.module.ts.',
+    'notes/notes.service.ts: Nest modules are imported by other modules.',
+    'notes/notes.service.ts: Use relative server imports or an extensionless #core import.',
+    'notes/overview.service.ts: Drizzle queries belong in repositories, core stores and core/database.',
+    'notes/production.module.ts: Core and feature modules never depend on application bootstrap files.',
+    'notes/summarise.workflow.ts: Features import core only through its exported providers and modules.',
+    'notes/summarise.workflow.ts: Nest modules are imported by other modules.'
+  ]);
+});
+
+test('Core aliases obey the same role and database edges as relative imports', async ({
+  assert,
+  expect
+}) => {
+  const diagnostics = await lintRule(
+    { assert },
+    'server-dependencies',
+    {
+      'apps/server/src/notes/notes.module.ts': `import { CoreModule } from '#core';
+import { AiCoreModule } from '#core/ai';`,
+      'apps/server/src/notes/notes.controller.ts': `import { RequiresAccount } from '#core/ai/requires-account.guard';
+import { AgentRunner } from '#core/ai';
+import type { ProjectIdInput } from '../projects/dto/project-inputs.dto.ts';`,
+      'apps/server/src/notes/notes.service.ts': `import { AgentRunner } from '#core/ai';
+import { AiCoreModule } from '#core/ai';
+import { CoreModule } from '#core';
+import { AiCoreModule as ConcreteModule } from '#core/ai/ai.module';
+import { sql } from '#core/database/index';
+import { classifyError } from '#core/errors/classify-error';
+import { ProjectsService } from '#core/../projects/projects.service';
+import { Clock } from '#core/clock/clock.service.ts';
+import * as ai from '#core/ai';
+import type { Transaction } from '#core/database/database.service';
+export function rows(tx: Transaction) { return tx.orm.select().from(notes).all(); }
+export const core = import('#core');`,
+      'apps/server/src/notes/notes.repository.ts': `import { notes } from '#core/database/index';`,
+      'apps/server/src/notes/notes.repository.types.ts': `import type { notes } from '#core/database/index';
+export type Row = typeof notes.$inferSelect;`
+    },
+    true
+  );
+
+  expect(
+    diagnostics
+      .map(({ filename, message }) => `${filename.split('/apps/server/src/')[1]}: ${message}`)
+      .sort()
+  ).toEqual([
+    'notes/notes.controller.ts: Controllers import their feature services and pipes, or core transport providers.',
+    'notes/notes.service.ts: Drizzle queries belong in repositories, core stores and core/database.',
+    'notes/notes.service.ts: Drizzle queries belong in repositories, core stores and core/database.',
+    'notes/notes.service.ts: Features import core only through its exported providers and modules.',
+    'notes/notes.service.ts: Nest modules are imported by other modules.',
+    'notes/notes.service.ts: Nest modules are imported by other modules.',
+    'notes/notes.service.ts: Nest modules are imported by other modules.',
+    'notes/notes.service.ts: Nest modules are imported by other modules.',
+    'notes/notes.service.ts: Nest modules are imported by other modules.',
+    'notes/notes.service.ts: Use relative server imports or an extensionless #core import.',
+    'notes/notes.service.ts: Use relative server imports or an extensionless #core import.'
+  ]);
+});

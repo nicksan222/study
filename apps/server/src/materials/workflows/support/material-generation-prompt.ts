@@ -1,10 +1,10 @@
 /** @file The material request task and the study-note context that fits its evidence to one prompt. */
 
-import type { MaterialGenerationSnapshot } from '@study/contracts';
+import type { ContextPreparation } from '#core/ai/context-preparation/context-preparation.service';
 
-import type { ContextPreparation } from '../../../core/ai/context-preparation/context-preparation.service.ts';
 import { StudyNotesAgent } from '../../agents/study-notes.agent.ts';
 import type { MaterialStudyNotes } from '../../agents/study-notes.agent.ts';
+import type { MaterialGenerationSnapshot } from '../../entities/material-generation.entity.ts';
 
 /** Condenses captured passages into cited study notes when they do not fit one prompt. */
 export const materialStudyContext: ContextPreparation<MaterialStudyNotes> = {

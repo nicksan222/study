@@ -1,18 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode } from '@study/contracts';
-import type {
-  AssistantChatsInput,
-  AssistantMemory,
-  AssistantMemoryMessage,
-  AssistantToolIntent,
-  AssistantToolKey,
-  AssistantToolResult,
-  JsonValue,
-  MessageId,
-  NoteId
-} from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   asc,
@@ -29,8 +17,19 @@ import {
   messages,
   notes,
   sql
-} from '../../core/database/index.ts';
-import type { SQL } from '../../core/database/index.ts';
+} from '#core/database/index';
+import type { SQL } from '#core/database/index';
+
+import type { MessageId, NoteId } from '../../api/ids.ts';
+import type { JsonValue } from '../../api/json.ts';
+import type { AssistantChatsInput } from '../dto/assistant-chats.dto.ts';
+import type {
+  AssistantToolIntent,
+  AssistantToolKey,
+  AssistantToolResult
+} from '../dto/assistant-inputs.dto.ts';
+import type { AssistantMemory, AssistantMemoryMessage } from '../entities/assistant.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
 import * as featureErrors from '../errors.ts';
 import type { StoredReceipt } from './note-assistant.types.ts';
 import { decodeJson } from './support/assistant-json.ts';

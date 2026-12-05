@@ -1,17 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  SourceDeletionPreview,
-  SourceHistoryInput,
-  SourceHistoryPreview,
-  SourceHistoryRetire,
-  SourceIdInput,
-  WorkflowEventType
-} from '@study/contracts';
 
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
-import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
-import { WorkflowRetirementService } from '../../core/workflows/workflow-retirement.service.ts';
+import { DatabaseService } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import type { WorkflowEventType } from '../../api/events.ts';
+import type { SourceHistoryInput, SourceHistoryRetire } from '../dto/retire-source-history.dto.ts';
+import type { SourceIdInput } from '../dto/source-inputs.dto.ts';
+import type { SourceHistoryPreview } from '../entities/source-history.entity.ts';
+import type { SourceDeletionPreview } from '../entities/source.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { SourceRetirementRepository } from './source-retirement.repository.ts';
 

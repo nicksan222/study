@@ -1,5 +1,6 @@
+import type { Anchor } from '@study/server/api';
+
 import type {
-  Anchor,
   ChunkId,
   MaterialId,
   MessageId,
@@ -7,9 +8,9 @@ import type {
   PageId,
   ProjectId,
   QuizQuestionId,
-  SearchKind,
   SourceId
-} from '@study/contracts';
+} from '../api/ids.ts';
+import type { SearchKind } from './entities/search.entity.ts';
 
 /** What a full-text match points at, before it is presented with its current title. */
 export type Target =

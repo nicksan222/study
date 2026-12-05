@@ -1,4 +1,4 @@
-import { Appearance, Language } from '@study/contracts';
+import { Appearance, Language } from '@study/server/api';
 import {
   Onboarding,
   OnboardingNotebook,

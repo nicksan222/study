@@ -1,5 +1,4 @@
 import type { TestingModule } from '@nestjs/testing';
-import { LlmModel, LlmProvider, StudyError } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import {
@@ -7,6 +6,8 @@ import {
   removeDatabase,
   temporaryDatabase
 } from '../../test/testing/settings-testing.ts';
+import { StudyError } from '../api/errors.ts';
+import { LlmModel, LlmProvider } from './entities/llm-settings.entity.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import type { ProviderCatalog } from './strategies/api-key-catalog.strategy.ts';
 

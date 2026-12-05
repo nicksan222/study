@@ -3,7 +3,7 @@
  * │ @file Keeps native host APIs behind the shared client host boundary.                     │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Browser code (client, UI, theme and contracts) importing                                 │
+ * │ Browser code (client, UI and theme) importing                                 │
  * │ Tauri APIs outside apps/client/src/lib/host.ts, or using non-literal module paths that   │
  * │ Fallow's browser zones cannot resolve. Fallow owns the server zone edges.                │
  * │                                                                                          │
@@ -21,7 +21,7 @@ import { defineRule } from 'vite-plus/lint/plugins';
 
 import { moduleEdges } from '../architecture-imports.ts';
 
-const browser = /\/(?:apps\/client|packages\/ui|packages\/theme|packages\/contracts)\/src\//;
+const browser = /\/(?:apps\/client|packages\/ui|packages\/theme)\/src\//;
 
 export default defineRule({
   meta: { type: 'problem' },

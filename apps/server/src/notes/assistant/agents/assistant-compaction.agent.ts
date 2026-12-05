@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, assistantAgentNames, compactionInputSchema } from '@study/contracts';
+import { AgentRule } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+
+import { assistantAgentNames } from '../../replies/dto/reply-model.dto.ts';
+import { compactionInputSchema } from '../dto/compaction.dto.ts';
 
 type CompactionInput = z.infer<typeof compactionInputSchema>;
 

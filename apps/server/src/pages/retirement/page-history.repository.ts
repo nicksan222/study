@@ -1,8 +1,8 @@
-import type { PageId, PageVersionId } from '@study/contracts';
+import * as s from '#core/database/index';
+import { desc, eq, inArray, sql } from '#core/database/index';
+import { jsonDigest } from '#core/workflows/schema-json.service';
 
-import * as s from '../../core/database/index.ts';
-import { desc, eq, inArray, sql } from '../../core/database/index.ts';
-import { jsonDigest } from '../../core/workflows/schema-json.service.ts';
+import type { PageId, PageVersionId } from '../../api/ids.ts';
 import { invalid, pageReads } from '../content/page-content.repository.ts';
 import type { StoreContext } from '../content/page-content.repository.types.ts';
 

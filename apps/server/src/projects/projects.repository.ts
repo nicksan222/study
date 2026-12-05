@@ -1,17 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { Project, ProjectId, ProjectNoteInput } from '@study/contracts';
 
-import type { Transaction } from '../core/database/database.service.ts';
-import {
-  and,
-  desc,
-  eq,
-  lt,
-  notes,
-  pageById,
-  project_notes,
-  projects
-} from '../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import { and, desc, eq, lt, notes, pageById, project_notes, projects } from '#core/database/index';
+
+import type { ProjectId } from '../api/ids.ts';
+import type { ProjectNoteInput } from './dto/project-inputs.dto.ts';
+import type { Project } from './entities/project.entity.ts';
 import * as featureErrors from './errors.ts';
 
 function project(value: typeof projects.$inferSelect): Project {

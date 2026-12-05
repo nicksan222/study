@@ -1,5 +1,5 @@
-import { StudyError } from '@study/contracts';
-import type { SourceHistoryPreview, SourceHistoryRetire, SourceId } from '@study/contracts';
+import { StudyError } from '@study/server/api';
+import type { SourceHistoryPreview, SourceHistoryRetire, SourceId } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 

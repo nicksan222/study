@@ -6,7 +6,7 @@
 import 'reflect-metadata';
 import { onError } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
-import { rpcPath, wireJsonSerializers } from '@study/contracts';
+import { rpcPath, wireJsonSerializers } from '@study/server/api';
 
 import { announceServer } from '../../../src/bootstrap.ts';
 import { AGENT_INVOCATIONS } from '../../../src/core/ai/agent-invocations.tokens.ts';

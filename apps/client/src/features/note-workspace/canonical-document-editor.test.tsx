@@ -1,8 +1,11 @@
-import { createBlock, contentSnapshotIdSchema, sourceIdSchema } from '@study/contracts';
-import { test } from '@study/testing';
+import { createBlock, contentSnapshotIdSchema, sourceIdSchema } from '@study/server/api';
 import type { RichNoteEditorHandle, RichNoteSelection, StructuredEditorLabels } from '@study/ui';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useImperativeHandle } from 'react';
 import type { ReactNode, Ref } from 'react';
+import { vi } from 'vite-plus/test';
+
+import { test } from '#client/test/scenarios.tsx';
 
 import { blankDocument } from '../document-editing/test-support';
 import {
@@ -22,100 +25,107 @@ let calls: (
 
 const labels = new Proxy({} as StructuredEditorLabels, { get: (_, key) => String(key) });
 
-test.unit.beforeEach(async ({ mock }) => {
+test.beforeEach(async ({ moduleMocks }) => {
   urls = {};
   calls = [];
-  mock('#client/lib/workspace-preferences.queries.ts', () => ({
-    useWorkspacePreferences: () => ({})
-  }));
-  mock('#client/features/document-presentation/index.ts', () => ({
-    documentToEditor,
-    editorToDocument,
-    useDocumentEditorImages: () => ({ urls }),
-    useStructuredEditorLabels: () => labels
-  }));
-  mock('#client/features/voice/index.ts', () => ({
-    DictationButton: ({
-      onCaptureStart,
-      onTranscript
-    }: {
-      onCaptureStart: () => void;
-      onTranscript: (text: string) => void;
-    }) => (
-      <>
-        <button onClick={onCaptureStart}>Capture</button>
-        <button onClick={() => onTranscript('Spoken')}>Finish</button>
-      </>
-    )
-  }));
-  mock('@study/ui', () => ({
-    StructuredEditor: ({
-      ref,
-      toolbarEnd
-    }: {
-      ref: Ref<RichNoteEditorHandle>;
-      toolbarEnd: ReactNode;
-    }) => {
-      useImperativeHandle(ref, () => ({
-        selection: () => ({ kind: 'text', anchor: 3, head: 7 }),
-        restoreSelection: (selection) => {
-          calls.push({ action: 'restore', selection });
-        },
-        insertPlainText(_text, options) {
-          calls.push({ action: 'insert', append: options?.append ?? false });
-        }
-      }));
+  moduleMocks.use(
+    vi.doMock('#client/lib/workspace-preferences.queries.ts', () => ({
+      useWorkspacePreferences: () => ({})
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/features/document-presentation/index.ts', () => ({
+      documentToEditor,
+      editorToDocument,
+      useDocumentEditorImages: () => ({ urls }),
+      useStructuredEditorLabels: () => labels
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/features/voice/index.ts', () => ({
+      DictationButton: ({
+        onCaptureStart,
+        onTranscript
+      }: {
+        onCaptureStart: () => void;
+        onTranscript: (text: string) => void;
+      }) => (
+        <>
+          <button onClick={onCaptureStart}>Capture</button>
+          <button onClick={() => onTranscript('Spoken')}>Finish</button>
+        </>
+      )
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('@study/ui', () => ({
+      StructuredEditor: ({
+        ref,
+        toolbarEnd
+      }: {
+        ref: Ref<RichNoteEditorHandle>;
+        toolbarEnd: ReactNode;
+      }) => {
+        useImperativeHandle(ref, () => ({
+          selection: () => ({ kind: 'text', anchor: 3, head: 7 }),
+          restoreSelection: (selection) => {
+            calls.push({ action: 'restore', selection });
+          },
+          insertPlainText(_text, options) {
+            calls.push({ action: 'insert', append: options?.append ?? false });
+          }
+        }));
 
-      return toolbarEnd;
-    }
-  }));
+        return toolbarEnd;
+      }
+    }))
+  );
   CanonicalDocumentEditor = (await import('./canonical-document-editor')).CanonicalDocumentEditor;
 });
 
 for (const contentChanged of [false, true]) {
-  test.unit.stable(
-    `uses ${contentChanged ? 'document end after a content edit' : 'captured selection after preview resolution'}`,
-    ({ render, screen, fireEvent, expect }) => {
-      const document = {
-        ...blankDocument(),
-        blocks: [
-          createBlock({
-            type: 'paragraph',
-            inlines: [{ type: 'text', text: 'Original content', marks: [] }]
-          }),
-          createBlock({
-            type: 'image',
-            sourceId: sourceIdSchema.parse(42n),
-            revision: 1,
-            alt: 'Preview'
-          })
-        ]
-      };
-      const props = {
-        document,
-        snapshotId: contentSnapshotIdSchema.parse(1n),
-        targetKey: 1n,
-        onChange() {}
-      };
-      const view = render(<CanonicalDocumentEditor {...props} />);
+  test(`uses ${contentChanged ? 'document end after a content edit' : 'captured selection after preview resolution'}`, ({
+    expect
+  }) => {
+    const document = {
+      ...blankDocument(),
+      blocks: [
+        createBlock({
+          type: 'paragraph',
+          inlines: [{ type: 'text', text: 'Original content', marks: [] }]
+        }),
+        createBlock({
+          type: 'image',
+          sourceId: sourceIdSchema.parse(42n),
+          revision: 1,
+          alt: 'Preview'
+        })
+      ]
+    };
+    const props = {
+      document,
+      snapshotId: contentSnapshotIdSchema.parse(1n),
+      targetKey: 1n,
+      onChange() {}
+    };
+    const view = render(<CanonicalDocumentEditor {...props} />);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Capture' }));
-      urls = { '42:1': 'blob:resolved-preview' };
-      view.rerender(
-        <CanonicalDocumentEditor
-          {...props}
-          document={contentChanged ? { ...document, blocks: [] } : structuredClone(document)}
-        />
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
-      expect(calls).toEqual([
-        ...(contentChanged
-          ? []
-          : [{ action: 'restore', selection: { kind: 'text', anchor: 3, head: 7 } }]),
-        { action: 'insert', append: contentChanged },
-        { action: 'insert', append: false }
-      ]);
-    }
-  );
+    fireEvent.click(screen.getByRole('button', { name: 'Capture' }));
+    urls = { '42:1': 'blob:resolved-preview' };
+    view.rerender(
+      <CanonicalDocumentEditor
+        {...props}
+        document={contentChanged ? { ...document, blocks: [] } : structuredClone(document)}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    expect(calls).toEqual([
+      ...(contentChanged
+        ? []
+        : [{ action: 'restore', selection: { kind: 'text', anchor: 3, head: 7 } }]),
+      { action: 'insert', append: contentChanged },
+      { action: 'insert', append: false }
+    ]);
+  });
 }

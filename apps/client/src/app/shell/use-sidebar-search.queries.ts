@@ -1,4 +1,4 @@
-import type { ProjectId } from '@study/contracts';
+import type { ProjectId } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 

@@ -1,4 +1,4 @@
-import { Appearance, defaultAppearancePreferences } from '@study/contracts';
+import { Appearance, defaultAppearancePreferences } from '@study/server/api';
 import { createThemeStore, defaultThemeId } from '@study/theme';
 
 import { client } from './api/index.ts';

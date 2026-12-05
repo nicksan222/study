@@ -1,4 +1,4 @@
-import type { WrittenExamInput } from '@study/contracts';
+import type { WrittenExamInput } from '@study/server/api';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 

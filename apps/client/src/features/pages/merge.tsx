@@ -1,5 +1,5 @@
-import type { PageVersion, ProjectId, TransformSnapshot } from '@study/contracts';
 import { PageIcon } from '@study/icons';
+import type { PageVersion, ProjectId, TransformSnapshot } from '@study/server/api';
 import { AiActivity, Button, PageOverview, RetryButton, StatusMessage } from '@study/ui';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';

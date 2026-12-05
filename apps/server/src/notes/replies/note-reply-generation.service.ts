@@ -1,20 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { Language, NoteMode, selectionReferenceKey } from '@study/contracts';
-import type {
-  MessageConversion,
-  PublishReplyInput,
-  ReplySnapshot,
-  RunPreferences
-} from '@study/contracts';
+import { Language } from '@study/server/api';
 
-import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
-import type { AgentRunOptions } from '../../core/ai/agent-runner.service.ts';
-import { createEvidenceCatalog } from '../../core/ai/context-preparation/context-preparation.service.ts';
+import { AgentRunner, createEvidenceCatalog } from '#core/ai';
+import type { AgentRunOptions } from '#core/ai/agent-runner.service';
+
 import { SettingsService } from '../../settings/settings.service.ts';
 import type { ConversionContext } from '../../sources/source-conversion.service.types.ts';
 import { SourceConversionService, SourcesService } from '../../sources/sources.service.ts';
 import { AssistantRepliesService } from '../assistant/assistant-replies.service.ts';
+import type { PublishReplyInput } from '../dto/reply-inputs.dto.ts';
+import type { MessageConversion } from '../entities/message-conversion.entity.ts';
+import type { RunPreferences } from '../entities/note-context.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
+import type { ReplySnapshot } from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { selectionReferenceKey } from '../support/selection-reference-key.shared.ts';
 import { ReplyAgent } from './agents/reply.agent.ts';
 import { RewriteAgent } from './agents/rewrite.agent.ts';
 import type { Attachment, Reference } from './note-reply-generation.types.ts';

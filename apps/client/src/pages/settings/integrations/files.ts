@@ -1,4 +1,4 @@
-import { MAX_INTEGRATION_BYTES } from '@study/contracts';
+import { MAX_INTEGRATION_BYTES } from '@study/server/api';
 
 /** Read only visible vault files and bound memory before loading any content. */
 export async function vaultFiles(selection: readonly File[]) {

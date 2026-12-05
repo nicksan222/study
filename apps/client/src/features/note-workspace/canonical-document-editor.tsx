@@ -1,4 +1,4 @@
-import type { ContentSnapshotId } from '@study/contracts';
+import type { ContentSnapshotId } from '@study/server/api';
 import type { RichNoteEditorHandle } from '@study/ui';
 import { StructuredEditor } from '@study/ui';
 import { useMemo, useRef } from 'react';

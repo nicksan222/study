@@ -1,6 +1,6 @@
-import { quizAttemptIdSchema } from '@study/contracts';
-import type { ProjectId, MaterialDetailDto } from '@study/contracts';
 import { ArchiveIcon, OpenIcon, PageIcon, StartIcon, RetryIcon } from '@study/icons';
+import { quizAttemptIdSchema } from '@study/server/api';
+import type { ProjectId, MaterialDetailDto } from '@study/server/api';
 import { ErrorState, WorkspaceCard } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';

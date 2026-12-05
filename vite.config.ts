@@ -1,6 +1,6 @@
-import { testPolicy } from '@study/testing';
 import { defineConfig } from 'vite-plus';
 
+import { testPolicy } from './apps/server/test/testing/support/config.ts';
 import { fmt } from './tooling/oxc-config/fmt.ts';
 import { lint } from './tooling/oxc-config/lint.ts';
 
@@ -25,8 +25,8 @@ export default defineConfig({
           globals: true,
           include: [
             'apps/server/src/**/*.spec.ts',
-            'apps/server/src/**/*.controller.e2e-spec.ts',
-            'apps/server/test/*.e2e-spec.ts'
+            'apps/server/test/app.spec.ts',
+            'apps/server/test/testing/support/*.spec.ts'
           ],
           pool: 'forks',
           testTimeout: testPolicy.tests.server,
@@ -45,10 +45,7 @@ export default defineConfig({
         oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
         test: {
           name: 'client-api',
-          setupFiles: [
-            'packages/testing/src/react/setup.ts',
-            'apps/server/test/testing/reflect.ts'
-          ],
+          setupFiles: ['apps/client/src/test/setup.ts', 'apps/server/test/testing/reflect.ts'],
           environment: './apps/server/test/testing/dom-environment.ts',
           include: ['apps/client/src/lib/api/**/*.spec.{ts,tsx}'],
           sequence: { groupOrder: 1 },
@@ -59,26 +56,7 @@ export default defineConfig({
       },
       {
         test: {
-          name: 'contracts',
-          setupFiles: ['packages/testing/src/setup.ts'],
-          environment: 'node',
-          include: ['packages/contracts/src/**/*.spec.ts'],
-          testTimeout: testPolicy.tests.unit
-        }
-      },
-      {
-        test: {
-          name: 'integrations',
-          setupFiles: ['packages/testing/src/setup.ts'],
-          environment: 'node',
-          include: ['packages/integrations/src/**/*.spec.ts'],
-          testTimeout: testPolicy.tests.unit
-        }
-      },
-      {
-        test: {
           name: 'theme',
-          setupFiles: ['packages/testing/src/setup.ts'],
           environment: 'node',
           include: ['packages/theme/src/**/*.spec.ts'],
           testTimeout: testPolicy.tests.unit
@@ -99,18 +77,16 @@ export default defineConfig({
         oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
         test: {
           name: 'tooling',
-          setupFiles: ['packages/testing/src/setup.ts', 'apps/server/test/testing/reflect.ts'],
+          setupFiles: ['apps/server/test/testing/reflect.ts'],
           exclude: [
             '**/*.browser.test.ts',
             '**/test-results/**',
-            'packages/testing/test/react.test.ts',
             'tooling/testing/integrations/providers/**'
           ],
           environment: 'node',
           include: [
             'tooling/**/*.test.ts',
             'apps/client/test/e2e/harness/**/*.test.ts',
-            'packages/testing/test/**/*.test.ts',
             'apps/desktop/src-tauri/tests/**/*.test.mjs'
           ],
           pool: 'forks',

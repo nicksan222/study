@@ -1,4 +1,4 @@
-import type { MaterialId, QuizAttempt } from '@study/contracts';
+import type { MaterialId, QuizAttempt } from '@study/server/api';
 import { Button, ErrorState, Loading } from '@study/ui';
 import type { ReactNode } from 'react';
 

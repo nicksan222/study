@@ -1,5 +1,5 @@
-import type { VersionId, ChatMessage } from '@study/contracts';
 import { RemoveFromPageIcon, DeleteIcon } from '@study/icons';
+import type { VersionId, ChatMessage } from '@study/server/api';
 import { DangerDialog, IconButton, Notebook } from '@study/ui';
 import type { ItemDeletionActions } from '@study/ui';
 import { useMutation } from '@tanstack/react-query';

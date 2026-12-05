@@ -1,12 +1,14 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { correctBlockText, sourceCorrectionWorkflow } from '@study/contracts';
+import { sourceCorrectionWorkflow } from '@study/server/api';
 
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
-import { exhausted, outcome } from '../../../core/workflows/workflow-engine.module.ts';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
+
 import * as featureErrors from '../../errors.ts';
 import { SourcesService } from '../../sources.service.ts';
+import { correctBlockText } from '../../support/document.shared.ts';
 import { SourcePublicationService } from '../source-publication.service.ts';
 
 /** Applies one block correction to the current document and publishes it as a new snapshot. */

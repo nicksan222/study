@@ -1,6 +1,6 @@
-import type { VersionId, ChatMessage } from '@study/contracts';
 import { anchorLabel, text } from '@study/localization';
 import type { Locale } from '@study/localization';
+import type { VersionId, ChatMessage } from '@study/server/api';
 import {
   ChatMessageText,
   ChatQuestionAnswer,

@@ -1,5 +1,4 @@
-import type { MaterialId, MaterialVersionId, ProjectId } from '@study/contracts';
-
+import type { MaterialId, MaterialVersionId, ProjectId } from '../../../api/ids.ts';
 import { materialKinds, materialOperations } from '../material-kinds.ts';
 import {
   defineTable,

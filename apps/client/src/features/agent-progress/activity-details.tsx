@@ -1,5 +1,5 @@
-import type { AgentProgressInput, AgentProgress } from '@study/contracts';
-import { agentProgressLimit } from '@study/contracts';
+import type { AgentProgressInput, AgentProgress } from '@study/server/api';
+import { agentProgressLimit } from '@study/server/api';
 import {
   Dialog,
   DialogPopup,

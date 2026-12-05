@@ -1,6 +1,5 @@
-import type { ContentSnapshotId, SourceId } from '@study/contracts';
-import type { BlockId } from '@study/contracts';
-
+import type { ContentSnapshotId, SourceId } from '../../../api/ids.ts';
+import type { BlockId } from '../../../sources/entities/document.entity.ts';
 import { contentSnapshotReference } from '../columns.ts';
 import { defineTable, sql, integer, text, uniqueIndex, index, check } from '../schema-builder.ts';
 import type { AnySQLiteColumn } from '../schema-builder.ts';

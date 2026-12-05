@@ -1,13 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  ContentSnapshotId,
-  SourceDeletionPreview,
-  SourceHistoryInput,
-  SourceHistoryPreview,
-  SourceId
-} from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   asc,
@@ -17,15 +10,23 @@ import {
   document_assets,
   eq,
   inArray,
+  isNull,
+  ne,
   note_sources,
   notInArray,
+  or,
   source_extraction_revisions,
   source_processing,
   source_snapshots,
   sources,
   sql
-} from '../../core/database/index.ts';
-import { jsonDigest } from '../../core/workflows/schema-json.service.ts';
+} from '#core/database/index';
+import { jsonDigest } from '#core/workflows/schema-json.service';
+
+import type { ContentSnapshotId, SourceId } from '../../api/ids.ts';
+import type { SourceHistoryInput } from '../dto/retire-source-history.dto.ts';
+import type { SourceHistoryPreview } from '../entities/source-history.entity.ts';
+import type { SourceDeletionPreview } from '../entities/source.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { SourcesRepository } from '../sources.repository.ts';
 import type {
@@ -74,8 +75,16 @@ export class SourceRetirementRepository {
 
     if (
       tx.orm
-        .get(sql`SELECT 1 FROM ${document_assets} a JOIN content_snapshots body ON body.id=a.document_id
-        WHERE a.source_id=${id} AND body.source_id IS NOT ${id} LIMIT 1`)
+        .select({ documentId: document_assets.document_id })
+        .from(document_assets)
+        .innerJoin(content_snapshots, eq(content_snapshots.id, document_assets.document_id))
+        .where(
+          and(
+            eq(document_assets.source_id, id),
+            or(isNull(content_snapshots.source_id), ne(content_snapshots.source_id, id))
+          )
+        )
+        .get()
     )
       blockedBy.push('image_assets');
 

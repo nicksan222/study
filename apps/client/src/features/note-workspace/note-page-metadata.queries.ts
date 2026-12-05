@@ -1,4 +1,4 @@
-import type { Page } from '@study/contracts';
+import type { Page } from '@study/server/api';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 

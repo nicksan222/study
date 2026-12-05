@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 import { expect, test } from 'vite-plus/test';
 
 import { toStudyError } from './errors.ts';

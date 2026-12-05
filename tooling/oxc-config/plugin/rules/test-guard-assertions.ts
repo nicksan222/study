@@ -9,29 +9,33 @@
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │ // example.test.ts                                                                       │
- * │ import { test } from '@study/testing';                                                   │
- * │ test.unit.stable('has a value', ({ expect }) => { expect(value).toBeDefined(); });       │
+ * │ import { test } from 'vite-plus/test';                                                   │
+ * │ test('has a value', ({ expect }) => { expect(value).toBeDefined(); });       │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │ // example.test.ts                                                                       │
- * │ import { test } from '@study/testing';                                                   │
- * │ test.unit.stable('has a value', () => { if (!value) return; });                          │
+ * │ import { test } from 'vite-plus/test';                                                   │
+ * │ test('has a value', () => { if (!value) return; });                          │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
 import { binding, constantDeclarator, enterNode, memberName } from '../lexical-bindings.ts';
+import { nativeTestSource } from '../test-owners.ts';
 
-const runners = /^(?:vitest|vite-plus\/test|bun:test|@study\/testing(?:\/vitest)?)$/;
+const tests = new Set(['test', 'it']);
 
-const tests = new Set([
-  'test',
-  'it',
-  ...['unit', 'browser'].map((environment) => `test.${environment}.stable`)
+const modifiers = new Set([
+  'each',
+  'extend',
+  'for',
+  'concurrent',
+  'sequential',
+  'only',
+  'skip',
+  'todo'
 ]);
-
-const modifiers = new Set(['each', 'for', 'concurrent', 'sequential', 'only', 'skip', 'todo']);
 
 const functions = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration']);
 
@@ -41,13 +45,11 @@ export default defineRule({
     if (!/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(context.filename)) return {};
 
     function importedRunner(definition: any): string | undefined {
-      if (!runners.test(definition.parent.source.value)) return;
+      if (!nativeTestSource(context.filename, definition.parent.source.value)) return;
 
       if (definition.type === 'ImportNamespaceSpecifier') return '*';
 
       const name = definition.imported?.name ?? definition.imported?.value;
-
-      if (definition.parent.source.value === '@study/testing' && name === 'test') return 'test';
 
       return tests.has(name) ? name : undefined;
     }
@@ -67,10 +69,6 @@ export default defineRule({
       if (!name) return;
 
       if (base === '*') return tests.has(name) ? name : undefined;
-
-      if (base === 'test' && ['unit', 'browser'].includes(name)) return `test.${name}`;
-
-      if (base?.startsWith('test.') && name === 'stable') return `${base}.${name}`;
 
       return modifiers.has(name) ? base : undefined;
     }

@@ -2,7 +2,7 @@ import {
   defaultAppearancePreferences,
   defaultWorkspacePreferences,
   noteIdSchema
-} from '@study/contracts';
+} from '@study/server/api';
 
 import type { RpcFixtureValues } from '#client/lib/api/testing.tsx';
 

@@ -1,5 +1,4 @@
-import type { MessageId, NoteId } from '@study/contracts';
-
+import type { MessageId, NoteId } from '../../../api/ids.ts';
 import { defineTable, sql, check, integer, text, uniqueIndex } from '../schema-builder.ts';
 import { notes } from './notes.ts';
 

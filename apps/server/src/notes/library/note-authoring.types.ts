@@ -1,10 +1,7 @@
-import type { NoteSummaries, NoteWorkKind } from '@study/contracts';
+import type { note_reply_requests, note_run_contexts, workflowEvents } from '#core/database/index';
 
-import type {
-  note_reply_requests,
-  note_run_contexts,
-  workflowEvents
-} from '../../core/database/index.ts';
+import type { NoteSummaries } from '../entities/note-summary.entity.ts';
+import type { NoteWorkKind } from '../entities/note-work.entity.ts';
 import type { MessageRow, VersionRow } from '../notes.types.ts';
 
 export type QuestionVersion = { row: MessageRow; version: VersionRow };

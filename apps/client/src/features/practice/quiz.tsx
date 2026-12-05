@@ -1,13 +1,3 @@
-import { quizAttemptIdSchema, defaultQuizSettings } from '@study/contracts';
-import type { QuizAttemptId } from '@study/contracts';
-import type {
-  ProjectId,
-  QuizQuestionId,
-  AnswerQuestionInput,
-  QuizAttemptInProgress,
-  QuizAttempt,
-  MaterialVersionDetailDto
-} from '@study/contracts';
 import {
   CompletedIcon,
   FileSourceIcon,
@@ -17,6 +7,16 @@ import {
   SavedIcon
 } from '@study/icons';
 import { questionNumber, questionCount } from '@study/localization';
+import { quizAttemptIdSchema, defaultQuizSettings } from '@study/server/api';
+import type { QuizAttemptId } from '@study/server/api';
+import type {
+  ProjectId,
+  QuizQuestionId,
+  AnswerQuestionInput,
+  QuizAttemptInProgress,
+  QuizAttempt,
+  MaterialVersionDetailDto
+} from '@study/server/api';
 import { Button, ErrorState, Practice, QuizSessionView, QuizFinishView } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';

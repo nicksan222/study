@@ -1,6 +1,6 @@
-import type { ProjectIcon, ProjectId, SourceId } from '@study/contracts';
-import { automaticProjectIcon } from '@study/contracts';
-
+import type { ProjectId, SourceId } from '../../../api/ids.ts';
+import type { ProjectIcon } from '../../../projects/entities/project.entity.ts';
+import { automaticProjectIcon } from '../../../projects/entities/project.entity.ts';
 import { bytes } from '../columns.ts';
 import { defineTable, sql, integer, text, index, check } from '../schema-builder.ts';
 import type { AnySQLiteColumn } from '../schema-builder.ts';

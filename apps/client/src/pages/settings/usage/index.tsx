@@ -1,5 +1,5 @@
-import type { UsageQuery } from '@study/contracts';
 import { RefreshIcon } from '@study/icons';
+import type { UsageQuery } from '@study/server/api';
 import {
   RetryButton,
   IconButton,

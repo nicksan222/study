@@ -1,6 +1,6 @@
-import { assistantToolNameSchema } from '@study/contracts';
-import type { AgentToolProgress, AssistantToolName } from '@study/contracts';
 import { CompletedIcon, PendingIcon, FailedIcon } from '@study/icons';
+import { assistantToolNameSchema } from '@study/server/api';
+import type { AgentToolProgress, AssistantToolName } from '@study/server/api';
 import {
   ToolActivity,
   TraceCollapsible,

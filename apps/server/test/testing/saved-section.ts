@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@study/contracts';
+import type { ChatMessage } from '@study/server/api';
 
 import type { Transaction } from '../../src/core/database/database.service.ts';
 import { eq, message_versions, messages, notes } from '../../src/core/database/index.ts';

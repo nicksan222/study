@@ -1,4 +1,4 @@
-import type { MaterialId, MaterialVersionId } from '@study/contracts';
+import type { MaterialId, MaterialVersionId } from '@study/server/api';
 import { Button, ErrorState, Loading, MaterialLibrary } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';

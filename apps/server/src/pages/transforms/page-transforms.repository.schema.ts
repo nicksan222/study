@@ -1,8 +1,8 @@
+import { noteIdSchema } from '../../api/ids.ts';
 import {
-  noteIdSchema,
   storedTransformRequestSchema,
   transformSnapshotSchema
-} from '@study/contracts';
+} from '../entities/page-transform.entity.ts';
 
 export const transformIntentSchema = storedTransformRequestSchema.extend({
   noteId: noteIdSchema.nullable(),

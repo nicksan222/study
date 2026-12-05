@@ -1,33 +1,32 @@
 import { Injectable } from '@nestjs/common';
+import { validBlockTextRange } from '@study/server/api';
+
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+
+import type { MessageId, NoteId, PartId } from '../../api/ids.ts';
+import { PagesService } from '../../pages/pages.service.ts';
+import { SourcesService } from '../../sources/sources.service.ts';
+import type { CaptureNoteContext } from '../dto/note-selection.dto.ts';
+import type { ReplySnapshotInput } from '../dto/reply-inputs.dto.ts';
 import {
   noteContextIntentSchema,
   resolvedSelectionSchema,
-  runSelectionContextSchema,
-  selectionReferenceKey,
-  validBlockTextRange
-} from '@study/contracts';
+  runSelectionContextSchema
+} from '../entities/note-context.entity.ts';
 import type {
-  CaptureNoteContext,
-  MessageId,
   NoteContextIntent,
-  NoteId,
   NoteMessageSnapshot,
   NoteSelectionTarget,
-  PartId,
-  ReplySnapshotInput,
   ResolvedSelection,
   RunSelectionContext,
   SelectionReference
-} from '@study/contracts';
-
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
-import { PagesService } from '../../pages/pages.service.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
+} from '../entities/note-context.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { generationRetired } from '../notes.repository.ts';
 import { noteDeleting, readNotebookBody } from '../notes.repository.ts';
+import { selectionReferenceKey } from '../support/selection-reference-key.shared.ts';
 import { historyLimit, NoteContextRepository } from './note-context.repository.ts';
 import type { ActiveScope, CaptureInput, HistoryPolicy } from './note-context.types.ts';
 

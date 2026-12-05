@@ -1,5 +1,5 @@
-import { isRetryable } from '@study/contracts';
-import type { VersionId, ChatMessage, Execution } from '@study/contracts';
+import { isRetryable } from '@study/server/api';
+import type { VersionId, ChatMessage, Execution } from '@study/server/api';
 import { useQuery, useMutation, skipToken } from '@tanstack/react-query';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';

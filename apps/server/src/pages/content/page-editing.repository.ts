@@ -1,13 +1,15 @@
-import * as e from '@study/contracts';
-import * as r from '@study/contracts';
-import { blockIdSchema, documentSchema } from '@study/contracts';
-import type { Page, PageId, PageVersion } from '@study/contracts';
+import * as e from '@study/server/api';
+import * as r from '@study/server/api';
+import { blockIdSchema, documentSchema } from '@study/server/api';
 import { CryptoHasher } from 'bun';
 import type { z } from 'zod';
 
-import * as s from '../../core/database/index.ts';
-import { and, desc, eq } from '../../core/database/index.ts';
+import * as s from '#core/database/index';
+import { and, desc, eq } from '#core/database/index';
+
+import type { PageId } from '../../api/ids.ts';
 import { intentHash } from '../decoders/intent.decoder.ts';
+import type { Page, PageVersion } from '../entities/page.entity.ts';
 import {
   required,
   invalid,

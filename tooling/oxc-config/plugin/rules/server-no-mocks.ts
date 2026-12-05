@@ -20,7 +20,7 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { resolveRelative, withoutExtension } from '../application-layout.ts';
+import { serverImportTarget } from '../application-layout.ts';
 import { boundSpecifier } from '../lexical-bindings.ts';
 
 const message =
@@ -33,23 +33,17 @@ export default defineRule({
   create(context) {
     const filename = context.filename.replaceAll('\\', '/');
 
-    if (!/\/apps\/server\/(?:test\/|src\/.*\.(?:test|(?:e2e-)?spec)\.)/.test(filename)) return {};
+    if (!/\/apps\/server\/(?:test\/|src\/.*\.(?:test|spec)\.)/.test(filename)) return {};
 
     const namedTypes = new Map<string, any>();
     const namespaces = new Map<string, { types: readonly string[]; specifier: any }>();
 
     function ownedTypes(source: string): readonly string[] {
-      if (!source.startsWith('.')) return [];
+      const target = serverImportTarget(filename, source);
 
-      const target = withoutExtension(resolveRelative(filename, source));
+      if (target === 'core/database/database.service') return ['DatabaseService', 'Transaction'];
 
-      if (target.endsWith('/apps/server/src/core/database/database.service'))
-        return ['DatabaseService', 'Transaction'];
-
-      if (
-        target.endsWith('/apps/server/src/core/database/index') ||
-        target.endsWith('/apps/server/src/core/database/db')
-      )
+      if (target === 'core/database/index' || target === 'core/database/db')
         return ['Db', 'DbTransaction'];
 
       return [];

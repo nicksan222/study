@@ -1,5 +1,4 @@
-import { blockKinds } from '@study/contracts';
-
+import { blockKinds } from '../../../sources/entities/document.entity.ts';
 import { defineTable, text } from '../schema-builder.ts';
 
 export const codes_source_origin = defineTable({

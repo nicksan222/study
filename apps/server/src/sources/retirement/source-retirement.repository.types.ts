@@ -1,4 +1,4 @@
-import type { SourceDeletionPreview } from '@study/contracts';
+import type { SourceDeletionPreview } from '../entities/source.entity.ts';
 
 export type DeletionBlocker = SourceDeletionPreview['blockedBy'][number];
 

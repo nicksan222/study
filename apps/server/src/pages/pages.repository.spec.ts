@@ -1,10 +1,11 @@
 import { Test } from '@nestjs/testing';
-import { plainBlock } from '@study/contracts';
-import type { CreatePageInput } from '@study/contracts';
+import { plainBlock } from '@study/server/api';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
+import type { CreatePageInput } from './dto/create-page.dto.ts';
 import { PagesRepository } from './pages.repository.ts';
 
 test('rolls back both the Page version and its creation receipt if the transaction fails', async () => {

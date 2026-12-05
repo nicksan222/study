@@ -1,12 +1,12 @@
+import { EditIcon } from '@study/icons';
 import {
   projectInitials,
   projectIconSchema,
   projectIconColors,
   projectSymbols,
   projectEmojis
-} from '@study/contracts';
-import type { Project, ProjectIcon } from '@study/contracts';
-import { EditIcon } from '@study/icons';
+} from '@study/server/api';
+import type { Project, ProjectIcon } from '@study/server/api';
 import {
   Button,
   Dialog,

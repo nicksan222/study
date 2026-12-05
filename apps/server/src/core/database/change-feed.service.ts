@@ -1,8 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import type { Change } from './change-feed.types.ts';
-
-export type { Change } from './change-feed.types.ts';
+import type { ChangeHint } from './change-feed.types.ts';
 
 /**
  * Post-commit hints. The database is the truth: a listener rereads committed revisions, so a
@@ -10,9 +8,9 @@ export type { Change } from './change-feed.types.ts';
  */
 @Injectable()
 export class ChangeFeedService {
-  private readonly listeners = new Set<(change: Change) => void>();
+  private readonly listeners = new Set<(change: ChangeHint) => void>();
 
-  subscribe(listener: (change: Change) => void): () => void {
+  subscribe(listener: (change: ChangeHint) => void): () => void {
     this.listeners.add(listener);
 
     return () => {
@@ -20,7 +18,7 @@ export class ChangeFeedService {
     };
   }
 
-  publish(change: Change): void {
+  publish(change: ChangeHint): void {
     for (const listener of this.listeners) {
       try {
         listener(change);

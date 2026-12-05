@@ -1,10 +1,12 @@
-import { test } from '@study/testing';
 import {
   createMemoryHistory,
   createRootRoute,
   createRouter,
   RouterProvider
 } from '@tanstack/react-router';
+import { render, screen } from '@testing-library/react';
+
+import { test } from '#client/test/scenarios.tsx';
 
 import { useSearchProject } from './search-project';
 
@@ -14,10 +16,10 @@ function Subject() {
   return <output>{project === undefined ? 'none' : `subject ${project}`}</output>;
 }
 
-test.unit.stable.for([
+test.for([
   ['/practice?project=7', 'subject 7'],
   ['/practice', 'none']
-] as const)('reads the subject from %s', async ([entry, shown], { render, screen, expect }) => {
+] as const)('reads the subject from %s', async ([entry, shown], { expect }) => {
   const router = createRouter({
     routeTree: createRootRoute({
       validateSearch: (search): { project?: string } =>

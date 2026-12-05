@@ -1,5 +1,5 @@
 import type { ClientLink } from '@orpc/client';
-import type { Change } from '@study/contracts';
+import type { Change } from '@study/server/api';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import type { Query } from '@tanstack/react-query';
 import { createContext, use, useEffect, useState } from 'react';

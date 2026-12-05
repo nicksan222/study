@@ -1,15 +1,17 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
-import type { QuizAttemptId, WorkflowEvent } from '@study/contracts';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
+
+import { DatabaseService } from '#core/database/database.service';
+import * as s from '#core/database/index';
+import { eq, sql } from '#core/database/index';
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
 import { createTestApp, TestClock } from '../../../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../../../test/testing/create-test-app.ts';
-import { DatabaseService } from '../../../core/database/database.service.ts';
-import * as s from '../../../core/database/index.ts';
-import { eq, sql } from '../../../core/database/index.ts';
-import { OutboxDispatcher } from '../../../core/outbox/outbox-dispatcher.service.ts';
-import { OutboxService } from '../../../core/outbox/outbox.service.ts';
-import { WorkflowControlService } from '../../../core/workflows/workflow-control.service.ts';
+import type { WorkflowEvent } from '../../../api/events.ts';
+import type { QuizAttemptId } from '../../../api/ids.ts';
 import { MaterialsService } from '../../../materials/materials.service.ts';
 import { ProjectsService } from '../../../projects/projects.service.ts';
 import { LearningService } from '../../learning.service.ts';

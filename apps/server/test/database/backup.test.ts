@@ -121,4 +121,4 @@ test('snapshot allocation bounds reject before creating a destination file', asy
   assert.throws(() => db.snapshot(target, 1), RangeError);
   assert.strictEqual(await Bun.file(target).exists(), false);
 });
-import { spawnScopedProcess } from '@study/testing/process';
+import { spawnScopedProcess } from '../testing/support/process.ts';

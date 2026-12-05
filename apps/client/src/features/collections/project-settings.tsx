@@ -1,5 +1,5 @@
-import { StudyError } from '@study/contracts';
-import type { ProjectId, Project, ProjectPage } from '@study/contracts';
+import { StudyError } from '@study/server/api';
+import type { ProjectId, Project, ProjectPage } from '@study/server/api';
 import {
   RetryButton,
   Button,

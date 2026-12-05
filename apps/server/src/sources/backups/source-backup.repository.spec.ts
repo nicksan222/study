@@ -1,11 +1,12 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import type { Source } from '@study/contracts';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { eq, source_blobs, source_snapshots } from '#core/database/index';
+
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { eq, source_blobs, source_snapshots } from '../../core/database/index.ts';
+import type { Source } from '../entities/source.entity.ts';
 import { SourcesRepository } from '../sources.repository.ts';
 import { SourceBackupRepository } from './source-backup.repository.ts';
 

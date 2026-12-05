@@ -1,5 +1,5 @@
-import type { NoteId } from '@study/contracts';
 import { OpenIcon, ArchiveIcon } from '@study/icons';
+import type { NoteId } from '@study/server/api';
 import {
   Dialog,
   DialogTrigger,

@@ -1,4 +1,4 @@
-import type { ChatGptSignIn } from '../core/ai/providers/chatgpt/chatgpt-signin.service.ts';
+import type { ChatGptSignIn } from '#core/ai/providers/chatgpt/chatgpt-signin.service';
 
 export interface PublicAccount {
   readonly subject: string;

@@ -1,9 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { WorkflowClient, WorkflowsModule } from '@nestjs/workflows';
-import { integrationImportIdSchema, StudyError } from '@study/contracts';
-import type { IntegrationImport } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
 
+import { StudyError } from '../../api/errors.ts';
+import { integrationImportIdSchema } from '../entities/integration-import.entity.ts';
+import type { IntegrationImport } from '../entities/integration-import.entity.ts';
 import { IntegrationsService } from '../integrations.service.ts';
 import type { ImportItemPublication, ImportSettlement } from '../integrations.service.types.ts';
 import { IntegrationImportWorkflow } from './integration-import.workflow.ts';

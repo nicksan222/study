@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { DependencyScope } from '@study/contracts';
 
+import type { DependencyScope } from '../../api/protocol.ts';
 import type { DbTransaction } from './db.ts';
 import { sql } from './index.ts';
 import type { RevisionSnapshot } from './revision.types.ts';

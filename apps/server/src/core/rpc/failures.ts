@@ -1,7 +1,7 @@
 import { ORPCError } from '@orpc/client';
-import { encodeFailure, isFailure } from '@study/contracts';
-import type { Failure } from '@study/contracts';
 
+import { encodeFailure, isFailure } from '../../api/errors.ts';
+import type { Failure } from '../../api/errors.ts';
 import { classifyError, featureHttpFailure, httpStatusOf } from '../errors/classify-error.ts';
 
 /** The public failure of anything thrown while serving a procedure. */

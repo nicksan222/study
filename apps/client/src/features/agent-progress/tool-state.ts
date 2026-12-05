@@ -1,4 +1,4 @@
-import type { AgentProgress, AgentToolProgress } from '@study/contracts';
+import type { AgentProgress, AgentToolProgress } from '@study/server/api';
 
 export function settledAgentTool(tool: AgentToolProgress, run: AgentProgress): AgentToolProgress {
   if (tool.status !== 'running') return tool;

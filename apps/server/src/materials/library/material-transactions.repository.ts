@@ -2,7 +2,8 @@
 
 import { ZodError } from 'zod';
 
-import { DrizzleQueryError } from '../../core/database/index.ts';
+import { DrizzleQueryError } from '#core/database/index';
+
 import * as featureErrors from '../errors.ts';
 
 /** SQLite owns the last word on snapshot integrity; classify by code, never trigger text. */

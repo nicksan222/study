@@ -7,8 +7,7 @@ import type {
   VersionId,
   NoteId,
   PageAnnotationId
-} from '@study/contracts';
-
+} from '../../../api/ids.ts';
 import { requiredIdReference } from '../columns.ts';
 import {
   defineTable,

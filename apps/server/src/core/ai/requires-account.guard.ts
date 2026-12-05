@@ -1,8 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { StudyError } from '@study/contracts';
 
+import { StudyError } from '../../api/errors.ts';
 import { AI_CREDENTIALS } from './ai.tokens.ts';
 import type { AiCredentials } from './ai.tokens.ts';
 

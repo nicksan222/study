@@ -1,5 +1,4 @@
-import type { ModelSuggestions, ModelUpdate } from '@study/contracts';
-
+import type { ModelSuggestions, ModelUpdate } from './entities/model-update.entity.ts';
 import type { ModelCatalog } from './model-selection.service.types.ts';
 import type { CatalogIdentities } from './settings.repository.types.ts';
 

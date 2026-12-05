@@ -1,5 +1,5 @@
-import type { Project } from '@study/contracts';
 import { NoteIcon } from '@study/icons';
+import type { Project } from '@study/server/api';
 import { Sidebar } from '@study/ui';
 import type { ReactNode } from 'react';
 

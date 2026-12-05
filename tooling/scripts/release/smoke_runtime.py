@@ -16,6 +16,8 @@ for notice in ("NOTICE", "LICENSE-MIT", "LICENSE-APACHE", "LICENSE-T3CODE"):
         raise RuntimeError(f"Missing bundled license notice: {notice}")
 for manifest in (source / "server/node_modules").rglob("package.json"):
     name = json.loads(manifest.read_text()).get("name", "")
+    if name in ("@study/contracts", "@study/integrations", "@study/testing"):
+        raise RuntimeError(f"Retired workspace installed in runtime: {manifest}")
     if name in ("mermaid", "@huggingface/transformers", "sqlite-vec") or name.startswith(("@mermaid-js/", "onnxruntime-")):
         raise RuntimeError(f"Unexpected model or diagram dependency in runtime: {manifest}")
 if any((source / "server/apps/server/src/core/ai/diagram").rglob("*.ts")):
@@ -73,7 +75,7 @@ with tempfile.TemporaryDirectory() as temporary:
                         or url.query or url.fragment):
                     raise RuntimeError(f"Invalid server readiness: {ready}")
                 print(f"{phase.capitalize()} database ready in {elapsed:.3f} s", flush=True)
-                # Run the probe within the staged workspace so its imports use the shipped contracts.
+                # Resolve the public API from the same staged sources as the running server.
                 subprocess.run([str(bun), "-", phase], cwd=directory, text=True, timeout=30, check=True,
                                input=Path(__file__).with_name("probe-runtime.ts").read_text(),
                                env=dict(environment, STUDY_PROBE_URL=ready["url"]))

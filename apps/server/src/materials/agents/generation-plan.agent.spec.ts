@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
-import { Language, materialVersionIdSchema } from '@study/contracts';
+import { Language } from '@study/server/api';
 import { expect, test } from 'vite-plus/test';
 
+import { materialVersionIdSchema } from '../../api/ids.ts';
 import { GenerationPlanAgent } from './generation-plan.agent.ts';
 
 test('passes bounded prior exercises and exact version IDs to the planner as JSON data', async () => {

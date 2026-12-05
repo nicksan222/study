@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { previewIntegrationInputSchema, StudyError } from '@study/contracts';
-import type { IntegrationProvider, PreviewIntegrationInput } from '@study/contracts';
-import { integrationProvider, integrationProviders } from '@study/integrations';
 
+import { StudyError } from '../api/errors.ts';
+import { previewIntegrationInputSchema } from './dto/integration-inputs.dto.ts';
+import type { PreviewIntegrationInput } from './dto/integration-inputs.dto.ts';
+import type { IntegrationProvider } from './entities/integration-provider.entity.ts';
 import * as featureErrors from './errors.ts';
+import { integrationProvider, integrationProviders } from './support/provider-registry.ts';
 
 /** Validates incoming provider content and prepares a plan before import state is written. */
 @Injectable()

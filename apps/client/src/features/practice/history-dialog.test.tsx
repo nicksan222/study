@@ -1,20 +1,25 @@
+import { catalogs } from '@study/localization';
 import {
   quizAttemptCompletedSchema,
   quizAttemptInProgressSchema,
   materialDetailSchema,
   materialVersionDetailSchema,
   defaultQuizSettings
-} from '@study/contracts';
-import type { QuizAttempt } from '@study/contracts';
-import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+} from '@study/server/api';
+import type { QuizAttempt } from '@study/server/api';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { vi } from 'vite-plus/test';
 
 import {
   learningVersion,
   materialRpc,
   mountLibraryRoute
 } from '#client/features/material-library/test/support.tsx';
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 import type { StudyClient } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 const en = catalogs.english;
 
@@ -91,7 +96,7 @@ function mount(
     vi,
     render,
     rpcHandlersTransport
-  }: Pick<test.unit.Context, 'vi' | 'render' | 'rpcHandlersTransport'>,
+  }: Pick<ClientTestContext, 'vi' | 'render' | 'rpcHandlersTransport'>,
   empty = false,
   italian = false
 ) {
@@ -149,8 +154,8 @@ function mount(
 }
 
 async function openHistory(
-  { screen }: Pick<test.unit.Context, 'screen'>,
-  user: ReturnType<test.unit.Context['userEvent']['setup']>,
+  { screen }: Pick<ClientTestContext, 'screen'>,
+  user: ReturnType<ClientTestContext['userEvent']['setup']>,
   italian = false
 ) {
   const copy = italian ? catalogs.italian : en;
@@ -161,98 +166,88 @@ async function openHistory(
   return screen.findByRole('dialog', { name: copy.PracticeAttempts });
 }
 
-test.unit.stable(
-  'automatically previews saved answers and resumes the same attempt without creating or changing one',
-  async ({ userEvent, expect, within, waitFor, vi, screen, render, rpcHandlersTransport }) => {
-    const { rpc, router } = mount({ vi, render, rpcHandlersTransport });
-    const user = userEvent.setup();
-    const dialog = await openHistory({ screen }, user);
+test('automatically previews saved answers and resumes the same attempt without creating or changing one', async ({
+  expect
+}) => {
+  const { rpc, router } = mount({ vi, render, rpcHandlersTransport });
+  const user = userEvent.setup();
+  const dialog = await openHistory({ screen }, user);
 
-    expect(await within(dialog).findByText(en.PracticeResumeHelp)).toBeInTheDocument();
-    expect(within(dialog).getByRole('radio', { name: /Two/ })).toBeChecked();
-    expect(within(dialog).getByRole('radio', { name: /Two/ })).toBeDisabled();
-    expect(within(dialog).queryByRole('textbox', { name: en.YourAnswer })).toBeNull();
-    await user.click(within(dialog).getByRole('button', { name: en.NextQuestion }));
-    expect(within(dialog).getByRole('textbox', { name: en.YourAnswer })).toHaveAttribute(
-      'readonly'
-    );
-    expect(within(dialog).queryByRole('radio', { name: /Two/ })).toBeNull();
-    await user.click(within(dialog).getByRole('button', { name: en.QuizPrevious }));
-    expect(within(dialog).getByRole('radio', { name: /Two/ })).toBeChecked();
-    expect(within(dialog).getByRole('progressbar')).toHaveAttribute('value', '1');
-    expect(within(dialog).queryByText('A prime number has exactly two divisors.')).toBeNull();
-    const resume = within(dialog).getByRole('link', { name: en.PracticeResume });
+  expect(await within(dialog).findByText(en.PracticeResumeHelp)).toBeInTheDocument();
+  expect(within(dialog).getByRole('radio', { name: /Two/ })).toBeChecked();
+  expect(within(dialog).getByRole('radio', { name: /Two/ })).toBeDisabled();
+  expect(within(dialog).queryByRole('textbox', { name: en.YourAnswer })).toBeNull();
+  await user.click(within(dialog).getByRole('button', { name: en.NextQuestion }));
+  expect(within(dialog).getByRole('textbox', { name: en.YourAnswer })).toHaveAttribute('readonly');
+  expect(within(dialog).queryByRole('radio', { name: /Two/ })).toBeNull();
+  await user.click(within(dialog).getByRole('button', { name: en.QuizPrevious }));
+  expect(within(dialog).getByRole('radio', { name: /Two/ })).toBeChecked();
+  expect(within(dialog).getByRole('progressbar')).toHaveAttribute('value', '1');
+  expect(within(dialog).queryByText('A prime number has exactly two divisors.')).toBeNull();
+  const resume = within(dialog).getByRole('link', { name: en.PracticeResume });
 
-    expect(resume).toHaveAttribute('href', '/practice/41?attempt=70');
-    await user.click(resume);
-    await waitFor(() => expect(router.state.location.search.attempt).toBe('70'));
-    expect(rpc['learning.startQuiz']).not.toHaveBeenCalled();
-    expect(rpc['learning.answerQuestion']).not.toHaveBeenCalled();
-    expect(rpc['learning.finishQuiz']).not.toHaveBeenCalled();
-  }
-);
+  expect(resume).toHaveAttribute('href', '/practice/41?attempt=70');
+  await user.click(resume);
+  await waitFor(() => expect(router.state.location.search.attempt).toBe('70'));
+  expect(rpc['learning.startQuiz']).not.toHaveBeenCalled();
+  expect(rpc['learning.answerQuestion']).not.toHaveBeenCalled();
+  expect(rpc['learning.finishQuiz']).not.toHaveBeenCalled();
+});
 
-test.unit.stable(
-  'searches statuses and automatically renders completed attempts with the existing results view',
-  async ({ userEvent, within, expect, vi, screen, render, rpcHandlersTransport }) => {
-    const { rpc } = mount({ vi, render, rpcHandlersTransport });
-    const user = userEvent.setup();
-    const dialog = await openHistory({ screen }, user);
+test('searches statuses and automatically renders completed attempts with the existing results view', async ({
+  expect
+}) => {
+  const { rpc } = mount({ vi, render, rpcHandlersTransport });
+  const user = userEvent.setup();
+  const dialog = await openHistory({ screen }, user);
 
-    await within(dialog).findByText(en.PracticeResumeHelp);
-    await user.type(
-      within(dialog).getByRole('searchbox', { name: en.PracticeSearchAttempts }),
-      en.PracticeAttemptCompleted
-    );
-    expect(
-      await within(dialog).findByRole('heading', { name: en.PracticeOverallResults })
-    ).toBeInTheDocument();
-    expect(within(within(dialog).getByRole('banner')).getByText('100%')).toBeInTheDocument();
-    expect(
-      within(dialog).getByText('A prime number has exactly two divisors.')
-    ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: en.PracticeNextQuestion }));
-    expect(within(dialog).getByRole('group', { name: en.YourAnswer })).toHaveTextContent('prime');
-    expect(within(dialog).queryByRole('group', { name: en.RightAnswer })).toBeNull();
-    expect(within(dialog).getByRole('group', { name: en.YourAnswer })).toHaveAttribute(
-      'data-tone',
-      'correct'
-    );
-    expect(within(dialog).queryByRole('textbox', { name: en.YourAnswer })).toBeNull();
-    expect(within(dialog).queryByRole('link', { name: en.PracticeResume })).toBeNull();
-    expect(rpc['learning.attempt']).toHaveBeenLastCalledWith({ attemptId: completed.id });
-    await user.clear(within(dialog).getByRole('searchbox', { name: en.PracticeSearchAttempts }));
-    await user.type(
-      within(dialog).getByRole('searchbox', { name: en.PracticeSearchAttempts }),
-      'no matching attempt'
-    );
-    expect(await within(dialog).findByRole('status')).toHaveTextContent(en.SearchNoResults);
-    expect(within(dialog).getByRole('status')).toHaveClass('ui-selection-empty');
-  }
-);
+  await within(dialog).findByText(en.PracticeResumeHelp);
+  await user.type(
+    within(dialog).getByRole('searchbox', { name: en.PracticeSearchAttempts }),
+    en.PracticeAttemptCompleted
+  );
+  expect(
+    await within(dialog).findByRole('heading', { name: en.PracticeOverallResults })
+  ).toBeInTheDocument();
+  expect(within(within(dialog).getByRole('banner')).getByText('100%')).toBeInTheDocument();
+  expect(within(dialog).getByText('A prime number has exactly two divisors.')).toBeInTheDocument();
+  await user.click(within(dialog).getByRole('button', { name: en.PracticeNextQuestion }));
+  expect(within(dialog).getByRole('group', { name: en.YourAnswer })).toHaveTextContent('prime');
+  expect(within(dialog).queryByRole('group', { name: en.RightAnswer })).toBeNull();
+  expect(within(dialog).getByRole('group', { name: en.YourAnswer })).toHaveAttribute(
+    'data-tone',
+    'correct'
+  );
+  expect(within(dialog).queryByRole('textbox', { name: en.YourAnswer })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: en.PracticeResume })).toBeNull();
+  expect(rpc['learning.attempt']).toHaveBeenLastCalledWith({ attemptId: completed.id });
+  await user.clear(within(dialog).getByRole('searchbox', { name: en.PracticeSearchAttempts }));
+  await user.type(
+    within(dialog).getByRole('searchbox', { name: en.PracticeSearchAttempts }),
+    'no matching attempt'
+  );
+  expect(await within(dialog).findByRole('status')).toHaveTextContent(en.SearchNoResults);
+  expect(within(dialog).getByRole('status')).toHaveClass('ui-selection-empty');
+});
 
-test.unit.stable(
-  'shows the shared empty state when no attempts exist without requesting an attempt',
-  async ({ userEvent, expect, within, vi, screen, render, rpcHandlersTransport }) => {
-    const { rpc } = mount({ vi, render, rpcHandlersTransport }, true);
-    const user = userEvent.setup();
-    const dialog = await openHistory({ screen }, user);
+test('shows the shared empty state when no attempts exist without requesting an attempt', async ({
+  expect
+}) => {
+  const { rpc } = mount({ vi, render, rpcHandlersTransport }, true);
+  const user = userEvent.setup();
+  const dialog = await openHistory({ screen }, user);
 
-    expect(await within(dialog).findByRole('status')).toHaveTextContent(en.PracticeNoAttempts);
-    expect(within(dialog).queryByRole('link', { name: en.PracticeResume })).toBeNull();
-    expect(rpc['learning.attempt']).not.toHaveBeenCalled();
-  }
-);
+  expect(await within(dialog).findByRole('status')).toHaveTextContent(en.PracticeNoAttempts);
+  expect(within(dialog).queryByRole('link', { name: en.PracticeResume })).toBeNull();
+  expect(rpc['learning.attempt']).not.toHaveBeenCalled();
+});
 
-test.unit.stable.for([
+test.for([
   ['English', false, /True/, /False/],
   ['Italian', true, /Vero/, /Falso/]
 ] as const)(
   'saved true or false history uses %s radio controls',
-  async (
-    [, italian, truth, falsehood],
-    { userEvent, expect, within, vi, screen, render, rpcHandlersTransport }
-  ) => {
+  async ([, italian, truth, falsehood], { expect }) => {
     const { rpc } = mount({ vi, render, rpcHandlersTransport }, false, italian);
 
     rpc['learning.attempt'].mockReturnValue(

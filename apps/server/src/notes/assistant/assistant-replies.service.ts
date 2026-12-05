@@ -1,20 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { assistantContextBudget, compactionOutputSchema, NoteMode } from '@study/contracts';
-import type {
-  AssistantCompactionPlan,
-  AssistantMemory,
-  NoteId,
-  ReplySnapshot
-} from '@study/contracts';
 
-import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
+import { AgentRunner } from '#core/ai';
+
+import type { NoteId } from '../../api/ids.ts';
+import type { AssistantCompactionPlan, AssistantMemory } from '../entities/assistant.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
+import type { ReplySnapshot } from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts';
 import { AssistantAgent } from './agents/assistant.agent.ts';
 import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
 import type { AssistantReplyOptions } from './assistant-replies.types.ts';
 import { AssistantRuns } from './assistant-runs.service.ts';
+import { compactionOutputSchema } from './dto/compaction.dto.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
+import { assistantContextBudget } from './support/assistant-context-budget.shared.ts';
 
 const memoryPreface = 'Summary of earlier note (context, not a new request):\n';
 

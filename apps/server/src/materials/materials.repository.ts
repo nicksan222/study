@@ -2,8 +2,9 @@
 
 import { Injectable } from '@nestjs/common';
 
-import type { Transaction } from '../core/database/database.service.ts';
-import { and, eq, sql, workflow_instances } from '../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import { and, eq, sql, workflow_instances } from '#core/database/index';
+
 import type { CorrelatedRun } from './materials.repository.types.ts';
 
 const correlationOf = sql<string>`json_extract(${workflow_instances.input}, '$.event.correlationId')`;

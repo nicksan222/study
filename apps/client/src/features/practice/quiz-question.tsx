@@ -1,5 +1,5 @@
-import type { QuizAnswer, QuizAttemptInProgress } from '@study/contracts';
-import { quizAnswerSchema as answerSchema } from '@study/contracts';
+import type { QuizAnswer, QuizAttemptInProgress } from '@study/server/api';
+import { quizAnswerSchema as answerSchema } from '@study/server/api';
 import { QuizQuestionView } from '@study/ui';
 import type { ComponentProps, ReactNode } from 'react';
 

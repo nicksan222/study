@@ -11,7 +11,5 @@
     "deny": "cargo deny --manifest-path src-tauri/Cargo.toml --locked --config ../../tooling/rust/deny.toml check",
     "docs": "CARGO_TARGET_DIR=../../target/devcontainer RUSTDOCFLAGS=\"-D warnings\" cargo doc --locked --workspace --no-deps --document-private-items"
   },
-  "devDependencies": {
-    "@study/testing": "*"
-  }
+  "devDependencies": {}
 }

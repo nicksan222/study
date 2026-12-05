@@ -1,17 +1,14 @@
 /** @file Proposes a rich Page from explicitly captured notes and source passages. */
 
 import { Injectable } from '@nestjs/common';
-import {
-  AgentRule,
-  Language,
-  pageTransformOutputSchema,
-  promptInputSchema
-} from '@study/contracts';
-import type { PageTransformOutput } from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../../core/ai/agent.base.ts';
-import { CapturedSourcesTool } from '../../../core/ai/tools/captured-sources-tool.service.ts';
+import { Agent, CapturedSourcesTool } from '#core/ai';
+
+import { promptInputSchema } from '../../../api/ai/shared.ts';
+import { pageTransformOutputSchema } from '../dto/page-transform-model.dto.ts';
+import type { PageTransformOutput } from '../dto/page-transform-model.dto.ts';
 
 export type PageTransformInput = z.infer<typeof promptInputSchema>;
 

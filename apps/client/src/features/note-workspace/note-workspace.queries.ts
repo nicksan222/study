@@ -4,7 +4,7 @@ import type {
   SetActiveVersionInput,
   RewriteMessageInput,
   AskInput
-} from '@study/contracts';
+} from '@study/server/api';
 
 import { orpc } from '#client/lib/api/index.ts';
 

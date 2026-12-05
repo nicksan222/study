@@ -1,4 +1,4 @@
-import { materialIdSchema, materialVersionIdSchema } from '@study/contracts';
+import { materialIdSchema, materialVersionIdSchema } from '@study/server/api';
 
 import { routeId } from '#client/lib/navigation/route-contract.ts';
 

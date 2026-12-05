@@ -5,7 +5,6 @@
     "": {
       "name": "study-workspace",
       "devDependencies": {
-        "@study/testing": "*",
         "@study/tooling": "*",
         "@stylistic/eslint-plugin": "5.10.0",
         "@tailwindcss/vite": "4.3.5",
@@ -38,9 +37,9 @@
         "@orpc/contract": "1.17.3",
         "@orpc/shared": "1.17.3",
         "@orpc/tanstack-query": "1.17.3",
-        "@study/contracts": "*",
         "@study/icons": "*",
         "@study/localization": "*",
+        "@study/server": "*",
         "@study/theme": "*",
         "@study/ui": "*",
         "@tanstack/react-query": "5.108.4",
@@ -53,10 +52,13 @@
         "react-pdf": "11.1.0",
       },
       "devDependencies": {
+        "@axe-core/playwright": "4.14.0",
         "@orpc/server": "1.17.3",
-        "@study/server": "*",
-        "@study/testing": "*",
         "@study/tooling": "*",
+        "@testing-library/jest-dom": "7.0.1",
+        "@testing-library/react": "16.3.3",
+        "@testing-library/user-event": "14.6.14",
+        "playwright": "1.65.0",
         "vite-plugin-static-copy": "4.1.1",
         "webdriverio": "9.33.1",
         "zod": "4.6.7",
@@ -65,9 +67,6 @@
     "apps/desktop": {
       "name": "@study/desktop",
       "version": "0.1.0",
-      "devDependencies": {
-        "@study/testing": "*",
-      },
     },
     "apps/server": {
       "name": "@study/server",
@@ -91,8 +90,6 @@
         "@orpc/openapi": "1.17.3",
         "@orpc/server": "1.17.3",
         "@orpc/zod": "1.17.3",
-        "@study/contracts": "*",
-        "@study/integrations": "*",
         "@study/localization": "*",
         "@study/theme": "*",
         "ai": "7.1.0",
@@ -112,7 +109,6 @@
       "devDependencies": {
         "@nestjs/cli": "12.0.15",
         "@nestjs/testing": "12.6.3",
-        "@study/testing": "*",
         "@types/yauzl": "3.4.0",
         "drizzle-kit": "1.0.0-rc.5",
         "fast-check": "4.10.2",
@@ -125,17 +121,6 @@
         "@transcribe-cpp/win32-x64-cpu-vulkan": "0.4.2",
       },
     },
-    "packages/contracts": {
-      "name": "@study/contracts",
-      "dependencies": {
-        "@orpc/client": "1.17.3",
-        "@orpc/contract": "1.17.3",
-        "zod": "4.6.7",
-      },
-      "devDependencies": {
-        "fast-check": "4.10.2",
-      },
-    },
     "packages/icons": {
       "name": "@study/icons",
       "version": "0.1.0",
@@ -146,33 +131,9 @@
         "react": "19.3.1",
       },
     },
-    "packages/integrations": {
-      "name": "@study/integrations",
-      "dependencies": {
-        "@study/contracts": "*",
-      },
-    },
     "packages/localization": {
       "name": "@study/localization",
       "version": "0.1.0",
-    },
-    "packages/testing": {
-      "name": "@study/testing",
-      "dependencies": {
-        "@study/contracts": "*",
-        "ai": "7.1.0",
-        "zod": "4.6.7",
-      },
-      "devDependencies": {
-        "@axe-core/playwright": "4.14.0",
-        "@testing-library/jest-dom": "7.0.1",
-        "@testing-library/react": "16.3.3",
-        "@testing-library/user-event": "14.6.14",
-        "playwright": "1.65.0",
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
-        "vite-plus": "1.4.0",
-      },
     },
     "packages/theme": {
       "name": "@study/theme",
@@ -180,7 +141,6 @@
         "@csstools/css-color-parser": "4.2.6",
         "@csstools/css-parser-algorithms": "4.0.2",
         "@csstools/css-tokenizer": "4.0.2",
-        "@study/contracts": "*",
         "zod": "4.6.7",
       },
     },
@@ -213,7 +173,8 @@
         "tailwindcss": "4.3.3",
       },
       "devDependencies": {
-        "@study/testing": "*",
+        "@testing-library/react": "16.3.3",
+        "@testing-library/user-event": "14.6.14",
       },
       "peerDependencies": {
         "react": "19.3.1",
@@ -226,10 +187,8 @@
         "@angular-devkit/core": "22.2.7",
         "@angular-devkit/schematics": "22.2.7",
         "@nestjs/schematics": "12.0.17",
-        "@study/contracts": "*",
         "@study/localization": "*",
         "@study/server": "*",
-        "@study/testing": "*",
         "@study/theme": "*",
         "@stylistic/eslint-plugin": "5.10.0",
         "vite-plus": "1.4.0",
@@ -641,19 +600,13 @@
 
     "@study/client": ["@study/client@workspace:apps/client"],
 
-    "@study/contracts": ["@study/contracts@workspace:packages/contracts"],
-
     "@study/desktop": ["@study/desktop@workspace:apps/desktop"],
 
     "@study/icons": ["@study/icons@workspace:packages/icons"],
 
-    "@study/integrations": ["@study/integrations@workspace:packages/integrations"],
-
     "@study/localization": ["@study/localization@workspace:packages/localization"],
 
     "@study/server": ["@study/server@workspace:apps/server"],
-
-    "@study/testing": ["@study/testing@workspace:packages/testing"],
 
     "@study/theme": ["@study/theme@workspace:packages/theme"],
 

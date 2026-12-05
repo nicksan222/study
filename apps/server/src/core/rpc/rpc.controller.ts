@@ -2,8 +2,9 @@ import { All, Controller, Req, Res } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { onError } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/node';
-import { StudyError, wireJsonSerializers } from '@study/contracts';
 
+import { StudyError } from '../../api/errors.ts';
+import { wireJsonSerializers } from '../../api/wire.ts';
 import { throwRpcFailure } from './failures.ts';
 import { RpcRouterService } from './rpc-router.service.ts';
 

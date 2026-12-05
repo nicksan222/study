@@ -1,8 +1,8 @@
-import { test } from '@study/testing';
+import { test } from 'vite-plus/test';
 
 import { captureProfile, captureTimestamps } from './profile.ts';
 
-test.unit.stable('canonical wall time rewinds only while a fixture records', async ({ expect }) => {
+test('canonical wall time rewinds only while a fixture records', async ({ expect }) => {
   const wall = Date.parse(captureProfile.wallTime);
   let now = wall;
   const { ago } = captureTimestamps((millis) => {

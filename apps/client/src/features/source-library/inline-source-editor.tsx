@@ -1,5 +1,5 @@
-import type { Source, SourceId } from '@study/contracts';
 import { EditIcon } from '@study/icons';
+import type { Source, SourceId } from '@study/server/api';
 import {
   Button,
   IconButton,

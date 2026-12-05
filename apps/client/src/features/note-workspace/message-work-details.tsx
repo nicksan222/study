@@ -1,4 +1,4 @@
-import type { NoteId, MessageId, VersionId } from '@study/contracts';
+import type { NoteId, MessageId, VersionId } from '@study/server/api';
 import { Dialog, DialogPopup, DialogHeading, Loading, Notebook, WorkspaceSurface } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { RefObject } from 'react';

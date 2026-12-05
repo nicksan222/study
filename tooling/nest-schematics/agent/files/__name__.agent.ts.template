@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { Language } from '@study/contracts';
+import type { Language } from '@study/server/api';
 import { z } from 'zod';
 
-import { Agent } from '<%= core %>/ai/agent.base.ts';
+import { Agent } from '#core/ai';
 
 const inputSchema = z.object({ text: z.string().min(1) });
 

@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, assistantAgentNames, Language, replyInputSchema } from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+
+import { assistantAgentNames, replyInputSchema } from '../../replies/dto/reply-model.dto.ts';
 import { transcript } from '../support/assistant-text.ts';
 import { NotebookAssistantTools } from '../tools/notebook-assistant.tool.ts';
 

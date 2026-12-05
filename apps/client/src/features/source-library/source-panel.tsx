@@ -1,5 +1,5 @@
-import type { SourceId, ContentSnapshotId, Page, Document, Source } from '@study/contracts';
 import { CopyIcon, DockBesideIcon, OptionsIcon, DeleteIcon, InfoIcon } from '@study/icons';
+import type { SourceId, ContentSnapshotId, Page, Document, Source } from '@study/server/api';
 import {
   IconButton,
   Loading,

@@ -1,5 +1,5 @@
-import type { Page } from '@study/contracts';
 import { DescriptionIcon } from '@study/icons';
+import type { Page } from '@study/server/api';
 import {
   Dialog,
   DialogTrigger,

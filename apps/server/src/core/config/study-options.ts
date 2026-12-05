@@ -1,7 +1,8 @@
 import type { LogLevel } from '@nestjs/common';
 import { ConfigModule, getConfigToken, registerAs } from '@nestjs/config';
-import { StudyError } from '@study/contracts';
 import { z } from 'zod';
+
+import { StudyError } from '../../api/errors.ts';
 
 const desktopOrigins = [
   'tauri://localhost',
@@ -73,11 +74,6 @@ export function studyOptions(
     throw new RangeError(parsed.error.issues[0]?.message, { cause: parsed.error });
 
   return parsed.data;
-}
-
-/** The OS directory for transient server files. */
-export function temporaryRoot(): string {
-  return Bun.env.TMPDIR ?? Bun.env.TEMP ?? Bun.env.TMP ?? '/tmp';
 }
 
 /** Preserve Study's defaults unless the operator supplies Nest's own log-level setting. */

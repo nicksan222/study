@@ -1,6 +1,6 @@
-import { StudyError, workflowEventSchema } from '@study/contracts';
-import type { WorkflowEvent } from '@study/contracts';
-
+import { StudyError } from '../../api/errors.ts';
+import { workflowEventSchema } from '../../api/events.ts';
+import type { WorkflowEvent } from '../../api/events.ts';
 import { jsonSafe, revive } from '../workflows/schema-json.service.ts';
 
 /** Plain JSON form of an event: every bigint field is a decimal string. */

@@ -31,22 +31,22 @@ export function dependencyIdentity(packages: Record<string, readonly unknown[]>)
 
 const modelPackages = /^(?:ai|@ai-sdk\/.+|@nestjs\/ai)$/;
 
-/** Model packages run in the server; the testing package only builds deterministic mocks. */
+/** Model packages and deterministic model fixtures belong to the server. */
 function modelDependencyIssue(path: string, name: string): string | undefined {
   if (!modelPackages.test(name) || path === 'apps/server') return;
-
-  if (path === 'packages/testing' && name === 'ai') return;
 
   return `${path}: ${name} belongs exclusively to apps/server.`;
 }
 
-const contractDependencies = new Set(['zod', '@orpc/contract', '@orpc/client']);
+const retiredWorkspaces = new Set([
+  'packages/contracts',
+  'packages/integrations',
+  'packages/testing'
+]);
 
-function dependencyIssues(
-  path: string,
-  section: string,
-  dependencies: Record<string, string>
-): string[] {
+const retiredPackages = new Set(['@study/contracts', '@study/integrations', '@study/testing']);
+
+function dependencyIssues(path: string, dependencies: Record<string, string>): string[] {
   const issues: string[] = [];
 
   for (const name of Object.keys(dependencies)) {
@@ -60,12 +60,7 @@ function dependencyIssues(
 
     if (modelIssue) issues.push(modelIssue);
 
-    if (
-      path === 'packages/contracts' &&
-      section !== 'devDependencies' &&
-      !contractDependencies.has(name)
-    )
-      issues.push(`${path}: contracts permit Zod and the oRPC contract and client only.`);
+    if (retiredPackages.has(name)) issues.push(`${path}: ${name} is no longer a workspace.`);
   }
 
   return issues;
@@ -75,10 +70,15 @@ function dependencyIssues(
 export function workspaceArchitecture(manifests: Record<string, WorkspaceManifest>): string[] {
   const issues: string[] = [];
 
-  if (!manifests['packages/contracts'])
-    issues.push('packages/contracts must own the public application contracts.');
+  if (!manifests['apps/server']) issues.push('apps/server must own the public application API.');
 
   for (const [path, manifest] of Object.entries(manifests)) {
+    if (retiredWorkspaces.has(path) || (manifest.name && retiredPackages.has(manifest.name))) {
+      issues.push(`${path}: this workspace has been retired.`);
+
+      continue;
+    }
+
     issues.push(...packageExportIssues(path, manifest.exports));
 
     for (const section of [
@@ -87,7 +87,7 @@ export function workspaceArchitecture(manifests: Record<string, WorkspaceManifes
       'peerDependencies',
       'optionalDependencies'
     ] as const) {
-      issues.push(...dependencyIssues(path, section, manifest[section] ?? {}));
+      issues.push(...dependencyIssues(path, manifest[section] ?? {}));
     }
   }
 

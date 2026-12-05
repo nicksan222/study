@@ -1,5 +1,5 @@
-import { automaticProjectIcon, projectInitials } from '@study/contracts';
-import type { ProjectIcon } from '@study/contracts';
+import { automaticProjectIcon, projectInitials } from '@study/server/api';
+import type { ProjectIcon } from '@study/server/api';
 import { Identity } from '@study/ui';
 
 import { subjectSymbols } from './subject-icon-options';

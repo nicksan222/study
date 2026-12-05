@@ -1,4 +1,4 @@
-import type { VoiceInstallationId } from '@study/contracts';
+import type { VoiceInstallationId } from './entities/voice-status.entity.ts';
 
 export type Operation = 'installing' | 'removing' | 'transcribing';
 

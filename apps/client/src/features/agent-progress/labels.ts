@@ -1,6 +1,6 @@
-import { sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/contracts';
-import type { AssistantToolName, AgentProgress } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
+import { sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/server/api';
+import type { AssistantToolName, AgentProgress } from '@study/server/api';
 
 type Trace = NonNullable<AgentProgress['trace']>;
 

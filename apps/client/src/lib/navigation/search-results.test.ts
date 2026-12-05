@@ -1,8 +1,8 @@
-import { test } from '@study/testing';
+import { test } from 'vite-plus/test';
 
 import { searchExcerpt } from './search-results';
 
-test.unit.stable.for([
+test.for([
   [
     'Glycolysis splits one glucose into two pyruvate in the cytoplasm. It does not need oxygen.',
     'pyruvate',

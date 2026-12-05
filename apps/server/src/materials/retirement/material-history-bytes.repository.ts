@@ -1,10 +1,10 @@
 /** @file Counts logical history body columns without claiming physical SQLite reclamation. */
 
-import type { MaterialVersionId } from '@study/contracts';
+import type { Transaction } from '#core/database/database.service';
+import { inArray, eq } from '#core/database/index';
+import * as s from '#core/database/index';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import { inArray, eq } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
+import type { MaterialVersionId } from '../../api/ids.ts';
 
 /** Includes ordering step text in logical history-retention byte accounting. */
 function quizPayloads(tx: Transaction, ids: readonly MaterialVersionId[]) {

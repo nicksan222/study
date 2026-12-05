@@ -1,8 +1,10 @@
-import { defaultQuizSettings, Language } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { defaultQuizSettings, Language } from '@study/server/api';
 
-type Context = Pick<test.browser.Context, 'page' | 'rpc' | 'expect'>;
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
+
+type Context = Pick<BrowserFixtures, 'page' | 'rpc' | 'expect'>;
 
 type Copy = (typeof catalogs)['english' | 'italian'];
 
@@ -109,58 +111,66 @@ async function checkSizes(context: Context, language: 'english' | 'italian', wid
     await checkCompletion(context, catalogs[language], timing);
 }
 
-test.browser.stable(
-  'Practice completion keeps its frame english 800',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    await checkSizes({ page, rpc, expect }, 'english', 800);
-    await expectScreenshot('returned-to-quiz', {
-      target: 'viewport',
-      ready: () =>
-        expect(
-          page.getByRole('button', { name: catalogs.english.PracticeStartQuiz, exact: true })
-        ).toBeVisible()
-    });
-  }
-);
+test('Practice completion keeps its frame english 800', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  await checkSizes({ page, rpc, expect }, 'english', 800);
+  await expectScreenshot('returned-to-quiz', {
+    target: 'viewport',
+    ready: () =>
+      expect(
+        page.getByRole('button', { name: catalogs.english.PracticeStartQuiz, exact: true })
+      ).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice completion keeps its frame english 1440',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    await checkSizes({ page, rpc, expect }, 'english', 1440);
-    await expectScreenshot('returned-to-quiz', {
-      target: 'viewport',
-      ready: () =>
-        expect(
-          page.getByRole('button', { name: catalogs.english.PracticeStartQuiz, exact: true })
-        ).toBeVisible()
-    });
-  }
-);
+test('Practice completion keeps its frame english 1440', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  await checkSizes({ page, rpc, expect }, 'english', 1440);
+  await expectScreenshot('returned-to-quiz', {
+    target: 'viewport',
+    ready: () =>
+      expect(
+        page.getByRole('button', { name: catalogs.english.PracticeStartQuiz, exact: true })
+      ).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice completion keeps its frame italian 800',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    await checkSizes({ page, rpc, expect }, 'italian', 800);
-    await expectScreenshot('returned-to-quiz', {
-      target: 'viewport',
-      ready: () =>
-        expect(
-          page.getByRole('button', { name: catalogs.italian.PracticeStartQuiz, exact: true })
-        ).toBeVisible()
-    });
-  }
-);
+test('Practice completion keeps its frame italian 800', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  await checkSizes({ page, rpc, expect }, 'italian', 800);
+  await expectScreenshot('returned-to-quiz', {
+    target: 'viewport',
+    ready: () =>
+      expect(
+        page.getByRole('button', { name: catalogs.italian.PracticeStartQuiz, exact: true })
+      ).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice completion keeps its frame italian 1440',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    await checkSizes({ page, rpc, expect }, 'italian', 1440);
-    await expectScreenshot('returned-to-quiz', {
-      target: 'viewport',
-      ready: () =>
-        expect(
-          page.getByRole('button', { name: catalogs.italian.PracticeStartQuiz, exact: true })
-        ).toBeVisible()
-    });
-  }
-);
+test('Practice completion keeps its frame italian 1440', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  await checkSizes({ page, rpc, expect }, 'italian', 1440);
+  await expectScreenshot('returned-to-quiz', {
+    target: 'viewport',
+    ready: () =>
+      expect(
+        page.getByRole('button', { name: catalogs.italian.PracticeStartQuiz, exact: true })
+      ).toBeVisible()
+  });
+});

@@ -1,10 +1,14 @@
-import { StudyError, chatMessageSchema, versionIdSchema } from '@study/contracts';
-import { test } from '@study/testing';
+import { StudyError, chatMessageSchema, versionIdSchema } from '@study/server/api';
 import { ChatMessageActionToolbar } from '@study/ui';
 import type * as Router from '@tanstack/react-router';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { vi } from 'vite-plus/test';
 
 import type * as __MockType0 from '#client/lib/ai-readiness.ts';
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import type * as __MockType1 from './question-actions';
 
@@ -20,34 +24,42 @@ let executions: ReturnType<typeof createMockState>['executions'];
 
 let restore: ReturnType<typeof createMockState>['restore'];
 
-function createMockState(mock: test.Mock) {
+function createMockState() {
   return {
-    answer: mock.fn(),
-    mark: mock.fn(),
-    executions: mock.fn(),
-    restore: mock.fn()
+    answer: vi.fn(),
+    mark: vi.fn(),
+    executions: vi.fn(),
+    restore: vi.fn()
   };
 }
 
-test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
+test.beforeEach(async ({ moduleMocks }) => {
+  const __mockState = createMockState();
 
   answer = __mockState.answer;
   mark = __mockState.mark;
   executions = __mockState.executions;
   restore = __mockState.restore;
 
-  mock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: mock.fn(() => 'ready') }));
-  mock('@tanstack/react-router', async (load) => ({
-    ...(await load<typeof Router>()),
-    Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>
-  }));
-  mock('#client/lib/i18n.tsx', () => ({
-    useI18n: () => ({ t: (key: string) => key, locale: 'english' })
-  }));
-  mock('#client/features/note-workspace/pending-message-work', () => ({
-    PendingMessageWork: () => <div role="status">NoteThinking</div>
-  }));
+  moduleMocks.use(
+    vi.doMock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: vi.fn(() => 'ready') }))
+  );
+  moduleMocks.use(
+    vi.doMock('@tanstack/react-router', async (load) => ({
+      ...(await load<typeof Router>()),
+      Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/lib/i18n.tsx', () => ({
+      useI18n: () => ({ t: (key: string) => key, locale: 'english' })
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/features/note-workspace/pending-message-work', () => ({
+      PendingMessageWork: () => <div role="status">NoteThinking</div>
+    }))
+  );
   const __mockModule0 = await import('#client/lib/ai-readiness.ts');
 
   useAiReadiness = __mockModule0.useAiReadiness;
@@ -56,12 +68,12 @@ test.unit.beforeEach(async ({ mock }) => {
   QuestionActions = __mockModule1.QuestionActions;
 });
 
-test.unit.beforeEach(({ vi }) => {
+test.beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(useAiReadiness).mockReturnValue('ready');
   executions.mockResolvedValue({ items: [] });
 });
-test.unit.afterEach(({ vi }) => {
+test.afterEach(() => {
   vi.useRealTimers();
 });
 
@@ -108,7 +120,7 @@ function note(
 }
 
 function mount(
-  { rpcTestTransport, render }: Pick<test.unit.Context, 'rpcTestTransport' | 'render'>,
+  { rpcTestTransport, render }: Pick<ClientTestContext, 'rpcTestTransport' | 'render'>,
   message = note(),
   versionId = message.activeVersionId!
 ) {
@@ -176,78 +188,66 @@ function mount(
   };
 }
 
-test.unit.stable(
-  'puts Answer inside the message toolbar',
-  ({ within, screen, expect, rpcTestTransport, render }) => {
-    mount({ rpcTestTransport, render });
-    const toolbar = within(screen.getByRole('group', { name: 'NoteItemActions' }));
+test('puts Answer inside the message toolbar', ({ expect }) => {
+  mount({ rpcTestTransport, render });
+  const toolbar = within(screen.getByRole('group', { name: 'NoteItemActions' }));
 
-    expect(toolbar.getByRole('button', { name: 'NoteAnswerQuestion' })).toBeVisible();
-  }
-);
+  expect(toolbar.getByRole('button', { name: 'NoteAnswerQuestion' })).toBeVisible();
+});
 
-test.unit.stable(
-  'answers the displayed question once while its request is pending',
-  async ({ screen, fireEvent, waitFor, expect, rpcTestTransport, render }) => {
-    let resolve!: (value: unknown) => void;
+test('answers the displayed question once while its request is pending', async ({ expect }) => {
+  let resolve!: (value: unknown) => void;
 
-    answer.mockImplementationOnce(
-      () =>
-        new Promise((done) => {
-          resolve = done;
-        })
-    );
-    mount({ rpcTestTransport, render });
-    const button = screen.getByRole('button', { name: 'NoteAnswerQuestion' });
+  answer.mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      })
+  );
+  mount({ rpcTestTransport, render });
+  const button = screen.getByRole('button', { name: 'NoteAnswerQuestion' });
 
-    fireEvent.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
-    fireEvent.click(button);
-    expect(answer).toHaveBeenCalledExactlyOnceWith({
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toBeDisabled());
+  fireEvent.click(button);
+  expect(answer).toHaveBeenCalledExactlyOnceWith({
+    messageId: 2n,
+    expectedActiveVersionId: 3n
+  });
+  resolve({});
+  await waitFor(() => expect(button).toBeEnabled());
+});
+
+test('lets users correct automatic question detection', async ({ expect }) => {
+  mark.mockResolvedValueOnce(note('note'));
+  mount({ rpcTestTransport, render });
+  fireEvent.click(screen.getByRole('button', { name: 'NoteMarkAsNote' }));
+  await waitFor(() =>
+    expect(mark).toHaveBeenCalledExactlyOnceWith({
       messageId: 2n,
-      expectedActiveVersionId: 3n
-    });
-    resolve({});
-    await waitFor(() => expect(button).toBeEnabled());
-  }
-);
+      expectedActiveVersionId: 3n,
+      kind: 'note'
+    })
+  );
+});
 
-test.unit.stable(
-  'lets users correct automatic question detection',
-  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render }) => {
-    mark.mockResolvedValueOnce(note('note'));
-    mount({ rpcTestTransport, render });
-    fireEvent.click(screen.getByRole('button', { name: 'NoteMarkAsNote' }));
-    await waitFor(() =>
-      expect(mark).toHaveBeenCalledExactlyOnceWith({
-        messageId: 2n,
-        expectedActiveVersionId: 3n,
-        kind: 'note'
-      })
-    );
-  }
-);
+test('lets users mark an ordinary note as a question', async ({ expect }) => {
+  mark.mockResolvedValueOnce(note());
+  mount({ rpcTestTransport, render }, note('note'));
+  expect(screen.queryByRole('button', { name: 'NoteAnswerQuestion' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'NoteMarkAsQuestion' }));
+  await waitFor(() =>
+    expect(mark).toHaveBeenCalledExactlyOnceWith({
+      messageId: 2n,
+      expectedActiveVersionId: 3n,
+      kind: 'question'
+    })
+  );
+});
 
-test.unit.stable(
-  'lets users mark an ordinary note as a question',
-  async ({ expect, screen, fireEvent, waitFor, rpcTestTransport, render }) => {
-    mark.mockResolvedValueOnce(note());
-    mount({ rpcTestTransport, render }, note('note'));
-    expect(screen.queryByRole('button', { name: 'NoteAnswerQuestion' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'NoteMarkAsQuestion' }));
-    await waitFor(() =>
-      expect(mark).toHaveBeenCalledExactlyOnceWith({
-        messageId: 2n,
-        expectedActiveVersionId: 3n,
-        kind: 'question'
-      })
-    );
-  }
-);
-
-test.unit.stable.for(['pending', 'complete'] as const)(
+test.for(['pending', 'complete'] as const)(
   'keeps an in-place %s answer in the original entry without a separate answer link',
-  (status, { expect, screen, rpcTestTransport, render }) => {
+  (status, { expect }) => {
     const message = note('question', 2n, 'answer-in-place');
     const answerVersion = {
       ...message.versions[0]!,
@@ -279,65 +279,53 @@ test.unit.stable.for(['pending', 'complete'] as const)(
   }
 );
 
-test.unit.stable(
-  'disables question mutations while browsing historical content',
-  ({ expect, screen, rpcTestTransport, render }) => {
-    const message = note();
+test('disables question mutations while browsing historical content', ({ expect }) => {
+  const message = note();
 
-    mount({ rpcTestTransport, render }, message, versionIdSchema.parse(9n));
-    expect(screen.getByRole('button', { name: 'NoteMarkAsQuestion' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'NoteAnswerQuestion' })).toBeNull();
-  }
-);
+  mount({ rpcTestTransport, render }, message, versionIdSchema.parse(9n));
+  expect(screen.getByRole('button', { name: 'NoteMarkAsQuestion' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'NoteAnswerQuestion' })).toBeNull();
+});
 
-test.unit.stable(
-  'links to an existing answer instead of creating another',
-  ({ vi, fireEvent, screen, expect, rpcTestTransport, render }) => {
-    const target = document.createElement('div');
+test('links to an existing answer instead of creating another', ({ expect }) => {
+  const target = document.createElement('div');
 
-    target.id = 'notebook-1-message-8';
-    target.tabIndex = -1;
-    target.scrollIntoView = vi.fn();
-    document.body.append(target);
-    mount({ rpcTestTransport, render }, note('question', 8n));
-    fireEvent.click(screen.getByRole('button', { name: 'NoteViewAnswer' }));
-    expect(document.activeElement).toBe(target);
-    expect(target.scrollIntoView).toHaveBeenCalledOnce();
-    expect(answer).not.toHaveBeenCalled();
-    target.remove();
-  }
-);
+  target.id = 'notebook-1-message-8';
+  target.tabIndex = -1;
+  target.scrollIntoView = vi.fn();
+  document.body.append(target);
+  mount({ rpcTestTransport, render }, note('question', 8n));
+  fireEvent.click(screen.getByRole('button', { name: 'NoteViewAnswer' }));
+  expect(document.activeElement).toBe(target);
+  expect(target.scrollIntoView).toHaveBeenCalledOnce();
+  expect(answer).not.toHaveBeenCalled();
+  target.remove();
+});
 
-test.unit.stable(
-  'offers a safe retry after an answer request fails',
-  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render }) => {
-    answer
-      .mockRejectedValueOnce(new StudyError('transient', 'Unavailable'))
-      .mockResolvedValueOnce({});
-    mount({ rpcTestTransport, render });
-    fireEvent.click(screen.getByRole('button', { name: 'NoteAnswerQuestion' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(answer).toHaveBeenCalledTimes(2));
-    expect(answer).toHaveBeenLastCalledWith({ messageId: 2n, expectedActiveVersionId: 3n });
-  }
-);
+test('offers a safe retry after an answer request fails', async ({ expect }) => {
+  answer
+    .mockRejectedValueOnce(new StudyError('transient', 'Unavailable'))
+    .mockResolvedValueOnce({});
+  mount({ rpcTestTransport, render });
+  fireEvent.click(screen.getByRole('button', { name: 'NoteAnswerQuestion' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(answer).toHaveBeenCalledTimes(2));
+  expect(answer).toHaveBeenLastCalledWith({ messageId: 2n, expectedActiveVersionId: 3n });
+});
 
-test.unit.stable(
-  'does not classify assistant messages or document pages',
-  ({ expect, screen, rpcTestTransport, render }) => {
-    const message = note();
-    const view = mount({ rpcTestTransport, render }, { ...message, role: 'assistant' });
+test('does not classify assistant messages or document pages', ({ expect }) => {
+  const message = note();
+  const view = mount({ rpcTestTransport, render }, { ...message, role: 'assistant' });
 
-    expect(screen.queryByRole('button')).toBeNull();
-    view.unmount();
-    mount({ rpcTestTransport, render }, { ...message, format: 'document' });
-    expect(screen.queryByRole('button')).toBeNull();
-  }
-);
+  expect(screen.queryByRole('button')).toBeNull();
+  view.unmount();
+  mount({ rpcTestTransport, render }, { ...message, format: 'document' });
+  expect(screen.queryByRole('button')).toBeNull();
+});
 
-test.unit.stable.for(['failed', 'cancelled'])(
+test.for(['failed', 'cancelled'])(
   'retries a terminal %s answer through the same question target',
-  async (state, { fireEvent, screen, waitFor, expect, rpcTestTransport, render }) => {
+  async (state, { expect }) => {
     executions.mockResolvedValue({
       items: [
         {
@@ -359,42 +347,34 @@ test.unit.stable.for(['failed', 'cancelled'])(
   }
 );
 
-test.unit.stable(
-  'restores an archived answer through its note membership',
-  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render }) => {
-    restore.mockResolvedValueOnce(undefined);
-    mount({ rpcTestTransport, render }, note('question', 8n, 'request-1', true));
-    fireEvent.click(screen.getByRole('button', { name: 'NoteRestoreAnswer' }));
-    await waitFor(() =>
-      expect(restore).toHaveBeenCalledExactlyOnceWith({
-        noteId: 1n,
-        target: { kind: 'message', id: 8n },
-        archived: false
-      })
-    );
-    expect(answer).not.toHaveBeenCalled();
-  }
-);
+test('restores an archived answer through its note membership', async ({ expect }) => {
+  restore.mockResolvedValueOnce(undefined);
+  mount({ rpcTestTransport, render }, note('question', 8n, 'request-1', true));
+  fireEvent.click(screen.getByRole('button', { name: 'NoteRestoreAnswer' }));
+  await waitFor(() =>
+    expect(restore).toHaveBeenCalledExactlyOnceWith({
+      noteId: 1n,
+      target: { kind: 'message', id: 8n },
+      archived: false
+    })
+  );
+  expect(answer).not.toHaveBeenCalled();
+});
 
-test.unit.stable(
-  'uses the authoritative receipt after a linked answer is deleted',
-  async ({ fireEvent, screen, waitFor, expect, rpcTestTransport, render }) => {
-    answer.mockResolvedValueOnce({ messageId: 8n, requestId: 'old-request' });
-    const view = mount({ rpcTestTransport, render });
+test('uses the authoritative receipt after a linked answer is deleted', async ({ expect }) => {
+  answer.mockResolvedValueOnce({ messageId: 8n, requestId: 'old-request' });
+  const view = mount({ rpcTestTransport, render });
 
-    fireEvent.click(screen.getByRole('button', { name: 'NoteAnswerQuestion' }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'NoteMarkAsNote' })).toBeEnabled()
-    );
-    view.update(note());
-    expect(screen.getByRole('button', { name: 'NoteAnswerQuestion' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'NoteViewAnswer' })).toBeNull();
-  }
-);
+  fireEvent.click(screen.getByRole('button', { name: 'NoteAnswerQuestion' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'NoteMarkAsNote' })).toBeEnabled());
+  view.update(note());
+  expect(screen.getByRole('button', { name: 'NoteAnswerQuestion' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'NoteViewAnswer' })).toBeNull();
+});
 
-test.unit.stable.for(['completed', 'cancelled', 'running'])(
+test.for(['completed', 'cancelled', 'running'])(
   'observes authoritative answer updates without a component polling timer: %s',
-  async (status, { waitFor, expect, act, rpcTestTransport, render }) => {
+  async (status, { expect }) => {
     executions.mockResolvedValue({
       items: [{ id: 'execution', status, outcome: status === 'completed' ? 'success' : null }]
     });
@@ -408,39 +388,37 @@ test.unit.stable.for(['completed', 'cancelled', 'running'])(
   }
 );
 
-test.unit.stable(
-  'blocks marking a note as a question without a provider but permits marking it back',
-  ({ vi, screen, expect, fireEvent, rpcTestTransport, render }) => {
-    vi.mocked(useAiReadiness).mockReturnValue('setup');
-    const view = mount({ rpcTestTransport, render }, note('note'));
-    const question = screen.getByRole('button', { name: 'NoteMarkAsQuestion' });
+test('blocks marking a note as a question without a provider but permits marking it back', ({
+  expect
+}) => {
+  vi.mocked(useAiReadiness).mockReturnValue('setup');
+  const view = mount({ rpcTestTransport, render }, note('note'));
+  const question = screen.getByRole('button', { name: 'NoteMarkAsQuestion' });
 
-    expect(question).toBeDisabled();
-    fireEvent.click(question);
-    expect(mark).not.toHaveBeenCalled();
-    view.update(note('question'));
-    const plain = screen.getByRole('button', { name: 'NoteMarkAsNote' });
+  expect(question).toBeDisabled();
+  fireEvent.click(question);
+  expect(mark).not.toHaveBeenCalled();
+  view.update(note('question'));
+  const plain = screen.getByRole('button', { name: 'NoteMarkAsNote' });
 
-    expect(plain).toBeEnabled();
-    fireEvent.click(plain);
-  }
-);
+  expect(plain).toBeEnabled();
+  fireEvent.click(plain);
+});
 
-test.unit.stable(
-  'removes an AI retry after provider setup is removed and restores it afterward',
-  async ({ fireEvent, screen, vi, expect, rpcTestTransport, render }) => {
-    answer.mockRejectedValueOnce(new StudyError('transient', 'Unavailable'));
-    const message = note();
-    const view = mount({ rpcTestTransport, render }, message);
+test('removes an AI retry after provider setup is removed and restores it afterward', async ({
+  expect
+}) => {
+  answer.mockRejectedValueOnce(new StudyError('transient', 'Unavailable'));
+  const message = note();
+  const view = mount({ rpcTestTransport, render }, message);
 
-    fireEvent.click(screen.getByRole('button', { name: 'NoteAnswerQuestion' }));
-    await screen.findByRole('button', { name: 'Retry' });
-    vi.mocked(useAiReadiness).mockReturnValue('setup');
-    view.update(message);
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-    expect(answer).toHaveBeenCalledTimes(1);
-    vi.mocked(useAiReadiness).mockReturnValue('ready');
-    view.update(message);
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
-  }
-);
+  fireEvent.click(screen.getByRole('button', { name: 'NoteAnswerQuestion' }));
+  await screen.findByRole('button', { name: 'Retry' });
+  vi.mocked(useAiReadiness).mockReturnValue('setup');
+  view.update(message);
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(answer).toHaveBeenCalledTimes(1);
+  vi.mocked(useAiReadiness).mockReturnValue('ready');
+  view.update(message);
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+});

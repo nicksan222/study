@@ -1,5 +1,5 @@
-import { validBlockTextRange } from '@study/contracts';
-import type { BlockId, Document } from '@study/contracts';
+import { validBlockTextRange } from '@study/server/api';
+import type { BlockId, Document } from '@study/server/api';
 
 /** Canonical ranges use UTF-16 code units and may not split a surrogate pair. */
 export function validRange(

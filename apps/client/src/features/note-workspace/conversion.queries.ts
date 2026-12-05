@@ -1,5 +1,5 @@
-import { canConvertMessage } from '@study/contracts';
-import type { VersionId, ChatMessage } from '@study/contracts';
+import { canConvertMessage } from '@study/server/api';
+import type { VersionId, ChatMessage } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';

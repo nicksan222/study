@@ -1,5 +1,5 @@
-import { defaultWorkspacePreferences } from '@study/contracts';
-import type { WorkspacePreferences } from '@study/contracts';
+import { defaultWorkspacePreferences } from '@study/server/api';
+import type { WorkspacePreferences } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { client, orpc } from '#client/lib/api/index.ts';

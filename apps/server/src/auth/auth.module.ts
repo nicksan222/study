@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 
-import { AI_CREDENTIALS } from '../core/ai/ai.tokens.ts';
+import { AI_CREDENTIALS } from '#core/ai';
+
 import { AuthAccountModule } from './account/auth-account.module.ts';
 import { AuthController } from './auth.controller.ts';
 import { AuthService } from './auth.service.ts';

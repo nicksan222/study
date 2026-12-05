@@ -1,15 +1,16 @@
-import { recordingPostSchema } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { DatabaseService } from '#core/database/database.service';
+import { sql } from '#core/database/index';
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../../test/testing/create-test-app.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { sql } from '../../core/database/index.ts';
-import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
-import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
 import { NotesService } from '../../notes/notes.service.ts';
 import { SourcesService } from '../../sources/sources.service.ts';
 import { encodePcm, encodeRecordingWav } from '../codecs/audio.codec.ts';
+import { recordingPostSchema } from '../entities/recording.entity.ts';
 import { RecordingsService } from '../recordings.service.ts';
 
 const apps: TestApp[] = [];

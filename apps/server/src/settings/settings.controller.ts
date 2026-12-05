@@ -1,20 +1,18 @@
-import type {
-  AgentRules,
-  AppearancePreferencesPatch,
-  AppSettings,
-  ConcurrencySettings,
-  LlmSettings,
-  ModelUpdate,
-  QuizSettings,
-  ReviewSettings,
-  SaveModelTierInput,
-  UsageQuery,
-  VoiceSettingsPatch,
-  WorkspacePreferences
-} from '@study/contracts';
+import { Contract } from '#core/rpc/contract.decorator';
+import type { ContractImplementation } from '#core/rpc/contract.decorator';
 
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import type { UsageQuery } from './dto/query-usage.dto.ts';
+import type { AppearancePreferencesPatch } from './dto/save-appearance-preferences.dto.ts';
+import type { SaveModelTierInput } from './dto/save-model-tier.dto.ts';
+import type { VoiceSettingsPatch } from './dto/save-voice-settings.dto.ts';
+import type { AgentRules } from './entities/agent-rules.entity.ts';
+import type { AppSettings } from './entities/app-settings.entity.ts';
+import type { ConcurrencySettings } from './entities/concurrency-settings.entity.ts';
+import type { LlmSettings } from './entities/llm-settings.entity.ts';
+import type { ModelUpdate } from './entities/model-update.entity.ts';
+import type { QuizSettings } from './entities/quiz-settings.entity.ts';
+import type { ReviewSettings } from './entities/review-settings.entity.ts';
+import type { WorkspacePreferences } from './entities/workspace-preferences.entity.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsService } from './settings.service.ts';
 

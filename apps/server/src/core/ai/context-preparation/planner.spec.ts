@@ -1,8 +1,8 @@
-import { plainBlock } from '@study/contracts';
-import type { Document } from '@study/contracts';
 import { describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
+import type { Document } from '../../../sources/entities/document.entity.ts';
+import { plainBlock } from '../../../sources/support/document.shared.ts';
 import { planSourcePassages, serializedBytes, splitTextRanges } from './planner.ts';
 
 const page: Document = {

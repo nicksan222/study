@@ -1,11 +1,11 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import { StudyError } from '@study/contracts';
-import { spawnScopedProcess } from '@study/testing/process';
-import { temporaryDirectory } from '@study/testing/resources';
 import { $ } from 'bun';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vite-plus/test';
 
+import { spawnScopedProcess } from '../../../test/testing/support/process.ts';
+import { temporaryTestDirectory } from '../../../test/testing/support/resources.ts';
+import { StudyError } from '../../api/errors.ts';
 import { DatabaseLease, OwnershipService } from './ownership.service.ts';
 
 let ownership: OwnershipService;
@@ -51,7 +51,7 @@ afterEach(async () => {
 
 describe('OwnershipService', () => {
   test('symlinked and relative aliases of one database share ownership', async () => {
-    await using directory = await temporaryDirectory();
+    await using directory = await temporaryTestDirectory();
     const root = directory.path;
 
     await Bun.write(`${root}/real/existing.sqlite`, '');
@@ -70,7 +70,7 @@ describe('OwnershipService', () => {
   });
 
   test('hard-linked databases are refused', async () => {
-    await using directory = await temporaryDirectory();
+    await using directory = await temporaryTestDirectory();
     const root = directory.path;
 
     await Bun.write(`${root}/study.sqlite`, '');
@@ -80,7 +80,7 @@ describe('OwnershipService', () => {
   });
 
   test('distinct paths and memory databases are independent', async () => {
-    await using directory = await temporaryDirectory();
+    await using directory = await temporaryTestDirectory();
 
     await acquire(`${directory.path}/one.sqlite`);
     await acquire(':memory:');
@@ -90,7 +90,7 @@ describe('OwnershipService', () => {
   });
 
   test('release is idempotent and allows the path to be acquired again', async () => {
-    await using directory = await temporaryDirectory();
+    await using directory = await temporaryTestDirectory();
     const path = `${directory.path}/study.sqlite`;
     const lease = await ownership.acquire(path);
 
@@ -100,7 +100,7 @@ describe('OwnershipService', () => {
   });
 
   test('a killed owner releases the database', async () => {
-    await using directory = await temporaryDirectory();
+    await using directory = await temporaryTestDirectory();
     const path = `${directory.path}/study.sqlite`;
 
     await using owner = spawnScopedProcess(

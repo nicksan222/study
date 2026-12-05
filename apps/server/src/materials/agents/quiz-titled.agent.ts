@@ -1,16 +1,13 @@
 /** @file Generates a quiz together with a title derived from its evidence. */
 
 import { Injectable } from '@nestjs/common';
-import {
-  AgentRule,
-  Language,
-  promptInputSchema,
-  titledQuizGenerationOutputSchema
-} from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../core/ai/agent.base.ts';
-import { CapturedSourcesTool } from '../../core/ai/tools/captured-sources-tool.service.ts';
+import { Agent, CapturedSourcesTool } from '#core/ai';
+
+import { promptInputSchema } from '../../api/ai/shared.ts';
+import { titledQuizGenerationOutputSchema } from '../entities/material-generation.entity.ts';
 import { QuizAgent, titleInstructions } from './quiz.agent.ts';
 
 export type TitledQuiz = z.infer<typeof titledQuizGenerationOutputSchema>;

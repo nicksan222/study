@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Policy } from '@study/contracts';
 import { tap } from 'rxjs';
 
+import type { Policy } from '../../api/protocol.ts';
 import { ChangeFeedService } from '../database/change-feed.service.ts';
 
 export const rpcPolicy = Reflector.createDecorator<Policy>();

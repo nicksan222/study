@@ -1,20 +1,21 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import { noteIdSchema, projectIdSchema } from '@study/contracts';
-import type { ProjectIcon } from '@study/contracts';
-import { temporaryDirectory } from '@study/testing/resources';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import { sql } from '#core/database/index';
+
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { Clock } from '../core/clock/clock.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import { sql } from '../core/database/index.ts';
+import { temporaryTestDirectory } from '../../test/testing/support/resources.ts';
+import { noteIdSchema, projectIdSchema } from '../api/ids.ts';
+import type { ProjectIcon } from './entities/project.entity.ts';
 import { ProjectsModule } from './projects.module.ts';
 import { ProjectsService } from './projects.service.ts';
 
 const modules = new Set<TestingModule>();
 
-const directories: Awaited<ReturnType<typeof temporaryDirectory>>[] = [];
+const directories: Awaited<ReturnType<typeof temporaryTestDirectory>>[] = [];
 
 async function open(databasePath?: string, clock?: Clock) {
   const builder = Test.createTestingModule({
@@ -32,7 +33,7 @@ async function open(databasePath?: string, clock?: Clock) {
 }
 
 async function fileDatabase() {
-  const directory = await temporaryDirectory();
+  const directory = await temporaryTestDirectory();
 
   directories.push(directory);
 

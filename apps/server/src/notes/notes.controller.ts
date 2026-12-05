@@ -1,47 +1,50 @@
+import { RequiresAccount } from '#core/ai/requires-account.guard';
+import { Contract } from '#core/rpc/contract.decorator';
+import type { ContractImplementation } from '#core/rpc/contract.decorator';
+
+import type { AssistantChatsInput } from './dto/assistant-chats.dto.ts';
 import type {
-  AskInput,
   AssistantAskInput,
   AssistantChatStart,
-  AssistantChatsInput,
   AssistantContextInput,
   AssistantNoteInput,
-  CaptureNoteContext,
-  CaptureStudyEvidenceInput,
+  NoteAssistantInput
+} from './dto/assistant-inputs.dto.ts';
+import type {
   ConvertMessageInput,
-  CountNotesInput,
-  CreateNoteInput,
-  CreateUntitledNoteInput,
   EditMessageInput,
-  MergeNotesInput,
   MessageIdInput,
-  NoteArchiveInput,
-  NoteAssistantInput,
-  NoteBodyInput,
-  NoteIdInput,
-  NotePageInput,
-  NoteSelectionInput,
-  NoteWorkInput,
   PostMessageInput,
   QuestionVersionInput,
   ReanswerInput,
-  RenameNoteInput,
-  ReplyRequestInput,
-  ReplySnapshotInput,
   ReplyVersionInput,
   RewriteMessageInput,
-  SaveNoteBodyInput,
   SetActiveVersionInput,
   SetMessageKindInput,
-  SetNoteItemArchived,
-  ThreadInput,
-  TransformSuggestionInput,
-  UpdateMessageDescriptionInput,
+  UpdateMessageDescriptionInput
+} from './dto/message-inputs.dto.ts';
+import type { NoteArchiveInput, SetNoteItemArchived } from './dto/note-archive.dto.ts';
+import type {
+  CaptureStudyEvidenceInput,
+  CountNotesInput,
+  CreateNoteInput,
+  CreateUntitledNoteInput,
+  MergeNotesInput,
+  NoteBodyInput,
+  NoteIdInput,
+  RenameNoteInput,
+  SaveNoteBodyInput
+} from './dto/note-inputs.dto.ts';
+import type { NotePageInput } from './dto/note-page.dto.ts';
+import type {
+  CaptureNoteContext,
+  NoteSelectionInput,
   UpdateNoteSelection
-} from '@study/contracts';
-
-import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+} from './dto/note-selection.dto.ts';
+import type { NoteWorkInput } from './dto/note-work.dto.ts';
+import type { AskInput, ReplyRequestInput, ReplySnapshotInput } from './dto/reply-inputs.dto.ts';
+import type { TransformSuggestionInput } from './dto/suggest-transform-field.dto.ts';
+import type { ThreadInput } from './dto/thread-page.dto.ts';
 import { NotesService } from './notes.service.ts';
 
 @Contract('notes')

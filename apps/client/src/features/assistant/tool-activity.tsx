@@ -1,5 +1,3 @@
-import { assistantToolNameSchema, projectIdSchema } from '@study/contracts';
-import type { AgentToolProgress, ChatMessage, ErrorKind } from '@study/contracts';
 import {
   BookIcon,
   DocumentSourceIcon,
@@ -8,6 +6,8 @@ import {
   SettingsIcon,
   WorkActivityIcon
 } from '@study/icons';
+import { assistantToolNameSchema, projectIdSchema } from '@study/server/api';
+import type { AgentToolProgress, ChatMessage, ErrorKind } from '@study/server/api';
 import { Assistant, Button, RetryButton, ToolActivity } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';

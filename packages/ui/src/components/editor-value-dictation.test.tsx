@@ -1,6 +1,7 @@
-import { test } from '@study/testing';
+import { render, screen } from '@testing-library/react';
 import { createRef, useEffect } from 'react';
 import type { ReactNode, RefObject } from 'react';
+import { test, expect } from 'vite-plus/test';
 
 import { RichNoteEditor } from './rich-note';
 import type { RichNoteEditorHandle, RichNoteLabels } from './rich-note';
@@ -69,37 +70,34 @@ function CompletedDictation({
 
 for (const variant of variants) {
   for (const changed of [false, true]) {
-    test.unit.stable(
-      `${variant.name} retains dictation and ${changed ? 'the latest canonical document' : 'the captured selection'} in the same commit`,
-      ({ render, screen, expect }) => {
-        const ref = createRef<RichNoteEditorHandle>();
-        const saved: string[] = [];
-        const props = {
-          ref,
-          value: 'Before selected after',
-          onChange: (value: string) => {
-            saved.push(value);
-          },
-          toolbarEnd: <CompletedDictation target={ref} changed={changed} />
-        };
-        const view = render(variant.render(props));
+    test(`${variant.name} retains dictation and ${changed ? 'the latest canonical document' : 'the captured selection'} in the same commit`, () => {
+      const ref = createRef<RichNoteEditorHandle>();
+      const saved: string[] = [];
+      const props = {
+        ref,
+        value: 'Before selected after',
+        onChange: (value: string) => {
+          saved.push(value);
+        },
+        toolbarEnd: <CompletedDictation target={ref} changed={changed} />
+      };
+      const view = render(variant.render(props));
 
-        view.rerender(
-          variant.render({
-            ...props,
-            value: changed ? 'Latest canonical text' : props.value,
-            toolbarEnd: (
-              <CompletedDictation target={ref} changed={changed} transcript="Spoken update" />
-            )
-          })
-        );
-        const expected = changed
-          ? 'Latest canonical text Spoken update'
-          : 'Before Spoken update after';
+      view.rerender(
+        variant.render({
+          ...props,
+          value: changed ? 'Latest canonical text' : props.value,
+          toolbarEnd: (
+            <CompletedDictation target={ref} changed={changed} transcript="Spoken update" />
+          )
+        })
+      );
+      const expected = changed
+        ? 'Latest canonical text Spoken update'
+        : 'Before Spoken update after';
 
-        expect(saved).toEqual([expected]);
-        expect(screen.getByRole('textbox', { name: 'Document' })).toHaveTextContent(expected);
-      }
-    );
+      expect(saved).toEqual([expected]);
+      expect(screen.getByRole('textbox', { name: 'Document' })).toHaveTextContent(expected);
+    });
   }
 }

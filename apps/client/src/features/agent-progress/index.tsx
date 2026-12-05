@@ -1,4 +1,4 @@
-import type { AgentProgressInput } from '@study/contracts';
+import type { AgentProgressInput } from '@study/server/api';
 import { GenerationPreview, Trace } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

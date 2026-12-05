@@ -1,7 +1,7 @@
-import type { QuizAnswer } from '@study/contracts';
-import { quizAnswerSchema } from '@study/contracts';
 import { createLocalization } from '@study/localization';
 import { landingCopy } from '@study/localization';
+import type { QuizAnswer } from '@study/server/api';
+import { quizAnswerSchema } from '@study/server/api';
 import { Button } from '@study/ui';
 import { QuizQuestionView } from '@study/ui';
 import { QuizResultsView } from '@study/ui';

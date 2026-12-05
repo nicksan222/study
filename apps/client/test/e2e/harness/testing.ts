@@ -1,10 +1,9 @@
 import { catalogs } from '@study/localization';
-import { testPolicy, createAiMock } from '@study/testing';
-import { createBrowserTestApi, testBrowser } from '@study/testing/playwright';
-import { expect } from '@study/testing/playwright';
-import { createTestResources } from '@study/testing/resources';
+import { createAiMock } from '@study/server/testing/ai-mock';
+import { createTestResources, testPolicy } from '@study/server/testing/support';
 import type { Locator, Page } from 'playwright';
 
+import { expect, testBrowser } from './assertions.ts';
 import { boardScreenshots, boardSettings, boardWorkflow } from './board-captures.ts';
 import { assertCapturePlatform } from './environment.ts';
 import { titleSlug, workflowName } from './identity.ts';
@@ -57,7 +56,7 @@ type Fixtures = {
 };
 
 /** Playwright owns test/worker lifetimes, browser isolation, traces and failure artifacts. */
-const testHarness = testBrowser.extend<Fixtures>({
+export const test = testBrowser.extend<Fixtures>({
   expect: async ({ browserName: _browserName }, provide) => provide(expect),
   study: async ({ app, ai }, provide) => provide(createStudyMaterials(app, ai)),
   aiEnabled: [false, { option: true }],
@@ -120,7 +119,7 @@ const testHarness = testBrowser.extend<Fixtures>({
     await provide({
       ...stack,
       bindMicrophone: (page) => {
-        if (!voice) throw new Error('Enable the microphone fixture with test.browser.use');
+        if (!voice) throw new Error('Enable the microphone fixture with test.use');
 
         return createMicrophone(page, voice);
       }
@@ -206,9 +205,6 @@ const testHarness = testBrowser.extend<Fixtures>({
     }
   }
 });
-
-/** Focused browser harness cases use the same environment and classification APIs. */
-export const test = { browser: createBrowserTestApi(testHarness) };
 
 type VoiceMock = ReturnType<typeof createVoiceMock>;
 

@@ -1,11 +1,12 @@
 /** @file Generates flashcards from selected source evidence. */
 
 import { Injectable } from '@nestjs/common';
-import { AgentRule, Language, promptInputSchema } from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import { z } from 'zod';
 
-import { Agent } from '../../core/ai/agent.base.ts';
-import { CapturedSourcesTool } from '../../core/ai/tools/captured-sources-tool.service.ts';
+import { Agent, CapturedSourcesTool } from '#core/ai';
+
+import { promptInputSchema } from '../../api/ai/shared.ts';
 import { groundedInstructions } from './quiz.agent.ts';
 
 const side = z.string().trim().min(1);

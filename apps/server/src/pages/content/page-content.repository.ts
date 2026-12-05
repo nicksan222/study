@@ -1,24 +1,31 @@
-import * as c from '@study/contracts';
-import * as r from '@study/contracts';
+import * as c from '@study/server/api';
 import {
   blockSchema,
   decodeBlockContent,
   documentSchema,
   encodeBlockContent
-} from '@study/contracts';
-import type {
-  Block,
-  ContentSnapshotId,
-  ExactPageInput,
-  PageCitation,
-  PageId,
-  PageVersion,
-  PageVersionId
-} from '@study/contracts';
+} from '@study/server/api';
+import type { Block } from '@study/server/api';
 import type { z } from 'zod';
 
-import * as s from '../../core/database/index.ts';
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from '../../core/database/index.ts';
+import * as s from '#core/database/index';
+import {
+  and,
+  asc,
+  count as countRows,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notExists
+} from '#core/database/index';
+
+import type { ContentSnapshotId, PageId, PageVersionId } from '../../api/ids.ts';
+import type { CountPagesInput, ListPagesInput, ListVersionsInput } from '../dto/list-pages.dto.ts';
+import type { ExactPageInput, PageCitation, PageVersion } from '../entities/page.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { validRange } from './decoders/range.decoder.ts';
 import type { StoreContext } from './page-content.repository.types.ts';
@@ -169,12 +176,12 @@ export function pageReads(ctx: StoreContext) {
     if (snapshotId === undefined) return 0;
 
     const row = orm
-      .select({ n: sql<number>`count(*)` })
+      .select({ n: countRows() })
       .from(s.blocks)
       .where(and(eq(s.blocks.document_id, snapshotId), eq(s.blocks.kind, 'heading')))
       .get();
 
-    return Number(row?.n ?? 0);
+    return row?.n ?? 0;
   }
 
   function summary(id: PageId) {
@@ -206,34 +213,70 @@ export function pageReads(ctx: StoreContext) {
     return { ...a, version: a.headVersionId === null ? null : version(a.headVersionId) };
   }
 
-  const pageFilters = (v: z.infer<typeof r.pageCountInputSchema>) =>
+  const pageFilters = (v: CountPagesInput) =>
     and(
-      v.archived ? sql`${s.pages.archived_at} IS NOT NULL` : isNull(s.pages.archived_at),
-      sql`NOT EXISTS(SELECT 1 FROM page_deletions d WHERE d.page_id=${s.pages.id})`,
+      v.archived ? isNotNull(s.pages.archived_at) : isNull(s.pages.archived_at),
+      notExists(
+        orm
+          .select({ id: s.page_deletions.page_id })
+          .from(s.page_deletions)
+          .where(eq(s.page_deletions.page_id, s.pages.id))
+      ),
       v.projectId === undefined
         ? undefined
-        : sql`EXISTS(SELECT 1 FROM project_pages p WHERE p.page_id=${s.pages.id} AND p.project_id=${v.projectId})`,
+        : exists(
+            orm
+              .select({ id: s.project_pages.page_id })
+              .from(s.project_pages)
+              .where(
+                and(
+                  eq(s.project_pages.page_id, s.pages.id),
+                  eq(s.project_pages.project_id, v.projectId)
+                )
+              )
+          ),
       v.noteId === undefined
         ? undefined
-        : sql`EXISTS(SELECT 1 FROM note_pages p WHERE p.page_id=${s.pages.id} AND p.note_id=${v.noteId} AND p.archived_at IS NULL)`
+        : exists(
+            orm
+              .select({ id: s.note_pages.page_id })
+              .from(s.note_pages)
+              .where(
+                and(
+                  eq(s.note_pages.page_id, s.pages.id),
+                  eq(s.note_pages.note_id, v.noteId),
+                  isNull(s.note_pages.archived_at)
+                )
+              )
+          )
     );
 
-  function count(v: z.infer<typeof r.pageCountInputSchema>) {
+  function count(v: CountPagesInput) {
+    const retiredVersion = orm
+      .select({ id: s.page_retirements.version_id })
+      .from(s.page_retirements)
+      .where(eq(s.page_retirements.version_id, s.page_versions.id));
+    const publishedVersion = orm
+      .select({ id: s.page_versions.id })
+      .from(s.page_versions)
+      .where(
+        and(
+          eq(s.page_versions.page_id, s.pages.id),
+          eq(s.page_versions.status, 'published'),
+          notExists(retiredVersion)
+        )
+      );
+
     return required(
       orm
-        .select({ count: sql<bigint>`count(*)` })
+        .select({ count: countRows().mapWith(BigInt) })
         .from(s.pages)
-        .where(
-          and(
-            pageFilters(v),
-            sql`EXISTS(SELECT 1 FROM page_versions v WHERE v.page_id=${s.pages.id} AND v.status='published' AND NOT EXISTS(SELECT 1 FROM page_retirements r WHERE r.version_id=v.id))`
-          )
-        )
+        .where(and(pageFilters(v), exists(publishedVersion)))
         .get()
     ).count;
   }
 
-  function pages(v: z.infer<typeof r.listSchema>) {
+  function pages(v: ListPagesInput) {
     const rows = orm
       .select()
       .from(s.pages)
@@ -248,7 +291,7 @@ export function pageReads(ctx: StoreContext) {
     };
   }
 
-  function versions(v: z.infer<typeof r.versionsSchema>) {
+  function versions(v: ListVersionsInput) {
     aggregate(v.pageId);
     const cursorNumber =
       v.cursor === undefined

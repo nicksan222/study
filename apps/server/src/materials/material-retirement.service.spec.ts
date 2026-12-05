@@ -1,13 +1,14 @@
 import type { Type } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import type { MaterialContentInput } from '@study/contracts';
 import { expect, onTestFinished, test } from 'vite-plus/test';
+
+import { DatabaseService } from '#core/database/database.service';
+import { eq, workflowEvents } from '#core/database/index';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import { eq, workflowEvents } from '../core/database/index.ts';
+import type { MaterialContentInput } from './entities/material-content.entity.ts';
 import { MaterialContentRepository } from './library/material-content.repository.ts';
 import { MaterialExactInputsRepository } from './library/material-exact-inputs.repository.ts';
 import { MaterialReadsRepository } from './library/material-reads.repository.ts';

@@ -2,8 +2,9 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { afterEach, expect, test } from 'vite-plus/test';
 
-import { ModelPolicyService } from '../../core/ai/model-policy.service.ts';
-import { HttpFetch } from '../../core/http/http-fetch.service.ts';
+import { ModelPolicyService } from '#core/ai';
+import { HttpFetch } from '#core/http/http-fetch.service';
+
 import { ApiKeyCatalogStrategy } from './api-key-catalog.strategy.ts';
 
 let module: TestingModule;

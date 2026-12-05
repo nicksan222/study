@@ -1,5 +1,10 @@
-import type { PageId, PageVersionId, ContentSnapshotId, NoteId, ProjectId } from '@study/contracts';
-
+import type {
+  PageId,
+  PageVersionId,
+  ContentSnapshotId,
+  NoteId,
+  ProjectId
+} from '../../../api/ids.ts';
 import {
   defineTable,
   sql,

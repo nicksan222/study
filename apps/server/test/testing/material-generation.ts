@@ -1,13 +1,12 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
-import { createBlock } from '@study/contracts';
+import { createBlock } from '@study/server/api';
 import type {
   ContentInput,
   MaterialContentInput,
   MaterialGenerationInput,
   MaterialGenerationSnapshot,
   ProjectId
-} from '@study/contracts';
-import { createControlledOperation } from '@study/testing';
+} from '@study/server/api';
 import { expect, onTestFinished } from 'vite-plus/test';
 
 import { OutboxDispatcher } from '../../src/core/outbox/outbox-dispatcher.service.ts';
@@ -24,6 +23,7 @@ import { PagesService } from '../../src/pages/pages.service.ts';
 import { ProjectsService } from '../../src/projects/projects.service.ts';
 import { createTestApp, TestClock } from './create-test-app.ts';
 import type { TestApp } from './create-test-app.ts';
+import { createControlledOperation } from './support/controlled-operation.ts';
 
 const meta = {
   extractor: null,

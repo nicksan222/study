@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { WorkflowContext } from '@nestjs/workflows';
-import { documentSchema, StudyError } from '@study/contracts';
-import type { ErrorKind, SourcePublicationRequested } from '@study/contracts';
 
-import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
-import type { StepOutcome } from '../../core/workflows/workflow-engine.module.ts';
+import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
+import type { StepOutcome } from '#core/workflows/workflow-engine.module';
+
+import { StudyError } from '../../api/errors.ts';
+import type { ErrorKind } from '../../api/errors.ts';
+import type { SourcePublicationRequested } from '../../api/events.ts';
+import { documentSchema } from '../entities/document.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { SourcesService } from '../sources.service.ts';
 

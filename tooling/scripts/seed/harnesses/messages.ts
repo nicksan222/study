@@ -1,4 +1,4 @@
-import type { NoteId } from '@study/contracts';
+import type { NoteId } from '@study/server/api';
 import { eq } from '@study/server/testing/seed';
 import type { DbTransaction } from '@study/server/testing/seed';
 import { messages, message_versions } from '@study/server/testing/seed';

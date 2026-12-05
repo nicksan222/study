@@ -1,15 +1,11 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 
-import { AgentRunner } from '../../../core/ai/agent-runner.service.ts';
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
-import {
-  exhausted,
-  outcome,
-  settled,
-  unavailable
-} from '../../../core/workflows/workflow-engine.module.ts';
+import { AgentRunner } from '#core/ai';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import { exhausted, outcome, settled, unavailable } from '#core/workflows/workflow-engine.module';
+
 import * as featureErrors from '../../errors.ts';
 import { SectionTitleAgent } from '../agents/section-title.agent.ts';
 import { SectionTitlesService } from '../section-titles.service.ts';

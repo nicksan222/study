@@ -1,5 +1,5 @@
-import { detailSchema, plainBlock } from '@study/contracts';
-import type { Document } from '@study/contracts';
+import { detailSchema, plainBlock } from '@study/server/api';
+import type { Document } from '@study/server/api';
 
 export const blankDocument = (): Document => ({
   blocks: [],

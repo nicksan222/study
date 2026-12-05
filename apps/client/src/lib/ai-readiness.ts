@@ -1,5 +1,5 @@
-import { LlmProvider } from '@study/contracts';
-import type { ModelTier } from '@study/contracts';
+import { LlmProvider } from '@study/server/api';
+import type { ModelTier } from '@study/server/api';
 
 import { useAiConfiguration } from '#client/lib/ai-settings.queries.ts';
 import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';

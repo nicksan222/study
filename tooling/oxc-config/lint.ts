@@ -21,6 +21,12 @@ const nestFactoryImport = {
   message: 'Server tests create applications with Test.createTestingModule.'
 };
 
+const toolingTestImport = {
+  name: '@study/tooling/testing/unit',
+  importNames: ['test'],
+  message: 'Register server specs with vite-plus/test and create fixtures with @nestjs/testing.'
+};
+
 const declarations = [
   'interface',
   'type',
@@ -31,14 +37,6 @@ const declarations = [
   { selector: 'ExportNamedDeclaration[declaration], ExportDefaultDeclaration' },
   { selector: 'Program > VariableDeclaration' }
 ];
-
-const classifiedTestBlocks = ['unit', 'browser'].flatMap((environment) => [
-  `test.${environment}.stable`,
-  `test.${environment}.stable.extend`,
-  `test.${environment}.stable.each`,
-  `test.${environment}.stable.for`,
-  `test.${environment}.stable.concurrent`
-]);
 
 export const lint = {
   plugins: [
@@ -183,10 +181,7 @@ export const lint = {
 
     // Test registration and assertion safety.
     'vitest/padding-around-test-blocks': 'error',
-    'vitest/no-standalone-expect': [
-      'error',
-      { additionalTestBlockFunctions: classifiedTestBlocks }
-    ],
+    'vitest/no-standalone-expect': 'error',
     'vitest/valid-expect': ['error', { maxArgs: 2 }],
     'vitest/no-focused-tests': 'error',
     'vitest/no-disabled-tests': 'error',
@@ -200,21 +195,10 @@ export const lint = {
     'vitest/require-to-throw-message': 'off',
     // Ref-backed shared controls need a separate React Compiler audit.
     'react/refs': 'off',
-    // Oxlint does not recognize classified registrations such as test.unit.stable for this rule.
+    // Some regression tests intentionally assert within conditional or local helper branches.
     'vitest/no-conditional-expect': 'off'
   },
   overrides: [
-    {
-      files: ['**/packages/testing/test/vitest.test.ts'],
-      rules: {
-        'vitest/no-standalone-expect': [
-          'error',
-          {
-            additionalTestBlockFunctions: [...classifiedTestBlocks, 'prepared.stable']
-          }
-        ]
-      }
-    },
     {
       files: ['**/apps/server/**/*.{ts,tsx}'],
       rules: {
@@ -236,21 +220,11 @@ export const lint = {
       }
     },
     {
-      files: ['**/apps/server/**/*.{spec,e2e-spec}.ts'],
+      files: ['**/apps/server/**/*.spec.ts'],
       rules: {
         'eslint/no-restricted-imports': [
           'error',
-          {
-            paths: [
-              ...serverMockImports,
-              nestFactoryImport,
-              {
-                name: '@study/testing',
-                importNames: ['test'],
-                message: 'Register NestJS specs directly with vite-plus/test.'
-              }
-            ]
-          }
+          { paths: [...serverMockImports, nestFactoryImport, toolingTestImport] }
         ]
       }
     }

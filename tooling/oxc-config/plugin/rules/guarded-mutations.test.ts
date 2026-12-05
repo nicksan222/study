@@ -1,8 +1,9 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable.for([
+test.for([
   [
     'requires destructive database mutations to have a guard',
     {
@@ -102,7 +103,7 @@ export function shadow(Database: { orm: any }) { Database.orm.delete(items).run(
     1
   ]
 ] as const)('%s', async ([, files, count], { assert: assertions }) => {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'guarded-mutations', files);
 

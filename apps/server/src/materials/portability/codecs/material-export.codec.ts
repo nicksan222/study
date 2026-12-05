@@ -1,16 +1,18 @@
 /** @file Serializes exact learning versions using bounded canonical export representations. */
 
-import { materialAidExportSchema, MAX_EXPORT_BYTES } from '@study/contracts';
-import type {
-  exportOmissionSchema,
-  learningExportFormatSchema,
-  MaterialCitation,
-  MaterialVersionDetailDto,
-  MaterialVersionFile
-} from '@study/contracts';
 import type { z } from 'zod';
 
-import { stringify } from '../../../core/workflows/schema-json.service.ts';
+import { stringify } from '#core/workflows/schema-json.service';
+
+import { MAX_EXPORT_BYTES } from '../../../api/exports.ts';
+import type { exportOmissionSchema } from '../../../api/exports.ts';
+import type { MaterialCitation } from '../../entities/material-citation.entity.ts';
+import { materialAidExportSchema } from '../../entities/material-version-file.entity.ts';
+import type {
+  learningExportFormatSchema,
+  MaterialVersionFile
+} from '../../entities/material-version-file.entity.ts';
+import type { MaterialVersionDetailDto } from '../../entities/material.entity.ts';
 import * as featureErrors from '../../errors.ts';
 import { exportBudget } from './export-budget.codec.ts';
 

@@ -1,4 +1,4 @@
-import type { MatchingDefinitionId } from '@study/contracts';
+import type { MatchingDefinitionId } from '../../../api/ids.ts';
 import type {
   MaterialCardId,
   MaterialId,
@@ -7,9 +7,8 @@ import type {
   QuizChoiceId,
   QuizQuestionId,
   QuizOrderingItemId
-} from '@study/contracts';
-import type { MatchingPairs } from '@study/contracts';
-
+} from '../../../api/ids.ts';
+import type { MatchingPairs } from '../../../materials/entities/matching-pair.entity.ts';
 import {
   defineTable,
   sql,

@@ -1,23 +1,18 @@
+import type { Anchor, BlockContent, BlockId, Note } from '@study/server/api';
+
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+
+import type { NoteId, PageVersionId } from '../api/ids.ts';
+import type { ApplyProposalInput, KeepProposalInput } from './dto/apply-proposal.dto.ts';
+import type { TransformPublication } from './dto/publish-transform.dto.ts';
 import type {
-  Anchor,
-  ApplyProposalInput,
-  BlockContent,
-  BlockId,
-  KeepProposalInput,
-  Note,
-  NoteId,
-  Page,
-  PageTransformContext,
-  PageVersionId,
-  ProposalOutcome,
   StudyNotesRequest,
   TransformKey,
-  TransformPublication,
-  TransformRequest,
-  TransformSnapshot
-} from '@study/contracts';
-
-import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
+  TransformRequest
+} from './dto/transform-page.dto.ts';
+import type { ProposalOutcome } from './entities/page-proposal.entity.ts';
+import type { PageTransformContext, TransformSnapshot } from './entities/page-transform.entity.ts';
+import type { Page } from './entities/page.entity.ts';
 
 export type WholeDocumentExcerpt = {
   blockId: BlockId;

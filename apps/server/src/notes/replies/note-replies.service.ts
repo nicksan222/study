@@ -1,42 +1,48 @@
 import { Injectable } from '@nestjs/common';
-import { canConvertMessage, NoteMode, replyRequestSchema, StudyError } from '@study/contracts';
-import type {
-  AskInput,
-  AskResult,
-  ChatMessage,
-  ConvertMessageInput,
-  MessageId,
-  NoteContextIntent,
-  NoteId,
-  PublishReplyInput,
-  QuestionVersionInput,
-  ReplyGeneration,
-  ReplyRequest,
-  ReplyRequestInput,
-  ReplyVersion,
-  ReplyVersionInput,
-  ReplySnapshot,
-  ReplySnapshotInput,
-  RewriteMessageInput,
-  RunSelectionContext,
-  SetMessageKindInput
-} from '@study/contracts';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
-import { stringify } from '../../core/workflows/schema-json.service.ts';
-import { WorkflowRetirementService } from '../../core/workflows/workflow-retirement.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import { stringify } from '#core/workflows/schema-json.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import { StudyError } from '../../api/errors.ts';
+import type { MessageId, NoteId } from '../../api/ids.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
 import { SourceConversionService } from '../../sources/sources.service.ts';
 import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import { NoteContextService } from '../context/note-context.service.ts';
+import type {
+  ConvertMessageInput,
+  QuestionVersionInput,
+  ReplyVersionInput,
+  RewriteMessageInput,
+  SetMessageKindInput
+} from '../dto/message-inputs.dto.ts';
+import type {
+  AskInput,
+  PublishReplyInput,
+  ReplyRequestInput,
+  ReplySnapshotInput
+} from '../dto/reply-inputs.dto.ts';
+import type { ChatMessage } from '../entities/chat-message.entity.ts';
+import type { NoteContextIntent, RunSelectionContext } from '../entities/note-context.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
+import { replyRequestSchema } from '../entities/reply.entity.ts';
+import type {
+  AskResult,
+  ReplyGeneration,
+  ReplyRequest,
+  ReplyVersion,
+  ReplySnapshot
+} from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';
 import { NoteTitlesService } from '../metadata/note-titles.service.ts';
 import { generationRetired } from '../notes.repository.ts';
 import { noteDeleting } from '../notes.repository.ts';
 import { NotesRepository } from '../notes.repository.ts';
+import { canConvertMessage } from '../support/can-convert-message.shared.ts';
 import { assertSnapshotAttachments } from './reply-attachments.repository.ts';
 import { ReplyCaptureRepository } from './reply-capture.repository.ts';
 import { generationMatches } from './reply-identity.repository.ts';

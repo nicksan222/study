@@ -1,17 +1,18 @@
 /** @file Persists bounded history intents, version barriers and exact publication ownership. */
 
 import { Injectable } from '@nestjs/common';
-import { errorKindSchema } from '@study/contracts';
-import type { ErrorKind } from '@study/contracts';
-import * as h from '@study/contracts';
+import * as h from '@study/server/api';
 import type { z } from 'zod';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { eq, and, desc, inArray } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
-import { jsonDigest, parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import { eq, and, desc, inArray } from '#core/database/index';
+import * as s from '#core/database/index';
+import { OutboxService } from '#core/outbox/outbox.service';
+import { jsonDigest, parseStored, stringify } from '#core/workflows/schema-json.service';
+
+import { errorKindSchema } from '../../api/errors.ts';
+import type { ErrorKind } from '../../api/errors.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialContentRepository } from '../library/material-content.repository.ts';
 import { MaterialReadsRepository, required } from '../library/material-reads.repository.ts';

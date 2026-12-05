@@ -1,19 +1,22 @@
 import { Global, Module } from '@nestjs/common';
 
+import { AI_PREFERENCES } from '#core/ai';
+
 import { AuthAccountModule } from '../auth/auth.module.ts';
-import { AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
 import { ModelSelectionService } from './model-selection.service.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsController } from './settings.controller.ts';
 import { SettingsRepository } from './settings.repository.ts';
 import { SettingsService } from './settings.service.ts';
 import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts';
+import { ThemesModule } from './themes/themes.module.ts';
+import { AssistantThemesTools } from './themes/tools/assistant-themes.tool.ts';
 import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
 
 /** Global so model work everywhere reads the user's choices through `AI_PREFERENCES`. */
 @Global()
 @Module({
-  imports: [AuthAccountModule],
+  imports: [AuthAccountModule, ThemesModule],
   controllers: [SettingsController],
   providers: [
     SettingsService,
@@ -28,4 +31,4 @@ import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
 })
 export class SettingsModule {}
 
-export { AssistantSettingsTools };
+export { AssistantSettingsTools, AssistantThemesTools };

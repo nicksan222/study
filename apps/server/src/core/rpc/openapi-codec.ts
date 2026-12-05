@@ -2,8 +2,10 @@ import type { AnySchema } from '@orpc/contract';
 import { JsonSchemaCoercer, JsonSchemaXNativeType } from '@orpc/json-schema';
 import type { JSONSchema } from '@orpc/openapi';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
-import { binaryBytesSchema, StudyError } from '@study/contracts';
 import { z } from 'zod';
+
+import { StudyError } from '../../api/errors.ts';
+import { binaryBytesSchema } from '../../api/wire.ts';
 
 const binarySchemas = z.registry<{ binary: true }>().add(binaryBytesSchema, { binary: true });
 

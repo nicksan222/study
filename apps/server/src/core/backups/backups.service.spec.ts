@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { backupScopeSchema, StudyError } from '@study/contracts';
-import type { BackupScope } from '@study/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
+import { StudyError } from '../../api/errors.ts';
+import { backupScopeSchema } from '../../system/entities/backup.entity.ts';
+import type { BackupScope } from '../../system/entities/backup.entity.ts';
 import { Clock } from '../clock/clock.service.ts';
 import { DatabaseConnection } from '../database/database-connection.service.ts';
 import type { Transaction } from '../database/database.service.ts';

@@ -1,14 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { ConvertMessageInput } from '@study/contracts';
-import { replyRequestSchema, replySnapshotSchema } from '@study/contracts';
-import type {
-  ReplySnapshotInput,
-  ReplyRequest,
-  VersionId,
-  ReplyVersionInput
-} from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   desc,
@@ -24,9 +16,16 @@ import {
   workflowEvents,
   workflowReceipts,
   message_parts
-} from '../../core/database/index.ts';
-import { eventOf } from '../../core/outbox/outbox.decorators.ts';
-import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
+} from '#core/database/index';
+import { eventOf } from '#core/outbox/outbox.decorators';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+
+import type { VersionId } from '../../api/ids.ts';
+import type { ConvertMessageInput } from '../dto/message-inputs.dto.ts';
+import type { ReplyVersionInput } from '../dto/message-inputs.dto.ts';
+import type { ReplySnapshotInput } from '../dto/reply-inputs.dto.ts';
+import { replyRequestSchema, replySnapshotSchema } from '../entities/reply.entity.ts';
+import type { ReplyRequest } from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
 import {
   attachmentDocument,

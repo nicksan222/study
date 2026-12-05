@@ -1,4 +1,4 @@
-import type { NoteId, ProjectId } from '@study/contracts';
+import type { NoteId, ProjectId } from '@study/server/api';
 import {
   Button,
   Loading,

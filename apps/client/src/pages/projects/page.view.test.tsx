@@ -1,14 +1,17 @@
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { render, screen } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { vi } from 'vite-plus/test';
 
 import { NewSubjectContext } from '#client/features/collections/index.ts';
 import { LanguageProvider } from '#client/lib/i18n.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import { PageView } from './page.view';
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'keeps the unselected workspace quiet in %s',
-  (locale, { render, expect, screen }) => {
+  (locale, { expect }) => {
     render(
       <LanguageProvider locale={locale}>
         <PageView />
@@ -21,9 +24,9 @@ test.unit.stable.for(['english', 'italian'] as const)(
   }
 );
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'invites the first subject in %s',
-  async (locale, { render, expect, screen, userEvent, vi }) => {
+  async (locale, { expect }) => {
     const user = userEvent.setup();
     const setOpen = vi.fn();
 

@@ -1,11 +1,13 @@
-import { Language, StudyError, plainBlock } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { Language, StudyError, plainBlock } from '@study/server/api';
 
-test.browser.use({ aiEnabled: true, video: 'on' });
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
+
+test.use({ aiEnabled: true, video: 'on' });
 
 type BrowserContext = Pick<
-  test.browser.Context,
+  BrowserFixtures,
   'page' | 'study' | 'ai' | 'rpc' | 'expect' | 'expectScreenshot' | 'setVisualViewport'
 >;
 
@@ -673,212 +675,225 @@ async function reopenEnglishExam(
   return opening;
 }
 
-test.browser.stable(
-  'Written exam follows up and preserves the draft on retry in English',
-  async ({ page, study, ai, rpc, expect, expectScreenshot, setVisualViewport }) => {
-    const context = { page, study, ai, rpc, expect, expectScreenshot, setVisualViewport };
-    const session = await finishExam(context, 'english');
-    const { exam, generate, setup, evidence, answer, send } = session;
-    const copy = catalogs.english;
+test('Written exam follows up and preserves the draft on retry in English', async ({
+  page,
+  study,
+  ai,
+  rpc,
+  expect,
+  expectScreenshot,
+  setVisualViewport
+}) => {
+  const context = { page, study, ai, rpc, expect, expectScreenshot, setVisualViewport };
+  const session = await finishExam(context, 'english');
+  const { exam, generate, setup, evidence, answer, send } = session;
+  const copy = catalogs.english;
+
+  await expectScreenshot('transcript', {
+    target: exam,
+    ready: () => expect(exam.getByText(cases.english.final, { exact: true })).toBeVisible()
+  });
+  await assertTranscriptReachable(context, exam, [cases.english.incomplete, cases.english.final]);
+  await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
+  await expect(exam).toBeHidden();
+  await expect(page).toHaveURL(/\/practice\/?$/);
+  await expect(generate).toBeFocused();
+  const opening = await reopenEnglishExam(context, session, cases.english.question, true);
+
+  await opening.called;
+  await setup
+    .getByRole('button', { name: copy.Close, exact: true })
+    .and(setup.locator('button[aria-label]'))
+    .click();
+  await expect(setup).toBeHidden();
+  await opening.aborted;
+  const reopenedQuestion = 'What happens to the copied chromosomes during cell division?';
+
+  await reopenEnglishExam(context, session, reopenedQuestion);
+  await expect(answer).toBeFocused();
+  await expect(answer).toBeEmpty();
+  await answer.fill('A new draft');
+  const hint = ai.next(study.agents.writtenExam, {
+    input: {
+      evidence,
+      step: {
+        kind: 'hint',
+        concept: cases.english.concept,
+        current: { question: reopenedQuestion },
+        draft: 'A new draft',
+        history: []
+      }
+    },
+    output: { next: { kind: 'hint', message: 'Think about the copies before division.' } },
+    hold: true
+  });
+
+  const actions = await examActions(page, exam, copy);
+
+  await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
+  await hint.called;
+  await (await leaveExam(page, exam, copy, 'WrittenExamExit')).click();
+  const abandon = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
+
+  await expectScreenshot('abandon-while-thinking', {
+    target: 'viewport',
+    ready: () => expect(abandon).toBeInViewport()
+  });
+  await abandon.getByRole('button', { name: copy.WrittenExamExit }).click();
+  await expect(exam).toBeHidden();
+  await expect(page).toHaveURL(/\/practice\/?$/);
+  await expect(generate).toBeFocused();
+  await hint.aborted;
+  await reopenEnglishExam(context, session);
+  await checkUnansweredTranscript(context, { exam, answer, send, evidence });
+  await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
+  await reopenEnglishExam(context, session);
+  await checkFinishWithoutAnswer(context, session);
+  await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
+  await reopenEnglishExam(context, session);
+  await checkSettingsExit(context, { exam, answer });
+});
+
+test('Written exam preserves a pending reply and draft across resize', async ({
+  page,
+  study,
+  rpc,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  const seed = await study.seed();
+  const copy = catalogs.english;
+  const concept = 'ChromosomeSegregation'.repeat(6);
+  const question = cases.english.question;
+  const draft = cases.english.incomplete;
+  const evidence = [{ name: seed.page.title, preview: study.lecture }];
+  const material = await rpc.client.materials.create({
+    projectId: seed.project.id,
+    title: 'Cell division quiz',
+    content: {
+      kind: 'quiz',
+      questions: [{ kind: 'open', prompt: question, referenceAnswer: draft, explanation: draft }]
+    }
+  });
+
+  await page.setViewportSize({ width: 900, height: 850 });
+  const practiceUrl = `/projects/${seed.project.id}/practice`;
+
+  await page.goto(practiceUrl);
+  const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
+  const quiz = sidebar.getByRole('link', { name: /Cell division quiz/ });
+  const generate = sidebar.getByRole('button', { name: copy.PracticeGenerate, exact: true });
+  const setup = page.getByRole('dialog', { name: copy.PracticeGenerate });
+  const opening = ai.next(study.agents.writtenExam, {
+    input: { step: { kind: 'start' }, evidence },
+    output: { next: { kind: 'opening', concept, question } },
+    hold: true
+  });
+
+  await quiz.click();
+  await generate.click();
+  await setup.getByRole('radio', { name: copy.WrittenExam, exact: true }).click();
+  await setup.getByRole('button', { name: copy.WrittenExamStart }).click();
+  await opening.called;
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${practiceUrl}$`));
+  await expect(setup).toBeHidden();
+  await opening.aborted;
+
+  await quiz.click();
+  await generate.click();
+  await setup.getByRole('radio', { name: copy.WrittenExam, exact: true }).click();
+  ai.next(study.agents.writtenExam, {
+    input: { step: { kind: 'start' }, evidence },
+    output: { next: { kind: 'opening', concept, question } }
+  });
+  await setup.getByRole('button', { name: copy.WrittenExamStart }).click();
+  const exam = page.getByRole('region', { name: copy.WrittenExam });
+  const answer = exam.getByRole('textbox', { name: copy.StudyChatMessage });
+
+  await answer.fill(draft);
+  const hint = ai.next(study.agents.writtenExam, {
+    input: {
+      step: { kind: 'hint', concept, history: [], current: { question }, draft },
+      evidence
+    },
+    output: { next: { kind: 'hint', message: cases.english.hint } },
+    hold: true
+  });
+
+  const actions = await examActions(page, exam, copy);
+
+  await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
+  await hint.called;
+  await page.setViewportSize({ width: 620, height: 850 });
+  await expect(page.locator('#study-sidebar-navigation')).toBeHidden();
+  await expect(exam.getByRole('heading', { level: 1, name: concept })).toHaveCSS(
+    'text-overflow',
+    'ellipsis'
+  );
+  await expectScreenshot('resize-pending', {
+    target: exam,
+    ready: () => expect(exam.getByRole('status', { name: copy.WrittenExamThinking })).toBeVisible()
+  });
+  await expect(answer).toHaveValue(draft);
+  await page.setViewportSize({ width: 900, height: 850 });
+  hint.release();
+  await expectScreenshot('resize-reply', {
+    target: exam,
+    ready: () => expect(exam.getByText(cases.english.hint, { exact: true })).toBeInViewport()
+  });
+  await expect(answer).toHaveValue(draft);
+  await page.setViewportSize({ width: 620, height: 850 });
+  await (await leaveExam(page, exam, copy, 'WrittenExamExit')).click();
+  await page
+    .getByRole('dialog', { name: copy.WrittenExamExitTitle })
+    .getByRole('button', { name: copy.WrittenExamExit, exact: true })
+    .click();
+  await expect(exam).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/practice/${material.id}$`));
+  await expect(
+    page.getByRole('main').getByRole('button', { name: copy.ToggleSidebar })
+  ).toBeFocused();
+});
+
+test.describe('mobile browser', () => {
+  test.use({ isMobile: true, hasTouch: true });
+
+  test('Written exam keeps the question and answer reachable in Italian on mobile', async ({
+    page,
+    study,
+    ai,
+    rpc,
+    expect,
+    expectScreenshot,
+    setVisualViewport
+  }) => {
+    const { exam, feedback, generate, setup } = await finishExam(
+      { page, study, ai, rpc, expect, expectScreenshot, setVisualViewport },
+      'italian'
+    );
 
     await expectScreenshot('transcript', {
       target: exam,
-      ready: () => expect(exam.getByText(cases.english.final, { exact: true })).toBeVisible()
+      zoomPercent: 100,
+      ready: () => expect(exam.getByText(feedback, { exact: true })).toBeVisible()
     });
-    await assertTranscriptReachable(context, exam, [cases.english.incomplete, cases.english.final]);
-    await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
-    await expect(exam).toBeHidden();
-    await expect(page).toHaveURL(/\/practice\/?$/);
-    await expect(generate).toBeFocused();
-    const opening = await reopenEnglishExam(context, session, cases.english.question, true);
-
-    await opening.called;
-    await setup
-      .getByRole('button', { name: copy.Close, exact: true })
-      .and(setup.locator('button[aria-label]'))
-      .click();
-    await expect(setup).toBeHidden();
-    await opening.aborted;
-    const reopenedQuestion = 'What happens to the copied chromosomes during cell division?';
-
-    await reopenEnglishExam(context, session, reopenedQuestion);
-    await expect(answer).toBeFocused();
-    await expect(answer).toBeEmpty();
-    await answer.fill('A new draft');
-    const hint = ai.next(study.agents.writtenExam, {
-      input: {
-        evidence,
-        step: {
-          kind: 'hint',
-          concept: cases.english.concept,
-          current: { question: reopenedQuestion },
-          draft: 'A new draft',
-          history: []
-        }
-      },
-      output: { next: { kind: 'hint', message: 'Think about the copies before division.' } },
-      hold: true
-    });
-
-    const actions = await examActions(page, exam, copy);
-
-    await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
-    await hint.called;
-    await (await leaveExam(page, exam, copy, 'WrittenExamExit')).click();
-    const abandon = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
-
-    await expectScreenshot('abandon-while-thinking', {
-      target: 'viewport',
-      ready: () => expect(abandon).toBeInViewport()
-    });
-    await abandon.getByRole('button', { name: copy.WrittenExamExit }).click();
-    await expect(exam).toBeHidden();
-    await expect(page).toHaveURL(/\/practice\/?$/);
-    await expect(generate).toBeFocused();
-    await hint.aborted;
-    await reopenEnglishExam(context, session);
-    await checkUnansweredTranscript(context, { exam, answer, send, evidence });
-    await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
-    await reopenEnglishExam(context, session);
-    await checkFinishWithoutAnswer(context, session);
-    await (await leaveExam(page, exam, copy, 'BackToPractice')).click();
-    await reopenEnglishExam(context, session);
-    await checkSettingsExit(context, { exam, answer });
-  }
-);
-
-test.browser.stable(
-  'Written exam preserves a pending reply and draft across resize',
-  async ({ page, study, rpc, ai, expect, expectScreenshot }) => {
-    const seed = await study.seed();
-    const copy = catalogs.english;
-    const concept = 'ChromosomeSegregation'.repeat(6);
-    const question = cases.english.question;
-    const draft = cases.english.incomplete;
-    const evidence = [{ name: seed.page.title, preview: study.lecture }];
-    const material = await rpc.client.materials.create({
-      projectId: seed.project.id,
-      title: 'Cell division quiz',
-      content: {
-        kind: 'quiz',
-        questions: [{ kind: 'open', prompt: question, referenceAnswer: draft, explanation: draft }]
-      }
-    });
-
-    await page.setViewportSize({ width: 900, height: 850 });
-    const practiceUrl = `/projects/${seed.project.id}/practice`;
-
-    await page.goto(practiceUrl);
-    const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
-    const quiz = sidebar.getByRole('link', { name: /Cell division quiz/ });
-    const generate = sidebar.getByRole('button', { name: copy.PracticeGenerate, exact: true });
-    const setup = page.getByRole('dialog', { name: copy.PracticeGenerate });
-    const opening = ai.next(study.agents.writtenExam, {
-      input: { step: { kind: 'start' }, evidence },
-      output: { next: { kind: 'opening', concept, question } },
-      hold: true
-    });
-
-    await quiz.click();
-    await generate.click();
-    await setup.getByRole('radio', { name: copy.WrittenExam, exact: true }).click();
-    await setup.getByRole('button', { name: copy.WrittenExamStart }).click();
-    await opening.called;
-    await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`${practiceUrl}$`));
-    await expect(setup).toBeHidden();
-    await opening.aborted;
-
-    await quiz.click();
-    await generate.click();
-    await setup.getByRole('radio', { name: copy.WrittenExam, exact: true }).click();
-    ai.next(study.agents.writtenExam, {
-      input: { step: { kind: 'start' }, evidence },
-      output: { next: { kind: 'opening', concept, question } }
-    });
-    await setup.getByRole('button', { name: copy.WrittenExamStart }).click();
-    const exam = page.getByRole('region', { name: copy.WrittenExam });
-    const answer = exam.getByRole('textbox', { name: copy.StudyChatMessage });
-
-    await answer.fill(draft);
-    const hint = ai.next(study.agents.writtenExam, {
-      input: {
-        step: { kind: 'hint', concept, history: [], current: { question }, draft },
-        evidence
-      },
-      output: { next: { kind: 'hint', message: cases.english.hint } },
-      hold: true
-    });
-
-    const actions = await examActions(page, exam, copy);
-
-    await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
-    await hint.called;
-    await page.setViewportSize({ width: 620, height: 850 });
-    await expect(page.locator('#study-sidebar-navigation')).toBeHidden();
-    await expect(exam.getByRole('heading', { level: 1, name: concept })).toHaveCSS(
-      'text-overflow',
-      'ellipsis'
+    await assertTranscriptReachable(
+      { page, study, ai, rpc, expect, expectScreenshot, setVisualViewport },
+      exam,
+      [cases.italian.incomplete, cases.italian.final]
     );
-    await expectScreenshot('resize-pending', {
-      target: exam,
-      ready: () =>
-        expect(exam.getByRole('status', { name: copy.WrittenExamThinking })).toBeVisible()
-    });
-    await expect(answer).toHaveValue(draft);
-    await page.setViewportSize({ width: 900, height: 850 });
-    hint.release();
-    await expectScreenshot('resize-reply', {
-      target: exam,
-      ready: () => expect(exam.getByText(cases.english.hint, { exact: true })).toBeInViewport()
-    });
-    await expect(answer).toHaveValue(draft);
-    await page.setViewportSize({ width: 620, height: 850 });
-    await (await leaveExam(page, exam, copy, 'WrittenExamExit')).click();
-    await page
-      .getByRole('dialog', { name: copy.WrittenExamExitTitle })
-      .getByRole('button', { name: copy.WrittenExamExit, exact: true })
-      .click();
+    await (await leaveExam(page, exam, catalogs.italian, 'BackToPractice')).tap();
     await expect(exam).toBeHidden();
-    await expect(page).toHaveURL(new RegExp(`/practice/${material.id}$`));
-    await expect(
-      page.getByRole('main').getByRole('button', { name: copy.ToggleSidebar })
-    ).toBeFocused();
-  }
-);
-
-test.browser.describe('mobile browser', () => {
-  test.browser.use({ isMobile: true, hasTouch: true });
-
-  test.browser.stable(
-    'Written exam keeps the question and answer reachable in Italian on mobile',
-    async ({ page, study, ai, rpc, expect, expectScreenshot, setVisualViewport }) => {
-      const { exam, feedback, generate, setup } = await finishExam(
-        { page, study, ai, rpc, expect, expectScreenshot, setVisualViewport },
-        'italian'
-      );
-
-      await expectScreenshot('transcript', {
-        target: exam,
-        zoomPercent: 100,
-        ready: () => expect(exam.getByText(feedback, { exact: true })).toBeVisible()
-      });
-      await assertTranscriptReachable(
-        { page, study, ai, rpc, expect, expectScreenshot, setVisualViewport },
-        exam,
-        [cases.italian.incomplete, cases.italian.final]
-      );
-      await (await leaveExam(page, exam, catalogs.italian, 'BackToPractice')).tap();
-      await expect(exam).toBeHidden();
-      expect((await rpc.client.settings.appSettings({})).zoomPercent).toBe(125);
-      await expect(page.locator('html')).toHaveCSS('zoom', '1');
-      await generate.tap();
-      await expectScreenshot('mobile-zoom-100', {
-        target: setup,
-        zoomPercent: 100,
-        ready: () => expect(setup).toBeInViewport()
-      });
-      expect(await setup.boundingBox()).toMatchObject({ x: 0, y: 0, ...cases.italian.viewport });
-    }
-  );
+    expect((await rpc.client.settings.appSettings({})).zoomPercent).toBe(125);
+    await expect(page.locator('html')).toHaveCSS('zoom', '1');
+    await generate.tap();
+    await expectScreenshot('mobile-zoom-100', {
+      target: setup,
+      zoomPercent: 100,
+      ready: () => expect(setup).toBeInViewport()
+    });
+    expect(await setup.boundingBox()).toMatchObject({ x: 0, y: 0, ...cases.italian.viewport });
+  });
 });

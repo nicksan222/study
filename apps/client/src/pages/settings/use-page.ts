@@ -1,5 +1,5 @@
-import { Appearance } from '@study/contracts';
-import type { ProjectId, AppearancePreferencesPatch } from '@study/contracts';
+import { Appearance } from '@study/server/api';
+import type { ProjectId, AppearancePreferencesPatch } from '@study/server/api';
 import type { Appearance as AppearanceMode } from '@study/theme';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';

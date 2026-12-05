@@ -1,8 +1,9 @@
-import { blockContentSchema, createBlock } from '@study/contracts';
-import type { Block, BlockContent, Document, PageTransformOutput } from '@study/contracts';
+import { blockContentSchema, createBlock } from '@study/server/api';
+import type { Block, BlockContent, Document } from '@study/server/api';
 
 import { intentHash } from '../../decoders/intent.decoder.ts';
 import * as featureErrors from '../../errors.ts';
+import type { PageTransformOutput } from '../dto/page-transform-model.dto.ts';
 
 /** Provider JSON carries image source identifiers as decimal strings. */
 function decodeContent(encoded: PageTransformOutput['blocks'][number]): BlockContent {

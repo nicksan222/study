@@ -1,4 +1,4 @@
-import type { ConfigurationWaitReason } from '@study/contracts';
+import type { ConfigurationWaitReason } from '@study/server/api';
 import { Button } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 

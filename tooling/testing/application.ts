@@ -1,8 +1,8 @@
 import { createTestApp, OwnershipService } from '@study/server/testing';
 import type { TestAppOptions } from '@study/server/testing';
-import type { test } from '@study/testing';
+import type { TestContext } from 'vite-plus/test';
 
-type Lifetime = Pick<test.unit.Context, 'onTestFinished'>;
+type Lifetime = Pick<TestContext, 'onTestFinished'>;
 
 /** A running application server, closed when the test finishes. */
 export async function testApplication({ onTestFinished }: Lifetime, options?: TestAppOptions) {

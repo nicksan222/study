@@ -1,4 +1,4 @@
-import type { MaterialId, ProjectId } from '@study/contracts';
+import type { MaterialId, ProjectId } from '../../api/ids.ts';
 
 /** The cards a review session offers, in one collection or one material. */
 export interface Eligibility {

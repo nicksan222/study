@@ -1,7 +1,7 @@
-import { MAX_MANAGED_BACKUPS, restoreStatusSchema } from '@study/contracts';
-import type { BackupId, RestorePreview, RestoreStatus } from '@study/contracts';
 import { ArchiveIcon, DownloadIcon, RefreshIcon, DeleteIcon, UploadIcon } from '@study/icons';
 import { mediaSize } from '@study/localization';
+import { MAX_MANAGED_BACKUPS, restoreStatusSchema } from '@study/server/api';
+import type { BackupId, RestorePreview, RestoreStatus } from '@study/server/api';
 import {
   Button,
   DangerDialog,

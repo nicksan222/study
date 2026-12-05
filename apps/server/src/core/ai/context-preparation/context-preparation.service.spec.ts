@@ -2,11 +2,12 @@ import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { Global, Injectable, Module } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
-import { plainBlock, promptInputSchema } from '@study/contracts';
-import type { Document } from '@study/contracts';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
+import { promptInputSchema } from '../../../api/ai/shared.ts';
+import type { Document } from '../../../sources/entities/document.entity.ts';
+import { plainBlock } from '../../../sources/support/document.shared.ts';
 import { Clock } from '../../clock/clock.service.ts';
 import { studyConfig } from '../../config/study-options.ts';
 import { DatabaseModule } from '../../database/database.module.ts';

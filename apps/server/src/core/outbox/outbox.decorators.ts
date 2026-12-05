@@ -1,6 +1,7 @@
 import type { Type } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
-import type { WorkflowEvent, WorkflowEventType } from '@study/contracts';
+
+import type { WorkflowEvent, WorkflowEventType } from '../../api/events.ts';
 
 export { eventOf } from './event-codec.ts';
 export type { OutboxInput } from './event-codec.ts';

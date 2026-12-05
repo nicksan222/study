@@ -1,11 +1,13 @@
-import { defaultQuizSettings } from '@study/contracts';
-import type { ProjectId, QuizAnswerSubmitted, QuizAttemptId, QuizChoiceId } from '@study/contracts';
+import { defaultQuizSettings } from '@study/server/api';
 import { assert, expect, test } from 'vite-plus/test';
 
+import type { DatabaseService } from '#core/database/database.service';
+import * as s from '#core/database/index';
+import { eq } from '#core/database/index';
+
 import { openLearningApp, questions } from '../../../test/testing/learning-service.ts';
-import type { DatabaseService } from '../../core/database/database.service.ts';
-import * as s from '../../core/database/index.ts';
-import { eq } from '../../core/database/index.ts';
+import type { QuizAnswerSubmitted } from '../../api/events.ts';
+import type { ProjectId, QuizAttemptId, QuizChoiceId } from '../../api/ids.ts';
 import type { MaterialsService } from '../../materials/materials.service.ts';
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });

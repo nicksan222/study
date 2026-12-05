@@ -1,16 +1,13 @@
 /** @file Generates quiz questions from selected source evidence. */
 
 import { Injectable } from '@nestjs/common';
-import {
-  AgentRule,
-  Language,
-  materialQuizContentInputSchema,
-  promptInputSchema
-} from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../core/ai/agent.base.ts';
-import { CapturedSourcesTool } from '../../core/ai/tools/captured-sources-tool.service.ts';
+import { Agent, CapturedSourcesTool } from '#core/ai';
+
+import { promptInputSchema } from '../../api/ai/shared.ts';
+import { materialQuizContentInputSchema } from '../entities/material-content.entity.ts';
 
 export type QuizContent = z.infer<typeof materialQuizContentInputSchema>;
 

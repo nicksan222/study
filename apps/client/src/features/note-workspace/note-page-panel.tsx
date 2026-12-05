@@ -1,4 +1,4 @@
-import type { PageId, PageVersionId, Page, PageVersion } from '@study/contracts';
+import type { PageId, PageVersionId, Page, PageVersion } from '@study/server/api';
 import { Loading, WorkspaceDeskSurface as Desk } from '@study/ui';
 import { useQuery, skipToken } from '@tanstack/react-query';
 import type { ReactNode } from 'react';

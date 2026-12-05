@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
-import type { WorkflowEvent } from '@study/contracts';
 
+import { StudyError } from '../../api/errors.ts';
+import type { WorkflowEvent } from '../../api/events.ts';
 import { Clock } from '../clock/clock.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { decodeEvent, encodeEvent } from './event-codec.ts';

@@ -1,12 +1,14 @@
-import { StudyError } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { StudyError } from '@study/server/api';
+
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 const copy = catalogs.english;
 
-test.browser.use({ aiEnabled: true });
+test.use({ aiEnabled: true });
 
-type Context = Pick<test.browser.Context, 'page' | 'study' | 'ai' | 'expect'>;
+type Context = Pick<BrowserFixtures, 'page' | 'study' | 'ai' | 'expect'>;
 
 type Stage = 'exam' | 'leave' | 'error' | 'thinking' | 'summary';
 
@@ -120,130 +122,130 @@ async function examSession(
   await at.summary();
 }
 
-test.browser.stable(
-  'Board practice written exam',
-  async ({ page, study, ai, expect, expectScreenshot }) => {
-    const main = page.locator('main');
+test('Board practice written exam', async ({ page, study, ai, expect, expectScreenshot }) => {
+  const main = page.locator('main');
 
-    await examSession(
-      { page, study, ai, expect },
-      {
-        exam: async () => {
-          await expectScreenshot('WrittenExam', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('WrittenExam', {
-            target: 'viewport',
-            theme: 'light',
-            ready: () => expect(main).toBeVisible()
-          });
-        },
-        leave: () =>
-          expectScreenshot('WrittenExamLeave', {
-            target: 'viewport',
-            ready: () => leaveDialog({ page, expect })
-          }),
-        error: () =>
-          expectScreenshot('WrittenExamError', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          }),
-        thinking: () =>
-          expectScreenshot('WrittenExamThinking', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          }),
-        summary: async () => {
-          await expectScreenshot('WrittenExamSummary', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('WrittenExamSummary', {
-            target: 'viewport',
-            theme: 'light',
-            ready: () => expect(main).toBeVisible()
-          });
-        }
+  await examSession(
+    { page, study, ai, expect },
+    {
+      exam: async () => {
+        await expectScreenshot('WrittenExam', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('WrittenExam', {
+          target: 'viewport',
+          theme: 'light',
+          ready: () => expect(main).toBeVisible()
+        });
+      },
+      leave: () =>
+        expectScreenshot('WrittenExamLeave', {
+          target: 'viewport',
+          ready: () => leaveDialog({ page, expect })
+        }),
+      error: () =>
+        expectScreenshot('WrittenExamError', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        }),
+      thinking: () =>
+        expectScreenshot('WrittenExamThinking', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        }),
+      summary: async () => {
+        await expectScreenshot('WrittenExamSummary', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('WrittenExamSummary', {
+          target: 'viewport',
+          theme: 'light',
+          ready: () => expect(main).toBeVisible()
+        });
       }
-    );
-  }
-);
+    }
+  );
+});
 
-test.browser.stable(
-  'Board practice written exam handheld',
-  async ({ page, study, ai, expect, expectScreenshot }) => {
-    const main = page.locator('main');
-    const toggle = page.getByRole('button', { name: copy.PracticeActions, exact: true });
+test('Board practice written exam handheld', async ({
+  page,
+  study,
+  ai,
+  expect,
+  expectScreenshot
+}) => {
+  const main = page.locator('main');
+  const toggle = page.getByRole('button', { name: copy.PracticeActions, exact: true });
 
-    await examSession(
-      { page, study, ai, expect },
-      {
-        exam: async () => {
-          await expectScreenshot('WrittenExamTablet', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('WrittenExamPhone', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await toggle.click();
-          const sheet = page.getByRole('dialog', { name: copy.PracticeDetails });
+  await examSession(
+    { page, study, ai, expect },
+    {
+      exam: async () => {
+        await expectScreenshot('WrittenExamTablet', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('WrittenExamPhone', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await toggle.click();
+        const sheet = page.getByRole('dialog', { name: copy.PracticeDetails });
 
-          await expectScreenshot('WrittenExamDetailsMobile', {
-            target: 'viewport',
-            ready: async () => {
-              await expect(sheet).toHaveAttribute('data-open');
-              await expect(sheet).not.toHaveAttribute('data-starting-style');
-            }
-          });
-          await page.keyboard.press('Escape');
-          await expect(sheet).toBeHidden();
-          await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-          await expect(toggle).toBeFocused();
-        },
-        leave: async () => {
-          await expectScreenshot('WrittenExamLeaveTablet', {
-            target: 'viewport',
-            ready: () => leaveDialog({ page, expect })
-          });
-          await expectScreenshot('WrittenExamLeavePhone', {
-            target: 'viewport',
-            ready: () => leaveDialog({ page, expect })
-          });
-        },
-        error: async () => {
-          await expectScreenshot('WrittenExamErrorTablet', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('WrittenExamErrorPhone', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-        },
-        thinking: async () => {
-          await expectScreenshot('WrittenExamThinkingTablet', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('WrittenExamThinkingPhone', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-        },
-        summary: async () => {
-          await expectScreenshot('WrittenExamSummaryTablet', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-          await expectScreenshot('WrittenExamSummaryPhone', {
-            target: 'viewport',
-            ready: () => expect(main).toBeVisible()
-          });
-        }
+        await expectScreenshot('WrittenExamDetailsMobile', {
+          target: 'viewport',
+          ready: async () => {
+            await expect(sheet).toHaveAttribute('data-open');
+            await expect(sheet).not.toHaveAttribute('data-starting-style');
+          }
+        });
+        await page.keyboard.press('Escape');
+        await expect(sheet).toBeHidden();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(toggle).toBeFocused();
+      },
+      leave: async () => {
+        await expectScreenshot('WrittenExamLeaveTablet', {
+          target: 'viewport',
+          ready: () => leaveDialog({ page, expect })
+        });
+        await expectScreenshot('WrittenExamLeavePhone', {
+          target: 'viewport',
+          ready: () => leaveDialog({ page, expect })
+        });
+      },
+      error: async () => {
+        await expectScreenshot('WrittenExamErrorTablet', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('WrittenExamErrorPhone', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+      },
+      thinking: async () => {
+        await expectScreenshot('WrittenExamThinkingTablet', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('WrittenExamThinkingPhone', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+      },
+      summary: async () => {
+        await expectScreenshot('WrittenExamSummaryTablet', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
+        await expectScreenshot('WrittenExamSummaryPhone', {
+          target: 'viewport',
+          ready: () => expect(main).toBeVisible()
+        });
       }
-    );
-  }
-);
+    }
+  );
+});

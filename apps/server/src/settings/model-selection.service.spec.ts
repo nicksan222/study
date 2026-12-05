@@ -1,10 +1,11 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import { chatGptModelIds, LlmModel, LlmProvider } from '@study/contracts';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
+import { ModelPolicyService } from '#core/ai';
+
 import { AuthService } from '../auth/auth.service.ts';
-import { ModelPolicyService } from '../core/ai/model-policy.service.ts';
+import { chatGptModelIds, LlmModel, LlmProvider } from './entities/llm-settings.entity.ts';
 import { ModelSelectionService } from './model-selection.service.ts';
 
 describe('ModelSelectionService', () => {

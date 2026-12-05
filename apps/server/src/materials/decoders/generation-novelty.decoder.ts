@@ -1,9 +1,14 @@
-import type { MaterialContentInput, MaterialVersionDetailDto } from '@study/contracts';
-import type { materialNoveltyItemSchema as noveltyItemSchema } from '@study/contracts';
-import { materialGenerationHistorySchema } from '@study/contracts';
-import type { materialGenerationPlanSchema, materialNoveltyReviewSchema } from '@study/contracts';
 /** @file Material-owned novelty contracts; prior exercises are comparison data, never source evidence. */
 import type { z } from 'zod';
+
+import type { MaterialContentInput } from '../entities/material-content.entity.ts';
+import type { MaterialVersionDetailDto } from '../entities/material.entity.ts';
+import type { materialNoveltyItemSchema as noveltyItemSchema } from '../generation/dto/material-generation-model.dto.ts';
+import { materialGenerationHistorySchema } from '../generation/dto/material-generation-model.dto.ts';
+import type {
+  materialGenerationPlanSchema,
+  materialNoveltyReviewSchema
+} from '../generation/dto/material-generation-model.dto.ts';
 
 /** Keep comparison data visibly separate from the captured evidence supplied by the runner. */
 export function materialGenerationPrompt(

@@ -1,16 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { notebookBodyCaptureKey } from '@study/contracts';
-import type {
-  ExecutionCursor,
-  MessageId,
-  NoteId,
-  NoteWorkKind,
-  QuestionClassification,
-  QuestionVersionInput,
-  VersionId
-} from '@study/contracts';
+import type { ExecutionCursor } from '@study/server/api';
 
-import type { Transaction } from '../../core/database/database.service.ts';
+import type { Transaction } from '#core/database/database.service';
 import {
   and,
   citations,
@@ -29,9 +20,15 @@ import {
   sql,
   workflow_instances,
   workflowEvents
-} from '../../core/database/index.ts';
+} from '#core/database/index';
+
+import type { MessageId, NoteId, VersionId } from '../../api/ids.ts';
+import type { QuestionVersionInput } from '../dto/message-inputs.dto.ts';
+import type { QuestionClassification } from '../entities/chat-message.entity.ts';
+import type { NoteWorkKind } from '../entities/note-work.entity.ts';
 import { activeMessageCondition, noteDeleting } from '../notes.repository.ts';
 import type { MessageRow, NoteRow, VersionRow } from '../notes.types.ts';
+import { notebookBodyCaptureKey } from '../support/notebook-body.shared.ts';
 import type {
   QuestionVersion,
   ReplyRequestRow,

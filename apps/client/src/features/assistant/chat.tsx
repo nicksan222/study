@@ -1,4 +1,3 @@
-import type { Project } from '@study/contracts';
 import {
   ContextSettingsIcon,
   FileSourceIcon,
@@ -6,6 +5,7 @@ import {
   GraduationCapIcon,
   ScrollToLatestIcon
 } from '@study/icons';
+import type { Project } from '@study/server/api';
 import {
   Assistant,
   Button,

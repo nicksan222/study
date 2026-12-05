@@ -1,6 +1,6 @@
-import { Appearance, Language, defaultAppearancePreferences } from '@study/contracts';
-import type { AppSettings, StudyClient } from '@study/contracts';
-import { createTestResources, temporaryDirectory } from '@study/testing/resources';
+import { Appearance, Language, defaultAppearancePreferences } from '@study/server/api';
+import type { AppSettings, StudyClient } from '@study/server/api';
+import { createTestResources, temporaryDirectory } from '@study/server/testing/support';
 import { studyRpcProxy } from '@study/tooling/development/rpc-proxy';
 import { preview } from 'vite-plus';
 

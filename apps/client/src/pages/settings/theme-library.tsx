@@ -1,4 +1,3 @@
-import { Appearance } from '@study/contracts';
 import {
   CopyIcon,
   DownloadIcon,
@@ -7,6 +6,7 @@ import {
   AddIcon,
   DeleteIcon
 } from '@study/icons';
+import { Appearance } from '@study/server/api';
 import { defaultThemeId, serializeTheme } from '@study/theme';
 import type { ThemeFile } from '@study/theme';
 import {

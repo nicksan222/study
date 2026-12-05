@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, Language, rewriteAgentInputSchema } from '@study/contracts';
-import type { RewriteAgentInput } from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 
-import { Agent } from '../../../core/ai/agent.base.ts';
-import { CapturedSourcesTool } from '../../../core/ai/tools/captured-sources-tool.service.ts';
+import { Agent, CapturedSourcesTool } from '#core/ai';
+
 import { transcript } from '../../assistant/support/assistant-text.ts';
+import { rewriteAgentInputSchema } from '../../dto/reply-inputs.dto.ts';
+import type { RewriteAgentInput } from '../../dto/reply-inputs.dto.ts';
 
 @Injectable()
 export class RewriteAgent extends Agent<RewriteAgentInput> {

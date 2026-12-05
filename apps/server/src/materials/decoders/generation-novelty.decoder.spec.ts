@@ -1,6 +1,6 @@
-import type { MaterialContentInput } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
 
+import type { MaterialContentInput } from '../entities/material-content.entity.ts';
 import { duplicateMaterialItems, materialNoveltyItems } from './generation-novelty.decoder.ts';
 
 type Question = Extract<MaterialContentInput, { kind: 'quiz' }>['questions'][number];

@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
-import { stringify } from '../../../core/workflows/schema-json.service.ts';
+import { stringify } from '#core/workflows/schema-json.service';
+
 import { exportBudget } from './export-budget.codec.ts';
 
 test('counts actual UTF-8 bytes for escaped text, non-ASCII text and exported bigint IDs', () => {

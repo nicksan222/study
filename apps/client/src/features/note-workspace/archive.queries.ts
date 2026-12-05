@@ -1,4 +1,4 @@
-import type { NoteId, NoteArchiveTarget } from '@study/contracts';
+import type { NoteId, NoteArchiveTarget } from '@study/server/api';
 import { toastManager } from '@study/ui';
 import { useMutation } from '@tanstack/react-query';
 

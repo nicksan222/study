@@ -1,7 +1,8 @@
-/** Process boundary that keeps blocking native inference and native failures out of the server. */
-import { dictationInputSchema, StudyError } from '@study/contracts';
 import { z } from 'zod';
 
+import { StudyError } from '../../api/errors.ts';
+/** Process boundary that keeps blocking native inference and native failures out of the server. */
+import { dictationInputSchema } from '../../voice/dto/transcribe.dto.ts';
 import { denoisePcm } from './denoise.ts';
 import { probeNative, transcribeNative } from './native.ts';
 

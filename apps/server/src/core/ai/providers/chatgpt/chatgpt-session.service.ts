@@ -1,7 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import { z } from 'zod';
 
+import { StudyError } from '../../../../api/errors.ts';
 import { Clock } from '../../../clock/clock.service.ts';
 import { HttpFetch } from '../../../http/http-fetch.service.ts';
 import { AI_CREDENTIALS, signedOutCredentials } from '../../ai.tokens.ts';

@@ -1,7 +1,8 @@
 import { assert, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
-import { DrizzleQueryError } from '../../core/database/index.ts';
+import { DrizzleQueryError } from '#core/database/index';
+
 import { materialIntegrity } from './material-transactions.repository.ts';
 
 test('maps SQLite constraints by numeric code even through nested Drizzle query errors', () => {

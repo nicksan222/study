@@ -1,4 +1,4 @@
-import type { DependencyScope } from '@study/contracts';
+import type { DependencyScope } from '../../api/protocol.ts';
 
 export interface RevisionSnapshot {
   readonly generation: string;

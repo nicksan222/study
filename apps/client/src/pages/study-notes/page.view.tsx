@@ -1,4 +1,4 @@
-import type { ProjectId } from '@study/contracts';
+import type { ProjectId } from '@study/server/api';
 
 import { PracticeStudyNotes } from '#client/features/pages/index.ts';
 

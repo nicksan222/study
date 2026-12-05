@@ -1,6 +1,5 @@
-import type { ContentSnapshotId, SourceId } from '@study/contracts';
-import type { BlockId } from '@study/contracts';
-
+import type { ContentSnapshotId, SourceId } from '../../../api/ids.ts';
+import type { BlockId } from '../../../sources/entities/document.entity.ts';
 import { bytes } from '../columns.ts';
 import {
   defineTable,

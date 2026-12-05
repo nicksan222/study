@@ -1,7 +1,8 @@
 /** Private on-disk primitives for backup artifacts, built on Bun file and shell APIs. */
 
-import { StudyError } from '@study/contracts';
 import { $ } from 'bun';
+
+import { StudyError } from '../../api/errors.ts';
 
 /** POSIX file modes; Windows has none. */
 const posix = process.platform !== 'win32';

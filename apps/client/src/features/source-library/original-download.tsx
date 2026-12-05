@@ -1,5 +1,5 @@
-import type { SourceId } from '@study/contracts';
 import { DownloadIcon } from '@study/icons';
+import type { SourceId } from '@study/server/api';
 import { Button, ErrorState, IconButton, RetryButton, SourceReader } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

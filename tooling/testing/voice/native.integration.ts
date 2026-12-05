@@ -1,4 +1,4 @@
-import { MAX_DICTATION_SAMPLES } from '@study/contracts';
+import { MAX_DICTATION_SAMPLES } from '@study/server/api';
 import { denoisePcm, speechRecognitionStrategies } from '@study/server/testing';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 

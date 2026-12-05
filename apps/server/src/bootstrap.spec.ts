@@ -3,20 +3,21 @@ import { Test } from '@nestjs/testing';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
-import type { contract } from '@study/contracts';
-import { spawnScopedProcess } from '@study/testing/process';
-import { temporaryDirectory } from '@study/testing/resources';
 import { expect, test } from 'vite-plus/test';
 
+import { studyConfig } from '#core/config/study-options';
+import { DatabaseModule } from '#core/database/database.module';
+import { DatabaseService } from '#core/database/database.service';
+
+import { spawnScopedProcess } from '../test/testing/support/process.ts';
+import { temporaryTestDirectory } from '../test/testing/support/resources.ts';
+import type { contract } from './api/contract.ts';
 import { applicationOptions, listen } from './bootstrap.ts';
-import { studyConfig } from './core/config/study-options.ts';
-import { DatabaseModule } from './core/database/database.module.ts';
-import { DatabaseService } from './core/database/database.service.ts';
 
 test.each(['provider construction', 'application bootstrap'] as const)(
   'can reopen the database after failure during %s',
   async (phase) => {
-    await using directory = await temporaryDirectory();
+    await using directory = await temporaryTestDirectory();
     const databasePath = directory.path + '/study.sqlite';
     const failure = new Error('provider failed');
 

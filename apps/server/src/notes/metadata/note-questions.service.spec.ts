@@ -1,14 +1,16 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import { defaultWorkspacePreferences, versionIdSchema } from '@study/contracts';
+import { defaultWorkspacePreferences } from '@study/server/api';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
+
+import { DatabaseService } from '#core/database/database.service';
+import { eq, messages, workflowEvents } from '#core/database/index';
+import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { OutboxModule } from '#core/outbox/outbox.module';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { savedSection } from '../../../test/testing/saved-section.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { eq, messages, workflowEvents } from '../../core/database/index.ts';
-import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
-import { OutboxModule } from '../../core/outbox/outbox.module.ts';
+import { versionIdSchema } from '../../api/ids.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
 import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';

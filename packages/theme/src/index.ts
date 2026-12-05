@@ -1,9 +1,14 @@
 import { color as parseColor } from '@csstools/css-color-parser';
 import { parseComponentValue } from '@csstools/css-parser-algorithms';
 import { tokenize } from '@csstools/css-tokenizer';
-import { StudyError, themeFileSchema as themeFileShape } from '@study/contracts';
-import type { ThemeColorKey, ThemeFailure } from '@study/contracts';
-import type { z } from 'zod';
+
+import type { ThemeColorKey } from './keys.ts';
+import { themeFileShape } from './theme-file.ts';
+import type { ThemeFile } from './theme-file.ts';
+
+export { themeColorKeys } from './keys.ts';
+export { themeFileShape } from './theme-file.ts';
+export type { ThemeFile } from './theme-file.ts';
 
 function isCssColor(color: string | undefined): boolean {
   const node = color !== undefined && parseComponentValue(tokenize({ css: color }));
@@ -19,9 +24,6 @@ export const themeFileSchema = themeFileShape
       Object.values(colors ?? {}).every(isCssColor)
     )
   );
-
-/** Portable, versioned theme file. Omitted roles use the application palette. */
-export type ThemeFile = z.infer<typeof themeFileSchema>;
 
 export type ThemeColors = NonNullable<ThemeFile['colors']>;
 
@@ -119,22 +121,15 @@ function copyTheme(theme: ThemeDefinition): ThemeDefinition {
 }
 
 export function parseTheme(json: string): ThemeFile {
-  try {
-    if (json.length > 65536) throw new RangeError('Theme file is too large');
+  if (json.length > 65536) throw new RangeError('Theme file is too large');
 
-    return themeFileSchema.parse(
-      JSON.parse(json, (key: string, value: unknown) => {
-        if (key === '__proto__') throw new TypeError('Theme file contains a prototype key');
+  return themeFileSchema.parse(
+    JSON.parse(json, (key: string, value: unknown) => {
+      if (key === '__proto__') throw new TypeError('Theme file contains a prototype key');
 
-        return value;
-      })
-    );
-  } catch (cause) {
-    throw new StudyError('invalid_input', 'Invalid theme file', {
-      cause,
-      reason: 'themes.invalid_file' satisfies ThemeFailure['reason']
-    });
-  }
+      return value;
+    })
+  );
 }
 
 export function serializeTheme(theme: ThemeFile): string {

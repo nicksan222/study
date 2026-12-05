@@ -1,5 +1,5 @@
-import type { NoteId, NoteWorkPage } from '@study/contracts';
 import { WorkActivityIcon, CancelIcon } from '@study/icons';
+import type { NoteId, NoteWorkPage } from '@study/server/api';
 import {
   LoadMoreButton,
   AiActivity,

@@ -1,14 +1,15 @@
 import { Test } from '@nestjs/testing';
 import { assert, expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { ReviewSchedulerService } from '#core/scheduling/review-scheduler.service';
+
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import {
   publishedMaterial,
   StudyContentTestingModule
 } from '../../../test/testing/study-content-testing.module.ts';
 import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { ReviewSchedulerService } from '../../core/scheduling/review-scheduler.service.ts';
 import { LearningRepository } from '../quizzes/learning.repository.ts';
 import { LearningReviewRepository } from './learning-review.repository.ts';
 

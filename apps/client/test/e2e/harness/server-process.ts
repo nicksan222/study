@@ -1,4 +1,5 @@
-import { createStudyClient, StudyError } from '@study/contracts';
+import { createStudyClient, StudyError } from '@study/server/api';
+import type { createAiMock } from '@study/server/testing/ai-mock';
 import {
   createControlClient,
   fetchTargetHeader,
@@ -11,10 +12,7 @@ import {
   peerToolRequestSchema
 } from '@study/server/testing/control';
 import type { LaunchOptions } from '@study/server/testing/control';
-import { testPolicy } from '@study/testing';
-import type { createAiMock } from '@study/testing';
-import { spawnScopedProcess } from '@study/testing/process';
-import { createTestResources } from '@study/testing/resources';
+import { createTestResources, spawnScopedProcess, testPolicy } from '@study/server/testing/support';
 
 import type { createVoiceMock } from './voice.ts';
 

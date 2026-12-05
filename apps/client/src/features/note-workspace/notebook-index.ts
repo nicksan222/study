@@ -1,5 +1,5 @@
-import { notebookBodyCaptureKey } from '@study/contracts';
-import type { NoteId, PageId, MessageId, ChatMessage, PageSummary } from '@study/contracts';
+import { notebookBodyCaptureKey } from '@study/server/api';
+import type { NoteId, PageId, MessageId, ChatMessage, PageSummary } from '@study/server/api';
 
 export const notebookTargetId = (
   noteId: NoteId,

@@ -1,5 +1,5 @@
-import type { MaterialVersionFile, MaterialVersionDetailDto } from '@study/contracts';
 import { DownloadIcon } from '@study/icons';
+import type { MaterialVersionFile, MaterialVersionDetailDto } from '@study/server/api';
 import { Button, downloadFile, ErrorState, MaterialLibrary, SelectControl } from '@study/ui';
 import { useState } from 'react';
 

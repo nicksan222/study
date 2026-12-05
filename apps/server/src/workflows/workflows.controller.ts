@@ -1,12 +1,9 @@
-import type {
-  AgentProgressInput,
-  CancelExecutionInput,
-  ExecutionIdInput,
-  ExecutionsInput
-} from '@study/contracts';
+import { Contract } from '#core/rpc/contract.decorator';
+import type { ContractImplementation } from '#core/rpc/contract.decorator';
 
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import type { AgentProgressInput } from './dto/agent-progress.dto.ts';
+import type { CancelExecutionInput, ExecutionIdInput } from './dto/execution-inputs.dto.ts';
+import type { ExecutionsInput } from './dto/execution-page.dto.ts';
 import { WorkflowsService } from './workflows.service.ts';
 
 @Contract('workflows')

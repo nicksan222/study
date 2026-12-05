@@ -1,6 +1,5 @@
 /** Reply captures retain exact source bytes and their completed canonical extractions. */
-import type { ContentSnapshotId, PartId, SourceId } from '@study/contracts';
-
+import type { ContentSnapshotId, PartId, SourceId } from '../../../api/ids.ts';
 import {
   defineTable,
   sql,

@@ -1,25 +1,27 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { sourceIngestionWorkflow } from '@study/contracts';
-import type { Document, SourceKind } from '@study/contracts';
+import { sourceIngestionWorkflow } from '@study/server/api';
 
-import { AgentRunner } from '../../../core/ai/agent-runner.service.ts';
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
-import { AgentProgressService } from '../../../core/workflows/agent-progress.service.ts';
-import type { AgentRunOwner } from '../../../core/workflows/agent-progress.service.ts';
-import { WorkflowConfigurationService } from '../../../core/workflows/workflow-configuration.service.ts';
-import { exhausted, outcome } from '../../../core/workflows/workflow-engine.module.ts';
-import type { StepOutcome } from '../../../core/workflows/workflow-engine.module.ts';
+import { AgentRunner } from '#core/ai';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import { AgentProgressService } from '#core/workflows/agent-progress.service';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { WorkflowConfigurationService } from '#core/workflows/workflow-configuration.service';
+import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
+import type { StepOutcome } from '#core/workflows/workflow-engine.module';
+
 import { SettingsService } from '../../../settings/settings.service.ts';
 import { decoderPath } from '../../decoders/capability.decoder.ts';
 import { checkInput, DEFAULT_MAX_BYTES, orStudyError } from '../../decoders/common.decoder.ts';
 import { fetchLink } from '../../decoders/link.decoder.ts';
 import { decodeText } from '../../decoders/text.decoder.ts';
+import type { Document } from '../../entities/document.entity.ts';
 import * as featureErrors from '../../errors.ts';
 import { SourceConversionService } from '../../source-conversion.service.ts';
 import type { ConversionContext } from '../../source-conversion.service.types.ts';
 import { decodingKind, SourcesService } from '../../sources.service.ts';
+import type { SourceKind } from '../../support/sniff.shared.ts';
 import { SourcePublicationService } from '../source-publication.service.ts';
 
 /** What the decoder reads: the retained bytes, or for a link the page fetched for it. */

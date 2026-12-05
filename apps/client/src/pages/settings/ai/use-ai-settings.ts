@@ -1,4 +1,4 @@
-import type { SignInAttempt } from '@study/contracts';
+import type { SignInAttempt } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 

@@ -1,5 +1,10 @@
-import { modelCatalogSchema, modelSuggestionsSchema, modelUpdateSchema } from '@study/contracts';
 import { z } from 'zod';
+
+import {
+  modelCatalogSchema,
+  modelSuggestionsSchema,
+  modelUpdateSchema
+} from './entities/model-update.entity.ts';
 
 export const catalogIdentitySchema = z.object({
   id: z.string(),

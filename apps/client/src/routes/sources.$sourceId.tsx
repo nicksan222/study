@@ -1,4 +1,4 @@
-import { sourceIdSchema } from '@study/contracts';
+import { sourceIdSchema } from '@study/server/api';
 import { createFileRoute } from '@tanstack/react-router';
 
 import { orpc } from '#client/lib/api/index.ts';

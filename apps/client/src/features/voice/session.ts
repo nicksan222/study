@@ -1,6 +1,6 @@
 /** One microphone owner across all mounted dictation controls; cancellation fences late results. */
-import { isFailure } from '@study/contracts';
-import type { ErrorKind, VoiceSettings } from '@study/contracts';
+import { isFailure } from '@study/server/api';
+import type { ErrorKind, VoiceSettings } from '@study/server/api';
 
 import type { MicrophoneCapture } from '#client/lib/host.ts';
 

@@ -1,15 +1,16 @@
 /** @file Reviews exercise novelty only; source validity and publication checks stay with generation. */
 
 import { Injectable } from '@nestjs/common';
-import {
-  AgentRule,
-  materialNoveltyReviewInputSchema,
-  materialNoveltyReviewSchema
-} from '@study/contracts';
+import { AgentRule } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../core/ai/agent.base.ts';
-import { stringify } from '../../core/workflows/schema-json.service.ts';
+import { Agent } from '#core/ai';
+import { stringify } from '#core/workflows/schema-json.service';
+
+import {
+  materialNoveltyReviewInputSchema,
+  materialNoveltyReviewSchema
+} from '../generation/dto/material-generation-model.dto.ts';
 
 export type NoveltyReviewInput = z.infer<typeof materialNoveltyReviewInputSchema>;
 

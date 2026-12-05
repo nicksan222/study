@@ -1,48 +1,44 @@
 import { Injectable } from '@nestjs/common';
-import { detectedMime, isDelimitedSource, sniff } from '@study/contracts';
-import type {
-  AddLinkInput,
-  ContentSnapshotId,
-  CorrectBlockInput,
-  CountSourcesInput,
-  CreateSourceInput,
-  CurrentExtractionInput,
-  ExactExtraction,
-  ExactExtractionInput,
-  ExtractionHistoryInput,
-  ExtractionPage,
-  NoteSource,
-  NoteSourcesInput,
-  ProjectId,
-  ReplaceSourceInput,
-  RequestProcessingInput,
-  RevisionExport,
-  RevisionExportInput,
-  SetSourceProjectInput,
-  Source,
-  SourceExport,
-  SourceId,
-  SourceIdInput,
-  SourceKind,
-  SourceLink,
-  SourcePage,
-  SourcePageInput,
-  SourcePreview,
-  SourcePreviewInput,
-  SourceProcessing,
-  SourceProcessingJob,
-  SourcePublicationRequested
-} from '@study/contracts';
 
-import { Clock } from '../core/clock/clock.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import { OutboxService } from '../core/outbox/outbox.service.ts';
-import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
-import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import { OutboxService } from '#core/outbox/outbox.service';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import type { SourcePublicationRequested } from '../api/events.ts';
+import type { ContentSnapshotId, ProjectId, SourceId } from '../api/ids.ts';
 import { delimitedPreview } from './decoders/attachment-preview.decoder.ts';
 import { validateLink } from './decoders/link.decoder.ts';
 import { validateRecordingImport } from './decoders/recording.decoder.ts';
+import type {
+  CurrentExtractionInput,
+  ExactExtractionInput,
+  ExtractionHistoryInput,
+  RevisionExportInput
+} from './dto/extraction-inputs.dto.ts';
+import type { NoteSourcesInput } from './dto/list-note-sources.dto.ts';
+import type { CountSourcesInput, SourcePageInput } from './dto/list-sources.dto.ts';
+import type { SourcePreviewInput } from './dto/preview-source.dto.ts';
+import type {
+  AddLinkInput,
+  CorrectBlockInput,
+  CreateSourceInput,
+  ReplaceSourceInput,
+  RequestProcessingInput,
+  SetSourceProjectInput,
+  SourceIdInput
+} from './dto/source-inputs.dto.ts';
+import type {
+  ExactExtraction,
+  ExtractionPage,
+  RevisionExport
+} from './entities/extraction.entity.ts';
+import type { NoteSource, SourceLink } from './entities/note-source.entity.ts';
+import type { SourcePreview } from './entities/source-preview.entity.ts';
+import type { SourceProcessing, SourceProcessingJob } from './entities/source-processing.entity.ts';
+import type { Source, SourceExport, SourcePage } from './entities/source.entity.ts';
 import * as featureErrors from './errors.ts';
 import { sameBytes, SourcesRepository } from './sources.repository.ts';
 import type {
@@ -56,6 +52,9 @@ import type {
   CitationEvidenceInput,
   CitationEvidence
 } from './sources.service.types.ts';
+import { isDelimitedSource } from './support/preview.shared.ts';
+import { detectedMime, sniff } from './support/sniff.shared.ts';
+import type { SourceKind } from './support/sniff.shared.ts';
 
 export { SourceRetirementService } from './retirement/source-retirement.service.ts';
 export { SourceConversionService } from './source-conversion.service.ts';

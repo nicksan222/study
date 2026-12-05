@@ -1,5 +1,4 @@
-import type { ContentSnapshotId } from '@study/contracts';
-
+import type { ContentSnapshotId } from '../../api/ids.ts';
 import { blob, integer, text } from './schema-builder.ts';
 import type { AnySQLiteColumn } from './schema-builder.ts';
 

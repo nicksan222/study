@@ -5,7 +5,7 @@
  * │ Prevents:                                                                                │
  * │ Server files outside `core/` and the feature folders, feature files without their role   │
  * │ suffix, misplaced role files and RPC suites outside their controller folder.             │
- * │ The bootstrap suite exercises the complete application in test/app.e2e-spec.ts.          │
+ * │ The bootstrap suite exercises the complete application in test/app.spec.ts.          │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   apps/server/src/notes/notes.service.ts                                                 │
@@ -20,7 +20,7 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { featureOf, kebab, pathBelow } from '../application-layout.ts';
+import { featureOf, kebab, pathBelow, publicServerApi } from '../application-layout.ts';
 
 const root = /^(?:main|bootstrap|app\.module)\.ts$/;
 
@@ -29,11 +29,12 @@ const core = new RegExp(
 );
 
 const tests = new RegExp(
-  `^(?:app\\.e2e-spec|testing/(?:control/)?${kebab}(?:\\.(?:types|d|module))?|` +
+  `^(?:app\\.spec|testing/(?:control/)?${kebab}(?:\\.(?:types|d|module))?|` +
+    `testing/support/${kebab}(?:\\.spec)?|` +
     `database/(?:fixtures/)?${kebab}(?:\\.(?:test|fixture|d))?)\\.ts$`
 );
 
-const capability = `(?!(?:agents|tools|workflows|support|decoders|strategies|codecs|conversion)/)${kebab}/`;
+const capability = `(?!(?:agents|tools|workflows|support|decoders|strategies|codecs|conversion|dto|entities)/)${kebab}/`;
 
 /** Role folders inside a feature capability and the suffix their files carry. */
 const roleFolders = new RegExp(
@@ -63,13 +64,11 @@ function featureFile(feature: string, rest: string): boolean {
 }
 
 function sourceFile(path: string): boolean {
-  path = path
-    .replace(/\.controller\.e2e-spec\.ts$/, '.controller.ts')
-    .replace(/\.spec\.ts$/, '.ts');
-
   if (path.endsWith('.e2e-spec.ts')) return false;
 
-  if (root.test(path) || core.test(path)) return true;
+  path = path.replace(/\.spec\.ts$/, '.ts');
+
+  if (root.test(path) || core.test(path) || publicServerApi(path)) return true;
 
   const feature = featureOf(path);
 
@@ -77,10 +76,11 @@ function sourceFile(path: string): boolean {
 }
 
 const message =
-  'Place server files in core/ or a feature folder with their role suffix: ' +
+  'Place server files in api/, core/ or a feature folder with their role suffix: ' +
   '<feature>.module.ts, errors.ts, *.controller|service|repository|pipe|guard|filter|interceptor|middleware.ts, ' +
   'agents/*.agent.ts, tools/*.tool.ts, ' +
-  'workflows/*.workflow.ts, decoders/*.decoder.ts or support/*.ts; keep named types in adjacent *.types.ts files.';
+  'workflows/*.workflow.ts, decoders/*.decoder.ts, dto/*.dto.ts, entities/*.entity.ts or support/*.ts; ' +
+  'keep named types in adjacent *.types.ts files.';
 
 function topLevelDeclaration(node: any): boolean {
   const parent = node.parent;
@@ -119,7 +119,7 @@ export default defineRule({
             node,
             message:
               source === null
-                ? 'Place RPC suites beside their controller as *.controller.e2e-spec.ts. The application bootstrap suite lives in test/app.e2e-spec.ts.'
+                ? 'Place RPC suites beside their controller as *.controller.spec.ts. The application bootstrap suite lives in test/app.spec.ts.'
                 : message
           });
       }

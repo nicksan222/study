@@ -1,5 +1,4 @@
-import type { ContentSnapshotId, SourceId, PageVersionId } from '@study/contracts';
-
+import type { ContentSnapshotId, SourceId, PageVersionId } from '../../../api/ids.ts';
 import { sql, check, foreignKey, integer, text, primaryKey } from '../schema-builder.ts';
 import type { AnySQLiteColumn } from '../schema-builder.ts';
 import { page_versions } from './pages.ts';

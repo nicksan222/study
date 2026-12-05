@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '../api/errors.ts';
 
 export function internalFailure() {
   return new StudyError('internal', 'expected row is missing');

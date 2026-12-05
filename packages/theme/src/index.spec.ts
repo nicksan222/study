@@ -1,7 +1,7 @@
-import { StudyError, themeColorKeys } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
+import { ZodError } from 'zod';
 
-import { parseTheme, serializeTheme, renderThemeCss } from './index.ts';
+import { parseTheme, serializeTheme, renderThemeCss, themeColorKeys } from './index.ts';
 
 test('portable themes round trip and reject unsafe or unknown data', () => {
   const theme = {
@@ -27,7 +27,7 @@ test('portable themes round trip and reject unsafe or unknown data', () => {
     JSON.stringify({ ...theme, extra: true }),
     '{"version":1,"id":"x","name":"X","colors":{"__proto__":"red"}}'
   ])
-    expect(() => parseTheme(input)).toThrow(StudyError);
+    expect(() => parseTheme(input)).toThrow();
 });
 
 test('normalizes metadata and accepts supported CSS color spaces in every variant', () => {
@@ -80,7 +80,7 @@ test('rejects invalid containers, metadata, palettes, and context-dependent colo
     { ...base, colors: { primary: '' } }
   ];
 
-  for (const value of invalid) expect(() => parseTheme(JSON.stringify(value))).toThrow(StudyError);
+  for (const value of invalid) expect(() => parseTheme(JSON.stringify(value))).toThrow(ZodError);
 
   for (const color of [
     'currentColor',
@@ -91,11 +91,11 @@ test('rejects invalid containers, metadata, palettes, and context-dependent colo
     'red blue'
   ]) {
     expect(() => parseTheme(JSON.stringify({ ...base, colors: { primary: color } }))).toThrow(
-      StudyError
+      ZodError
     );
   }
 
-  expect(() => parseTheme(' '.repeat(65537))).toThrow(StudyError);
+  expect(() => parseTheme(' '.repeat(65537))).toThrow(RangeError);
 });
 
 test('accepts boundary metadata and payload sizes and every registered semantic color role', () => {
@@ -104,7 +104,7 @@ test('accepts boundary metadata and payload sizes and every registered semantic 
   const json = JSON.stringify(file);
 
   expect(parseTheme(json.padEnd(65536, ' '))).toStrictEqual(file);
-  expect(() => parseTheme(json.padEnd(65537, ' '))).toThrow(StudyError);
+  expect(() => parseTheme(json.padEnd(65537, ' '))).toThrow(RangeError);
 });
 
 test('export validates, normalizes and round trips without mutating its input', () => {
@@ -122,7 +122,7 @@ test('export validates, normalizes and round trips without mutating its input', 
   expect(JSON.stringify(file)).toBe(before);
   expect(serializeTheme(parseTheme(exported))).toBe(exported);
   expect(parseTheme(exported).name).toBe('Export');
-  expect(() => serializeTheme({ ...file, colors: { primary: 'not-a-color' } })).toThrow(StudyError);
+  expect(() => serializeTheme({ ...file, colors: { primary: 'not-a-color' } })).toThrow(ZodError);
 });
 
 test('CSS rendering merges common colors before each appearance override', () => {

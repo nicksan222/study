@@ -1,4 +1,4 @@
-import { materialContentInputSchema } from '@study/contracts';
+import { materialContentInputSchema } from '@study/server/api';
 import type {
   AppSettings,
   MaterialContentInput,
@@ -11,7 +11,8 @@ import type {
   ProjectId,
   QuizSettings,
   UsageRecord
-} from '@study/contracts';
+} from '@study/server/api';
+import type { createAiMock } from '@study/server/testing/ai-mock';
 import {
   agents,
   duplicateMaterialItems,
@@ -22,7 +23,6 @@ import {
   materialRepairFeedback
 } from '@study/server/testing/control';
 import type { ControlClient } from '@study/server/testing/control';
-import type { createAiMock } from '@study/testing';
 import type { z } from 'zod';
 
 type AgentOutput<A extends { output: z.ZodType }> = z.output<A['output']>;

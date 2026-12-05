@@ -13,7 +13,7 @@
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   import { createORPCClient } from '@orpc/client';                                       │
- * │   import { createStudyClient } from '@study/contracts';                                  │
+ * │   import { createStudyClient } from '@study/server/api';                                 │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
@@ -23,6 +23,10 @@ import { pathBelow, resolveRelative } from '../application-layout.ts';
 import { moduleEdges } from '../architecture-imports.ts';
 
 const serverPackages = /^(?:@study\/server|@orpc\/[^/]+)(?:\/|$)/;
+
+const publicApi = '@study/server/api';
+
+const clientFactories = new Set(['createStudyClient', 'createStudyLink']);
 
 const queryLibraries = /^(?:@tanstack\/query-core|react-query|swr)(?:\/|$)/;
 
@@ -44,6 +48,37 @@ function reachesServer(path: string, source: string): boolean {
   const target = localTarget(path, source);
 
   return serverPackages.test(source) || (target !== null && target.startsWith('../../server'));
+}
+
+function clientFactoryImport(specifier: any): boolean {
+  if (specifier.type === 'ImportNamespaceSpecifier') return true;
+
+  const name = specifier.imported ?? specifier.local;
+
+  return clientFactories.has(name?.name ?? name?.value);
+}
+
+function publicApiEdge(context: any, node: any, typeOnly: boolean): void {
+  if (typeOnly) return;
+
+  if (node.type !== 'ImportDeclaration' && node.type !== 'ExportNamedDeclaration') {
+    context.report({ node, message });
+
+    return;
+  }
+
+  for (const specifier of node.specifiers.filter(clientFactoryImport))
+    context.report({ node: specifier, message });
+}
+
+function testPolicyImport(path: string, source: string, node: any): boolean {
+  return (
+    path === 'test/setup.ts' &&
+    source === '@study/server/testing/support' &&
+    node.type === 'ImportDeclaration' &&
+    node.specifiers.length === 1 &&
+    node.specifiers[0].imported?.name === 'testPolicy'
+  );
 }
 
 export default defineRule({
@@ -71,8 +106,8 @@ export default defineRule({
 
     if (path.startsWith('lib/api/')) return definitions;
 
-    const sources = moduleEdges(context, (node, source) => {
-      if (source === null) return;
+    const sources = moduleEdges(context, (node, source, typeOnly) => {
+      if (source === null || testPolicyImport(path, source, node)) return;
 
       if (queryLibraries.test(source)) {
         context.report({ node, message: queryMessage });
@@ -80,17 +115,8 @@ export default defineRule({
         return;
       }
 
-      if (reachesServer(path, source)) {
-        context.report({ node, message });
-
-        return;
-      }
-
-      if (source !== '@study/contracts' || node.type !== 'ImportDeclaration') return;
-
-      for (const specifier of node.specifiers ?? [])
-        if (['createStudyClient', 'createStudyLink'].includes(specifier.imported?.name))
-          context.report({ node: specifier, message });
+      if (source === publicApi) publicApiEdge(context, node, typeOnly);
+      else if (reachesServer(path, source)) context.report({ node, message });
     });
 
     return { ...definitions, ...sources };

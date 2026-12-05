@@ -1,4 +1,4 @@
-import type { ModelUpdate } from '@study/contracts';
+import type { ModelUpdate } from '@study/server/api';
 import { toastManager } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';

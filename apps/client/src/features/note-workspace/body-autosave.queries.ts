@@ -1,5 +1,5 @@
-import { StudyError } from '@study/contracts';
-import type { NoteId, VersionId } from '@study/contracts';
+import { StudyError } from '@study/server/api';
+import type { NoteId, VersionId } from '@study/server/api';
 import { useEffect, useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';

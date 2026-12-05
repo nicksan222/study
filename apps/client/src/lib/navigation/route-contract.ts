@@ -1,11 +1,11 @@
+import type { StaticMessageKey } from '@study/localization';
 import {
   materialVersionIdSchema,
   contentSnapshotIdSchema,
   pageVersionIdSchema,
   quizAttemptIdSchema,
   projectIdSchema
-} from '@study/contracts';
-import type { StaticMessageKey } from '@study/localization';
+} from '@study/server/api';
 
 import type { SidebarRouteConfig } from './sidebar-config';
 

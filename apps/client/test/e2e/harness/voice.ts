@@ -1,6 +1,6 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 import type { PeerSpeechRequest as SpeechInput } from '@study/server/testing/control';
-import { createControlledOperation } from '@study/testing';
+import { createControlledOperation } from '@study/server/testing/support';
 
 /** Controls only the native inference boundary; installation, services, RPC and capture stay real. */
 export function createVoiceMock() {

@@ -1,5 +1,5 @@
-import type { Project } from '@study/contracts';
 import { BookIcon } from '@study/icons';
+import type { Project } from '@study/server/api';
 import { Shell as PageShell, Sidebar as SidebarUI } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useMatches, useSearch, useParams } from '@tanstack/react-router';

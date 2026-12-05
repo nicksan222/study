@@ -10,12 +10,12 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
 
 import { runIntegrationTests } from './environment.ts';
 import { integrationFixture } from './fixture.ts';
 
-test.unit.stable.for(['success', 'test-failure'])(
+test.for(['success', 'test-failure'])(
   'integration execution preserves native reports and the %s exit code, then cleans up',
   async (mode, { expect }) => {
     await using context = await integrationFixture(mode);
@@ -38,7 +38,7 @@ test.unit.stable.for(['success', 'test-failure'])(
   }
 );
 
-test.unit.stable.for([
+test.for([
   { mode: 'build-failure', error: 'build' },
   { mode: 'create-failure', error: 'create' },
   { mode: 'start-failure', error: 'invalid exit status' },
@@ -57,27 +57,27 @@ test.unit.stable.for([
   }
 );
 
-test.unit.stable(
-  'interrupted integration execution removes its container and image',
-  async ({ waitFor, expect }) => {
-    await using context = await integrationFixture('interrupt');
-    const controller = new AbortController();
-    const running = runIntegrationTests(context.root, controller.signal);
+test('interrupted integration execution removes its container and image', async ({
+  waitFor,
+  expect
+}) => {
+  await using context = await integrationFixture('interrupt');
+  const controller = new AbortController();
+  const running = runIntegrationTests(context.root, controller.signal);
 
-    void running.catch(() => {});
+  void running.catch(() => {});
 
-    try {
-      await waitFor(async () =>
-        expect(await Bun.file(`${context.directory}/started`).exists()).toBe(true)
-      );
+  try {
+    await waitFor(async () =>
+      expect(await Bun.file(`${context.directory}/started`).exists()).toBe(true)
+    );
 
-      controller.abort();
-      await expect(running).rejects.toThrow();
-      expect(await Bun.file(`${context.directory}/container`).exists()).toBe(false);
-      expect(await Bun.file(`${context.directory}/image`).exists()).toBe(false);
-    } finally {
-      controller.abort();
-      await running.catch(() => {});
-    }
+    controller.abort();
+    await expect(running).rejects.toThrow();
+    expect(await Bun.file(`${context.directory}/container`).exists()).toBe(false);
+    expect(await Bun.file(`${context.directory}/image`).exists()).toBe(false);
+  } finally {
+    controller.abort();
+    await running.catch(() => {});
   }
-);
+});

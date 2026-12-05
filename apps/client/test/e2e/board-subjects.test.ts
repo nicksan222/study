@@ -1,9 +1,10 @@
-import { plainBlock } from '@study/contracts';
-import type { MaterialContentInput } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { plainBlock } from '@study/server/api';
+import type { MaterialContentInput } from '@study/server/api';
 
 import { materialFormats } from './fixtures/material-formats.ts';
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 const copy = catalogs.english;
 
@@ -14,7 +15,7 @@ const notes = [
   ['Cellular respiration', 'Glycolysis splits one glucose into two pyruvate.']
 ] as const;
 
-async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
+async function seedBiology({ rpc }: Pick<BrowserFixtures, 'rpc'>) {
   const project = await rpc.client.projects.create({ name: 'Biology' });
 
   for (const [title, text] of notes) {
@@ -105,7 +106,7 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
   return project;
 }
 
-test.browser.stable('Board subjects none yet', async ({ page, expect, expectScreenshot }) => {
+test('Board subjects none yet', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/projects');
   const heading = page.getByRole('heading', { name: copy.SubjectsEmptyTitle });
 
@@ -128,7 +129,7 @@ test.browser.stable('Board subjects none yet', async ({ page, expect, expectScre
   });
 });
 
-test.browser.stable('Board subject overview', async ({ page, rpc, expect, expectScreenshot }) => {
+test('Board subject overview', async ({ page, rpc, expect, expectScreenshot }) => {
   const project = await seedBiology({ rpc });
 
   await page.goto(`/projects?project=${project.id}`);
@@ -162,7 +163,7 @@ test.browser.stable('Board subject overview', async ({ page, rpc, expect, expect
   });
 });
 
-test.browser.stable('Board subject new dialog', async ({ page, rpc, expect, expectScreenshot }) => {
+test('Board subject new dialog', async ({ page, rpc, expect, expectScreenshot }) => {
   const project = await seedBiology({ rpc });
 
   await page.goto(`/projects?project=${project.id}`);
@@ -187,136 +188,124 @@ test.browser.stable('Board subject new dialog', async ({ page, rpc, expect, expe
   });
 });
 
-test.browser.stable(
-  'Board subject icon dialog',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const project = await seedBiology({ rpc });
+test('Board subject icon dialog', async ({ page, rpc, expect, expectScreenshot }) => {
+  const project = await seedBiology({ rpc });
 
-    await page.goto(`/projects?project=${project.id}`);
-    const actions = page.getByRole('complementary', { name: copy.SubjectWorkspaceActions });
+  await page.goto(`/projects?project=${project.id}`);
+  const actions = page.getByRole('complementary', { name: copy.SubjectWorkspaceActions });
 
-    await actions.getByRole('button', { name: copy.SubjectIconTitle }).click();
-    const icon = page.getByRole('dialog', { name: copy.SubjectIconTitle });
+  await actions.getByRole('button', { name: copy.SubjectIconTitle }).click();
+  const icon = page.getByRole('dialog', { name: copy.SubjectIconTitle });
 
-    await icon.getByRole('button', { name: copy.SubjectIconSymbols, exact: true }).click();
-    await icon.getByRole('radio', { name: copy.SubjectColorBlue }).click();
-    await icon.getByRole('radio', { name: copy.SubjectSymbolDna }).click();
+  await icon.getByRole('button', { name: copy.SubjectIconSymbols, exact: true }).click();
+  await icon.getByRole('radio', { name: copy.SubjectColorBlue }).click();
+  await icon.getByRole('radio', { name: copy.SubjectSymbolDna }).click();
 
-    await expectScreenshot('DialogSubjectIcon', {
-      target: icon,
-      ready: () => expect(icon).toBeVisible()
-    });
-    await expectScreenshot('DialogSubjectIcon', {
-      target: icon,
-      theme: 'light',
-      ready: () => expect(icon).toBeVisible()
-    });
-    await expectScreenshot('DialogSubjectIconPhone', {
-      target: 'viewport',
-      ready: () => expect(icon).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('DialogSubjectIcon', {
+    target: icon,
+    ready: () => expect(icon).toBeVisible()
+  });
+  await expectScreenshot('DialogSubjectIcon', {
+    target: icon,
+    theme: 'light',
+    ready: () => expect(icon).toBeVisible()
+  });
+  await expectScreenshot('DialogSubjectIconPhone', {
+    target: 'viewport',
+    ready: () => expect(icon).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Board subject delete dialog',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const project = await seedBiology({ rpc });
+test('Board subject delete dialog', async ({ page, rpc, expect, expectScreenshot }) => {
+  const project = await seedBiology({ rpc });
 
-    await page.goto(`/projects?project=${project.id}`);
-    const actions = page.getByRole('complementary', { name: copy.SubjectWorkspaceActions });
+  await page.goto(`/projects?project=${project.id}`);
+  const actions = page.getByRole('complementary', { name: copy.SubjectWorkspaceActions });
 
-    await actions.getByRole('button', { name: copy.ProjectSettingsDelete }).click();
-    const remove = page.getByRole('alertdialog', { name: copy.ProjectSettingsDelete });
-    const hint = remove.getByText(copy.ProjectSettingsConfirmMismatch);
+  await actions.getByRole('button', { name: copy.ProjectSettingsDelete }).click();
+  const remove = page.getByRole('alertdialog', { name: copy.ProjectSettingsDelete });
+  const hint = remove.getByText(copy.ProjectSettingsConfirmMismatch);
 
-    await remove.getByRole('textbox').fill('Biolog');
+  await remove.getByRole('textbox').fill('Biolog');
 
-    await expectScreenshot('DialogDeleteSubject', {
-      target: remove,
-      ready: () => expect(hint).toBeVisible()
-    });
-    await expectScreenshot('DialogDeleteSubject', {
-      target: remove,
-      theme: 'light',
-      ready: () => expect(hint).toBeVisible()
-    });
-    await expectScreenshot('DialogDeleteSubjectPhone', {
-      target: 'viewport',
-      ready: () => expect(hint).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('DialogDeleteSubject', {
+    target: remove,
+    ready: () => expect(hint).toBeVisible()
+  });
+  await expectScreenshot('DialogDeleteSubject', {
+    target: remove,
+    theme: 'light',
+    ready: () => expect(hint).toBeVisible()
+  });
+  await expectScreenshot('DialogDeleteSubjectPhone', {
+    target: 'viewport',
+    ready: () => expect(hint).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Board subject loading',
-  async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
-    const project = await seedBiology({ rpc });
+test('Board subject loading', async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
+  const project = await seedBiology({ rpc });
 
-    liveReads.withhold('projects.get');
-    await page.goto(`/projects?project=${project.id}`);
-    const opening = page.getByText(copy.SubjectOpening.replace('{name}', 'Biology'));
+  liveReads.withhold('projects.get');
+  await page.goto(`/projects?project=${project.id}`);
+  const opening = page.getByText(copy.SubjectOpening.replace('{name}', 'Biology'));
 
-    await expectScreenshot('SubjectLoading', {
-      target: 'viewport',
-      ready: () => expect(opening).toBeVisible()
-    });
-    await expectScreenshot('SubjectLoading', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(opening).toBeVisible()
-    });
-    await expectScreenshot('SubjectLoadingTablet', {
-      target: 'viewport',
-      ready: () => expect(opening).toBeVisible()
-    });
-    await expectScreenshot('SubjectLoadingPhone', {
-      target: 'viewport',
-      ready: () => expect(opening).toBeVisible()
-    });
-  }
-);
+  await expectScreenshot('SubjectLoading', {
+    target: 'viewport',
+    ready: () => expect(opening).toBeVisible()
+  });
+  await expectScreenshot('SubjectLoading', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(opening).toBeVisible()
+  });
+  await expectScreenshot('SubjectLoadingTablet', {
+    target: 'viewport',
+    ready: () => expect(opening).toBeVisible()
+  });
+  await expectScreenshot('SubjectLoadingPhone', {
+    target: 'viewport',
+    ready: () => expect(opening).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Board subject error',
-  async ({ page, rpc, failRowReads, expect, expectScreenshot }) => {
-    // The server's health probe reads the first subject row, so an earlier subject keeps it
-    // readable while Biology's own row fails.
-    await rpc.client.projects.create({ name: 'Chemistry' });
-    const project = await seedBiology({ rpc });
-    const picker = page.getByRole('combobox', { name: copy.ChooseProject });
-    const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
+test('Board subject error', async ({ page, rpc, failRowReads, expect, expectScreenshot }) => {
+  // The server's health probe reads the first subject row, so an earlier subject keeps it
+  // readable while Biology's own row fails.
+  await rpc.client.projects.create({ name: 'Chemistry' });
+  const project = await seedBiology({ rpc });
+  const picker = page.getByRole('combobox', { name: copy.ChooseProject });
+  const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
 
-    await page.goto('/projects');
-    await picker.click();
-    const biology = page.getByRole('option', { name: /Biology/ });
+  await page.goto('/projects');
+  await picker.click();
+  const biology = page.getByRole('option', { name: /Biology/ });
 
-    await expect(biology).toBeVisible();
-    // Study has already listed the subject when its own row becomes unreadable.
-    await using _unreadable = await failRowReads('projects', project.id);
+  await expect(biology).toBeVisible();
+  // Study has already listed the subject when its own row becomes unreadable.
+  await using _unreadable = await failRowReads('projects', project.id);
 
-    await biology.click();
-    const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });
-    const named = page.getByText(copy.SubjectOpenErrorBody.replace('{name}', 'Biology'));
+  await biology.click();
+  const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });
+  const named = page.getByText(copy.SubjectOpenErrorBody.replace('{name}', 'Biology'));
 
-    await expect(named).toBeVisible();
-    await expect(sidebar.getByRole('link', { name: /Cellular respiration/ })).toBeVisible();
-    await expectScreenshot('SubjectError', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('SubjectError', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('SubjectErrorTablet', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-    await expectScreenshot('SubjectErrorPhone', {
-      target: 'viewport',
-      ready: () => expect(failed).toBeVisible()
-    });
-  }
-);
+  await expect(named).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: /Cellular respiration/ })).toBeVisible();
+  await expectScreenshot('SubjectError', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('SubjectError', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('SubjectErrorTablet', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+  await expectScreenshot('SubjectErrorPhone', {
+    target: 'viewport',
+    ready: () => expect(failed).toBeVisible()
+  });
+});

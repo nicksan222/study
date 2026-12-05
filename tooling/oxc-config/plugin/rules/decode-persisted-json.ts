@@ -9,11 +9,11 @@
  * │ string.                                                                                  │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import { decodeBlockContent } from '@study/contracts';                                 │
+ * │   import { decodeBlockContent } from '@study/server/api';                                │
  * │   const body = decodeBlockContent(row.content);                                          │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import type { BlockContent } from '@study/contracts';                                  │
+ * │   import type { BlockContent } from '@study/server/api';                                 │
  * │   const body = JSON.parse(row.content) as BlockContent;                                  │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */

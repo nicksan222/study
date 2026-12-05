@@ -2,8 +2,9 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
 import { decodeText } from './decoders/text.decoder.ts';
 import { SourcesRepository } from './sources.repository.ts';
 

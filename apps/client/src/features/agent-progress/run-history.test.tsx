@@ -1,7 +1,9 @@
-import { agentRunIdSchema, executionIdSchema } from '@study/contracts';
-import type { AgentProgress } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { agentRunIdSchema, executionIdSchema } from '@study/server/api';
+import type { AgentProgress } from '@study/server/api';
+import { waitFor, within } from '@testing-library/react';
+
+import { test } from '#client/test/scenarios.tsx';
 
 import { RunHistory } from './run-history';
 
@@ -34,199 +36,196 @@ const base: Run = {
   usage: { input: 100, output: 20, requests: 2 }
 };
 
-test.unit.stable(
-  'inspector shows semantic work, duration and usage and discloses bounded payloads',
-  async ({ react, expect }) => {
-    const { screen } = react;
+test('inspector shows semantic work, duration and usage and discloses bounded payloads', async ({
+  react,
+  expect
+}) => {
+  const { screen } = react;
 
-    react.render(<RunHistory runs={[base]} />);
-    const step = screen.getByRole('button', {
-      name: `${en.AgentRunQuiz} ${en.AgentActivityStepComplete}`
-    });
+  react.render(<RunHistory runs={[base]} />);
+  const step = screen.getByRole('button', {
+    name: `${en.AgentRunQuiz} ${en.AgentActivityStepComplete}`
+  });
 
-    expect(step).toHaveAttribute('aria-expanded', 'false');
-    await react.user.click(step);
-    expect(step).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Attempt 2')).toBeVisible();
-    expect(screen.getByText('4 s')).toBeVisible();
-    expect(screen.getByText('100 input tokens · 20 output tokens · 2 requests')).toBeVisible();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
-    expect(await screen.findByRole('textbox', { name: en.AssistantToolInput })).toHaveValue(
-      'Source material'
-    );
-    expect(screen.getByRole('textbox', { name: en.AssistantToolOutput })).toHaveValue(
-      '{"questions":[]}'
-    );
-    expect(screen.getByText(en.AssistantToolTruncated)).toBeVisible();
-    expect(screen.queryByText(base.agentId)).not.toBeInTheDocument();
-  }
-);
+  expect(step).toHaveAttribute('aria-expanded', 'false');
+  await react.user.click(step);
+  expect(step).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('Attempt 2')).toBeVisible();
+  expect(screen.getByText('4 s')).toBeVisible();
+  expect(screen.getByText('100 input tokens · 20 output tokens · 2 requests')).toBeVisible();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
+  expect(await screen.findByRole('textbox', { name: en.AssistantToolInput })).toHaveValue(
+    'Source material'
+  );
+  expect(screen.getByRole('textbox', { name: en.AssistantToolOutput })).toHaveValue(
+    '{"questions":[]}'
+  );
+  expect(screen.getByText(en.AssistantToolTruncated)).toBeVisible();
+  expect(screen.queryByText(base.agentId)).not.toBeInTheDocument();
+});
 
-test.unit.stable(
-  'new running steps open as history arrives while an explicit collapse is retained',
-  async ({ react, expect }) => {
-    const running: Run = { ...base, status: 'running' };
-    const next: Run = { ...running, runId: agentRunIdSchema.parse('next') };
-    const incoming: Run = { ...running, runId: agentRunIdSchema.parse('incoming') };
-    const view = react.render(<RunHistory runs={[running, next]} />);
+test('new running steps open as history arrives while an explicit collapse is retained', async ({
+  react,
+  expect
+}) => {
+  const running: Run = { ...base, status: 'running' };
+  const next: Run = { ...running, runId: agentRunIdSchema.parse('next') };
+  const incoming: Run = { ...running, runId: agentRunIdSchema.parse('incoming') };
+  const view = react.render(<RunHistory runs={[running, next]} />);
 
-    await react.user.click(
-      react.screen.getAllByRole('button', {
-        name: `${en.AgentRunQuiz} ${en['workspace.state.running']}`
-      })[0]!
-    );
-    view.rerender(<RunHistory runs={[running, { ...next, status: 'completed' }, incoming]} />);
-    const steps = react.screen.getAllByRole('button', {
+  await react.user.click(
+    react.screen.getAllByRole('button', {
       name: `${en.AgentRunQuiz} ${en['workspace.state.running']}`
-    });
+    })[0]!
+  );
+  view.rerender(<RunHistory runs={[running, { ...next, status: 'completed' }, incoming]} />);
+  const steps = react.screen.getAllByRole('button', {
+    name: `${en.AgentRunQuiz} ${en['workspace.state.running']}`
+  });
 
-    expect(steps[0]).toHaveAttribute('aria-expanded', 'false');
-    expect(steps[1]).toHaveAttribute('aria-expanded', 'true');
-    expect(
-      react.screen.getByRole('button', {
-        name: `${en.AgentRunQuiz} ${en.AgentActivityStepComplete}`
-      })
-    ).toHaveAttribute('aria-expanded', 'false');
-  }
-);
+  expect(steps[0]).toHaveAttribute('aria-expanded', 'false');
+  expect(steps[1]).toHaveAttribute('aria-expanded', 'true');
+  expect(
+    react.screen.getByRole('button', {
+      name: `${en.AgentRunQuiz} ${en.AgentActivityStepComplete}`
+    })
+  ).toHaveAttribute('aria-expanded', 'false');
+});
 
-test.unit.stable(
-  'sub-steps list beside their parent and work in progress opens at its deepest step',
-  async ({ react, expect }) => {
-    const { screen } = react;
-    const root: Run = { ...base, status: 'running' };
-    const plan: Run = {
-      ...base,
-      runId: agentRunIdSchema.parse('plan'),
-      trace: { ...base.trace!, purpose: 'plan', parentRunId: base.runId }
-    };
-    const draft: Run = {
-      ...base,
-      status: 'running',
-      runId: agentRunIdSchema.parse('draft'),
-      trace: { ...base.trace!, purpose: 'draft', parentRunId: base.runId }
-    };
-    const agent: Run = {
-      ...base,
-      status: 'running',
-      runId: agentRunIdSchema.parse('agent'),
-      trace: { ...base.trace!, kind: 'agent', purpose: 'flashcards', parentRunId: draft.runId }
-    };
+test('sub-steps list beside their parent and work in progress opens at its deepest step', async ({
+  react,
+  expect
+}) => {
+  const { screen } = react;
+  const root: Run = { ...base, status: 'running' };
+  const plan: Run = {
+    ...base,
+    runId: agentRunIdSchema.parse('plan'),
+    trace: { ...base.trace!, purpose: 'plan', parentRunId: base.runId }
+  };
+  const draft: Run = {
+    ...base,
+    status: 'running',
+    runId: agentRunIdSchema.parse('draft'),
+    trace: { ...base.trace!, purpose: 'draft', parentRunId: base.runId }
+  };
+  const agent: Run = {
+    ...base,
+    status: 'running',
+    runId: agentRunIdSchema.parse('agent'),
+    trace: { ...base.trace!, kind: 'agent', purpose: 'flashcards', parentRunId: draft.runId }
+  };
 
-    react.render(<RunHistory runs={[root, plan, draft, agent]} />);
-    const running = `${en['workspace.state.running']}`;
+  react.render(<RunHistory runs={[root, plan, draft, agent]} />);
+  const running = `${en['workspace.state.running']}`;
 
-    expect(screen.getByRole('button', { name: `${en.AgentRunQuiz} ${running}` })).toHaveAttribute(
-      'aria-expanded',
-      'false'
-    );
-    expect(
-      screen.getByRole('button', { name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}` })
-    ).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: `${en.AgentRunDraft} ${running}` })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
-    expect(
-      screen.queryByRole('button', { name: `${en.AgentRunFlashcards} ${running}` })
-    ).not.toBeInTheDocument();
-    await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
-    expect(
-      await screen.findByRole('button', { name: `${en.AgentRunFlashcards} ${running}` })
-    ).toHaveAttribute('aria-expanded', 'true');
-  }
-);
+  expect(screen.getByRole('button', { name: `${en.AgentRunQuiz} ${running}` })).toHaveAttribute(
+    'aria-expanded',
+    'false'
+  );
+  expect(
+    screen.getByRole('button', { name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}` })
+  ).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: `${en.AgentRunDraft} ${running}` })).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  );
+  expect(
+    screen.queryByRole('button', { name: `${en.AgentRunFlashcards} ${running}` })
+  ).not.toBeInTheDocument();
+  await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
+  expect(
+    await screen.findByRole('button', { name: `${en.AgentRunFlashcards} ${running}` })
+  ).toHaveAttribute('aria-expanded', 'true');
+});
 
-test.unit.stable(
-  'nested expansion choices survive a parent panel unmounting',
-  async ({ react, expect, waitFor }) => {
-    const { screen } = react;
-    const child: Run = {
-      ...base,
-      runId: agentRunIdSchema.parse('nested'),
-      trace: { ...base.trace!, purpose: 'plan', parentRunId: base.runId }
-    };
-    const grandchild: Run = {
-      ...base,
-      runId: agentRunIdSchema.parse('deeper'),
-      trace: { ...base.trace!, purpose: 'draft', parentRunId: child.runId }
-    };
+test('nested expansion choices survive a parent panel unmounting', async ({ react, expect }) => {
+  const { screen } = react;
+  const child: Run = {
+    ...base,
+    runId: agentRunIdSchema.parse('nested'),
+    trace: { ...base.trace!, purpose: 'plan', parentRunId: base.runId }
+  };
+  const grandchild: Run = {
+    ...base,
+    runId: agentRunIdSchema.parse('deeper'),
+    trace: { ...base.trace!, purpose: 'draft', parentRunId: child.runId }
+  };
 
-    react.render(<RunHistory runs={[base, child, grandchild]} />);
-    const parent = screen.getByRole('button', {
-      name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}`
-    });
+  react.render(<RunHistory runs={[base, child, grandchild]} />);
+  const parent = screen.getByRole('button', {
+    name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}`
+  });
 
-    await react.user.click(parent);
-    await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
-    const nested = await screen.findByRole('button', {
+  await react.user.click(parent);
+  await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
+  const nested = await screen.findByRole('button', {
+    name: `${en.AgentRunDraft} ${en.AgentActivityStepComplete}`
+  });
+
+  await react.user.click(nested);
+  await react.user.click(parent);
+  await waitFor(() => expect(nested).not.toBeInTheDocument());
+  await react.user.click(parent);
+  await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
+  expect(
+    await screen.findByRole('button', {
       name: `${en.AgentRunDraft} ${en.AgentActivityStepComplete}`
-    });
+    })
+  ).toHaveAttribute('aria-expanded', 'true');
+});
 
-    await react.user.click(nested);
-    await react.user.click(parent);
-    await waitFor(() => expect(nested).not.toBeInTheDocument());
-    await react.user.click(parent);
-    await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
-    expect(
-      await screen.findByRole('button', {
-        name: `${en.AgentRunDraft} ${en.AgentActivityStepComplete}`
-      })
-    ).toHaveAttribute('aria-expanded', 'true');
-  }
-);
+test('child work is revealed inside its parent tool, even when snapshots arrive out of order', async ({
+  react,
+  expect
+}) => {
+  const { screen } = react;
+  const child: Run = {
+    ...base,
+    runId: agentRunIdSchema.parse('child'),
+    trace: {
+      ...base.trace!,
+      kind: 'agent',
+      purpose: 'plan',
+      parentRunId: base.runId,
+      parentToolCallId: 'tool'
+    }
+  };
 
-test.unit.stable(
-  'child work is revealed inside its parent tool, even when snapshots arrive out of order',
-  async ({ react, expect, within }) => {
-    const { screen } = react;
-    const child: Run = {
-      ...base,
-      runId: agentRunIdSchema.parse('child'),
-      trace: {
-        ...base.trace!,
-        kind: 'agent',
-        purpose: 'plan',
-        parentRunId: base.runId,
-        parentToolCallId: 'tool'
-      }
-    };
+  react.render(
+    <RunHistory
+      runs={[
+        child,
+        {
+          ...base,
+          tools: [{ toolCallId: 'tool', toolName: 'read_settings', status: 'completed' }]
+        }
+      ]}
+    />
+  );
+  await react.user.click(
+    screen.getByRole('button', { name: `${en.AgentRunQuiz} ${en.AgentActivityStepComplete}` })
+  );
+  expect(
+    screen.queryByRole('button', { name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}` })
+  ).not.toBeInTheDocument();
+  await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
+  const tool = await screen.findByRole('button', {
+    name: `${en.AssistantCallReadSettings} ${en.AssistantToolDone}`
+  });
 
-    react.render(
-      <RunHistory
-        runs={[
-          child,
-          {
-            ...base,
-            tools: [{ toolCallId: 'tool', toolName: 'read_settings', status: 'completed' }]
-          }
-        ]}
-      />
-    );
-    await react.user.click(
-      screen.getByRole('button', { name: `${en.AgentRunQuiz} ${en.AgentActivityStepComplete}` })
-    );
-    expect(
-      screen.queryByRole('button', { name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}` })
-    ).not.toBeInTheDocument();
-    await react.user.click(screen.getByRole('button', { name: en.AgentRunDetails }));
-    const tool = await screen.findByRole('button', {
-      name: `${en.AssistantCallReadSettings} ${en.AssistantToolDone}`
-    });
+  await react.user.click(tool);
+  const childButton = await screen.findByRole('button', {
+    name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}`
+  });
 
-    await react.user.click(tool);
-    const childButton = await screen.findByRole('button', {
-      name: `${en.AgentRunPlan} ${en.AgentActivityStepComplete}`
-    });
+  expect(
+    within(tool.parentElement!).getByRole('button', { name: childButton.textContent! })
+  ).toBeVisible();
+});
 
-    expect(
-      within(tool.parentElement!).getByRole('button', { name: childButton.textContent! })
-    ).toBeVisible();
-  }
-);
-
-test.unit.stable.extend('locale', 'italian')(
+test.extend('locale', 'italian')(
   'legacy and retained orphan runs stay inspectable with Italian labels',
   async ({ react, expect }) => {
     const { screen } = react;

@@ -1,7 +1,8 @@
-import { detectedMime, documentSchema } from '@study/contracts';
 import { unzipSync, zipSync } from 'fflate';
 import { expect, test } from 'vite-plus/test';
 
+import { documentSchema } from '../entities/document.entity.ts';
+import { detectedMime } from '../support/sniff.shared.ts';
 import { decoderPath } from './capability.decoder.ts';
 import { decodeSpreadsheet } from './spreadsheet.decoder.ts';
 

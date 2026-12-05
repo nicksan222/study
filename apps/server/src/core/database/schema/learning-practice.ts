@@ -1,6 +1,5 @@
-import type { ErrorKind } from '@study/contracts';
-import type { MaterialVersionId, ProjectId, QuizAttemptId } from '@study/contracts';
-
+import type { ErrorKind } from '../../../api/errors.ts';
+import type { MaterialVersionId, ProjectId, QuizAttemptId } from '../../../api/ids.ts';
 import {
   defineTable,
   sql,

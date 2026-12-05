@@ -1,12 +1,12 @@
 import { AgentFunction } from '@nestjs/ai';
 import { Injectable } from '@nestjs/common';
 import type { Type } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
-import type { AgentUpdate } from '@study/contracts';
 import { describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
 import { openAgentRunner } from '../../../test/testing/agent-runner.ts';
+import { StudyError } from '../../api/errors.ts';
+import type { AgentUpdate } from '../../workflows/dto/agent-progress.dto.ts';
 import { Agent } from './agent.base.ts';
 import { ToolGuide } from './tools/tool-guide.decorator.ts';
 

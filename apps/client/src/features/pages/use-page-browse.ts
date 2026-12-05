@@ -1,4 +1,4 @@
-import type { PageId, ProjectId } from '@study/contracts';
+import type { PageId, ProjectId } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

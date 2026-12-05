@@ -1,4 +1,4 @@
-import type { Source, SourceId } from '@study/contracts';
+import type { Source, SourceId } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 

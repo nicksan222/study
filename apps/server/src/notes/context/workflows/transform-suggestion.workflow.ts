@@ -1,13 +1,14 @@
 import type { Type } from '@nestjs/common';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import type { RunSelectionContext } from '@study/contracts';
 
-import { AgentRunner } from '../../../core/ai/agent-runner.service.ts';
-import type { Agent } from '../../../core/ai/agent.base.ts';
-import { eventOf, StartsOn } from '../../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf, OutboxInput } from '../../../core/outbox/outbox.decorators.ts';
-import { exhausted, outcome, settled } from '../../../core/workflows/workflow-engine.module.ts';
+import { AgentRunner } from '#core/ai';
+import type { Agent } from '#core/ai';
+import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
+import { exhausted, outcome, settled } from '#core/workflows/workflow-engine.module';
+
+import type { RunSelectionContext } from '../../entities/note-context.entity.ts';
 import * as featureErrors from '../../errors.ts';
 import {
   EnglishInstructionSuggestionAgent,

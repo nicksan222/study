@@ -1,14 +1,14 @@
 /** @file Reads supported Office archive documents and converts their structured text and tables into canonical document blocks. */
 
-import { createBlock, plainBlock } from '@study/contracts';
-import type { Anchor, Block } from '@study/contracts';
-import type { Document } from '@study/contracts';
-import type { Inline } from '@study/contracts';
 import { load } from 'cheerio';
 import { XMLValidator } from 'fast-xml-parser';
 import type { ZipFile } from 'yauzl';
 
+import type { Anchor, Block } from '../entities/document.entity.ts';
+import type { Document } from '../entities/document.entity.ts';
+import type { Inline } from '../entities/document.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { createBlock, plainBlock } from '../support/document.shared.ts';
 import { checkAbort, document, orStudyError } from './common.decoder.ts';
 import { openZip, nextZipEntry, readZipXml } from './zip.decoder.ts';
 

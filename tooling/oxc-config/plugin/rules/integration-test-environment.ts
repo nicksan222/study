@@ -25,10 +25,10 @@ import { resolveValue } from '../module-values.ts';
 import { bunOperation } from '../process-operations.ts';
 import { property } from '../syntax.ts';
 
+const integrations = 'apps/server/src/integrations';
+
 function workspace(filename: string) {
-  const marker = filename.match(
-    /^(.*)\/(?:packages\/integrations|apps\/server|tooling\/testing)\//
-  );
+  const marker = filename.match(/^(.*)\/(?:apps\/server|tooling\/testing)\//);
 
   return marker?.[1];
 }
@@ -48,7 +48,7 @@ for (const root of roots) problemsByRoot.set(root, await fixtureProblems(root));
 type Fixture = { executable?: string };
 
 async function providerDirectories(root: string): Promise<Set<string>> {
-  const directory = `${root}/packages/integrations/src/providers`;
+  const directory = `${root}/${integrations}/providers`;
   const providers = new Set<string>();
 
   for await (const entry of new Bun.Glob('*/**').scan({ cwd: directory }))
@@ -208,7 +208,7 @@ export default defineRule({
           context.report({ node, messageId: 'runtime' });
       },
       Program(node) {
-        if (filename === `${root}/packages/integrations/src/index.ts`) {
+        if (filename === `${root}/${integrations}/support/provider-registry.ts`) {
           for (const reason of problemsByRoot.get(root) ?? ['Cannot inspect integration fixtures.'])
             context.report({ node, messageId: 'environment', data: { reason } });
         }

@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 import type {
   Document,
   PageId,
@@ -6,7 +6,7 @@ import type {
   NoteId,
   SavePageInput,
   Page
-} from '@study/contracts';
+} from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 

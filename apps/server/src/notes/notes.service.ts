@@ -1,102 +1,35 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { NoteMode as NoteModes } from '@study/contracts';
+import { text } from '@study/localization';
 import type {
   ApplyProposalInput,
-  ArchivedNoteItem,
-  AskInput,
-  AskResult,
-  AssistantAskInput,
-  AssistantChatStart,
-  AssistantChats,
-  AssistantChatsInput,
-  AssistantCompactionInput,
-  AssistantCompactionPlan,
-  AssistantContext,
-  AssistantContextInput,
-  AssistantMemory,
-  AssistantNoteInput,
-  AssistantToolIntent,
-  AssistantToolReceipt,
-  AssistantToolResult,
-  CaptureNoteContext,
-  CaptureStudyEvidenceInput,
-  ChatMessage,
-  ConvertMessageInput,
-  CountNotesInput,
-  CreateNoteInput,
-  CreateUntitledNoteInput,
-  EditMessageInput,
-  ErrorKind,
-  JsonValue,
   KeepProposalInput,
-  MergeNotesInput,
-  MessageId,
-  MessageIdInput,
-  MessageVersionCitations,
-  Note,
-  NoteArchiveInput,
-  NoteAssistantInput,
-  NoteBody,
-  NoteBodyInput,
-  NoteDeletion,
-  NoteId,
-  NoteIdInput,
-  NoteMode,
-  NotePage,
-  NotePageInput,
-  NoteSelection,
-  NoteSelectionInput,
-  NoteSummaries,
-  NoteWorkInput,
-  NoteWorkPage,
   PageTransformContext,
-  PageVersionId,
-  PostMessageInput,
-  ProjectId,
   ProposalOutcome,
-  PublishReplyInput,
-  PublishTitleInput,
-  QuestionClassification,
-  QuestionVersionInput,
-  ReanswerInput,
-  RenameNoteInput,
-  ReplyRequest,
-  ReplyRequestInput,
-  ReplySnapshot,
-  ReplySnapshotInput,
-  ReplyVersion,
-  ReplyVersionInput,
-  ResolvedContentInput,
-  RewriteMessageInput,
-  RunSelectionContext,
-  SaveNoteBodyInput,
-  SetActiveVersionInput,
-  SetMessageKindInput,
-  SetNoteItemArchived,
-  SourceId,
   StudyNotesRequest,
-  ThreadInput,
-  ThreadPage,
-  TitleRequest,
-  TitleSnapshot,
-  TitleSnapshotInput,
   TransformKey,
   TransformPublication,
   TransformRequest,
-  TransformSnapshot,
-  TransformSuggestionInput,
-  UpdateMessageDescriptionInput,
-  UpdateNoteSelection,
-  VersionId
-} from '@study/contracts';
-import { text } from '@study/localization';
+  TransformSnapshot
+} from '@study/server/api';
 
-import { Clock } from '../core/clock/clock.service.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
-import type { Transaction } from '../core/database/database.service.ts';
-import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
-import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+
+import type { ErrorKind } from '../api/errors.ts';
+import type {
+  MessageId,
+  NoteId,
+  PageVersionId,
+  ProjectId,
+  SourceId,
+  VersionId
+} from '../api/ids.ts';
+import type { ResolvedContentInput } from '../api/inputs.ts';
+import type { JsonValue } from '../api/json.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import type { TransformRetry } from '../pages/pages.service.types.ts';
 import { RecordingsService } from '../recordings/recordings.service.ts';
@@ -109,6 +42,85 @@ import type {
   NoteStudyEvidence,
   TransformSuggestionRequested
 } from './context/note-pages.types.ts';
+import type { AssistantChats, AssistantChatsInput } from './dto/assistant-chats.dto.ts';
+import type {
+  AssistantAskInput,
+  AssistantChatStart,
+  AssistantCompactionInput,
+  AssistantContextInput,
+  AssistantNoteInput,
+  AssistantToolIntent,
+  AssistantToolResult,
+  NoteAssistantInput
+} from './dto/assistant-inputs.dto.ts';
+import type {
+  ConvertMessageInput,
+  EditMessageInput,
+  MessageIdInput,
+  PostMessageInput,
+  QuestionVersionInput,
+  ReanswerInput,
+  ReplyVersionInput,
+  RewriteMessageInput,
+  SetActiveVersionInput,
+  SetMessageKindInput,
+  UpdateMessageDescriptionInput
+} from './dto/message-inputs.dto.ts';
+import type { NoteArchiveInput, SetNoteItemArchived } from './dto/note-archive.dto.ts';
+import type {
+  CaptureStudyEvidenceInput,
+  CountNotesInput,
+  CreateNoteInput,
+  CreateUntitledNoteInput,
+  MergeNotesInput,
+  NoteBodyInput,
+  NoteIdInput,
+  RenameNoteInput,
+  SaveNoteBodyInput
+} from './dto/note-inputs.dto.ts';
+import type { NotePage, NotePageInput } from './dto/note-page.dto.ts';
+import type {
+  CaptureNoteContext,
+  NoteSelectionInput,
+  UpdateNoteSelection
+} from './dto/note-selection.dto.ts';
+import type { NoteWorkInput, NoteWorkPage } from './dto/note-work.dto.ts';
+import type {
+  AskInput,
+  PublishReplyInput,
+  PublishTitleInput,
+  ReplyRequestInput,
+  ReplySnapshotInput,
+  TitleSnapshotInput
+} from './dto/reply-inputs.dto.ts';
+import type { TransformSuggestionInput } from './dto/suggest-transform-field.dto.ts';
+import type { ThreadInput, ThreadPage } from './dto/thread-page.dto.ts';
+import type { ArchivedNoteItem } from './entities/archived-note-item.entity.ts';
+import type {
+  AssistantCompactionPlan,
+  AssistantContext,
+  AssistantMemory,
+  AssistantToolReceipt
+} from './entities/assistant.entity.ts';
+import type {
+  ChatMessage,
+  MessageVersionCitations,
+  QuestionClassification
+} from './entities/chat-message.entity.ts';
+import type { NoteBody } from './entities/note-body.entity.ts';
+import type { NoteSelection, RunSelectionContext } from './entities/note-context.entity.ts';
+import type { NoteDeletion } from './entities/note-deletion.entity.ts';
+import { NoteMode as NoteModes } from './entities/note-mode.entity.ts';
+import type { NoteMode } from './entities/note-mode.entity.ts';
+import type { NoteSummaries } from './entities/note-summary.entity.ts';
+import type { Note } from './entities/note.entity.ts';
+import type {
+  AskResult,
+  ReplyRequest,
+  ReplySnapshot,
+  ReplyVersion
+} from './entities/reply.entity.ts';
+import type { TitleRequest, TitleSnapshot } from './entities/title.entity.ts';
 import * as featureErrors from './errors.ts';
 import { NoteDeletionService } from './library/note-deletion.service.ts';
 import { NoteMergeRepository } from './library/note-merge.repository.ts';

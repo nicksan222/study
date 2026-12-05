@@ -1,4 +1,4 @@
-import { themeColorKeys } from '@study/contracts';
+import { themeColorKeys } from '@study/server/api';
 import { parseTheme } from '@study/theme';
 
 import { themes } from '../../src/core/database/schema.ts';

@@ -1,6 +1,7 @@
-import type { ErrorKind, IntegrationImportId } from '@study/contracts';
+import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
 
-import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
+import type { ErrorKind } from '../api/errors.ts';
+import type { IntegrationImportId } from './entities/integration-import.entity.ts';
 
 export interface ImportAttempt {
   readonly id: IntegrationImportId;

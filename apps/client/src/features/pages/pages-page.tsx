@@ -1,5 +1,5 @@
-import type { ProjectId, PageSummary } from '@study/contracts';
 import { PageIcon, RefreshIcon } from '@study/icons';
+import type { ProjectId, PageSummary } from '@study/server/api';
 import { IconButton, PageOverview } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 

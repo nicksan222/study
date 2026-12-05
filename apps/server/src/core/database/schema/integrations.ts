@@ -1,6 +1,5 @@
-import type { ProjectId, NoteId, PageId, SourceId } from '@study/contracts';
-import type { IntegrationImportId } from '@study/contracts';
-
+import type { ProjectId, NoteId, PageId, SourceId } from '../../../api/ids.ts';
+import type { IntegrationImportId } from '../../../integrations/entities/integration-import.entity.ts';
 import { defineTable, text, integer, check, sql, index, primaryKey } from '../schema-builder.ts';
 import { notes } from './notes.ts';
 import { pages } from './pages.ts';

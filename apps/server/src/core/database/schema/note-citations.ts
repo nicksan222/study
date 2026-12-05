@@ -1,7 +1,6 @@
 /** Raw-note citation identity points at exact external content owners. */
-import type { ContentSnapshotId, PageVersionId, SourceId, VersionId } from '@study/contracts';
-import type { BlockId } from '@study/contracts';
-
+import type { ContentSnapshotId, PageVersionId, SourceId, VersionId } from '../../../api/ids.ts';
+import type { BlockId } from '../../../sources/entities/document.entity.ts';
 import { defineTable, sql, integer, text, primaryKey, index, check } from '../schema-builder.ts';
 import type { AnySQLiteColumn } from '../schema-builder.ts';
 import { content_snapshots } from './content-snapshots.ts';

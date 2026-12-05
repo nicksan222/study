@@ -1,5 +1,6 @@
-import { chatGptModelIds, LlmModel, StudyError } from '@study/contracts';
-import type { ModelTier } from '@study/contracts';
+import { StudyError } from '../../api/errors.ts';
+import { chatGptModelIds, LlmModel } from '../../settings/entities/llm-settings.entity.ts';
+import type { ModelTier } from '../../settings/entities/llm-settings.entity.ts';
 
 const disabled = /(?:^|[^a-z])astra(?=[^a-z]|$)|^openrouter\/auto$/i;
 

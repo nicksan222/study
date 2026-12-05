@@ -3,8 +3,13 @@ import {
   noteIdSchema,
   chatMessageSchema,
   defaultWorkspacePreferences
-} from '@study/contracts';
-import { test } from '@study/testing';
+} from '@study/server/api';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { vi } from 'vite-plus/test';
+
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 let usePageAutosave: typeof __MockType0.usePageAutosave;
 
@@ -50,7 +55,7 @@ function message(text: string, versionId = 10n, basedOn: bigint | null = null) {
 }
 
 function mount(
-  { rpcTestTransport, renderHook }: Pick<test.unit.Context, 'rpcTestTransport' | 'renderHook'>,
+  { rpcTestTransport, renderHook }: Pick<ClientTestContext, 'rpcTestTransport' | 'renderHook'>,
   page: PageTarget = target
 ) {
   const fixture = rpcTestTransport(async (tag, input) => {
@@ -66,204 +71,192 @@ function mount(
   return renderHook(() => usePageAutosave(id, page), { wrapper: fixture.wrapper });
 }
 
-function createMockState(mock: test.Mock) {
+function createMockState() {
   return {
     preferences: (() => ({ autosaveIntervalSeconds: 3 }))(),
-    api: (() => ({ post: mock.fn(), edit: mock.fn(), message: mock.fn() }))()
+    api: (() => ({ post: vi.fn(), edit: vi.fn(), message: vi.fn() }))()
   };
 }
 
-test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
+test.beforeEach(async ({ moduleMocks }) => {
+  const __mockState = createMockState();
 
   preferences = __mockState.preferences;
   api = __mockState.api;
 
-  mock('#client/lib/workspace-preferences.queries.ts', () => ({
-    useWorkspacePreferences: () => ({ ...defaultWorkspacePreferences, ...preferences })
-  }));
+  moduleMocks.use(
+    vi.doMock('#client/lib/workspace-preferences.queries.ts', () => ({
+      useWorkspacePreferences: () => ({ ...defaultWorkspacePreferences, ...preferences })
+    }))
+  );
   const __mockModule0 = await import('./page-autosave.queries');
 
   usePageAutosave = __mockModule0.usePageAutosave;
 });
 
-test.unit.beforeEach(({ vi }) => {
+test.beforeEach(() => {
   vi.useFakeTimers();
   vi.resetAllMocks();
 });
-test.unit.afterEach(({ cleanup, vi }) => {
+test.afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
 
-test.unit.stable(
-  'autosaves every three seconds, serializes writes and preserves typing during a pending save',
-  async ({ act, vi, expect, rpcTestTransport, renderHook }) => {
-    let accept!: (value: ReturnType<typeof message>) => void;
+test('autosaves every three seconds, serializes writes and preserves typing during a pending save', async ({
+  expect
+}) => {
+  let accept!: (value: ReturnType<typeof message>) => void;
 
-    api.post.mockReturnValue(
-      new Promise((resolve) => {
-        accept = resolve;
-      })
-    );
-    api.edit.mockResolvedValue(message('Later typing', 11n, 10n));
-    const view = mount({ rpcTestTransport, renderHook });
+  api.post.mockReturnValue(
+    new Promise((resolve) => {
+      accept = resolve;
+    })
+  );
+  api.edit.mockResolvedValue(message('Later typing', 11n, 10n));
+  const view = mount({ rpcTestTransport, renderHook });
 
-    act(() => view.result.current.setText('# First page'));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    expect(api.post).toHaveBeenCalledExactlyOnceWith({
-      noteId: id,
-      captureKey: 'page-test-capture',
-      text: '# First page',
-      format: 'document',
-      requestReply: false
-    });
-    act(() => view.result.current.setText('Later typing'));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6000);
-    });
-    expect(api.post).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      accept(message('# First page'));
-    });
-    expect(view.result.current.draft.text).toBe('Later typing');
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    expect(api.edit).toHaveBeenCalledExactlyOnceWith({
-      messageId: 2n,
-      text: 'Later typing',
-      expectedActiveVersionId: 10n
-    });
-  }
-);
+  act(() => view.result.current.setText('# First page'));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  expect(api.post).toHaveBeenCalledExactlyOnceWith({
+    noteId: id,
+    captureKey: 'page-test-capture',
+    text: '# First page',
+    format: 'document',
+    requestReply: false
+  });
+  act(() => view.result.current.setText('Later typing'));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(6000);
+  });
+  expect(api.post).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    accept(message('# First page'));
+  });
+  expect(view.result.current.draft.text).toBe('Later typing');
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  expect(api.edit).toHaveBeenCalledExactlyOnceWith({
+    messageId: 2n,
+    text: 'Later typing',
+    expectedActiveVersionId: 10n
+  });
+});
 
-test.unit.stable(
-  'retains an uncertain creation across remounts and retries its exact capture identity only on request',
-  async ({ act, vi, expect, rpcTestTransport, renderHook }) => {
-    api.post
-      .mockRejectedValueOnce(new StudyError('transient', 'offline'))
-      .mockResolvedValueOnce(message('Original'));
-    const first = mount({ rpcTestTransport, renderHook });
+test('retains an uncertain creation across remounts and retries its exact capture identity only on request', async ({
+  expect
+}) => {
+  api.post
+    .mockRejectedValueOnce(new StudyError('transient', 'offline'))
+    .mockResolvedValueOnce(message('Original'));
+  const first = mount({ rpcTestTransport, renderHook });
 
-    act(() => first.result.current.setText('Original'));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    first.unmount();
-    const next = mount({ rpcTestTransport, renderHook }, target);
+  act(() => first.result.current.setText('Original'));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  first.unmount();
+  const next = mount({ rpcTestTransport, renderHook }, target);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9000);
-    });
-    expect(api.post).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await next.result.current.save();
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(api.post.mock.calls[1]).toEqual(api.post.mock.calls[0]);
-    expect(next.result.current.draft.error).toBeUndefined();
-  }
-);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(9000);
+  });
+  expect(api.post).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await next.result.current.save();
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(api.post.mock.calls[1]).toEqual(api.post.mock.calls[0]);
+  expect(next.result.current.draft.error).toBeUndefined();
+});
 
-test.unit.stable(
-  'keeps local changes when another writer advances the active version',
-  async ({ act, vi, expect, rpcTestTransport, renderHook }) => {
-    api.edit.mockRejectedValue(new StudyError('invalid_input', 'conflict'));
-    api.message.mockResolvedValue(message('Other writer', 11n, 10n));
-    const view = mount(
-      { rpcTestTransport, renderHook },
-      { kind: 'message', message: message('Original') }
-    );
+test('keeps local changes when another writer advances the active version', async ({ expect }) => {
+  api.edit.mockRejectedValue(new StudyError('invalid_input', 'conflict'));
+  api.message.mockResolvedValue(message('Other writer', 11n, 10n));
+  const view = mount(
+    { rpcTestTransport, renderHook },
+    { kind: 'message', message: message('Original') }
+  );
 
-    act(() => view.result.current.setText('My changes'));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    expect(view.result.current.draft.text).toBe('My changes');
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(view.result.current.draft.conflict?.activeVersionId).toBe(11n);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9000);
-    });
-    expect(api.edit).toHaveBeenCalledTimes(1);
-  }
-);
+  act(() => view.result.current.setText('My changes'));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  expect(view.result.current.draft.text).toBe('My changes');
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(view.result.current.draft.conflict?.activeVersionId).toBe(11n);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(9000);
+  });
+  expect(api.edit).toHaveBeenCalledTimes(1);
+});
 
-test.unit.stable(
-  'flushes edits typed during a save when their document tab closes',
-  async ({ act, vi, expect, rpcTestTransport, renderHook }) => {
-    let accept!: (value: ReturnType<typeof message>) => void;
+test('flushes edits typed during a save when their document tab closes', async ({ expect }) => {
+  let accept!: (value: ReturnType<typeof message>) => void;
 
-    api.post.mockReturnValue(
-      new Promise((resolve) => {
-        accept = resolve;
-      })
-    );
-    api.edit.mockResolvedValue(message('Final text', 11n, 10n));
-    const view = mount({ rpcTestTransport, renderHook });
+  api.post.mockReturnValue(
+    new Promise((resolve) => {
+      accept = resolve;
+    })
+  );
+  api.edit.mockResolvedValue(message('Final text', 11n, 10n));
+  const view = mount({ rpcTestTransport, renderHook });
 
-    act(() => view.result.current.setText('First text'));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
-    });
-    act(() => view.result.current.setText('Final text'));
-    view.unmount();
-    await act(async () => {
-      accept(message('First text'));
-    });
-    expect(api.post).toHaveBeenCalledTimes(1);
-    expect(api.edit).toHaveBeenCalledExactlyOnceWith({
-      messageId: 2n,
-      text: 'Final text',
-      expectedActiveVersionId: 10n
-    });
-  }
-);
+  act(() => view.result.current.setText('First text'));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  act(() => view.result.current.setText('Final text'));
+  view.unmount();
+  await act(async () => {
+    accept(message('First text'));
+  });
+  expect(api.post).toHaveBeenCalledTimes(1);
+  expect(api.edit).toHaveBeenCalledExactlyOnceWith({
+    messageId: 2n,
+    text: 'Final text',
+    expectedActiveVersionId: 10n
+  });
+});
 
-test.unit.stable(
-  'reconciles a lost edit receipt without creating a duplicate version',
-  async ({ act, vi, expect, rpcTestTransport, renderHook }) => {
-    api.edit.mockRejectedValue(new StudyError('transient', 'Lost receipt'));
-    api.message.mockResolvedValue(message('Updated text', 11n, 10n));
-    const view = mount(
-      { rpcTestTransport, renderHook },
-      { kind: 'message', message: message('Original') }
-    );
+test('reconciles a lost edit receipt without creating a duplicate version', async ({ expect }) => {
+  api.edit.mockRejectedValue(new StudyError('transient', 'Lost receipt'));
+  api.message.mockResolvedValue(message('Updated text', 11n, 10n));
+  const view = mount(
+    { rpcTestTransport, renderHook },
+    { kind: 'message', message: message('Original') }
+  );
 
-    act(() => view.result.current.setText('Updated text'));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3001);
-    });
-    expect(view.result.current.draft.error).toBeUndefined();
-    expect(view.result.current.draft.savedText).toBe('Updated text');
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9000);
-    });
-    expect(api.edit).toHaveBeenCalledTimes(1);
-  }
-);
+  act(() => view.result.current.setText('Updated text'));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3001);
+  });
+  expect(view.result.current.draft.error).toBeUndefined();
+  expect(view.result.current.draft.savedText).toBe('Updated text');
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(9000);
+  });
+  expect(api.edit).toHaveBeenCalledTimes(1);
+});
 
-test.unit.stable(
-  'waits for the configured autosave interval before creating a page',
-  async ({ act, vi, expect, rpcTestTransport, renderHook }) => {
-    preferences.autosaveIntervalSeconds = 8;
-    api.post.mockResolvedValue(message('Longer pause'));
-    const view = mount({ rpcTestTransport, renderHook });
+test('waits for the configured autosave interval before creating a page', async ({ expect }) => {
+  preferences.autosaveIntervalSeconds = 8;
+  api.post.mockResolvedValue(message('Longer pause'));
+  const view = mount({ rpcTestTransport, renderHook });
 
-    act(() => view.result.current.setText('Longer pause'));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(7999);
-    });
-    expect(api.post).not.toHaveBeenCalled();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(api.post).toHaveBeenCalledTimes(1);
-    preferences.autosaveIntervalSeconds = 3;
-  }
-);
+  act(() => view.result.current.setText('Longer pause'));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(7999);
+  });
+  expect(api.post).not.toHaveBeenCalled();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(api.post).toHaveBeenCalledTimes(1);
+  preferences.autosaveIntervalSeconds = 3;
+});

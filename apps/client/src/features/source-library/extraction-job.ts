@@ -1,6 +1,6 @@
-import { isRetryable, sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/contracts';
-import type { Execution, ImportCapability, SourceProcessingJob } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
+import { isRetryable, sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/server/api';
+import type { Execution, ImportCapability, SourceProcessingJob } from '@study/server/api';
 
 type Processing = SourceProcessingJob;
 

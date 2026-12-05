@@ -1,4 +1,4 @@
-import type { NoteId, ProjectId, SourceId } from '@study/contracts';
+import type { NoteId, ProjectId, SourceId } from '../../api/ids.ts';
 
 export interface RecordingMessageInput {
   readonly requestId: string;

@@ -1,4 +1,4 @@
-import { pathBelow, resolveRelative, withoutExtension } from './application-layout.ts';
+import { serverImportTarget } from './application-layout.ts';
 import {
   binding,
   destructuredPath,
@@ -9,19 +9,6 @@ import {
   stringLiteral
 } from './lexical-bindings.ts';
 import { requireBindings } from './require-bindings.ts';
-
-function serverPath(filename: string): string | null {
-  return pathBelow(filename, '/apps/server/src/');
-}
-
-/** Resolves a relative specifier to a module path below `apps/server/src`. */
-function targetPath(filename: string, source: string): string | null {
-  const file = serverPath(filename);
-
-  if (file === null || !source.startsWith('.')) return null;
-
-  return withoutExtension(resolveRelative(file, source));
-}
 
 export function moduleEdges(
   context: any,
@@ -137,7 +124,7 @@ function directImport(context: any, def: any): ReturnType<typeof importedValue> 
 
   return {
     source,
-    target: targetPath(context.filename, source),
+    target: serverImportTarget(context.filename, source),
     name: runtimeImportName(def)
   };
 }

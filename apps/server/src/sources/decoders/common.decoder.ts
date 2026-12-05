@@ -1,8 +1,8 @@
 /** @file Provides shared input-size, cancellation, and anchored-document helpers used by source decoders. */
 
-import { StudyError } from '@study/contracts';
-import type { Block, Document, ErrorKind } from '@study/contracts';
-
+import { StudyError } from '../../api/errors.ts';
+import type { ErrorKind } from '../../api/errors.ts';
+import type { Block, Document } from '../entities/document.entity.ts';
 import * as featureErrors from '../errors.ts';
 
 export const DEFAULT_MAX_BYTES = 32 * 1024 * 1024;

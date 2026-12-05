@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
-import { createBlock } from '@study/contracts';
-import type { ContentInput, CreateMaterialInput, ProjectId } from '@study/contracts';
+import { createBlock } from '@study/server/api';
+import type { ContentInput, CreateMaterialInput, ProjectId } from '@study/server/api';
 
 import type { Transaction } from '../../src/core/database/database.service.ts';
 import { MaterialContentRepository } from '../../src/materials/library/material-content.repository.ts';

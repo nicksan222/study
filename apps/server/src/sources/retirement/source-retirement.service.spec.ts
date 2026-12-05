@@ -1,14 +1,16 @@
 import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { eq, workflowEvents } from '#core/database/index';
+
 import { createTestApp } from '../../../test/testing/create-test-app.ts';
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { settleSourceIngestion, sourceEventCount } from '../../../test/testing/source-workflows.ts';
 import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { eq, workflowEvents } from '../../core/database/index.ts';
 import { SourcesRepository } from '../sources.repository.ts';
 import { SourcesService } from '../sources.service.ts';
+import { createBlock } from '../support/document.shared.ts';
 import { SourceRetirementRepository } from './source-retirement.repository.ts';
 import { SourceRetirementService } from './source-retirement.service.ts';
 
@@ -161,4 +163,44 @@ test('deletes a source with its revisions after previewing what goes', async () 
   expect(await retirement.delete({ id: source.id })).toBe(false);
   expect(sources.find({ id: source.id })).toBeNull();
   expect(sourceEventCount(app, 'SourceDeleted', source.id)).toBe(1);
+});
+
+test('an authored page with a managed image retains its source', async () => {
+  await using app = await createTestApp();
+  const { sources, pages } = app.client;
+  const source = await sources.create({
+    name: 'illustration.png',
+    bytes: Uint8Array.fromBase64(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR8sAAAAASUVORK5CYII='
+    ),
+    projectId: null
+  });
+  const input = { id: source.id };
+
+  await expect(sources.previewDeletion(input)).resolves.toMatchObject({ blockedBy: [] });
+  await pages.create({
+    createKey: crypto.randomUUID(),
+    title: 'Cell illustration',
+    inputs: [],
+    citations: [],
+    document: {
+      blocks: [createBlock({ type: 'image', sourceId: source.id, revision: 1, alt: 'Cell' })],
+      meta: {
+        extractor: null,
+        extractorVersion: 1,
+        provider: null,
+        durationMs: null,
+        pageCount: null,
+        refiners: [],
+        waitingFor: [],
+        corrected: false,
+        omissions: []
+      }
+    }
+  });
+
+  await expect(sources.previewDeletion(input)).resolves.toMatchObject({
+    blockedBy: ['image_assets']
+  });
+  await expect(sources.delete(input)).rejects.toMatchObject({ kind: 'invalid_input' });
 });

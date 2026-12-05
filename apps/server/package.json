@@ -2,11 +2,19 @@
   "name": "@study/server",
   "private": true,
   "type": "module",
+  "imports": {
+    "#core": "./src/core/core.module.ts",
+    "#core/ai": "./src/core/ai/index.ts",
+    "#core/*": "./src/core/*.ts"
+  },
   "exports": {
+    "./api": "./src/api/index.ts",
     "./testing": "./test/testing/create-test-app.ts",
     "./testing/control": "./test/testing/control/index.ts",
     "./testing/seed": "./test/testing/seed.ts",
-    "./theme-css": "./src/core/database/theme-css.ts"
+    "./theme-css": "./src/core/database/theme-css.ts",
+    "./testing/ai-mock": "./test/testing/ai-mock.ts",
+    "./testing/support": "./test/testing/support/index.ts"
   },
   "scripts": {
     "test": "bun --bun vp test run --config ../../vite.config.ts --project server apps/server",
@@ -37,8 +45,6 @@
     "@orpc/openapi": "1.17.3",
     "@orpc/server": "1.17.3",
     "@orpc/zod": "1.17.3",
-    "@study/contracts": "*",
-    "@study/integrations": "*",
     "@study/localization": "*",
     "@study/theme": "*",
     "ai": "7.1.0",
@@ -58,7 +64,6 @@
   "devDependencies": {
     "@nestjs/cli": "12.0.15",
     "@nestjs/testing": "12.6.3",
-    "@study/testing": "*",
     "@types/yauzl": "3.4.0",
     "drizzle-kit": "1.0.0-rc.5",
     "fast-check": "4.10.2"

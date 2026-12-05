@@ -1,7 +1,13 @@
-import { storedTransformRequestSchema, transformReportSchema } from '@study/contracts';
-import type { StoredTransformRequest, TransformReport } from '@study/contracts';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
 
-import { parseStored, stringify } from '../../../core/workflows/schema-json.service.ts';
+import {
+  storedTransformRequestSchema,
+  transformReportSchema
+} from '../../entities/page-transform.entity.ts';
+import type {
+  StoredTransformRequest,
+  TransformReport
+} from '../../entities/page-transform.entity.ts';
 
 export function decodeTransformRequest(text: string): StoredTransformRequest {
   return parseStored(storedTransformRequestSchema, text);

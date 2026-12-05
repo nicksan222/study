@@ -1,34 +1,36 @@
 import { Injectable } from '@nestjs/common';
-import { assistantContextBudget, NoteMode } from '@study/contracts';
-import type {
-  AssistantChatStart,
-  AssistantChats,
-  AssistantChatsInput,
-  AssistantCompactionInput,
-  AssistantCompactionPlan,
-  AssistantContext,
-  AssistantContextInput,
-  AssistantMemory,
-  AssistantNoteInput,
-  AssistantToolIntent,
-  AssistantToolReceipt,
-  AssistantToolResult,
-  JsonValue,
-  MessageId,
-  Note,
-  NoteAssistantInput,
-  NoteId
-} from '@study/contracts';
 import { text } from '@study/localization';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+
+import type { MessageId, NoteId } from '../../api/ids.ts';
+import type { JsonValue } from '../../api/json.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
+import type { AssistantChats, AssistantChatsInput } from '../dto/assistant-chats.dto.ts';
+import type {
+  AssistantChatStart,
+  AssistantCompactionInput,
+  AssistantContextInput,
+  AssistantNoteInput,
+  AssistantToolIntent,
+  AssistantToolResult,
+  NoteAssistantInput
+} from '../dto/assistant-inputs.dto.ts';
+import type {
+  AssistantCompactionPlan,
+  AssistantContext,
+  AssistantMemory,
+  AssistantToolReceipt
+} from '../entities/assistant.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
+import type { Note } from '../entities/note.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NotesRepository, requireNote } from '../notes.repository.ts';
 import { NoteAssistantRepository } from './note-assistant.repository.ts';
 import type { AssistantState } from './note-assistant.types.ts';
+import { assistantContextBudget } from './support/assistant-context-budget.shared.ts';
 import { plainPreview } from './support/assistant-text.ts';
 
 const changes = ['notes'] as const;

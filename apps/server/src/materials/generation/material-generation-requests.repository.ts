@@ -1,16 +1,18 @@
 /** @file Owns generation requests within this feature. */
 
 import { Injectable } from '@nestjs/common';
-import type { ErrorKind } from '@study/contracts';
-import { materialGenerationInputSchema, materialGenerationPayloadSchema } from '@study/contracts';
 import type { z } from 'zod';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import * as s from '../../core/database/index.ts';
-import { eq } from '../../core/database/index.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
-import { stringify } from '../../core/workflows/schema-json.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import * as s from '#core/database/index';
+import { eq } from '#core/database/index';
+import { OutboxService } from '#core/outbox/outbox.service';
+import { stringify } from '#core/workflows/schema-json.service';
+
+import type { ErrorKind } from '../../api/errors.ts';
+import { materialGenerationInputSchema } from '../dto/request-material-generation.dto.ts';
+import { materialGenerationPayloadSchema } from '../entities/material-generation.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialExactInputsRepository } from '../library/material-exact-inputs.repository.ts';
 import { required } from '../library/material-reads.repository.ts';

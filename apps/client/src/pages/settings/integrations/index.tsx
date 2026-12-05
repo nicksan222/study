@@ -1,6 +1,6 @@
-import type { IntegrationImport, IntegrationWarning } from '@study/contracts';
 import { UploadIcon } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
+import type { IntegrationImport, IntegrationWarning } from '@study/server/api';
 import { RetryButton, Button, Disclosure, ErrorState, Input, Loading, Settings } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 import { useRef } from 'react';

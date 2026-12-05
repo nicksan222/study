@@ -1,15 +1,10 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { documentSchema, Language, textConversionInputSchema } from '@study/contracts';
-import type {
-  ConversionStrategy,
-  Document,
-  ImportCapability,
-  ImportCapabilityInput
-} from '@study/contracts';
 import { text } from '@study/localization';
+import { Language } from '@study/server/api';
 
-import { AI_CREDENTIALS, AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
-import type { AiCredentials, AiPreferences } from '../core/ai/ai.tokens.ts';
+import { AI_CREDENTIALS, AI_PREFERENCES } from '#core/ai';
+import type { AiCredentials, AiPreferences } from '#core/ai';
+
 import { PdfTextConversionAgent } from './agents/pdf-text-conversion.agent.ts';
 import { TextConversionAgent } from './agents/text-conversion.agent.ts';
 import { VisionTranscriptionAgent } from './agents/vision-transcription.agent.ts';
@@ -18,6 +13,12 @@ import { checkInput, DEFAULT_MAX_BYTES } from './decoders/common.decoder.ts';
 import { decodePdf } from './decoders/pdf.decoder.ts';
 import { decodeText } from './decoders/text.decoder.ts';
 import { visionDocument } from './decoders/vision.decoder.ts';
+import type { ImportCapabilityInput } from './dto/check-import-capability.dto.ts';
+import { textConversionInputSchema } from './dto/convert-text.dto.ts';
+import type { ConversionStrategy } from './entities/conversion-strategy.entity.ts';
+import { documentSchema } from './entities/document.entity.ts';
+import type { Document } from './entities/document.entity.ts';
+import type { ImportCapability } from './entities/import-capability.entity.ts';
 import * as featureErrors from './errors.ts';
 import type {
   ConversionInput,

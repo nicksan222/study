@@ -1,12 +1,11 @@
-import type {
-  MatchingDefinitionId,
-  QuizAnswerSubmitted,
-  QuizAttemptInProgress,
-  matchingAssociationsSchema
-} from '@study/contracts';
 import type { z } from 'zod';
 
-import type * as s from '../../core/database/index.ts';
+import type * as s from '#core/database/index';
+
+import type { QuizAnswerSubmitted } from '../../api/events.ts';
+import type { MatchingDefinitionId } from '../../api/ids.ts';
+import type { matchingAssociationsSchema } from '../entities/quiz-answer.entity.ts';
+import type { QuizAttemptInProgress } from '../entities/quiz-attempt.entity.ts';
 
 export type QuestionRow = typeof s.material_quiz_questions.$inferSelect;
 

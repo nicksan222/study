@@ -1,5 +1,5 @@
-import type { NoteId, PageId, PageSummary, ProjectId } from '@study/contracts';
 import { DeleteIcon, HistoryIcon, OpenIcon, PageIcon } from '@study/icons';
+import type { NoteId, PageId, PageSummary, ProjectId } from '@study/server/api';
 import { revealRichNoteHeading, richNoteHeadings, WorkspaceCard } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode, RefObject } from 'react';

@@ -5,8 +5,8 @@ import {
   policyOf,
   procedureAt,
   wireJsonSerializers
-} from '@study/contracts';
-import type { DependencyScope, Policy } from '@study/contracts';
+} from '@study/server/api';
+import type { DependencyScope, Policy } from '@study/server/api';
 import { hashKey, MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import type { Query, QueryKey } from '@tanstack/react-query';
 

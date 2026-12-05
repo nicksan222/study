@@ -1,5 +1,6 @@
-import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation, ContractInput } from '../core/rpc/contract.decorator.ts';
+import { Contract } from '#core/rpc/contract.decorator';
+import type { ContractImplementation, ContractInput } from '#core/rpc/contract.decorator';
+
 import { LearningService } from './learning.service.ts';
 
 type Input<K extends keyof ContractImplementation<'learning'>> = ContractInput<'learning', K>;

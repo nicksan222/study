@@ -1,18 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import * as c from '@study/contracts';
-import type {
-  NoteId,
-  PageVersionId,
-  TransformKey,
-  TransformPublication,
-  TransformSnapshot
-} from '@study/contracts';
+import * as c from '@study/server/api';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { and, desc, eq, inArray, isNull, or, sql } from '../../core/database/index.ts';
-import { page_transform_requests as requests } from '../../core/database/index.ts';
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import { and, desc, eq, inArray, isNull, or, sql } from '#core/database/index';
+import { page_transform_requests as requests } from '#core/database/index';
+
+import type { NoteId, PageVersionId } from '../../api/ids.ts';
 import { intentHash } from '../decoders/intent.decoder.ts';
+import type { TransformPublication } from '../dto/publish-transform.dto.ts';
+import type { TransformKey } from '../dto/transform-page.dto.ts';
+import type { TransformSnapshot } from '../entities/page-transform.entity.ts';
 import * as featureErrors from '../errors.ts';
 import {
   decodeTransformReport,

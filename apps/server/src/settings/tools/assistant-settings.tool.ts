@@ -1,18 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import {
-  agentRulesSchema,
-  appearancePreferencesSchema,
-  appSettingsSchema,
-  concurrencySettingsSchema,
-  llmSettingsSchema,
-  materialSettingsSchema,
-  quizSettingsSchema,
-  reviewSettingsSchema,
-  workspacePreferencesSchema
-} from '@study/contracts';
 import { z } from 'zod';
 
-import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
+import { AssistantTool } from '#core/ai';
+
+import { agentRulesSchema } from '../entities/agent-rules.entity.ts';
+import { appSettingsSchema } from '../entities/app-settings.entity.ts';
+import { appearancePreferencesSchema } from '../entities/appearance-preferences.entity.ts';
+import { concurrencySettingsSchema } from '../entities/concurrency-settings.entity.ts';
+import { llmSettingsSchema } from '../entities/llm-settings.entity.ts';
+import { materialSettingsSchema } from '../entities/material-settings.entity.ts';
+import { quizSettingsSchema } from '../entities/quiz-settings.entity.ts';
+import { reviewSettingsSchema } from '../entities/review-settings.entity.ts';
+import { workspacePreferencesSchema } from '../entities/workspace-preferences.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { SettingsService } from '../settings.service.ts';
 

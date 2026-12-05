@@ -1,4 +1,4 @@
-import { MAX_BACKUP_BYTES } from '@study/contracts';
+import { MAX_BACKUP_BYTES } from '@study/server/api';
 import { downloadFile } from '@study/ui';
 
 export const MAX_ARTIFACT_BYTES = MAX_BACKUP_BYTES + 16384;

@@ -1,5 +1,5 @@
-import { defaultQuizSettings, practiceGenerationSettings } from '@study/contracts';
-import type { QuizSettings, SpecializedPracticeKind } from '@study/contracts';
+import { defaultQuizSettings, practiceGenerationSettings } from '@study/server/api';
+import type { QuizSettings, SpecializedPracticeKind } from '@study/server/api';
 import { RetryButton, ErrorState, Loading, Settings } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 

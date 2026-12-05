@@ -1,5 +1,5 @@
-import type { NoteId, VersionId, ChatMessage as Message, PageSummary } from '@study/contracts';
 import { HistoryIcon } from '@study/icons';
+import type { NoteId, VersionId, ChatMessage as Message, PageSummary } from '@study/server/api';
 import {
   Button,
   ChatNote,

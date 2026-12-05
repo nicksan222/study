@@ -1,24 +1,25 @@
 /** @file Loads material details and summaries from the caller’s transaction. */
 
 import { Injectable } from '@nestjs/common';
-import { materialVersionIdSchema } from '@study/contracts';
-import type { MaterialId, MaterialVersionId, QuizChoiceId, QuizQuestionId } from '@study/contracts';
-import { isTextQuestionKind } from '@study/contracts';
+
+import type { Transaction } from '#core/database/database.service';
+import { eq, and, asc, desc, sql, inArray } from '#core/database/index';
+import * as s from '#core/database/index';
+import { quizReferenceAnswers, quizVersionChoices } from '#core/database/learning-content';
+
+import { materialVersionIdSchema } from '../../api/ids.ts';
+import type { MaterialId, MaterialVersionId, QuizChoiceId, QuizQuestionId } from '../../api/ids.ts';
+import { isTextQuestionKind } from '../entities/material-content.entity.ts';
 import {
   materialKindSchema,
   materialSummarySchema,
   materialVersionSummarySchema
-} from '@study/contracts';
+} from '../entities/material.entity.ts';
 import type {
   MaterialDetailDto,
   MaterialSummaryDto,
   MaterialVersionDetailDto
-} from '@study/contracts';
-
-import type { Transaction } from '../../core/database/database.service.ts';
-import { eq, and, asc, desc, sql, inArray } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
-import { quizReferenceAnswers, quizVersionChoices } from '../../core/database/learning-content.ts';
+} from '../entities/material.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 import type { QuizQuestionDetailDto } from './material-reads.repository.types.ts';

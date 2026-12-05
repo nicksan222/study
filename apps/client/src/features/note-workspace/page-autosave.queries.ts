@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 import type {
   NoteId,
   MessageId,
@@ -6,7 +6,7 @@ import type {
   ChatMessage,
   PostMessageInput,
   EditMessageInput
-} from '@study/contracts';
+} from '@study/server/api';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { orpc, toStudyError } from '#client/lib/api/index.ts';

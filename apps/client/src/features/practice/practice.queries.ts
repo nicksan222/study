@@ -1,4 +1,4 @@
-import type { MaterialId, ProjectId, QuizAttemptId } from '@study/contracts';
+import type { MaterialId, ProjectId, QuizAttemptId } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';

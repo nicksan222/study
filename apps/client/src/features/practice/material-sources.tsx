@@ -1,6 +1,6 @@
-import { contentInputKey, materialVersionIdSchema } from '@study/contracts';
-import type { ContentInput, NoteId, PageId, PageVersionId, MaterialId } from '@study/contracts';
 import { NoteIcon, OpenIcon, PageIcon, SourcesIcon } from '@study/icons';
+import { contentInputKey, materialVersionIdSchema } from '@study/server/api';
+import type { ContentInput, NoteId, PageId, PageVersionId, MaterialId } from '@study/server/api';
 import { ErrorState, WorkspaceCard } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';

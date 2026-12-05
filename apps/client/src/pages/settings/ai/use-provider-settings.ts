@@ -1,4 +1,4 @@
-import type { ModelTier, TierSetup } from '@study/contracts';
+import type { ModelTier, TierSetup } from '@study/server/api';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 

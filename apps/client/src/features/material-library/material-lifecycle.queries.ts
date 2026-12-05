@@ -6,7 +6,7 @@ import type {
   HistoryPrune,
   RequestHistoryPrune,
   RequestMaterialDeletion
-} from '@study/contracts';
+} from '@study/server/api';
 import { toastManager } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';

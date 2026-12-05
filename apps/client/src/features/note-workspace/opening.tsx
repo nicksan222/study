@@ -1,5 +1,5 @@
-import type { NoteId, ProjectId } from '@study/contracts';
 import { age } from '@study/localization';
+import type { NoteId, ProjectId } from '@study/server/api';
 import { Button, Notebook, RetryButton, StateMessage, useNowMinute } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';

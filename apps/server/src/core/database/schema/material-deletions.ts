@@ -1,5 +1,4 @@
-import type { MaterialId } from '@study/contracts';
-
+import type { MaterialId } from '../../../api/ids.ts';
 import { defineTable, sql, integer, text, check } from '../schema-builder.ts';
 import { cleanupAttemptColumns } from './column-types.ts';
 

@@ -1,10 +1,10 @@
 /** @file Extracts readable article or body content from HTML into canonical document blocks while excluding page chrome. */
 
-import { createBlock } from '@study/contracts';
-import type { Block, Document } from '@study/contracts';
-import type { Inline, BlockContent } from '@study/contracts';
 import { loadBuffer } from 'cheerio';
 
+import type { Block, Document } from '../entities/document.entity.ts';
+import type { Inline, BlockContent } from '../entities/document.entity.ts';
+import { createBlock } from '../support/document.shared.ts';
 import { checkAbort, document } from './common.decoder.ts';
 
 export function decodeHtml(

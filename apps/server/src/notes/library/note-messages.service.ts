@@ -1,39 +1,31 @@
 import { Injectable } from '@nestjs/common';
-import {
-  citedMarkers,
-  notebookBodyCaptureKey,
-  renumberCitations,
-  validateCitations
-} from '@study/contracts';
+import { mentionLabel } from '@study/localization';
+import { citedMarkers, renumberCitations, validateCitations } from '@study/server/api';
+
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+
+import type { MessageId, NoteId, PartId, VersionId } from '../../api/ids.ts';
+import { SettingsService } from '../../settings/settings.service.ts';
+import { SourcesService } from '../../sources/sources.service.ts';
 import type {
-  ChatMessage,
   EditMessageInput,
-  MessageId,
   MessageIdInput,
-  MessageVersionCitations,
-  NoteId,
-  PartId,
   PostMessageInput,
   ReplyVersionInput,
   SetActiveVersionInput,
-  ThreadInput,
-  ThreadPage,
-  UpdateMessageDescriptionInput,
-  VersionId
-} from '@study/contracts';
-import { mentionLabel } from '@study/localization';
-
-import { Clock } from '../../core/clock/clock.service.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
+  UpdateMessageDescriptionInput
+} from '../dto/message-inputs.dto.ts';
+import type { ThreadInput, ThreadPage } from '../dto/thread-page.dto.ts';
+import type { ChatMessage, MessageVersionCitations } from '../entities/chat-message.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NoteQuestionsService } from '../metadata/note-questions.service.ts';
 import { NoteTitlesService } from '../metadata/note-titles.service.ts';
 import { SectionTitlesService } from '../metadata/section-titles.service.ts';
 import { NotesRepository, noteDeleting, requireNote } from '../notes.repository.ts';
 import { NoteRepliesService } from '../replies/note-replies.service.ts';
+import { notebookBodyCaptureKey } from '../support/notebook-body.shared.ts';
 import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
 import type { RecordingMessageInput } from './note-recording-posts.types.ts';
 

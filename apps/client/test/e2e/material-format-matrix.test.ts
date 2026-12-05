@@ -1,7 +1,8 @@
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
 
 import { materialFormats } from './fixtures/material-formats.ts';
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 const copy = catalogs.english;
 
@@ -26,7 +27,7 @@ function transitionOrder() {
   return circuit.reverse();
 }
 
-function materialViews(reader: ReturnType<test.browser.Context['page']['locator']>) {
+function materialViews(reader: ReturnType<BrowserFixtures['page']['locator']>) {
   const preview = reader.getByRole('region', { name: copy.MaterialPreview });
   const pdf = reader.getByRole('region', { name: copy.PdfDocument });
 
@@ -53,7 +54,7 @@ const circuit = transitionOrder();
 const midpoint = Math.floor(circuit.length / 2);
 
 async function switchMaterials(
-  { page, rpc, expect }: Pick<test.browser.Context, 'page' | 'rpc' | 'expect'>,
+  { page, rpc, expect }: Pick<BrowserFixtures, 'page' | 'rpc' | 'expect'>,
   order: Format[]
 ) {
   const subject = await rpc.client.projects.create({ name: 'Cell biology laboratory' });
@@ -132,61 +133,65 @@ async function switchMaterials(
 }
 
 // Both journeys visit the midpoint so the transition across the cut remains covered.
-test.browser.stable(
-  'Switch among fourteen material formats in one subject',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const { sidebar, links, views, verify } = await switchMaterials(
-      { page, rpc, expect },
-      circuit.slice(0, midpoint + 1)
-    );
+test('Switch among fourteen material formats in one subject', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  const { sidebar, links, views, verify } = await switchMaterials(
+    { page, rpc, expect },
+    circuit.slice(0, midpoint + 1)
+  );
 
-    await links.get('docx')!.click();
-    await verify('docx');
-    await page.reload();
-    await verify('docx');
-    await expectScreenshot('mixed-subject', {
-      target: 'viewport',
-      ready: async () => {
-        await expect(sidebar.getByRole('link')).toHaveCount(formats.length);
-        await expect(sidebar.getByText(copy.NotePending, { exact: true })).toHaveCount(0);
+  await links.get('docx')!.click();
+  await verify('docx');
+  await page.reload();
+  await verify('docx');
+  await expectScreenshot('mixed-subject', {
+    target: 'viewport',
+    ready: async () => {
+      await expect(sidebar.getByRole('link')).toHaveCount(formats.length);
+      await expect(sidebar.getByText(copy.NotePending, { exact: true })).toHaveCount(0);
 
-        for (const format of ['pdf', 'png'] as const)
-          await expect(
-            links.get(format)!.getByText(copy.UploadedMaterialsWaiting, { exact: true })
-          ).toBeVisible();
+      for (const format of ['pdf', 'png'] as const)
+        await expect(
+          links.get(format)!.getByText(copy.UploadedMaterialsWaiting, { exact: true })
+        ).toBeVisible();
 
-        await expect(views.docx).toBeVisible();
-      }
-    });
-  }
-);
-
-test.browser.stable(
-  'Keep the selected material visible when switching formats on mobile',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const { sidebar, links, verify } = await switchMaterials(
-      { page, rpc, expect },
-      circuit.slice(midpoint)
-    );
-
-    for (const format of formats) {
-      await links.get(format)!.click();
-      await verify(format);
+      await expect(views.docx).toBeVisible();
     }
+  });
+});
 
-    await page.setViewportSize({ width: 1120, height: 454 });
-    const lastMaterial = sidebar.getByRole('link').last();
-    const deepLink = await lastMaterial.getAttribute('href');
+test('Keep the selected material visible when switching formats on mobile', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  const { sidebar, links, verify } = await switchMaterials(
+    { page, rpc, expect },
+    circuit.slice(midpoint)
+  );
 
-    await page.goto(new URL(deepLink!, page.url()).href);
-    await expect(lastMaterial).toHaveAttribute('aria-current', 'page');
-    await expect(lastMaterial).toBeInViewport({ ratio: 0.95 });
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: copy.UploadedMaterialsBack }).click();
-    await expectScreenshot('mobile-material-list', {
-      target: 'viewport',
-      ready: () => expect(lastMaterial).toBeInViewport({ ratio: 0.95 })
-    });
+  for (const format of formats) {
+    await links.get(format)!.click();
+    await verify(format);
   }
-);
+
+  await page.setViewportSize({ width: 1120, height: 454 });
+  const lastMaterial = sidebar.getByRole('link').last();
+  const deepLink = await lastMaterial.getAttribute('href');
+
+  await page.goto(new URL(deepLink!, page.url()).href);
+  await expect(lastMaterial).toHaveAttribute('aria-current', 'page');
+  await expect(lastMaterial).toBeInViewport({ ratio: 0.95 });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: copy.UploadedMaterialsBack }).click();
+  await expectScreenshot('mobile-material-list', {
+    target: 'viewport',
+    ready: () => expect(lastMaterial).toBeInViewport({ ratio: 0.95 })
+  });
+});

@@ -1,4 +1,4 @@
-import type { SourceId } from '@study/contracts';
+import type { SourceId } from '@study/server/api';
 import { Button, StatusMessage } from '@study/ui';
 import { useMutation } from '@tanstack/react-query';
 import type { ReactNode } from 'react';

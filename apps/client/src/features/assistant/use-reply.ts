@@ -1,5 +1,5 @@
-import { assistantAgentNames } from '@study/contracts';
-import type { ErrorKind, MessageId, Execution } from '@study/contracts';
+import { assistantAgentNames } from '@study/server/api';
+import type { ErrorKind, MessageId, Execution } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAgentProgress } from '#client/features/agent-progress/index.tsx';

@@ -1,4 +1,4 @@
-import type { NoteId, PageId, PageVersionId } from '@study/contracts';
+import type { NoteId, PageId, PageVersionId } from '@study/server/api';
 
 import { orpc } from '#client/lib/api/index.ts';
 

@@ -1,12 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode, notebookBodyCaptureKey } from '@study/contracts';
-import type { NoteBody, NoteBodyInput, NoteId, SaveNoteBodyInput } from '@study/contracts';
 
-import { Clock } from '../../core/clock/clock.service.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
+import { Clock } from '#core/clock/clock.service';
+import { DatabaseService } from '#core/database/database.service';
+import type { Transaction } from '#core/database/database.service';
+
+import type { NoteId } from '../../api/ids.ts';
+import type { NoteBodyInput, SaveNoteBodyInput } from '../dto/note-inputs.dto.ts';
+import type { NoteBody } from '../entities/note-body.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { noteDeleting, NotesRepository, readNotebookBody } from '../notes.repository.ts';
+import { notebookBodyCaptureKey } from '../support/notebook-body.shared.ts';
 
 /** Reads the notebook's editable body and commits optimistic body revisions. */
 @Injectable()

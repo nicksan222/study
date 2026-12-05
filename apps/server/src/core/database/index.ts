@@ -8,6 +8,7 @@ export {
   desc,
   DrizzleQueryError,
   eq,
+  exists,
   getTableColumns,
   gt,
   inArray,
@@ -15,11 +16,14 @@ export {
   isNull,
   lt,
   lte,
+  ne,
+  notExists,
   notInArray,
   or,
   sql
 } from 'drizzle-orm';
 export type { SQL } from 'drizzle-orm';
+export { alias } from 'drizzle-orm/sqlite-core';
 
 export { aiUsage } from './schema.ts';
 export { assistant_chat_starts } from './schema.ts';

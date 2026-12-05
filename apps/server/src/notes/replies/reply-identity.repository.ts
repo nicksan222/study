@@ -1,15 +1,13 @@
-import { NoteMode } from '@study/contracts';
-import type {
-  PublishReplyInput,
-  ReplyRequest,
-  ReplySnapshot,
-  RunPreferences,
-  VersionId
-} from '@study/contracts';
 import { text } from '@study/localization';
 
-import type { note_reply_requests } from '../../core/database/index.ts';
-import { and, eq, message_versions, messages } from '../../core/database/index.ts';
+import type { note_reply_requests } from '#core/database/index';
+import { and, eq, message_versions, messages } from '#core/database/index';
+
+import type { VersionId } from '../../api/ids.ts';
+import type { PublishReplyInput } from '../dto/reply-inputs.dto.ts';
+import type { RunPreferences } from '../entities/note-context.entity.ts';
+import { NoteMode } from '../entities/note-mode.entity.ts';
+import type { ReplyRequest, ReplySnapshot } from '../entities/reply.entity.ts';
 import type { MessageRow, NoteRow, VersionRow } from '../notes.types.ts';
 
 /** Joins a reply request's target version to the message and note that own it. */

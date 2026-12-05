@@ -1,7 +1,8 @@
-import type { NoteId } from '@study/contracts';
-import { defaultWorkspacePreferences } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import type { NoteId } from '@study/server/api';
+import { defaultWorkspacePreferences } from '@study/server/api';
+
+import { test } from '#client/test/scenarios.tsx';
 
 import { AssistantProvider } from './note.tsx';
 import { AssistantSidebarChats } from './sidebar-chats.tsx';
@@ -33,7 +34,7 @@ for (const { name, page, query, shown } of [
     shown: { message: en.SearchNoResults, older: true }
   }
 ]) {
-  test.unit.stable(`the chat list ${name}`, async ({ rpc, react, expect }) => {
+  test(`the chat list ${name}`, async ({ rpc, react, expect }) => {
     rpc.given({
       'notes.assistantChats': page,
       'settings.workspacePreferences': defaultWorkspacePreferences

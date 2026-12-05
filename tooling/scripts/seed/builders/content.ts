@@ -1,5 +1,5 @@
-import { createBlock, plainBlock } from '@study/contracts';
-import type { Block, Document } from '@study/contracts';
+import { createBlock, plainBlock } from '@study/server/api';
+import type { Block, Document } from '@study/server/api';
 
 import type { SourceFixture } from '../types.ts';
 

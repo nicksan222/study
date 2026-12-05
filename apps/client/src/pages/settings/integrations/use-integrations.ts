@@ -1,5 +1,5 @@
-import { projectIdSchema } from '@study/contracts';
-import type { IntegrationImport, IntegrationImportId } from '@study/contracts';
+import { projectIdSchema } from '@study/server/api';
+import type { IntegrationImport, IntegrationImportId } from '@study/server/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 

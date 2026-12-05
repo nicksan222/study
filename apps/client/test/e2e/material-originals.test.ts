@@ -1,7 +1,7 @@
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
 
 import { hideExtractionTime } from './fixtures/material-formats.ts';
+import { test } from './harness/index.ts';
 
 const copy = catalogs.english;
 
@@ -54,96 +54,96 @@ const localFiles = [
 
 const fixtureDirectory = new URL('../../../server/src/sources/decoders/fixtures/', import.meta.url);
 
-test.browser.stable(
-  'Materials retain distinct originals when extraction is unavailable',
-  async ({ page, expectScreenshot, expect, rpc }) => {
-    const project = await rpc.client.projects.create({ name: 'Fieldwork' });
-    const originals = [
-      ...localFiles.map((file) => ({
-        name: file.name,
-        bytes: new TextEncoder().encode(file.text)
-      })),
-      ...(await Promise.all(
-        ['sample.pptx', 'interleaved.pptx', 'sample.docx', 'two-pages.pdf'].map(async (name) => ({
-          name,
-          bytes: await Bun.file(new URL(name, fixtureDirectory)).bytes()
-        }))
-      )),
-      { name: 'unsupported.bin', bytes: new Uint8Array([0, 255, 1, 254, 2, 253]) }
-    ];
-    const sources = [];
+test('Materials retain distinct originals when extraction is unavailable', async ({
+  page,
+  expectScreenshot,
+  expect,
+  rpc
+}) => {
+  const project = await rpc.client.projects.create({ name: 'Fieldwork' });
+  const originals = [
+    ...localFiles.map((file) => ({
+      name: file.name,
+      bytes: new TextEncoder().encode(file.text)
+    })),
+    ...(await Promise.all(
+      ['sample.pptx', 'interleaved.pptx', 'sample.docx', 'two-pages.pdf'].map(async (name) => ({
+        name,
+        bytes: await Bun.file(new URL(name, fixtureDirectory)).bytes()
+      }))
+    )),
+    { name: 'unsupported.bin', bytes: new Uint8Array([0, 255, 1, 254, 2, 253]) }
+  ];
+  const sources = [];
 
-    for (const { name, bytes } of originals)
-      sources.push(await rpc.client.sources.create({ name, bytes, projectId: project.id }));
+  for (const { name, bytes } of originals)
+    sources.push(await rpc.client.sources.create({ name, bytes, projectId: project.id }));
 
-    await page.goto(`/projects/${project.id}/uploads`);
-    const library = page.getByRole('navigation', { name: copy.UploadedMaterials });
-    const panel = page.locator('[data-materials-reader]');
+  await page.goto(`/projects/${project.id}/uploads`);
+  const library = page.getByRole('navigation', { name: copy.UploadedMaterials });
+  const panel = page.locator('[data-materials-reader]');
 
-    await expect(library.getByRole('link')).toHaveCount(originals.length);
-    await expect(library.getByRole('link', { name: 'duplicate.txt', exact: true })).toHaveCount(2);
+  await expect(library.getByRole('link')).toHaveCount(originals.length);
+  await expect(library.getByRole('link', { name: 'duplicate.txt', exact: true })).toHaveCount(2);
 
-    const expectedContent = [
-      ...localFiles.map(({ expected }) => expected),
-      'Speaker notes',
-      'Cell',
-      'First paragraph'
-    ];
+  const expectedContent = [
+    ...localFiles.map(({ expected }) => expected),
+    'Speaker notes',
+    'Cell',
+    'First paragraph'
+  ];
 
-    for (const [index, expected] of expectedContent.entries()) {
-      const source = sources[index]!;
-      const row = library.locator(`a[href*="/sources/${source.id}?"]`);
+  for (const [index, expected] of expectedContent.entries()) {
+    const source = sources[index]!;
+    const row = library.locator(`a[href*="/sources/${source.id}?"]`);
 
-      await row.click();
-      await expect(row).toHaveAttribute('aria-current', 'page');
-      await expect(panel.getByText(expected, { exact: true })).toBeVisible();
+    await row.click();
+    await expect(row).toHaveAttribute('aria-current', 'page');
+    await expect(panel.getByText(expected, { exact: true })).toBeVisible();
 
-      if (source.name === 'duplicate.txt')
-        await expect(
-          panel.getByText(localFiles[index === 2 ? 3 : 2]!.expected, { exact: true })
-        ).toHaveCount(0);
-    }
-
-    await library.getByRole('link', { name: 'two-pages.pdf', exact: true }).click();
-    // A PDF material opens on its original.
-    await expect(
-      panel.getByRole('region', { name: copy.PdfDocument }).locator('canvas')
-    ).toBeVisible();
-
-    const originalOnly = library.getByRole('link', { name: 'unsupported.bin', exact: true });
-    // The no-preview state offers the original beside the side card's own download.
-    const download = panel
-      .getByRole('region', { name: copy.MaterialNoPreviewFileTitle })
-      .getByRole('button', { name: copy.ReaderOriginal, exact: true });
-
-    await originalOnly.click();
-    await expectScreenshot('original-only', {
-      target: 'viewport',
-      style: hideExtractionTime(copy.MaterialExtractionHeading),
-      ready: async () => {
-        await expect(
-          originalOnly.getByText(copy.MaterialOriginalOnly, { exact: true })
-        ).toBeVisible();
-        await expect(download).toBeEnabled();
-        await expect(library.getByRole('link')).toHaveCount(originals.length);
-      }
-    });
-
-    const saved = page.waitForEvent('download');
-
-    await download.click();
-    expect(await Bun.file(await (await saved).path()).bytes()).toEqual(originals.at(-1)!.bytes);
-
-    await page.reload();
-    await expect(library.getByRole('link')).toHaveCount(originals.length);
-    await expect(originalOnly).toHaveAttribute('aria-current', 'page');
-
-    const longFile = library.getByRole('link', { name: 'coastal-evidence.md', exact: true });
-
-    await longFile.click();
-    await expect(
-      panel.getByRole('heading', { name: 'Coastal evidence', exact: true })
-    ).toBeVisible();
-    await expect(panel.getByText(sourceLast, { exact: true })).toBeVisible();
+    if (source.name === 'duplicate.txt')
+      await expect(
+        panel.getByText(localFiles[index === 2 ? 3 : 2]!.expected, { exact: true })
+      ).toHaveCount(0);
   }
-);
+
+  await library.getByRole('link', { name: 'two-pages.pdf', exact: true }).click();
+  // A PDF material opens on its original.
+  await expect(
+    panel.getByRole('region', { name: copy.PdfDocument }).locator('canvas')
+  ).toBeVisible();
+
+  const originalOnly = library.getByRole('link', { name: 'unsupported.bin', exact: true });
+  // The no-preview state offers the original beside the side card's own download.
+  const download = panel
+    .getByRole('region', { name: copy.MaterialNoPreviewFileTitle })
+    .getByRole('button', { name: copy.ReaderOriginal, exact: true });
+
+  await originalOnly.click();
+  await expectScreenshot('original-only', {
+    target: 'viewport',
+    style: hideExtractionTime(copy.MaterialExtractionHeading),
+    ready: async () => {
+      await expect(
+        originalOnly.getByText(copy.MaterialOriginalOnly, { exact: true })
+      ).toBeVisible();
+      await expect(download).toBeEnabled();
+      await expect(library.getByRole('link')).toHaveCount(originals.length);
+    }
+  });
+
+  const saved = page.waitForEvent('download');
+
+  await download.click();
+  expect(await Bun.file(await (await saved).path()).bytes()).toEqual(originals.at(-1)!.bytes);
+
+  await page.reload();
+  await expect(library.getByRole('link')).toHaveCount(originals.length);
+  await expect(originalOnly).toHaveAttribute('aria-current', 'page');
+
+  const longFile = library.getByRole('link', { name: 'coastal-evidence.md', exact: true });
+
+  await longFile.click();
+  await expect(panel.getByRole('heading', { name: 'Coastal evidence', exact: true })).toBeVisible();
+  await expect(panel.getByText(sourceLast, { exact: true })).toBeVisible();
+});

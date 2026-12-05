@@ -1,13 +1,13 @@
+import { z } from 'zod';
+
+import { StudyError } from '../../../api/errors.ts';
 import {
   anchorSchema,
   blockIdSchema,
-  documentSchema,
-  StudyError,
-  validBlockTextRange
-} from '@study/contracts';
-import type { Block, Document } from '@study/contracts';
-import { z } from 'zod';
-
+  documentSchema
+} from '../../../sources/entities/document.entity.ts';
+import type { Block, Document } from '../../../sources/entities/document.entity.ts';
+import { validBlockTextRange } from '../../../sources/support/document.shared.ts';
 import { stringify } from '../../workflows/schema-json.service.ts';
 
 const positive = z.int().min(1).max(Number.MAX_SAFE_INTEGER);

@@ -1,4 +1,4 @@
-import type { AppSettings } from '@study/contracts';
+import type { AppSettings } from '@study/server/api';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 

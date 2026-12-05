@@ -1,5 +1,5 @@
-import { noteSchema, rpcPath, wire } from '@study/contracts';
-import type { Note } from '@study/contracts';
+import { noteSchema, rpcPath, wire } from '@study/server/api';
+import type { Note } from '@study/server/api';
 import type { Page } from 'playwright';
 
 const creationPath = `${rpcPath}/notes/createUntitledNote`;

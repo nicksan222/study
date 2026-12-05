@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { WorkflowSignal } from '@nestjs/workflows';
-import type { SourceId } from '@study/contracts';
 
-import { OnOutboxEvent } from '../../core/outbox/outbox.decorators.ts';
-import type { OutboxEventOf } from '../../core/outbox/outbox.decorators.ts';
-import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
+import { OnOutboxEvent } from '#core/outbox/outbox.decorators';
+import type { OutboxEventOf } from '#core/outbox/outbox.decorators';
+import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+
+import type { SourceId } from '../../api/ids.ts';
 
 export const replyAttachmentChanged = new WorkflowSignal<boolean>('notes.reply-attachment-changed');
 

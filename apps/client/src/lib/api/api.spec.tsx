@@ -2,13 +2,14 @@ import type { ClientLink } from '@orpc/client';
 import { ORPCError } from '@orpc/client';
 import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
-import { StudyError, wireJsonSerializers } from '@study/contracts';
-import type { Change } from '@study/contracts';
-import { createControlledOperation } from '@study/testing';
-import { createReactHarness } from '@study/testing/react';
+import { StudyError, wireJsonSerializers } from '@study/server/api';
+import type { Change } from '@study/server/api';
+import { createControlledOperation } from '@study/server/testing/support';
 import { QueryObserver, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
+
+import { createReactHarness } from '#client/test/react.ts';
 
 import { createServerLink, orpc } from './index.ts';
 import { ApiProvider, useChangeStreamStatus } from './provider.tsx';

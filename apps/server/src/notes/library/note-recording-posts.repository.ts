@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { MessageId } from '@study/contracts';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import { eq, messages, note_recording_posts, notes, sources } from '../../core/database/index.ts';
+import type { Transaction } from '#core/database/database.service';
+import { eq, messages, note_recording_posts, notes, sources } from '#core/database/index';
+
+import type { MessageId } from '../../api/ids.ts';
 import * as featureErrors from '../errors.ts';
 import type { RecordingMessageInput } from './note-recording-posts.types.ts';
 

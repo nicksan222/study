@@ -1,4 +1,4 @@
-import { noteIdSchema } from '@study/contracts';
+import { noteIdSchema } from '@study/server/api';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 
 import { decimalId } from '../lib/navigation/route-contract';

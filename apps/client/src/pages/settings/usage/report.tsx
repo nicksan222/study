@@ -1,4 +1,4 @@
-import type { UsageQuery, UsageReport } from '@study/contracts';
+import type { UsageQuery, UsageReport } from '@study/server/api';
 import { Settings, Toggle, ToggleGroup, Usage, UsageChart } from '@study/ui';
 import { useId } from 'react';
 

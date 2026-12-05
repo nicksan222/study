@@ -1,29 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import {
-  contentInputKey,
-  contentInputSchema,
-  defaultQuizSettings,
-  materialGenerationPayloadSchema
-} from '@study/contracts';
-import type {
-  AnswerQuestionInput,
-  ContentInput,
-  ErrorKind,
-  MaterialVersionId,
-  Practice,
-  PracticeSlot,
-  ProjectId,
-  QuizAttempt,
-  QuizAttemptInProgress,
-  QuizSettings
-} from '@study/contracts';
+import { defaultQuizSettings, materialGenerationPayloadSchema } from '@study/server/api';
+import type { QuizSettings } from '@study/server/api';
 import { z } from 'zod';
 
-import type { Transaction } from '../../core/database/database.service.ts';
-import { and, desc, eq, inArray, sql } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
-import { contentInputColumns } from '../../core/database/learning-content.ts';
-import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
+import type { Transaction } from '#core/database/database.service';
+import { and, desc, eq, inArray, sql } from '#core/database/index';
+import * as s from '#core/database/index';
+import { contentInputColumns } from '#core/database/learning-content';
+import { parseStored, stringify } from '#core/workflows/schema-json.service';
+
+import type { ErrorKind } from '../../api/errors.ts';
+import type { MaterialVersionId, ProjectId } from '../../api/ids.ts';
+import { contentInputKey, contentInputSchema } from '../../api/inputs.ts';
+import type { ContentInput } from '../../api/inputs.ts';
+import type { AnswerQuestionInput } from '../dto/quiz-inputs.dto.ts';
+import type { Practice, PracticeSlot } from '../entities/practice.entity.ts';
+import type { QuizAttempt, QuizAttemptInProgress } from '../entities/quiz-attempt.entity.ts';
 import { LearningRepository, invalid, required } from '../quizzes/learning.repository.ts';
 import type { QuestionRow, SlotRow, PracticeAnswer } from './practice.repository.types.ts';
 

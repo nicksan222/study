@@ -1,39 +1,43 @@
 import { Injectable } from '@nestjs/common';
-import {
-  isTextQuestionKind,
-  matchingAssociationsSchema,
-  orderingAnswerJsonSchema
-} from '@study/contracts';
+import { isTextQuestionKind } from '@study/server/api';
+import { z } from 'zod';
+
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import { and, asc, desc, eq, inArray, lt, sql } from '#core/database/index';
+import * as s from '#core/database/index';
+import { quizReferenceAnswers, quizVersionChoices } from '#core/database/learning-content';
+import { OutboxService } from '#core/outbox/outbox.service';
+import { jsonDigest } from '#core/workflows/schema-json.service';
+
+import type { QuizAnswerSubmitted } from '../../api/events.ts';
 import type {
-  AnswerQuestionInput,
-  AttemptsInput,
-  AttemptsPage,
-  GradingSnapshot,
   MatchingDefinitionId,
   MaterialId,
   MaterialVersionId,
   ProjectId,
+  QuizAttemptId,
+  QuizChoiceId,
+  QuizOrderingItemId,
+  QuizQuestionId
+} from '../../api/ids.ts';
+import type { AttemptsInput, AttemptsPage } from '../dto/attempts-page.dto.ts';
+import type {
+  AnswerQuestionInput,
   PublishGradeInput,
-  QuizAnswerSubmitted,
+  StartQuizInput
+} from '../dto/quiz-inputs.dto.ts';
+import {
+  matchingAssociationsSchema,
+  orderingAnswerJsonSchema
+} from '../entities/quiz-answer.entity.ts';
+import type {
+  GradingSnapshot,
   QuizAttempt,
   QuizAttemptCompleted,
   QuizAttemptCompletedQuestion,
-  QuizAttemptId,
-  QuizAttemptInProgress,
-  QuizChoiceId,
-  QuizOrderingItemId,
-  QuizQuestionId,
-  StartQuizInput
-} from '@study/contracts';
-import { z } from 'zod';
-
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { and, asc, desc, eq, inArray, lt, sql } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
-import { quizReferenceAnswers, quizVersionChoices } from '../../core/database/learning-content.ts';
-import { OutboxService } from '../../core/outbox/outbox.service.ts';
-import { jsonDigest } from '../../core/workflows/schema-json.service.ts';
+  QuizAttemptInProgress
+} from '../entities/quiz-attempt.entity.ts';
 import * as featureErrors from '../errors.ts';
 import type {
   QuestionRow,

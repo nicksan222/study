@@ -1,5 +1,5 @@
-import type { QuizAttemptCompleted } from '@study/contracts';
 import { RetryIcon } from '@study/icons';
+import type { QuizAttemptCompleted } from '@study/server/api';
 import { Button, QuizResultsView } from '@study/ui';
 import { Link, useSearch } from '@tanstack/react-router';
 

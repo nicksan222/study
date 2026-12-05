@@ -1,4 +1,4 @@
-import type { ChatMessage, VersionId } from '@study/contracts';
+import type { ChatMessage, VersionId } from '@study/server/api';
 
 /** A generated heading belongs only to the exact content version it names. */
 export function messageSectionTitle(

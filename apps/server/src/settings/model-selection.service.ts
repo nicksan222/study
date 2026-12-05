@@ -1,9 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { chatGptModelIds, LlmModel, LlmProvider, tierSetupSchema } from '@study/contracts';
-import type { LlmSettings, ModelTier, ModelUpdate, TierSetup } from '@study/contracts';
+
+import { ModelPolicyService } from '#core/ai';
 
 import { AuthService } from '../auth/auth.service.ts';
-import { ModelPolicyService } from '../core/ai/model-policy.service.ts';
+import {
+  chatGptModelIds,
+  LlmModel,
+  LlmProvider,
+  tierSetupSchema
+} from './entities/llm-settings.entity.ts';
+import type { LlmSettings, ModelTier, TierSetup } from './entities/llm-settings.entity.ts';
+import type { ModelUpdate } from './entities/model-update.entity.ts';
 import * as featureErrors from './errors.ts';
 import type { ModelCatalog } from './model-selection.service.types.ts';
 

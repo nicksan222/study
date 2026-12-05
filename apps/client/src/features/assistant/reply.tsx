@@ -1,5 +1,5 @@
-import type { MessageId } from '@study/contracts';
 import { RetryIcon } from '@study/icons';
+import type { MessageId } from '@study/server/api';
 import { Assistant, Button, ErrorState, RichNoteContent } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 

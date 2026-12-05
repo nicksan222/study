@@ -1,9 +1,9 @@
-import { projectIdSchema, materialSummarySchema } from '@study/contracts';
-import { test } from '@study/testing';
+import { projectIdSchema, materialSummarySchema } from '@study/server/api';
+import { test } from 'vite-plus/test';
 
 import { libraryItems } from './library.logic';
 
-test.unit.stable('filters practice materials by project and orders newest first', ({ expect }) => {
+test('filters practice materials by project and orders newest first', ({ expect }) => {
   const project = projectIdSchema.parse(1n);
   const materials = materialSummarySchema.array().parse(
     [

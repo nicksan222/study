@@ -1,4 +1,4 @@
-import type { MaterialVersionDetailDto } from '@study/contracts';
+import type { MaterialVersionDetailDto } from '@study/server/api';
 import { assert, onTestFinished } from 'vite-plus/test';
 
 import { DatabaseService } from '../../src/core/database/database.service.ts';

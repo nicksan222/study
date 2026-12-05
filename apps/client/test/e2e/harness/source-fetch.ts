@@ -1,4 +1,4 @@
-import { createControlledOperation } from '@study/testing';
+import { createControlledOperation } from '@study/server/testing/support';
 
 /** Hold a real HTTP source response while the ingestion worker is reading it. */
 export function openSourcePeer() {

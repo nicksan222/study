@@ -1,11 +1,11 @@
+import { OpenIcon, HistoryIcon } from '@study/icons';
+import { questionNumber, reviewProgress } from '@study/localization';
 import type {
   MaterialId,
   QuizAttemptId,
   QuizAttempt,
   QuizAttemptInProgress
-} from '@study/contracts';
-import { OpenIcon, HistoryIcon } from '@study/icons';
-import { questionNumber, reviewProgress } from '@study/localization';
+} from '@study/server/api';
 import {
   Dialog,
   DialogTrigger,

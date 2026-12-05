@@ -1,11 +1,12 @@
 import { callTool, FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { Test } from '@nestjs/testing';
-import { projectIdSchema } from '@study/contracts';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+import { projects } from '#core/database/index';
+
+import { projectIdSchema } from '../../api/ids.ts';
 import { AppModule } from '../../app.module.ts';
-import { DatabaseService } from '../../core/database/database.service.ts';
-import { projects } from '../../core/database/index.ts';
 import { ProjectsService } from '../projects.service.ts';
 
 async function openProjectsTools() {

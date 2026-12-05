@@ -1,6 +1,6 @@
 import { DiscoveryService } from '@nestjs/core';
-import type { BackupScope } from '@study/contracts';
 
+import type { BackupScope } from '../../system/entities/backup.entity.ts';
 import type { Transaction } from '../database/database.service.ts';
 
 /**

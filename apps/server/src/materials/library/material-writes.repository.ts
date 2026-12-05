@@ -1,24 +1,22 @@
 /** @file Creates, publishes and archives materials inside the caller’s transaction. */
 
 import { Injectable } from '@nestjs/common';
-import { createMaterialInputSchema } from '@study/contracts';
+import type { z } from 'zod';
+
+import { Clock } from '#core/clock/clock.service';
+import type { Transaction } from '#core/database/database.service';
+import { and, eq, desc } from '#core/database/index';
+import * as s from '#core/database/index';
+
+import type { MaterialId, MaterialVersionId, NoteId, ProjectId } from '../../api/ids.ts';
+import type { ContentInput } from '../../api/inputs.ts';
+import { createMaterialInputSchema } from '../dto/create-material.dto.ts';
 import type {
   AttachMaterialInput,
   CreateMaterialVersionInput,
-  ContentInput,
-  MaterialDetailDto,
-  MaterialId,
-  MaterialVersionId,
-  NoteId,
-  ProjectId,
   createMaterialVersionInputSchema
-} from '@study/contracts';
-import type { z } from 'zod';
-
-import { Clock } from '../../core/clock/clock.service.ts';
-import type { Transaction } from '../../core/database/database.service.ts';
-import { and, eq, desc } from '../../core/database/index.ts';
-import * as s from '../../core/database/index.ts';
+} from '../dto/create-material.dto.ts';
+import type { MaterialDetailDto } from '../entities/material.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialContentRepository } from './material-content.repository.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';

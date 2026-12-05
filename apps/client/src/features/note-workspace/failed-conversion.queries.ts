@@ -1,5 +1,5 @@
-import { StudyError } from '@study/contracts';
-import type { ChatMessage, MessageVersion } from '@study/contracts';
+import { StudyError } from '@study/server/api';
+import type { ChatMessage, MessageVersion } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';

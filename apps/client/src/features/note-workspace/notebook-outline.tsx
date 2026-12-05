@@ -1,5 +1,5 @@
-import type { ChatMessage, NoteId } from '@study/contracts';
 import { AnswerQuestionIcon, ComposeIcon, PageIcon, ReplyIcon } from '@study/icons';
+import type { ChatMessage, NoteId } from '@study/server/api';
 import { Button, Loading, WorkspaceAttachments, WorkspaceCard, RichNoteSummary } from '@study/ui';
 import { useLayoutEffect, useState } from 'react';
 

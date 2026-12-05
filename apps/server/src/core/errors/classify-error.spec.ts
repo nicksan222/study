@@ -1,7 +1,7 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import { encodeFailure, StudyError } from '@study/contracts';
 import { describe, expect, test } from 'vite-plus/test';
 
+import { encodeFailure, StudyError } from '../../api/errors.ts';
 import { DrizzleQueryError } from '../database/index.ts';
 import { asStudyError, classifyError, httpStatusOf, normalizeError } from './classify-error.ts';
 

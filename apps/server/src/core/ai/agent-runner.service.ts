@@ -5,12 +5,14 @@ import type { Type } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { RetryPolicy } from '@nestjs/resilience';
 import { isWorkflowInterrupt } from '@nestjs/workflows';
-import { isRetryable, StudyError } from '@study/contracts';
-import { agentRunIdSchema } from '@study/contracts';
-import type { AgentObservation, AgentUpdate, ErrorKind, Language } from '@study/contracts';
 import { APICallError } from 'ai';
 import type { UIMessageChunk } from 'ai';
 
+import { isRetryable, StudyError } from '../../api/errors.ts';
+import type { ErrorKind } from '../../api/errors.ts';
+import type { Language } from '../../settings/entities/app-settings.entity.ts';
+import { agentRunIdSchema } from '../../workflows/dto/agent-progress.dto.ts';
+import type { AgentObservation, AgentUpdate } from '../../workflows/dto/agent-progress.dto.ts';
 import { Clock } from '../clock/clock.service.ts';
 import { featureHttpFailure } from '../errors/classify-error.ts';
 import { traceDetail } from '../observability/trace.ts';

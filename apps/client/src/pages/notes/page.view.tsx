@@ -1,4 +1,4 @@
-import type { NoteId } from '@study/contracts';
+import type { NoteId } from '@study/server/api';
 
 import { NoteWorkspace } from '#client/features/note-workspace/index.ts';
 

@@ -1,8 +1,9 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable.for([
+test.for([
   [
     'requires SQL null checks to use IS NULL semantics',
     {
@@ -43,7 +44,7 @@ sql\`SELECT id FROM projects WHERE NULL = title\`;`
     3
   ]
 ] as const)('%s', async ([, files, count], { assert: assertions }) => {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'sql-null-comparison', files);
 

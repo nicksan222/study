@@ -1,9 +1,10 @@
 /** Maps Study learning ratings and durable memory values to and from the ts-fsrs scheduler. Dates are Unix seconds; invalid times or ratings become typed input errors. */
 
-import { StudyError } from '@study/contracts';
-import type { LearningRating } from '@study/contracts';
 import { createEmptyCard, fsrs, Rating as FsrsRating } from 'ts-fsrs';
 import type { Card as FsrsCard, State } from 'ts-fsrs';
+
+import { StudyError } from '../../api/errors.ts';
+import type { LearningRating } from '../../learning/entities/learning.entity.ts';
 
 export type Rating = LearningRating;
 

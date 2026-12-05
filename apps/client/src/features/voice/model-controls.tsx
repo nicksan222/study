@@ -1,6 +1,6 @@
-import { isFailure } from '@study/contracts';
-import type { VoiceStatus as VoiceStatusOutput } from '@study/contracts';
 import { DownloadIcon } from '@study/icons';
+import { isFailure } from '@study/server/api';
+import type { VoiceStatus as VoiceStatusOutput } from '@study/server/api';
 import { Button, DialogBody, DialogFooter, RetryButton, Loading, Settings } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';

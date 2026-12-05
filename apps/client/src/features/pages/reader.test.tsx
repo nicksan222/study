@@ -1,9 +1,12 @@
-import { pageVersionIdSchema } from '@study/contracts';
-import type { Page } from '@study/contracts';
-import { test } from '@study/testing';
+import { pageVersionIdSchema } from '@study/server/api';
+import type { Page } from '@study/server/api';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { vi } from 'vite-plus/test';
 
 import type * as Harness from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import type * as __MockType0 from '../document-editing/test-support';
 import type * as __MockType1 from './reader';
@@ -14,37 +17,45 @@ let AuthoredPageReader: typeof __MockType1.AuthoredPageReader;
 
 let rpcHandlersTransport: typeof Harness.rpcHandlersTransport;
 
-test.unit.beforeEach(async ({ mock }) => {
-  mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-  mock('#client/lib/workspace-preferences.queries.ts', () => ({
-    useWorkspacePreferences: () => ({ autosaveIntervalSeconds: 3600 })
-  }));
-  mock('#client/features/note-workspace/canonical-document-editor', () => ({
-    CanonicalDocumentEditor: ({
-      document,
-      disabled,
-      toolbarEnd,
-      snapshotId
-    }: {
-      document: { blocks: { text: string }[] };
-      disabled?: boolean;
-      toolbarEnd: ReactNode;
-      snapshotId: bigint;
-    }) => (
-      <section aria-label="editor" data-snapshot={String(snapshotId)}>
-        {toolbarEnd}
-        <textarea
-          aria-label="content"
-          readOnly={disabled}
-          value={document.blocks[0]?.text ?? ''}
-          onChange={() => undefined}
-        />
-      </section>
-    )
-  }));
-  mock('#client/features/note-workspace/note-page-metadata', () => ({
-    PageMetadata: () => null
-  }));
+test.beforeEach(async ({ moduleMocks }) => {
+  moduleMocks.use(
+    vi.doMock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/lib/workspace-preferences.queries.ts', () => ({
+      useWorkspacePreferences: () => ({ autosaveIntervalSeconds: 3600 })
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/features/note-workspace/canonical-document-editor', () => ({
+      CanonicalDocumentEditor: ({
+        document,
+        disabled,
+        toolbarEnd,
+        snapshotId
+      }: {
+        document: { blocks: { text: string }[] };
+        disabled?: boolean;
+        toolbarEnd: ReactNode;
+        snapshotId: bigint;
+      }) => (
+        <section aria-label="editor" data-snapshot={String(snapshotId)}>
+          {toolbarEnd}
+          <textarea
+            aria-label="content"
+            readOnly={disabled}
+            value={document.blocks[0]?.text ?? ''}
+            onChange={() => undefined}
+          />
+        </section>
+      )
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/features/note-workspace/note-page-metadata', () => ({
+      PageMetadata: () => null
+    }))
+  );
   const __mockModule0 = await import('../document-editing/test-support');
 
   authoredPage = __mockModule0.authoredPage;
@@ -55,14 +66,14 @@ test.unit.beforeEach(async ({ mock }) => {
   ({ rpcHandlersTransport } = await import('#client/lib/api/testing.tsx'));
 });
 
-test.unit.afterEach(({ cleanup, vi }) => {
+test.afterEach(() => {
   cleanup();
 
   vi.clearAllMocks();
 });
 
 function mount(
-  { vi, render }: Pick<test.unit.Context, 'vi' | 'render'>,
+  { vi, render }: Pick<ClientTestContext, 'vi' | 'render'>,
   initialVersion?: string,
   refreshedPage?: Promise<void>
 ) {
@@ -107,73 +118,66 @@ function mount(
   return { rpc, current, old, view, harness };
 }
 
-test.unit.stable(
-  'version arrows replace content in the same editor and keep old content read-only',
-  async ({ screen, waitFor, expect, fireEvent, vi, render }) => {
-    mount({ vi, render });
-    await screen.findByRole('region', { name: 'editor' });
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'NotePreviousVersion' })).toBeEnabled()
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'NotePreviousVersion' }));
-    await waitFor(() =>
-      expect(screen.getByRole('textbox', { name: 'content' })).toHaveValue('Old text')
-    );
-    expect(screen.getAllByRole('region', { name: 'editor' })).toHaveLength(1);
-    expect(screen.getByRole('textbox', { name: 'content' })).toHaveAttribute('readonly');
-    expect(screen.getByRole('region', { name: 'editor' })).toHaveAttribute('data-snapshot', '120');
-    expect(screen.getByRole('button', { name: 'NotePreviousVersion' })).toBeDisabled();
-    const next = screen.getByRole('button', { name: 'NoteNextVersion' });
+test('version arrows replace content in the same editor and keep old content read-only', async ({
+  expect
+}) => {
+  mount({ vi, render });
+  await screen.findByRole('region', { name: 'editor' });
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'NotePreviousVersion' })).toBeEnabled()
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'NotePreviousVersion' }));
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: 'content' })).toHaveValue('Old text')
+  );
+  expect(screen.getAllByRole('region', { name: 'editor' })).toHaveLength(1);
+  expect(screen.getByRole('textbox', { name: 'content' })).toHaveAttribute('readonly');
+  expect(screen.getByRole('region', { name: 'editor' })).toHaveAttribute('data-snapshot', '120');
+  expect(screen.getByRole('button', { name: 'NotePreviousVersion' })).toBeDisabled();
+  const next = screen.getByRole('button', { name: 'NoteNextVersion' });
 
-    await waitFor(() => expect(next).toBeEnabled());
-    fireEvent.click(next);
-    await waitFor(() =>
-      expect(screen.getByRole('textbox', { name: 'content' })).toHaveValue('Current text')
-    );
+  await waitFor(() => expect(next).toBeEnabled());
+  fireEvent.click(next);
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: 'content' })).toHaveValue('Current text')
+  );
+  expect(screen.getByRole('textbox', { name: 'content' })).not.toHaveAttribute('readonly');
+});
+
+test('an old-version deep link uses the editor and can make that content current', async ({
+  expect
+}) => {
+  const refreshed = Promise.withResolvers<void>();
+  const { rpc, old } = mount({ vi, render }, '20', refreshed.promise);
+
+  await screen.findByDisplayValue('Old text');
+  fireEvent.click(screen.getByRole('button', { name: 'PageMakeCurrent' }));
+  await waitFor(() => expect(rpc['pages.restore']).toHaveBeenCalledTimes(1));
+  expect(rpc['pages.restore'].mock.calls[0]).toEqual([
+    {
+      pageId: 2n,
+      expectedVersionId: pageVersionIdSchema.parse(30n),
+      restoreVersionId: old.id,
+      key: expect.any(String)
+    }
+  ]);
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'PageMakeCurrent' })).toBeNull());
+  refreshed.resolve();
+  await waitFor(() => {
+    expect(screen.getByRole('textbox', { name: 'content' })).toHaveValue('Old text');
     expect(screen.getByRole('textbox', { name: 'content' })).not.toHaveAttribute('readonly');
-  }
-);
+  });
+});
 
-test.unit.stable(
-  'an old-version deep link uses the editor and can make that content current',
-  async ({ screen, fireEvent, waitFor, expect, vi, render }) => {
-    const refreshed = Promise.withResolvers<void>();
-    const { rpc, old } = mount({ vi, render }, '20', refreshed.promise);
+test('updates the selected version when the deep link changes in place', async ({ expect }) => {
+  const { current, view, harness } = mount({ vi, render }, '20');
 
-    await screen.findByDisplayValue('Old text');
-    fireEvent.click(screen.getByRole('button', { name: 'PageMakeCurrent' }));
-    await waitFor(() => expect(rpc['pages.restore']).toHaveBeenCalledTimes(1));
-    expect(rpc['pages.restore'].mock.calls[0]).toEqual([
-      {
-        pageId: 2n,
-        expectedVersionId: pageVersionIdSchema.parse(30n),
-        restoreVersionId: old.id,
-        key: expect.any(String)
-      }
-    ]);
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'PageMakeCurrent' })).toBeNull()
-    );
-    refreshed.resolve();
-    await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'content' })).toHaveValue('Old text');
-      expect(screen.getByRole('textbox', { name: 'content' })).not.toHaveAttribute('readonly');
-    });
-  }
-);
-
-test.unit.stable(
-  'updates the selected version when the deep link changes in place',
-  async ({ screen, expect, vi, render }) => {
-    const { current, view, harness } = mount({ vi, render }, '20');
-
-    await screen.findByDisplayValue('Old text');
-    view.rerender(
-      <harness.wrapper>
-        <AuthoredPageReader id={current.id} initialVersion="30" />
-      </harness.wrapper>
-    );
-    await screen.findByDisplayValue('Current text');
-    expect(screen.getByRole('textbox', { name: 'content' })).not.toHaveAttribute('readonly');
-  }
-);
+  await screen.findByDisplayValue('Old text');
+  view.rerender(
+    <harness.wrapper>
+      <AuthoredPageReader id={current.id} initialVersion="30" />
+    </harness.wrapper>
+  );
+  await screen.findByDisplayValue('Current text');
+  expect(screen.getByRole('textbox', { name: 'content' })).not.toHaveAttribute('readonly');
+});

@@ -12,7 +12,7 @@ import {
   projectIdSchema,
   quizSettingsSchema,
   usageRecordSchema
-} from '@study/contracts';
+} from '@study/server/api';
 import type {
   AppSettings,
   ContentInput,
@@ -26,7 +26,7 @@ import type {
   PageVersion,
   Project,
   materialStudyNotesSchema
-} from '@study/contracts';
+} from '@study/server/api';
 import { z } from 'zod';
 
 const requestIdSchema = z.object({ requestId: z.string() });

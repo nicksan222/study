@@ -1,5 +1,4 @@
-import type { NoteId, PageVersionId } from '@study/contracts';
-
+import type { NoteId, PageVersionId } from '../../../api/ids.ts';
 import { defineTable, sql, text, integer, index, check } from '../schema-builder.ts';
 import { notes } from './notes.ts';
 import { page_versions } from './pages.ts';

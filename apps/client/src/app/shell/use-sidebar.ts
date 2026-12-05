@@ -1,4 +1,4 @@
-import type { NotePageInput, ProjectId, Note, Project } from '@study/contracts';
+import type { NotePageInput, ProjectId, Note, Project } from '@study/server/api';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';

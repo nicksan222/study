@@ -1,3 +1,3 @@
-import type { DependencyScope } from '@study/contracts';
+import type { DependencyScope } from '../../api/protocol.ts';
 
-export type Change = readonly DependencyScope[] | 'external';
+export type ChangeHint = readonly DependencyScope[] | 'external';

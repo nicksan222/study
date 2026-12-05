@@ -1,9 +1,10 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
-import { Language } from '@study/contracts';
+import { Language } from '@study/server/api';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { AI_CREDENTIALS, AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
+import { AI_CREDENTIALS, AI_PREFERENCES } from '#core/ai';
+
 import { TextConversionAgent } from './agents/text-conversion.agent.ts';
 import { SourceConversionService } from './source-conversion.service.ts';
 import type { ConversionContext } from './source-conversion.service.types.ts';

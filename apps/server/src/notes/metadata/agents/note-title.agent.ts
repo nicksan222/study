@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, Language, titleInputSchema } from '@study/contracts';
+import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
-import { Agent } from '../../../core/ai/agent.base.ts';
+import { Agent } from '#core/ai';
+
+import { titleInputSchema } from '../dto/title-input.dto.ts';
 
 type TitleInput = z.infer<typeof titleInputSchema>;
 
