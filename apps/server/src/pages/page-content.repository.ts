@@ -118,13 +118,15 @@ export function pageReads(ctx: StoreContext) {
       .where(eq(s.page_citations.version_id, id))
       .orderBy(asc(s.page_citations.marker))
       .all()
-      .map((x) => ({
-        marker: Number(x.marker),
-        input: inputValue(required(inputs.find((i) => i.id === x.input_id))),
-        anchor: JSON.parse(x.anchor),
-        target: x.target === null ? null : JSON.parse(x.target),
-        quote: x.quote
-      }));
+      .map((x) =>
+        c.pageCitationSchema.parse({
+          marker: Number(x.marker),
+          input: inputValue(required(inputs.find((i) => i.id === x.input_id))),
+          anchor: JSON.parse(x.anchor),
+          target: x.target === null ? null : JSON.parse(x.target),
+          quote: x.quote
+        })
+      );
 
     return {
       id: v.id,

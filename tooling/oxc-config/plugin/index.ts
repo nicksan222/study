@@ -11,6 +11,7 @@ import databaseOwnership from './rules/database-ownership.ts';
 import decodePersistedJson from './rules/decode-persisted-json.ts';
 import dictationBoundary from './rules/dictation-boundary.ts';
 import executedQuery from './rules/executed-query.ts';
+import featureTableWrites from './rules/feature-table-writes.ts';
 import forbiddenPackages from './rules/forbidden-packages.ts';
 import guardedMutations from './rules/guarded-mutations.ts';
 import iconAliases from './rules/icon-aliases.ts';
@@ -59,6 +60,7 @@ export default definePlugin({
     'decode-persisted-json': decodePersistedJson,
     'dictation-boundary': dictationBoundary,
     'executed-query': executedQuery,
+    'feature-table-writes': featureTableWrites,
     'forbidden-packages': forbiddenPackages,
     'guarded-mutations': guardedMutations,
     'icon-aliases': iconAliases,

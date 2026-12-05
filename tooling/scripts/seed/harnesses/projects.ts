@@ -9,7 +9,7 @@ export function createProject(seed: SeedHarness, fixture: ProjectFixture): Proje
     .insert(projects)
     .values({
       name: fixture.name,
-      icon_color: fixture.color,
+      icon: { kind: 'automatic', color: fixture.color },
       exam_on: new Date(Number(seed.now + BigInt(fixture.examInDays) * 86400n) * 1000)
         .toISOString()
         .slice(0, 10),

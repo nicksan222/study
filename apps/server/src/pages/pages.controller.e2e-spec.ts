@@ -10,6 +10,8 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import { eq, page_citations, sql } from '../core/database/index.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { NotesService } from '../notes/notes.service.ts';
@@ -128,6 +130,46 @@ async function requestNoteTransform(
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+
+test('backup validation rejects a malformed stored page citation target', async () => {
+  const app = await createTestApp();
+
+  apps.push(app);
+  const pages = app.client.pages;
+  const source = await pages.create({
+    createKey: crypto.randomUUID(),
+    title: 'Source',
+    document: document([paragraph('Mitosis')]),
+    inputs: [],
+    citations: []
+  });
+  const input = { kind: 'page', versionId: source.version!.id } as const;
+  const cited = await pages.create({
+    createKey: crypto.randomUUID(),
+    title: 'Cited',
+    document: document([paragraph('Mitosis [1]')]),
+    inputs: [input],
+    citations: [{ marker: 1, input, anchor: { type: 'authored' }, target: null, quote: 'Mitosis' }]
+  });
+  const intact = await app.client.system.createBackup({});
+
+  app.get(DatabaseService).transaction([], (tx) => {
+    // Simulate damaged stored data while preserving the backup's exact trigger schema.
+    const trigger = tx.orm.get<{ sql: string }>(
+      sql`SELECT sql FROM sqlite_master WHERE name='page_citations_update' AND type='trigger'`
+    )!;
+
+    tx.orm.run(sql`DROP TRIGGER page_citations_update`);
+    tx.orm
+      .update(page_citations)
+      .set({ target: '{}' })
+      .where(eq(page_citations.version_id, cited.version!.id))
+      .run();
+    tx.orm.run(sql.raw(trigger.sql));
+  });
+  await expect(app.client.system.createBackup({})).rejects.toMatchObject({ kind: 'invalid_input' });
+  expect(await app.client.system.listBackups({})).toEqual([intact]);
 });
 
 describe('note-driven Pages', () => {

@@ -4,9 +4,10 @@ import {
   imported,
   memberName as property,
   constantDeclarator,
+  destructuredPath,
   enterNode
 } from '../lexical-bindings.ts';
-import { typedOwner } from './synchronous-transactions.ts';
+import { databaseType, typedOwner } from './synchronous-transactions.ts';
 
 export function api(context: any, node: any, name: string, seen = new Set<any>()): boolean {
   if (!enterNode(node, seen)) return false;
@@ -31,14 +32,32 @@ export function api(context: any, node: any, name: string, seen = new Set<any>()
   return constantDeclarator(def) && api(context, def.init, name, seen);
 }
 
+function destructuredOrm(pattern: any, name: string): boolean {
+  const path = destructuredPath(pattern, name, []);
+
+  return path?.length === 1 && path[0] === 'orm';
+}
+
 function databaseOrm(context: any, node: any, seen = new Set<any>()): boolean {
   if (!enterNode(node, seen)) return false;
 
   if (property(node) === 'orm' && typedOwner(context, node)) return true;
 
-  const declaration = binding(context, node)?.defs[0]?.node;
+  const definition = binding(context, node)?.defs[0];
 
-  return constantDeclarator(declaration) ? databaseOrm(context, declaration.init, seen) : false;
+  if (definition?.type === 'Parameter')
+    return definition.node.params.some(
+      (param: any) =>
+        databaseType(context, param.typeAnnotation) && destructuredOrm(param, node.name)
+    );
+
+  const declaration = definition?.node;
+
+  if (!constantDeclarator(declaration)) return false;
+
+  if (declaration.id.type === 'Identifier') return databaseOrm(context, declaration.init, seen);
+
+  return destructuredOrm(declaration.id, node.name) && typedOwner(context, declaration.init);
 }
 
 export function chain(

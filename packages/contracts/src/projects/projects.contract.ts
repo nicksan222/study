@@ -23,8 +23,8 @@ export const projectsContract = {
   find: query(projectIdInputSchema, projectSchema.nullable(), reads),
   list: query(projectPageInputSchema, projectPageSchema, reads),
   create: mutation(createProjectInputSchema, projectSchema, writes),
-  rename: mutation(renameProjectInputSchema, z.boolean(), writes),
+  rename: mutation(renameProjectInputSchema, projectSchema, writes),
   delete: mutation(projectIdInputSchema, z.boolean(), writes),
   setIcon: mutation(setProjectIconInputSchema, projectSchema, writes),
-  setExam: mutation(setExamInputSchema, z.boolean(), writes)
+  setExam: mutation(setExamInputSchema, projectSchema, writes)
 };

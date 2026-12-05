@@ -11,7 +11,13 @@ export const renameProjectInputSchema = z.object({ id: projectIdSchema, name: z.
 
 export const setProjectIconInputSchema = z.object({ id: projectIdSchema, icon: projectIconSchema });
 
-export const setExamInputSchema = z.object({ id: projectIdSchema, examOn: z.string().nullable() });
+/** An actual calendar day written as YYYY-MM-DD. */
+const examDaySchema = z.iso.date();
+
+export const setExamInputSchema = z.object({
+  id: projectIdSchema,
+  examOn: examDaySchema.nullable()
+});
 
 export const projectNoteInputSchema = z.object({
   projectId: projectIdSchema,

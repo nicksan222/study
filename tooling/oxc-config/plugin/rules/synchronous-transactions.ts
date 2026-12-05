@@ -74,7 +74,7 @@ function databaseImport(context: any, source: string, name: string | undefined):
 }
 
 /** Whether a type annotation names `DatabaseService`, `Transaction` or a database handle. */
-function databaseType(context: any, annotation: any, seen = new Set<any>()): boolean {
+export function databaseType(context: any, annotation: any, seen = new Set<any>()): boolean {
   const type = annotation?.type === 'TSTypeAnnotation' ? annotation.typeAnnotation : annotation;
 
   if (!enterNode(type, seen) || type?.type !== 'TSTypeReference') return false;

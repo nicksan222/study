@@ -69,9 +69,11 @@ test.unit.stable(
   'edits the exact selected subject and refreshes canonical sidebar data after renaming',
   async ({ screen, expect, fireEvent, waitFor, render }) => {
     api.rename.mockImplementation(async () => {
-      api.list.mockResolvedValue([first, { ...second, name: 'Linear algebra' }]);
+      const renamed = { ...second, name: 'Linear algebra' };
 
-      return true;
+      api.list.mockResolvedValue([first, renamed]);
+
+      return renamed;
     });
     mount({ render });
     const name = await screen.findByRole('textbox', { name: 'ProjectName' });
@@ -105,9 +107,9 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'keeps the submitted name available after a failed rename',
+  'keeps the submitted name available when the subject no longer exists',
   async ({ fireEvent, screen, waitFor, expect, render }) => {
-    api.rename.mockRejectedValue(new StudyError('transient', 'Offline'));
+    api.rename.mockRejectedValue(new StudyError('not_found', 'Subject unavailable'));
     mount({ render });
     fireEvent.change(await screen.findByRole('textbox', { name: 'ProjectName' }), {
       target: { value: 'Draft algebra' }

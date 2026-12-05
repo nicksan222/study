@@ -75,6 +75,23 @@ export class NotesService {
     2
   ],
   [
+    'follows a destructured Drizzle handle from the injected transaction',
+    {
+      'src/notes/notes.repository.ts': `import type { Transaction } from '../core/database/database.service.ts';
+export function clear(tx: Transaction) {
+  const { orm: database } = tx;
+  database.delete(items).run();
+  database.delete(items).where(eq(items.id, id)).run();
+}
+export function clearParameter({ orm: db }: Transaction) { db.delete(items).run(); }
+export function other(resource: { orm: any }) {
+  const { orm: database } = resource;
+  database.delete(items).run();
+}`
+    },
+    2
+  ],
+  [
     'tracks aliased and namespace transaction types',
     {
       'src/notes/notes.repository.ts': `import type * as Database from '../core/database/database.service.ts';

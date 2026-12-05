@@ -38,11 +38,17 @@ describe('ProjectsService', () => {
     expect(() => projects.rename({ id: first.id, name: '😀'.repeat(101) })).toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );
-    expect(() => projects.setExam({ id: first.id, examOn: '2025-2-29' })).toThrow(
+    expect(() => projects.setExam({ id: first.id, examOn: '2025-02-29' })).toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );
     expect(projects.get(first.id).name).toBe('Physics');
-    expect(projects.setExam({ id: first.id, examOn: '2024-2-29' })).toBe(true);
+    expect(() => projects.setExam({ id: first.id, examOn: '2024-2-29' })).toThrow(
+      expect.objectContaining({ kind: 'invalid_input' })
+    );
+    expect(projects.setExam({ id: first.id, examOn: '2024-02-29' }).examOn).toBe('2024-02-29');
+    expect(() => projects.setExam({ id: absent, examOn: null })).toThrow(
+      expect.objectContaining({ kind: 'not_found' })
+    );
     expect(projects.get(first.id).examOn).toBe('2024-02-29');
   });
 
@@ -70,7 +76,14 @@ describe('ProjectsService', () => {
     );
     expect(() => projects.rename({ id, name: 'New' })).toThrow();
     expect(projects.get(id).name).toBe('Large');
+    const revision = database.revisions().scopes.projects ?? 0n;
+
+    expect(() => projects.rename({ id: projectIdSchema.parse(1n), name: 'Absent' })).toThrow(
+      expect.objectContaining({ kind: 'not_found' })
+    );
+    expect(database.revisions().scopes.projects).toBe(revision);
     expect(projects.delete(id)).toBe(true);
+    expect(database.revisions().scopes.projects).toBe(revision + 1n);
     expect(database.read((tx) => tx.orm.all(sql`SELECT * FROM sources`))).toHaveLength(1);
     expect(() =>
       run(sql`INSERT INTO projects (name, created_at, updated_at) VALUES ('', 1, 1)`)

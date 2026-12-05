@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
+import { setExamInputSchema, StudyError } from '@study/contracts';
 import type {
   CreateProjectInput,
   Project,
@@ -26,26 +26,6 @@ function nameOf(value: string): string {
     throw new StudyError('invalid_input', 'invalid project name');
 
   return name;
-}
-
-/** Calendar dates normalize to `YYYY-MM-DD`; impossible days are rejected. */
-function examOf(day: string | null): string | null {
-  if (day === null) return null;
-
-  const match = /^(\d{1,4})-(\d{1,2})-(\d{1,2})$/.exec(day);
-
-  if (!match) throw new StudyError('invalid_input', 'invalid exam date');
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const date = Number(match[3]);
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-  if (month < 1 || month > 12 || date < 1 || date > days[month - 1]!)
-    throw new StudyError('invalid_input', 'invalid exam date');
-
-  return `${match[1]!.padStart(4, '0')}-${match[2]!.padStart(2, '0')}-${match[3]!.padStart(2, '0')}`;
 }
 
 @Injectable()
@@ -89,29 +69,28 @@ export class ProjectsService {
     );
   }
 
-  rename(input: RenameProjectInput): boolean {
+  rename(input: RenameProjectInput): Project {
     const name = nameOf(input.name);
 
     return this.database.transaction(changes, (tx) =>
-      this.repository.rename(tx, input.id, name, this.clock.unixSeconds())
+      this.repository.update(tx, input.id, { name }, this.clock.unixSeconds())
     );
   }
 
-  setExam(input: SetExamInput): boolean {
-    const examOn = examOf(input.examOn);
+  setExam(input: SetExamInput): Project {
+    const day = setExamInputSchema.shape.examOn.safeParse(input.examOn);
+
+    if (!day.success) throw new StudyError('invalid_input', 'invalid exam date');
 
     return this.database.transaction(changes, (tx) =>
-      this.repository.setExam(tx, input.id, examOn, this.clock.unixSeconds())
+      this.repository.update(tx, input.id, { exam_on: day.data }, this.clock.unixSeconds())
     );
   }
 
   setIcon(input: SetProjectIconInput): Project {
-    return this.database.transaction(changes, (tx) => {
-      requireProject(this.repository.find(tx, input.id));
-      this.repository.setIcon(tx, input.id, input.icon, this.clock.unixSeconds());
-
-      return requireProject(this.repository.find(tx, input.id));
-    });
+    return this.database.transaction(changes, (tx) =>
+      this.repository.update(tx, input.id, { icon: input.icon }, this.clock.unixSeconds())
+    );
   }
 
   delete(id: ProjectId): boolean {

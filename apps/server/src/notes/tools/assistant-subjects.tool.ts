@@ -68,7 +68,7 @@ export class AssistantSubjectsTools {
     examples: ['Rename Biology to Molecular Biology.'],
     limits: 'Resolve the exact ID first. Does not change linked content.'
   })
-  renameSubject(input: z.infer<typeof renameProjectInputSchema>): boolean {
+  renameSubject(input: z.infer<typeof renameProjectInputSchema>): Project {
     return this.projects.rename(input);
   }
 
@@ -82,7 +82,7 @@ export class AssistantSubjectsTools {
     limits:
       'Use a valid YYYY-MM-DD date or null to clear. Clarify an ambiguous date. Does not create calendar events or notifications.'
   })
-  setSubjectExam(input: z.infer<typeof setExamInputSchema>): boolean {
+  setSubjectExam(input: z.infer<typeof setExamInputSchema>): Project {
     return this.projects.setExam(input);
   }
 

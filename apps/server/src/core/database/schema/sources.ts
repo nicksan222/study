@@ -1,5 +1,5 @@
-import type { ProjectId, SourceId } from '@study/contracts';
-import { projectIconColors } from '@study/contracts';
+import type { ProjectIcon, ProjectId, SourceId } from '@study/contracts';
+import { automaticProjectIcon } from '@study/contracts';
 
 import { bytes } from '../columns.ts';
 import { defineTable, sql, integer, text, index, check } from '../schema-builder.ts';
@@ -28,11 +28,7 @@ export const projects = defineTable({
   {
     id: integer().primaryKey({ autoIncrement: true }).$type<ProjectId>(),
     name: text().notNull(),
-    icon: text(),
-    icon_kind: text({ enum: ['monogram', 'symbol', 'emoji'] })
-      .notNull()
-      .default('monogram'),
-    icon_color: text({ enum: projectIconColors }).notNull().default('neutral'),
+    icon: text({ mode: 'json' }).$type<ProjectIcon>().notNull().default(automaticProjectIcon),
     exam_on: text(),
     created_at: integer().$type<bigint>().notNull(),
     updated_at: integer().$type<bigint>().notNull()

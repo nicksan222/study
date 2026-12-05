@@ -172,7 +172,10 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
     return this.chatGpt.callbackPage(accepted);
   }
 
-  async finishSignIn({ attemptId }: FinishSignInInput): Promise<SignInStatus> {
+  async finishSignIn(
+    { attemptId }: FinishSignInInput,
+    signal?: AbortSignal
+  ): Promise<SignInStatus> {
     const attempt = this.active;
 
     if (!attempt || attempt.id !== attemptId)
@@ -183,11 +186,13 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
     attempt.finishing = true;
 
     try {
-      const result = await attempt.signin.finish(signInTimeoutMs).catch((error: unknown) => {
-        throw this.replaced(attempt) ? cancelled() : signInFailure(error);
-      });
+      const result = await attempt.signin
+        .finish(signInTimeoutMs, signal)
+        .catch((error: unknown) => {
+          throw this.replaced(attempt) || signal?.aborted ? cancelled() : signInFailure(error);
+        });
 
-      if (this.replaced(attempt)) throw cancelled();
+      if (this.replaced(attempt) || signal?.aborted) throw cancelled();
 
       this.database.transaction(changes, (tx) => this.repository.saveAccount(tx, result.account));
 

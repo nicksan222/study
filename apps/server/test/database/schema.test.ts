@@ -72,6 +72,54 @@ test.unit.stable(
 );
 
 test.unit.stable(
+  'upgrading folds each project icon into one typed JSON icon',
+  ({ expect, temporaryDirectory }) =>
+    fixture({ temporaryDirectory }, async (path) => {
+      const original = await Db.open(
+        path,
+        await copyMigrations(
+          path + '.before-icons',
+          (entry) => entry !== '20261204123510_project-icon-json'
+        )
+      );
+
+      try {
+        original.orm.run(
+          sql.raw(`INSERT INTO projects (name, icon, icon_kind, icon_color, created_at, updated_at)
+            VALUES ('Plain', NULL, 'monogram', 'neutral', 1, 1),
+                   ('Tinted', NULL, 'monogram', 'green', 1, 1),
+                   ('Monogram', 'BIO', 'monogram', 'blue', 1, 1),
+                   ('Symbol', 'atom', 'symbol', 'violet', 1, 1),
+                   ('Emoji', '📚', 'emoji', 'neutral', 1, 1)`)
+        );
+      } finally {
+        original.close();
+      }
+
+      const upgraded = await Db.open(path);
+
+      try {
+        expect(
+          upgraded.orm
+            .select({ icon: schema.projects.icon })
+            .from(schema.projects)
+            .orderBy(schema.projects.id)
+            .all()
+            .map(({ icon }) => icon)
+        ).toEqual([
+          { kind: 'automatic', color: 'neutral' },
+          { kind: 'automatic', color: 'green' },
+          { kind: 'monogram', value: 'BIO', color: 'blue' },
+          { kind: 'symbol', value: 'atom', color: 'violet' },
+          { kind: 'emoji', value: '📚', color: 'neutral' }
+        ]);
+      } finally {
+        upgraded.close();
+      }
+    })
+);
+
+test.unit.stable(
   'Drizzle reads and writes identities beyond Number precision without losing references',
   ({ assert: assertions, temporaryDirectory }: test.unit.Context) => {
     const assert: test.Assert = assertions;

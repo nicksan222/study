@@ -26,7 +26,21 @@ test('procedures return projects and typed failures', async () => {
 
   expect((await projects.setIcon({ id: created.id, icon: monogram })).icon).toStrictEqual(monogram);
   expect((await projects.get({ id: created.id })).icon).toStrictEqual(monogram);
-  await projects.rename({ id: created.id, name: 'Cell Biology' });
+  await expect(projects.rename({ id: created.id, name: 'Cell Biology' })).resolves.toMatchObject({
+    id: created.id,
+    name: 'Cell Biology',
+    icon: monogram
+  });
+  await expect(projects.rename({ id, name: 'Unknown' })).rejects.toMatchObject({
+    kind: 'not_found'
+  });
+  await expect(projects.setExam({ id: created.id, examOn: '2024-2-29' })).rejects.toMatchObject({
+    kind: 'invalid_input'
+  });
+  await expect(projects.setExam({ id: created.id, examOn: '2024-02-29' })).resolves.toMatchObject({
+    id: created.id,
+    examOn: '2024-02-29'
+  });
   expect((await projects.get({ id: created.id })).icon).toStrictEqual(monogram);
   const automatic = await projects.setIcon({
     id: created.id,

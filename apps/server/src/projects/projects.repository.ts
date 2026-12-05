@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { projectIconSchema, projectIdSchema, StudyError } from '@study/contracts';
-import type { Project, ProjectIcon, ProjectId, ProjectNoteInput } from '@study/contracts';
+import { StudyError } from '@study/contracts';
+import type { Project, ProjectId, ProjectNoteInput } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import {
@@ -18,11 +18,7 @@ function project(value: typeof projects.$inferSelect): Project {
   return {
     id: value.id,
     name: value.name,
-    icon: projectIconSchema.parse(
-      value.icon === null
-        ? { kind: 'automatic', color: value.icon_color }
-        : { kind: value.icon_kind, value: value.icon, color: value.icon_color }
-    ),
+    icon: value.icon,
     examOn: value.exam_on,
     createdAt: value.created_at,
     updatedAt: value.updated_at
@@ -64,51 +60,29 @@ export class ProjectsRepository {
   }
 
   create(tx: Transaction, name: string, timestamp: bigint): Project {
-    const result = tx.orm
-      .insert(projects)
-      .values({ name, created_at: timestamp, updated_at: timestamp })
-      .run();
-
-    return {
-      id: projectIdSchema.parse(BigInt(result.lastInsertRowid)),
-      name,
-      icon: { kind: 'automatic', color: 'neutral' },
-      examOn: null,
-      createdAt: timestamp,
-      updatedAt: timestamp
-    };
-  }
-
-  rename(tx: Transaction, id: ProjectId, name: string, timestamp: bigint): boolean {
-    return (
-      tx.orm.update(projects).set({ name, updated_at: timestamp }).where(eq(projects.id, id)).run()
-        .changes !== 0
-    );
-  }
-
-  setExam(tx: Transaction, id: ProjectId, examOn: string | null, timestamp: bigint): boolean {
-    return (
+    return project(
       tx.orm
-        .update(projects)
-        .set({ exam_on: examOn, updated_at: timestamp })
-        .where(eq(projects.id, id))
-        .run().changes !== 0
+        .insert(projects)
+        .values({ name, created_at: timestamp, updated_at: timestamp })
+        .returning()
+        .get()
     );
   }
 
-  setIcon(tx: Transaction, id: ProjectId, icon: ProjectIcon, timestamp: bigint): boolean {
-    return (
-      tx.orm
-        .update(projects)
-        .set({
-          icon: icon.kind === 'automatic' ? null : icon.value,
-          icon_kind: icon.kind === 'automatic' ? 'monogram' : icon.kind,
-          icon_color: icon.color,
-          updated_at: timestamp
-        })
-        .where(eq(projects.id, id))
-        .run().changes !== 0
-    );
+  update(
+    tx: Transaction,
+    id: ProjectId,
+    changes: Partial<Pick<typeof projects.$inferInsert, 'name' | 'icon' | 'exam_on'>>,
+    timestamp: bigint
+  ): Project {
+    const row = tx.orm
+      .update(projects)
+      .set({ ...changes, updated_at: timestamp })
+      .where(eq(projects.id, id))
+      .returning()
+      .get();
+
+    return requireProject(row ? project(row) : null);
   }
 
   delete(tx: Transaction, id: ProjectId): boolean {

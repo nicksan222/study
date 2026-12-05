@@ -6,7 +6,7 @@ import type {
 } from '@study/contracts';
 
 import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import type { CallOptions, ContractImplementation } from '../core/rpc/contract.decorator.ts';
 import { AuthService } from './auth.service.ts';
 
 @Contract('auth')
@@ -29,8 +29,8 @@ export class AuthController implements ContractImplementation<'auth'> {
     return this.auth.startSignIn(input);
   }
 
-  finishSignIn(input: FinishSignInInput) {
-    return this.auth.finishSignIn(input);
+  finishSignIn(input: FinishSignInInput, { signal }: CallOptions) {
+    return this.auth.finishSignIn(input, signal);
   }
 
   cancelSignIn(input: CancelSignInInput) {
