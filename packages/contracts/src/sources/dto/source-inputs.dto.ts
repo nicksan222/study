@@ -18,25 +18,20 @@ export const addLinkInputSchema = z.object({
   name: z.string().optional()
 });
 
-export const replaceSourceInputSchema = z.object({
-  id: sourceIdSchema,
-  expectedRevision: sourceRevisionSchema,
+export const requestProcessingInputSchema = sourceIdInputSchema.extend({
+  expectedRevision: sourceRevisionSchema
+});
+
+export const replaceSourceInputSchema = requestProcessingInputSchema.extend({
   name: z.string(),
   bytes: binaryBytesSchema
 });
 
-export const requestProcessingInputSchema = z.object({
-  id: sourceIdSchema,
-  expectedRevision: sourceRevisionSchema
-});
-
-const setSourceProjectInputSchema = z.object({
-  id: sourceIdSchema,
+const setSourceProjectInputSchema = sourceIdInputSchema.extend({
   projectId: projectIdSchema.nullable()
 });
 
-export const correctBlockInputSchema = z.object({
-  id: sourceIdSchema,
+export const correctBlockInputSchema = sourceIdInputSchema.extend({
   documentId: contentSnapshotIdSchema,
   ordinal: z.int().min(0),
   before: z.string(),

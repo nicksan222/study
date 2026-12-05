@@ -2,7 +2,7 @@ import type { AnyContractRouter } from '@orpc/contract';
 import { OpenAPIGenerator } from '@orpc/openapi';
 import type { OpenAPI } from '@orpc/openapi';
 import type { AnyRouter } from '@orpc/server';
-import { failureSchema } from '@study/contracts';
+import { documentSchema, failureSchema, projectSchema } from '@study/contracts';
 
 import { openApiConverter } from './openapi-codec.ts';
 
@@ -29,7 +29,11 @@ export async function generateOpenApi(router: AnyRouter | AnyContractRouter) {
   const specification = await generator.generate(router, {
     info: openApiInfo,
     servers: [{ url: openApiPrefix }],
-    commonSchemas: { Failure: { schema: failureSchema, strategy: 'output' } }
+    commonSchemas: {
+      Failure: { schema: failureSchema, strategy: 'output' },
+      Project: { schema: projectSchema, strategy: 'output' },
+      Document: { schema: documentSchema, strategy: 'output' }
+    }
   });
 
   for (const path of Object.values(specification.paths ?? {}))

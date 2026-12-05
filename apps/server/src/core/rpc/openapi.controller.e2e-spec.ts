@@ -100,7 +100,12 @@ test('allows Swagger calls from the bound loopback origin and rejects foreign or
   expect(foreign.status).toBe(403);
 });
 
-test('describes the rich-text leaves of page inputs and reply snapshots', () => {
+test('references the shared Project and Document entities without losing rich-text leaves', () => {
+  expect(route('projects.get').operation.responses?.[200]).toHaveProperty(
+    ['content', 'application/json', 'schema'],
+    { $ref: '#/components/schemas/Project' }
+  );
+  expect(spec.components?.schemas?.Project).toHaveProperty(['properties', 'id', 'type'], 'string');
   expect(route('pages.save').operation.requestBody).toHaveProperty(
     [
       'content',
@@ -140,7 +145,12 @@ test('describes the rich-text leaves of page inputs and reply snapshots', () => 
       'inputs',
       'items',
       'properties',
-      'document',
+      'document'
+    ],
+    { $ref: '#/components/schemas/Document' }
+  );
+  expect(spec.components?.schemas?.Document).toHaveProperty(
+    [
       'properties',
       'blocks',
       'items',
