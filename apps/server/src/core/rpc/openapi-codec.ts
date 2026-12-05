@@ -12,6 +12,8 @@ const base64 = z.base64();
 const byteFormat = 'byte';
 
 export const openApiConverter = new ZodToJsonSchemaConverter({
+  // Reply snapshots can nest inline marks inside a source document's table cell.
+  maxStructureDepth: 18,
   interceptors: [
     ({ schema, options, next }) => {
       if (binarySchemas.get(schema))

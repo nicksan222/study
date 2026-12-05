@@ -100,6 +100,77 @@ test('allows Swagger calls from the bound loopback origin and rejects foreign or
   expect(foreign.status).toBe(403);
 });
 
+test('describes the rich-text leaves of page inputs and reply snapshots', () => {
+  expect(route('pages.save').operation.requestBody).toHaveProperty(
+    [
+      'content',
+      'application/json',
+      'schema',
+      'properties',
+      'document',
+      'properties',
+      'blocks',
+      'items',
+      'properties',
+      'content',
+      'anyOf',
+      2,
+      'properties',
+      'items',
+      'items',
+      'properties',
+      'inlines',
+      'items',
+      'anyOf',
+      0,
+      'properties',
+      'text',
+      'type'
+    ],
+    'string'
+  );
+  expect(route('notes.replySnapshot').operation.responses?.[200]).toHaveProperty(
+    [
+      'content',
+      'application/json',
+      'schema',
+      'properties',
+      'context',
+      'properties',
+      'inputs',
+      'items',
+      'properties',
+      'document',
+      'properties',
+      'blocks',
+      'items',
+      'properties',
+      'content',
+      'anyOf',
+      3,
+      'properties',
+      'rows',
+      'items',
+      'properties',
+      'cells',
+      'items',
+      'properties',
+      'paragraphs',
+      'items',
+      'items',
+      'anyOf',
+      0,
+      'properties',
+      'marks',
+      'items'
+    ],
+    {
+      type: 'string',
+      enum: ['strong', 'emphasis', 'code', 'strike', 'subscript', 'superscript']
+    }
+  );
+});
+
 test('accepts and returns full-width decimal IDs and publishes typed failures', async () => {
   const id = projectIdSchema.parse(9007199254740993n);
   const db = server.get(DatabaseService);
