@@ -5,17 +5,13 @@ import type {
   SearchInput
 } from '@study/contracts';
 
-import { ChangeStreamService } from '../core/live/change-stream.service.ts';
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import type { CallOptions, ContractImplementation } from '../core/rpc/contract.decorator.ts';
 import { SystemService } from './system.service.ts';
 
 @Contract('system')
 export class SystemController implements ContractImplementation<'system'> {
-  constructor(
-    private readonly system: SystemService,
-    private readonly changeStream: ChangeStreamService
-  ) {}
+  constructor(private readonly system: SystemService) {}
 
   createBackup() {
     return this.system.createBackup();
@@ -70,6 +66,6 @@ export class SystemController implements ContractImplementation<'system'> {
   }
 
   changes(_input: object, { signal }: CallOptions) {
-    return this.changeStream.open(signal);
+    return this.system.changes(signal);
   }
 }

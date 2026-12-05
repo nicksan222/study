@@ -59,7 +59,7 @@ import type { z } from 'zod';
 import { AuthService } from '../auth/auth.service.ts';
 import { AdmissionService } from '../core/ai/admission.service.ts';
 import type { AiPreferences } from '../core/ai/ai.tokens.ts';
-import { allowsAiModel } from '../core/ai/model-policy.ts';
+import { ModelPolicyService } from '../core/ai/model-policy.service.ts';
 import {
   ChatGptCatalog,
   recommendChatGptModel
@@ -102,27 +102,30 @@ function sameNotice(a: ModelUpdate, b: ModelUpdate) {
 }
 
 /** The retired family resolves to Sol; a disabled model is dropped from the selection. */
-function withoutRetired(setup: TierSetup): TierSetup {
+function withoutRetired(setup: TierSetup, policy: ModelPolicyService): TierSetup {
   if (typeof setup.provider === 'string')
-    return allowsAiModel(setup.model) ? setup : { provider: setup.provider };
+    return policy.allows(setup.model) ? setup : { provider: setup.provider };
 
   return setup.model === LlmModel.ASTRA ||
-    !allowsAiModel(typeof setup.model === 'string' ? setup.model : undefined)
+    !policy.allows(typeof setup.model === 'string' ? setup.model : undefined)
     ? { ...setup, model: LlmModel.SOL }
     : setup;
 }
 
-function llmSettingsFrom(values: Record<string, unknown>): LlmSettings {
+function llmSettingsFrom(values: Record<string, unknown>, policy: ModelPolicyService): LlmSettings {
   const setup = (tier: ModelTier): TierSetup => {
     const value = values[tier];
     const parsed = tierSetupSchema.safeParse(value);
 
-    if (parsed.success) return withoutRetired(parsed.data);
+    if (parsed.success) return withoutRetired(parsed.data, policy);
 
-    return withoutRetired({
-      provider: LlmProvider.CHAT_GPT,
-      model: Object.values(LlmModel).find((model) => model === value)
-    });
+    return withoutRetired(
+      {
+        provider: LlmProvider.CHAT_GPT,
+        model: Object.values(LlmModel).find((model) => model === value)
+      },
+      policy
+    );
   };
 
   return { tiny: setup('tiny'), medium: setup('medium'), smart: setup('smart') };
@@ -285,6 +288,7 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     private readonly chatCatalog: ChatGptCatalog,
     private readonly apiCatalog: ApiKeyCatalogStrategy,
     private readonly usageReports: UsageService,
+    private readonly policy: ModelPolicyService,
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions
   ) {}
 
@@ -312,7 +316,7 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
         const current = this.savedLlmSettings(tx);
 
         this.validateChoice(setup, current[tier], this.visibleCatalog(tx, account).catalog);
-        this.repository.replace(tx, 'llm', { ...current, [tier]: withoutRetired(setup) });
+        this.repository.replace(tx, 'llm', { ...current, [tier]: withoutRetired(setup, this.policy) });
       })
     );
   }
@@ -478,9 +482,9 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
         for (const tier of modelTiers) this.validateChoice(value[tier], current[tier], catalog);
 
         this.repository.replace(tx, 'llm', {
-          tiny: withoutRetired(value.tiny),
-          medium: withoutRetired(value.medium),
-          smart: withoutRetired(value.smart)
+          tiny: withoutRetired(value.tiny, this.policy),
+          medium: withoutRetired(value.medium, this.policy),
+          smart: withoutRetired(value.smart, this.policy)
         });
       })
     );
@@ -573,7 +577,7 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
   }
 
   private savedLlmSettings(tx: Transaction): LlmSettings {
-    return llmSettingsFrom(this.repository.preference(tx, 'llm'));
+    return llmSettingsFrom(this.repository.preference(tx, 'llm'), this.policy);
   }
 
   private visibleCatalog(tx: Transaction, account: string | null): CatalogSnapshot {
@@ -595,7 +599,7 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
       (setup.provider === LlmProvider.CHAT_GPT ? Object.values(chatGptModelIds) : []);
     const unchanged = current.provider === setup.provider && current.model === setup.model;
 
-    if (!allowsAiModel(id) || (!unchanged && !available.includes(id)))
+    if (!this.policy.allows(id) || (!unchanged && !available.includes(id)))
       throw new StudyError('invalid_input', 'Unknown provider model');
   }
 

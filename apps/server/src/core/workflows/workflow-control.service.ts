@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Type } from '@nestjs/common';
 import {
   WorkflowClient,
@@ -18,6 +18,8 @@ import type {
 import { StudyError } from '@study/contracts';
 
 import type { Transaction } from '../database/database.service.ts';
+import { WORKFLOW_ENGINE_OPTIONS } from './workflow-engine.module-definition.ts';
+import type { WorkflowEngineModuleOptions } from './workflow-engine.module-definition.ts';
 
 /** The input a `@Workflow()` class's `run` accepts. */
 declare const startWorkflow: WorkflowClient['start'];
@@ -51,7 +53,15 @@ async function guarded<T>(work: () => Promise<T>): Promise<T> {
  */
 @Injectable()
 export class WorkflowControlService {
-  constructor(private readonly client: WorkflowClient) {}
+  constructor(
+    private readonly client: WorkflowClient,
+    @Inject(WORKFLOW_ENGINE_OPTIONS) private readonly options: WorkflowEngineModuleOptions
+  ) {}
+
+  /** Whether this process runs the workflow worker; it runs for the whole life of the process. */
+  workersRunning(): boolean {
+    return this.options.worker !== false;
+  }
 
   /**
    * Starts `workflow` once per `id`. With `tx`, the instance commits or rolls back with the

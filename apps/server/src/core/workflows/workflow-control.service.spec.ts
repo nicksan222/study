@@ -1,7 +1,7 @@
 import { Inject, Module } from '@nestjs/common';
 import { NonRetryableStepError, Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
-import { agentRunIdSchema, executionIdSchema } from '@study/contracts';
+import { agentRunIdSchema, executionIdSchema, StudyError } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { AgentProgressService } from './agent-progress.service.ts';
@@ -96,12 +96,22 @@ class ReportingWorkflow {
   }
 }
 
+@Workflow('testing.refused')
+class RefusedWorkflow {
+  async run(ctx: WorkflowContext): Promise<void> {
+    await ctx.step('check', () => undefined);
+
+    throw new StudyError('auth', 'Sign in to continue');
+  }
+}
+
 function fixture(world: World) {
   @Module({
     providers: [
       { provide: WORLD, useValue: world },
       DurableWorkflow,
       GatedWorkflow,
+      RefusedWorkflow,
       ReportingWorkflow
     ]
   })
@@ -188,6 +198,17 @@ describe('WorkflowControlService', () => {
     expect((await control.list({ workflow: 'testing.durable' })).map((run) => run.id)).toEqual([
       id
     ]);
+  });
+
+  test('a run failed by a domain error stores its kind as the error name', async () => {
+    const control = (await open(new World())).get(WorkflowControlService);
+    const { id } = await control.start(RefusedWorkflow, undefined);
+
+    await expect(control.result(id)).rejects.toThrow('Sign in to continue');
+    expect(await control.status(id)).toMatchObject({
+      status: 'failed',
+      error: { name: 'auth', message: 'Sign in to continue' }
+    });
   });
 
   test('unknown runs surface as not_found', async () => {

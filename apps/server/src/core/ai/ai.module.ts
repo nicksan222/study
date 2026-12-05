@@ -10,6 +10,9 @@ import { AgentRunner } from './agent-runner.service.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
 import { ContextPreparationService } from './context-preparation/context-preparation.service.ts';
+import { HttpFetch } from '../http/http-fetch.service.ts';
+import { chatGptApiUrl } from './providers/chatgpt/chatgpt-fetch.ts';
+import { ModelPolicyService } from './model-policy.service.ts';
 import { ChatGptLanguageModel } from './providers/chatgpt/chatgpt-model.ts';
 import { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
 import { ChatGptModule } from './providers/chatgpt/chatgpt.module.ts';
@@ -30,12 +33,18 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     AiModule.forRootAsync({
       imports: [ChatGptModule],
       modelNames: [...modelTiers],
-      inject: [ChatGptSession, { token: AI_PREFERENCES, optional: true }],
-      useFactory: (session: ChatGptSession, preferences?: AiPreferences) => ({
+      inject: [ChatGptSession, HttpFetch, { token: AI_PREFERENCES, optional: true }],
+      useFactory: (session: ChatGptSession, http: HttpFetch, preferences?: AiPreferences) => ({
         models: Object.fromEntries(
           modelTiers.map((tier) => [
             tier,
-            new ChatGptLanguageModel(tier, session, preferences ?? defaultPreferences)
+            new ChatGptLanguageModel(
+              tier,
+              session,
+              preferences ?? defaultPreferences,
+              chatGptApiUrl,
+              http.fetch
+            )
           ])
         ),
         defaults: { retry: false, timeout: false }
@@ -48,6 +57,7 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     AdmissionService,
     AgentRunner,
     ContextPreparationService,
+    ModelPolicyService,
     RequiresAccountGuard,
     CapturedSourcesTool,
     WebSearchTool
@@ -59,6 +69,7 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     AgentRunner,
     CapturedSourcesTool,
     ContextPreparationService,
+    ModelPolicyService,
     RequiresAccountGuard,
     ChatGptModule
   ]

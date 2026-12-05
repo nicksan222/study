@@ -7,6 +7,7 @@ import { Clock } from './clock/clock.service.ts';
 import { StudyConfigModule } from './config/config.module.ts';
 import type { StudyOptionsInput } from './config/study-options.ts';
 import { DatabaseModule } from './database/database.module.ts';
+import { HttpFetch } from './http/http-fetch.service.ts';
 import { LiveModule } from './live/live.module.ts';
 import { ObservabilityModule } from './observability/observability.module.ts';
 import { OutboxModule } from './outbox/outbox.module.ts';
@@ -36,10 +37,11 @@ export class CoreModule implements NestModule {
         SpeechModule,
         BackupsModule
       ],
-      providers: [Clock, OriginMiddleware],
+      providers: [Clock, HttpFetch, OriginMiddleware],
       exports: [
         StudyConfigModule,
         Clock,
+        HttpFetch,
         DatabaseModule,
         RpcModule,
         LiveModule,

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { PagesModule } from '../pages/pages.module.ts';
+import { PAGE_NOTE_WORK } from '../pages/pages.service.ts';
 import { ProjectsModule } from '../projects/projects.module.ts';
 import { SourcesModule } from '../sources/sources.module.ts';
 import { ThemesModule } from '../themes/themes.module.ts';
@@ -11,14 +12,23 @@ import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
 import { NoteTitleAgent } from './agents/note-title.agent.ts';
 import { QuestionClassificationAgent } from './agents/question-classification.agent.ts';
 import { SectionTitleAgent } from './agents/section-title.agent.ts';
+import {
+  EnglishInstructionSuggestionAgent,
+  EnglishTitleSuggestionAgent,
+  ItalianInstructionSuggestionAgent,
+  ItalianTitleSuggestionAgent
+} from './agents/transform-suggestion.agent.ts';
 import { AssistantRepliesService } from './assistant-replies.service.ts';
 import { NoteAssistantRepository } from './note-assistant.repository.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import { NoteContextRepository } from './note-context.repository.ts';
 import { NoteContextService } from './note-context.service.ts';
+import { NoteMergeRepository } from './note-merge.repository.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
+import { NotePagesService } from './note-pages.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
+import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
 import { NotesController } from './notes.controller.ts';
 import { NotesRepository } from './notes.repository.ts';
@@ -35,6 +45,7 @@ import { NoteDeletionWorkflow } from './workflows/note-deletion.workflow.ts';
 import { NoteQuestionWorkflow } from './workflows/note-question.workflow.ts';
 import { NoteTitleWorkflow } from './workflows/note-title.workflow.ts';
 import { SectionTitleWorkflow } from './workflows/section-title.workflow.ts';
+import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.workflow.ts';
 
 @Module({
   imports: [PagesModule, ProjectsModule, SourcesModule, ThemesModule, WorkflowsModule],
@@ -69,7 +80,16 @@ import { SectionTitleWorkflow } from './workflows/section-title.workflow.ts';
     AssistantSettingsTools,
     AssistantSubjectsTools,
     AssistantThemesTools,
-    NotebookAssistantTools
+    NotebookAssistantTools,
+    NotePagesService,
+    NoteMergeRepository,
+    NoteRecordingPostsRepository,
+    EnglishTitleSuggestionAgent,
+    ItalianTitleSuggestionAgent,
+    EnglishInstructionSuggestionAgent,
+    ItalianInstructionSuggestionAgent,
+    TransformSuggestionWorkflow,
+    { provide: PAGE_NOTE_WORK, useExisting: NotesService }
   ],
   exports: [NotesService, NoteContextService, AssistantRepliesService]
 })

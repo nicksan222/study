@@ -3,7 +3,8 @@ import { modelIdSchema, StudyError } from '@study/contracts';
 import type { ModelTier } from '@study/contracts';
 import { z } from 'zod';
 
-import { allowsAiModel } from '../../core/ai/model-policy.ts';
+import { ModelPolicyService } from '../../core/ai/model-policy.service.ts';
+import { HttpFetch } from '../../core/http/http-fetch.service.ts';
 import type { CatalogIdentity } from '../settings.repository.ts';
 
 /** Catalog keys where the public catalog names a provider differently. */
@@ -49,9 +50,9 @@ export interface ProviderCatalog {
 
 const priceBand = { tiny: 0, medium: 1, smart: 2 } as const;
 
-function eligible(model: CatalogModel) {
+function eligible(model: CatalogModel, policy: ModelPolicyService) {
   return (
-    allowsAiModel(model.id, model.name, model.family, model.canonical_model_id) &&
+    policy.allows(model.id, model.name, model.family, model.canonical_model_id) &&
     !['alpha', 'beta', 'deprecated'].includes(model.status ?? '') &&
     model.tool_call &&
     model.structured_output !== false &&
@@ -171,7 +172,10 @@ function recommended(
   return latestUnambiguous(inPriceBand(available, tier).map(identity));
 }
 
-function providerCatalog(entries: readonly unknown[]): ProviderCatalog | undefined {
+function providerCatalog(
+  entries: readonly unknown[],
+  policy: ModelPolicyService
+): ProviderCatalog | undefined {
   const models = entries.flatMap((entry) => {
     const parsed = modelSchema.safeParse(entry);
 
@@ -180,7 +184,7 @@ function providerCatalog(entries: readonly unknown[]): ProviderCatalog | undefin
 
   if (!models.length) return undefined;
 
-  const available = byRelease(models.filter(eligible));
+  const available = byRelease(models.filter((model) => eligible(model, policy)));
 
   if (!available.length && models.length !== entries.length) return undefined;
 
@@ -199,6 +203,11 @@ function providerCatalog(entries: readonly unknown[]): ProviderCatalog | undefin
 /** Public model metadata for the API-key providers, read from the models.dev catalog. */
 @Injectable()
 export class ApiKeyCatalogStrategy {
+  constructor(
+    private readonly http: HttpFetch,
+    private readonly policy: ModelPolicyService
+  ) {}
+
   async catalogs(
     providers: readonly string[],
     signal?: AbortSignal
@@ -212,7 +221,7 @@ export class ApiKeyCatalogStrategy {
 
     return providers.flatMap((provider) => {
       const entries = Object.values(catalog[catalogIds[provider] ?? provider]?.models ?? {});
-      const found = providerCatalog(entries);
+      const found = providerCatalog(entries, this.policy);
 
       return found ? [[provider, found] as const] : [];
     });
@@ -220,7 +229,7 @@ export class ApiKeyCatalogStrategy {
 
   private async download(signal?: AbortSignal): Promise<unknown> {
     const timeout = AbortSignal.timeout(8_000);
-    const response = await fetch(catalogUrl, {
+    const response = await this.http.fetch(catalogUrl, {
       headers: { accept: 'application/json' },
       redirect: 'error',
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout

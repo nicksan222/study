@@ -1,20 +1,20 @@
 /** @file Generates flashcards together with a title derived from their evidence. */
 
 import { Injectable } from '@nestjs/common';
-import {
-  AgentRule,
-  Language,
-  promptInputSchema,
-  titledFlashcardsGenerationOutputSchema
-} from '@study/contracts';
-import type { z } from 'zod';
+import { AgentRule, Language, materialTitleSchema, promptInputSchema } from '@study/contracts';
+import { z } from 'zod';
 
 import { Agent } from '../../core/ai/agent.base.ts';
 import { CapturedSourcesTool } from '../../core/ai/tools/captured-sources-tool.service.ts';
-import { FlashcardsAgent } from './flashcards.agent.ts';
+import { FlashcardsAgent, generatedFlashcardsSchema } from './flashcards.agent.ts';
 import { titleInstructions } from './quiz.agent.ts';
 
-export type TitledFlashcards = z.infer<typeof titledFlashcardsGenerationOutputSchema>;
+const titledFlashcardsSchema = z.object({
+  title: materialTitleSchema,
+  content: generatedFlashcardsSchema
+});
+
+export type TitledFlashcards = z.infer<typeof titledFlashcardsSchema>;
 
 /** Writes flashcards and names them when the request asked for an automatic title. */
 @Injectable()
@@ -22,7 +22,7 @@ export class FlashcardsTitledAgent extends Agent<{ prompt: string }, TitledFlash
   readonly name = 'materials.flashcards-titled';
   readonly tier = 'medium';
   readonly input = promptInputSchema;
-  override readonly output = titledFlashcardsGenerationOutputSchema;
+  override readonly output = titledFlashcardsSchema;
   override readonly rules = [AgentRule.Flashcards.key, AgentRule.Titles.key];
   override readonly tools = [CapturedSourcesTool];
 

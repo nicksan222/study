@@ -3,6 +3,7 @@ import { StudyError } from '@study/contracts';
 import { z } from 'zod';
 
 import { Clock } from '../../../clock/clock.service.ts';
+import { HttpFetch } from '../../../http/http-fetch.service.ts';
 import { allowsAiModel } from '../../model-policy.ts';
 import { readBounded } from './bounded-read.ts';
 import { chatGptApiUrl } from './chatgpt-fetch.ts';
@@ -75,7 +76,8 @@ export class ChatGptCatalog {
 
   constructor(
     private readonly session: ChatGptSession,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly http: HttpFetch
   ) {}
 
   async models(signal?: AbortSignal): Promise<readonly string[]> {
@@ -104,7 +106,7 @@ export class ChatGptCatalog {
   private async request(signal?: AbortSignal): Promise<readonly string[]> {
     for (let attempt = 0; ; attempt++) {
       const token = await this.session.token(signal);
-      const response = await fetch(`${chatGptApiUrl}/models`, {
+      const response = await this.http.fetch(`${chatGptApiUrl}/models`, {
         headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
         redirect: 'error',
         signal: signal

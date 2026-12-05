@@ -5,6 +5,7 @@ import { and, eq, sql, workflow_instances } from '@study/db';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { MaterialBackupStore } from './material-backup.repository.ts';
 import { makeMaterialCitationsStore } from './material-citations.repository.ts';
 import { MaterialDeletionOwnershipStore } from './material-deletion-ownership.repository.ts';
@@ -65,11 +66,19 @@ const finished = new Set(['completed', 'cancelled']);
 
 @Injectable()
 export class MaterialsRepository {
-  constructor(private readonly clock: Clock) {}
+  constructor(
+    private readonly clock: Clock,
+    private readonly outbox: OutboxService
+  ) {}
 
-  /** Every material store, bound to `tx` and the application clock. */
+  /** Every material store, bound to `tx`, the application clock and the event decoder. */
   stores(tx: Transaction): Stores {
-    const resources: StoreResources = { db: tx, clock: this.clock, timestampClock: this.clock };
+    const resources: StoreResources = {
+      db: tx,
+      clock: this.clock,
+      timestampClock: this.clock,
+      decodeEvent: (payload) => this.outbox.decode(payload)
+    };
 
     return {
       library: stores.library(resources),

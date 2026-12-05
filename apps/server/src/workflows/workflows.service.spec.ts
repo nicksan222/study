@@ -102,6 +102,10 @@ describe('WorkflowsService', () => {
     const { workflows } = await open([
       run('done'),
       run('failed', { status: 'failed' }),
+      run('refused', {
+        status: 'failed',
+        error: JSON.stringify({ name: 'auth', message: 'Sign in to continue' })
+      }),
       run('waiting', { status: 'suspended', custom_status: '"auth"' }),
       run('staged', { status: 'suspended', custom_status: '"drafting"' }),
       run('stopping', { status: 'running', cancel_requested: 1 })
@@ -121,6 +125,7 @@ describe('WorkflowsService', () => {
       canCancel: false
     });
     expect(view('failed')).toMatchObject({ outcome: 'failure', failureKind: 'internal' });
+    expect(view('refused')).toMatchObject({ outcome: 'failure', failureKind: 'auth' });
     expect(view('waiting')).toMatchObject({
       status: 'suspended',
       configurationWaitReason: 'auth',

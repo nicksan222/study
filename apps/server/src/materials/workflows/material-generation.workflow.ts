@@ -5,7 +5,6 @@ import type { WorkflowContext } from '@nestjs/workflows';
 import {
   blockIdSchema,
   contentInputKey,
-  contentInputSchema,
   errorKindSchema,
   isRetryable,
   materialGenerationHistoryReferencesSchema,
@@ -21,6 +20,7 @@ import type {
   MaterialGenerationPublication,
   MaterialGenerationSnapshot
 } from '@study/contracts';
+import { z } from 'zod';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import type { AgentRunOptions } from '../../core/ai/agent-runner.service.ts';
@@ -42,7 +42,10 @@ import {
 } from '../decoders/generation-novelty.decoder.ts';
 import { assertQuestionSpec, assertQuizConfig } from '../decoders/question-spec.decoder.ts';
 import { materialGenerationWorkflowName, MaterialsService } from '../materials.service.ts';
-import { materialGenerationTask, materialStudyContext } from './support/material-generation-prompt.ts';
+import {
+  materialGenerationTask,
+  materialStudyContext
+} from './support/material-generation-prompt.ts';
 
 type GenerationRequested = OutboxEventOf<'MaterialGenerationRequested'>;
 
@@ -78,6 +81,17 @@ function identifiesGeneration(event: GenerationRequested, request: MaterialGener
     request.projectId === event.projectId &&
     request.kind === event.kind
   );
+}
+
+/** Evidence references are input keys so prepared plans stay plain JSON. */
+const inputKeySchema = z.string().min(1);
+
+function citedInput(inputs: readonly ContentInput[], key: string): ContentInput {
+  const input = inputs.find((candidate) => contentInputKey(candidate) === key);
+
+  if (input === undefined) throw new StudyError('invalid_input', 'Citation names an unknown input');
+
+  return input;
 }
 
 function itemCount(content: MaterialContentInput): number {
@@ -154,7 +168,10 @@ export class MaterialGenerationWorkflow {
             requestId: request.id
           });
 
-          return stringify({ versions: [...new Set(items.map(({ versionId }) => versionId))], limited });
+          return stringify({
+            versions: [...new Set(items.map(({ versionId }) => versionId))],
+            limited
+          });
         })
       )
       .catch(exhausted);
@@ -226,17 +243,17 @@ export class MaterialGenerationWorkflow {
     scope: string,
     preflight: () => Promise<void>,
     run: Pick<AgentRunOptions, 'signal' | 'attempt'>
-  ): Promise<PreparedContext<ContentInput>> {
+  ): Promise<PreparedContext<string>> {
     return this.context.prepare(materialStudyContext, task, {
       scope,
       preflight,
       run,
       sources: {
-        referenceSchema: contentInputSchema,
-        documents: request.inputs.map((reference) => ({
-          key: contentInputKey(reference),
-          reference,
-          load: async () => this.materials.contentInput(reference)
+        referenceSchema: inputKeySchema,
+        documents: request.inputs.map((input) => ({
+          key: contentInputKey(input),
+          reference: contentInputKey(input),
+          load: async () => this.materials.contentInput(input)
         }))
       }
     });
@@ -334,7 +351,7 @@ export class MaterialGenerationWorkflow {
       .citations(text)
       .map(({ marker, reference, blockOrdinal, target, quote }) => ({
         marker: BigInt(marker),
-        input: reference,
+        input: citedInput(request.inputs, reference),
         blockOrdinal,
         target: { ...target, blockId: blockIdSchema.parse(target.blockId) },
         quote
@@ -356,7 +373,7 @@ export class MaterialGenerationWorkflow {
   private async write(
     request: MaterialGenerationSnapshot,
     prompt: string,
-    prepared: PreparedContext<ContentInput>,
+    prepared: PreparedContext<string>,
     run: Pick<AgentRunOptions, 'signal' | 'attempt'>
   ): Promise<{ title: string | undefined; content: MaterialContentInput }> {
     const options = {

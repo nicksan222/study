@@ -1,3 +1,4 @@
+import type { Type } from '@nestjs/common';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
@@ -18,7 +19,7 @@ import { exhausted, outcome, settled } from './support/step-outcome.ts';
 
 type SuggestionEvent = OutboxEventOf<'TransformSuggestionRequested'>;
 
-type SuggestionAgent = new (...args: never[]) => Agent<{ prompt: string }>;
+type SuggestionAgent = Type<Agent<{ prompt: string }>>;
 
 export const transformSuggestionSubscription = 'notes/transform-suggestion';
 

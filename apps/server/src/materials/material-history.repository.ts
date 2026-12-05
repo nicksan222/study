@@ -1,23 +1,26 @@
 /** @file Persists bounded history intents, version barriers and exact publication ownership. */
 
-import type { z } from 'zod';
-import { StudyError, errorKindSchema, workflowEventSchema } from '@study/contracts';
+import { StudyError, errorKindSchema } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import * as h from '@study/contracts';
 import { eq, and, desc, inArray } from '@study/db';
 import * as s from '@study/db';
+import type { z } from 'zod';
+
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 import { impactToken } from './codecs/impact-token.codec.ts';
-import { bindStore, unixSeconds } from './material-store-resources.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
-
 import { makeContent } from './material-content.repository.ts';
 import { makeHistoryBodyBytes } from './material-history-bytes.repository.ts';
 import { makeReads, required } from './material-reads.repository.ts';
+import { bindStore, unixSeconds } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
 type OperationKey = z.output<typeof h.historyOperationKeySchema>;
 
-function historyPublications(db: StoreResources['db'], ids: z.output<typeof h.historyVersionIdsSchema>) {
+function historyPublications(
+  { db, decodeEvent }: Pick<StoreResources, 'db' | 'decodeEvent'>,
+  ids: z.output<typeof h.historyVersionIdsSchema>
+) {
   return db.orm
     .select()
     .from(s.workflowEvents)
@@ -26,7 +29,7 @@ function historyPublications(db: StoreResources['db'], ids: z.output<typeof h.hi
     .filter((row) => {
       if (row.payload === '{}') return false;
 
-      const event = parseStored(workflowEventSchema, row.payload);
+      const event = decodeEvent(row.payload);
 
       return event.type === 'MaterialPublished' && ids.includes(event.materialVersionId);
     });
@@ -61,8 +64,7 @@ function makeHistory(resources: StoreResources) {
       candidateIds: idsCodec.parse(row.selection),
       status: row.status,
       attempt: Number(row.attempt),
-      errorKind:
-        row.error_kind === null ? null : errorKindSchema.parse(row.error_kind),
+      errorKind: row.error_kind === null ? null : errorKindSchema.parse(row.error_kind),
       completedAt: row.completed_at
     };
   }
@@ -90,7 +92,7 @@ function makeHistory(resources: StoreResources) {
       .slice(0, input.policy.keepLatest)
       .map((v) => v.id);
 
-    const protectedVersions: (z.output<typeof h.historyPreviewSchema>)['protected'][number][] = [];
+    const protectedVersions: z.output<typeof h.historyPreviewSchema>['protected'][number][] = [];
     const eligible = retained.filter((version) => {
       const reason =
         version.status === 'draft' ? 'draft' : latest.includes(version.id) ? 'keep_latest' : null;
@@ -126,7 +128,7 @@ function makeHistory(resources: StoreResources) {
       .where(inArray(s.material_generation_requests.id, outputs))
       .all();
 
-    const publications = historyPublications(db, candidateIds);
+    const publications = historyPublications(resources, candidateIds);
 
     const citations = db.orm
       .select()
@@ -180,161 +182,159 @@ function makeHistory(resources: StoreResources) {
 }
 
 export const MaterialHistoryStore = bindStore((resources) => {
-    const { db, clock, idsCodec, status, scrub } = makeHistory(resources);
+  const { db, clock, idsCodec, status, scrub } = makeHistory(resources);
 
-    return {
-      queries: {
-        materialHistory: ({ operationId }: OperationKey) => status(operationId),
-        findMaterialHistory: ({ operationId }: OperationKey) =>
-            db.orm
-              .select()
-              .from(s.material_history_prunes)
-              .where(eq(s.material_history_prunes.operation_id, operationId))
-              .get()
-              ? status(operationId)
-              : undefined
-      },
-      mutations: {
-        accept: (input: z.output<typeof h.requestHistoryPruneSchema>) => {
-            const prior = db.orm
-              .select()
-              .from(s.material_history_prunes)
-              .where(eq(s.material_history_prunes.operation_id, input.operationId))
-              .get();
-
-            if (prior) {
-              if (
-                prior.token !== input.token ||
-                prior.material_id !== input.materialId ||
-                Number(prior.keep_latest) !== input.policy.keepLatest ||
-                prior.selection !== idsCodec.encode(input.candidateIds)
-              )
-                throw new StudyError('invalid_input', 'History operation scope changed');
-
-              return status(input.operationId);
-            }
-
-            makeReads(resources).materialRow(input.materialId);
-
-            db.orm
-              .insert(s.material_history_prunes)
-              .values({
-                operation_id: input.operationId,
-                material_id: input.materialId,
-                keep_latest: input.policy.keepLatest,
-                token: input.token,
-                selection: idsCodec.encode(input.candidateIds),
-                status: 'pending',
-                created_at: unixSeconds(clock)
-              })
-              .run();
-
-            for (const versionId of input.candidateIds)
-              db.orm
-                .insert(s.material_history_members)
-                .values({ version_id: versionId, operation_id: input.operationId })
-                .run();
-
-            return status(input.operationId);
-          },
-        retain: ({
-          operationId,
-          requestIds,
-          kind
-        }: OperationKey & {
-          requestIds: readonly string[];
-          kind: 'generation' | 'learning' | 'publication';
-        }) => {
-            for (const requestId of requestIds) {
-              const stored = db.orm
-                .select()
-                .from(s.material_history_requests)
-                .where(eq(s.material_history_requests.request_id, requestId))
-                .get();
-
-              if (stored && stored.operation_id !== operationId) {
-                if (status(stored.operation_id).status !== 'completed')
-                  throw new StudyError(
-                    'invalid_input',
-                    'History cleanup overlaps an active operation'
-                  );
-
-                continue;
-              }
-
-              db.orm
-                .insert(s.material_history_requests)
-                .values({ operation_id: operationId, request_id: requestId, kind })
-                .onConflictDoNothing()
-                .run();
-            }
-          },
-        scrub: ({ operationId }: OperationKey) => scrub(operationId),
-        retry: ({ operationId, pendingTerminal }: OperationKey & { pendingTerminal: boolean }) => {
-            const stored = status(operationId);
-
-            if (stored.status === 'failed' || (stored.status === 'pending' && pendingTerminal))
-              db.orm
-                .update(s.material_history_prunes)
-                .set({ status: 'pending', error_kind: null, attempt: stored.attempt + 1 })
-                .where(eq(s.material_history_prunes.operation_id, operationId))
-                .run();
-
-            return status(operationId);
-          },
-        settle: ({
-          operationId,
-          attempt,
-          errorKind
-        }: OperationKey & { attempt: number; errorKind: ErrorKind | null }) => {
-            const stored = status(operationId);
-
-            if (stored.status === 'completed' || stored.attempt !== attempt) return stored;
-
-            db.orm
-              .update(s.material_history_prunes)
-              .set({
-                status: errorKind === null ? 'completed' : 'failed',
-                error_kind: errorKind,
-                completed_at: errorKind === null ? unixSeconds(clock) : null
-              })
-              .where(
-                and(
-                  eq(s.material_history_prunes.operation_id, operationId),
-                  eq(s.material_history_prunes.attempt, attempt)
-                )
-              )
-              .run();
-
-            return status(operationId);
-          }
-      }
-    };
-  });
-
-export const MaterialHistoryPreviewStore = bindStore((resources) => ({
+  return {
     queries: {
-      materialHistoryPreview: makeHistory(resources).preview
+      materialHistory: ({ operationId }: OperationKey) => status(operationId),
+      findMaterialHistory: ({ operationId }: OperationKey) =>
+        db.orm
+          .select()
+          .from(s.material_history_prunes)
+          .where(eq(s.material_history_prunes.operation_id, operationId))
+          .get()
+          ? status(operationId)
+          : undefined
     },
-    mutations: {}
-  }));
+    mutations: {
+      accept: (input: z.output<typeof h.requestHistoryPruneSchema>) => {
+        const prior = db.orm
+          .select()
+          .from(s.material_history_prunes)
+          .where(eq(s.material_history_prunes.operation_id, input.operationId))
+          .get();
 
-export const MaterialHistoryOwnershipStore = bindStore(({ db }) => ({
-    queries: {
-      materialHistoryOwnership: ({ operationId }: OperationKey) =>
+        if (prior) {
+          if (
+            prior.token !== input.token ||
+            prior.material_id !== input.materialId ||
+            Number(prior.keep_latest) !== input.policy.keepLatest ||
+            prior.selection !== idsCodec.encode(input.candidateIds)
+          )
+            throw new StudyError('invalid_input', 'History operation scope changed');
+
+          return status(input.operationId);
+        }
+
+        makeReads(resources).materialRow(input.materialId);
+
+        db.orm
+          .insert(s.material_history_prunes)
+          .values({
+            operation_id: input.operationId,
+            material_id: input.materialId,
+            keep_latest: input.policy.keepLatest,
+            token: input.token,
+            selection: idsCodec.encode(input.candidateIds),
+            status: 'pending',
+            created_at: unixSeconds(clock)
+          })
+          .run();
+
+        for (const versionId of input.candidateIds)
           db.orm
+            .insert(s.material_history_members)
+            .values({ version_id: versionId, operation_id: input.operationId })
+            .run();
+
+        return status(input.operationId);
+      },
+      retain: ({
+        operationId,
+        requestIds,
+        kind
+      }: OperationKey & {
+        requestIds: readonly string[];
+        kind: 'generation' | 'learning' | 'publication';
+      }) => {
+        for (const requestId of requestIds) {
+          const stored = db.orm
             .select()
             .from(s.material_history_requests)
-            .where(eq(s.material_history_requests.operation_id, operationId))
-            .all()
-            .map((r) => r.request_id)
-    },
-    mutations: {}
-  }));
+            .where(eq(s.material_history_requests.request_id, requestId))
+            .get();
 
-export const MaterialHistoryPublicationStore = bindStore(({ db }) => ({
-    queries: {
-      materialHistoryPublication: (ids: z.output<typeof h.historyVersionIdsSchema>) => historyPublications(db, ids).map((row) => row.correlationId)
-    },
-    mutations: {}
-  }));
+          if (stored && stored.operation_id !== operationId) {
+            if (status(stored.operation_id).status !== 'completed')
+              throw new StudyError('invalid_input', 'History cleanup overlaps an active operation');
+
+            continue;
+          }
+
+          db.orm
+            .insert(s.material_history_requests)
+            .values({ operation_id: operationId, request_id: requestId, kind })
+            .onConflictDoNothing()
+            .run();
+        }
+      },
+      scrub: ({ operationId }: OperationKey) => scrub(operationId),
+      retry: ({ operationId, pendingTerminal }: OperationKey & { pendingTerminal: boolean }) => {
+        const stored = status(operationId);
+
+        if (stored.status === 'failed' || (stored.status === 'pending' && pendingTerminal))
+          db.orm
+            .update(s.material_history_prunes)
+            .set({ status: 'pending', error_kind: null, attempt: stored.attempt + 1 })
+            .where(eq(s.material_history_prunes.operation_id, operationId))
+            .run();
+
+        return status(operationId);
+      },
+      settle: ({
+        operationId,
+        attempt,
+        errorKind
+      }: OperationKey & { attempt: number; errorKind: ErrorKind | null }) => {
+        const stored = status(operationId);
+
+        if (stored.status === 'completed' || stored.attempt !== attempt) return stored;
+
+        db.orm
+          .update(s.material_history_prunes)
+          .set({
+            status: errorKind === null ? 'completed' : 'failed',
+            error_kind: errorKind,
+            completed_at: errorKind === null ? unixSeconds(clock) : null
+          })
+          .where(
+            and(
+              eq(s.material_history_prunes.operation_id, operationId),
+              eq(s.material_history_prunes.attempt, attempt)
+            )
+          )
+          .run();
+
+        return status(operationId);
+      }
+    }
+  };
+});
+
+export const MaterialHistoryPreviewStore = bindStore((resources) => ({
+  queries: {
+    materialHistoryPreview: makeHistory(resources).preview
+  },
+  mutations: {}
+}));
+
+export const MaterialHistoryOwnershipStore = bindStore(({ db }) => ({
+  queries: {
+    materialHistoryOwnership: ({ operationId }: OperationKey) =>
+      db.orm
+        .select()
+        .from(s.material_history_requests)
+        .where(eq(s.material_history_requests.operation_id, operationId))
+        .all()
+        .map((r) => r.request_id)
+  },
+  mutations: {}
+}));
+
+export const MaterialHistoryPublicationStore = bindStore((resources) => ({
+  queries: {
+    materialHistoryPublication: (ids: z.output<typeof h.historyVersionIdsSchema>) =>
+      historyPublications(resources, ids).map((row) => row.correlationId)
+  },
+  mutations: {}
+}));

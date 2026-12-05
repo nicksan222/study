@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import type {
   AnswerPracticeQuestionInput,
   AnswerQuestionInput,
@@ -34,8 +35,17 @@ import type {
   StudySummary,
   StudySummaryInput
 } from '@study/contracts';
+import { text } from '@study/localization';
 
+import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
+import type { BackupHooks } from '../core/backups/backup-participant.decorator.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
+import { MaterialsService } from '../materials/materials.service.ts';
+import type { MaterialLearningParticipant } from '../materials/materials.service.ts';
+import { SettingsService } from '../settings/settings.service.ts';
+import { impactToken, LearningRepository } from './learning.repository.ts';
 
 export interface SubmittedAnswer {
   readonly attemptId: QuizAttemptId;
@@ -55,108 +65,273 @@ export interface MaterialHistoryInspection {
   readonly requestIds: readonly string[];
 }
 
+const changes = ['learning'] as const;
+
+/**
+ * Quizzes, practice sessions and card reviews over published materials. Open answers and
+ * practice slots queue durable work through the outbox in the transaction that commits them.
+ */
 @Injectable()
-export class LearningService {
-  practice(_input: PracticeInput): Practice {
-    throw new Error('Not implemented');
+@BackupParticipant()
+export class LearningService implements OnModuleInit, BackupHooks, MaterialLearningParticipant {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly repository: LearningRepository,
+    private readonly outbox: OutboxService,
+    private readonly materials: MaterialsService,
+    private readonly settings: SettingsService
+  ) {}
+
+  onModuleInit(): void {
+    this.materials.registerLearningParticipant(this);
   }
 
-  startPractice(_input: StartPracticeInput): Practice {
-    throw new Error('Not implemented');
+  validateBackup(tx: Transaction): boolean {
+    this.repository.validateSlots(tx);
+
+    return true;
   }
 
-  stopPractice(_input: PracticeInput): Practice {
-    throw new Error('Not implemented');
+  // Practice
+
+  practice(input: PracticeInput): Practice {
+    return this.database.read((tx) => this.repository.practice(tx, input.projectId));
   }
 
-  answerPracticeQuestion(_input: AnswerPracticeQuestionInput): QuizAttempt {
-    throw new Error('Not implemented');
+  startPractice(input: StartPracticeInput): Practice {
+    return this.database.transaction(changes, (tx) => {
+      this.materials.validateContentInputsInTransaction(tx, input.inputs, input.projectId, true);
+      const ids = this.repository.startPractice(tx, input.projectId, input.inputs);
+      const result = this.repository.practice(tx, input.projectId);
+
+      if (result.epoch !== null)
+        for (const id of ids) this.requestSlot(tx, id, input.projectId, result.epoch);
+
+      return result;
+    });
   }
 
-  retryPracticeQuestion(_input: RetryPracticeQuestionInput): PracticeSlot {
-    throw new Error('Not implemented');
+  stopPractice(input: PracticeInput): Practice {
+    return this.database.transaction(changes, (tx) => {
+      const current = this.repository.control(tx, input.projectId);
+
+      if (current?.enabled) {
+        this.materials.closeGenerationScopeInTransaction(tx, {
+          scopeId: current.epoch,
+          projectId: input.projectId
+        });
+        this.repository.stopPractice(tx, input.projectId, current.epoch);
+      }
+
+      return this.repository.practice(tx, input.projectId);
+    });
   }
 
-  attempt(_input: AttemptInput): QuizAttempt {
-    throw new Error('Not implemented');
+  answerPracticeQuestion(input: AnswerPracticeQuestionInput): QuizAttempt {
+    return this.database.transaction(changes, (tx) => {
+      const result = this.repository.answerPractice(tx, input.slotId, input.answer);
+
+      if (result.slotId !== null) {
+        if (input.answer.type === 'open')
+          this.emitAnswerSubmitted(tx, result.attempt.id, result.questionId, input.answer.answer);
+
+        this.requestSlot(tx, result.slotId, result.projectId, result.epoch);
+      }
+
+      return result.attempt;
+    });
   }
 
-  answerQuestion(_input: AnswerQuestionInput): QuizAttemptInProgress {
-    throw new Error('Not implemented');
+  retryPracticeQuestion(input: RetryPracticeQuestionInput): PracticeSlot {
+    return this.database.transaction(changes, (tx) => {
+      const { slot, requested } = this.repository.retryPractice(tx, input.slotId);
+
+      if (requested)
+        this.requestSlot(
+          tx,
+          slot.slotId,
+          slot.projectId,
+          slot.epoch,
+          Number(slot.generationAttempt)
+        );
+
+      return slot;
+    });
   }
 
-  finishQuiz(_input: AttemptInput): QuizAttemptCompleted {
-    throw new Error('Not implemented');
+  /** The title of a generated practice question, in the app language. */
+  practiceQuestionTitle(): string {
+    return this.database.read((tx) =>
+      text(this.settings.appLanguage(tx), 'PracticeQuestionTitle')
+    );
   }
 
-  startQuiz(_input: StartQuizInput): QuizAttemptInProgress {
-    throw new Error('Not implemented');
+  /** The slot while its practice session runs. */
+  practiceSlot(slotId: string): PracticeSlot | null {
+    return this.database.read((tx) => this.repository.activeSlot(tx, slotId));
   }
 
-  reviewCard(_input: ReviewCardInput): ReviewedCard {
-    throw new Error('Not implemented');
+  /** Starts the attempt for a slot's published question; null when the slot is gone or stopped. */
+  publishPracticeSlot(input: PublishPracticeSlotInput): QuizAttempt | null {
+    return this.database.transaction(changes, (tx) =>
+      this.repository.publishPractice(
+        tx,
+        input.slotId,
+        input.versionId,
+        this.settings.quizSettingsInTransaction(tx).feedbackTiming
+      )
+    );
   }
 
-  dueCards(_input: DueCardsInput): DueCardsPage {
-    throw new Error('Not implemented');
+  /** Records a failed generation attempt on its slot; false when the attempt is no longer current. */
+  failPracticeSlot(input: PracticeSlotFailure): boolean {
+    return this.database.transaction(changes, (tx) => this.repository.failPractice(tx, input));
   }
 
-  studySummary(_input: StudySummaryInput): StudySummary {
-    throw new Error('Not implemented');
+  // Quizzes
+
+  attempt(input: AttemptInput): QuizAttempt {
+    return this.database.read((tx) => this.repository.attemptView(tx, input.attemptId));
   }
 
-  attempts(_input: AttemptsInput): AttemptsPage {
-    throw new Error('Not implemented');
+  answerQuestion(input: AnswerQuestionInput): QuizAttemptInProgress {
+    return this.database.transaction(changes, (tx) => {
+      const result = this.repository.answerQuestion(tx, input);
+
+      if (input.answer.type === 'open')
+        this.emitAnswerSubmitted(tx, input.attemptId, input.questionId, input.answer.answer);
+
+      return result;
+    });
   }
 
-  materialProgress(_input: MaterialProgressInput): MaterialProgress[] {
-    throw new Error('Not implemented');
+  finishQuiz(input: AttemptInput): QuizAttemptCompleted {
+    return this.database.transaction(changes, (tx) =>
+      this.repository.finishQuiz(tx, input.attemptId)
+    );
   }
 
-  reviewHistory(_input: ReviewHistoryInput): ReviewHistoryPage {
-    throw new Error('Not implemented');
+  startQuiz(input: StartQuizInput): QuizAttemptInProgress {
+    return this.database.transaction(changes, (tx) => this.repository.startQuiz(tx, input));
   }
 
-  practiceSlot(_slotId: string): PracticeSlot | null {
-    throw new Error('Not implemented');
+  attempts(input: AttemptsInput): AttemptsPage {
+    return this.database.read((tx) => this.repository.attempts(tx, input));
   }
 
-  gradingSnapshot(_event: SubmittedAnswer): GradingSnapshot {
-    throw new Error('Not implemented');
+  /** What grading needs for the submission, while it is the question's latest answer. */
+  gradingSnapshot(event: SubmittedAnswer): GradingSnapshot {
+    return this.database.read((tx) => this.repository.gradingSnapshot(tx, event));
   }
 
-  publishGrade(_input: PublishGradeInput): QuizAttempt {
-    throw new Error('Not implemented');
+  publishGrade(input: PublishGradeInput): QuizAttempt {
+    return this.database.transaction(changes, (tx) => this.repository.publishGrade(tx, input));
   }
 
-  publishPracticeSlot(_input: PublishPracticeSlotInput): QuizAttempt | null {
-    throw new Error('Not implemented');
+  // Reviews
+
+  reviewCard(input: ReviewCardInput): ReviewedCard {
+    return this.database.transaction(changes, (tx) =>
+      this.repository.reviewCard(tx, input.versionId, input.cardId, input.rating)
+    );
   }
 
-  failPracticeSlot(_input: PracticeSlotFailure): boolean {
-    throw new Error('Not implemented');
+  dueCards(input: DueCardsInput): DueCardsPage {
+    return this.database.read((tx) =>
+      this.repository.dueCards(tx, { ...input, ...this.settings.reviewSettingsInTransaction(tx) })
+    );
   }
+
+  studySummary(input: StudySummaryInput): StudySummary {
+    return this.database.read((tx) =>
+      this.repository.studySummary(
+        tx,
+        input.projectId,
+        this.settings.reviewSettingsInTransaction(tx).newCardsPerDay
+      )
+    );
+  }
+
+  materialProgress(input: MaterialProgressInput): MaterialProgress[] {
+    return this.database.read((tx) => {
+      const { newCardsPerDay } = this.settings.reviewSettingsInTransaction(tx);
+
+      return input.materialIds.map((id) =>
+        this.repository.materialProgress(tx, id, newCardsPerDay)
+      );
+    });
+  }
+
+  reviewHistory(input: ReviewHistoryInput): ReviewHistoryPage {
+    return this.database.read((tx) => this.repository.reviewHistory(tx, input));
+  }
+
+  // Material retirement
 
   inspectMaterialHistory(
-    _tx: Transaction,
-    _ids: readonly MaterialVersionId[]
+    tx: Transaction,
+    ids: readonly MaterialVersionId[]
   ): MaterialHistoryInspection {
-    throw new Error('Not implemented');
+    return this.repository.inspectHistory(tx, ids);
   }
 
-  prepareMaterialHistory(_tx: Transaction, _ids: readonly MaterialVersionId[]): readonly string[] {
-    throw new Error('Not implemented');
+  prepareMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): readonly string[] {
+    return this.repository.cancelSlots(tx, ids);
   }
 
-  scrubMaterialHistory(_tx: Transaction, _ids: readonly MaterialVersionId[]): void {
-    throw new Error('Not implemented');
+  scrubMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): void {
+    this.repository.scrubVersions(tx, ids);
   }
 
-  prepareMaterialDeletion(_tx: Transaction, _ids: readonly MaterialId[]): readonly string[] {
-    throw new Error('Not implemented');
+  prepareMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): readonly string[] {
+    return this.repository.cancelSlots(tx, this.repository.materialVersionIds(tx, ids));
   }
 
-  scrubMaterialDeletion(_tx: Transaction, _ids: readonly MaterialId[]): void {
-    throw new Error('Not implemented');
+  scrubMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): void {
+    this.repository.scrubVersions(tx, this.repository.materialVersionIds(tx, ids));
+    this.repository.deleteSchedules(tx, ids);
+  }
+
+  private requestSlot(
+    tx: Transaction,
+    slotId: string,
+    projectId: ProjectId,
+    epoch: string,
+    generationAttempt = 0
+  ): void {
+    this.outbox.emit(tx, {
+      type: 'PracticeSlotRequested',
+      eventId: crypto.randomUUID(),
+      causationId: null,
+      correlationId: slotId,
+      inputVersion: 1,
+      depth: 0,
+      slotId,
+      projectId,
+      epoch,
+      generationAttempt
+    });
+  }
+
+  /** Queues durable grading for an open answer committed in the same transaction. */
+  private emitAnswerSubmitted(
+    tx: Transaction,
+    attemptId: QuizAttemptId,
+    questionId: QuizQuestionId,
+    answer: string
+  ): void {
+    const eventId = crypto.randomUUID();
+
+    this.outbox.emit(tx, {
+      type: 'QuizAnswerSubmitted',
+      eventId,
+      correlationId: eventId,
+      causationId: null,
+      inputVersion: 1,
+      depth: 0,
+      attemptId,
+      questionId,
+      answerHash: impactToken([answer, eventId])
+    });
   }
 }

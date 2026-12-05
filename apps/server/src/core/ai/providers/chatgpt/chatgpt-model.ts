@@ -2,6 +2,7 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { ModelTier } from '@study/contracts';
 import type { LanguageModel } from 'ai';
 
+import type { Fetch } from '../../../http/http-fetch.service.ts';
 import type { AiPreferences } from '../../ai.tokens.ts';
 import { defaultChatGptModels, requireAllowedAiModel } from '../../model-policy.ts';
 import { chatGptApiUrl, chatGptFetch } from './chatgpt-fetch.ts';
@@ -81,7 +82,8 @@ export class ChatGptLanguageModel implements ModelV4 {
     readonly modelId: ModelTier,
     private readonly access: ChatGptAccess,
     private readonly preferences: AiPreferences,
-    private readonly baseURL = chatGptApiUrl
+    private readonly baseURL = chatGptApiUrl,
+    private readonly request: Fetch = (input, init) => globalThis.fetch(input, init)
   ) {}
 
   /** The concrete model a call with these options uses. */
@@ -102,7 +104,7 @@ export class ChatGptLanguageModel implements ModelV4 {
     const model = createOpenAI({
       baseURL: this.baseURL,
       apiKey: 'chatgpt-plan',
-      fetch: chatGptFetch(this.access) as typeof globalThis.fetch
+      fetch: chatGptFetch(this.access, this.request) as typeof globalThis.fetch
     }).responses(await this.resolve(call));
     const result = await model.doStream({
       ...options,

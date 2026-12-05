@@ -36,7 +36,9 @@ const meta = {
 
 const plan = { focus: ['How cells divide'] };
 
-const cards = (front: string): MaterialContentInput => ({
+type Flashcards = Extract<MaterialContentInput, { kind: 'flashcards' }>;
+
+const cards = (front: string): Flashcards => ({
   kind: 'flashcards',
   cards: [{ front, back: 'Two identical nuclei [1]' }]
 });
@@ -73,7 +75,9 @@ async function open() {
       meta
     }
   });
+
   pages.attachProject({ pageId: page.id, projectId: project.id });
+
   const request = materials.requestMaterialGeneration({
     projectId: project.id,
     title: 'Cell division',
@@ -91,7 +95,7 @@ type Opened = Awaited<ReturnType<typeof open>>;
 /** Scripts the plan and a candidate written with optional repair feedback. */
 function expectCandidate(
   { ai, app, history, task }: Opened,
-  content: MaterialContentInput,
+  content: Flashcards,
   options: { feedback?: string; hold?: boolean; planned?: boolean } = {}
 ) {
   if (options.planned !== false)
@@ -124,7 +128,10 @@ async function settle(app: TestApp) {
   return Promise.allSettled(runs.map((run) => control.result(run.id)));
 }
 
-function generation(materials: MaterialsService, request: { id: string }): MaterialGenerationSnapshot {
+function generation(
+  materials: MaterialsService,
+  request: { id: string }
+): MaterialGenerationSnapshot {
   return materials.materialGeneration({ requestId: request.id, verifyOnly: true });
 }
 
@@ -146,7 +153,7 @@ describe('MaterialGenerationWorkflow', () => {
     const version = materials.version({ id: settled.resultVersionId! });
 
     expect(version.content).toMatchObject(content);
-    expect(materials.citations({ versionId: version.id, limit: 10 }).items).toMatchObject([
+    expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
       { quote: 'Mitosis produces two identical nuclei.' }
     ]);
     ai.verify();

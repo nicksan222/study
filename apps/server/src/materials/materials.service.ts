@@ -67,8 +67,8 @@ import type { WrittenExamAgentInput } from './agents/written-exam.agent.ts';
 import { exportBudget } from './codecs/export-budget.codec.ts';
 import { impactToken } from './codecs/impact-token.codec.ts';
 import { serializeMaterialVersion } from './codecs/material-export.codec.ts';
-import { MaterialsRepository } from './materials.repository.ts';
 import { materialIntegrity } from './material-transactions.repository.ts';
+import { MaterialsRepository } from './materials.repository.ts';
 
 const changes = ['materials'] as const;
 
@@ -470,7 +470,9 @@ export class MaterialsService {
     });
   }
 
-  async cancelMaterialGeneration(input: { requestId: string }): Promise<MaterialGenerationSnapshot> {
+  async cancelMaterialGeneration(input: {
+    requestId: string;
+  }): Promise<MaterialGenerationSnapshot> {
     const { request, runs } = this.database.transaction(changes, (tx) => {
       const cancelled = this.repository.stores(tx).generation.cancelGeneration(input);
 
@@ -577,8 +579,9 @@ export class MaterialsService {
     errorKind: ErrorKind;
   }): void {
     this.database.transaction(changes, (tx) => {
-      const { request, event, failureId, created } =
-        this.repository.stores(tx).generation.prepareFailure(input);
+      const { request, event, failureId, created } = this.repository
+        .stores(tx)
+        .generation.prepareFailure(input);
 
       if (created)
         this.outbox.emit(tx, {
@@ -785,11 +788,7 @@ export class MaterialsService {
       const prior = store.materialHistory(input);
       const state = store.retry({
         ...input,
-        pendingTerminal: this.repository.attemptTerminal(
-          tx,
-          prior.operationId,
-          prior.attempt
-        )
+        pendingTerminal: this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
       });
 
       if (state.attempt !== prior.attempt) this.emitHistory(tx, state);
@@ -875,10 +874,7 @@ export class MaterialsService {
         const stores = this.repository.stores(tx);
         const prior = stores.deletion.findMaterialDeletion(input.materialId);
 
-        if (
-          prior === undefined &&
-          this.deletionPreview(tx, input.materialId).token !== input.token
-        )
+        if (prior === undefined && this.deletionPreview(tx, input.materialId).token !== input.token)
           throw new StudyError('invalid_input', 'Deletion preview changed');
 
         const base =
@@ -905,11 +901,7 @@ export class MaterialsService {
             .publicationIds,
           kind: 'publication'
         });
-        this.retirement.retire(
-          tx,
-          this.deletionRequests(tx, status.materialId),
-          retiredEventTypes
-        );
+        this.retirement.retire(tx, this.deletionRequests(tx, status.materialId), retiredEventTypes);
         this.emitDeletion(tx, status);
 
         return status;
@@ -929,11 +921,7 @@ export class MaterialsService {
       const prior = store.materialDeletion(input.materialId);
       const status = store.retry({
         materialId: input.materialId,
-        pendingTerminal: this.repository.attemptTerminal(
-          tx,
-          prior.operationId,
-          prior.attempt
-        )
+        pendingTerminal: this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
       });
 
       if (status.attempt !== prior.attempt) this.emitDeletion(tx, status);

@@ -1,6 +1,6 @@
 /** @file Binds material persistence helpers to one transaction and its timestamps. */
 
-import type { ContentInput } from '@study/contracts';
+import type { ContentInput, WorkflowEvent } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 
@@ -16,6 +16,8 @@ export type StoreResources = {
   readonly clock: TimestampSource;
   /** Persisted presentation timestamps. */
   readonly timestampClock: TimestampSource;
+  /** Restores an event from a stored event row's payload. */
+  readonly decodeEvent: (payload: string) => WorkflowEvent;
 };
 
 export function unixSeconds(clock: TimestampSource): bigint {

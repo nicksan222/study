@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import {
   citedMarkers,
   NoteMode as NoteModes,
@@ -109,11 +110,23 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
+import { PagesService } from '../pages/pages.service.ts';
+import type { TransformRetry } from '../pages/pages.service.ts';
+import { RecordingsService } from '../recordings/recordings.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
+import { SourcesService } from '../sources/sources.service.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
+import { NOTE_MATERIAL_LINKS } from './note-material-links.tokens.ts';
+import type { NoteMaterialLinks } from './note-material-links.tokens.ts';
+import { NoteMergeRepository } from './note-merge.repository.ts';
+import type { MergedLinks } from './note-merge.repository.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
+import { NotePagesService } from './note-pages.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
+import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
+import type { RecordingMessageInput } from './note-recording-posts.repository.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { requireNote } from './notes.repository.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
@@ -147,13 +160,7 @@ export type ReplyWake = {
   pendingAttachments: PendingReplyAttachment[];
 };
 
-export type RecordingMessageInput = {
-  requestId: string;
-  noteId: NoteId;
-  sourceId: SourceId;
-  projectId: ProjectId | null;
-  durationMs: number;
-};
+export type { RecordingMessageInput } from './note-recording-posts.repository.ts';
 
 export type NoteDeletionAttempt = { noteId: NoteId; attempt: number };
 
@@ -165,6 +172,19 @@ export type TransformSuggestionRequested = Extract<
 >;
 
 const changes = ['notes'] as const;
+
+const mergeChanges = ['notes', 'pages', 'sources', 'materials', 'recordings'] as const;
+
+/** Archived links whose target is not also linked actively by another merged note. */
+function archivedLinks<T extends { id: bigint; archivedAt: bigint | null }>(
+  links: readonly T[]
+): (T & { archivedAt: bigint })[] {
+  const active = new Set(links.filter((link) => link.archivedAt === null).map((link) => link.id));
+
+  return links.flatMap((link) =>
+    link.archivedAt !== null && !active.has(link.id) ? [{ ...link, archivedAt: link.archivedAt }] : []
+  );
+}
 
 /** Every event that may carry a deleted note's content; their correlations are retired with it. */
 const deletionEventTypes: readonly WorkflowEventType[] = [
@@ -249,8 +269,84 @@ export class NotesService {
     private readonly questions: NoteQuestionsService,
     private readonly sectionTitles: SectionTitlesService,
     private readonly overview: NoteOverviewService,
-    private readonly assistant: NoteAssistantService
+    private readonly assistant: NoteAssistantService,
+    private readonly recordingPosts: NoteRecordingPostsRepository,
+    private readonly notePages: NotePagesService,
+    private readonly merges: NoteMergeRepository,
+    private readonly pages: PagesService,
+    private readonly sources: SourcesService,
+    private readonly modules: ModuleRef
   ) {}
+
+  /** Copies the merged notes' history, body and links into the merged note. */
+  private fillMerge(tx: Transaction, noteIds: readonly NoteId[], targetNoteId: NoteId): void {
+    const recordingCopies = this.recordings().copyNotes(tx, { noteIds, targetNoteId });
+
+    this.merges.copyMessages(tx, { noteIds, targetNoteId, recordingCopies });
+    this.copyNotebookBody(tx, noteIds, targetNoteId);
+    this.attachMergedLinks(tx, this.merges.links(tx, noteIds), targetNoteId);
+    this.titles.requestTitleInTransaction(tx, targetNoteId);
+  }
+
+  private copyNotebookBody(tx: Transaction, noteIds: readonly NoteId[], targetNoteId: NoteId) {
+    const bodies = noteIds
+      .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .map((noteId) => this.bodyOf(tx, noteId));
+
+    if (bodies.every((body) => body.versionId === null)) return;
+
+    this.saveBodyInTransaction(tx, {
+      noteId: targetNoteId,
+      text: bodies
+        .map((body) => body.text)
+        .filter((body) => body.trim())
+        .join('\n\n'),
+      expectedVersionId: null
+    });
+  }
+
+  private attachMergedLinks(tx: Transaction, links: MergedLinks, noteId: NoteId): void {
+    for (const link of links.pages) this.pages.attachInTransaction(tx, { noteId, pageId: link.id });
+
+    for (const link of archivedLinks(links.pages))
+      this.pages.archiveNoteInTransaction(tx, { noteId, pageId: link.id, archivedAt: link.archivedAt });
+
+    for (const link of links.sources)
+      this.sources.attachInTransaction(tx, { noteId, sourceId: link.id });
+
+    for (const link of archivedLinks(links.sources)) {
+      this.sources.archiveNoteInTransaction(tx, {
+        noteId,
+        sourceId: link.id,
+        archivedAt: link.archivedAt
+      });
+    }
+
+    if (!links.materials.length) return;
+
+    const materials = this.materialLinks();
+
+    for (const materialId of links.materials) materials.attachInTransaction(tx, { noteId, materialId });
+  }
+
+  private recordings(): RecordingsService {
+    return this.optional<RecordingsService>(RecordingsService) ?? failWith('internal', 'Recordings are unavailable');
+  }
+
+  private materialLinks(): NoteMaterialLinks {
+    return (
+      this.optional<NoteMaterialLinks>(NOTE_MATERIAL_LINKS) ??
+      failWith('internal', 'Material link participant is unavailable')
+    );
+  }
+
+  private optional<T>(token: symbol | (abstract new (...args: never[]) => T)): T | undefined {
+    try {
+      return this.modules.get<T>(token, { strict: false });
+    } catch {
+      return undefined;
+    }
+  }
 
   private createNote(tx: Transaction, input: NewNote): Note {
     if (input.project !== undefined && !this.repository.projectExists(tx, input.project))
@@ -441,8 +537,15 @@ export class NotesService {
     return this.database.read((tx) => this.repository.count(tx, input.project));
   }
 
-  mergeNotes(input: MergeNotesInput): Promise<Note> {
-    throw new Error('Not implemented');
+  /** Merges notebooks into a new note once per intent, archiving the originals. */
+  async mergeNotes(input: MergeNotesInput): Promise<Note> {
+    return this.database.transaction(mergeChanges, (tx) => {
+      const result = this.merges.merge(tx, input, this.clock.unixSeconds());
+
+      if (result.created) this.fillMerge(tx, input.noteIds, result.id);
+
+      return requireNote(this.repository.find(tx, result.id));
+    });
   }
 
   newAssistantNote(input: AssistantChatStart): Note {
@@ -458,7 +561,7 @@ export class NotesService {
   }
 
   suggestTransformField(input: TransformSuggestionInput): Promise<string> {
-    throw new Error('Not implemented');
+    return this.notePages.suggestTransformField(input);
   }
 
   setMessageKind(input: SetMessageKindInput): ChatMessage {
@@ -560,7 +663,7 @@ export class NotesService {
   }
 
   captureStudyEvidence(input: CaptureStudyEvidenceInput): NoteStudyEvidence {
-    throw new Error('Not implemented');
+    return this.notePages.captureStudyEvidence(input);
   }
 
   captureNoteContext(input: CaptureNoteContext): RunSelectionContext {
@@ -918,8 +1021,21 @@ export class NotesService {
     });
   }
 
+  /** Posts a recording's audio source as a note message once per request. */
   postRecordingMessage(input: RecordingMessageInput): MessageId {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => {
+      const existing = this.recordingPosts.prepare(tx, input);
+
+      if (existing !== null) return existing;
+
+      const message = this.postMessageInTransaction(tx, {
+        noteId: input.noteId,
+        text: '',
+        sourceIds: [input.sourceId]
+      });
+
+      return this.recordingPosts.finish(tx, input, message.id);
+    });
   }
 
   questionSnapshot(input: QuestionVersionInput): QuestionSnapshot {
@@ -1022,43 +1138,45 @@ export class NotesService {
   }
 
   requestTransformSuggestion(input: TransformSuggestionInput): TransformSuggestionRequested {
-    throw new Error('Not implemented');
+    return this.notePages.requestTransformSuggestion(input);
   }
 
   applyPageProposal(input: ApplyProposalInput): ProposalOutcome {
-    throw new Error('Not implemented');
+    return this.notePages.applyPageProposal(input);
   }
 
   keepPageProposal(input: KeepProposalInput): ProposalOutcome {
-    throw new Error('Not implemented');
+    return this.notePages.keepPageProposal(input);
   }
 
   requestPageTransform(input: TransformRequest): TransformSnapshot {
-    throw new Error('Not implemented');
+    return this.notePages.requestPageTransform(input);
   }
 
-  pageTransformContext(input: { requestId: string }): RunSelectionContext {
-    throw new Error('Not implemented');
+  pageTransformContext(input: TransformKey): PageTransformContext {
+    return this.notePages.pageTransformContext(input);
   }
 
-  publishPageTransform(input: TransformPublication): PageVersionId {
-    throw new Error('Not implemented');
+  /** With `owner`, publishes only while that workflow step still owns its run. */
+  publishPageTransform(input: TransformPublication, owner?: AgentRunOwner): PageVersionId {
+    return this.notePages.publishPageTransform(input, owner);
   }
 
-  retryPageTransform(input: { requestId: string; retryId: string }): TransformSnapshot {
-    throw new Error('Not implemented');
+  retryPageTransform(input: TransformRetry): TransformSnapshot {
+    return this.notePages.retryPageTransform(input);
   }
 
   generateStudyNotes(input: StudyNotesRequest): TransformSnapshot {
-    throw new Error('Not implemented');
+    return this.notePages.generateStudyNotes(input);
   }
 
   studyNotesContext(input: TransformKey): PageTransformContext {
-    throw new Error('Not implemented');
+    return this.notePages.studyNotesContext(input);
   }
 
-  publishStudyNotes(input: TransformPublication): PageVersionId {
-    throw new Error('Not implemented');
+  /** With `owner`, publishes only while that workflow step still owns its run. */
+  publishStudyNotes(input: TransformPublication, owner?: AgentRunOwner): PageVersionId {
+    return this.notePages.publishStudyNotes(input, owner);
   }
 
   createNoteInTransaction(tx: Transaction, input: CreateNoteInput): Note {
@@ -1118,7 +1236,7 @@ export class NotesService {
     input: NoteStudyEvidence,
     project?: ProjectId
   ): ResolvedContentInput {
-    throw new Error('Not implemented');
+    return this.notePages.studyEvidenceInTransaction(tx, input, project);
   }
 
   validateBackup(tx: Transaction, requireRetired?: boolean): boolean {

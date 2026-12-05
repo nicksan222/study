@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { DiscoveryModule } from '@nestjs/core';
 import { WorkflowsModule } from '@nestjs/workflows';
 
 import { Clock } from '../clock/clock.service.ts';
@@ -11,6 +12,7 @@ import {
   WORKFLOW_ENGINE_OPTIONS
 } from './workflow-engine.module-definition.ts';
 import type { WorkflowEngineModuleOptions } from './workflow-engine.module-definition.ts';
+import { WorkflowFailuresService } from './workflow-failures.service.ts';
 import { WorkflowRetirementRepository } from './workflow-retirement.repository.ts';
 import { WorkflowRetirementService } from './workflow-retirement.service.ts';
 
@@ -21,6 +23,7 @@ import { WorkflowRetirementService } from './workflow-retirement.service.ts';
  */
 @Module({
   imports: [
+    DiscoveryModule,
     WorkflowsModule.forRootAsync({
       inject: [Clock, WORKFLOW_ENGINE_OPTIONS],
       useFactory: (clock: Clock, options: WorkflowEngineModuleOptions) => ({
@@ -34,6 +37,7 @@ import { WorkflowRetirementService } from './workflow-retirement.service.ts';
     AgentProgressRepository,
     WorkflowRetirementRepository,
     WorkflowControlService,
+    WorkflowFailuresService,
     WorkflowRetirementService,
     AgentProgressService
   ],

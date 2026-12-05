@@ -1,10 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
 import type {
   AcceptRestoreInput,
   BackupId,
   BackupManifest,
   BackupScope,
+  Change,
   Health,
   RestorePreview,
   RestoreStatus,
@@ -16,8 +17,8 @@ import { BackupParticipant } from '../core/backups/backup-participant.decorator.
 import { BackupsService } from '../core/backups/backups.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
-import { WORKFLOW_ENGINE_OPTIONS } from '../core/workflows/workflow-engine.module-definition.ts';
-import type { WorkflowEngineModuleOptions } from '../core/workflows/workflow-engine.module-definition.ts';
+import { ChangeStreamService } from '../core/live/change-stream.service.ts';
+import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { SystemRepository } from './system.repository.ts';
 
 const allKinds = [
@@ -42,7 +43,8 @@ export class SystemService {
     private readonly database: DatabaseService,
     private readonly repository: SystemRepository,
     private readonly backups: BackupsService,
-    @Inject(WORKFLOW_ENGINE_OPTIONS) private readonly engine: WorkflowEngineModuleOptions
+    private readonly workflows: WorkflowControlService,
+    private readonly changeStream: ChangeStreamService
   ) {}
 
   createBackup(): Promise<BackupManifest> {
@@ -111,7 +113,12 @@ export class SystemService {
     return scope.tombstones > 0 || scope.historyPrunes > 0;
   }
 
+  /** Committed change scopes, until `signal` aborts. */
+  changes(signal?: AbortSignal): AsyncGenerator<Change, void, void> {
+    return this.changeStream.open(signal);
+  }
+
   private workersRunning(): boolean {
-    return this.engine.worker !== false;
+    return this.workflows.workersRunning();
   }
 }

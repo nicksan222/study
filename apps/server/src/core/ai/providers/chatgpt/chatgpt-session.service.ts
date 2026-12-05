@@ -3,6 +3,7 @@ import { StudyError } from '@study/contracts';
 import { z } from 'zod';
 
 import { Clock } from '../../../clock/clock.service.ts';
+import { HttpFetch } from '../../../http/http-fetch.service.ts';
 import { AI_CREDENTIALS, signedOutCredentials } from '../../ai.tokens.ts';
 import type { AiCredentials, ChatGptAccount } from '../../ai.tokens.ts';
 import { readBounded } from './bounded-read.ts';
@@ -44,6 +45,7 @@ export class ChatGptSession implements ChatGptAccess {
 
   constructor(
     private readonly clock: Clock,
+    private readonly http: HttpFetch,
     @Optional() @Inject(AI_CREDENTIALS) credentials?: AiCredentials
   ) {
     this.credentials = credentials ?? signedOutCredentials;
@@ -115,7 +117,7 @@ export class ChatGptSession implements ChatGptAccess {
 
     if (!account?.refreshToken) throw new StudyError('auth', 'ChatGPT is not signed in');
 
-    const response = await fetch(issuerUrl(this.credentials.issuer, '/api/accounts/oauth/token'), {
+    const response = await this.http.fetch(issuerUrl(this.credentials.issuer, '/api/accounts/oauth/token'), {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
